@@ -16,16 +16,15 @@ from fastapi_canon.websockets.codegen import (
     TypeScriptClientOptions,
     build_ir,
 )
-from fastapi_canon.websockets.codegen.bindings import (
-    BindingContext,
-    SocketBinding,
-    bind_sockets,
-    load_binding,
-)
+from fastapi_canon.websockets.codegen.bindings import BindingContext, SocketBinding
 from fastapi_canon.websockets.codegen.ir import (
     SocketDecl,
     SocketProtocolDecl,
     UnsupportedSchemaError,
+)
+from fastapi_canon.websockets.codegen.options import (
+    bind_sockets,
+    load_binding,
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
 from tests.fixtures.contracts import contract_of

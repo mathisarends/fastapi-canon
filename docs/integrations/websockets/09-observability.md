@@ -97,7 +97,7 @@ import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from fastapi_canon.websockets import Middleware, StreamScope
+from fastapi_canon.websockets import Middleware, StreamOutcome, StreamScope
 
 logger = logging.getLogger(__name__)
 
@@ -108,7 +108,7 @@ class StreamTiming(Middleware):
         try:
             yield
         finally:
-            outcome = scope.outcome
+            outcome: StreamOutcome | None = scope.outcome
             if outcome is not None:
                 logger.info(
                     "stream=%s duration=%s close=%s",
@@ -118,11 +118,11 @@ class StreamTiming(Middleware):
                 )
 ```
 
-| Hook | Wraps |
-| --- | --- |
-| `connection(scope)` | A connection, from the handshake to cleanup |
-| `request(scope)` | A WebSocket call, notification or message stream open |
-| `stream(scope)` | A binary stream |
+| Hook | `scope.outcome` after `yield` | Wraps |
+| --- | --- | --- |
+| `connection(scope: ConnectionScope)` | `ConnectionOutcome` | Handshake through cleanup |
+| `request(scope: RequestScope)` | `RequestOutcome` | Call, notification or message stream open |
+| `stream(scope: StreamScope)` | `StreamOutcome` | Binary stream |
 
 Four callbacks report live activity: `notification_sent`, `stream_frame_sent`,
 `stream_frame_received` and `slow_consumer_closed`. Sockets have no scope of their own.

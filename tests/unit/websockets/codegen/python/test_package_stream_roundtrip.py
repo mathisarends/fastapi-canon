@@ -13,9 +13,9 @@ from fastapi_canon.websockets import (
     BinaryOutput,
     Connection,
     ConnectionClose,
+    Disconnect,
 )
 from fastapi_canon.websockets.codegen import PythonClientOptions
-from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.groups import binary_stream
 from fastapi_canon.websockets.testing import (

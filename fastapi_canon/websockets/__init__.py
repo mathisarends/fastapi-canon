@@ -1,4 +1,4 @@
-from .connection import Connection, ConnectionClose, Limits
+from .connection import Connection, ConnectionClose, Disconnect, Limits
 from .drain import Drain
 from .middleware import (
     ConnectionOutcome,
@@ -11,7 +11,7 @@ from .middleware import (
 )
 from .operations import WebSocketRoutes
 from .sockets import BinarySocket, Socket, SocketMessage, SocketProtocol, TextSocket
-from .streams import BinaryInput, BinaryOutput
+from .streams import BinaryInput, BinaryOutput, InputEnded
 
 __all__ = [
     "BinaryInput",
@@ -21,7 +21,9 @@ __all__ = [
     "ConnectionClose",
     "ConnectionOutcome",
     "ConnectionScope",
+    "Disconnect",
     "Drain",
+    "InputEnded",
     "Limits",
     "Middleware",
     "RequestOutcome",

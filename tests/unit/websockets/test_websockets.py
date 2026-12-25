@@ -17,7 +17,9 @@ def test_facade_exports_only_names_that_handlers_and_middleware_use() -> None:
         "ConnectionClose",
         "ConnectionOutcome",
         "ConnectionScope",
+        "Disconnect",
         "Drain",
+        "InputEnded",
         "Limits",
         "Middleware",
         "RequestOutcome",
@@ -33,6 +35,31 @@ def test_facade_exports_only_names_that_handlers_and_middleware_use() -> None:
     assert set(fastapi_canon.websockets.__all__) == names
     exported = {name for name in vars(fastapi_canon.websockets) if name[0].isupper()}
     assert exported == names
+
+
+def test_only_testing_helpers_and_binding_declarations_are_public() -> None:
+    from fastapi_canon.websockets import testing
+    from fastapi_canon.websockets.codegen import bindings
+
+    assert set(testing.__all__) == {
+        "CallFailed",
+        "HandshakeRejected",
+        "InMemoryClientSocket",
+        "InMemorySocket",
+        "InMemorySocketFactory",
+        "MessageStream",
+        "SocketClosed",
+        "SocketFaults",
+        "StreamCompleted",
+        "WebSocketTestClient",
+    }
+    assert set(bindings.__all__) == {
+        "BindingContext",
+        "ProtocolBinding",
+        "SocketBinding",
+    }
+    assert not hasattr(bindings, "load_binding")
+    assert not hasattr(bindings, "bind_sockets")
 
 
 def test_channel_has_no_legacy_decorator_aliases() -> None:

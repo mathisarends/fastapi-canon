@@ -123,6 +123,32 @@ In a message stream or a socket that owns its receive loop, use
 to keep the verified actor and finish each database transaction before
 waiting for another message.
 
+## Read a single raw message
+
+`Socket.receive()` returns a `SocketMessage` (`str` or `bytes`). Handle
+`Disconnect` to inspect the close code. For a loop that should simply stop
+when the peer disconnects, use `async for message in socket`.
+
+```python
+import logging
+
+from fastapi_canon import Inject, Router
+from fastapi_canon.websockets import Disconnect, Socket, SocketMessage
+
+messages = Router()
+logger = logging.getLogger(__name__)
+
+
+@messages.socket("/echo")
+async def echo(socket: Inject[Socket]) -> None:
+    try:
+        message: SocketMessage = await socket.receive()
+    except Disconnect as closed:
+        logger.info("Peer disconnected with %s", closed.code)
+        return
+    await socket.send(message)
+```
+
 ## Which one?
 
 A declaration with a path owns its endpoint: `@router.get`, `@router.socket(path)`,

@@ -2,7 +2,7 @@ from collections.abc import Mapping
 from itertools import chain
 
 from fastapi_canon.codegen import schema_name
-from fastapi_canon.websockets.codegen.bindings import SocketBinding, SocketProtocolName
+from fastapi_canon.websockets.codegen.bindings import SocketBinding
 from fastapi_canon.websockets.codegen.ir import (
     ClientIr,
     EnumDecl,
@@ -10,7 +10,10 @@ from fastapi_canon.websockets.codegen.ir import (
     ModelDecl,
     RouteDecl,
 )
-from fastapi_canon.websockets.codegen.options import PythonClientOptions
+from fastapi_canon.websockets.codegen.options import (
+    PythonClientOptions,
+    SocketProtocolName,
+)
 from fastapi_canon.websockets.codegen.templating import render_template
 
 from .annotations import field_line

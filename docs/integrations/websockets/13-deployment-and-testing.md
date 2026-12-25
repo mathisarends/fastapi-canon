@@ -82,18 +82,23 @@ event loop with the socket:
 
 ```python
 from fastapi_canon.testing import running
+from fastapi_canon.websockets.testing import MessageStream
 from httpx import ASGITransport, AsyncClient
+
+
+async def read_update(stream: MessageStream) -> object:
+    return await stream.next(timeout_seconds=5)
 
 
 async def check_home() -> None:
     async with running(app), WebSocketTestClient(app, "/ws") as websocket:
         async with websocket.stream("home.watch", {"room": "kitchen"}) as home:
-            snapshot = await home.next(timeout_seconds=5)
+            snapshot = await read_update(home)
             async with AsyncClient(
                 transport=ASGITransport(app=app), base_url="http://test"
             ) as client:
                 await client.post("/lamps/kitchen/on")
-            changed = await home.next()
+            assert await read_update(home) != snapshot
 ```
 
 `running(app)` runs startup and shutdown code. Each message stream receives only its own
@@ -104,6 +109,7 @@ messages, and leaving its block cancels it and waits for the server's cleanup.
 | Sends a message | Returns the payload |
 | Completes | Raises `StreamCompleted`. `async for` ends. |
 | Fails with a declared error | Raises `CallFailed` with `problem` |
+| Loses the connection | Raises `SocketClosed` |
 
 Test binary streams with `next_frame()` and `send_frame()`, and sockets with
 `next_message()` and `send_message()`. These tests do not cover the network
@@ -140,8 +146,9 @@ socket.server_to_client.hold()
 from tasks_client import TasksClient, WebSocketOptions
 
 from fastapi_canon.websockets.testing import (
-    InMemorySocketFactory,
     HandshakeRejected,
+    InMemoryClientSocket,
+    InMemorySocketFactory,
 )
 
 
@@ -155,6 +162,9 @@ async with InMemorySocketFactory(app, configure=configure) as factory:
         await factory("ws://test/ws")
     except HandshakeRejected as error:
         assert error.status_code == 503
+
+    probe: InMemoryClientSocket = await factory("ws://test/ws")
+    await probe.close()
 
     options = WebSocketOptions(socket_factory=factory)
     async with TasksClient("http://test", websocket=options) as client:

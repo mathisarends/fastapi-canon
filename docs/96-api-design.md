@@ -37,7 +37,7 @@ scopes complete, and it owns one drain for all WebSocket connections.
 `fastapi_canon.websockets` exports what handlers, settings and middleware use:
 
 - Handlers: `Socket`, `TextSocket`, `BinarySocket`, `SocketMessage`, `BinaryInput`,
-  `BinaryOutput`, `Connection` and `ConnectionClose`.
+  `BinaryOutput`, `Connection`, `ConnectionClose`, `Disconnect` and `InputEnded`.
 - Settings: `SocketProtocol`, `Limits` and `Drain`.
 - Annotations: `WebSocketRoutes`, the type of `router.ws`.
 - Middleware: `Middleware`, `ConnectionScope`, `RequestScope`, `StreamScope` and the

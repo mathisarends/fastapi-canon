@@ -4,7 +4,7 @@ from collections.abc import Iterable, Mapping
 from itertools import chain
 
 from fastapi_canon.codegen import schema_name
-from fastapi_canon.websockets.codegen.bindings import SocketBinding, SocketProtocolName
+from fastapi_canon.websockets.codegen.bindings import SocketBinding
 from fastapi_canon.websockets.codegen.ir import (
     ClientIr,
     MessageStreamDecl,
@@ -16,7 +16,10 @@ from fastapi_canon.websockets.codegen.names import (
     NamespaceViewNode,
     walk_namespaces_postorder,
 )
-from fastapi_canon.websockets.codegen.options import PythonClientOptions
+from fastapi_canon.websockets.codegen.options import (
+    PythonClientOptions,
+    SocketProtocolName,
+)
 from fastapi_canon.websockets.codegen.templating import render_template
 
 from .annotations import parameter_annotation, type_annotation

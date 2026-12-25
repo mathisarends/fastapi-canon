@@ -339,13 +339,11 @@ Native `@router.websocket` remains available on routers without gates.
 | `strict_errors=` | Remove the flag. Declare errors with `raises=` on methods and streams. |
 | `hooks=`, `resolver=`, `before_accept=`, `error_mapper=` | See the [current replacements](#update-websocket-applications) |
 
-With structured access logging or OpenTelemetry enabled, Canon instruments
-WebSockets automatically. Remove duplicate telemetry setup on connections.
-An explicit WebSocket telemetry middleware takes precedence.
+Remove duplicate WebSocket logging and telemetry setup.
 
 Drop the `Rpc` prefix from `RpcSocket`, `RpcSocketMessage`, `RpcSocketProtocol`,
-`RpcMessageType`, `RpcConnection`, `RpcLimits`,
-`RpcBinaryInput`, `RpcBinaryOutput` and `RpcMiddleware`.
+`RpcConnection`, `RpcLimits`, `RpcBinaryInput`, `RpcBinaryOutput` and `RpcMiddleware`.
+Replace `RpcMessageType` with a `TextSocket` or `BinarySocket` annotation.
 
 ### Error mappings
 

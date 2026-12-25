@@ -13,7 +13,7 @@ from fastapi_canon.websockets.codegen import (
     UnsupportedSchemaError,
     build_ir,
 )
-from fastapi_canon.websockets.codegen.bindings import bind_sockets
+from fastapi_canon.websockets.codegen.options import bind_sockets
 from fastapi_canon.websockets.definition import ServiceDefinition
 from pydantic import Field
 
