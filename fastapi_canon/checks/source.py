@@ -551,7 +551,7 @@ class SourceIndex:
             self._touched = previous
 
     @classmethod
-    def read(cls, roots: list[Path], references: Sequence[Path] = ()) -> Self:
+    def read(cls, roots: list[Path], references: Sequence[Path] = ()) -> Self:  # noqa: C901, PLR0912 -- visits every definition kind
         source = cls()
         calls: list[_MountCall] = []
         for root, reference in [
@@ -633,7 +633,7 @@ class SourceIndex:
         source._index_route_factories()
         return source
 
-    def _index_mount(
+    def _index_mount(  # noqa: C901, PLR0912 -- visits every definition kind
         self, call: ast.Call, module: str, *, unconditional: bool | None
     ) -> None:
         target = self.resolve(call.func, module)
@@ -808,7 +808,7 @@ class SourceIndex:
             for statement in ast.walk(definition.node)
         )
 
-    def _index_route_factories(self) -> None:
+    def _index_route_factories(self) -> None:  # noqa: C901, PLR0912 -- visits every definition kind
         for factory in list(self._definitions.values()):
             node = factory.node
             if factory.owner or factory.module in self._references:
@@ -905,7 +905,7 @@ class SourceIndex:
                 if id(definition.node) not in indexed_nodes
             ]
 
-    def _route_factory_value(
+    def _route_factory_value(  # noqa: PLR0911 -- one branch per syntax form
         self, node: ast.expr, module: str, seen: frozenset[int] = frozenset()
     ) -> bool:
         if id(node) in seen:
@@ -947,7 +947,7 @@ class SourceIndex:
                 ) and self._route_factory_value(node.right, module, seen)
         return False
 
-    def _index(
+    def _index(  # noqa: C901, PLR0912 -- visits every definition kind
         self, module: str, body: list[ast.stmt], *, package: bool, names: set[str]
     ) -> None:
         for node in body:
@@ -1087,7 +1087,7 @@ class SourceIndex:
             name in self._definitions and any(self._opaque(item) for item in order)
         )
 
-    def origin(
+    def origin(  # noqa: C901, PLR0911, PLR0912 -- one branch per syntax form
         self,
         node: ast.expr,
         module: str,
@@ -1188,7 +1188,7 @@ class SourceIndex:
                     return value.name in _REQUESTS
         return None
 
-    def _mro(self, name: str, seen: frozenset[str]) -> list[str] | None:
+    def _mro(self, name: str, seen: frozenset[str]) -> list[str] | None:  # noqa: C901, PLR0911 -- one branch per syntax form
         if name in _FRAMEWORK_EXCEPTIONS:
             framework_base = _FRAMEWORK_EXCEPTIONS[name]
             order = self.mro(framework_base, seen | {name})
@@ -1274,7 +1274,7 @@ class SourceIndex:
                         env[f"{receiver_name}.{attribute}"] = value
         return env
 
-    def fields(self, owner: str) -> Mapping[str, SymbolValue]:
+    def fields(self, owner: str) -> Mapping[str, SymbolValue]:  # noqa: C901, PLR0912 -- visits every field source
         if owner in self._fields:
             cached, modules = self._fields[owner]
             self._touched.update(modules)
@@ -1700,7 +1700,7 @@ class SourceIndex:
             return [SymbolValue(inferred.element, instance=True)] * len(target.elts)
         return None
 
-    def _argument_sources(
+    def _argument_sources(  # noqa: C901 -- one branch per syntax form
         self,
         owner: str,
         constructor: SourceDefinition | None,
@@ -1773,7 +1773,7 @@ class SourceIndex:
                 self._touched = previous
         return self._constructions
 
-    def _index_constructions(self) -> _Constructions:
+    def _index_constructions(self) -> _Constructions:  # noqa: C901 -- visits every definition kind
         index = _Constructions({}, set())
         scopes = [
             _ScopeBody(None, module, tree.body) for module, tree in self._trees.items()
@@ -1849,7 +1849,7 @@ class SourceIndex:
             else None
         )
 
-    def _stored_parameter(
+    def _stored_parameter(  # noqa: C901, PLR0911 -- one branch per syntax form
         self,
         classes: list[str],
         constructor: SourceDefinition | None,
@@ -1933,7 +1933,7 @@ class SourceIndex:
     def http_request(self, value: SymbolValue) -> bool:
         return value.instance and value.name in _REQUESTS
 
-    def resolve(
+    def resolve(  # noqa: C901 -- one branch per syntax form
         self,
         node: ast.expr,
         module: str,
@@ -1976,7 +1976,7 @@ class SourceIndex:
                     return method.name if method else candidate
         return None
 
-    def infer(
+    def infer(  # noqa: C901, PLR0911, PLR0912, PLR0915 -- one branch per syntax form
         self,
         node: ast.expr,
         module: str,
@@ -2291,7 +2291,7 @@ class SourceIndex:
             return {}
         return dict(zip(parameters, arguments, strict=True))
 
-    def _type_arguments(
+    def _type_arguments(  # noqa: PLR0911 -- one branch per syntax form
         self,
         node: ast.expr,
         module: str,
@@ -2349,7 +2349,7 @@ class SourceIndex:
             return "..."
         return self.annotation(item, module, bindings=bindings) or ""
 
-    def annotation(
+    def annotation(  # noqa: PLR0911 -- one branch per syntax form
         self,
         node: ast.expr,
         module: str,
@@ -2403,7 +2403,7 @@ class SourceIndex:
             return LIBRARY_VALUE
         return None
 
-    def element(
+    def element(  # noqa: C901, PLR0911 -- one branch per syntax form
         self,
         node: ast.expr,
         module: str,
@@ -2707,7 +2707,7 @@ class SourceIndex:
             result.append(None)
         return result or [None]
 
-    def _factory_block(
+    def _factory_block(  # noqa: C901, PLR0911, PLR0912 -- one branch per syntax form
         self, statements: list[ast.stmt], module: str, assigned: _FactoryEnvironment
     ) -> tuple[list[str | None], _FactoryEnvironment | None]:
         assigned = dict(assigned)

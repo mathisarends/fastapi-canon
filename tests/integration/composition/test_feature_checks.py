@@ -7,8 +7,7 @@ from typing import Annotated, Any
 
 import pytest
 from dishka import FromDishka, Provider, Scope, provide
-from fastapi import APIRouter, Depends, FastAPI
-from fastapi import WebSocket as FastAPIWebSocket
+from fastapi import APIRouter, Depends, FastAPI, WebSocket as FastAPIWebSocket
 from fastapi.routing import APIRoute
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel, ConfigDict

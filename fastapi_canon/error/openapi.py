@@ -124,7 +124,7 @@ def _inherited_operations(
     return result
 
 
-def _compile_document(
+def _compile_document(  # noqa: C901, PLR0912, PLR0915 -- adds each document part in order
     registry: ErrorCatalog,
     document: dict[str, Any],
     *,

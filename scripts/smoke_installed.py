@@ -527,6 +527,7 @@ def _authentication_gates() -> None:
 
 async def _scoped_check() -> None:
     from dishka import Provider, Scope, make_async_container, provide
+
     from fastapi_canon import Scoped
 
     events: list[str] = []

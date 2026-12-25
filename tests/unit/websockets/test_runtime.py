@@ -6,9 +6,10 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import UUID
 
-import fastapi_canon.websockets.sessions as sessions_module
 import pytest
 from fastapi import Depends, FastAPI
+
+import fastapi_canon.websockets.sessions as sessions_module
 from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket, gate
 from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.websockets import (
@@ -34,7 +35,6 @@ from fastapi_canon.websockets.testing import (
     HandshakeRejected,
     InMemorySocketFactory,
 )
-
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import CamelModel, app_for
 from tests.unit.websockets.deadlines import ControlledDeadlines

@@ -3,6 +3,8 @@ from collections.abc import AsyncIterator
 from typing import Annotated
 
 import pytest
+from pydantic import AfterValidator, BaseModel, ValidationError
+
 from fastapi_canon import Error
 from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 from fastapi_canon.websockets.definition import ServiceDefinition
@@ -19,8 +21,6 @@ from fastapi_canon.websockets.errors import (
     ServerShuttingDownError,
 )
 from fastapi_canon.websockets.groups import OperationGroup, combine_snapshots
-from pydantic import AfterValidator, BaseModel, ValidationError
-
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import server_for
 

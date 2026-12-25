@@ -3,11 +3,11 @@ from contextlib import aclosing
 from types import SimpleNamespace
 
 import pytest
+from pydantic import BaseModel, TypeAdapter
+
 from fastapi_canon import Router
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
-from pydantic import BaseModel, TypeAdapter
-
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.helpers import auth_session

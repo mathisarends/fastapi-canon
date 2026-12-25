@@ -298,7 +298,7 @@ class _SourceDiagnostics:
             elif key not in {"example", "examples", "default"}:
                 self.openapi(value, location, event=event)
 
-    def schema(
+    def schema(  # noqa: C901 -- one branch per schema form
         self, node: Any, pointer: str, *, event: bool = False, problem_uri: bool = False
     ) -> None:
         if not isinstance(node, dict):

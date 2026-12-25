@@ -2,11 +2,11 @@ from uuid import UUID
 
 import pytest
 from fastapi.testclient import TestClient
-from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from telemetry import SpanCapture
 
 from app.main import composition, create_app
+from fastapi_canon.integrations.database import Database
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 
 pytest.importorskip("opentelemetry.sdk")
 

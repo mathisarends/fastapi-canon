@@ -6,17 +6,17 @@ from contextlib import asynccontextmanager
 from copy import deepcopy
 
 import pytest
-from fastapi_canon import Router
-from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
-from fastapi_canon.websockets.codegen import PythonClientOptions
-from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.testing import InMemorySocketFactory
 from opentelemetry import propagate, trace
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic import TypeAdapter
 
+from fastapi_canon import Router
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
+from fastapi_canon.websockets.codegen import PythonClientOptions
+from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.testing import InMemorySocketFactory
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websocket_runtime import write_python_runtime
 from tests.fixtures.websockets import app_for

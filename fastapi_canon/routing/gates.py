@@ -13,9 +13,8 @@ from time import time
 from types import NoneType
 from typing import Annotated, Any, get_type_hints
 
-from fastapi import Depends
-from fastapi import WebSocket as FastAPIWebSocket
-from fastapi.dependencies.utils import get_dependant
+from fastapi import Depends, WebSocket as FastAPIWebSocket
+from fastapi.dependencies.utils import get_dependant  # noqa: TID251 -- FastAPI has no public API for its dependency graph
 from fastapi.params import Depends as Dependency
 from starlette.requests import HTTPConnection
 from starlette.routing import compile_path

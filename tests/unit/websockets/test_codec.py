@@ -1,6 +1,7 @@
 import sys
 
 import pytest
+
 from fastapi_canon.websockets.codec import MessageCodec
 from fastapi_canon.websockets.envelopes import CallSuccess
 from fastapi_canon.websockets.errors import (

@@ -70,7 +70,7 @@ class SchemaEmitter:
             binary=self.binary,
         )
 
-    def type(self, schema: Any, indent: str = "") -> str:
+    def type(self, schema: Any, indent: str = "") -> str:  # noqa: C901, PLR0911, PLR0912 -- one branch per schema form
         if schema is True or schema is None:
             return "unknown"
         if schema is False:

@@ -52,7 +52,7 @@ from .settings import AppSettings, Inherit, app_services, enabled_kinds
 
 @dataclass(frozen=True, slots=True, init=False)
 class Composition(CompositionConfig):
-    # smelt: ignore-next[complexity/excess-constructor-parameters] -- keep integration defaults visible to callers
+    # smelt: ignore-next[complexity/excess-constructor-parameters] -- keep integration defaults visible to callers  # noqa: E501
     def __init__(
         self,
         *,

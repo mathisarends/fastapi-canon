@@ -51,7 +51,7 @@ _CONNECT_OPTIONS = (
 )
 
 
-def validate(
+def validate(  # noqa: C901 -- one branch per schema form
     ir: ClientIr,
     view: NamespaceViewNode,
     *,

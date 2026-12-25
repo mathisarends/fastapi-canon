@@ -109,7 +109,7 @@ class SubscriptionSession:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def _handle(self, request: RequestEnvelope) -> None:
+    async def _handle(self, request: RequestEnvelope) -> None:  # noqa: PLR0911 -- follows one call from start to end
         if not request.expects_response:
             return
         if isinstance(request.params, list):

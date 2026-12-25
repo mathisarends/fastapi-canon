@@ -19,7 +19,7 @@ from .types import (
 )
 
 
-def enum_declarations(
+def enum_declarations(  # noqa: C901, PLR0912, PLR0915 -- one branch per schema form
     declarations: dict[str, Type],
 ) -> tuple[Declaration, ...]:
     candidates: list[_EnumCandidate] = []

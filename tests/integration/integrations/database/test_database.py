@@ -17,8 +17,7 @@ from sqlalchemy.exc import IntegrityError, InvalidRequestError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from sqlmodel import select as model_select
 from sqlmodel.ext.asyncio.session import AsyncSession as ModelSession
-from starlette.types import Message, Receive, Send
-from starlette.types import Scope as ASGIScope
+from starlette.types import Message, Receive, Scope as ASGIScope, Send
 
 from fastapi_canon import (
     Composition,
@@ -40,7 +39,7 @@ from fastapi_canon.integrations.database import Database
         ("invalid-response", 500, False),
     ],
 )
-async def test_http_scope_finishes_before_response_start(
+async def test_http_scope_finishes_before_response_start(  # noqa: C901 -- one scenario with shared setup
     database: Database, items: Table, outcome: str, status: int, persisted: bool
 ) -> None:
     class Rejected(Exception):

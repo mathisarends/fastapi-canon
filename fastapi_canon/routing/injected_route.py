@@ -18,8 +18,7 @@ from typing import (
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey
 from dishka.integrations.base import default_parse_dependency, wrap_injection
 from fastapi import Depends, Request
-from fastapi.params import Body, Param
-from fastapi.params import Depends as DependsParam
+from fastapi.params import Body, Depends as DependsParam, Param
 from fastapi.routing import (
     APIRoute,
     _effective_route_context_var,  # noqa: PLC2701 -- FastAPI exposes the effective dependency graph to route hooks through this context.
@@ -155,7 +154,7 @@ def _adapt_binary_endpoint(
     return _adapt_endpoint(endpoint, declared.signature, hints, source=declared.source)
 
 
-def _adapt_endpoint(
+def _adapt_endpoint(  # noqa: C901 -- one branch per endpoint form
     endpoint: Callable[..., Any],
     signature: inspect.Signature,
     hints: dict[str, Any],
@@ -247,7 +246,7 @@ def _inject_async[EndpointT: Callable[..., Any]](
     return cast("EndpointT", injected)
 
 
-def _inject_parameters[EndpointT: Callable[..., Any]](
+def _inject_parameters[EndpointT: Callable[..., Any]](  # noqa: C901 -- one branch per endpoint form
     endpoint: EndpointT, hints: dict[str, Any], parameters: Any
 ) -> EndpointT:
     replaced: list[Parameter] = []

@@ -3,6 +3,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from fastapi_canon.websockets.codegen import build_ir
 from fastapi_canon.websockets.codegen.ir import (
     LiteralType,

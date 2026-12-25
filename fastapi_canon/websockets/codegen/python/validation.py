@@ -5,10 +5,8 @@ from itertools import chain
 
 from fastapi_canon.codegen import (
     pascal_case,
-    schema_name,
-)
-from fastapi_canon.codegen import (
     python_identifier as identifier,
+    schema_name,
 )
 from fastapi_canon.websockets.codegen.ir import (
     BinaryStreamDecl,
@@ -110,7 +108,7 @@ SOCKET_EXPORTS = (
 )
 
 
-def validate(
+def validate(  # noqa: C901, PLR0912 -- one branch per schema form
     ir: ClientIr,
     view: NamespaceViewNode,
     *,

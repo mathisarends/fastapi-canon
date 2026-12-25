@@ -10,8 +10,7 @@ from fastmcp import Client, FastMCP
 from fastmcp.client.transports import StreamableHttpTransport
 from fastmcp.skills import SkillsClientExtension
 from fastmcp.utilities.asgi_transport import StreamingASGITransport
-from starlette.types import Receive, Send
-from starlette.types import Scope as AsgiScope
+from starlette.types import Receive, Scope as AsgiScope, Send
 
 from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.integrations.mcp import Mcp, McpMount

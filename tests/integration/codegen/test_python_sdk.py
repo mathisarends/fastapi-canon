@@ -27,8 +27,7 @@ from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from fastapi_canon.errors import CanonError
 from tests.fixtures.app_sdk_sessions import app as sessions
-from tests.fixtures.app_sdk_sockets import app as sockets
-from tests.fixtures.app_sdk_sockets import mixed
+from tests.fixtures.app_sdk_sockets import app as sockets, mixed
 from tests.fixtures.python_sdk import app
 from tests.fixtures.server import serve
 
@@ -369,7 +368,7 @@ async def test_python_sdk_keeps_http_imports_distinct_from_contract_names(
         assert await api.timeouts.get(parameter=key) == sdk.Timeout(id=key)
 
 
-async def test_python_sdk_renews_a_shared_session(tmp_path: Path) -> None:
+async def test_python_sdk_renews_a_shared_session(tmp_path: Path) -> None:  # noqa: C901 -- one scenario with shared setup
     config = _project(
         tmp_path, "examples.canonical_errors.app:create_app", "session_client", ""
     )

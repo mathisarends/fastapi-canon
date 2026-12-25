@@ -239,7 +239,7 @@ class _Renderer:
             body += "\n\nexport type BoundSockets = {\n" + "\n".join(bound) + "\n};"
         return self.module(body)
 
-    def api(self, root_node: NamespaceViewNode) -> str:
+    def api(self, root_node: NamespaceViewNode) -> str:  # noqa: C901 -- renders one file from top to bottom
         root = "../"
         nodes = tuple(walk_namespaces((root_node,)))
         core_types = ["WebSocketClientCore"]
@@ -306,7 +306,7 @@ class _Renderer:
         )
         return self.module(body)
 
-    def client(self) -> str:
+    def client(self) -> str:  # noqa: C901, PLR0912 -- renders one file from top to bottom
         core_imports = [
             "WebSocketClientCore",
             "type WebSocketClientMiddleware",

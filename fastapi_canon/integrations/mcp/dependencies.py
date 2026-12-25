@@ -56,7 +56,7 @@ async def operation_scope(
         yield
 
 
-def inject_handler(
+def inject_handler(  # noqa: C901 -- nested call wrapper for each handler kind
     function: Callable[..., Any],
     *,
     gates: Sequence[GateStep] = (),

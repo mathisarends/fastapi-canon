@@ -9,7 +9,6 @@ from fastapi_canon.websockets.testing import (
     InMemoryClientSocket,
     InMemorySocketFactory,
 )
-
 from tests.fixtures.websockets import app_for
 
 

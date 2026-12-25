@@ -6,8 +6,9 @@ import sys
 import timeit
 from pathlib import Path
 
-from fastapi_canon.websockets.socket_messages import SocketMessages
 from pydantic import BaseModel
+
+from fastapi_canon.websockets.socket_messages import SocketMessages
 
 
 class Message(BaseModel):

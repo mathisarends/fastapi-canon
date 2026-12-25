@@ -347,7 +347,7 @@ def additional_properties(schema: dict[str, Any]) -> TypeExpr | None:
 
 
 def type_expression(
-    schema: dict[str, Any] | bool,
+    schema: dict[str, Any] | bool,  # noqa: FBT001 -- JSON Schema allows boolean schemas
 ) -> TypeExpr:
     if isinstance(schema, bool):
         return PrimitiveType(Primitive.ANY)

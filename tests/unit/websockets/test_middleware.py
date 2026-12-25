@@ -4,12 +4,14 @@ from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager, nullcontext
 from contextvars import ContextVar
 
-import fastapi_canon.websockets.middleware as middleware_module
-import fastapi_canon.websockets.runtime as runtime_module
-import fastapi_canon.websockets.server as server_module
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from starlette.testclient import WebSocketDenialResponse
+
+import fastapi_canon.websockets.middleware as middleware_module
+import fastapi_canon.websockets.runtime as runtime_module
+import fastapi_canon.websockets.server as server_module
 from fastapi_canon import Composition, Error, Feature, Router, WebSocket, gate
 from fastapi_canon.websockets import (
     ConnectionClose,
@@ -21,8 +23,6 @@ from fastapi_canon.websockets import (
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.groups import binary_stream
 from fastapi_canon.websockets.options import ServeOptions
-from starlette.testclient import WebSocketDenialResponse
-
 from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.websocket_calls import group_of, server_for
 from tests.fixtures.websockets import app_for

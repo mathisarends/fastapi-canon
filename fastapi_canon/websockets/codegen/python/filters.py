@@ -4,8 +4,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields
 from typing import Any
 
-from fastapi_canon.codegen import python_identifier as identifier
-from fastapi_canon.codegen import schema_name
+from fastapi_canon.codegen import python_identifier as identifier, schema_name
 from fastapi_canon.websockets.codegen.bindings import SocketBinding
 from fastapi_canon.websockets.codegen.ir import (
     BinaryStreamDecl,

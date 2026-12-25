@@ -10,6 +10,7 @@ from types import ModuleType
 
 import pytest
 import uvicorn
+
 from examples.websockets.typed_socket.ping import app
 
 from .sdk import run_typescript_example

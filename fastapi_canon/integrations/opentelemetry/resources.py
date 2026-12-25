@@ -64,7 +64,7 @@ def resource_providers(
     providers: tuple[Provider, ...],
     adapters: Sequence[ResourceInstrumentation],
 ) -> tuple[Provider, ...]:
-    from dishka import Provider
+    from dishka import Provider  # noqa: PLC0415 -- load the optional dependency only when used
 
     targets: dict[tuple[str, type[Any]], ResourceInstrumentation] = {}
     for provider in providers:

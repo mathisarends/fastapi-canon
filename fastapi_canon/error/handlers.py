@@ -41,7 +41,7 @@ from .types import JsonValue
 logger = logging.getLogger(__name__)
 
 
-def install_handlers(
+def install_handlers(  # noqa: C901, PLR0912, PLR0915 -- one nested handler per exception type
     registry: ErrorCatalog,
     app: FastAPI,
     *,

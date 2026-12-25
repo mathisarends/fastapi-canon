@@ -28,8 +28,6 @@ from fastmcp.exceptions import (
     PromptError,
     ResourceError,
     ToolError,
-)
-from fastmcp.exceptions import (
     ValidationError as ArgumentError,
 )
 from fastmcp.server.middleware import Middleware, MiddlewareContext

@@ -75,8 +75,8 @@ class Redaction:
         object.__setattr__(self, "patterns", _patterns(self.patterns))
 
     def processor(self) -> MaskSecrets:
-        from .names import SecretNames
-        from .redaction import MaskSecrets
+        from .names import SecretNames  # noqa: PLC0415 -- load logging parts only when used
+        from .redaction import MaskSecrets  # noqa: PLC0415 -- load logging parts only when used
 
         return MaskSecrets(
             SecretNames(self.keys, self.query_params),

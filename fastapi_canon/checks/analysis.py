@@ -360,7 +360,7 @@ class ContractAnalyzer:
         _, owner = self.source.aliased(owner, scope)
         return isinstance(owner, ast.Attribute) and owner.attr == operations
 
-    def _statement(
+    def _statement(  # noqa: C901, PLR0911, PLR0912 -- one branch per syntax form
         self,
         node: ast.stmt,
         function: SourceDefinition,
@@ -784,7 +784,7 @@ class ContractAnalyzer:
                     flow.extend(self._target(element, function, env, stack=stack))
         return flow
 
-    def _invocation(
+    def _invocation(  # noqa: C901, PLR0912 -- one branch per syntax form
         self,
         node: ast.Call,
         function: SourceDefinition,
@@ -927,7 +927,7 @@ class ContractAnalyzer:
             receiver=definition.name,
         )
 
-    def _library_call(
+    def _library_call(  # noqa: C901, PLR0912 -- one branch per syntax form
         self,
         node: ast.Call,
         function: SourceDefinition,
@@ -1357,7 +1357,7 @@ class ContractAnalyzer:
                 )
         return flow
 
-    def _context_manager(
+    def _context_manager(  # noqa: C901, PLR0912 -- one branch per syntax form
         self,
         node: ast.With | ast.AsyncWith,
         function: SourceDefinition,
@@ -1734,7 +1734,7 @@ class ContractAnalyzer:
             )
         return flow
 
-    def _callback(
+    def _callback(  # noqa: C901, PLR0911 -- one branch per syntax form
         self,
         argument: ast.expr,
         function: SourceDefinition,
@@ -1934,7 +1934,7 @@ class ContractAnalyzer:
             iterated=iterated,
         )
 
-    def _follow(
+    def _follow(  # noqa: C901 -- one branch per syntax form
         self,
         sources: Iterable[ValueSource],
         *,

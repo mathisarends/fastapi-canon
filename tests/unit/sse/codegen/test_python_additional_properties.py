@@ -1,8 +1,9 @@
 import importlib
 
 import pytest
-from fastapi_canon.sse.codegen import build_ir, generate_python
 from pydantic import ConfigDict, TypeAdapter, ValidationError, create_model
+
+from fastapi_canon.sse.codegen import build_ir, generate_python
 from tests.unit.sse.codegen.helpers import (
     event_document,
     load_models,

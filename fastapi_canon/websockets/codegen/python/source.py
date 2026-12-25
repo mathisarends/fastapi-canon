@@ -95,7 +95,7 @@ def render_module(
     return f"{rendered.rstrip()}\n"
 
 
-def literal(value: Any) -> str:
+def literal(value: Any) -> str:  # noqa: PLR0911 -- one branch per schema form
     match value:
         case str():
             return json.dumps(value, ensure_ascii=False)

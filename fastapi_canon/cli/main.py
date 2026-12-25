@@ -69,21 +69,21 @@ def _describe(load: Callable[[], object]) -> str:
 
 def _run_command(command: str, remaining: Sequence[str]) -> int:
     if command == "contracts":
-        from .contracts import main as contracts_main
+        from .contracts import main as contracts_main  # noqa: PLC0415 -- load only the requested command
 
         return contracts_main(remaining)
     if command == "inspect":
-        from .composition import main as inspect_main
+        from .composition import main as inspect_main  # noqa: PLC0415 -- load only the requested command
 
         return inspect_main(remaining, inspect=True)
     if command == "explain":
-        from .explanations import main as explain_main
+        from .explanations import main as explain_main  # noqa: PLC0415 -- load only the requested command
 
         return explain_main(remaining)
     if command == "skill":
         return _skill_main(remaining)
     if command == "generate":
-        from fastapi_canon.codegen.cli import main as generate_main
+        from fastapi_canon.codegen.cli import main as generate_main  # noqa: PLC0415 -- load only the requested command
 
         return generate_main(remaining)
     return _check_main(remaining)
@@ -104,10 +104,10 @@ def _check_main(argv: Sequence[str]) -> int:
     )
     args, remaining = parser.parse_known_args(argv)
     if args.kind == "composition":
-        from .composition import main as composition_main
+        from .composition import main as composition_main  # noqa: PLC0415 -- load only the requested command
 
         return composition_main(remaining)
-    from fastapi_canon.checks.cli import main as check_main
+    from fastapi_canon.checks.cli import main as check_main  # noqa: PLC0415 -- load only the requested command
 
     return check_main(remaining)
 

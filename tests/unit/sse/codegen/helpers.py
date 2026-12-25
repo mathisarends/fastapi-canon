@@ -8,9 +8,10 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-import fastapi_canon.codegen.generators as generators
 from fastapi import APIRouter, FastAPI
 from fastapi.sse import EventSourceResponse
+
+import fastapi_canon.codegen.generators as generators
 from fastapi_canon import export_contracts
 from fastapi_canon.sse.codegen import build_ir
 from tests.fixtures.generation import write_modules

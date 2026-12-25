@@ -40,7 +40,7 @@ class WebRTCRouter(WebSocketRouter):
     ) -> Callable[[Handler], Handler]:
         if not isinstance(path, str):
             raise ConfigurationError('Use @router.webrtc("/path") with a string path.')
-        from fastapi_canon.integrations.webrtc.declarations import declare_session
+        from fastapi_canon.integrations.webrtc.declarations import declare_session  # noqa: PLC0415 -- load the transport only when used
 
         def decorate(handler: Handler) -> Handler:
             session = declare_session(

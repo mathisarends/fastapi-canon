@@ -2,10 +2,12 @@ import json
 from collections.abc import AsyncIterator, Iterator
 
 import pytest
-from examples.canonical_errors.app import ProjectMissing, project_missing
 from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
+from jsonschema import Draft202012Validator
+
+from examples.canonical_errors.app import ProjectMissing, project_missing
 from fastapi_canon import (
     Composition,
     Error,
@@ -13,7 +15,6 @@ from fastapi_canon import (
     Feature,
     Router,
 )
-from jsonschema import Draft202012Validator
 
 
 @pytest.mark.parametrize("inheritance", ["router", "composition"])

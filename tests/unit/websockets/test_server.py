@@ -5,6 +5,8 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
+from pydantic import BaseModel
+
 from fastapi_canon import Error, Inject, Router
 from fastapi_canon.websockets import Limits, Middleware
 from fastapi_canon.websockets.envelopes import CallFailure, CallSuccess
@@ -13,8 +15,6 @@ from fastapi_canon.websockets.errors import (
     RequestTimeoutError,
 )
 from fastapi_canon.websockets.server import WebSocketServer
-from pydantic import BaseModel
-
 from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.websocket_calls import server_for
 from tests.unit.websockets.conftest import (

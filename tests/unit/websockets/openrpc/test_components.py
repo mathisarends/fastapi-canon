@@ -2,10 +2,11 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Literal, TypeAliasType
 
 import pytest
+from pydantic import AliasPath, BaseModel, Field, create_model
+
 from fastapi_canon import Router
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.openrpc import render_openrpc
-from pydantic import AliasPath, BaseModel, Field, create_model
 from tests.fixtures.websocket_calls import group_of
 
 

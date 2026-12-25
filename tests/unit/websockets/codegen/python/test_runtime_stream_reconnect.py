@@ -4,11 +4,11 @@ from collections.abc import AsyncIterator
 from contextlib import aclosing
 
 import pytest
+from pydantic import TypeAdapter
+
 from fastapi_canon import Router
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
-from pydantic import TypeAdapter
-
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.client_sockets import ControlledSocket

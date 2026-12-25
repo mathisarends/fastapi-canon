@@ -577,7 +577,7 @@ async def test_root_http_auth_rejects_unauthenticated_requests() -> None:
         assert response.status_code == 401
 
 
-async def test_runtime_factories_borrow_each_app_container_without_opening_resources() -> (
+async def test_runtime_factories_borrow_each_app_container_without_opening_resources() -> (  # noqa: C901 -- one scenario with shared setup
     None
 ):
     events: list[str] = []

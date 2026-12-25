@@ -68,7 +68,7 @@ def export_schema(app: FastAPI) -> Document:
     return document
 
 
-def validate_contract(document: Document) -> None:
+def validate_contract(document: Document) -> None:  # noqa: C901 -- one branch per schema form
     try:
         from jsonschema import Draft4Validator, Draft202012Validator
         from jsonschema.exceptions import SchemaError

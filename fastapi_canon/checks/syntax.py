@@ -79,7 +79,7 @@ def scope_nodes(statement: ast.stmt) -> Iterator[ast.AST]:
         pending.extend(ast.iter_child_nodes(node))
 
 
-def reference_positions(node: ast.AST) -> Iterator[ast.AST]:
+def reference_positions(node: ast.AST) -> Iterator[ast.AST]:  # noqa: C901 -- one branch per syntax form
     match node:
         case ast.Call(func=func):
             yield func
@@ -251,7 +251,7 @@ def always_raises(node: ast.AST) -> bool:
     return False
 
 
-def exit_suppression(node: ast.AST) -> bool | None:
+def exit_suppression(node: ast.AST) -> bool | None:  # noqa: PLR0911 -- one branch per syntax form
     if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
         return None
     returns = [

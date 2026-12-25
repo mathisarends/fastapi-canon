@@ -7,12 +7,12 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import pytest
+from pydantic import BaseModel, Field, field_serializer
+
 from fastapi_canon import Error, Inject, Router
 from fastapi_canon.websockets import ConnectionClose, SocketProtocol
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from pydantic import BaseModel, Field, field_serializer
-
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import socket_of
 from tests.fixtures.websockets import app_for, provided

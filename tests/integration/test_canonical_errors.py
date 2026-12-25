@@ -23,10 +23,8 @@ from examples.canonical_errors.app import (
     ProjectEvent,
     ProjectMissing,
     create_app,
-    project_missing,
-)
-from examples.canonical_errors.app import (
     feature as projects,
+    project_missing,
 )
 from fastapi_canon import (
     Composition,
@@ -41,8 +39,7 @@ from fastapi_canon import (
 )
 from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.error.registry import ErrorRegistry
-from fastapi_canon.sse.codegen import build_ir as stream_ir
-from fastapi_canon.sse.codegen import generate_python
+from fastapi_canon.sse.codegen import build_ir as stream_ir, generate_python
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,

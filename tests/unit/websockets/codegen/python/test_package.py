@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from fastapi_canon import Error, Inject, Router
 from fastapi_canon.codegen import write_generated_files
 from fastapi_canon.error.registry import ErrorRegistry
@@ -14,7 +15,6 @@ from fastapi_canon.websockets import BinaryInput, BinaryOutput
 from fastapi_canon.websockets.codegen import PythonClientOptions, UnsupportedSchemaError
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.groups import binary_stream
-
 from tests.fixtures.contracts import WEBSOCKET_SERVER, contract_of
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websocket_runtime import render_python_runtime, write_python_runtime

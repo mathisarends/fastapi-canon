@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 
 def service_resource(service: Service) -> Resource:
     try:
-        from opentelemetry.sdk.resources import SERVICE_NAME, Resource
+        from opentelemetry.sdk.resources import SERVICE_NAME, Resource  # noqa: PLC0415 -- load the optional dependency only when used
     except ModuleNotFoundError as exc:
         raise MissingDependencyError(
             "service_resource() requires the OpenTelemetry SDK; "
@@ -39,8 +39,8 @@ def console() -> Callable[[Service], AbstractContextManager[SdkProviders]]:
     @contextmanager
     def sdk(service: Service) -> Iterator[SdkProviders]:
         try:
-            from opentelemetry.sdk.trace import TracerProvider
-            from opentelemetry.sdk.trace.export import (
+            from opentelemetry.sdk.trace import TracerProvider  # noqa: PLC0415 -- load the optional dependency only when used
+            from opentelemetry.sdk.trace.export import (  # noqa: PLC0415 -- load the optional dependency only when used
                 ConsoleSpanExporter,
                 SimpleSpanProcessor,
             )

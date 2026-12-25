@@ -5,6 +5,8 @@ from pathlib import Path
 from typing import Annotated
 
 import pytest
+from pydantic import Field
+
 from fastapi_canon import Router
 from fastapi_canon.websockets import SocketProtocol
 from fastapi_canon.websockets.codegen import (
@@ -15,8 +17,6 @@ from fastapi_canon.websockets.codegen import (
 )
 from fastapi_canon.websockets.codegen.options import bind_sockets
 from fastapi_canon.websockets.definition import ServiceDefinition
-from pydantic import Field
-
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import socket_of
 from tests.fixtures.websocket_runtime import (
@@ -24,11 +24,12 @@ from tests.fixtures.websocket_runtime import (
     write_typescript_runtime,
 )
 from tests.unit.websockets.codegen.client_sockets import LoopbackSocket, UnusedTransport
-from tests.unit.websockets.codegen.echo_binding import EchoBinding
-from tests.unit.websockets.codegen.echo_binding import session as raw_session
+from tests.unit.websockets.codegen.echo_binding import (
+    EchoBinding,
+    session as raw_session,
+)
 from tests.unit.websockets.codegen.helpers import imported_package
-from tests.unit.websockets.typed_messages import Ping, Pong
-from tests.unit.websockets.typed_messages import session as typed_session
+from tests.unit.websockets.typed_messages import Ping, Pong, session as typed_session
 
 router = Router(namespace="messages")
 
@@ -137,16 +138,19 @@ def test_union_clients_pass_target_formatting_and_types(
         python_root,
         PythonClientOptions(package="python_client"),
     )
-    for command in ("check", "format"):
+    for command in (
+        ("check", "--select", "E,F,I,UP,B,BLE,SIM,PGH003,RUF"),
+        ("format", "--check"),
+    ):
         result = subprocess.run(
             [
                 sys.executable,
                 "-m",
                 "ruff",
-                command,
-                "--config",
-                str(Path(__file__).parents[4] / "fastapi_canon/websockets/.ruff.toml"),
-                *(["--check"] if command == "format" else []),
+                *command,
+                "--isolated",
+                "--target-version",
+                "py312",
                 str(python_root),
             ],
             capture_output=True,

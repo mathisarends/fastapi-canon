@@ -7,8 +7,7 @@ from uuid import UUID
 
 import pytest
 from dishka import Provider, Scope, provide
-from fastapi import Depends, FastAPI, Path
-from fastapi import WebSocket as FastAPIWebSocket
+from fastapi import Depends, FastAPI, Path, WebSocket as FastAPIWebSocket
 from fastapi.sse import EventSourceResponse, ServerSentEvent
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient

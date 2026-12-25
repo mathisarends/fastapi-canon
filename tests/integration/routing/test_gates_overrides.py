@@ -106,7 +106,7 @@ def test_a_replaced_identity_reaches_http_handlers_and_later_gates() -> None:
 
 
 def test_replacing_a_gate_keeps_the_gates_it_requires() -> None:
-    allowed = is_admin.returning(True)
+    allowed = is_admin.returning(True)  # noqa: FBT003 -- the gate returns a boolean
     composition = _composition().override(allowed)
     with TestClient(composition.build(FastAPI())) as client:
         assert client.get("/admin").json()["code"] == "login_required"
@@ -165,7 +165,7 @@ def test_a_selection_without_the_gate_still_builds(override_first: bool) -> None
 
 def test_a_selection_still_rejects_an_unused_gate() -> None:
     selected = _with_health(_composition()).for_test(features=["health"])
-    replacement = unused.returning(True)
+    replacement = unused.returning(True)  # noqa: FBT003 -- the gate returns a boolean
     with pytest.raises(FeatureConfigurationError, match="'unused', which no operation"):
         selected.override(replacement).build(FastAPI())
 
@@ -186,7 +186,7 @@ def test_a_result_must_match_the_gate() -> None:
 
 
 def test_an_override_of_an_unused_gate_is_rejected() -> None:
-    replacement = unused.returning(True)
+    replacement = unused.returning(True)  # noqa: FBT003 -- the gate returns a boolean
     composition = _composition().override(replacement)
     with pytest.raises(FeatureConfigurationError) as failure:
         composition.build(FastAPI())

@@ -8,11 +8,9 @@ from fastapi_canon.errors import ContainerUnavailableError
 from fastapi_canon.routing import (
     GateScope,
     GateValues,
+    Inject as Inject,
     injected_dependency,
     is_scope_factory,
-)
-from fastapi_canon.routing import (
-    Inject as Inject,
 )
 
 
@@ -119,7 +117,7 @@ def injected_parameter(
 def _concrete_dependency(dependency: Any) -> bool:
     if inspect.isclass(dependency):
         return True
-    from .sockets import Socket
+    from .sockets import Socket  # noqa: PLC0415 -- avoid an import cycle
 
     while isinstance(dependency, TypeAliasType):
         dependency = dependency.__value__

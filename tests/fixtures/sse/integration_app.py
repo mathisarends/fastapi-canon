@@ -2,12 +2,12 @@ import asyncio
 from collections.abc import AsyncIterator
 from typing import Annotated
 
-from examples.sse.agent_runs import router as runs_router
 from fastapi import APIRouter, Depends, FastAPI, Header, Query
 from fastapi.sse import EventSourceResponse
-from fastapi_canon import Composition, ErrorOptions
 from pydantic import BaseModel
 
+from examples.sse.agent_runs import router as runs_router
+from fastapi_canon import Composition, ErrorOptions
 from tests.fixtures.sse.models_app import router as models_router
 
 lifecycles: dict[str, list[str]] = {}

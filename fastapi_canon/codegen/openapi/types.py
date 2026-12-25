@@ -134,7 +134,7 @@ class OpenApiTypes:
     def http_problems(
         self,
         media_type: str,
-        schema: Document | bool,
+        schema: Document | bool,  # noqa: FBT001 -- JSON Schema allows boolean schemas
     ) -> Iterator[tuple[str, Type]]:
         media = media_type.partition(";")[0].strip().lower()
         if media != "application/problem+json" or isinstance(schema, bool):
@@ -151,7 +151,7 @@ class OpenApiTypes:
             if isinstance(uri, str):
                 yield uri, self.parse(variant)
 
-    def parse(self, schema: Any) -> Type:
+    def parse(self, schema: Any) -> Type:  # noqa: C901, PLR0911, PLR0912, PLR0915 -- one branch per schema form
         if schema is True or schema == {}:
             return Scalar(name="JsonValue")
         if schema is False:

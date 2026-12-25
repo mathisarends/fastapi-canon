@@ -4,7 +4,7 @@ from itertools import chain
 from typing import Any
 
 from fastapi.dependencies.models import Dependant
-from fastapi.dependencies.utils import get_flat_params
+from fastapi.dependencies.utils import get_flat_params  # noqa: TID251 -- FastAPI has no public API for its dependency graph
 from fastapi.routing import iter_route_contexts
 from pydantic import JsonValue, TypeAdapter
 from starlette.routing import BaseRoute, Mount

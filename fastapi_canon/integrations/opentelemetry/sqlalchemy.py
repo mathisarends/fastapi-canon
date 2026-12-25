@@ -34,8 +34,8 @@ def instrument_sqlalchemy[T](
     if not telemetry.tracing and not telemetry.metrics:
         yield engine
         return
-    from sqlalchemy import Engine
-    from sqlalchemy.ext.asyncio import AsyncEngine
+    from sqlalchemy import Engine  # noqa: PLC0415 -- load the optional dependency only when used
+    from sqlalchemy.ext.asyncio import AsyncEngine  # noqa: PLC0415 -- load the optional dependency only when used
 
     target = engine.sync_engine if isinstance(engine, AsyncEngine) else engine
     if not isinstance(target, Engine):
@@ -115,7 +115,7 @@ class _EngineInstrumentation:
         )
 
     def install(self) -> None:
-        from sqlalchemy import event
+        from sqlalchemy import event  # noqa: PLC0415 -- load the optional dependency only when used
 
         for name, callback in (
             ("before_cursor_execute", self._before),
@@ -140,16 +140,16 @@ class _EngineInstrumentation:
             self._listeners.append((name, callback))
 
     def remove(self) -> None:
-        from sqlalchemy import event
+        from sqlalchemy import event  # noqa: PLC0415 -- load the optional dependency only when used
 
         self._pool_state.active = False
         for name, callback in reversed(self._listeners):
             event.remove(self._engine, name, callback)
         self._listeners.clear()
 
-    # smelt: ignore-next[typing/implicit-keyword-contract] -- SQLAlchemy passes every event argument by name
+    # smelt: ignore-next[typing/implicit-keyword-contract] -- SQLAlchemy passes every event argument by name  # noqa: E501
     def _before(self, *, statement: str, context: Any, **_: Any) -> None:
-        from opentelemetry.instrumentation.utils import is_instrumentation_enabled
+        from opentelemetry.instrumentation.utils import is_instrumentation_enabled  # noqa: PLC0415 -- load the optional dependency only when used
 
         if not is_instrumentation_enabled():
             return
@@ -158,7 +158,7 @@ class _EngineInstrumentation:
         with self._lock:
             self._pending[id(context)] = manager
 
-    # smelt: ignore-next[typing/implicit-keyword-contract] -- SQLAlchemy passes every event argument by name
+    # smelt: ignore-next[typing/implicit-keyword-contract] -- SQLAlchemy passes every event argument by name  # noqa: E501
     def _after(self, *, context: Any, **_: Any) -> None:
         with self._lock:
             manager = self._pending.pop(id(context), None)
@@ -174,7 +174,7 @@ class _EngineInstrumentation:
 
     @contextmanager
     def _query(self, statement: str) -> Iterator[None]:
-        from opentelemetry.trace import SpanKind, StatusCode
+        from opentelemetry.trace import SpanKind, StatusCode  # noqa: PLC0415 -- load the optional dependency only when used
 
         attributes = dict(self._attributes)
         if self._capture_statement:
@@ -240,7 +240,7 @@ class _PoolState:
         return dict(self._attributes)
 
     def observe(self, _options: CallbackOptions) -> Iterator[Observation]:
-        from opentelemetry.metrics import Observation
+        from opentelemetry.metrics import Observation  # noqa: PLC0415 -- load the optional dependency only when used
 
         engine = self._engine()
         if not self.active or engine is None:
@@ -292,7 +292,7 @@ _POOL_LOCK = Lock()
 def _tracer(telemetry: Telemetry) -> Tracer | None:
     if not telemetry.tracing:
         return None
-    from opentelemetry import trace
+    from opentelemetry import trace  # noqa: PLC0415 -- load the optional dependency only when used
 
     return trace.get_tracer(
         "fastapi_canon.sqlalchemy",
@@ -303,7 +303,7 @@ def _tracer(telemetry: Telemetry) -> Tracer | None:
 def _meter(telemetry: Telemetry) -> Meter | None:
     if not telemetry.metrics:
         return None
-    from opentelemetry import metrics
+    from opentelemetry import metrics  # noqa: PLC0415 -- load the optional dependency only when used
 
     return metrics.get_meter(
         "fastapi_canon.sqlalchemy",

@@ -57,7 +57,7 @@ class WebSocketContract:
 
     # smelt: ignore-next[typing/untyped-dict-return] -- public OpenRPC document
     def to_openrpc(self) -> dict[str, Any]:
-        from .openrpc import render_openrpc
+        from .openrpc import render_openrpc  # noqa: PLC0415 -- load contract rendering only for an export
 
         return render_openrpc(
             self.protocol,
@@ -77,7 +77,7 @@ class WebSocketContract:
             object.__setattr__(self, name, frozen)
 
 
-def contract_from_endpoints(
+def contract_from_endpoints(  # noqa: C901, PLR0912 -- adds each contract part in order
     endpoints: Sequence[AnyEndpoint],
     protocol: ServiceProtocol,
     *,

@@ -134,7 +134,7 @@ class TextMask:
             copied = position = end
         return "".join((*parts, text[copied:])) if parts else text
 
-    def _value(self, assignment: re.Match[str]) -> _Span:
+    def _value(self, assignment: re.Match[str]) -> _Span:  # noqa: PLR0911 -- one branch per value type
         text, start, name = assignment.string, assignment.end(), assignment["name"]
         if text.startswith(REDACTED, start):
             return _Span(start, start + len(REDACTED))

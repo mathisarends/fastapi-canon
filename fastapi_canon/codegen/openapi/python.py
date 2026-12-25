@@ -5,8 +5,7 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import Annotated
 
-from pydantic import Field as PydanticField
-from pydantic import TypeAdapter
+from pydantic import Field as PydanticField, TypeAdapter
 from pydantic_core import SchemaError
 
 from fastapi_canon.codegen.identifiers import python_identifier, schema_name
@@ -73,7 +72,7 @@ class PythonModels:
             declaration.name: declaration.type for declaration in declarations
         }
 
-    def render(self) -> str:
+    def render(self) -> str:  # noqa: C901, PLR0912, PLR0915 -- one branch per schema form
         if collisions := _MODEL_SYMBOLS & self.declarations.keys():
             raise ContractError(f"Reserved Python model names: {sorted(collisions)}")
         blocks: dict[str, str] = {}
@@ -268,7 +267,7 @@ class PythonModels:
             + "\n"
         )
 
-    def render_type(self, type_: Type, *, hint: str, prefix: str = "") -> str:
+    def render_type(self, type_: Type, *, hint: str, prefix: str = "") -> str:  # noqa: C901, PLR0911, PLR0912 -- one branch per schema form
         match type_:
             case Scalar(name="JsonValue"):
                 return "JsonValue"
@@ -359,7 +358,7 @@ class PythonModels:
             case _:
                 return False
 
-    def _object(self, type_: Type, seen: frozenset[str] = frozenset()) -> Object:
+    def _object(self, type_: Type, seen: frozenset[str] = frozenset()) -> Object:  # noqa: C901, PLR0912 -- one branch per schema form
         match type_:
             case Object():
                 return type_

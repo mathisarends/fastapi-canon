@@ -54,16 +54,16 @@ def _main():
         print(content, end="")
 
 
-async def _benchmark(args, directory):
+async def _benchmark(args, directory):  # noqa: C901, PLR0915 -- runs its steps in order
     sys.path.insert(0, str(args.source_dir.resolve()))
-    import fastapi_canon.sse
     import httpx
-    from fastapi import APIRouter, FastAPI, Query
-    from fastapi import Path as PathParameter
+    from fastapi import APIRouter, FastAPI, Path as PathParameter, Query
     from fastapi.sse import EventSourceResponse
+    from pydantic import BaseModel, Field, TypeAdapter
+
+    import fastapi_canon.sse
     from fastapi_canon import export_contracts
     from fastapi_canon.cli import main
-    from pydantic import BaseModel, Field, TypeAdapter
 
     class Token(BaseModel):
         type: Literal[BenchmarkEventType.TOKEN]

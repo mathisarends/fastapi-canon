@@ -3,6 +3,8 @@ from typing import Literal
 
 from dishka import Provider, Scope
 from fastapi import FastAPI
+from pydantic import BaseModel
+
 from fastapi_canon import (
     Composition,
     Feature,
@@ -10,7 +12,6 @@ from fastapi_canon import (
     Router,
     export_contracts,
 )
-from pydantic import BaseModel
 
 
 class JobStarted(BaseModel):

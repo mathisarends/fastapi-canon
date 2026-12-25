@@ -116,10 +116,11 @@ def _mcp_check(selected: set[str]) -> None:
 
     import httpx2
     from dishka import Provider, Scope, provide
-    from fastapi_canon import Composition, Feature, Inject, Router
     from fastmcp import Client
     from fastmcp.client.transports import StreamableHttpTransport
     from fastmcp.utilities.asgi_transport import StreamingASGITransport
+
+    from fastapi_canon import Composition, Feature, Inject, Router
 
     events: list[str] = []
 
@@ -171,8 +172,9 @@ def _mcp_check(selected: set[str]) -> None:
 def _database_check(selected: set[str]) -> None:
     if "--database" not in selected:
         return
-    from fastapi_canon.integrations.database import Database
     from sqlalchemy.ext.asyncio import AsyncSession
+
+    from fastapi_canon.integrations.database import Database
 
     session_class: type[AsyncSession] = AsyncSession
     if "--sqlmodel" in selected:
@@ -186,9 +188,10 @@ def _database_check(selected: set[str]) -> None:
 
     async def exercise() -> None:
         from dishka import Scope
+        from sqlalchemy import Column, MetaData, String, Table, insert, select
+
         from fastapi_canon import Composition
         from fastapi_canon.integrations.database import AlembicMigrations
-        from sqlalchemy import Column, MetaData, String, Table, insert, select
 
         with tempfile.TemporaryDirectory(prefix="canon-db-smoke-") as directory:
             path = Path(directory)

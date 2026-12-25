@@ -4,6 +4,8 @@ from contextlib import asynccontextmanager
 from time import time
 
 import pytest
+from starlette.requests import HTTPConnection
+
 from fastapi_canon import Error, Inject, Router, authenticated
 from fastapi_canon.routing import GateScope
 from fastapi_canon.websockets import (
@@ -16,8 +18,6 @@ from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.groups import binary_stream
 from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.testing import InMemorySocket, InMemorySocketFactory
-from starlette.requests import HTTPConnection
-
 from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.websocket_calls import group_of, socket_of
 from tests.fixtures.websockets import app_for

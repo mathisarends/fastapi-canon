@@ -17,8 +17,6 @@ from fastapi_canon.codegen.http_contract import (
 from fastapi_canon.codegen.identifiers import (
     operation_path,
     typescript_fields,
-)
-from fastapi_canon.codegen.identifiers import (
     typescript_identifier as identifier,
 )
 from fastapi_canon.errors import CanonError
@@ -64,7 +62,7 @@ def http_operations(types: SchemaTypes) -> Iterator[SdkOperation]:
             ) from error
 
 
-def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
+def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:  # noqa: C901 -- renders one file from top to bottom
     path, method, source = endpoint.path, endpoint.method, endpoint.source
     request, parameters = endpoint.request, endpoint.parameters
     if method == "trace":

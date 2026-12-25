@@ -4,8 +4,9 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
 import pytest
-from fastapi_canon.sse.codegen import generate_python, generate_typescript
 from pydantic import BaseModel, Field, create_model
+
+from fastapi_canon.sse.codegen import generate_python, generate_typescript
 from tests.unit.sse.codegen.helpers import event_contract, load_package
 
 

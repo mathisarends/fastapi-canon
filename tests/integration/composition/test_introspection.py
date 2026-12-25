@@ -8,8 +8,7 @@ from typing import Annotated
 import pytest
 from dishka import FromDishka, Provider, Scope, provide
 from dishka.integrations.fastapi import DishkaRoute
-from fastapi import APIRouter, Depends, FastAPI
-from fastapi import WebSocket as FastAPIWebSocket
+from fastapi import APIRouter, Depends, FastAPI, WebSocket as FastAPIWebSocket
 from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
@@ -335,7 +334,7 @@ def test_endpoint_lookup_keeps_the_declared_symbol_with_dishka_routes() -> None:
 @pytest.mark.parametrize("injected", [False, True])
 @pytest.mark.parametrize("synchronous", [False, True])
 @pytest.mark.parametrize("operation_id", [None, "stable.events"])
-def test_sse_lookup_keeps_declarations_across_inclusion_and_injection(
+def test_sse_lookup_keeps_declarations_across_inclusion_and_injection(  # noqa: C901, PLR0915 -- one scenario with shared setup
     injected: bool,
     synchronous: bool,
     operation_id: str | None,

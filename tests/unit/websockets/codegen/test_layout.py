@@ -4,12 +4,12 @@ from copy import deepcopy
 from typing import Any
 
 import pytest
+
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
     UnsupportedSchemaError,
 )
-
 from tests.fixtures.websocket_runtime import (
     render_python_package,
     render_python_runtime,

@@ -5,10 +5,11 @@ import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from starlette.types import Lifespan
 from telemetry import SpanCapture
+
+from fastapi_canon.integrations.database import Database
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 
 pytest.importorskip("opentelemetry.instrumentation.httpx")
 pytest.importorskip("opentelemetry.exporter.otlp.proto.http.trace_exporter")

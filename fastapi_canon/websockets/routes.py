@@ -41,7 +41,7 @@ class OpenRpcExporter:
     def export(
         self, app: FastAPI, routes: Sequence[tuple[str, Any]], *, base_url: str
     ) -> dict[str, JsonValue] | None:
-        from .schema import export_websocket_contract
+        from .schema import export_websocket_contract  # noqa: PLC0415 -- load contract rendering only for an export
 
         return export_websocket_contract(
             app, base_url=base_url, registered_routes=routes
@@ -55,7 +55,7 @@ class OpenRpcExporter:
         base_url: str,
         features: Collection[str],
     ) -> dict[str, JsonValue] | None:
-        from .schema import export_websocket_contract
+        from .schema import export_websocket_contract  # noqa: PLC0415 -- load contract rendering only for an export
 
         hidden: dict[str, frozenset[str]] = {}
         for path, route in routes:

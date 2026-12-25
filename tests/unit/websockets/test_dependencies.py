@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import Annotated, Any, cast
 
 import pytest
+
 from fastapi_canon import Inject
 from fastapi_canon.errors import ContainerUnavailableError
 from fastapi_canon.websockets.dependencies import (

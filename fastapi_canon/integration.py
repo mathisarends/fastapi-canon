@@ -35,19 +35,19 @@ class Integration:
 
     def providers(
         self,
-        context: ProviderContext,
+        context: ProviderContext,  # noqa: ARG002 -- integrations override this hook
     ) -> Sequence[Provider]:
         return ()
 
     def final_providers(
         self,
-        context: ProviderContext,
+        context: ProviderContext,  # noqa: ARG002 -- integrations override this hook
     ) -> Sequence[Provider]:
         return ()
 
     def prepare(
         self,
-        context: IntegrationContext,
+        context: IntegrationContext,  # noqa: ARG002 -- integrations override this hook
     ) -> Installer | None:
         return None
 
@@ -77,8 +77,8 @@ class TelemetryIntegration(BuiltinIntegration):
 
     def uninstrumented_ports(
         self,
-        parts: Parts[Any],
-        providers: Parts[Provider],
+        parts: Parts[Any],  # noqa: ARG002 -- integrations override this hook
+        providers: Parts[Provider],  # noqa: ARG002 -- integrations override this hook
     ) -> Parts[type[Any]] | None:
         return None
 
@@ -243,8 +243,8 @@ class IntegrationRoute:
 
     def provider_checks(
         self,
-        feature: str,
-        path: str,
+        feature: str,  # noqa: ARG002 -- integrations override this hook
+        path: str,  # noqa: ARG002 -- integrations override this hook
     ) -> tuple[str, ...]:
         return ()
 

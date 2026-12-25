@@ -44,7 +44,7 @@ class SdkOperations:
             selected["openapi"] = {"openapi": "3.1.0", "paths": {}}
         return selected
 
-    def _select_openapi(
+    def _select_openapi(  # noqa: C901, PLR0912 -- one branch per selection rule
         self, document: dict[str, Any], target: TargetConfig
     ) -> dict[str, JsonValue]:
         try:

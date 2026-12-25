@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from uuid import UUID
 
 import pytest
+
 from fastapi_canon import Error, Inject, Router
 from fastapi_canon.websockets import (
     BinaryInput,
@@ -17,7 +18,6 @@ from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.groups import binary_stream
 from fastapi_canon.websockets.streams import StreamDirection
-
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for

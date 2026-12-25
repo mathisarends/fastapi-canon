@@ -52,12 +52,6 @@ def _verify() -> None:  # noqa: PLR0915 -- runs its steps in order
     from dishka.integrations.fastapi import inject
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
-    from fastapi_canon import Composition, Feature, Router
-    from fastapi_canon.integrations.opentelemetry import (
-        Instrumentation,
-        SdkProviders,
-        Telemetry,
-    )
     from opentelemetry import trace
     from opentelemetry.sdk.metrics import MeterProvider
     from opentelemetry.sdk.metrics.export import Histogram, InMemoryMetricReader
@@ -65,6 +59,13 @@ def _verify() -> None:  # noqa: PLR0915 -- runs its steps in order
     from opentelemetry.sdk.trace.export import SimpleSpanProcessor
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
         InMemorySpanExporter,
+    )
+
+    from fastapi_canon import Composition, Feature, Router
+    from fastapi_canon.integrations.opentelemetry import (
+        Instrumentation,
+        SdkProviders,
+        Telemetry,
     )
 
     class Ping:

@@ -9,7 +9,6 @@ from fastapi_canon import Router
 from fastapi_canon.websockets import Disconnect
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
-
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.helpers import all_cancelled_on_exit
@@ -313,7 +312,7 @@ def test_abort_timeout_response_and_disconnect_races(compiled_typescript_sdk):
     assert result.returncode == 0, result.stdout + result.stderr
 
 
-async def test_typescript_abort_and_timeout_cancel_a_real_server(
+async def test_typescript_abort_and_timeout_cancel_a_real_server(  # noqa: C901, PLR0915 -- one scenario with shared setup
     compiled_typescript_sdk,
 ):
     async with asyncio.timeout(10):

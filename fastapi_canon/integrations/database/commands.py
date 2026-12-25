@@ -23,7 +23,7 @@ def run_migrations(target: str, *arguments: str) -> None:
     _reject_running_loop()
     parser = _ArgumentParser(prog="run_migrations")
     add_operations(parser)
-    from .database import Database
+    from .database import Database  # noqa: PLC0415 -- load the database only when used
 
     args = parser.parse_args(arguments)
     with application_path(Path.cwd()):
@@ -93,7 +93,7 @@ def add_operations(parser: argparse.ArgumentParser) -> None:
 
 
 def run_operation(value: Database | FastAPI, args: argparse.Namespace) -> None:
-    from .database import Database, installed_database
+    from .database import Database, installed_database  # noqa: PLC0415 -- load the database only when used
 
     if isinstance(value, Database):
         _operate(value.resolve(()), args)

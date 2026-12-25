@@ -13,7 +13,7 @@ from .namespaces import import_lines
 from .transports import Transports
 
 
-def index_module(
+def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
     documents: dict[str, Any],
     transports: Transports,
     *,

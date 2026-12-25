@@ -16,7 +16,7 @@ from .config import load_config
 from .generate import generate
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:  # noqa: C901, PLR0912 -- one branch per option
     parser = argparse.ArgumentParser(
         prog="fastapi-canon generate",
         description=(

@@ -48,7 +48,7 @@ def prefixed_router(prefix: str) -> Callable[[], APIRouter]:
 
 def prepare_connections(routers: Sequence[APIRouter]) -> None:
     if _declare_websockets(routers):
-        from fastapi_canon.routing.connections import mount_router_websockets
+        from fastapi_canon.routing.connections import mount_router_websockets  # noqa: PLC0415 -- load the optional transport only when used
 
         mount_router_websockets(routers)
 
@@ -64,7 +64,7 @@ def shared_socket(
     declared = any(_declare_websockets(routers) for _, routers in features)
     if settings is None and not declared:
         return None
-    from fastapi_canon.routing.connections import shared_websocket
+    from fastapi_canon.routing.connections import shared_websocket  # noqa: PLC0415 -- load the optional transport only when used
 
     shared = shared_websocket(features, settings)
     if shared is None:

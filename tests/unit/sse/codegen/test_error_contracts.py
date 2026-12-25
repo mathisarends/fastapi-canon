@@ -4,6 +4,11 @@ from typing import Literal
 
 import httpx
 import pytest
+from fastapi import APIRouter, Depends, FastAPI, Request
+from fastapi.responses import JSONResponse
+from fastapi.sse import EventSourceResponse
+from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
+
 from examples.sse.agent_runs.errors import consume_with_errors
 from examples.sse.agent_runs.generated_python import (
     Client,
@@ -11,12 +16,8 @@ from examples.sse.agent_runs.generated_python import (
     ProblemError,
     ProtocolError,
 )
-from fastapi import APIRouter, Depends, FastAPI, Request
-from fastapi.responses import JSONResponse
-from fastapi.sse import EventSourceResponse
 from fastapi_canon.codegen.openapi import ContractError, export_schema
 from fastapi_canon.sse.codegen import build_ir, generate_python, generate_typescript
-from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 from tests.unit.sse.codegen.helpers import event_document, load_package
 
 

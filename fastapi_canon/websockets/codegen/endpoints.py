@@ -58,7 +58,7 @@ def parse_connections(document: dict[str, Any]) -> tuple[ConnectionDecl, ...]:
     )
 
 
-def parse_binary_streams(
+def parse_binary_streams(  # noqa: C901, PLR0912 -- checks each contract field in order
     document: dict[str, Any], connection_variables: set[str]
 ) -> tuple[BinaryStreamDecl, ...]:
     values = document.get("x-canon-binary-streams", ())

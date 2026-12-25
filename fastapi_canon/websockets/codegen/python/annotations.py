@@ -3,8 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
-from fastapi_canon.codegen import python_identifier as identifier
-from fastapi_canon.codegen import schema_name
+from fastapi_canon.codegen import python_identifier as identifier, schema_name
 from fastapi_canon.websockets.codegen.ir import (
     AliasDecl,
     EnumLiteralType,
@@ -94,7 +93,7 @@ def query_parameter(parameter: ParamDecl, imports: Imports) -> str:
     return f"{identifier(parameter.name)}: {annotation}{default}"
 
 
-def type_annotation(expression: TypeExpr, imports: Imports) -> str:
+def type_annotation(expression: TypeExpr, imports: Imports) -> str:  # noqa: PLR0911 -- one branch per schema form
     match expression:
         case PrimitiveType():
             return _primitive_annotation(expression.primitive, imports)

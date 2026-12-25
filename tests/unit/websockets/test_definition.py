@@ -1,4 +1,5 @@
 import pytest
+
 from fastapi_canon import Error
 from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.websockets import Limits

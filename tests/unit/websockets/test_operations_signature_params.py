@@ -2,11 +2,11 @@ from collections.abc import AsyncIterator
 from typing import Any
 
 import pytest
+from pydantic import BaseModel
+
 from fastapi_canon import Router
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.server import WebSocketServer
-from pydantic import BaseModel
-
 from tests.fixtures.websocket_calls import group_of
 
 

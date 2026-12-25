@@ -30,7 +30,7 @@ from .scopes import install_scopes
 from .sockets import drain_lifespan, install_websocket_version, serves_websockets
 
 
-def apply_composition(
+def apply_composition(  # noqa: C901 -- installs each part in a fixed order
     app: FastAPI,
     composition: CompositionConfig,
     finalizers: IntegrationFinalizers,

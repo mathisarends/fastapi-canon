@@ -7,7 +7,7 @@ from typing import Annotated, Any
 from dishka import DependencyKey, Scope
 from fastapi import Depends, HTTPException, WebSocket, WebSocketException
 from fastapi.dependencies.models import Dependant
-from fastapi.dependencies.utils import (
+from fastapi.dependencies.utils import (  # noqa: TID251 -- FastAPI has no public API for its dependency graph
     get_dependant,
     get_parameterless_sub_dependant,
     solve_dependencies,

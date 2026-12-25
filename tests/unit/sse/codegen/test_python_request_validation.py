@@ -2,8 +2,9 @@ from copy import deepcopy
 
 import httpx
 import pytest
-from fastapi_canon.sse.codegen import build_ir, generate_python
 from pydantic import ValidationError
+
+from fastapi_canon.sse.codegen import build_ir, generate_python
 from tests.unit.sse.codegen.helpers import event_document, load_package
 
 

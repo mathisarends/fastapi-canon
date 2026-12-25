@@ -30,7 +30,7 @@ from .gates import Requirements, gate_requirements, gate_steps
 from .mcp_routes import McpRoutes
 
 if TYPE_CHECKING:
-    # smelt: ignore-next[architecture/forbidden-layer-dependency] -- TypeForm is only in typing from Python 3.15.
+    # smelt: ignore-next[architecture/forbidden-layer-dependency] -- TypeForm is only in typing from Python 3.15.  # noqa: E501
     from typing_extensions import TypeForm
 
     type RouteDependency = params.Depends | TypeForm[Any]
@@ -229,7 +229,7 @@ class HttpRouter(APIRouter):
             dependencies=cast(Sequence[params.Depends] | None, dependencies),
         )
 
-    def api_route[CallableT: Callable[..., Any]](
+    def api_route[CallableT: Callable[..., Any]](  # noqa: C901 -- one branch per endpoint form
         self,
         path: str,
         *,

@@ -2,6 +2,8 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
+from pydantic import TypeAdapter
+
 from fastapi_canon import Router
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
@@ -12,8 +14,6 @@ from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.openrpc import render_openrpc
 from fastapi_canon.websockets.testing import InMemorySocketFactory
-from pydantic import TypeAdapter
-
 from tests.fixtures.contracts import WEBSOCKET_SERVER
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websocket_runtime import (

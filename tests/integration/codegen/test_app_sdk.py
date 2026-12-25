@@ -25,8 +25,7 @@ from fastapi_canon.codegen.generate import generate
 from tests.fixtures.app_sdk_bindings import app as rooms
 from tests.fixtures.app_sdk_fields import app as projects
 from tests.fixtures.app_sdk_sessions import app as sessions
-from tests.fixtures.app_sdk_sockets import app as sockets
-from tests.fixtures.app_sdk_sockets import mixed
+from tests.fixtures.app_sdk_sockets import app as sockets, mixed
 from tests.fixtures.server import serve
 
 _ROOT = Path(__file__).parents[3]
@@ -569,7 +568,7 @@ def test_websocket_model_alias_cannot_overwrite_internal_envelope(
         ("default", "Unsupported response status.*default"),
     ],
 )
-def test_invalid_http_contract_leaves_prior_output_intact(
+def test_invalid_http_contract_leaves_prior_output_intact(  # noqa: C901, PLR0912, PLR0915 -- one scenario with shared setup
     tmp_path: Path, change: str, message: str
 ) -> None:
     config = _project(tmp_path)

@@ -33,7 +33,7 @@ from fastapi_canon.integrations.database import (
         ("cleanup", ["enter", "query", "exit", "dispose"]),
     ],
 )
-async def test_engine_context_exits_before_disposal_even_on_failure(
+async def test_engine_context_exits_before_disposal_even_on_failure(  # noqa: C901 -- one scenario with shared setup
     outcome: str, expected: list[str]
 ) -> None:
     calls: list[str] = []

@@ -1,12 +1,13 @@
 import time
 from types import SimpleNamespace
 
-import fastapi_canon.websockets.connection as connection_module
 import pytest
-from examples.websockets.authenticated import Login, Sessions, create_app
 from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketDenialResponse
 from starlette.websockets import WebSocketDisconnect
+
+import fastapi_canon.websockets.connection as connection_module
+from examples.websockets.authenticated import Login, Sessions, create_app
 
 
 @pytest.mark.parametrize(

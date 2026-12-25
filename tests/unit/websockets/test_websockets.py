@@ -1,7 +1,8 @@
 import importlib.util
 
-import fastapi_canon.websockets
 import pytest
+
+import fastapi_canon.websockets
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.websockets import testing
 from fastapi_canon.websockets.codegen import bindings

@@ -12,8 +12,7 @@ from starlette.middleware.base import BaseHTTPMiddleware
 from starlette.middleware.cors import CORSMiddleware
 from starlette.requests import Request
 from starlette.responses import Response
-from starlette.types import ASGIApp, Message, Receive, Send
-from starlette.types import Scope as ASGIScope
+from starlette.types import ASGIApp, Message, Receive, Scope as ASGIScope, Send
 
 from fastapi_canon import Composition, Feature, Inject, Router
 from fastapi_canon.errors import FeatureConfigurationError

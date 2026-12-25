@@ -7,7 +7,7 @@ from pathlib import Path, PurePosixPath
 from .errors import GeneratedOutputError
 
 
-def write_generated_files(
+def write_generated_files(  # noqa: C901, PLR0912 -- checks each file before the first write
     output: Path,
     files: Mapping[str, str],
     *,

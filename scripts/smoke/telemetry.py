@@ -16,6 +16,7 @@ def _resource_telemetry_check(selected: set[str]) -> None:
 
     if "--httpx" in selected:
         import httpx
+
         from fastapi_canon.integrations.opentelemetry.httpx import instrument_httpx
 
         def application(_environ, start_response):
@@ -30,10 +31,11 @@ def _resource_telemetry_check(selected: set[str]) -> None:
             assert not client.is_closed
             assert client.get("/").status_code == 200
     if "--sqlalchemy" in selected:
+        from sqlalchemy import create_engine, text
+
         from fastapi_canon.integrations.opentelemetry.sqlalchemy import (
             instrument_sqlalchemy,
         )
-        from sqlalchemy import create_engine, text
 
         engine = create_engine("sqlite://")
         try:
@@ -51,6 +53,7 @@ def _resource_telemetry_check(selected: set[str]) -> None:
 def _observation_check(*, enabled: bool) -> None:
     from dishka import FromDishka, Provider, Scope, provide
     from dishka.integrations.fastapi import inject
+
     from fastapi_canon import Composition, Feature, Router
     from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
 

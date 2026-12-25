@@ -1,4 +1,5 @@
 import pytest
+
 from fastapi_canon import WebSocket
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 

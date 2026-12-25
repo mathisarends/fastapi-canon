@@ -2,13 +2,13 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
 import pytest
+from pydantic import Field, TypeAdapter
+
 from fastapi_canon import Error
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.groups import OperationGroup, binary_stream
 from fastapi_canon.websockets.server import WebSocketServer
-from pydantic import Field, TypeAdapter
-
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import server_for
 from tests.fixtures.websockets import CamelModel

@@ -1,12 +1,12 @@
 import asyncio
 
 import pytest
-from fastapi_canon import Error, Router, authenticated
-from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import BaseModel
 from starlette.requests import HTTPConnection
 
+from fastapi_canon import Error, Router, authenticated
+from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.testing import InMemorySocketFactory
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.helpers import auth_session

@@ -9,12 +9,12 @@ from types import ModuleType
 from typing import Any
 
 import pytest
+
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
 )
 from fastapi_canon.websockets.openrpc import render_openrpc
-
 from tests.fixtures.contracts import WEBSOCKET_SERVER
 from tests.fixtures.websocket_runtime import (
     write_python_runtime,

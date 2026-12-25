@@ -1,6 +1,8 @@
 from typing import Literal
 
 from fastapi import FastAPI
+from pydantic import BaseModel, ConfigDict
+
 from fastapi_canon import (
     Composition,
     Feature,
@@ -9,7 +11,6 @@ from fastapi_canon import (
     WebSocket,
 )
 from fastapi_canon.websockets import Socket
-from pydantic import BaseModel, ConfigDict
 
 
 class Ping(BaseModel):

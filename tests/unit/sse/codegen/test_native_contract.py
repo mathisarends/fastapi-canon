@@ -1,6 +1,7 @@
 from copy import deepcopy
 
 import httpx
+
 from examples.sse.native_proxy import create_app
 from examples.sse.rest_codegen import rest_codegen_document
 from fastapi_canon.codegen.openapi import export_schema

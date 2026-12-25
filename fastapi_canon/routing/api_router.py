@@ -100,7 +100,7 @@ class Router(WebRTCRouter):
             raise ResponseConfigurationError(
                 f"event stream {path!r} infers its event contract; remove response="
             )
-        from fastapi_canon.sse.streams import stream_endpoint, stream_operations
+        from fastapi_canon.sse.streams import stream_endpoint, stream_operations  # noqa: PLC0415 -- load the transport only when used
 
         local = normalize_raises(raises, parameter="raises")
         gates = gate_requirements(requires, path=self.prefix + path)

@@ -30,7 +30,7 @@ from .ir import Contract, Operation, Parameter
 from .templating import add_filters, environment
 
 
-def generate_python(
+def generate_python(  # noqa: C901, PLR0912, PLR0915 -- renders one file from top to bottom
     contract: Contract,
     *,
     http_client: HttpClient = "httpx",

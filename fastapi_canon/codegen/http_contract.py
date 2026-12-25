@@ -212,7 +212,7 @@ def _media_kind(media: str) -> str:
     return "binary"
 
 
-def _parameters(
+def _parameters(  # noqa: C901 -- one branch per parameter form
     document: dict[str, Any],
     item: dict[str, Any],
     op: _HttpOperation,
@@ -281,7 +281,7 @@ def _parameters(
     return tuple(parameters)
 
 
-def _wire_parameter(
+def _wire_parameter(  # noqa: PLR0911 -- one branch per parameter form
     document: dict[str, Any],
     schema: Any,
     *,

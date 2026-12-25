@@ -295,7 +295,7 @@ class _HttpMethod:
         default = "" if request.required else " | Unset = UNSET"
         signature.append(f"body: {annotation}{default}")
 
-    def _response(self, hint: str) -> _ResponseShape:
+    def _response(self, hint: str) -> _ResponseShape:  # noqa: C901, PLR0912 -- renders one file from top to bottom
         annotations = []
         cases = []
         downloads = False

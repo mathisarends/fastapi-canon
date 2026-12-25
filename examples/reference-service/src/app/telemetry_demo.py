@@ -8,9 +8,6 @@ from dataclasses import replace
 import httpx2
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, Inject, Router
-from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter  # noqa: PLC2701 -- the log SDK is public only here
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk._logs import LoggerProvider  # noqa: PLC2701 -- the log SDK is public only here
@@ -20,6 +17,10 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
 from starlette.types import Lifespan
+
+from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon.integrations.database import Database
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 
 from .main import composition, create_app
 from .telemetry_logging import export_python_logs

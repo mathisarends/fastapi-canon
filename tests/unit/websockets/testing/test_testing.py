@@ -2,6 +2,7 @@ import asyncio
 
 import pytest
 from fastapi import FastAPI
+
 from fastapi_canon import Composition, Error, Feature, Router, WebSocket, gate
 from fastapi_canon.websockets import ConnectionClose, Disconnect
 from fastapi_canon.websockets.definition import ServiceDefinition
@@ -12,7 +13,6 @@ from fastapi_canon.websockets.testing import (
     SocketFaults,
     WebSocketTestClient,
 )
-
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 

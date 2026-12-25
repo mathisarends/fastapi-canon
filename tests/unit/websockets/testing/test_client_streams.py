@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 from fastapi import FastAPI
+
 from fastapi_canon import Composition, Error, Feature, Inject, Router
 from fastapi_canon.websockets import Connection, ConnectionClose
 from fastapi_canon.websockets.testing import (

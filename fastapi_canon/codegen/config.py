@@ -25,7 +25,7 @@ class Configuration:
     targets: tuple[TargetConfig, ...]
 
 
-def load_config(path: Path) -> Configuration:
+def load_config(path: Path) -> Configuration:  # noqa: C901 -- validates each setting in order
     path = path.resolve()
     document = read_configuration(path)
     raw = document.codegen
@@ -89,7 +89,7 @@ def load_config(path: Path) -> Configuration:
     return Configuration(path=path, app=app, contracts=contracts, targets=targets)
 
 
-def _target(root: Path, name: str, value: object) -> TargetConfig:
+def _target(root: Path, name: str, value: object) -> TargetConfig:  # noqa: C901, PLR0912 -- validates each setting in order
     if not name.isidentifier():
         raise ConfigurationError("Target names must be identifiers")
     if not isinstance(value, dict):

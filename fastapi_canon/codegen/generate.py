@@ -36,7 +36,7 @@ class StepResult:
     output: str = ""
 
 
-def generate(
+def generate(  # noqa: C901, PLR0912, PLR0915 -- runs the generation steps in order
     config: Configuration,
     *,
     targets: tuple[str, ...] = (),

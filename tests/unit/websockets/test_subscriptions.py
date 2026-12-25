@@ -5,6 +5,7 @@ from contextlib import asynccontextmanager
 from typing import cast
 
 import pytest
+
 from fastapi_canon import Error, Router
 from fastapi_canon.websockets import Limits, Middleware
 from fastapi_canon.websockets.definition import ServiceDefinition
@@ -12,7 +13,6 @@ from fastapi_canon.websockets.dependencies import EmptyResolver
 from fastapi_canon.websockets.envelopes import RequestEnvelope
 from fastapi_canon.websockets.server import CLIENT_CANCEL
 from fastapi_canon.websockets.subscriptions import SubscriptionSession
-
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.lifetimes import cancelling, closed_after
 from tests.fixtures.websocket_calls import group_of, server_for

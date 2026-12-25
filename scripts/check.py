@@ -9,7 +9,6 @@ from time import perf_counter
 
 _ROOT = Path(__file__).resolve().parents[1]
 _REFERENCE = _ROOT / "examples/reference-service"
-_TRANSPORTS = ("sse", "websockets")
 _CLIENT_PROJECTS = (
     "examples/sse/agent_runs",
     "examples/websockets/generated_clients",
@@ -23,7 +22,7 @@ def _main() -> None:
     parser = argparse.ArgumentParser(description="Run Canon quality gates")
     parser.add_argument(
         "gate",
-        choices=("all", "architecture", "lint", "types", "test", "clients"),
+        choices=("all", "lint", "types", "test", "clients"),
     )
     parser.add_argument("--report-dir", type=Path)
     parser.add_argument(
@@ -33,46 +32,12 @@ def _main() -> None:
     )
     args = parser.parse_args()
     runner = _RunCheck(args.report_dir)
-    gates = (
-        ("architecture", "lint", "types", "test", "clients")
-        if args.gate == "all"
-        else (args.gate,)
-    )
+    gates = ("lint", "types", "test", "clients") if args.gate == "all" else (args.gate,)
     for gate in gates:
         runner.gate = gate
-        if gate == "architecture":
-            runner(
-                _ROOT,
-                "uv",
-                "run",
-                "--frozen",
-                "smelt",
-                "check",
-                python=False,
-            )
-        elif gate == "lint":
+        if gate == "lint":
             runner(_ROOT, "scripts/check_documentation.py")
-            runner(_ROOT, "-m", "ruff", "check", "--no-cache", ".")
-            runner(_ROOT, "-m", "ruff", "format", "--no-cache", "--check", ".")
-            for transport in _TRANSPORTS:
-                sources = [f"fastapi_canon/{transport}"]
-                if transport == "sse":
-                    sources.append("fastapi_canon/codegen/openapi")
-                config = (
-                    "--config",
-                    f"fastapi_canon/{transport}/.ruff.toml",
-                )
-                runner(_ROOT, "-m", "ruff", "check", "--no-cache", *config, *sources)
-                runner(
-                    _ROOT,
-                    "-m",
-                    "ruff",
-                    "format",
-                    "--no-cache",
-                    "--check",
-                    *config,
-                    *sources,
-                )
+            runner(_ROOT, "uv", "run", "--frozen", "smelt", "verify", python=False)
         elif gate == "types":
             example = "examples/canonical_errors/fastapi-canon.toml"
             runner(

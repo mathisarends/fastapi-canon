@@ -67,7 +67,7 @@ _MODEL_PREFIXES = {
 }
 
 
-def require_discriminator_tags(
+def require_discriminator_tags(  # noqa: C901 -- one branch per schema form
     documents: Mapping[str, Any],
 ) -> dict[str, dict[str, JsonValue]]:
     result = deepcopy(dict(documents))
@@ -244,7 +244,7 @@ def _client_models(document: Mapping[str, Any]) -> dict[str, JsonValue]:
     schemas: dict[str, Any] = document.get("components", {}).get("schemas", {})
     if not schemas:
         return {}
-    from fastapi_canon.websockets.codegen import build_ir
+    from fastapi_canon.websockets.codegen import build_ir  # noqa: PLC0415 -- load the generator only when used
 
     declared = {
         declaration.name for declaration in build_ir(dict(document)).declarations

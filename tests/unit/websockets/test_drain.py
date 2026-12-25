@@ -5,10 +5,13 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
-import fastapi_canon.websockets.drain as module
 import httpx
 import pytest
 import uvicorn
+from websockets.asyncio.client import connect
+from websockets.exceptions import ConnectionClosed, InvalidStatus
+
+import fastapi_canon.websockets.drain as module
 from fastapi_canon import Error, Inject, Router, authenticated
 from fastapi_canon.websockets import (
     ConnectionClose,
@@ -25,9 +28,6 @@ from fastapi_canon.websockets.testing import (
     InMemorySocket,
     InMemorySocketFactory,
 )
-from websockets.asyncio.client import connect
-from websockets.exceptions import ConnectionClosed, InvalidStatus
-
 from tests.fixtures.lifetimes import cancelling, uvicorn_running
 from tests.fixtures.websocket_calls import group_of, socket_of
 from tests.fixtures.websockets import app_for, app_with, drain_of, router_for

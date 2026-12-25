@@ -4,6 +4,10 @@ from enum import StrEnum
 
 import httpx
 import pytest
+from fastapi import FastAPI
+from fastapi.sse import EventSourceResponse
+from pydantic import TypeAdapter, ValidationError
+
 from examples.sse.agent_runs import app
 from examples.sse.agent_runs.generated_python import (
     Client,
@@ -16,12 +20,9 @@ from examples.sse.agent_runs.generated_python import (
 )
 from examples.sse.agent_runs.generated_python.models import RunEvent, RunRequest
 from examples.sse.agent_runs.generated_python.sse.runtime import iter_sse
-from fastapi import FastAPI
-from fastapi.sse import EventSourceResponse
 from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.sse.codegen import build_ir, generate_python
-from pydantic import TypeAdapter, ValidationError
 from tests.unit.sse.codegen.helpers import load_models, load_package
 
 

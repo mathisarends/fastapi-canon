@@ -292,7 +292,7 @@ class CheckContracts:
                 )
         return operation
 
-    def _registered_transport(
+    def _registered_transport(  # noqa: PLR0911 -- one branch per route kind
         self, registration: CallRegistration, target: ast.expr
     ) -> str | None:
         module, declaration, handler, enclosing = registration
@@ -652,7 +652,7 @@ class CheckContracts:
         self._expanded(socket[1], operation)
         return [socket]
 
-    def _operation(
+    def _operation(  # noqa: C901, PLR0912 -- one branch per route kind
         self,
         operation: _CheckOperation,
         function: SourceDefinition,
@@ -1104,7 +1104,7 @@ class CheckContracts:
                     )
         return flow
 
-    def _compare(
+    def _compare(  # noqa: C901 -- one branch per route kind
         self,
         operation: _CheckOperation,
         flow: ExceptionFlow,

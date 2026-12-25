@@ -9,10 +9,8 @@ from fastapi import (
     Depends,
     FastAPI,
     HTTPException,
-    WebSocketException,
-)
-from fastapi import (
     WebSocket as FastAPIWebSocket,
+    WebSocketException,
 )
 from pydantic import BaseModel
 

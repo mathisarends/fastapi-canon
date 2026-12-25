@@ -6,12 +6,12 @@ from types import ModuleType
 from typing import Annotated, Any, Literal
 
 import pytest
+from pydantic import BaseModel, ConfigDict, Field, RootModel
+
 from fastapi_canon import Router
 from fastapi_canon.websockets.codegen import PythonClientOptions
 from fastapi_canon.websockets.openrpc import render_openrpc
 from fastapi_canon.websockets.server import WebSocketServer
-from pydantic import BaseModel, ConfigDict, Field, RootModel
-
 from tests.fixtures.contracts import WEBSOCKET_SERVER
 from tests.fixtures.websocket_calls import group_of, server_for
 from tests.fixtures.websocket_runtime import write_python_runtime

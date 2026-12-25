@@ -8,8 +8,7 @@ from typing import Self, override
 from fastapi_canon.errors import MissingDependencyError
 
 try:
-    from opentelemetry import context, propagate, trace
-    from opentelemetry import metrics as otel_metrics
+    from opentelemetry import context, metrics as otel_metrics, propagate, trace
     from opentelemetry.baggage.propagation import W3CBaggagePropagator
     from opentelemetry.metrics import MeterProvider
     from opentelemetry.trace import (
@@ -223,7 +222,7 @@ class WebSocketTelemetry(Middleware):
                 span.record_exception(error)
 
     @asynccontextmanager
-    async def connection(self, scope: ConnectionScope) -> AsyncGenerator[None, None]:
+    async def connection(self, scope: ConnectionScope) -> AsyncGenerator[None, None]:  # noqa: C901, PLR0912 -- follows one call from start to end
         excluded = self._exclude is not None and self._exclude(scope)
         exclusion = self._excluded.set(excluded)
         attached = None
@@ -286,7 +285,7 @@ class WebSocketTelemetry(Middleware):
             self._excluded.reset(exclusion)
 
     @asynccontextmanager
-    async def request(self, scope: RequestScope) -> AsyncGenerator[None, None]:
+    async def request(self, scope: RequestScope) -> AsyncGenerator[None, None]:  # noqa: C901, PLR0912 -- follows one call from start to end
         if self._excluded.get() or (self._exclude is not None and self._exclude(scope)):
             yield
             return

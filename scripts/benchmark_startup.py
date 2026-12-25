@@ -10,11 +10,12 @@ from pathlib import Path
 from time import perf_counter
 
 from fastapi import FastAPI
-from fastapi_canon import Composition, Error, Feature, Router
-from fastapi_canon.integrations.database import AlembicMigrations, Database
 from pydantic import BaseModel
 from sqlalchemy import Column, Integer, MetaData, String, Table, event
 from sqlalchemy.ext.asyncio import AsyncEngine
+
+from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon.integrations.database import AlembicMigrations, Database
 
 
 class _Item(BaseModel):

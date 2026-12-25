@@ -3,8 +3,9 @@ from dataclasses import dataclass
 from dishka import Provider, Scope
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fastapi_canon import Composition, Feature, Inject, Router
 from pydantic import BaseModel
+
+from fastapi_canon import Composition, Feature, Inject, Router
 
 
 class Greeting(BaseModel):

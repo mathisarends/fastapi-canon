@@ -3,6 +3,7 @@ import itertools
 import random
 
 import httpx
+
 from examples.sse.agent_runs.generated_python.sse.runtime import iter_sse
 
 ALPHABET = ["data", ":", " ", "x", "世", "👋", "\r", "\n", "\r\n", "id", "﻿"]
@@ -17,7 +18,7 @@ class Chunks(httpx.AsyncByteStream):
             yield chunk
 
 
-def reference_frames(raw: bytes) -> list[str]:
+def reference_frames(raw: bytes) -> list[str]:  # noqa: C901 -- reference parser follows the SSE algorithm
     text = codecs.decode(raw, "utf-8-sig")
     line, data, frames, skip_lf = "", [], [], False
 

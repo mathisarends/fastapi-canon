@@ -1,6 +1,7 @@
 import copy
 
 import pytest
+
 from examples.sse.agent_runs import app
 from fastapi_canon.codegen.openapi import (
     ContractError,

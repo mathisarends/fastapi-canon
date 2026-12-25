@@ -2,10 +2,10 @@ from typing import Annotated
 from uuid import UUID
 
 from fastapi import Query, status
-from fastapi_canon import Inject, Router
 
 from app.authentication.presentation import signed_in
 from app.features.tasks.application import TaskService
+from fastapi_canon import Inject, Router
 
 from .errors import task_not_found
 from .mapper import to_list_response, to_response

@@ -11,13 +11,14 @@ import time
 from pathlib import Path
 
 from fastapi import FastAPI
+from pydantic import BaseModel, ConfigDict
+from pydantic.alias_generators import to_camel
+
 from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.websockets.testing import (
     InMemoryClientSocket,
     InMemorySocketFactory,
 )
-from pydantic import BaseModel, ConfigDict
-from pydantic.alias_generators import to_camel
 
 
 class Echo(BaseModel):

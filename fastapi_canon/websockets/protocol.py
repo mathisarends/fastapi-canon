@@ -312,7 +312,7 @@ def subscription_definition(
     )
 
 
-def stream_definition(
+def stream_definition(  # noqa: C901, PLR0912 -- validates each option in order
     *,
     name: str,
     function: FunctionType,
@@ -414,7 +414,7 @@ def stream_payload(function: FunctionType, kind: str) -> Any:
     return resolve_alias(payload) if isinstance(normalized, type) else payload
 
 
-def socket_definition(
+def socket_definition(  # noqa: C901, PLR0912 -- validates each option in order
     *,
     name: str,
     function: FunctionType,

@@ -1,9 +1,9 @@
 import pytest
+from pydantic import BaseModel, ConfigDict, Field, ValidationError
+
 from fastapi_canon import Inject, Router
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.openrpc import render_openrpc
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
-
 from tests.fixtures.websocket_calls import group_of, server_for
 from tests.fixtures.websockets import CamelModel
 

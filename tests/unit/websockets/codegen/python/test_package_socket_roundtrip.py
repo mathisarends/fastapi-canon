@@ -7,6 +7,7 @@ from pathlib import Path
 from types import ModuleType
 
 import pytest
+
 from fastapi_canon import Error, Inject, Router
 from fastapi_canon.websockets import (
     BinarySocket,
@@ -17,7 +18,6 @@ from fastapi_canon.websockets import (
 )
 from fastapi_canon.websockets.codegen import PythonClientOptions
 from fastapi_canon.websockets.definition import ServiceDefinition
-
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import socket_of
 from tests.fixtures.websocket_runtime import write_python_runtime

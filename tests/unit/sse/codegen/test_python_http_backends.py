@@ -4,6 +4,7 @@ import subprocess
 import sys
 
 import pytest
+
 from examples.sse.agent_runs import app
 from fastapi_canon.codegen import write_generated_files
 from fastapi_canon.codegen.openapi import ContractError, export_schema
