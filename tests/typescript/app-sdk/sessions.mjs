@@ -105,7 +105,10 @@ const recovering = createClient({
   websocket: {
     socketFactory: (url, protocols) => {
       if (refusals-- <= 0) return new WebSocket(url, protocols);
-      const socket = Object.assign(new EventTarget(), { readyState: 0, close() {} });
+      const socket = Object.assign(new EventTarget(), {
+        readyState: 0,
+        close() {},
+      });
       queueMicrotask(() => socket.dispatchEvent(new Event("error")));
       return socket;
     },
@@ -153,4 +156,124 @@ for (const closeTransport of [undefined, true]) {
   await custom.close();
   await custom.close();
   assert.equal(closes, closeTransport ? 1 : 0);
+}
+
+function streamAdapter() {
+  let readers = 0;
+  let nextId = 0;
+  const cancellations = [];
+  const messages = [];
+  let ready = Promise.withResolvers();
+  let active = Promise.withResolvers();
+  return {
+    cancellations,
+    get readers() {
+      return readers;
+    },
+    async opening() {
+      const current = await active.promise;
+      active = Promise.withResolvers();
+      return current;
+    },
+    async publish(streamId, data, method = "jobs.updates") {
+      const delivered = Promise.withResolvers();
+      messages.push({
+        message: { method, params: { streamId, payload: { data } } },
+        delivered,
+      });
+      ready.resolve();
+      await delivered.promise;
+    },
+    async request(method, params) {
+      if (method.endsWith(".open")) {
+        const streamId = String(++nextId);
+        const gate = Promise.withResolvers();
+        active.resolve({ streamId, acknowledge: gate.resolve });
+        await gate.promise;
+        return { streamId };
+      }
+      assert.ok(method.endsWith(".cancel"));
+      cancellations.push(params.streamId);
+    },
+    async *streamMessages(signal) {
+      readers++;
+      const wake = () => ready.resolve();
+      signal.addEventListener("abort", wake);
+      try {
+        while (!signal.aborted) {
+          if (!messages.length) await ready.promise;
+          ready = Promise.withResolvers();
+          const item = messages.shift();
+          if (!item) continue;
+          yield item.message;
+          item.delivered.resolve();
+        }
+      } finally {
+        readers--;
+        signal.removeEventListener("abort", wake);
+      }
+    },
+    async close() {},
+  };
+}
+
+for (const bothPending of [false, true]) {
+  const transport = streamAdapter();
+  const overflows = [];
+  const client = createClient({
+    baseUrl: "https://unused.test",
+    websocket: {
+      transports: transport,
+      streamQueueSize: 1,
+      onStreamOverflow: (...args) => overflows.push(args),
+    },
+  });
+  const a = client.jobs.updates();
+  const left = await transport.opening();
+  if (!bothPending) {
+    left.acknowledge();
+    await a;
+  }
+  const b = client.jobs.updates();
+  const right = await transport.opening();
+  await transport.publish(left.streamId, "left");
+  await transport.publish(right.streamId, "right");
+  right.acknowledge();
+  left.acknowledge();
+  assert.equal((await (await a).next()).value.data, "left");
+  assert.equal((await (await b).next()).value.data, "right");
+  assert.deepEqual(overflows, []);
+  assert.equal(transport.readers, 1);
+  await client.close();
+  assert.deepEqual(transport.cancellations.sort(), ["1", "2"]);
+}
+
+for (const streamOverflow of ["error", "drop_oldest"]) {
+  const transport = streamAdapter();
+  const overflows = [];
+  const client = createClient({
+    baseUrl: "https://unused.test",
+    websocket: {
+      transports: transport,
+      streamQueueSize: 1,
+      streamOverflow,
+      onStreamOverflow: (...args) => overflows.push(args),
+    },
+  });
+  const a = client.jobs.updates();
+  const left = await transport.opening();
+  const b = client.jobs.updates();
+  const right = await transport.opening();
+  await transport.publish(left.streamId, "discard");
+  await transport.publish(right.streamId, "right");
+  await transport.publish(left.streamId, "left");
+  left.acknowledge();
+  right.acknowledge();
+  assert.equal((await (await b).next()).value.data, "right");
+  const next = (await a).next();
+  if (streamOverflow === "error")
+    await assert.rejects(next, { code: "stream_overflow" });
+  else assert.equal((await next).value.data, "left");
+  assert.deepEqual(overflows, [["jobs.updates", 1, "subscriber"]]);
+  await client.close();
 }
