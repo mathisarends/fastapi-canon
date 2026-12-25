@@ -8,7 +8,7 @@ from fastapi_canon.error import AnyError
 from fastapi_canon.routing import Requirements, reject_direct_options
 
 from .groups import OperationGroup
-from .options import MethodOptions, StreamOptions
+from .options import MethodKwargs, StreamKwargs
 
 
 class WebSocketRoutes:
@@ -31,7 +31,7 @@ class WebSocketRoutes:
         idempotent: bool = False,
     ) -> Callable[[Handler], Handler]: ...
 
-    def method(self, name: Any = None, /, **options: Unpack[MethodOptions]) -> Any:
+    def method(self, name: Any = None, /, **options: Unpack[MethodKwargs]) -> Any:
         if isinstance(name, FunctionType):
             reject_direct_options("router.ws.method", name, options)
             return self._group.method(name)
@@ -51,7 +51,7 @@ class WebSocketRoutes:
         requires: Requirements = (),
     ) -> Callable[[Handler], Handler]: ...
 
-    def stream(self, name: Any = None, /, **options: Unpack[StreamOptions]) -> Any:
+    def stream(self, name: Any = None, /, **options: Unpack[StreamKwargs]) -> Any:
         if isinstance(name, FunctionType):
             reject_direct_options("router.ws.stream", name, options)
             return self._group.stream(name)

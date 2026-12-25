@@ -86,6 +86,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Read `feature.routers` instead of `feature.all_routers`. Declare methods and
   message streams with `router.ws` and include children with `Router(include=[...])`.
   WebSocket mount state and operation groups are private.
+- Rename the `RouterOptions`, `RouteOptions`, `APIRouteOptions`,
+  `IncludeRouterOptions` and `WebSocketOptions` TypedDict imports to
+  `RouterKwargs`, `RouteKwargs`, `APIRouteKwargs`, `IncludeRouterKwargs` and
+  `WebSocketKwargs`. Use them for `**kwargs` after the path or included router.
+  Keep `ErrorOptions` and `BackgroundOptions` as values.
 
 ### Added
 

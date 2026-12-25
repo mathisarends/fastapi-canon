@@ -16,6 +16,7 @@ from fastapi_canon.routing import (
     Requirements,
     admission_requirements,
 )
+from fastapi_canon.websocket_kwargs import MountKwargs
 from fastapi_canon.websockets import Limits, Middleware
 from fastapi_canon.websockets.definition import (
     ServiceDefinition,
@@ -29,7 +30,6 @@ from fastapi_canon.websockets.endpoints import (
     MethodEndpoint,
 )
 from fastapi_canon.websockets.groups import OperationGroup
-from fastapi_canon.websockets.options import MountOptions
 
 from .roots import attach_dependency_roots
 from .serving import LocateEndpoint, endpoint_handler, observed_admission
@@ -54,7 +54,7 @@ class RouterMount:
         *,
         requires: Requirements,
         raises: Sequence[AnyError],
-        **options: Unpack[MountOptions],
+        **options: Unpack[MountKwargs],
     ) -> Self:
         gates = admission_requirements(
             requires, path=router.prefix + path, inherited=router.raises, raises=raises

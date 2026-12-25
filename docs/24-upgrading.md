@@ -6,6 +6,7 @@ Apply the table, then read the sections above your version, oldest first.
 
 | Area | Before | Now |
 | --- | --- | --- |
+| Wrappers | `*Options` TypedDicts | [`*Kwargs`](20-routers.md#typed-http-options) |
 | HTTP | `router.include_routers(a, b, tags=["shared"])` | `Router(include=[a, b], tags=["shared"])` |
 | HTTP | `APIRouter` from `fastapi_canon` | `Router` |
 | HTTP | `Error(Missing, ...)`, `exception=` | `Error(error=Missing, ...)` |
@@ -506,7 +507,7 @@ Regenerate your TypeScript `app-sdk`. Call methods on their namespace, such as
   JSON `null` and extra fields in parameter models.
 - Replace `@router.sse` with [GET or POST routes](03-streaming.md) using
   `response_class=EventSourceResponse`. Give each method its own operation ID.
-  Replace `StreamOptions` with `APIRouteOptions`. Remove stale SSE diagnostic
+  Replace `StreamOptions` with `APIRouteKwargs`. Remove stale SSE diagnostic
   allowances and empty allowance files.
 - Declare `RpcChannel(namespace="tasks")`, register handlers, then call
   `router.include_channel(tasks, path="/{project_id}/rpc")`. Replace `path_model`

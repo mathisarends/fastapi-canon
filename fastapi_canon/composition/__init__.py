@@ -1,5 +1,5 @@
 # smelt: ignore-next[api/foreign-reexport] -- the composition layer assembles routers
-from fastapi_canon.routing.api_router import Router, WebSocketOptions
+from fastapi_canon.routing.api_router import Router
 
 from .application import Composition
 from .background import Background, BackgroundOptions
@@ -18,7 +18,6 @@ __all__ = [
     "Router",
     "Scoped",
     "ServiceScope",
-    "WebSocketOptions",
     "check_app",
     "inspect_app",
     "request_scope",

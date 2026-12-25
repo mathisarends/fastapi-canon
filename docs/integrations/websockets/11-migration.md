@@ -56,7 +56,7 @@ Update your tools:
 
 1. Replace `WebSocketChannel(namespace="tasks")` with `Router(namespace="tasks")`
    and declare its operations with `@tasks.ws.method()` and `@tasks.ws.stream()`.
-   Replace `ChannelOptions` with `WebSocketOptions`. Import both from `fastapi_canon`.
+   Replace `ChannelOptions` with `WebSocketKwargs`. Import both from `fastapi_canon`.
 2. Replace `channels=` with `Feature(routers=[...])`. Replace `.child()` and
    `.include_channel()` with a router that carries the full name, such as
    `Router(namespace="group.tasks")`, and include it in its parent.

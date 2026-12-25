@@ -33,31 +33,30 @@ router.get("/")(list_memories)
 memory = Feature(name="memory", routers=[router])
 ```
 
-Register only the parent. Children inherit its prefix, tags, gates and errors.
-Only `/memories/settings` adds the two settings errors. For one operation,
-put `raises=` on its decorator.
-
-Use `Router(include=[a, b], tags=["shared"])` to tag both children in order.
+Register only the parent. Children inherit prefix, tags, gates and errors.
+Pass children in route order. Put operation-specific errors on the decorator.
 
 ## Typed HTTP options
 
-Type wrappers with `RouteOptions`, `APIRouteOptions`, `RouterOptions` and
-`IncludeRouterOptions` from `fastapi_canon`.
+Forward keyword arguments with `RouterKwargs`, `RouteKwargs`, `APIRouteKwargs`
+or `IncludeRouterKwargs` from `fastapi_canon`. Pass `*Options` objects such as
+`ErrorOptions` as one value.
 
 ```python
-router = Router(namespace="projects", prefix="/v1", redirect_slashes=False)
+from typing import Unpack
+
+from fastapi_canon import Router, RouterKwargs
 
 
-@router.get("/projects")
-async def list_projects() -> list[str]:
-    return ["canon"]
+def routes(**kwargs: Unpack[RouterKwargs]) -> Router:
+    return Router(**kwargs)
+
+
+router = routes(namespace="projects", prefix="/v1", requires=signed_in)
 ```
 
-FastAPI infers `list[str]` from the return type. Override `response_model`
-for a different public schema. Even POST defaults to 200. Use
-`status_code=201` for Created.
-
-Register all routes before building the application.
+Pass `path` and the child router separately. Set `response_model` to override the
+return annotation and `status_code=201` for Created.
 
 ## Typed callable endpoints
 
@@ -296,13 +295,13 @@ native `@router.websocket` handlers on a separate router.
 
 ## Share WebSocket connection options
 
-Share transport settings between connections with `WebSocketOptions`:
+Share transport settings between connections with `WebSocketKwargs`:
 
 ```python
-from fastapi_canon import Router, WebSocket, WebSocketOptions
+from fastapi_canon import Router, WebSocket, WebSocketKwargs
 from fastapi_canon.websockets import Limits
 
-shared: WebSocketOptions = {"limits": Limits(), "middleware": [audit]}
+shared: WebSocketKwargs = {"limits": Limits(), "middleware": [audit]}
 projects = Router(namespace="projects", websocket=WebSocket("/session", **shared))
 tasks = Router(namespace="tasks", websocket=WebSocket("/tasks/session", **shared))
 ```

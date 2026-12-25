@@ -40,7 +40,7 @@ class FormLimits(TypedDict, total=False):
     max_part_size: int
 
 
-class OpenAPIOptions[DependencyT](TypedDict, total=False):
+class OpenAPIKwargs[DependencyT](TypedDict, total=False):
     tags: list[str | Enum] | None
     dependencies: Sequence[DependencyT] | None
     # smelt: ignore-next[typing/untyped-dict-field] -- FastAPI's responses
@@ -53,18 +53,16 @@ class OpenAPIOptions[DependencyT](TypedDict, total=False):
     form_limits: FormLimits | None
 
 
-class _IncludeRouterOptions[DependencyT](OpenAPIOptions[DependencyT], total=False):
+class _IncludeRouterKwargs[DependencyT](OpenAPIKwargs[DependencyT], total=False):
     prefix: str
     default_response_class: type[Response]
 
 
-class IncludeRouterOptions(_IncludeRouterOptions[RouteDependency]):
+class IncludeRouterKwargs(_IncludeRouterKwargs[RouteDependency]):
     pass
 
 
-class FastAPIRouterOptions[DependencyT](
-    _IncludeRouterOptions[DependencyT], total=False
-):
+class FastAPIRouterKwargs[DependencyT](_IncludeRouterKwargs[DependencyT], total=False):
     routes: list[BaseRoute] | None
     redirect_slashes: bool
     default: ASGIApp | None
@@ -76,14 +74,14 @@ class FastAPIRouterOptions[DependencyT](
     strict_content_type: bool
 
 
-class RouterOptions(FastAPIRouterOptions[RouteDependency], total=False):
+class HttpRouterKwargs(FastAPIRouterKwargs[RouteDependency], total=False):
     namespace: str | None
     raises: Sequence[AnyError]
     http_statuses: Sequence[int]
     requires: Requirements
 
 
-class _RouteOptions[DependencyT](OpenAPIOptions[DependencyT], total=False):
+class _RouteKwargs[DependencyT](OpenAPIKwargs[DependencyT], total=False):
     response_model: Any
     status_code: int | None
     summary: str | None
@@ -102,15 +100,30 @@ class _RouteOptions[DependencyT](OpenAPIOptions[DependencyT], total=False):
     openapi_extra: dict[str, Any] | None
 
 
-class RouteOptions(_RouteOptions[RouteDependency]):
+class NativeRouteKwargs(_RouteKwargs[RouteDependency]):
     pass
 
 
-class _APIRouteOptions[DependencyT](_RouteOptions[DependencyT], total=False):
+class _APIRouteKwargs[DependencyT](_RouteKwargs[DependencyT], total=False):
     methods: list[str] | None
 
 
-class APIRouteOptions(_APIRouteOptions[RouteDependency]):
+class NativeAPIRouteKwargs(_APIRouteKwargs[RouteDependency]):
+    pass
+
+
+class _OperationKwargs(TypedDict, total=False):
+    raises: Sequence[AnyError]
+    http_statuses: Sequence[int]
+    requires: Requirements
+    response: CanonResponse | None
+
+
+class RouteKwargs(NativeRouteKwargs, _OperationKwargs):
+    pass
+
+
+class APIRouteKwargs(NativeAPIRouteKwargs, _OperationKwargs):
     pass
 
 
@@ -135,7 +148,7 @@ class HttpRouter(APIRouter):
         raises: Sequence[AnyError] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
-        **kwargs: Unpack[FastAPIRouterOptions[RouteDependency]],
+        **kwargs: Unpack[FastAPIRouterKwargs[RouteDependency]],
     ) -> None:
         _validate_namespace(namespace)
         self.namespace = namespace
@@ -159,7 +172,7 @@ class HttpRouter(APIRouter):
         generate_id = kwargs.pop(
             "generate_unique_id_function", self._generate_operation_id
         )
-        super().__init__(**cast(FastAPIRouterOptions[params.Depends], kwargs))
+        super().__init__(**cast(FastAPIRouterKwargs[params.Depends], kwargs))
         self.generate_unique_id_function = generate_id
         if self.raises or self.http_statuses:
             self.callbacks = [
@@ -181,10 +194,10 @@ class HttpRouter(APIRouter):
         return tuple({id(registry): registry for registry in registries}.values())
 
     def include_router(
-        self, router: APIRouter, **kwargs: Unpack[IncludeRouterOptions]
+        self, router: APIRouter, **kwargs: Unpack[IncludeRouterKwargs]
     ) -> None:
         super().include_router(
-            router, **cast(_IncludeRouterOptions[params.Depends], kwargs)
+            router, **cast(_IncludeRouterKwargs[params.Depends], kwargs)
         )
         if isinstance(router, HttpRouter):
             self._included_error_registries.extend(router.error_registries)
@@ -219,7 +232,7 @@ class HttpRouter(APIRouter):
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         response: CanonResponse | None = None,
-        **kwargs: Unpack[APIRouteOptions],
+        **kwargs: Unpack[NativeAPIRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
         local_raises = normalize_raises(raises, parameter="raises")
         gates = gate_requirements(requires, path=self.prefix + path)
@@ -274,7 +287,7 @@ class HttpRouter(APIRouter):
             error_origins[str(id(error))] = "router.requires"
 
         def register(endpoint: CallableT) -> CallableT:
-            configured: APIRouteOptions = {
+            configured: NativeAPIRouteKwargs = {
                 **kwargs,
                 "openapi_extra": _RouteMetadata(
                     kwargs.get("openapi_extra") or {},
@@ -290,7 +303,7 @@ class HttpRouter(APIRouter):
                 ),
             }
             return super(HttpRouter, self).api_route(
-                path, **cast(_APIRouteOptions[params.Depends], configured)
+                path, **cast(_APIRouteKwargs[params.Depends], configured)
             )(endpoint)
 
         return register
@@ -303,7 +316,7 @@ class HttpRouter(APIRouter):
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         response: CanonResponse | None = None,
-        **kwargs: Unpack[RouteOptions],
+        **kwargs: Unpack[NativeRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
         return self._method_route(
             "GET",
@@ -323,7 +336,7 @@ class HttpRouter(APIRouter):
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         response: CanonResponse | None = None,
-        **kwargs: Unpack[RouteOptions],
+        **kwargs: Unpack[NativeRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
         return self._method_route(
             "PUT",
@@ -343,7 +356,7 @@ class HttpRouter(APIRouter):
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         response: CanonResponse | None = None,
-        **kwargs: Unpack[RouteOptions],
+        **kwargs: Unpack[NativeRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
         return self._method_route(
             "POST",
@@ -363,7 +376,7 @@ class HttpRouter(APIRouter):
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         response: CanonResponse | None = None,
-        **kwargs: Unpack[RouteOptions],
+        **kwargs: Unpack[NativeRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
         return self._method_route(
             "DELETE",
@@ -383,7 +396,7 @@ class HttpRouter(APIRouter):
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         response: CanonResponse | None = None,
-        **kwargs: Unpack[RouteOptions],
+        **kwargs: Unpack[NativeRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
         return self._method_route(
             "OPTIONS",
@@ -403,7 +416,7 @@ class HttpRouter(APIRouter):
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         response: CanonResponse | None = None,
-        **kwargs: Unpack[RouteOptions],
+        **kwargs: Unpack[NativeRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
         return self._method_route(
             "HEAD",
@@ -423,7 +436,7 @@ class HttpRouter(APIRouter):
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         response: CanonResponse | None = None,
-        **kwargs: Unpack[RouteOptions],
+        **kwargs: Unpack[NativeRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
         return self._method_route(
             "PATCH",
@@ -443,7 +456,7 @@ class HttpRouter(APIRouter):
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         response: CanonResponse | None = None,
-        **kwargs: Unpack[RouteOptions],
+        **kwargs: Unpack[NativeRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
         return self._method_route(
             "TRACE",
@@ -480,7 +493,7 @@ class HttpRouter(APIRouter):
         http_statuses: Sequence[int],
         response: CanonResponse | None,
         requires: Requirements,
-        kwargs: RouteOptions,
+        kwargs: NativeRouteKwargs,
     ) -> Callable[[CallableT], CallableT]:
         return self.api_route(
             path,
