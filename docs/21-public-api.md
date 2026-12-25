@@ -27,14 +27,14 @@ scope.
 
 | Responsibility | Public imports | Guide |
 | --- | --- | --- |
-| Application routers and WebSocket endpoints | `fastapi_canon.Router`, `fastapi_canon.WebSocket` | [One feature router](20-routers.md) |
+| Application routers and WebSocket connections | `fastapi_canon.Router`, `fastapi_canon.WebSocket` | [One feature router](20-routers.md) |
 | Application composition and Dishka lifecycle | `fastapi_canon.Composition`, `Feature`, `Bundle` | [Composition](05-composition.md#features) |
 | Scripts and CLI commands | `Composition.run()`, `Composition.container()` | [Outside the app](05-composition.md#outside-the-app) |
 | Tests of a running app | `fastapi_canon.testing.running`, `Services` | [Testing](14-testing.md) |
 | Background handlers and shutdown | `fastapi_canon.Background`, `BackgroundOptions` | [Background](13-background.md) |
 | Service identity and structured logging | `fastapi_canon.Service`, `fastapi_canon.logging.Logging`, `RequestLogging`, `Redaction`, `activate_logging`, `uvicorn_config` | [Observability](10-observability.md#structured-logging) |
 | Injected services and gate values | `fastapi_canon.Inject` | [Dependency injection](integrations/websockets/06-dependencies.md) |
-| Composition checks and installed HTTP descriptions | `Composition.check(app)`, `fastapi_canon.check_app(app)`, `fastapi_canon.inspect_app(app)`; values `fastapi_canon.diagnostics.CheckReport`, `CheckIssue`, `CheckContext`, `CompositionInfo`, `FeatureInfo`, `OperationInfo`, `MountInfo` | [System checks](23-checks-and-diagnostics.md) |
+| Composition checks and installed descriptions | `Composition.check(app)`, `fastapi_canon.check_app(app)`, `fastapi_canon.inspect_app(app)`; values `fastapi_canon.diagnostics.CheckReport`, `CheckIssue`, `CheckContext`, `CompositionInfo`, `FeatureInfo`, `OperationInfo`, `WebSocketInfo`, `McpEndpointInfo` | [System checks](23-checks-and-diagnostics.md) |
 | Database ownership, feature tables, migrations and locks | `fastapi_canon.integrations.database.Database`, `AlembicMigrations`, `AcquireTransactionLock`, `installed_database`, `InstalledDatabase`, `run_migrations` | [Databases](09-database.md) |
 | Short service scopes | `fastapi_canon.Scoped`, `ServiceScope` | [Databases](09-database.md) |
 | Access gates and authentication | `fastapi_canon.authenticated`, `gate`, `Gate` | [Access gates](05-composition.md#access-gates) |
@@ -44,7 +44,7 @@ scope.
 | WebSocket methods and message streams | `@router.ws.method()`, `@router.ws.stream()`; `fastapi_canon.websockets.WebSocketRoutes` for annotations | [WebSockets](04-websockets.md) |
 | WebSocket connections | `Router(websocket=WebSocket(...))`, `Composition(websocket=WebSocket(...))` with `fastapi_canon.WebSocket` | [Connections](04-websockets.md#a-connection-for-one-router) |
 | Typed or raw WebSocket messages and binary streams | `@router.socket(path)`, `@router.stream(path)`; `Socket` | [Sockets](integrations/websockets/05-sockets.md), [binary streams](integrations/websockets/04-streams.md) |
-| WebSocket mount settings | `fastapi_canon.WebSocketOptions` | [Connection options](20-routers.md#share-websocket-connection-options) |
+| Shared connection settings | `fastapi_canon.WebSocketOptions` | [Connection options](20-routers.md#share-websocket-connection-options) |
 | WebRTC signaling | `@webrtc`, `Peer`, `WebRTC`, `IceServer` and `signaling_peer` from `fastapi_canon.integrations.webrtc` | [WebRTC](11-webrtc.md) |
 | Contract export | `fastapi_canon.export_contracts`; `fastapi_canon.contracts.Contracts`, `ContractSelection`; `fastapi-canon contracts export` | [Application export](22-contracts.md) |
 | Canon errors | `fastapi_canon.errors.CanonError`; `ConfigurationError` for startup failures | [Problems](02-errors.md) |

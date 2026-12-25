@@ -24,7 +24,7 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
     parser = argparse.ArgumentParser(
         prog=f"fastapi-canon {command}",
         description=(
-            "Describe an installed HTTP composition from an application or synchronous app factory."
+            "Describe the installed composition of an application or synchronous app factory."
             if inspect
             else "Preflight a Composition or check the composition installed on --app."
         ),
@@ -54,11 +54,6 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
         help="Output format: text (default) or a JSON snapshot/check report",
     )
     if inspect:
-        parser.add_argument(
-            "--websockets",
-            action="store_true",
-            help="List WebSocket methods, message sockets and binary streams",
-        )
         parser.add_argument(
             "--factory",
             action="store_true",
@@ -90,8 +85,6 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
             "one application each, checked in its own process when repeated; not combined with a target or --app",
         )
     args = parser.parse_args(arguments)
-    if inspect and args.websockets:
-        return _inspect_websocket(args)
     if not inspect and args.configs:
         if args.target is not None or args.app:
             return _fail(
@@ -99,38 +92,6 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
             )
         return _check_configured(args)
     return _run(args, inspect=inspect, root=Path.cwd())
-
-
-def _inspect_websocket(args: argparse.Namespace) -> int:
-    from fastapi_canon.websockets.routes import inspect_websocket_mounts
-
-    try:
-        with open_application(
-            args.target, root=Path.cwd(), close_factory=close_installed_app
-        ) as app:
-            mounts = inspect_websocket_mounts(app)
-    except (ImportError, AttributeError, ValueError, TypeError) as error:
-        return _fail(args.format, str(error))
-    if args.format == "json":
-        print(
-            json.dumps(
-                {
-                    "schema_version": 2,
-                    "websocket_mounts": [asdict(mount) for mount in mounts],
-                },
-                indent=2,
-            )
-        )
-        return 0
-    for mount in mounts:
-        print(f"WEBSOCKET {mount.path} ({mount.kind})")
-        for method in mount.methods:
-            print(f"  method: {method}")
-        for stream in mount.streams:
-            print(f"  stream: {stream}")
-        for method in mount.methods_added_after_mount:
-            print(f"  registered after mounting: {method}")
-    return 0
 
 
 def _check_configured(args: argparse.Namespace) -> int:
@@ -201,7 +162,9 @@ def _run(
     result: CompositionInfo | CheckReport
     try:
         if inspect:
-            with open_application(args.target, root=root) as app:
+            with open_application(
+                args.target, root=root, close_factory=close_installed_app
+            ) as app:
                 result = inspect_app(app)
         elif args.target is not None or args.app:
             target = None
@@ -223,7 +186,7 @@ def _run(
     if args.format == "json":
         payload: dict[str, Any] = {} if name is None else {"name": name}
         payload.update(asdict(result))
-        payload["schema_version"] = 1
+        payload["schema_version"] = 3 if inspect else 1
         if isinstance(result, CheckReport):
             payload.update(has_errors=result.has_errors, complete=result.complete)
         print(json.dumps(payload, indent=2))
@@ -245,9 +208,17 @@ def _run(
                     print(
                         f"    error: {problem.code} {problem.status} ({problem.origin})"
                     )
-        for mount in result.mounts:
-            state = "authenticated" if mount.authenticated else "no authentication"
-            print(f"Mount {mount.kind} {mount.path} ({state})")
+        for websocket in result.websockets:
+            print(f"WebSocket {websocket.kind} {websocket.path}")
+            for method in websocket.methods:
+                print(f"  method: {method}")
+            for stream in websocket.streams:
+                print(f"  stream: {stream}")
+            for method in websocket.methods_added_late:
+                print(f"  not served, declared too late: {method}")
+        for endpoint in result.mcp_endpoints:
+            state = "authenticated" if endpoint.authenticated else "no authentication"
+            print(f"MCP endpoint {endpoint.path} ({state})")
     else:
         for issue in result.issues:
             print(f"{issue.code}: {issue.message}")

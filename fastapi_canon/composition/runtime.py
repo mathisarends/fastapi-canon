@@ -1,5 +1,6 @@
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from typing import Protocol
 
 from dishka import AsyncContainer
@@ -30,6 +31,7 @@ from .installation import (
 )
 from .installed import check_installation
 from .scopes import Scoped
+from .sockets import describe_websockets
 
 
 class UseCase[**Parameters, ResultT](Protocol):
@@ -130,7 +132,12 @@ def inspect_app(app: FastAPI) -> CompositionInfo:
     raw_app: object = app
     if not isinstance(raw_app, FastAPI):
         raise FeatureConfigurationError("app must be a FastAPI instance")
-    return installed_description(app)
+    description = installed_description(app)
+    return replace(
+        description,
+        endpoints=description._endpoints,
+        websockets=describe_websockets(app.routes),
+    )
 
 
 def _background_options(value: object) -> BackgroundOptions | None:

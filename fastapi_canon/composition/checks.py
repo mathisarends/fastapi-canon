@@ -472,8 +472,10 @@ class _CheckComposition:
             self.composition,
             validation_router=self._validation_app.router,
             registry=self.registry,
-            mounts=tuple(
-                chain.from_iterable(installer.mounts for installer in self.installers)
+            mcp_endpoints=tuple(
+                chain.from_iterable(
+                    installer.mcp_endpoints for installer in self.installers
+                )
             ),
             uninstrumented_ports=self._uninstrumented_ports,
         )

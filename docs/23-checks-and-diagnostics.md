@@ -137,7 +137,7 @@ and ICE provider also accept REQUEST.
 Every service an MCP tool, resource, prompt or one of its gates injects needs an
 APP, SESSION or REQUEST binding. Mounted `FastMCP` servers are not checked.
 
-## Explain the installed HTTP composition
+## Inspect the installed composition
 
 ```python
 from fastapi_canon import inspect_app
@@ -183,7 +183,7 @@ def test_only_these_operations_are_public() -> None:
 ```
 
 `websocket_operations` holds methods, message streams, sockets and binary streams.
-`inspect_app(app).mounts` lists MCP endpoints with `path` and `authenticated`.
+`inspect_app(app).mcp_endpoints` lists `path` and `authenticated`.
 Plain `Depends` checks, WebRTC sessions and routes outside your features are not covered.
 
 ## Add a feature check
@@ -233,16 +233,14 @@ contract export.
 Exit codes are 0 for success, 1 for findings and 2 for an invalid target or an
 incomplete report.
 
-### Inspect WebSocket mounts
+### Inspect WebSocket connections
 
-```console
-fastapi-canon inspect app.main:app --websockets
-```
+`inspect_app(app).websockets` and `fastapi-canon inspect` list each Canon
+WebSocket path with a `kind` of `connection`, `socket` or `binary_stream`.
 
-Each Canon WebSocket path has a `kind` of `namespace`, `socket` or `binary_stream`.
-Namespace entries list methods and message streams, plus methods declared
-after their `Feature` or `Composition` was created. Declare those methods
-earlier so clients can call them.
+A `connection` lists its router operations as `methods` and `streams`.
+`methods_added_late` holds methods declared after their `Feature` or `Composition`
+was created. Declare them earlier so clients can call them.
 
 ## Explain diagnostic codes
 

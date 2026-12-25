@@ -43,7 +43,7 @@ Update your tools:
 | Previous | Replacement |
 | --- | --- |
 | `x-rpc-*` in OpenRPC | `x-canon-*` with the same suffix |
-| `inspect --rpc`, `rpc_mounts` | `inspect --websockets`, `websocket_mounts` |
+| `inspect --rpc`, `rpc_mounts` | `inspect`, `websockets` |
 | `"transport": "rpc"` in error check reports | `"transport": "websocket"` |
 | `rpc.method_dependencies:*` in composition checks | `websocket.method_dependencies:*` |
 | `explain CANON-029-RPC-*` | `explain CANON-029-WEBSOCKET-*` |

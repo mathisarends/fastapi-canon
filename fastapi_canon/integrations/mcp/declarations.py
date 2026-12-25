@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import ClassVar
 
-from fastapi_canon.diagnostics import MountInfo
+from fastapi_canon.diagnostics import McpEndpointInfo
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
     Installer,
@@ -89,7 +89,7 @@ class Mcp(McpOptions):
             lambda app, container: install_mcp(
                 app, declared, self, path=path, container=container, server=server
             ),
-            mounts=(MountInfo("mcp", path, authenticated),),
+            mcp_endpoints=(McpEndpointInfo(path, authenticated),),
         )
 
 

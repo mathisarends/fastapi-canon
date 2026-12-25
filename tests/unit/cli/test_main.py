@@ -127,7 +127,7 @@ def test_inspect_help_explains_automatic_factory_and_snapshot_scope(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     text = _help_text(["inspect", "--help"], capsys)
-    assert "installed http composition" in text
+    assert "installed composition" in text
     assert "module:app or module:factory" in text
     assert "compatibility flag" in text and "accepted automatically" in text
     assert "json snapshot/check report" in text

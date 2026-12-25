@@ -53,10 +53,21 @@ class FeatureInfo:
 
 
 @dataclass(frozen=True, slots=True)
-class MountInfo:
-    kind: str
+class McpEndpointInfo:
     path: str
     authenticated: bool
+
+
+@dataclass(frozen=True, slots=True)
+class WebSocketInfo:
+    path: str
+    kind: Literal["connection", "socket", "binary_stream"]
+    methods: tuple[str, ...] = ()
+    streams: tuple[str, ...] = ()
+    methods_added_late: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        _freeze_sequences(self, "methods", "streams", "methods_added_late")
 
 
 class _EndpointIndex:
@@ -71,10 +82,11 @@ class CompositionInfo(_EndpointIndex):
     operations: tuple[OperationInfo, ...]
     endpoints: InitVar[tuple[Callable[..., object], ...]] = ()
     service: Service | None = None
-    mounts: tuple[MountInfo, ...] = ()
+    mcp_endpoints: tuple[McpEndpointInfo, ...] = ()
+    websockets: tuple[WebSocketInfo, ...] = ()
 
     def __post_init__(self, endpoints: tuple[Callable[..., object], ...]) -> None:
-        _freeze_sequences(self, "features", "operations", "mounts")
+        _freeze_sequences(self, "features", "operations", "mcp_endpoints", "websockets")
         if endpoints and len(endpoints) != len(self.operations):
             raise ConfigurationError(
                 "Endpoint references must match the operation descriptions"

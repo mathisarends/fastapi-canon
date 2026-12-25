@@ -1,5 +1,4 @@
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from dataclasses import dataclass
 from itertools import chain
 from typing import Any
 
@@ -7,8 +6,14 @@ from dishka import DependencyKey, Scope
 from fastapi import FastAPI
 from fastapi.params import Depends
 from pydantic import JsonValue
+from starlette.routing import BaseRoute
 
-from fastapi_canon.diagnostics import CheckIssue, CheckResult, qualified_name
+from fastapi_canon.diagnostics import (
+    CheckIssue,
+    CheckResult,
+    WebSocketInfo,
+    qualified_name,
+)
 from fastapi_canon.integration import (
     IntegrationRoute,
     RouteContext,
@@ -140,44 +145,31 @@ class RegisteredRoute(IntegrationRoute):
             context.record(CheckResult(name, "failed" if missing else "passed"))
 
 
-@dataclass(frozen=True, slots=True)
-class MountInfo:
-    path: str
-    kind: str
-    streams: tuple[str, ...] = ()
-    methods: tuple[str, ...] = ()
-    methods_added_after_mount: tuple[str, ...] = ()
-
-
-def inspect_websocket_mounts(app: FastAPI) -> tuple[MountInfo, ...]:
-    mounts: list[MountInfo] = []
-    for path, route in iter_contract_routes(app.routes):
+def inspect_websockets(routes: Sequence[BaseRoute]) -> tuple[WebSocketInfo, ...]:
+    websockets: list[WebSocketInfo] = []
+    for path, route in iter_contract_routes(routes):
         handler = getattr(route, "endpoint", None)
-        endpoint = getattr(handler, ENDPOINT_ATTRIBUTE, None)
-        if isinstance(endpoint, SocketEndpoint):
-            mounts.append(MountInfo(path, "socket"))
-            continue
-        if isinstance(endpoint, StreamEndpoint):
-            mounts.append(MountInfo(path, "binary_stream"))
-            continue
-        if not isinstance(endpoint, MethodEndpoint):
-            continue
-        method_names = sorted(method.name for method in endpoint.protocol.methods)
-        methods = tuple(method_names)
-        sources = getattr(handler, SOURCE_NAMESPACE_ATTRIBUTE, ())
-        current = set(chain.from_iterable(_method_names(source) for source in sources))
-        added = tuple(sorted(current.difference(methods)))
-        stream_names = sorted(item.name for item in endpoint.protocol.subscriptions)
-        mounts.append(
-            MountInfo(
-                path,
-                "namespace",
-                streams=tuple(stream_names),
-                methods=methods,
-                methods_added_after_mount=added,
-            )
-        )
-    return tuple(mounts)
+        match getattr(handler, ENDPOINT_ATTRIBUTE, None):
+            case SocketEndpoint():
+                websockets.append(WebSocketInfo(path, "socket"))
+            case StreamEndpoint():
+                websockets.append(WebSocketInfo(path, "binary_stream"))
+            case MethodEndpoint(protocol=protocol):
+                methods = sorted(method.name for method in protocol.methods)
+                streams = sorted(item.name for item in protocol.subscriptions)
+                sources = getattr(handler, SOURCE_NAMESPACE_ATTRIBUTE, ())
+                declared = set(chain.from_iterable(map(_method_names, sources)))
+                late = sorted(declared.difference(methods))
+                websockets.append(
+                    WebSocketInfo(
+                        path,
+                        "connection",
+                        methods=tuple(methods),
+                        streams=tuple(streams),
+                        methods_added_late=tuple(late),
+                    )
+                )
+    return tuple(websockets)
 
 
 def _method_names(namespace: WebSocketNamespace) -> Iterable[str]:

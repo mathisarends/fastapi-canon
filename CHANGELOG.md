@@ -19,6 +19,18 @@ All notable changes to `fastapi-canon` are documented in this file.
   `Composition(prefix="/api/v1", mcp=Mcp())` the endpoint moves from `/mcp` to
   `/api/v1/mcp`. Remove the prefix from `Mcp(path=...)` if you repeated it there,
   and add it to the `base_url` of an OAuth provider.
+- Update consumers of `inspect_app()` and `fastapi-canon inspect --format json` to
+  `schema_version` 3, which describes WebSockets and MCP in one snapshot:
+
+  | Before | After |
+  | --- | --- |
+  | `inspect --websockets` | `inspect` |
+  | `websocket_mounts` | `websockets` |
+  | `kind` value `namespace` | `connection` |
+  | `methods_added_after_mount` | `methods_added_late` |
+  | `mounts` with `kind`, `path`, `authenticated` | `mcp_endpoints` with `path`, `authenticated` |
+  | `MountInfo(kind, path, authenticated)` | `McpEndpointInfo(path, authenticated)` |
+  | `Installer(mounts=...)` | `Installer(mcp_endpoints=...)` |
 
 ### Fixed
 

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol, runtime_checkable
 
 from dishka import Scope
 
-from .diagnostics import CheckIssue, CheckResult, MountInfo
+from .diagnostics import CheckIssue, CheckResult, McpEndpointInfo
 from .errors import FeatureConfigurationError
 from .service import Service
 
@@ -172,7 +172,7 @@ class Installer:
     install: Callable[[FastAPI, AsyncContainer | None], Lifespan[FastAPI] | None]
     before_routes: bool = False
     before_features: bool = False
-    mounts: tuple[MountInfo, ...] = ()
+    mcp_endpoints: tuple[McpEndpointInfo, ...] = ()
 
 
 class IntegrationError(FeatureConfigurationError):

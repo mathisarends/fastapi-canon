@@ -15,7 +15,7 @@ from fastapi_canon import (
     gate,
     inspect_app,
 )
-from fastapi_canon.diagnostics import MountInfo
+from fastapi_canon.diagnostics import McpEndpointInfo
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.mcp import Mcp, McpMount
 
@@ -183,7 +183,9 @@ def test_root_gates_without_mcp_authentication_warn() -> None:
     )
     assert issue.hint == "Pass Mcp(auth=...) or Mcp(auth_factory=...)."
     assert issue.feature_names == ("plain",)
-    assert inspect_app(app).mounts == (MountInfo("mcp", "/mcp", authenticated=False),)
+    assert inspect_app(app).mcp_endpoints == (
+        McpEndpointInfo("/mcp", authenticated=False),
+    )
 
 
 def test_the_warning_and_the_mount_show_the_composition_prefix() -> None:
@@ -199,8 +201,8 @@ def test_the_warning_and_the_mount_show_the_composition_prefix() -> None:
     assert issue.code == "canon.mcp.W001"
     assert "the MCP mount at /api/v1/agent has no authentication" in issue.message
     assert issue.locations == ("MCP /api/v1/agent",)
-    assert inspect_app(app).mounts == (
-        MountInfo("mcp", "/api/v1/agent", authenticated=False),
+    assert inspect_app(app).mcp_endpoints == (
+        McpEndpointInfo("/api/v1/agent", authenticated=False),
     )
 
 
@@ -209,7 +211,9 @@ def test_mcp_authentication_clears_the_warning() -> None:
     app = gated(Mcp(auth=verifier, path="/agent")).build(FastAPI())
 
     assert check_app(app).issues == ()
-    assert inspect_app(app).mounts == (MountInfo("mcp", "/agent", authenticated=True),)
+    assert inspect_app(app).mcp_endpoints == (
+        McpEndpointInfo("/agent", authenticated=True),
+    )
 
 
 def test_mcp_authentication_factory_clears_the_warning() -> None:

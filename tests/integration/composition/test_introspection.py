@@ -26,6 +26,7 @@ from fastapi_canon import (
     gate,
     inspect_app,
 )
+from fastapi_canon.diagnostics import CheckContext, CheckIssue, WebSocketInfo
 from fastapi_canon.errors import FeatureConfigurationError
 
 
@@ -282,7 +283,13 @@ def test_endpoint_lookup_uses_the_registered_symbol_and_keeps_exports_data_only(
     with pytest.raises(LookupError, match="found 0"):
         description.operation(get_project)
     exported = asdict(description)
-    assert set(exported) == {"service", "features", "operations", "mounts"}
+    assert set(exported) == {
+        "service",
+        "features",
+        "operations",
+        "mcp_endpoints",
+        "websockets",
+    }
     assert exported["service"] == {"name": "api", "version": None, "environment": None}
     assert (
         json.loads(json.dumps(exported))["operations"][0]["operation_id"]
@@ -393,7 +400,13 @@ def test_sse_lookup_keeps_declarations_across_inclusion_and_injection(
     assert description.operation_by_id(operation.operation_id) is operation
     assert calls == []
     exported = json.loads(json.dumps(asdict(description)))
-    assert set(exported) == {"service", "features", "operations", "mounts"}
+    assert set(exported) == {
+        "service",
+        "features",
+        "operations",
+        "mcp_endpoints",
+        "websockets",
+    }
     assert exported["service"] is None
     schema = json.loads(json.dumps(app.openapi()))
     assert (
@@ -597,3 +610,26 @@ def test_native_websocket_routes_are_listed_without_gates() -> None:
         (operation.operation_id, operation.path, operation.gates)
         for operation in feature.websocket_operations
     ] == [("raw", "/raw", ()), ("native", "/native", ())]
+
+
+def test_feature_checks_see_the_websocket_connections() -> None:
+    seen: list[tuple[WebSocketInfo, ...]] = []
+
+    def record(context: CheckContext) -> list[CheckIssue]:
+        seen.append(context.composition.websockets)
+        return []
+
+    chat = Router(namespace="chat")
+
+    @chat.ws.method()
+    async def read() -> str:
+        return "message"
+
+    app = Composition(
+        prefix="/api",
+        features=[Feature(name="chat", routers=[chat], checks=[record])],
+    ).build(FastAPI())
+
+    connection = WebSocketInfo("/api/ws", "connection", methods=("chat.read",))
+    assert seen == [(connection,)]
+    assert inspect_app(app).websockets == (connection,)
