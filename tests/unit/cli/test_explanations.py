@@ -78,6 +78,7 @@ def test_every_guide_link_resolves_to_a_heading(
         "canon.providers.E001",
         "canon.providers.E002",
         "canon.providers.E003",
+        "canon.providers.E004",
         "canon.providers.E005",
         "canon.providers.E008",
         "canon.description.E001",

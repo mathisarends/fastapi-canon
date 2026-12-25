@@ -132,7 +132,7 @@ def test_check_collects_independent_failures_without_installing() -> None:
     assert provider_issue.locations == (
         f"{BrokenProvider.__module__}.{BrokenProvider.__qualname__}",
     )
-    assert ("http.contracts", "skipped") in {
+    assert ("contracts.http", "skipped") in {
         (check.name, check.status) for check in report.checks
     }
     assert tuple(app.routes) == routes
@@ -249,6 +249,7 @@ def test_broken_feature_check_is_incomplete_and_blocks_installation() -> None:
     assert report.has_errors and not report.complete
     assert report.issues[0].code == "canon.checks.E001"
     assert report.checks[-1].status == "incomplete"
+    assert report.checks[-1].name.startswith("checks.feature:")
     assert "secret" not in report.issues[0].message
     with pytest.raises(FeatureConfigurationError, match="did not complete"):
         composition.build(app)
@@ -260,6 +261,7 @@ def test_check_on_another_installed_composition_reports_conflict() -> None:
     assert report.has_errors
     assert report.issues[0].code == "canon.composition.E001"
     assert report.checks[0].status == "failed"
+    assert report.checks[0].name == "composition.installation"
 
 
 def test_check_includes_existing_application_operation_ids() -> None:
@@ -340,7 +342,7 @@ def test_http_path_collisions_reject_before_installation(
         "GET /v1" + second_path.replace(":int", ""),
     )
     assert report.has_errors
-    assert ("http.paths", "failed") in {
+    assert ("routing.paths", "failed") in {
         (check.name, check.status) for check in report.checks
     }
     with pytest.raises(FeatureConfigurationError, match="Ambiguous HTTP route"):
@@ -663,7 +665,7 @@ def test_installed_check_keeps_build_results_and_covers_later_routes() -> None:
     app.include_router(pages)
     extended = check_app(app)
 
-    skipped = "websocket.method_dependencies:projects:/projects/messages:messages"
+    skipped = "providers.websocket:projects:/projects/messages:messages"
     assert {check.name: check.status for check in installed.checks} == {
         check.name: check.status for check in preflight.checks
     }
@@ -790,7 +792,7 @@ def test_route_class_with_its_own_injection_is_skipped() -> None:
 
     assert report.issues == ()
     assert [check.name for check in report.checks if check.status == "skipped"] == [
-        "http.endpoint_dependencies:<application>:GET:/service"
+        "providers.http:<application>:GET:/service"
     ]
 
 

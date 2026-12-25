@@ -33,7 +33,7 @@ from .lifespans import DeclaredLifespan, lifespan_injection
 from .middleware import middleware_dependencies
 from .scopes import dependency_available
 
-ENDPOINT_DEPENDENCIES = "http.endpoint_dependencies"
+ENDPOINT_DEPENDENCIES = "providers.http"
 
 
 class Availability:
@@ -120,7 +120,7 @@ def check_lifespan_dependencies(
         injection = lifespan_injection(lifespan, feature_name=feature_name)
         if not injection.dependencies:
             continue
-        name = f"feature.lifespan_dependencies:{feature_name}"
+        name = f"providers.lifespan:{feature_name}"
         if external:
             log.record(CheckResult(name, "skipped"))
             continue
@@ -159,7 +159,7 @@ def check_middleware_dependencies(
         if not dependencies:
             continue
         owner = qualified_name(declared.cls)
-        name = f"middleware.dependencies:{owner}"
+        name = f"providers.middleware:{owner}"
         if external:
             log.record(CheckResult(name, "skipped"))
             continue

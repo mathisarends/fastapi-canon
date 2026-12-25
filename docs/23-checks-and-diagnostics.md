@@ -55,6 +55,10 @@ Read `report.issues` for each `CheckIssue` with its `code`, `severity`,
 `report.has_errors` tells you about errors. `report.complete` is false when a
 check was skipped or incomplete.
 
+Group built-in checks by the area before the first dot or colon in `name`.
+For example, `providers.webrtc:trackers:/watch` checks service bindings.
+Use `issue.code` to select the exact diagnostic.
+
 | Code | Problem |
 | --- | --- |
 | `canon.composition.E001` | Installation timing, a conflicting installation or integration options. |
@@ -75,8 +79,9 @@ check was skipped or incomplete.
 | `canon.errors.E001` | Error catalogs are incompatible. |
 | `canon.errors.W001` | An `Error` maps a [broad built-in exception](02-errors.md#define-an-error). |
 | `canon.providers.E001` | Provider sources or the Dishka graph are invalid. |
-| `canon.providers.E002` | A WebSocket operation or WebRTC session injects a service without a binding in its scope. |
+| `canon.providers.E002` | A WebSocket method, message stream or gate lacks a service binding. |
 | `canon.providers.E003` | An HTTP or SSE endpoint injects a service that is unavailable in its scope. |
+| `canon.providers.E004` | A WebRTC session, gate or ICE provider lacks a service binding. |
 | `canon.providers.E005` | A feature lifespan injects a service without an APP binding. |
 | `canon.providers.E006` | An integration binds a dependency that is already supplied. |
 | `canon.providers.E007` | A composition middleware injects a service without an APP binding, or also receives it explicitly. |
@@ -125,8 +130,10 @@ WebSocket methods, message streams and gates accept APP, SESSION or REQUEST
 bindings in `Feature(providers=[...])`. Canon supplies `Connection`, path models
 and gate values. Binary streams and sockets are `skipped`.
 
-[WebRTC](11-webrtc.md) generators require APP or SESSION. Gates and ICE providers
-also accept REQUEST.
+## WebRTC dependency preflight
+
+[WebRTC sessions](11-webrtc.md) require APP or SESSION services.
+Gates and ICE providers also accept REQUEST.
 
 ## MCP dependency preflight
 

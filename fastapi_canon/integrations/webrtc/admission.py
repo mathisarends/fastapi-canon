@@ -37,7 +37,7 @@ def check_session(
     factory: Callable[..., object],
     servers: Callable[..., object] | None,
 ) -> None:
-    check = f"webrtc.session_dependencies:{context.feature}:{context.path}"
+    check = f"providers.webrtc:{context.feature}:{context.path}"
     if context.external_container:
         context.record(CheckResult(check, "skipped"))
         return
@@ -135,7 +135,7 @@ def _missing_services(
             missing.add(qualified_name(service))
     return [
         CheckIssue(
-            "canon.providers.E002",
+            "canon.providers.E004",
             f"WebRTC {owner} at {context.path!r} cannot inject {service_name}",
             _HINTS[scope],
             feature_names=(context.feature,),

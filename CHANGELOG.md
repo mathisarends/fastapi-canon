@@ -320,6 +320,20 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   in the provider's `base_url`. Remove any duplicate `/.well-known/`
   routes supplied by that provider from the parent app. Canon now serves
   them at the application root and rejects conflicts before installation.
+- Use `canon.providers.E004` for missing WebRTC services. Reserve
+  `canon.providers.E002` for WebSocket methods, message streams and gates.
+- Match `CheckResult.name` and JSON check names by area. Replace
+  `http.routers`, `http.paths` and `http.operation_ids` with `routing.routers`,
+  `routing.paths` and `routing.operation_ids`. Replace `http.description`
+  and `http.contracts` with `description.http` and `contracts.http`.
+  Use `composition.installation` for `installation`, `integrations.*` for
+  `integration.*` and `checks.feature:<feature>:<callable>` for feature
+  checks (`checks.feature` when skipped).
+- Replace `http.endpoint_dependencies`, `websocket.method_dependencies`,
+  `webrtc.session_dependencies`, `mcp.dependencies`, `feature.lifespan_dependencies`
+  and `middleware.dependencies` with `providers.http`, `providers.websocket`,
+  `providers.webrtc`, `providers.mcp`, `providers.lifespan` and
+  `providers.middleware` respectively. Keep the existing colon-separated details.
 
 ### Added
 

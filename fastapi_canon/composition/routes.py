@@ -103,10 +103,11 @@ def check_installed(
     )
     issues.extend(_unmatched_exclusions(app.router, exclude_success))
     if any(
-        check.name in {"http.operation_ids", "http.paths"} and check.status == "failed"
+        check.name in {"routing.operation_ids", "routing.paths"}
+        and check.status == "failed"
         for check in checks
     ):
-        checks.append(CheckResult("http.contracts", "skipped"))
+        checks.append(CheckResult("contracts.http", "skipped"))
     else:
         cached = app.openapi_schema
         try:
@@ -119,10 +120,10 @@ def check_installed(
                     "Match route response contracts to the composed error catalog.",
                 )
             )
-            checks.append(CheckResult("http.contracts", "failed"))
+            checks.append(CheckResult("contracts.http", "failed"))
         else:
             issues.extend(raw_get_response_issues(app, document))
-            checks.append(CheckResult("http.contracts", "passed"))
+            checks.append(CheckResult("contracts.http", "passed"))
         finally:
             app.openapi_schema = cached
     run_feature_checks(features, description, issues, checks=checks)
@@ -217,7 +218,9 @@ def check_operations(
                     )
                 )
             seen[operation_id] = (operation, method)
-    checks.append(CheckResult("http.operation_ids", "failed" if failed else "passed"))
+    checks.append(
+        CheckResult("routing.operation_ids", "failed" if failed else "passed")
+    )
 
 
 def check_http_paths(
@@ -287,7 +290,7 @@ def check_http_paths(
                 )
             else:
                 seen[key] = _HttpClaim(owner, path)
-    checks.append(CheckResult("http.paths", "failed" if failed else "passed"))
+    checks.append(CheckResult("routing.paths", "failed" if failed else "passed"))
 
 
 def run_feature_checks(
@@ -299,7 +302,7 @@ def run_feature_checks(
 ) -> None:
     for feature, info in zip(features, description.features, strict=True):
         for check in feature.checks:
-            name = f"{feature.name}:{qualified_name(check)}"
+            name = f"checks.feature:{feature.name}:{qualified_name(check)}"
             try:
                 result: object = check(CheckContext(description, info))
                 if iscoroutine(result):

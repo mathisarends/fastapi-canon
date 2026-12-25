@@ -96,6 +96,11 @@ def test_name_override_is_a_local_identifier(name: str) -> None:
 
 def test_missing_peer_dependency_fails_at_build_time() -> None:
     feature = Feature(name="trackers", routers=[trackers])
+    report = Composition(features=[feature]).check(FastAPI())
+    assert [issue.code for issue in report.issues] == ["canon.providers.E004"]
+    assert [check.name for check in report.checks if check.status == "failed"] == [
+        "providers.webrtc:trackers:/trackers/{tracker_id}"
+    ]
     with pytest.raises(FeatureConfigurationError, match=r"cannot inject.*Peer"):
         Composition(features=[feature]).build(FastAPI())
 
@@ -146,6 +151,11 @@ def test_missing_peer_dependency_fails_at_build_time() -> None:
 def test_missing_admission_service_fails_at_build_time(
     owner: str, composition: Composition
 ) -> None:
+    report = composition.check(FastAPI())
+    assert [issue.code for issue in report.issues] == ["canon.providers.E004"]
+    assert [check.name for check in report.checks if check.status == "failed"] == [
+        "providers.webrtc:trackers:/view"
+    ]
     with pytest.raises(
         FeatureConfigurationError, match=rf"{owner} at '/view' cannot inject.*Secrets"
     ):

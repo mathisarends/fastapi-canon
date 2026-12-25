@@ -33,6 +33,7 @@ from fastapi_canon.integration import (
 )
 
 from .bindings import (
+    ENDPOINT_DEPENDENCIES,
     Availability,
     check_http_dependencies,
     check_lifespan_dependencies,
@@ -158,7 +159,7 @@ class _CheckComposition:
         steps = (
             *self._preparation_steps(
                 _CheckStep(
-                    "http.routers",
+                    "routing.routers",
                     self._prepare_routers,
                     code="canon.routing.E001",
                     hint="Contribute each router once and return a fresh empty application router.",
@@ -171,15 +172,15 @@ class _CheckComposition:
                 ),
             ),
             _CheckStep(
-                "integration.routes",
+                "integrations.routes",
                 self._integration_routes,
-                ("http.routers", "providers"),
+                ("routing.routers", "providers"),
             ),
             *(
                 _CheckStep(
-                    f"integration.{type(integration).__name__}",
+                    f"integrations.{type(integration).__name__}",
                     partial(self._prepare_integration, integration),
-                    ("http.routers", "providers"),
+                    ("routing.routers", "providers"),
                     code="canon.integrations.E002",
                     hint="Check the integration options and the routes and services it depends on.",
                     enabled=lambda: not self._missing_dependencies,
@@ -187,37 +188,37 @@ class _CheckComposition:
                 for integration in self.composition.all_integrations
             ),
             _CheckStep(
-                "http.description",
+                "description.http",
                 self._describe,
-                ("http.routers", "errors", "handlers"),
+                ("routing.routers", "errors", "handlers"),
                 code="canon.description.E001",
                 hint="Ensure declared HTTP errors are present in the composed catalog.",
             ),
             _CheckStep(
-                "http.operation_ids", self._operation_ids, ("http.description",)
+                "routing.operation_ids", self._operation_ids, ("description.http",)
             ),
-            _CheckStep("http.paths", self._http_paths, ("http.description",)),
+            _CheckStep("routing.paths", self._http_paths, ("description.http",)),
             _CheckStep(
-                "http.endpoint_dependencies",
+                ENDPOINT_DEPENDENCIES,
                 self._http_dependencies,
-                ("http.description", "providers"),
+                ("description.http", "providers"),
             ),
             _CheckStep(
-                "feature.lifespan_dependencies",
+                "providers.lifespan",
                 self._lifespan_dependencies,
                 ("providers",),
             ),
             _CheckStep(
-                "middleware.dependencies",
+                "providers.middleware",
                 self._middleware_dependencies,
                 ("providers",),
                 code="canon.providers.E007",
                 hint="Pass each constructor argument once and bind injected services at APP scope.",
             ),
             _CheckStep(
-                "http.contracts",
+                "contracts.http",
                 self._contracts,
-                ("http.description", "http.operation_ids", "http.paths"),
+                ("description.http", "routing.operation_ids", "routing.paths"),
                 code="canon.contracts.E001",
                 hint="Match route response contracts to the composed error catalog.",
             ),
@@ -231,7 +232,7 @@ class _CheckComposition:
                 checks=self.checks,
             )
         elif any(feature.checks for feature in self.composition.all_features):
-            self.checks.append(CheckResult("feature.checks", "skipped"))
+            self.checks.append(CheckResult("checks.feature", "skipped"))
         return self._preparation()
 
     @property
@@ -247,7 +248,7 @@ class _CheckComposition:
     def _preparation_steps(self, *http_steps: _CheckStep) -> tuple[_CheckStep, ...]:
         return (
             _CheckStep(
-                "installation",
+                "composition.installation",
                 self._runtime_options,
                 code="canon.composition.E001",
                 hint="Install before startup and OpenAPI generation; check integration options.",
@@ -315,7 +316,7 @@ class _CheckComposition:
             "handlers": tuple(
                 f.name for f in self.composition.all_features if f.exception_handlers
             ),
-            "http.routers": tuple(
+            "routing.routers": tuple(
                 f.name for f in self.composition.all_features if f.routers
             ),
             "errors": tuple(

@@ -111,7 +111,7 @@ def check_composition(app: FastAPI, composition: CompositionConfig) -> CheckRepo
                     "Use the composition installed on this application.",
                 ),
             ),
-            (CheckResult("installation", "failed"),),
+            (CheckResult("composition.installation", "failed"),),
         )
     return check_app(app)
 
