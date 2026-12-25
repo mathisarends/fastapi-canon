@@ -1,9 +1,6 @@
 from collections.abc import Set
 from importlib.resources import files
 
-from .generators import ClientLanguage
-from .templating import template_environment
-
 WEBSOCKET_ERRORS = (
     "WebSocketError",
     "WebSocketConnectError",
@@ -21,14 +18,10 @@ DEDICATED_ERRORS = (
 )
 
 
-def problem_runtime(language: ClientLanguage, *, app_sdk: bool = False) -> str:
-    if language == "typescript":
-        env = template_environment("fastapi_canon.codegen", trim_blocks=True)
-        return env.get_template("problem.ts.j2").render(app_sdk=app_sdk)
-    name = "problem.py"
+def python_problem_runtime() -> str:
     return (
         files("fastapi_canon.codegen")
-        .joinpath("templates", name)
+        .joinpath("templates", "problem.py")
         .read_text(encoding="utf-8")
     )
 

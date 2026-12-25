@@ -321,7 +321,7 @@ function candidates(
       const key = encode ? name : wire;
       if (
         literals &&
-        Object.hasOwn(record, key) &&
+        Object.prototype.hasOwnProperty.call(record, key) &&
         literals.includes(record[key])
       )
         rank++;
@@ -408,7 +408,10 @@ function evaluate(
   for (const [wire, name, child, required] of node.fields ?? []) {
     const key = projection.encode ? name : wire;
     declared.add(key);
-    if (!Object.hasOwn(record, key) || record[key] === undefined) {
+    if (
+      !Object.prototype.hasOwnProperty.call(record, key) ||
+      record[key] === undefined
+    ) {
       if (required) rank--;
       continue;
     }

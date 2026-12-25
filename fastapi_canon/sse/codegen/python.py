@@ -7,9 +7,9 @@ from itertools import chain
 
 from fastapi_canon.codegen import (
     HttpClient,
-    problem_runtime,
     python_identifier,
     python_import,
+    python_problem_runtime,
     schema_name,
 )
 from fastapi_canon.codegen.openapi import (
@@ -188,7 +188,7 @@ def generate_python(
         root=classes.get(()),
         http_import=http_import,
     )
-    output["problem.py"] = problem_runtime("python")
+    output["problem.py"] = python_problem_runtime()
     output["runtime.py"] = runtime_source(http_client=http_client)
     output["__init__.py"] = PYTHON_HEADER + (
         "from .client import Client as Client\n"

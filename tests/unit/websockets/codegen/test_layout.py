@@ -13,6 +13,7 @@ from fastapi_canon.websockets.codegen import (
 from tests.fixtures.websocket_runtime import (
     render_python_package,
     render_python_runtime,
+    render_typescript_package,
     render_typescript_runtime,
 )
 
@@ -126,11 +127,11 @@ def test_generated_typescript_modules_only_import_generated_modules(
 ) -> None:
     plain = _without_named_errors(document)
 
-    files = render_typescript_runtime(
+    files = render_typescript_package(
         plain,
         TypeScriptClientOptions(client_name="PlainClient"),
     )
-    assert "index.ts" in files
+    assert "websocket/index.ts" in files
 
     emitted = {name[: -len(".ts")] for name in files if name.endswith(".ts")}
     for name, content in files.items():

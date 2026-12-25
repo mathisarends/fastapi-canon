@@ -262,6 +262,10 @@ you register handlers after creating a `Feature`.
 
 #### SDK targets and files
 
+- In generator extensions, replace `problem_runtime("python")` with
+  `python_problem_runtime()`. Use the SDK's `src/runtime/problem.ts` for TypeScript.
+  Regenerate to use field translation with pre-ES2022 compiler libraries.
+
 - Supply complete OpenAPI documents for HTTP and SSE targets. Add a valid
   `info.title` and `info.version` to saved contracts, resolve local references,
   and fix invalid paths and schemas before running `generate`.

@@ -6,7 +6,6 @@ from itertools import chain
 from fastapi_canon.codegen import (
     SharedModels,
     pascal_case,
-    problem_runtime,
     schema_name,
     typescript_identifier,
 )
@@ -80,17 +79,15 @@ def render_files(
 ) -> dict[str, str]:
     view = client_view(ir)
     client_name = _client_name(ir, options)
-    validate(ir, view, client_name=client_name, app_sdk=shared_models is not None)
+    validate(ir, view, client_name=client_name)
     bound = bind_sockets(
         ir.sockets, options.bindings, "typescript", contract=options.contract
     )
     renderer = _Renderer(ir, view, options, client_name, bound)
     files = {
-        "problem.ts": renderer.module(
-            problem_runtime("typescript").split("\n", 1)[1].strip()
-        ),
-        "core.ts": renderer.core(app_sdk=shared_models is not None),
-        "client.ts": renderer.client(app_sdk=shared_models is not None),
+        "problem.ts": renderer.module('export * from "../problem.js";'),
+        "core.ts": renderer.core(),
+        "client.ts": renderer.client(),
         "index.ts": renderer.index(),
     }
     if ir.declarations:
@@ -103,7 +100,7 @@ def render_files(
     if ir.binary_streams:
         files["streams.ts"] = renderer.streams()
     if ir.sockets:
-        files["sockets.ts"] = renderer.sockets(app_sdk=shared_models is not None)
+        files["sockets.ts"] = renderer.sockets()
     for binding in bound.values():
         files[f"bindings/{binding.module}.ts"] = renderer.module(binding.source.strip())
     files["transport.ts"] = renderer.transport()
@@ -208,10 +205,9 @@ class _Renderer:
             )
         )
 
-    def core(self, *, app_sdk: bool) -> str:
+    def core(self) -> str:
         body = render_template(
             "typescript/core.ts.j2",
-            app_sdk=app_sdk,
             binary_streams=bool(self._ir.binary_streams),
             sockets=bool(self._ir.sockets),
         ).rstrip()
@@ -228,10 +224,9 @@ class _Renderer:
             )
         )
 
-    def sockets(self, *, app_sdk: bool) -> str:
+    def sockets(self) -> str:
         body = self._template(
             "sockets",
-            app_sdk=app_sdk,
             sockets=self._ir.sockets,
         )
         bound = [
@@ -311,7 +306,7 @@ class _Renderer:
         )
         return self.module(body)
 
-    def client(self, *, app_sdk: bool) -> str:
+    def client(self) -> str:
         core_imports = [
             "WebSocketClientCore",
             "type WebSocketClientMiddleware",
@@ -408,7 +403,6 @@ class _Renderer:
             imports.append(value_import(api_classes, "./namespaces"))
         body = self._template(
             "client",
-            app_sdk=app_sdk,
             imports=imports,
             client_name=self._client_name,
             connections=self._ir.connections,

@@ -19,7 +19,7 @@ def runtime_files(
         "src/runtime/auth.ts": env.get_template("app-auth.ts.j2").render(flags=flags),
         "src/runtime/fields.ts": fields_module(documents),
         "src/runtime/problem.ts": env.get_template("problem.ts.j2").render(
-            app_sdk=True, http_problems=http_problem_types(models)
+            http_problems=http_problem_types(models)
         ),
     }
     if "http" in flags:
