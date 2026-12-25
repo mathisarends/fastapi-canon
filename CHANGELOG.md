@@ -92,6 +92,7 @@ streams on `router.ws`. Use sequences for `include=` and `raises=`.
   Use `path` (wire keys and indices), `code` and `message`. Handle `required`,
   `invalid_format` for dates and times, and `invalid_email`. Remove union branch
   names from path matches, including WebSocket params and MCP tool arguments.
+  Drop the union tag even when a sibling field has the same name.
   When constructing `InvalidParamsError` manually, pass the original `params=`
   to distinguish wire aliases from model names.
 - Handle `validation_error` for invalid typed messages and `internal_error` for

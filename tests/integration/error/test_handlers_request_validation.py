@@ -1,5 +1,5 @@
 import datetime as dt
-from typing import Annotated, Any
+from typing import Annotated, Any, Literal
 
 import pytest
 from fastapi import Cookie, FastAPI, Header, Path, Query
@@ -175,6 +175,39 @@ def test_validation_paths_hide_internal_union_labels_and_keep_wire_locations() -
         ("body", 0, "owner", "name"),
         ("body", 0, "owner", "code"),
     }
+
+
+def test_union_tag_matching_a_sibling_key_does_not_redirect_issues() -> None:
+    class Bank(BaseModel):
+        kind: Literal["bank"]
+        bank: str
+        account_id: int
+
+    class Card(BaseModel):
+        kind: Literal["card"]
+        card_id: int
+
+    class Payment(BaseModel):
+        method: Bank | Card = Field(discriminator="kind")
+
+    app = FastAPI()
+
+    @app.post("/payments")
+    def pay(payment: Payment) -> None:
+        pytest.fail("invalid inputs should not reach the handler")
+
+    ErrorRegistry(errors=[], type_base="https://example.test/problems").install(app)
+    with TestClient(app) as client:
+        for fields in ({"account_id": "bad"}, {"account_id": "ABC"}, {}):
+            method = {"kind": "bank", "bank": "ABC", **fields}
+            response = client.post("/payments", json={"method": method})
+            assert response.status_code == 422
+            assert "ABC" not in response.text
+            assert response.json()["issues"][0]["path"] == [
+                "body",
+                "method",
+                "account_id",
+            ]
 
 
 def test_dates_times_and_email_have_specific_safe_issue_codes() -> None:

@@ -179,6 +179,9 @@ Read `path` as a source followed by wire keys and array indices. Sources include
 `body`, `query`, `header`, `path`, `cookie`, `params` for JSON-RPC and `arguments`
 for MCP. Union type names, validator text and rejected values stay out of the issue.
 
+For `{"kind": "bank", "bank": "ABC", "account_id": "bad"}`, highlight
+`["body", "account_id"]` when the account number must be an integer.
+
 Check for `invalid_format` on date and time
 inputs, and `invalid_email` on email addresses.
 
