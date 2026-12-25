@@ -105,6 +105,16 @@ def test_recursive_fields_union_variants_and_form_media_round_trip(
     document = _http_contract()
     schemas = document["components"]["schemas"]
     node = {"$ref": "#/components/schemas/Tree"}
+    first = {
+        "type": "object",
+        "properties": {"first_id": _STRING},
+        "required": ["first_id"],
+    }
+    second = {
+        "type": "object",
+        "properties": {"second_id": _STRING},
+        "required": ["second_id"],
+    }
     schemas["Tree"] = {
         "type": "object",
         "properties": {
@@ -133,6 +143,40 @@ def test_recursive_fields_union_variants_and_form_media_round_trip(
                     },
                 ],
             },
+            "nested": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "inner_value": {"anyOf": [variant, {"type": "null"}]},
+                        },
+                        "required": ["inner_value"],
+                    }
+                    for variant in (first, second)
+                ]
+            },
+            "collection": {
+                "anyOf": [
+                    {"type": "array", "items": variant} for variant in (first, second)
+                ],
+            },
+            "by_key": {
+                "oneOf": [
+                    {"type": "object", "additionalProperties": variant}
+                    for variant in (first, second)
+                ]
+            },
+            "pair": {
+                "oneOf": [
+                    {
+                        "type": "array",
+                        "prefixItems": [_STRING, variant],
+                        "items": False,
+                        "minItems": 2,
+                    }
+                    for variant in (first, second)
+                ]
+            },
             "node_pair": {
                 "type": "array",
                 "prefixItems": [node, {"type": "object"}],
@@ -150,6 +194,7 @@ def test_recursive_fields_union_variants_and_form_media_round_trip(
     }
     form = {
         "type": "object",
+        "required": ["upload_file", "item_count"],
         "properties": {
             "upload_file": {"type": "string", "format": "binary"},
             "item_count": {"type": "integer"},
@@ -162,7 +207,7 @@ def test_recursive_fields_union_variants_and_form_media_round_trip(
                 "required": True,
                 "content": {
                     "application/json": {"schema": node},
-                    "multipart/form-data": {"schema": form},
+                    "multipart/form-data": {"schema": {"oneOf": [first, form]}},
                     "application/x-www-form-urlencoded": {
                         "schema": {
                             "type": "object",

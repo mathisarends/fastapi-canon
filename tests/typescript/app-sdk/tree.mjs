@@ -6,10 +6,16 @@ const value = {
   childNodes: [
     {
       nodeId: 2,
+      collection: [{ firstId: "1" }],
+      nested: { innerValue: null },
       branchData: { eventKind: "free", eventData: { node_id: "unchanged" } },
     },
   ],
   branchData: { eventKind: "typed", eventData: { nodeId: 3 } },
+  nested: { innerValue: { secondId: "2" } },
+  collection: [{ secondId: "3" }],
+  byKey: { customer_number: { secondId: "4" } },
+  pair: ["member", { secondId: "5" }],
   nodePair: [{ nodeId: 4 }, { node_id: 5 }],
   extraValue: { assetKey: "a", displayId: "b" },
 };
@@ -18,10 +24,16 @@ const wire = {
   child_nodes: [
     {
       node_id: 2,
+      collection: [{ first_id: "1" }],
+      nested: { inner_value: null },
       branch_data: { event_kind: "free", event_data: { node_id: "unchanged" } },
     },
   ],
   branch_data: { event_kind: "typed", event_data: { node_id: 3 } },
+  nested: { inner_value: { second_id: "2" } },
+  collection: [{ second_id: "3" }],
+  by_key: { customer_number: { second_id: "4" } },
+  pair: ["member", { second_id: "5" }],
   node_pair: [{ node_id: 4 }, { node_id: 5 }],
   extra_value: { asset_key: "a", "display-id": "b" },
 };

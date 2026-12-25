@@ -133,24 +133,55 @@ function score(
   if (
     node.kind &&
     node.kind !== kind &&
-    !(node.kind === "integer" && kind === "number")
+    !(node.kind === "integer" && kind === "number") &&
+    !(
+      node.kind === "string" &&
+      encode &&
+      typeof Blob !== "undefined" &&
+      value instanceof Blob
+    )
   )
     return -Infinity;
   if (node.values && !node.values.includes(value)) return -Infinity;
+  // Stop following references when a schema repeats on this path.
+  const nested = (child: number, member: unknown) =>
+    score(child, member, encode, new Set(seen));
   let rank = node.values ? 1000 : 0;
-  for (const child of node.all ?? []) rank += score(child, value, encode, seen);
-  if (node.fields && value !== null && typeof value === "object") {
-    for (const [wire, name, child, required] of node.fields) {
-      const key = encode ? name : wire;
-      if (!Object.hasOwn(value, key)) {
-        if (required) return -Infinity;
-        continue;
-      }
-      rank++;
-      const member = (value as Record<string, unknown>)[key];
-      if (member === null || typeof member !== "object") {
-        rank += score(child, member, encode, new Set(seen));
-      }
+  for (const child of node.all ?? []) rank += nested(child, value);
+  if (node.one?.length) {
+    let best = -Infinity;
+    for (const child of node.one) best = Math.max(best, nested(child, value));
+    rank += best;
+  }
+  if (rank === -Infinity || value === null || typeof value !== "object")
+    return rank;
+  if (Array.isArray(value)) {
+    if (!node.prefix && !node.items) return rank;
+    for (const [position, member] of value.entries()) {
+      const child = node.prefix?.[position] ?? node.items;
+      if (child) rank += nested(child, member);
+      if (rank === -Infinity) break;
+    }
+    return rank;
+  }
+
+  if (!node.fields && !node.dictionary) return rank;
+  const record = value as Record<string, unknown>;
+  const declared = new Set<string>();
+  for (const [wire, name, child, required] of node.fields ?? []) {
+    const key = encode ? name : wire;
+    declared.add(key);
+    if (!Object.hasOwn(record, key) || record[key] === undefined) {
+      if (required) return -Infinity;
+      continue;
+    }
+    rank += 1 + nested(child, record[key]);
+    if (rank === -Infinity) return rank;
+  }
+  if (node.dictionary) {
+    for (const [key, member] of Object.entries(record)) {
+      if (!declared.has(key)) rank += nested(node.dictionary, member);
+      if (rank === -Infinity) break;
     }
   }
   return rank;
