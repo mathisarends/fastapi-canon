@@ -371,3 +371,35 @@ def test_inspection_lists_an_ungated_mcp_operation_as_public() -> None:
             errors=(ErrorInfo("room_missing", None, 404, "operation", "No room"),),
         ),
     )
+
+
+def test_failed_provider_graph_marks_each_blocked_transport_check_skipped() -> None:
+    class Broken(Provider):
+        @provide(scope=Scope.APP)
+        def dependency(self, missing: Catalog) -> str:
+            return "unused"
+
+    router = catalog_router()
+
+    @router.socket("/messages", name="messages")
+    async def messages(message: str) -> str:
+        return message
+
+    parent = Router(prefix="/projects", include=[router])
+    app = Composition(
+        prefix="/api",
+        features=[sonos(Broken, router=parent), mounted()],
+        mcp=Mcp(),
+    )
+    report = app.check(FastAPI())
+    assert [issue.code for issue in report.issues] == ["canon.providers.E001"]
+    assert not report.complete
+    checks = [
+        (check.name, check.status)
+        for check in report.checks
+        if check.name.startswith(("providers.websocket", "providers.mcp"))
+    ]
+    assert sorted(checks) == [
+        ("providers.mcp:sonos:sonos", "skipped"),
+        ("providers.websocket:sonos:/api/projects/messages:sonos.messages", "skipped"),
+    ]

@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 
 import pytest
+from dishka import Provider, Scope, provide
 from fastapi import FastAPI, WebSocket
 
 from fastapi_canon import Composition, Feature, Inject, Router, gate
@@ -185,3 +186,17 @@ def test_turn_requires_credentials() -> None:
 def test_connection_deadline_must_be_finite_and_positive(seconds: float) -> None:
     with pytest.raises(FeatureConfigurationError, match="timeout"):
         WebRTC(connection_timeout_seconds=seconds)
+
+
+def test_failed_provider_graph_skips_the_session_check() -> None:
+    class Broken(Provider):
+        @provide(scope=Scope.APP)
+        def dependency(self, missing: Secrets) -> str:
+            return "unused"
+
+    feature = Feature(name="trackers", routers=[viewers()], providers=[Broken])
+    report = Composition(features=[feature]).check(FastAPI())
+    assert [issue.code for issue in report.issues] == ["canon.providers.E001"]
+    assert {check.name: check.status for check in report.checks}[
+        "providers.webrtc:trackers:/view"
+    ] == "skipped"

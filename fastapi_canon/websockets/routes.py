@@ -111,8 +111,12 @@ class RegisteredRoute(IntegrationRoute):
         except Exception:  # noqa: BLE001 -- user handler signatures may fail inspection
             return ()
 
+    def provider_checks(self, feature: str, path: str) -> tuple[str, ...]:
+        prefix = _provider_prefix(feature, path)
+        return tuple(f"{prefix}:{method}" for method in self.operations())
+
     def check(self, context: RouteContext) -> None:
-        prefix = f"providers.websocket:{context.feature}:{context.path}"
+        prefix = _provider_prefix(context.feature, context.path)
         try:
             requirements = tuple(self._roots())
         except Exception:  # noqa: BLE001 -- user handler signatures may fail inspection
@@ -152,6 +156,10 @@ class RegisteredRoute(IntegrationRoute):
                     )
                 )
             context.record(CheckResult(name, "failed" if missing else "passed"))
+
+
+def _provider_prefix(feature: str, path: str) -> str:
+    return f"providers.websocket:{feature}:{path}"
 
 
 def inspect_websockets(routes: Sequence[BaseRoute]) -> tuple[WebSocketInfo, ...]:

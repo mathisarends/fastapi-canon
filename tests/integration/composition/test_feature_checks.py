@@ -839,3 +839,40 @@ def test_application_owned_exception_mappings_do_not_warn() -> None:
     feature = Feature(name="items", routers=[router])
 
     assert Composition(features=[feature]).check(FastAPI()).issues == ()
+
+
+def test_failed_graph_keeps_the_method_check_names_and_avoids_secondary_errors() -> (
+    None
+):
+    router = Router(namespace="stores", websocket=WebSocket("/ws"))
+
+    @router.ws.method()
+    async def read(service: Inject[MissingService]) -> str:
+        return "unreachable"
+
+    @router.ws.method()
+    async def ping() -> str:
+        return "pong"
+
+    def report(providers: list[type[Provider]]) -> CheckReport:
+        return Composition(
+            features=[Feature(name="stores", routers=[router], providers=providers)],
+            router_factory=lambda: Router(prefix="/api"),
+        ).check(FastAPI())
+
+    def methods(result: CheckReport) -> dict[str, str]:
+        return {
+            check.name: check.status
+            for check in result.checks
+            if check.name.startswith("providers.websocket:")
+        }
+
+    blocked = report([BrokenProvider])
+    checks = methods(report([]))
+    assert checks == {
+        "providers.websocket:stores:/api/ws:stores.ping": "passed",
+        "providers.websocket:stores:/api/ws:stores.read": "failed",
+    }
+    assert methods(blocked) == dict.fromkeys(checks, "skipped")
+    assert [issue.code for issue in blocked.issues] == ["canon.providers.E001"]
+    assert not blocked.complete

@@ -41,6 +41,7 @@ from .admission import (
     credential_deadline,
     opening,
     resolver_after_gates,
+    session_check_name,
 )
 from .contract import MountedSession
 from .peer import Peer
@@ -155,6 +156,9 @@ class Session(IntegrationRoute):
                 for e in self.raises
             ),
         )
+
+    def provider_checks(self, feature: str, path: str) -> tuple[str, ...]:
+        return (session_check_name(feature, path),)
 
     def check(self, context: RouteContext) -> None:
         options = context.integration

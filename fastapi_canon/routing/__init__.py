@@ -53,6 +53,7 @@ from .mcp_groups import (
     McpGroup,
     declares_mcp,
     mcp_groups,
+    mcp_namespaces,
 )
 from .mcp_routes import (
     McpOperation,
@@ -100,6 +101,7 @@ __all__ = [
     "is_scope_factory",
     "keyword_decorator",
     "mcp_groups",
+    "mcp_namespaces",
     "normalize_raises",
     "route_provenance",
     "supplied_types",

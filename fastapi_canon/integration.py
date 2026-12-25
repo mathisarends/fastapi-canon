@@ -230,6 +230,9 @@ class IntegrationRoute:
     def contract(self) -> ContractExporter | None:
         return None
 
+    def provider_checks(self, feature: str, path: str) -> tuple[str, ...]:
+        return ()
+
     def check(self, context: RouteContext) -> None:
         return None
 

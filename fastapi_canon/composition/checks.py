@@ -53,6 +53,7 @@ from .integration_routes import (
     gate_types,
     reject_unmatched_gates,
     root_router,
+    skipped_provider_checks,
 )
 from .providers import (
     integration_parts,
@@ -223,7 +224,11 @@ class _CheckComposition:
                 hint="Match route response contracts to the composed error catalog.",
             ),
         )
-        self._run_steps(steps)
+        passed = self._run_steps(steps)
+        if self.routers is not None and "providers" not in passed:
+            self.checks.extend(
+                skipped_provider_checks(self.app, self.composition, self.routers)
+            )
         if self.description is not None:
             run_feature_checks(
                 self.composition.all_features,
@@ -268,7 +273,7 @@ class _CheckComposition:
             ),
         )
 
-    def _run_steps(self, steps: tuple[_CheckStep, ...]) -> None:
+    def _run_steps(self, steps: tuple[_CheckStep, ...]) -> set[str]:
         passed: set[str] = set()
         for step in steps:
             if not step.enabled():
@@ -287,6 +292,7 @@ class _CheckComposition:
                     self.checks.append(CheckResult(step.name, "passed"))
                 if all(result.status == "passed" for result in results):
                     passed.add(step.name)
+        return passed
 
     def _preparation(self) -> Preparation:
         return Preparation(
