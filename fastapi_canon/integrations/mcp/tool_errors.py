@@ -241,9 +241,7 @@ async def _invoke(
             raise
         if isinstance(cause, ValidationError):
             issues = validation_issues(
-                cause.errors(
-                    include_url=False, include_context=False, include_input=False
-                ),
+                cause.errors(include_url=False, include_context=False),
                 source="arguments",
                 inputs=getattr(context.message, "arguments", None),
             )

@@ -114,9 +114,7 @@ class InvalidParamsError(CallError):
             []
             if error is None
             else validation_issues(
-                error.errors(
-                    include_url=False, include_input=False, include_context=False
-                ),
+                error.errors(include_url=False, include_context=False),
                 source="params",
                 inputs=params,
             )

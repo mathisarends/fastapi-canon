@@ -154,7 +154,9 @@ def validation_issues(
         code, message = _description(error)
         path: list[str | int] = [source] if source is not None else []
         if source is not None and inputs is not None:
-            path.extend(_input_location(location, inputs, missing=code == "required"))
+            path.extend(
+                _input_location(location, inputs, error, missing=code == "required")
+            )
         elif (
             source is None
             and location[:1] == ("body",)
@@ -162,7 +164,7 @@ def validation_issues(
         ):
             path.append("body")
             path.extend(
-                _input_location(location[1:], inputs, missing=code == "required")
+                _input_location(location[1:], inputs, error, missing=code == "required")
             )
         elif (
             source is None
@@ -180,17 +182,29 @@ def validation_issues(
 
 
 def _input_location(
-    location: tuple[str | int, ...], value: object, *, missing: bool
+    location: tuple[str | int, ...],
+    value: object,
+    error: Mapping[str, object],
+    *,
+    missing: bool,
 ) -> list[str | int]:
     path: list[str | int] = []
+    rejected = error.get("input", object())
+    sibling: list[str | int] | None = None
     for index, key in enumerate(location):
+        if missing and value is rejected:
+            return [*path, location[-1]]
         if isinstance(value, Mapping) and key in value:
+            if location[-1] in value and value[location[-1]] is rejected:
+                sibling = [*path, location[-1]]
             value = value.get(key)
         elif isinstance(value, list) and isinstance(key, int) and 0 <= key < len(value):
             value = value[key]
         elif not (missing and index == len(location) - 1):
             continue
         path.append(key)
+    if sibling is not None and (value is not rejected or path[-1] != location[-1]):
+        return sibling
     return path
 
 
