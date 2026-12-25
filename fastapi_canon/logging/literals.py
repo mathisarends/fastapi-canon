@@ -1,11 +1,12 @@
 import json
 import re
 import sys
-from collections.abc import Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from html import escape
+from threading import Lock
 from urllib.parse import quote_from_bytes, quote_plus
 
-from pydantic import SecretBytes, SecretStr
+from pydantic import BaseModel, SecretBytes, SecretStr
 
 from fastapi_canon.errors import FeatureConfigurationError
 
@@ -13,16 +14,81 @@ REDACTED = "[REDACTED]"
 _SHORTEST_SECRET = 8
 _URL_SAFE = ("", "/", "/:@!$&'()*+,;=")
 _PERCENT_ESCAPE = re.compile("%[0-9A-F]{2}")
+_lock = Lock()
+_registered: frozenset[SecretStr | SecretBytes] = frozenset()
+_EMPTY: frozenset[SecretStr | SecretBytes] = frozenset()
+type SecretSource = Callable[[], frozenset[SecretStr | SecretBytes]]
+
+
+def register_secrets(source: BaseModel | SecretStr | SecretBytes) -> None:
+    global _registered
+    if not isinstance(source, (BaseModel, SecretStr, SecretBytes)):
+        raise FeatureConfigurationError(
+            "register_secrets expects a Pydantic model, SecretStr or SecretBytes"
+        )
+    found = frozenset(
+        secret
+        for secret in _secrets_in(source)
+        if len(secret.get_secret_value().strip()) >= _SHORTEST_SECRET
+    )
+    if not found:
+        return
+    with _lock:
+        if not found <= _registered:
+            _registered |= found
+
+
+def _secrets_in(source: object) -> Iterator[SecretStr | SecretBytes]:
+    pending: list[object] = [source]
+    seen: set[int] = set()
+    while pending:
+        value = pending.pop()
+        if id(value) in seen:
+            continue
+        seen.add(id(value))
+        match value:
+            case SecretStr() | SecretBytes():
+                yield value
+            case BaseModel():
+                pending.extend(vars(value).values())
+                if value.model_extra:
+                    pending.extend(value.model_extra.values())
+            case Mapping():
+                pending.extend(value.keys())
+                pending.extend(value.values())
+            case list() | tuple() | set() | frozenset():
+                pending.extend(value)
+
+
+def supplied_secrets(source: SecretSource | None) -> frozenset[SecretStr | SecretBytes]:
+    if source is None:
+        return _EMPTY
+    supplied: object = source()
+    if not isinstance(supplied, frozenset):
+        raise FeatureConfigurationError(
+            "redaction.secret_source must return a frozenset"
+        )
+    return supplied
 
 
 class MaskKnownSecrets:
-    def __init__(self, secrets: Sequence[SecretStr | SecretBytes | None]) -> None:
+    def __init__(
+        self,
+        secrets: Sequence[SecretStr | SecretBytes | None],
+        supplied: frozenset[SecretStr | SecretBytes],
+    ) -> None:
+        self._registered = _registered
+        self._supplied = supplied
         variants: set[str] = set()
-        for secret in secrets:
+        extra = checked_secrets(tuple(supplied))
+        for secret in (*secrets, *self._registered, *extra):
             if secret is not None:
                 variants.update(_variants(secret.get_secret_value()))
         self._variants = sorted(variants, key=len, reverse=True)
         self._shortest = min(map(len, variants), default=sys.maxsize)
+
+    def current(self, supplied: frozenset[SecretStr | SecretBytes]) -> bool:
+        return self._registered is _registered and self._supplied == supplied
 
     def __call__(self, text: str) -> str:
         if len(text) < self._shortest:

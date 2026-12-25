@@ -32,7 +32,7 @@ scope.
 | Scripts and CLI commands | `Composition.run()`, `Composition.container()` | [Outside the app](05-composition.md#outside-the-app) |
 | Tests of a running app | `fastapi_canon.testing.running`, `Services` | [Testing](14-testing.md) |
 | Background handlers and shutdown | `fastapi_canon.Background`, `BackgroundOptions` | [Background](13-background.md) |
-| Service identity and structured logging | `fastapi_canon.Service`, `fastapi_canon.logging.Logging`, `RequestLogging`, `Redaction`, `activate_logging`, `uvicorn_config` | [Observability](10-observability.md#structured-logging) |
+| Service identity and structured logging | `fastapi_canon.Service`, `fastapi_canon.logging.Logging`, `RequestLogging`, `Redaction`, `register_secrets`, `activate_logging`, `uvicorn_config` | [Observability](10-observability.md#structured-logging) |
 | Injected services and gate values | `fastapi_canon.Inject` | [Dependency injection](integrations/websockets/06-dependencies.md) |
 | Composition checks and installed descriptions | `Composition.check(app)`, `fastapi_canon.check_app(app)`, `fastapi_canon.inspect_app(app)`; values `fastapi_canon.diagnostics.CheckReport`, `CheckIssue`, `CheckContext`, `CompositionInfo`, `FeatureInfo`, `OperationInfo`, `McpOperationInfo`, `WebSocketInfo`, `McpEndpointInfo` | [System checks](23-checks-and-diagnostics.md) |
 | Database ownership, feature tables, migrations and locks | `fastapi_canon.integrations.database.Database`, `AlembicMigrations`, `AcquireTransactionLock`, `installed_database`, `InstalledDatabase`, `run_migrations` | [Databases](09-database.md) |

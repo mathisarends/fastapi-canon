@@ -1,8 +1,5 @@
 # 10. Observability
 
-Use structured logs to find the events for a request. Add tracing to see where
-the time went.
-
 ## Structured logging
 
 Set the service name and enable JSON on stdout.
@@ -23,13 +20,11 @@ async def tasks() -> list[str]:
     return []
 ```
 
-The application event and the HTTP record share a fresh `request_id`. Clients
-receive it in `X-Request-ID`. With tracing, each record also carries the active
-`trace_id` and `span_id`.
+Application and HTTP records share a `request_id`, returned in `X-Request-ID`.
+Tracing adds `trace_id` and `span_id`.
 
 Each request and WebSocket connection starts with an empty structlog context.
-Fields you bind with `structlog.contextvars.bind_contextvars()` appear in the
-rest of that request, including the services it calls, and end with it.
+Fields bound with `structlog.contextvars.bind_contextvars()` last for that scope.
 
 Canon WebSockets emit `websocket.connection` with a `connection_id` and
 `websocket.request` with a fresh `request_id` for each call. Handlers share these
@@ -57,11 +52,8 @@ app = Composition(service="tasks", logging=logs).build(FastAPI())
   response has no template, such as a mounted probe. `check composition --app`
   warns about an entry that matches no route. Slow responses and aborted requests log
   at warning level, 5xx responses at error level.
-- Logging is process-wide while the app lifespan is active. You can build
-  apps with different settings together and run them in separate
-  `with TestClient(app):` blocks. Overlapping lifespans must share the same
-  service and logging settings.
-  Canon restores the previous configuration when the last lifespan exits.
+- Overlapping lifespans must share the same service and logging settings.
+  Canon restores process-wide logging when the last lifespan exits.
 - Existing handlers still receive records unless you set
   [`exclusive=True`](#protect-application-events). Canon filters duplicate
   Uvicorn access logs for these requests.
@@ -103,29 +95,39 @@ when supplied, `service_version` and `environment`. The string shorthand
 
 ## Protect application events
 
-Pass the secrets your application uses. Canon masks them wherever they appear
-in JSON and console output, including formatted exceptions.
+Register secrets in your shared Pydantic settings class. Running JSON and
+console loggers pick up new values, including in formatted exceptions.
 
 ```python
-from fastapi_canon.logging import Logging, Redaction
+from pydantic import BaseModel, SecretStr
+from fastapi_canon.logging import register_secrets
 
-logs = Logging(
-    redaction=Redaction(secrets=[settings.database_password, settings.api_key])
-)
+
+class Settings(BaseModel):
+    api_key: SecretStr
+
+    def model_post_init(self, context: object, /) -> None:
+        super().model_post_init(context)
+        register_secrets(self)
 ```
 
-- `secrets` takes `SecretStr` and `SecretBytes` values and skips `None`. A secret
-  shorter than 8 characters fails at startup. Matching covers URL, HTML, JSON and
-  `repr` escaping.
-- Without configuration, Canon masks fields whose names end in `password`,
-  `secret`, `token`, `api_key`, `private_key`, `cookie` or a similar term, in any
-  case style. Counts such as `max_tokens` and cursors such as `page_token` stay
-  readable.
-- In text, it masks authorization, cookie and key headers, passwords in URLs,
-  sensitive query parameters and fragments, assignments such as `password=...`,
-  JSON, JWTs and private keys.
-- Pydantic models and dataclasses are logged as objects and masked by field.
-  Fields declared with `repr=False` are left out.
+Canon remembers `SecretStr` and `SecretBytes` values from nested models and
+containers for the process lifetime, including rotated values. Register in each
+worker. Values shorter than eight characters or bytes after trimming are skipped.
+Keep short secrets and per-request data out of logs.
+
+- For one service credential, call `register_secrets(api_key)` with a
+  `SecretStr` or `SecretBytes`.
+- For fixed values use `Redaction(secrets=[settings.api_key])`. This skips `None`
+  and rejects short secrets. Matching covers JSON, URL, HTML and `repr` escaping.
+- Already tracking secrets? Pass `Redaction(secret_source=loaded_secrets)`.
+  Return a cached `frozenset` of `SecretStr` or `SecretBytes` values per event.
+  If lookup fails or returns invalid or short secrets, Canon replaces the
+  entire event with `[REDACTED]`.
+- By default Canon masks credential fields, authorization and cookie headers,
+  URL passwords, sensitive query parameters, assignments, JWTs and private keys.
+  Counts like `max_tokens` and cursors like `page_token` stay readable.
+  Pydantic and dataclass fields with `repr=False` stay hidden.
 
 Add rules for your provider and select which Python `logging` extras to keep.
 
@@ -143,14 +145,14 @@ logs = Logging(
 )
 ```
 
-Keys mask the whole value. Matching ignores case, hyphens and underscores.
-Patterns replace matches in text with `[REDACTED]`.
-Use only trusted patterns. Each runs on every string.
+Keys mask whole values regardless of case, hyphens or underscores.
+Use trusted patterns only. Each runs on every string.
+In your own structlog pipeline, put `logs.redaction.processor()` after
+`format_exc_info` and before rendering.
 
-Only Canon's output is filtered. Set `Logging(exclusive=True)` to detach every
-handler attached before startup, so other handlers don't receive the original data.
-Canon reattaches them on exit. Trace exporters and handlers added later stay
-unfiltered. Keep bodies, prompts and private data out of logs.
+Use `Logging(exclusive=True)` to detach existing handlers until exit.
+Trace exporters and later handlers stay unfiltered. Keep bodies, prompts and
+private data out of logs.
 
 ## Workers and commands
 

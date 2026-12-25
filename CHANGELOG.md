@@ -6,6 +6,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Replace direct imports of the internal `MaskSecrets` processor with
+  `Redaction(...).processor()` from `fastapi_canon.logging`. For a custom
+  structlog pipeline, place it after `format_exc_info` and before the renderer.
+  Existing `Logging(redaction=...)` configurations need no changes.
 - Rerun `fastapi-canon check errors src --strict --require-complete` and declare
   the reported errors. It now follows [functions registered by a call](docs/07-error-checking.md#transports),
   such as `router.ws.method(complete)` and `router.mcp.resource(uri)(read)`.
@@ -52,6 +56,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Added
 
+- [Register settings secrets](docs/10-observability.md#protect-application-events)
+  with `register_secrets(settings)` or pass an existing source to
+  `Redaction(secret_source=loaded_secrets)`. Running loggers pick up new values.
 - `McpRoutes` in `fastapi_canon.integrations.mcp` annotates `router.mcp`.
 
 ### Fixed

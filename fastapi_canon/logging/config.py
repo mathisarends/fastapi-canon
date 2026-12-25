@@ -5,13 +5,16 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from math import isfinite
 from types import MappingProxyType
-from typing import Literal, get_args
+from typing import TYPE_CHECKING, Literal, get_args
 
 from pydantic import SecretBytes, SecretStr
 
 from fastapi_canon.errors import FeatureConfigurationError
 
-from .literals import checked_secrets
+from .literals import SecretSource, checked_secrets
+
+if TYPE_CHECKING:
+    from .redaction import MaskSecrets
 
 type _Level = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 type _LoggerLevel = _Level | Literal["OFF"]
@@ -51,17 +54,31 @@ _RESERVED = frozenset(
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Redaction:
     secrets: Sequence[SecretStr | SecretBytes | None] = ()
+    secret_source: SecretSource | None = field(default=None, repr=False)
     keys: Sequence[str] = ()
     query_params: Sequence[str] = ()
     patterns: Sequence[re.Pattern[str]] = ()
 
     def __post_init__(self) -> None:
+        if self.secret_source is not None and not callable(self.secret_source):
+            raise FeatureConfigurationError("redaction.secret_source must be callable")
         object.__setattr__(self, "secrets", checked_secrets(self.secrets))
         object.__setattr__(self, "keys", _names(self.keys, "redaction.keys"))
         object.__setattr__(
             self, "query_params", _names(self.query_params, "redaction.query_params")
         )
         object.__setattr__(self, "patterns", _patterns(self.patterns))
+
+    def processor(self) -> MaskSecrets:
+        from .names import SecretNames
+        from .redaction import MaskSecrets
+
+        return MaskSecrets(
+            SecretNames(self.keys, self.query_params),
+            self.patterns,
+            self.secrets,
+            source=self.secret_source,
+        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
