@@ -32,6 +32,8 @@ def typescript_files(
         bindings=target.bindings,
         contract=contract,
     )
+    if "http" in target.sdk_transports:
+        transports.flags.add("http")
     return {
         **transports.files,
         **package_files(target.package_name),

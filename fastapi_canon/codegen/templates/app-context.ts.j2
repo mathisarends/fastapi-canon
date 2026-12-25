@@ -1,5 +1,7 @@
-import { sessionAuth, type ClientAuth } from "./runtime/auth.js";
-import { createHttp, type Http, type HttpConfig } from "./runtime/http.js";
+import { sessionAuth, type ClientAuth, type ClientConfig } from "./runtime/auth.js";
+{% if "http" in flags %}
+import { createHttp, type Http } from "./runtime/http.js";
+{% endif %}
 {% if "webrtc" in flags %}
 import { viewers, type ViewerOptions, type ViewerRequest } from "./runtime/webrtc.js";
 {% endif %}
@@ -15,15 +17,17 @@ import { resolveSocketEndpoint, type SocketInfo, type SocketVariables } from "./
 {% endif %}
 {% endif %}
 
-export interface ClientOptions extends HttpConfig {
+export interface ClientOptions extends ClientConfig {
   auth?: ClientAuth;
 {% if "websocket" in flags %}
-  websocket?: Omit<ConnectionOptions, "lazy" | "openConnections" | "signal" | "credentials" | "onCredentialsExpired" | "renewals">;
+  websocket?: WebSocketOptions;
 {% endif %}
 }
 {% if "websocket" in flags %}
 
 type ConnectionOptions = NonNullable<Parameters<typeof WebSocketClient.connect>[0]>;
+
+export type WebSocketOptions = Omit<ConnectionOptions, "lazy" | "openConnections" | "signal" | "credentials" | "onCredentialsExpired" | "renewals">;
 
 /** Options for a session's dedicated WebSocket connection. */
 export interface WebSocketConnectOptions {
@@ -42,7 +46,9 @@ export interface Connection {
 {% endif %}
 
 export interface Context {
+{% if "http" in flags %}
   http: Http;
+{% endif %}
 {% if "webrtc" in flags %}
   view: ReturnType<typeof viewers>;
 {% endif %}
@@ -136,8 +142,10 @@ function resolveBaseUrl(value: string): string {
 export function makeContext(options: ClientOptions): Context {
   const config = { ...options, baseUrl: resolveBaseUrl(options.baseUrl) };
   const life = new AbortController();
-  const auth = sessionAuth(config, config.auth, life.signal);
+  const auth = sessionAuth({{ "config, " if "http" in flags or "sse" in flags }}config.auth, life.signal);
+{% if "http" in flags %}
   const http = createHttp({...config, fetch: auth.fetchFor("http")}, life.signal);
+{% endif %}
 {% if "websocketBase" in flags %}
   const socketBase = { baseUrl: config.baseUrl.replace(/^http/i, "ws").replace(/\/$/, "") };
 {% endif %}
@@ -253,7 +261,7 @@ export function makeContext(options: ClientOptions): Context {
     return closing;
   }
   const context: Context = {
-    http, close,
+    {{ "http, " if "http" in flags }}close,
 {% if "webrtc" in flags %}
     view: viewers(config.baseUrl, auth, life.signal),
 {% endif %}

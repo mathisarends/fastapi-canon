@@ -1,4 +1,5 @@
 import json
+from collections.abc import Sequence
 
 from fastapi_canon.codegen.errors import ClientNameError
 from fastapi_canon.codegen.schema_emitter import typescript_doc
@@ -11,7 +12,7 @@ _IMPORTS = {
     "webrtc": 'import type { ViewerOptions, ViewerSession } from "../runtime/webrtc.js";',
     "models": 'import type * as M from "../models.js";',
     "http": 'import type { HttpOptions } from "../runtime/http.js";',
-    "path": 'import { path, type HttpOptions } from "../runtime/http.js";',
+    "path": 'import { path } from "../runtime/url.js";',
     "sse": 'import type * as Sse from "../runtime/sse/index.js";',
     "websocket": 'import type { WebSocketClient } from "../runtime/websocket/client.js";',
     "sockets": 'import { sockets } from "../runtime/websocket/sockets.js";',
@@ -71,8 +72,6 @@ def _namespace(path: tuple[str, ...], methods: Namespace) -> str:
     used: set[str] = set()
     classes: dict[str, list[str]] = {}
     _class(path, methods, classes=classes, used=used)
-    if "path" in used:
-        used.discard("http")
     context = ["Resource"]
     if "session" in used:
         context += ["Session", "type WebSocketConnectOptions"]
@@ -210,7 +209,9 @@ def _continued(line: str) -> str:
     return line.replace("\n", "\n" + indent)
 
 
-def import_lines(names: list[str], module: str, statement: str = "import") -> list[str]:
+def import_lines(
+    names: Sequence[str], module: str, statement: str = "import"
+) -> list[str]:
     line = f'{statement} {{ {", ".join(names)} }} from "{module}";'
     if len(line) <= WIDTH or len(names) == 1:
         return [line]

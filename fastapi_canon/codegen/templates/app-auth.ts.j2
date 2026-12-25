@@ -1,5 +1,16 @@
-import type { HttpConfig } from "./http.js";
+{% set fetch = "http" in flags or "sse" in flags %}
+{% if fetch %}
 import { ApiError, TransportError } from "./problem.js";
+
+{% endif %}
+export interface ClientConfig {
+  baseUrl: string;
+{% if fetch %}
+  headers?: HeadersInit;
+  credentials?: RequestCredentials;
+  fetch?: typeof globalThis.fetch;
+{% endif %}
+}
 
 export interface AuthContext {
   readonly transport: "http" | "sse" | "websocket"{% if "webrtc" in flags %} | "webrtc"{% endif %};
@@ -25,8 +36,10 @@ export interface ClientAuth {
   onCredentialsExpired?(
     context: AuthContext & { readonly confirmed: boolean },
   ): void | false | Promise<void | false>;
+{% if fetch %}
   /** Allow one retry of an otherwise non-retried method for a specific endpoint. */
   allowWriteRetry?(context: AuthContext & { readonly method: string }): boolean;
+{% endif %}
 }
 
 const CARRIERS = {
@@ -39,7 +52,9 @@ const CARRIERS = {
 } as const;
 
 export function sessionAuth(
-  config: HttpConfig,
+{% if fetch %}
+  config: ClientConfig,
+{% endif %}
   provider: ClientAuth | undefined,
   lifetime: AbortSignal,
 ) {
@@ -91,6 +106,7 @@ export function sessionAuth(
     }
     return true;
   }
+{% if fetch %}
   function fetchFor(transport: "http" | "sse"): typeof globalThis.fetch {
     const request = config.fetch ?? globalThis.fetch;
     const fetch: typeof globalThis.fetch = async (input, init) => {
@@ -140,9 +156,12 @@ export function sessionAuth(
       return (await send()).response;
     };
   }
+{% endif %}
   return {
     credentials: snapshot,
+{% if fetch %}
     fetchFor,
+{% endif %}
     renew: async (
       context: AuthContext,
       version = generation,
