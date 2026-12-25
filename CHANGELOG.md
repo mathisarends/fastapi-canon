@@ -9,8 +9,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Rerun `fastapi-canon check errors src --strict --require-complete` and declare
   the reported errors. It now follows [functions registered by a call](docs/07-error-checking.md#transports),
   such as `router.ws.method(complete)` and `router.mcp.resource(uri)(read)`.
-- Replace `router.mcp.tool(f, raises=[...])` with `router.mcp.tool(raises=[...])(f)`.
-  The checker now ignores options that the direct form drops at runtime.
+- Replace `router.mcp.tool(f, requires=gate)` with `router.mcp.tool(requires=gate)(f)`,
+  likewise for `mcp.prompt`, `ws.method` and `ws.stream`. Options beside a function
+  now raise a `ConfigurationError`. They were dropped silently before.
 - Rename MCP operations that expose the same name. `build()` and
   `check composition` now reject them with `canon.mcp.E004`. For example, `count`
   on `Router(namespace="tasks.admin")` and `admin_count` on

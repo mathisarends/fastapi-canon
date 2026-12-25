@@ -7,6 +7,7 @@ from .binary_body import (
 )
 from .declarations import (
     normalize_raises,
+    reject_direct_options,
 )
 from .gates import (
     AdmissionDependency,
@@ -101,6 +102,7 @@ __all__ = [
     "is_scope_factory",
     "mcp_groups",
     "normalize_raises",
+    "reject_direct_options",
     "route_provenance",
     "supplied_types",
     "unbound_inputs",

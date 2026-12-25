@@ -2,12 +2,13 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from types import FunctionType
-from typing import Any, overload
+from typing import Any, Unpack, overload
 
 from fastapi_canon.error import AnyError
-from fastapi_canon.routing import Requirements
+from fastapi_canon.routing import Requirements, reject_direct_options
 
 from .namespace import WebSocketNamespace
+from .options import MethodOptions, StreamOptions
 
 
 class WebSocketRoutes:
@@ -30,8 +31,9 @@ class WebSocketRoutes:
         idempotent: bool = False,
     ) -> Callable[[Handler], Handler]: ...
 
-    def method(self, name: Any = None, /, **options: Any) -> Any:
+    def method(self, name: Any = None, /, **options: Unpack[MethodOptions]) -> Any:
         if isinstance(name, FunctionType):
+            reject_direct_options("router.ws.method", name, options)
             return self._group.method(name)
         return self._group.method(name, **options)
 
@@ -49,7 +51,8 @@ class WebSocketRoutes:
         requires: Requirements = (),
     ) -> Callable[[Handler], Handler]: ...
 
-    def stream(self, name: Any = None, /, **options: Any) -> Any:
+    def stream(self, name: Any = None, /, **options: Unpack[StreamOptions]) -> Any:
         if isinstance(name, FunctionType):
+            reject_direct_options("router.ws.stream", name, options)
             return self._group.stream(name)
         return self._group.stream(name, **options)
