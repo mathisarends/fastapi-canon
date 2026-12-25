@@ -156,7 +156,7 @@ def test_a_stream_that_shadows_a_namespace_is_rejected(
             "name": "browser.screencast",
             "url": "wss://media/frames",
             "direction": "server-to-client",
-            "contentType": "image/jpeg",
+            "mediaType": "image/jpeg",
             "frameType": "binary",
         }
     ]

@@ -47,7 +47,7 @@ def compile_stream_contract(
         business = copy.deepcopy(media.get("itemSchema"))
         if not isinstance(business, dict):
             raise ErrorConfigurationError(
-                "Canon streams require a typed SSE item schema"
+                "Canon event streams require a typed SSE item schema"
             )
         profile["businessItemSchema"] = copy.deepcopy(business)
         business.setdefault("properties", {}).setdefault("event", {}).update(

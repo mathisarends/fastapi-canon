@@ -274,11 +274,11 @@ def _notifications(
                 summary=subscription.get("summary", ""),
                 server=server_reference(
                     subscription,
-                    owner=f"Stream {subscription['name']!r}",
+                    owner=f"Message stream {subscription['name']!r}",
                 ),
                 subscription=True,
                 session=_session(
-                    subscription, owner=f"Stream {subscription['name']!r}"
+                    subscription, owner=f"Message stream {subscription['name']!r}"
                 ),
                 params_optional=subscription.get("x-canon-params-optional") is True,
                 errors=tuple(_error(error) for error in subscription.get("errors", ())),

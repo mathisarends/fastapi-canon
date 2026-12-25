@@ -178,7 +178,7 @@ class _StreamAck(BaseModel):
 
 
 class WebSocketStream[PayloadT]:
-    """One logical stream, with deterministic cleanup through ``async with``."""
+    """One message stream, with deterministic cleanup through ``async with``."""
 
     def __init__(
         self,
@@ -210,7 +210,7 @@ class WebSocketStream[PayloadT]:
 
     async def __aenter__(self) -> "WebSocketStream[PayloadT]":
         if self._entered or self._closed:
-            raise RuntimeError("A stream can only be entered once")
+            raise RuntimeError("A message stream can only be entered once")
         self._entered = True
         await self._open()
         return self
@@ -247,7 +247,7 @@ class WebSocketStream[PayloadT]:
                 callback()
             try:
                 if await self._next() is not _STREAM_OPENED:
-                    raise WebSocketTransportError("Invalid stream opening")
+                    raise WebSocketTransportError("Invalid message stream opening")
                 self._opened = True
             except BaseException:
                 await self.aclose()
@@ -255,7 +255,9 @@ class WebSocketStream[PayloadT]:
 
     async def _next(self) -> object:
         if self._pending is not None:
-            raise RuntimeError("Concurrent reads on one stream are not supported")
+            raise RuntimeError(
+                "Concurrent reads on one message stream are not supported"
+            )
         self._pending = asyncio.create_task(anext(self._values))
         try:
             return await self._pending
@@ -639,7 +641,7 @@ class WebSocketClientCore:
             subscriber.terminal = None
             subscriber.stream_id = None
             if hub.terminal is not None:
-                raise WebSocketTransportError("The notification stream is closed")
+                raise WebSocketTransportError("The message stream is closed")
             hub.subscribers.append(subscriber)
             if hub.task is None:
                 start_notifications = getattr(transport, "start_notifications", None)
@@ -673,12 +675,14 @@ class WebSocketClientCore:
                     if self._closed:
                         return
                     if item is _STREAM_ENDED:
-                        raise WebSocketTransportError("Stream ended without completion")
+                        raise WebSocketTransportError(
+                            "Message stream ended without completion"
+                        )
                     if isinstance(item, BaseException):
                         if isinstance(item, WebSocketClientError):
                             raise item
                         raise WebSocketTransportError(
-                            "The notification stream failed"
+                            "The message stream failed"
                         ) from item
                     assert isinstance(item, dict)
                     values = item.get("params")
@@ -696,12 +700,16 @@ class WebSocketClientCore:
                             or not isinstance(error.get("code"), int)
                             or not isinstance(error.get("message"), str)
                         ):
-                            raise WebSocketTransportError("Invalid stream error")
+                            raise WebSocketTransportError(
+                                "Invalid message stream error"
+                            )
                         data = error.get("data", {})
                         if not isinstance(data, dict) or not (
                             isinstance(data.get("code"), str) or "problem" in data
                         ):
-                            raise WebSocketTransportError("Invalid stream error data")
+                            raise WebSocketTransportError(
+                                "Invalid message stream error data"
+                            )
                         factory = notification.error_mapper or remote_error
                         raise factory(
                             error["code"],
@@ -712,7 +720,7 @@ class WebSocketClientCore:
                         )
                     if "payload" not in values:
                         raise WebSocketTransportError(
-                            "Stream notification has no payload"
+                            "Message stream notification has no payload"
                         )
                     try:
                         yield notification.payload_adapter.validate_python(
@@ -799,7 +807,7 @@ class WebSocketClientCore:
                         if isinstance(item, WebSocketClientError):
                             raise item
                         raise WebSocketTransportError(
-                            "The notification stream failed"
+                            "The WebSocket notifications failed"
                         ) from item
                     assert isinstance(item, dict)
                     yield item
@@ -869,7 +877,7 @@ class WebSocketClientCore:
                                     subscriber.queue.get_nowait()
                                 subscriber.finish(
                                     WebSocketTransportError(
-                                        "Stream consumer queue overflowed"
+                                        "Message stream consumer queue overflowed"
                                     )
                                 )
                                 continue

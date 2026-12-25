@@ -60,7 +60,7 @@ _EXPLANATIONS = {
         _UPGRADE_029,
     ),
     "CANON-029-NATIVE-SSE-ROUTES": _Explanation(
-        "Canon 0.29 uses FastAPI's EventSourceResponse to declare typed streams.",
+        "Canon 0.29 uses FastAPI's EventSourceResponse to declare typed event streams.",
         "@router.sse('/events', methods=['POST'])",
         "Import EventSourceResponse from fastapi.sse. Use @router.post('/events', response_class=EventSourceResponse) for POST or router.get() for GET. Replace StreamOptions with APIRouteOptions.",
         _UPGRADE_029,
@@ -198,7 +198,7 @@ _EXPLANATIONS = {
         _DOCS + "12-mcp.md#authentication",
     ),
     "canon.database.W001": _Explanation(
-        "A message stream injects a service that holds the REQUEST-scoped database session, so one transaction and connection stay open until the stream ends.",
+        "A message stream injects a service that holds the REQUEST-scoped database session, so one transaction and connection stay open until the message stream ends.",
         "@session.ws.stream()\nasync def run(conversations: Inject[Conversations]): ...  # Conversations takes an AsyncSession.",
         "Inject Scoped[T] for a use case or a ServiceScope[T] factory and open a short scope for each unit of work.",
         _DOCS

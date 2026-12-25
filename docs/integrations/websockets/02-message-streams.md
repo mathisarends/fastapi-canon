@@ -27,12 +27,12 @@ async def progress(job_id: str) -> AsyncIterator[Progress]:
 feature = Feature(name="jobs", routers=[jobs])
 ```
 
-Annotate the message type. `Any` is rejected. Streams support `Inject[T]`,
+Annotate the message type. `Any` is rejected. Message streams support `Inject[T]`,
 `raises=`, `requires=` and middleware like methods do.
 
 ## Database work in a stream
 
-A stream keeps its REQUEST scope until it ends. A service that holds the database
+A message stream keeps its REQUEST scope until it ends. A service that holds the database
 session would keep one transaction and connection open that long. Canon warns with
 `canon.database.W001`. Inject `Scoped[T]` to commit each unit of work:
 
@@ -72,7 +72,7 @@ import type { JobEvent } from "./generated";
 
 ## Generated Python
 
-Open a stream as a context manager:
+Open a message stream as a context manager:
 
 ```python
 async with client.jobs.progress(job_id="report") as updates:
@@ -80,7 +80,7 @@ async with client.jobs.progress(job_id="report") as updates:
         print(update.percent)
 ```
 
-Leaving the block cancels the stream and waits for its cleanup. Each stream has one
+Leaving the block cancels the message stream and waits for its cleanup. Each has one
 consumer. To share updates across views, open it once and distribute the results
 in your application.
 
@@ -93,11 +93,11 @@ for await (const update of updates) {
 }
 ```
 
-Leaving the loop or the scope cancels the stream. You can also call `close()`.
+Leaving the loop or the scope cancels the message stream. You can also call `close()`.
 
 ## Lifecycle and wire contract
 
-For the stream `jobs.progress`:
+For the message stream `jobs.progress`:
 
 | Step | Message |
 | --- | --- |
@@ -125,14 +125,14 @@ async def watch(job_id: str, watchers: Inject[JobWatchers]) -> AsyncIterator[Pro
         await watchers.unregister(job_id)
 ```
 
-Cancelling a stream does not cancel a job that your application runs elsewhere.
-`Limits.max_streams` allows 100 active streams per connection by default.
+Cancelling a message stream does not cancel a job that your application runs elsewhere.
+`Limits.max_streams` allows 100 active message streams per connection by default.
 
 ## Resilience and slow consumers
 
-With `reconnect` enabled, a dropped stream reopens with the same parameters. It
+With `reconnect` enabled, a dropped message stream reopens with the same parameters. It
 starts from the beginning of your generator and can miss updates. Load a snapshot
-after opening the stream and again in `on_reopen` or `onReopen`:
+after opening it and again in `on_reopen` or `onReopen`:
 
 ```python
 async with client.jobs.progress(job_id="report", on_reopen=load_snapshot) as updates:
@@ -150,7 +150,7 @@ await loadSnapshot();
 for await (const update of updates) apply(update);
 ```
 
-The callback runs once per reopen. The stream waits for it before it delivers the
+The callback runs once per reopen. The message stream waits for it before it delivers the
 next message. Alternatively, accept a cursor as a parameter.
 
 A client that reads too slowly gets an error instead of silently losing messages.

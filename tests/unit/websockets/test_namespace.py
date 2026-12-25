@@ -89,7 +89,7 @@ def test_message_and_binary_stream_inference() -> None:
     async def changed() -> AsyncIterator[Event]:
         yield Event(value="x")
 
-    @binary_stream(group, content_type="image/png")
+    @binary_stream(group, media_type="image/png")
     async def frames() -> AsyncIterator[bytes]:
         # smelt: ignore-next[layout/forbidden-docstring] -- read as the summary
         """Published frames."""
@@ -245,7 +245,7 @@ def test_group_decorators_declare_server_operations() -> None:
     async def members() -> AsyncIterator[Event]:
         yield Event(value="x")
 
-    @binary_stream(group, content_type="audio/pcm")
+    @binary_stream(group, media_type="audio/pcm")
     async def audio() -> AsyncIterator[bytes]:
         yield b""
 
@@ -282,7 +282,7 @@ def test_binary_stream_return_alias_is_inferred() -> None:
     async def chunks() -> Frames:
         yield b"frame"
 
-    assert group.freeze().streams[0].content_type == "application/octet-stream"
+    assert group.freeze().streams[0].media_type == "application/octet-stream"
     assert group.streams == ()
 
 
@@ -314,8 +314,8 @@ def test_message_stream_retains_payload_validation_metadata() -> None:
 def test_message_stream_rejects_binary_content_metadata() -> None:
     group = WebSocketNamespace("values")
 
-    with pytest.raises(TypeError, match="content_type"):
-        options: dict[str, Any] = {"content_type": "application/json"}
+    with pytest.raises(TypeError, match="media_type"):
+        options: dict[str, Any] = {"media_type": "application/json"}
         group.stream(**options)
 
     assert group.streams == ()

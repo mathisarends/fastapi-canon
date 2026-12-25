@@ -304,7 +304,7 @@ def test_websocket_routes_carry_the_composition_prefix(
         router = Router(prefix="/media", namespace="media", include=[tasks])
 
         @router.stream(
-            "/frames", content_type="application/octet-stream", middleware=[tracing]
+            "/frames", media_type="application/octet-stream", middleware=[tracing]
         )
         async def frames() -> AsyncIterator[bytes]:
             yield b"frame"

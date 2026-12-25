@@ -1,6 +1,6 @@
 # 1. Quickstart
 
-Build a small Projects API with one HTTP route, one SSE stream and one WebSocket
+Build a small Projects API with one HTTP route, one event stream and one WebSocket
 method that share an error. Then generate typed clients for it.
 
 ```console
@@ -68,7 +68,7 @@ OpenAPI documents it. The exception stays plain Python.
 The namespace and function name form the operation ID `projects.get`.
 Use an explicit `operation_id="projects.get"` to keep that ID when renaming it.
 
-## Step 2: a typed stream
+## Step 2: a typed event stream
 
 ```python
 from collections.abc import AsyncIterator
@@ -93,7 +93,7 @@ async def events(project: Inject[Project]) -> AsyncIterator[ProjectEvent]:
         raise ProjectMissing()
 ```
 
-The gate runs before the stream starts, so project `0` still gets an HTTP
+The gate runs before the event stream starts, so project `0` still gets an HTTP
 404. Project `2` fails mid-stream: clients receive a typed problem instead of a
 silently closed connection.
 

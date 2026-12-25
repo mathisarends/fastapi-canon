@@ -101,7 +101,7 @@ def test_typescript_client_groups_follow_operation_namespaces(tmp_path):
     ("operation_ids", "message"),
     [
         (("projects.members", "projects.members.updates"), "share a name"),
-        (("client.events",), "Reserved stream group"),
+        (("client.events",), "Reserved event stream group"),
     ],
 )
 def test_client_paths_reject_ambiguous_generated_names(operation_ids, message):

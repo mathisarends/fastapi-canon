@@ -1,9 +1,9 @@
 # 3. Streaming
 
 Send a sequence of typed events over HTTP: tokens, progress, notifications.
-SSE is part of the base install.
+These event streams use SSE, which is part of the base install.
 
-## A typed stream
+## A typed event stream
 
 ```python
 from collections.abc import AsyncIterator
@@ -35,7 +35,7 @@ async def events(run: Inject[Run]) -> AsyncIterator[RunEvent]:
 For event IDs or custom event names, import `ServerSentEvent` from `fastapi.sse`,
 annotate the generator with `AsyncIterator[RunEvent | ServerSentEvent]`, and
 yield `ServerSentEvent(data=event, id=event.run_id)`.
-The payload type defines the contract. Every stream
+The payload type defines the contract. Every event stream
 ends with either `canon.complete` or a `canon.problem` event, so clients can
 tell "done" from "connection dropped".
 
@@ -48,16 +48,16 @@ fail with an HTTP status (authentication, missing resources) belongs in a
 | Fails in | Client sees |
 | --- | --- |
 | a gate or dependency | HTTP problem response (401, 404, …) |
-| the generator | `canon.problem` event, then the stream ends |
+| the generator | `canon.problem` event, then the event stream ends |
 | the network | a transport error |
 
 Declare public generator failures in `raises=` and let Canon send the terminal
-event. A registered error missing from the stream's `raises=` sends a generic
+event. A registered error missing from the event stream's `raises=` sends a generic
 `internal_server_error`; the server log identifies the missing declaration.
 
 ## Report a failed job
 
-When the stream works but the job it reports on failed, send the failure as an
+When the event stream works but the job it reports on failed, send the failure as an
 event of your own. Catch only the job's exception:
 
 ```python
@@ -70,10 +70,10 @@ async def log(run_id: str, runs: Inject[Runs]) -> AsyncIterator[RunEvent | RunFa
         yield RunFailed(reason=error.reason)
 ```
 
-Every other exception still ends the stream with `canon.problem` and reaches the
+Every other exception still ends the event stream with `canon.problem` and reaches the
 log. Catching `Exception` here would hide your own bugs behind a normal event.
 
-## POST streams
+## POST event streams
 
 Use `@router.post` when the request needs a JSON body, as most chat and agent
 endpoints do:
@@ -93,13 +93,13 @@ A discriminated union gives clients exhaustive, typed events:
 RunEvent = Annotated[TokenDelta | ToolCall | RunCompleted, Field(discriminator="type")]
 ```
 
-## Services in long streams
+## Services in long event streams
 
-Request-scoped services close before the stream starts. Use
+Request-scoped services close before the event stream starts. Use
 [`Inject[Scoped[T]]`](09-database.md#short-scopes-for-workers-and-streams)
 for one transaction per call. For several calls in one transaction, close
 the `ServiceScope` before yielding. Both keep the verified actor on protected
-streams.
+event streams.
 
 ## Use it from a client
 
@@ -118,7 +118,7 @@ async with Client("http://localhost:8000") as client:
 - [Clients](integrations/sse/01-clients.md): TypeScript usage, cancellation, validation
 - [Generation options](integrations/sse/02-codegen.md): naming, diagnostics, CI policy
 - [Existing SSE endpoints](integrations/sse/03-native-transports.md): generate clients for SSE endpoints outside Canon
-- Runnable: [authenticated GET and POST streams](../examples/streams/README.md)
+- Runnable: [authenticated GET and POST event streams](../examples/streams/README.md)
 
 ---
 

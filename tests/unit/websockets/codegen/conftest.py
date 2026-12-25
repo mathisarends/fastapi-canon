@@ -170,7 +170,7 @@ def client_module(
             "name": "greeting.frames",
             "url": "wss://{host}/frames",
             "direction": "server-to-client",
-            "contentType": "image/jpeg",
+            "mediaType": "image/jpeg",
             "frameType": "binary",
             "variables": {"host": {"default": "api.example.com"}},
         }

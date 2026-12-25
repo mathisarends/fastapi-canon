@@ -122,7 +122,7 @@ frames_router = Router(prefix="/browser/screencast", namespace="browser.screenca
 
 @frames_router.stream(
     "",
-    content_type="image/jpeg",
+    media_type="image/jpeg",
     summary="Raw screencast frames as binary WebSocket messages.",
     name="frames",
 )
@@ -132,7 +132,7 @@ async def frames() -> AsyncIterator[bytes]:
 
 @frames_router.stream(
     "/upload",
-    input_content_type="video/webm",
+    input_media_type="video/webm",
     summary="Upload a recorded screencast as binary WebSocket messages.",
     name="upload",
 )
@@ -143,8 +143,8 @@ async def upload(recording: Inject[BinaryInput]) -> None:
 
 @frames_router.stream(
     "/control",
-    content_type="image/jpeg",
-    input_content_type="application/x-input-event",
+    media_type="image/jpeg",
+    input_media_type="application/x-input-event",
     summary="Receive frames while sending input events back.",
     name="control",
 )

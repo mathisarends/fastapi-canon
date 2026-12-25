@@ -130,7 +130,7 @@ class ServiceDefinition:
                 "stream() expects a function decorated by @router.stream"
             )
         if stream in self._mounted_streams:
-            raise ProtocolDefinitionError("A WebSocket stream can only be mounted once")
+            raise ProtocolDefinitionError("A binary stream can only be mounted once")
         namespace, definition = marker
         check_path_inputs(
             definition.path_model,

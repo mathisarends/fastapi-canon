@@ -128,7 +128,7 @@ def test_export_matches_registered_http_sse_and_websocket_paths() -> None:
     async def ping() -> str:
         return "pong"
 
-    @websocket.stream("/frames", content_type="image/jpeg")
+    @websocket.stream("/frames", media_type="image/jpeg")
     async def frames() -> AsyncIterator[bytes]:
         yield b"frame"
 

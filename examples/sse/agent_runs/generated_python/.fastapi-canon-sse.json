@@ -14,7 +14,7 @@
     "generator_version": "0.46.0",
     "python_http_client": "httpx",
     "schema_hash_encoding": "canonical-json-v1",
-    "schema_sha256": "6ecffb5928c0efb2839ee0aefb219adc9ee09b9178458933510fa63da978a13c",
+    "schema_sha256": "ffc2970606fb388cc169d2ec2a0793582c0b4665dbd1e3a8c539857c8fc5910b",
     "target": "python"
   }
 }

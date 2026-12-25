@@ -97,7 +97,7 @@ class Router(WebSocketRouter):
             )
         if response is not None:
             raise ResponseConfigurationError(
-                f"stream {path!r} infers its event contract; remove response="
+                f"event stream {path!r} infers its event contract; remove response="
             )
         from fastapi_canon.sse.streams import stream_endpoint, stream_operations
 

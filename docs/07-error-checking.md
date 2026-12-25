@@ -97,7 +97,7 @@ first. Use `--format json` for tools.
 | Declaration | Compared with |
 | --- | --- |
 | `@router.get(...)` and other HTTP methods | Endpoint and dependency failures against gate, router and operation `raises=`. |
-| `@router.get(..., response_class=EventSourceResponse)` | The same, plus the stream body and generators it iterates. |
+| `@router.get(..., response_class=EventSourceResponse)` | The same, plus the event body and generators it iterates. |
 | `@tasks.ws.method` and `@tasks.ws.stream` on a `Router` | Failures against connection, router and operation `raises=`. |
 | `@router.stream(...)` and `@router.socket(...)` | Handler failures against router and handler `raises=`. Handshake failures also against gates and parent routers. |
 | `@webrtc(...)` | Gate and session failures against its `raises=`. |

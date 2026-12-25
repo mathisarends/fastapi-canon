@@ -50,7 +50,7 @@ def test_generated_client_connect_behavior_in_node(
             "name": "greeting.frames",
             "url": "wss://{host}/frames",
             "direction": "server-to-client",
-            "contentType": "image/jpeg",
+            "mediaType": "image/jpeg",
             "frameType": "binary",
             "variables": {"host": {"default": "api.example.com"}},
         }

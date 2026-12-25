@@ -3,7 +3,7 @@
 Binary streams carry raw bytes on their own WebSocket, for example audio, video
 frames or uploads.
 
-The handler's signature determines the stream's direction:
+The handler's signature determines the direction:
 
 | Handler | Direction |
 |---|---|
@@ -12,7 +12,7 @@ The handler's signature determines the stream's direction:
 | async function injecting `BinaryInput` | `client-to-server` |
 | async function injecting both | `bidirectional` |
 
-## Define and mount a stream
+## Define and mount a binary stream
 
 ```python
 from collections.abc import AsyncIterator
@@ -29,14 +29,14 @@ router = Router(prefix="/projects", namespace="media")
 
 
 @router.stream(
-    "/{project_id}/preview", content_type="image/jpeg", summary="Live preview frames."
+    "/{project_id}/preview", media_type="image/jpeg", summary="Live preview frames."
 )
 async def preview(source: Inject[FrameSource]) -> AsyncIterator[bytes]:
     async for frame in source.frames():
         yield frame
 ```
 
-The stream is named `media.preview`. `@router.stream` accepts the connection options of
+The binary stream is named `media.preview`. `@router.stream` accepts the connection options of
 `WebSocket`, such as `requires=` and `limits=`.
 
 ## Receive and send frames
@@ -52,7 +52,7 @@ from fastapi_canon.websockets import BinaryInput, BinaryOutput
 uploads = Router(namespace="uploads")
 
 
-@uploads.stream("/audio", input_content_type="audio/pcm")
+@uploads.stream("/audio", input_media_type="audio/pcm")
 async def audio(
     frames: Inject[BinaryInput],
     store: Inject[RecordingStore],
@@ -62,7 +62,7 @@ async def audio(
             await recording.write(frame)
 
 
-@router.stream("/talk", content_type="audio/opus", input_content_type="audio/pcm")
+@router.stream("/talk", media_type="audio/opus", input_media_type="audio/pcm")
 async def talk(
     frames: Inject[BinaryInput],
     output: Inject[BinaryOutput],
@@ -90,8 +90,8 @@ the WebSocket:
 ```python
 @router.stream(
     "/v1/voice-sessions/{voice_session_id}/media",
-    content_type="audio/pcm",
-    input_content_type="audio/pcm",
+    media_type="audio/pcm",
+    input_media_type="audio/pcm",
 )
 async def media(
     voice_session_id: UUID,
@@ -115,7 +115,7 @@ def preview_options(
     return PreviewOptions(quality)
 
 
-@router.stream("/preview", content_type="image/jpeg", requires=preview_options)
+@router.stream("/preview", media_type="image/jpeg", requires=preview_options)
 async def preview(options: Inject[PreviewOptions]) -> AsyncIterator[bytes]: ...
 ```
 
@@ -131,7 +131,7 @@ cancels the handler and runs its `finally` blocks.
 | Situation | Close code |
 | --- | --- |
 | The handler finished | 1000 |
-| Unexpected message, such as input on an output-only stream | 1002 |
+| Unexpected message, such as input on an output-only binary stream | 1002 |
 | An error in `raises=` | [The code for its status](03-connections-and-events.md#report-connection-failures) |
 | Frame over `Limits.max_message_bytes` | 1009 |
 | Any other exception | 1011 |
@@ -168,7 +168,7 @@ class MediaOwners:
                 self._owners.discard(key)
 
 
-@router.stream("/voice-sessions/{voice_session_id}/media", content_type="audio/pcm")
+@router.stream("/voice-sessions/{voice_session_id}/media", media_type="audio/pcm")
 async def media(
     voice_session_id: UUID,
     frames: Inject[BinaryInput],
@@ -192,7 +192,7 @@ generated clients raise `WebSocketStreamRefused`. To reject the handshake itself
 
 ## Contract and generated clients
 
-Generated clients offer each stream next to the methods:
+Generated clients offer each binary stream next to the methods:
 
 ```python
 async with MediaClient.connect(base_url="wss://api.example.com") as client:
@@ -201,7 +201,7 @@ async with MediaClient.connect(base_url="wss://api.example.com") as client:
             render(frame)
 ```
 
-Leaving the block closes the stream. To keep it open across calls, enter it on an
+Leaving the block closes the binary stream. To keep it open across calls, enter it on an
 `AsyncExitStack`.
 
 In TypeScript:
@@ -237,7 +237,7 @@ Disposing the upload without it aborts.
 
 ### Send and receive
 
-A bidirectional stream can do both. End your input with `end_input()`:
+A bidirectional binary stream can do both. End your input with `end_input()`:
 
 ```python
 async with client.voice.media(voice_session_id=session_id) as media:
@@ -253,7 +253,7 @@ async def pump_microphone(media: BinaryChannel) -> None:
     await media.end_input()
 ```
 
-### Stream errors
+### Binary stream errors
 
 | Error | Meaning |
 | --- | --- |
@@ -261,6 +261,6 @@ async def pump_microphone(media: BinaryChannel) -> None:
 | `WebSocketStreamFailed` | Another error code. Has `code` and `reason`. |
 | `WebSocketStreamClosed` | `receive()` after a normal close. Loops just end. |
 | `TimeoutError` / `WebSocketStreamTimeout` | `end()` took too long, in Python / TypeScript |
-| `WebSocketStreamsUnavailableError` | A custom transport has no `stream_opener` / `streamOpener` |
+| `WebSocketStreamsUnavailableError` | A custom transport has no usable `stream_opener` / `streamOpener` |
 
 [Back to documentation](../../04-websockets.md)

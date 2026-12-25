@@ -34,7 +34,7 @@ async def get(task_id: int, repository: Inject[TaskRepository]) -> Task:
 ```
 
 The repository raises `TaskNotFound` and needs no Canon import. Message streams accept
-`raises=` too. A failure ends the stream, and the client's iterator raises the error.
+`raises=` too. A failure ends the message stream, and the client's iterator raises the error.
 
 ## Share errors
 

@@ -21,7 +21,7 @@ from .documents import (
     SocketDetails,
     SocketDocument,
     SocketProtocolDocument,
-    StreamContentTypes,
+    StreamMediaTypes,
     TransportDocument,
 )
 from .endpoints import (
@@ -207,17 +207,17 @@ def _binary_stream(
     query: dict[str, QueryDocument],
 ) -> BinaryStreamDocument:
     stream = endpoint.stream
-    content_types: StreamContentTypes = {}
+    media_types: StreamMediaTypes = {}
     if stream.direction is not StreamDirection.CLIENT_TO_SERVER:
-        content_types["contentType"] = stream.content_type
-    if stream.input_content_type is not None:
-        content_types["inputContentType"] = stream.input_content_type
+        media_types["mediaType"] = stream.media_type
+    if stream.input_media_type is not None:
+        media_types["inputMediaType"] = stream.input_media_type
     summary = stream.summary or endpoint.summary
     return {
         "name": stream.name,
         "url": url,
         "direction": stream.direction.value,
-        **content_types,
+        **media_types,
         "frameType": "binary",
         **_connection_details(summary, variables, endpoint.subprotocol, query=query),
         **_closes(endpoint.raises),

@@ -155,8 +155,8 @@ class WebSocketRouter(HttpRouter):
         self,
         path: str,
         *,
-        content_type: str | None = None,
-        input_content_type: str | None = None,
+        media_type: str | None = None,
+        input_media_type: str | None = None,
         summary: str | None = None,
         name: str | None = None,
         requires: Requirements = (),
@@ -181,8 +181,8 @@ class WebSocketRouter(HttpRouter):
                 self,
                 mount,
                 stream,
-                content_type=content_type,
-                input_content_type=input_content_type,
+                media_type=media_type,
+                input_media_type=input_media_type,
                 summary=summary,
             )
             self._included_error_registries.extend(registries)

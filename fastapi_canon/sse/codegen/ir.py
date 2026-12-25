@@ -265,7 +265,7 @@ def build_ir(
             status, media = streams[0]
             profile = raw.get("x-canon-stream")
             if profile is not None and not isinstance(profile, dict):
-                raise ContractError("Invalid Canon stream profile")
+                raise ContractError("Invalid Canon event stream profile")
             envelope = resolve_ref(
                 document,
                 cast(Document, profile).get("businessItemSchema", {})
@@ -300,7 +300,7 @@ def build_ir(
                             f"Client group collision: {'.'.join(group[:depth])}"
                         )
             if keys[0] in {"transport", "types", "client", "index"}:
-                raise ContractError(f"Reserved stream group: {group[0]}")
+                raise ContractError(f"Reserved event stream group: {group[0]}")
             name = identifier(member)
             if (keys, name) in names:
                 raise ContractError(
@@ -395,7 +395,7 @@ def build_ir(
                     or profile.get("problemEvent") != "canon.problem"
                     or profile.get("completeEvent") != "canon.complete"
                 ):
-                    raise ContractError("Unsupported Canon stream profile")
+                    raise ContractError("Unsupported Canon event stream profile")
                 for problem in profile.get("problems", []):
                     schema = resolve_ref(document, problem)
                     type_uri = schema.get("properties", {}).get("type", {}).get("const")

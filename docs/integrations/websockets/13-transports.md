@@ -96,10 +96,10 @@ async def check_home() -> None:
             changed = await home.next()
 ```
 
-`running(app)` runs startup and shutdown code. Each stream receives only its own
+`running(app)` runs startup and shutdown code. Each message stream receives only its own
 messages, and leaving its block cancels it and waits for the server's cleanup.
 
-| Stream | `next()` |
+| Message stream | `next()` |
 | --- | --- |
 | Sends a message | Returns the payload |
 | Completes | Raises `StreamCompleted`. `async for` ends. |

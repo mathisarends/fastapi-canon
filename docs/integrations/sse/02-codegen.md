@@ -54,7 +54,7 @@ Save the document as `contracts/openapi.json` next to the configuration and omit
 A few top-level groups, such as `client` and `runtime`, are reserved. Generation
 fails with the conflicting name.
 
-To generate only some streams, set `include-operations = ["operation_id"]` on the
+To generate only some event streams, set `include-operations = ["operation_id"]` on the
 target.
 
 The client documents each method with the operation's `summary` and `description`.

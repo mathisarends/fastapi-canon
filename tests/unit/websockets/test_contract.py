@@ -33,7 +33,7 @@ channel = WebSocketNamespace("control")
 async def ping() -> None: ...
 
 
-@binary_stream(channel, content_type="image/jpeg")
+@binary_stream(channel, media_type="image/jpeg")
 async def frames() -> AsyncIterator[bytes]:
     yield b"frame"
 

@@ -143,27 +143,26 @@ def _close_info(
 
 
 class WebSocketStreamsUnavailableError(WebSocketClientError):
-    """No binary stream opener was configured for this client."""
+    """The opener for a binary stream or socket is missing or unusable."""
 
 
 class WebSocketStreamClosed(WebSocketClientError):
-    """Raised when a binary stream ended because the server closed it."""
+    """Raised when a binary stream or socket ended because the server closed it."""
 
 
 class WebSocketStreamFailed(WebSocketClientError):
-    """Raised when the server closed a binary stream with an error code."""
+    """Raised when the server closed a binary stream or socket with an error code."""
 
     def __init__(self, code: int, reason: str = "") -> None:
         super().__init__(
-            f"The binary stream closed with code {code}"
-            + (f": {reason}" if reason else "")
+            f"The WebSocket closed with code {code}" + (f": {reason}" if reason else "")
         )
         self.code = code
         self.reason = reason
 
 
 class WebSocketStreamRefused(WebSocketStreamFailed):
-    """Raised when the server refused a binary stream by policy (1008)."""
+    """Raised when the server refused a binary stream or socket by policy (1008)."""
 
 
 class WebSocketResponseValidationError(ProtocolError, WebSocketClientError):

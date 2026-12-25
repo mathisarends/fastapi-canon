@@ -59,7 +59,7 @@ async def test_message_and_binary_streams_share_context_iteration(
         yield params.value
         yield (params.value + 1)
 
-    @router.stream("/frames", content_type="application/octet-stream")
+    @router.stream("/frames", media_type="application/octet-stream")
     async def frames() -> AsyncIterator[bytes]:
         yield b"first"
         yield b"second"

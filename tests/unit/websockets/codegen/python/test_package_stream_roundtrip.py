@@ -40,7 +40,7 @@ uploads = WebSocketNamespace("uploads")
 voice = WebSocketNamespace("voice")
 
 
-@binary_stream(uploads, "audio", input_content_type="audio/pcm")
+@binary_stream(uploads, "audio", input_media_type="audio/pcm")
 async def upload_audio(
     frames: Inject[BinaryInput], recording: Inject[Recording]
 ) -> None:
@@ -54,9 +54,7 @@ async def upload_audio(
         recording.finished.set()
 
 
-@binary_stream(
-    voice, "media", content_type="audio/opus", input_content_type="audio/pcm"
-)
+@binary_stream(voice, "media", media_type="audio/opus", input_media_type="audio/pcm")
 async def media(
     voice_session_id: UUID,
     frames: Inject[BinaryInput],
@@ -174,8 +172,8 @@ async def test_sink_sends_frames_and_ends_on_normal_exit(
 
     endpoint, stream = opened[0]
     assert endpoint.direction == "client-to-server"
-    assert endpoint.content_type is None
-    assert endpoint.input_content_type == "audio/pcm"
+    assert endpoint.media_type is None
+    assert endpoint.input_media_type == "audio/pcm"
     assert recording.frames == [b"one", b"two"]
     assert recording.completed
     assert stream.socket.closed == (ConnectionClose.NORMAL, "")
@@ -263,7 +261,7 @@ async def test_duplex_streams_send_and_receive_concurrently(
     endpoint, _ = opened[0]
     assert endpoint.url == f"ws://localhost/voice/{session_id}/media"
     assert endpoint.direction == "bidirectional"
-    assert endpoint.content_type == "audio/opus"
+    assert endpoint.media_type == "audio/opus"
 
 
 async def test_policy_violations_surface_as_refused_streams(

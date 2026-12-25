@@ -272,7 +272,7 @@ def _check_endpoints(
                 CheckIssue(
                     "canon.providers.E003",
                     f"{'SSE' if stream else 'HTTP'} endpoint {path!r} injects {qualified} without a binding available through {scope.name} scope (component {key.component!r})",
-                    "Use APP services or an APP-scoped ServiceScope factory for stream work; HTTP REQUEST resources close before streaming."
+                    "Use APP services or an APP-scoped ServiceScope factory for event stream work; HTTP REQUEST resources close before streaming."
                     if stream
                     else "Register this endpoint service and component in a feature provider at APP/SESSION/REQUEST scope.",
                     feature_names=(owner,),

@@ -161,7 +161,7 @@ Reconnecting never repeats a call. Enable that separately with `retry_attempts=2
 | The call was never sent | Yes |
 | Timeout or lost connection after sending | Only methods declared [`idempotent=True`](01-services.md#idempotent-methods) |
 | Server error, invalid response or cancellation | No |
-| Streams | No |
+| Message streams | No |
 
 After a lost connection, a retry also needs `reconnect`. The original handler may
 still be running during a retry.

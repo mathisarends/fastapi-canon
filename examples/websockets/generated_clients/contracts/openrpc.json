@@ -660,10 +660,10 @@
   "x-canon-application": true,
   "x-canon-binary-streams": [
     {
-      "contentType": "image/jpeg",
       "direction": "bidirectional",
       "frameType": "binary",
-      "inputContentType": "application/x-input-event",
+      "inputMediaType": "application/x-input-event",
+      "mediaType": "image/jpeg",
       "name": "browser.screencast.control",
       "summary": "Receive frames while sending input events back.",
       "url": "{baseUrl}/browser/screencast/control",
@@ -674,9 +674,9 @@
       }
     },
     {
-      "contentType": "image/jpeg",
       "direction": "server-to-client",
       "frameType": "binary",
+      "mediaType": "image/jpeg",
       "name": "browser.screencast.frames",
       "summary": "Raw screencast frames as binary WebSocket messages.",
       "url": "{baseUrl}/browser/screencast",
@@ -689,7 +689,7 @@
     {
       "direction": "client-to-server",
       "frameType": "binary",
-      "inputContentType": "video/webm",
+      "inputMediaType": "video/webm",
       "name": "browser.screencast.upload",
       "summary": "Upload a recorded screencast as binary WebSocket messages.",
       "url": "{baseUrl}/browser/screencast/upload",

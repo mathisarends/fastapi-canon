@@ -39,7 +39,7 @@ app = composition.build(FastAPI())
 in order, collects every declared error and validates the result before the
 app starts.
 
-`Inject[T]` works in routes, SSE streams, WebSocket methods and ordinary FastAPI
+`Inject[T]` works in routes, event streams, WebSocket methods and ordinary FastAPI
 dependencies, without `@inject`.
 
 [WebSocket operations](04-websockets.md) declared on a feature's routers share
@@ -183,7 +183,7 @@ and register it at `Scope.REQUEST`, as the reference service's
 
 - Raise the 401 exception for invalid credentials. List other failures in `raises=`.
 - Return plain data, not an open resource. The gate's REQUEST scope closes before a
-  stream or WebSocket starts. See [how long a value lives](20-routers.md#protect-websocket-operations).
+  event stream or WebSocket starts. See [how long a value lives](20-routers.md#protect-websocket-operations).
 - Give each gate on an operation its own class, and remove Dishka providers for it.
   A SESSION service reads the value with `from_context(Session, scope=Scope.SESSION)`.
 - Keep list and create routes outside this gate.

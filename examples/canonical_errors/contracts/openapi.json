@@ -475,7 +475,7 @@
                 }
               }
             },
-            "description": "Stream of JSON events"
+            "description": "Event stream of JSON events"
           },
           "404": {
             "content": {

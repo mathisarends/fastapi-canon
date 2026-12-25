@@ -43,6 +43,12 @@ All notable changes to `fastapi-canon` are documented in this file.
   [list public operations](docs/23-checks-and-diagnostics.md#test-which-operations-are-public),
   because MCP operations were missing before.
 - Replace `WebSocket(path, connection="dedicated")` with `WebSocket(path, session=True)`.
+- `@router.stream(content_type=...)` → `@router.stream(media_type=...)`.
+- `@router.stream(input_content_type=...)` → `@router.stream(input_media_type=...)`.
+- `contentType` → `mediaType` and `inputContentType` → `inputMediaType` in
+  `x-canon-binary-streams`. Export contracts again. The generator rejects the old keys.
+- Regenerate WebSocket clients. Their binary stream endpoints use `media_type` and
+  `input_media_type`, or `mediaType` and `inputMediaType` in TypeScript.
 
 ### Added
 

@@ -23,14 +23,14 @@ export type BinaryStreamEndpoint = {
   readonly name: BinaryStreamName;
   readonly url: string | URL;
   readonly direction: BinaryStreamDirection;
-  readonly contentType?: string | undefined;
-  readonly inputContentType?: string | undefined;
+  readonly mediaType?: string | undefined;
+  readonly inputMediaType?: string | undefined;
   readonly subprotocols?: readonly string[] | undefined;
 };
 
 export type BinaryFrame = ArrayBuffer | ArrayBufferView;
 
-/** The text message that ends a stream's input; output keeps flowing. */
+/** The text message that ends a binary stream's input; output keeps flowing. */
 export type BinaryInputEnd = { readonly type: "end" };
 
 export type BinaryStreamTransport = {
@@ -40,7 +40,7 @@ export type BinaryStreamTransport = {
   endInput?(): Promise<void>;
 };
 
-/** A stream transport that can also send frames to the server. */
+/** A binary stream transport that can also send frames to the server. */
 export type BinaryInputTransport = BinaryStreamTransport & {
   send(frame: BinaryFrame): Promise<void>;
   endInput(): Promise<void>;
@@ -61,7 +61,7 @@ export class WebSocketStreamTimeout extends WebSocketTransportError {
   }
 }
 
-/** Receives the frames of a server-to-client stream. */
+/** Receives the frames of a server-to-client binary stream. */
 export class BinaryReceiver implements AsyncIterable<ArrayBuffer> {
   readonly #transport: BinaryStreamTransport;
 
@@ -90,7 +90,7 @@ export class BinaryReceiver implements AsyncIterable<ArrayBuffer> {
   }
 }
 
-/** Sends and receives frames concurrently on a bidirectional stream. */
+/** Sends and receives frames concurrently on a bidirectional binary stream. */
 export class BinaryChannel extends BinaryReceiver {
   readonly #input: BinaryInputTransport;
   #inputEnded = false;
@@ -115,8 +115,8 @@ export class BinaryChannel extends BinaryReceiver {
 }
 
 /**
- * Sends the frames of a client-to-server stream. Call `end()` to complete it;
- * closing or disposing without `end()` aborts the stream.
+ * Sends the frames of a client-to-server binary stream. Call `end()` to complete it;
+ * closing or disposing without `end()` aborts the binary stream.
  */
 export class BinarySender {
   readonly #transport: BinaryInputTransport;
@@ -167,7 +167,9 @@ export class BinarySender {
       if (error instanceof WebSocketStreamClosed) return;
       throw error;
     }
-    throw new Error("The server sent a frame on a client-to-server stream");
+    throw new Error(
+      "The server sent a frame on a client-to-server binary stream",
+    );
   }
 
   close(): Promise<void> {
@@ -187,8 +189,8 @@ export type BinaryStreamInfo = {
   readonly name: BinaryStreamName;
   readonly url: string;
   readonly direction: BinaryStreamDirection;
-  readonly contentType?: string | undefined;
-  readonly inputContentType?: string | undefined;
+  readonly mediaType?: string | undefined;
+  readonly inputMediaType?: string | undefined;
   readonly subprotocols?: readonly string[] | undefined;
   readonly variables?:
     | Readonly<
@@ -208,8 +210,8 @@ export const binaryStreams = {
     name: "browser.screencast.control",
     url: "{baseUrl}/browser/screencast/control",
     direction: "bidirectional",
-    contentType: "image/jpeg",
-    inputContentType: "application/x-input-event",
+    mediaType: "image/jpeg",
+    inputMediaType: "application/x-input-event",
     variables: {
       baseUrl: {
         default: "{baseUrl}",
@@ -220,7 +222,7 @@ export const binaryStreams = {
     name: "browser.screencast.frames",
     url: "{baseUrl}/browser/screencast",
     direction: "server-to-client",
-    contentType: "image/jpeg",
+    mediaType: "image/jpeg",
     variables: {
       baseUrl: {
         default: "{baseUrl}",
@@ -231,7 +233,7 @@ export const binaryStreams = {
     name: "browser.screencast.upload",
     url: "{baseUrl}/browser/screencast/upload",
     direction: "client-to-server",
-    inputContentType: "video/webm",
+    inputMediaType: "video/webm",
     variables: {
       baseUrl: {
         default: "{baseUrl}",
@@ -242,7 +244,7 @@ export const binaryStreams = {
 
 export type StreamVariables = Readonly<Record<string, string | undefined>>;
 
-/** Fill a stream URL from the call's values, then the client's connect values. */
+/** Fill a binary stream URL from the call's values, then the client's connect values. */
 export function resolveStreamEndpoint(
   stream: BinaryStreamInfo,
   connected: StreamVariables = {},
@@ -259,8 +261,8 @@ export function resolveStreamEndpoint(
       query,
     ),
     direction: stream.direction,
-    contentType: stream.contentType,
-    inputContentType: stream.inputContentType,
+    mediaType: stream.mediaType,
+    inputMediaType: stream.inputMediaType,
     subprotocols: stream.subprotocols,
   };
 }

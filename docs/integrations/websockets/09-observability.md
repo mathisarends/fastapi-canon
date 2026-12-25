@@ -1,6 +1,6 @@
 # Middleware and OpenTelemetry
 
-Canon can trace and measure every WebSocket call, connection and stream. Use the built-in
+Canon can trace and measure every WebSocket call, connection, message stream and binary stream. Use the built-in
 OpenTelemetry support or write your own middleware.
 
 ## Enable OpenTelemetry
@@ -25,7 +25,7 @@ router = Router(prefix="/media", namespace="media")
 
 @router.stream(
     "/frames",
-    content_type="application/octet-stream",
+    media_type="application/octet-stream",
     middleware=[OpenTelemetry()],
 )
 async def frames() -> AsyncIterator[bytes]:
@@ -52,8 +52,8 @@ telemetry = OpenTelemetry(
 
 | What | Span |
 | --- | --- |
-| WebSocket call, notification or stream open | `SERVER`, linked to the connection |
-| Binary stream | `INTERNAL`, for the whole stream |
+| WebSocket call, notification or message stream open | `SERVER`, linked to the connection |
+| Binary stream | `INTERNAL`, for its whole lifetime |
 | Connection | None, unless `connection_spans=True` |
 
 Each call starts its own trace, so you see it before the socket closes. If the client
@@ -80,13 +80,13 @@ Durations are in seconds.
 | `canon.websocket.streams` | Completed binary stream operations by close category |
 | `canon.websocket.streams.active` | Binary streams executing now |
 | `canon.websocket.streams.duration` | Binary stream duration |
-| `canon.websocket.stream.frames` | Binary messages, split by `inbound` and `outbound` |
-| `canon.websocket.stream.bytes` | Binary bytes in each direction |
+| `canon.websocket.stream.frames` | Binary stream frames and socket messages, split by `inbound` and `outbound` |
+| `canon.websocket.stream.bytes` | Their bytes in each direction |
 | `canon.websocket.notifications` | Outgoing notification count by registered operation |
 | `canon.websocket.slow_consumers` | JSON-RPC slow-consumer closures |
 
-Frame counters update while a stream runs, so use them to watch long streams. Their
-spans appear only when the stream ends.
+Frame counters update while a binary stream or socket runs, so use them to watch long
+ones. A binary stream's span appears only when it ends.
 
 ## Write middleware
 
@@ -121,11 +121,12 @@ class StreamTiming(Middleware):
 | Hook | Wraps |
 | --- | --- |
 | `connection(scope)` | A connection, from the handshake to cleanup |
-| `request(scope)` | A WebSocket call, notification or stream open |
+| `request(scope)` | A WebSocket call, notification or message stream open |
 | `stream(scope)` | A binary stream |
 
 Four callbacks report live activity: `notification_sent`, `stream_frame_sent`,
-`stream_frame_received` and `slow_consumer_closed`.
+`stream_frame_received` and `slow_consumer_closed`. Sockets have no scope of their own.
+Their messages, text included, report as stream frames.
 
 - Read `scope.outcome` after `yield`. It has the duration, result and error. A failed
   call has the error's `code`.

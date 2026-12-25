@@ -536,7 +536,7 @@ class WebSocketTestClient:
 
     async def next_frame(self) -> bytes:
         if not self._stream or self._socket:
-            raise TypeError("next_frame() is only available for stream endpoints")
+            raise TypeError("next_frame() is only available for binary streams")
         try:
             value = await self.socket.client_receive()
         except Disconnect as error:
@@ -547,12 +547,16 @@ class WebSocketTestClient:
 
     async def send_frame(self, data: bytes | bytearray | memoryview) -> None:
         if not self._input:
-            raise TypeError("send_frame() is only available for streams with input")
+            raise TypeError(
+                "send_frame() is only available for binary streams with input"
+            )
         await self.socket.client_send(bytes(data))
 
     async def end_input(self) -> None:
         if not self._input:
-            raise TypeError("end_input() is only available for streams with input")
+            raise TypeError(
+                "end_input() is only available for binary streams with input"
+            )
         await self.socket.client_send(
             InputEndMessage(type=InputMessageType.END).model_dump_json()
         )
@@ -572,7 +576,7 @@ class WebSocketTestClient:
     ) -> Any:
         if self._stream:
             raise TypeError(
-                "request() and stream() are unavailable for stream and socket endpoints"
+                "request() and stream() are unavailable for binary streams and sockets"
             )
         if self._reader is not None and self._reader.done():
             raise self._connection_closed()

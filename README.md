@@ -8,11 +8,11 @@
 **The parts every large FastAPI app ends up writing, written once.**
 
 FastAPI gives you great endpoints. As an app grows, you also need consistent
-errors, access rules, streams that fail cleanly, a WebSocket protocol and
+errors, access rules, event streams that fail cleanly, a WebSocket protocol and
 clients that stay in sync. Most teams invent these again in every project.
 
 Canon is one *canonical* answer to each of them. You declare errors, access
-rules and streams in Python types, and the same declarations drive runtime
+rules and event streams in Python types, and the same declarations drive runtime
 behavior, API contracts and generated clients. It is still FastAPI: your app,
 your routes, your `Depends`.
 
@@ -20,7 +20,7 @@ your routes, your `Depends`.
 | --- | --- |
 | The same error format everywhere | [Declare an `Error` once](#errors) |
 | Access rules you can't forget | [Put a gate on the router](#authentication) |
-| Streams that don't just go silent | [Typed SSE with a defined ending](#streams) |
+| Event streams that don't just go silent | [Typed SSE with a defined ending](#event-streams) |
 | Calls over WebSockets | [Typed methods instead of a message loop](#websockets) |
 | Clients that match the server | [Generate Python and TypeScript](#clients) |
 | Structure beyond one `main.py` | [Compose features](#composition) |
@@ -71,7 +71,7 @@ async def get(task_id: int, service: Inject[TaskService]) -> Task:
 Every route on this router checks access, and the 401, 403 and 404 responses
 document themselves. [Access gates guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/05-composition.md#access-gates)
 
-## Streams
+## Event streams
 
 Yield Pydantic models for tokens, progress or live updates.
 
@@ -82,7 +82,7 @@ async def events(task_id: int, feed: Inject[TaskEvents]) -> AsyncIterator[TaskUp
         yield update
 ```
 
-A stream ends with a completion event or a typed problem, so clients can tell
+An event stream ends with a completion event or a typed problem, so clients can tell
 "done" from "connection lost". [Streaming guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/03-streaming.md)
 
 ## WebSockets

@@ -209,7 +209,7 @@ See [dependency lifetimes](integrations/websockets/06-dependencies.md).
 
 ## Message streams on the same connection
 
-Declare JSON streams with `ws.stream`.
+Declare message streams with `ws.stream`.
 
 ```python
 @projects.ws.stream("events")
@@ -217,11 +217,11 @@ async def project_events() -> AsyncIterator[str]:
     yield "updated"
 ```
 
-Cancelling one stream leaves other streams and methods available. Declare
+Cancelling one message stream leaves other operations available. Declare
 binary transfers and sockets on the router, each with its own path:
 
 ```python
-@projects.stream("/{project_id}/preview", content_type="image/jpeg")
+@projects.stream("/{project_id}/preview", media_type="image/jpeg")
 async def preview(project_id: int) -> AsyncIterator[bytes]: ...
 
 
@@ -325,10 +325,10 @@ async def project_events(project_id: str) -> AsyncIterator[str]:
     yield f"Updated {project_id}"
 ```
 
-Canon infers the event schema from the return annotation. A stream ends with
+Canon infers the event schema from the return annotation. The event stream ends with
 `canon.complete`, or with `canon.problem` after a failure. Declare errors with
-`raises=` and check access in a [gate](05-composition.md#access-gates), before the
-stream starts.
+`raises=` and check access in a [gate](05-composition.md#access-gates), before it
+starts.
 
 ## Success response contracts
 
@@ -362,8 +362,8 @@ success = CanonResponse(
 | --- | --- |
 | `CanonResponse.json()` | `application/json` with status 200 |
 | `CanonResponse.empty()` | No response content with status 204 |
-| `CanonResponse.stream(media_type)` | String stream with status 200 |
-| `CanonResponse.binary(media_type)` | Binary string stream with status 200 |
+| `CanonResponse.stream(media_type)` | Streamed text with status 200 |
+| `CanonResponse.binary(media_type)` | Binary body with status 200 |
 
 A redirect is an empty response with a 3xx status:
 
@@ -379,7 +379,7 @@ async def elsewhere() -> RedirectResponse: ...
 `CanonResponse` supplies the status. A conflicting `status_code` or a
 `response_model` on an empty response raises `ResponseConfigurationError`.
 
-### Binary and PDF streams
+### Binary and PDF responses
 
 ```python
 from collections.abc import Iterator

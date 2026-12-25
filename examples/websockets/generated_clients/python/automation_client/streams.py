@@ -37,10 +37,10 @@ type BinaryStreamDirection = Literal[
 class BinaryStreamEndpoint:
     name: BinaryStreamName
     url: str
-    content_type: str | None = None
+    media_type: str | None = None
     subprotocols: tuple[str, ...] = ()
     direction: BinaryStreamDirection = "server-to-client"
-    input_content_type: str | None = None
+    input_media_type: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,11 +49,11 @@ class BinaryStreamInfo:
 
     name: BinaryStreamName
     url: str
-    content_type: str | None = None
+    media_type: str | None = None
     direction: BinaryStreamDirection = "server-to-client"
     subprotocols: tuple[str, ...] = ()
     variables: Mapping[str, WebSocketServerVariable] = field(default_factory=dict)
-    input_content_type: str | None = None
+    input_media_type: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "variables", MappingProxyType(dict(self.variables)))
@@ -65,7 +65,7 @@ def resolve_stream_endpoint(
     values: Mapping[str, str | None] | None = None,
     query: Mapping[str, object] | None = None,
 ) -> BinaryStreamEndpoint:
-    """Fill a stream URL from the call's values, then the client's connect values."""
+    """Fill the URL from the call's values, then the client's connect values."""
     supplied = {
         **{
             name: value
@@ -84,15 +84,15 @@ def resolve_stream_endpoint(
             path_values=values,
             query=query,
         ),
-        content_type=stream.content_type,
+        media_type=stream.media_type,
         subprotocols=stream.subprotocols,
         direction=stream.direction,
-        input_content_type=stream.input_content_type,
+        input_media_type=stream.input_media_type,
     )
 
 
 class BinaryInputEnd(BaseModel):
-    """The text message that ends a stream's input; output keeps flowing."""
+    """The text message that ends a binary stream's input; output keeps flowing."""
 
     model_config = ConfigDict(extra="forbid", frozen=True)
 
@@ -106,7 +106,7 @@ class BinaryStreamTransport(Protocol):
 
 
 class BinaryInputTransport(BinaryStreamTransport, Protocol):
-    """A stream transport that can also send frames to the server."""
+    """A binary stream transport that can also send frames to the server."""
 
     async def send(self, frame: bytes) -> None: ...
 
@@ -125,7 +125,7 @@ class _ManagedBinaryStream(Protocol):
 
 
 class BinaryReceiver:
-    """Receives the frames of a server-to-client stream."""
+    """Receives the frames of a server-to-client binary stream."""
 
     def __init__(self, transport: BinaryStreamTransport) -> None:
         self._transport = transport
@@ -153,7 +153,7 @@ class BinaryReceiver:
 
 
 class BinaryChannel(BinaryReceiver):
-    """Sends and receives frames concurrently on a bidirectional stream."""
+    """Sends and receives frames concurrently on a bidirectional binary stream."""
 
     def __init__(self, transport: BinaryInputTransport) -> None:
         super().__init__(transport)
@@ -175,10 +175,10 @@ class BinaryChannel(BinaryReceiver):
 
 
 class BinarySender:
-    """Sends the frames of a client-to-server stream.
+    """Sends the frames of a client-to-server binary stream.
 
     Leaving ``async with`` normally ends the input and waits for the server's
-    close; leaving it with an exception aborts the stream instead.
+    close; leaving it with an exception aborts the binary stream instead.
     """
 
     def __init__(self, transport: BinaryInputTransport) -> None:
@@ -194,7 +194,7 @@ class BinarySender:
     async def end(self, *, timeout: float | None = 30.0) -> None:
         """End the input and wait until the server accepted it by closing.
 
-        Raises ``TimeoutError`` when the server has not closed the stream after
+        Raises ``TimeoutError`` when the server has not closed the binary stream after
         ``timeout`` seconds; ``None`` waits without a limit.
         """
         async with asyncio.timeout(timeout):
@@ -206,7 +206,7 @@ class BinarySender:
             except WebSocketStreamClosed:
                 return
         raise WebSocketTransportError(
-            "The server sent a frame on a client-to-server stream"
+            "The server sent a frame on a client-to-server binary stream"
         )
 
     async def close(self) -> None:
@@ -229,7 +229,7 @@ async def open_binary_stream[StreamT: _ManagedBinaryStream](
     opener: BinaryStreamOpener | None,
     stream_type: Callable[[Any], StreamT],
 ) -> AsyncGenerator[StreamT, None]:
-    """Open a stream for one ``async with`` block and close it when it ends."""
+    """Open a binary stream for one ``async with`` block and close it when it ends."""
     if opener is None:
         raise WebSocketStreamsUnavailableError(
             "No binary stream opener configured; pass stream_opener=..."
@@ -241,7 +241,7 @@ async def open_binary_stream[StreamT: _ManagedBinaryStream](
         await transport.close()
         raise WebSocketStreamsUnavailableError(
             f"The binary stream {endpoint.name.value!r} sends frames, "
-            "but the stream opener returned a transport without send() "
+            "but its opener returned a transport without send() "
             "and end_input()"
         )
     async with stream_type(transport) as stream:
@@ -371,9 +371,9 @@ BINARY_STREAMS: Mapping[BinaryStreamName, BinaryStreamInfo] = {
     BinaryStreamName.BROWSER_SCREENCAST_CONTROL: BinaryStreamInfo(
         name=BinaryStreamName.BROWSER_SCREENCAST_CONTROL,
         url="{baseUrl}/browser/screencast/control",
-        content_type="image/jpeg",
+        media_type="image/jpeg",
         direction="bidirectional",
-        input_content_type="application/x-input-event",
+        input_media_type="application/x-input-event",
         variables={
             "baseUrl": WebSocketServerVariable(
                 default="{baseUrl}",
@@ -383,7 +383,7 @@ BINARY_STREAMS: Mapping[BinaryStreamName, BinaryStreamInfo] = {
     BinaryStreamName.BROWSER_SCREENCAST_FRAMES: BinaryStreamInfo(
         name=BinaryStreamName.BROWSER_SCREENCAST_FRAMES,
         url="{baseUrl}/browser/screencast",
-        content_type="image/jpeg",
+        media_type="image/jpeg",
         variables={
             "baseUrl": WebSocketServerVariable(
                 default="{baseUrl}",
@@ -394,7 +394,7 @@ BINARY_STREAMS: Mapping[BinaryStreamName, BinaryStreamInfo] = {
         name=BinaryStreamName.BROWSER_SCREENCAST_UPLOAD,
         url="{baseUrl}/browser/screencast/upload",
         direction="client-to-server",
-        input_content_type="video/webm",
+        input_media_type="video/webm",
         variables={
             "baseUrl": WebSocketServerVariable(
                 default="{baseUrl}",

@@ -8,7 +8,7 @@ rolls back when an exception escapes.
 For Alembic migrations, see `fastapi-canon db --help`.
 
 - Use `Inject[T]` to share the handler's transaction.
-- In a stream, socket loop or listener, use `Inject[Scoped[T]]` for a fresh
+- In a message or event stream, socket loop or listener, use `Inject[Scoped[T]]` for a fresh
   transaction per call. Register `T` with async `__call__` at REQUEST scope.
 - For several calls in one transaction, provide `ServiceScope[T]` at APP scope.
   Exit its `async with` block before yielding or waiting for input.
