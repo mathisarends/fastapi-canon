@@ -12,6 +12,11 @@ from fastapi_canon.websockets import (
     RequestOutcome,
     RequestScope,
 )
+from fastapi_canon.websockets.endpoints import (
+    SocketEndpoint,
+    StreamEndpoint,
+    route_name,
+)
 
 from .config import RequestLogging
 
@@ -29,7 +34,13 @@ class WebSocketLogging(Middleware):
                 yield
             finally:
                 if scope.outcome is not None:
-                    self._record(scope.endpoint.path, None, scope.outcome)
+                    endpoint = scope.endpoint
+                    operation = (
+                        route_name(endpoint)
+                        if isinstance(endpoint, (StreamEndpoint, SocketEndpoint))
+                        else None
+                    )
+                    self._record(endpoint.path, operation, scope.outcome)
 
     @asynccontextmanager
     async def request(self, scope: RequestScope) -> AsyncGenerator[None]:

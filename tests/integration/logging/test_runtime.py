@@ -367,6 +367,15 @@ def test_websocket_routes_carry_the_composition_prefix(
             for record in records
             if record["event"].startswith("websocket.")
         } == routes
+        assert {
+            record["route"]: record["operation"]
+            for record in records
+            if record["event"] == "websocket.connection"
+        } == {
+            "/api/v1/media/ws/{tenant}": None,
+            "/api/v1/media/frames": "media.frames",
+            "/api/v1/media/echo": "media.echo",
+        }
         spans = capture.spans
         assert {span.attributes["canon.websocket.route"] for span in spans} == routes
         assert {span.name for span in spans if span.name.startswith("WS ")} == {
@@ -454,7 +463,7 @@ def test_slow_success_is_visible_even_for_excluded_route(
 
     @app.get("/readiness")
     async def readiness() -> Response:
-        await asyncio.sleep(0.01)
+        await asyncio.sleep(0.04)
         return Response(status_code=204)
 
     requests = RequestLogging(exclude_success=["/readiness"], slow_ms=1)
