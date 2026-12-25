@@ -3,6 +3,7 @@ from dataclasses import dataclass, field
 from functools import partial
 from types import MappingProxyType
 from typing import Any
+from urllib.parse import unquote
 
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
@@ -254,6 +255,21 @@ def _select_openapi(
         for path, item in document.get("paths", {}).items()
         if path in methods and any(method in item for method in methods[path])
     }
+    retain_referenced_schemas(document)
+    used_tags: set[str] = set()
+    for item in document["paths"].values():
+        for name, operation in item.items():
+            if name in http_methods:
+                used_tags.update(operation.get("tags", ()))
+    if "tags" in document:
+        tags = [tag for tag in document["tags"] if tag.get("name") in used_tags]
+        if tags:
+            document["tags"] = tags
+        else:
+            del document["tags"]
+
+
+def retain_referenced_schemas(document: dict[str, Any]) -> None:
     components = document.get("components", {})
     schemas = components.pop("schemas", {})
     reachable: dict[str, Any] = {}
@@ -268,8 +284,7 @@ def _select_openapi(
                 pending.extend(value)
             case str() if value.startswith(prefix):
                 name = (
-                    value[len(prefix) :]
-                    .split("/")[0]
+                    unquote(value[len(prefix) :].split("/")[0])
                     .replace("~1", "/")
                     .replace("~0", "~")
                 )
@@ -280,17 +295,6 @@ def _select_openapi(
         components["schemas"] = dict(sorted(reachable.items()))
     elif "components" in document and not components:
         del document["components"]
-    used_tags: set[str] = set()
-    for item in document["paths"].values():
-        for name, operation in item.items():
-            if name in http_methods:
-                used_tags.update(operation.get("tags", ()))
-    if "tags" in document:
-        tags = [tag for tag in document["tags"] if tag.get("name") in used_tags]
-        if tags:
-            document["tags"] = tags
-        else:
-            del document["tags"]
 
 
 def _exporter_kind(route: object) -> str | None:

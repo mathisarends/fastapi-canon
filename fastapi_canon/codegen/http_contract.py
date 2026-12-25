@@ -12,7 +12,7 @@ from .errors import UnsupportedContractError, located
 
 REDIRECTS = frozenset({"301", "302", "303", "307", "308"})
 JSON_MEDIA = "application/json"
-_METHODS = frozenset(
+HTTP_METHODS = frozenset(
     {"get", "head", "post", "put", "patch", "delete", "options", "trace"}
 )
 _FAILURE_RANGES = frozenset({"4XX", "5XX"})
@@ -64,7 +64,7 @@ def http_endpoints(document: dict[str, Any]) -> Iterator[HttpEndpoint]:
             raise UnsupportedContractError(f"Invalid HTTP contract path: {path!r}")
         item = resolve_ref(document, raw_item)
         for method, operation in item.items():
-            if method not in _METHODS:
+            if method not in HTTP_METHODS:
                 continue
             try:
                 result = _endpoint(document, item, operation, path=path, method=method)

@@ -1,4 +1,5 @@
 import keyword
+from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
@@ -7,7 +8,13 @@ from typing import cast
 from fastapi_canon.configuration import read_configuration
 from fastapi_canon.errors import ConfigurationError
 
-from .generators import HttpClient, TargetConfig, load_generator
+from .generators import (
+    HttpClient,
+    SdkTransport,
+    TargetConfig,
+    load_generator,
+    supported_transports,
+)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -77,7 +84,7 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
         raise ConfigurationError("Target names must be identifiers")
     if not isinstance(value, dict):
         raise ConfigurationError(f"Target {name} must be a table")
-    generator = value.get("generator")
+    generator = value.get("generator", "app-sdk")
     if not isinstance(generator, str) or not generator:
         raise ConfigurationError(f"Target {name} needs a generator name")
     if generator == "external":
@@ -118,31 +125,13 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
     strict = value.get("strict", False)
     if type(strict) is not bool:
         raise ConfigurationError(f"Target {name} strict must be a boolean")
-    if generator == "app-sdk" and "include-bundles" in value:
-        bundles = value["include-bundles"]
-        if (
-            not isinstance(bundles, list)
-            or not bundles
-            or any(not isinstance(item, str) or not item.strip() for item in bundles)
-            or len(set(bundles)) != len(bundles)
-        ):
-            raise ConfigurationError(
-                f"Target {name} include-bundles must contain unique nonempty names"
-            )
-    include = value.get("include-operations")
-    if "include-operations" in value and (
-        not isinstance(include, list)
-        or not include
-        or any(not isinstance(item, str) or not item for item in include)
-        or len(set(include)) != len(include)
-    ):
-        raise ConfigurationError(
-            f"Target {name} include-operations must contain unique nonempty IDs"
-        )
+    app_settings = value if generator == "app-sdk" else {}
+    transports = _transports(name, language, app_settings)
+    include_operations = _selection(name, value, "include-operations", label="IDs")
     http = value.get(
         "python-http-client", "httpx2" if generator == "app-sdk" else "httpx"
     )
-    if http not in {"httpx", "httpx2"}:
+    if http not in ("httpx", "httpx2"):
         raise ConfigurationError(
             f"Target {name} python-http-client must be httpx or httpx2"
         )
@@ -154,7 +143,13 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
             f"Target {name} bindings must be a list of socket binding references"
         )
     package = value.get("package", "api_client")
-    client = value.get("client-name", "ApiClient")
+    default_client = (
+        "Client" if language == "typescript" and generator == "app-sdk" else "ApiClient"
+    )
+    client = value.get("client-name", default_client)
+    package_name = app_settings.get("package-name", "app-client")
+    if not isinstance(package_name, str):
+        raise ConfigurationError(f"Invalid SDK package-name: {package_name!r}")
     if (
         not isinstance(package, str)
         or not all(_valid_identifier(part) for part in package.split("."))
@@ -169,14 +164,24 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
         if "allow-diagnostics" in value
         else None
     )
-    include_operations = tuple(include) if include is not None else None
-    generator_options = {key: value[key] for key in value.keys() - _COMMON_KEYS}
+    common_keys = _COMMON_KEYS | _SDK_KEYS if generator == "app-sdk" else _COMMON_KEYS
+    generator_options = {key: value[key] for key in value.keys() - common_keys}
     return TargetConfig(
         name=name,
         generator=generator,
         language=language,
         output=output,
         package=package,
+        package_name=package_name,
+        transports=transports,
+        include_tags=_selection(
+            name, app_settings, "include-tags", label="OpenAPI tags"
+        ),
+        include_bundles=_selection(
+            name, app_settings, "include-bundles", label="names"
+        ),
+        operation_names=_aliases(app_settings, "operation-names"),
+        model_names=_aliases(app_settings, "model-names"),
         client_name=client,
         http_client=cast(HttpClient, http),
         strict=strict,
@@ -188,6 +193,16 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
     )
 
 
+_SDK_KEYS = frozenset(
+    {
+        "package-name",
+        "transports",
+        "include-bundles",
+        "include-tags",
+        "operation-names",
+        "model-names",
+    }
+)
 _COMMON_KEYS = frozenset(
     {
         "generator",
@@ -203,6 +218,54 @@ _COMMON_KEYS = frozenset(
         "bindings",
     }
 )
+
+
+def _transports(
+    name: str, language: str, settings: Mapping[str, object]
+) -> tuple[SdkTransport, ...] | None:
+    values = _selection(name, settings, "transports", label="names")
+    if values is None:
+        return None
+    allowed = supported_transports(language)
+    if unknown := set(values).difference(allowed):
+        raise ConfigurationError(
+            f"Target {name} has unsupported {language} transports: {', '.join(sorted(unknown))}. "
+            f"Choose from {', '.join(allowed)}"
+        )
+    if "websocket" not in values and "bindings" in settings:
+        raise ConfigurationError(f"Target {name} bindings need the websocket transport")
+    if "http" not in values and "sse" not in values:
+        for option in ("include-tags", "include-operations"):
+            if option in settings:
+                raise ConfigurationError(f"Target {name} {option} needs http or sse")
+    return cast(tuple[SdkTransport, ...], values)
+
+
+def _selection(
+    name: str, settings: Mapping[str, object], key: str, *, label: str
+) -> tuple[str, ...] | None:
+    if key not in settings:
+        return None
+    values = settings[key]
+    if (
+        not isinstance(values, list)
+        or not values
+        or any(not isinstance(item, str) or not item.strip() for item in values)
+        or len(set(values)) != len(values)
+    ):
+        raise ConfigurationError(
+            f"Target {name} {key} must contain unique nonempty {label}"
+        )
+    return tuple(values)
+
+
+def _aliases(settings: Mapping[str, object], key: str) -> Mapping[str, str]:
+    aliases = settings.get(key, {})
+    if not isinstance(aliases, dict) or any(
+        not isinstance(value, str) or not value.strip() for value in aliases.values()
+    ):
+        raise ConfigurationError(f"{key} must map contract names to SDK names")
+    return MappingProxyType(aliases)
 
 
 def _valid_identifier(value: str) -> bool:

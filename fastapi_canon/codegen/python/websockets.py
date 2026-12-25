@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 from itertools import chain
+from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from fastapi_canon.codegen.errors import UnsupportedContractError
-from fastapi_canon.codegen.generators import TargetConfig
+from fastapi_canon.codegen import TargetConfig, UnsupportedContractError
 from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.sse.codegen import Contract, PythonModels
 
@@ -20,6 +20,7 @@ def render_transports(
     documents: dict[str, Any],
     *,
     streams: Contract,
+    contract: Path,
     models: PythonModels,
     catalog: SdkModels,
 ) -> PythonTransports:
@@ -27,7 +28,12 @@ def render_transports(
     stream_transport(transports, target, contract=streams, models=models)
     if "openrpc" in documents:
         websocket_transport(
-            transports, target, documents["openrpc"], models=models, catalog=catalog
+            transports,
+            target,
+            documents["openrpc"],
+            contract=contract,
+            models=models,
+            catalog=catalog,
         )
     return transports
 
@@ -37,6 +43,7 @@ def websocket_transport(
     target: TargetConfig,
     document: dict[str, Any],
     *,
+    contract: Path,
     models: PythonModels,
     catalog: SdkModels,
 ) -> None:
@@ -47,6 +54,7 @@ def websocket_transport(
     from fastapi_canon.websockets.codegen import (
         build_ir as websocket_ir,
     )
+    from fastapi_canon.websockets.codegen.bindings import load_binding
     from fastapi_canon.websockets.codegen.ir import (
         BinaryStreamDecl,
         MessageStreamDecl,
@@ -85,6 +93,8 @@ def websocket_transport(
         PythonClientOptions(
             package=target.package + ".websocket",
             client_name="WebSocketClient",
+            bindings=tuple(map(load_binding, target.bindings)),
+            contract=contract,
         ),
         shared_models=shared,
     )

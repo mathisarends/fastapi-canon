@@ -1,3 +1,4 @@
+from pathlib import Path
 from typing import Any
 
 from fastapi_canon.codegen.generators import TargetConfig
@@ -17,6 +18,7 @@ def python_files(
     target: TargetConfig,
     documents: dict[str, Any],
     *,
+    contract: Path,
     catalog: SdkModels,
     names: SdkOperations,
 ) -> dict[str, str]:
@@ -25,7 +27,12 @@ def python_files(
     models = PythonModels(streams.declarations, native_formats=True)
     http = PythonHttp(document, models)
     transports = render_transports(
-        target, documents, streams=streams, models=models, catalog=catalog
+        target,
+        documents,
+        contract=contract,
+        streams=streams,
+        models=models,
+        catalog=catalog,
     )
 
     modules = namespace_modules(

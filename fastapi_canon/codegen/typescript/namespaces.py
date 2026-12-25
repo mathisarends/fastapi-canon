@@ -18,7 +18,7 @@ _IMPORTS = {
 }
 
 
-def namespaces(tree: Namespace) -> dict[str, str]:
+def namespaces(tree: Namespace, *, client_name: str) -> dict[str, str]:
     imports = import_lines(["makeContext", "type ClientOptions"], "./context.js")
     fields = []
     members = []
@@ -32,6 +32,10 @@ def namespaces(tree: Namespace) -> dict[str, str]:
         else:
             assert isinstance(methods, dict)
             api = _class_name((namespace,))
+            if api == client_name:
+                raise ClientNameError(
+                    f"TypeScript namespace collides with client-name: {api}"
+                )
             imports += import_lines([api], f"./namespaces/{namespace}.js")
             fields.append(f"  readonly {namespace}: {api};")
             members.append(f"    {namespace}: new {api}(ctx),")
@@ -43,12 +47,12 @@ def namespaces(tree: Namespace) -> dict[str, str]:
         [
             *imports,
             "",
-            "export interface Client extends AsyncDisposable {",
+            f"export interface {client_name} extends AsyncDisposable {{",
             *fields,
             "  close(): Promise<void>;",
             "}",
             "",
-            "export function createClient(config: ClientOptions): Client {",
+            f"export function createClient(config: ClientOptions): {client_name} {{",
             "  const ctx = makeContext(config);",
             *(["  const root = new Root(ctx);"] if root else []),
             "  return {",

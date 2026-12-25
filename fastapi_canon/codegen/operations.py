@@ -4,18 +4,17 @@ from typing import Any
 
 from pydantic import JsonValue
 
+from fastapi_canon.contracts.export import retain_referenced_schemas
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.sse.codegen import resolve_ref
+from fastapi_canon.sse.codegen import is_event_stream, resolve_ref
 
-from .errors import ClientNameError, UnsupportedContractError
+from .errors import ClientNameError, GenerationError, UnsupportedContractError
+from .generators import TargetConfig
+from .http_contract import HTTP_METHODS, success_media
 
 
 class SdkOperations:
-    def __init__(self, aliases: Any) -> None:
-        if not isinstance(aliases, dict):
-            raise ConfigurationError(
-                "operation-names must map contract IDs to dotted client names"
-            )
+    def __init__(self, aliases: Mapping[str, str]) -> None:
         self._aliases: Mapping[str, str] = aliases
         self._routes: dict[str, str] = {}
         self._members: dict[str, str] = {}
@@ -23,7 +22,25 @@ class SdkOperations:
         self.entries: dict[str, dict[str, str]] = {}
 
     def select(
-        self, document: dict[str, Any], *, tags: Any, operations: tuple[str, ...] | None
+        self, documents: dict[str, Any], target: TargetConfig
+    ) -> dict[str, dict[str, JsonValue]]:
+        required = target.sdk_contracts if target.transports else {"openapi"}
+        if missing := required - documents.keys():
+            raise GenerationError(
+                f"Target {target.name} needs a registered or saved contract for "
+                + ", ".join(sorted(missing))
+            )
+        selected = {k: v for k, v in documents.items() if k in target.sdk_contracts}
+        if target.bindings and not selected.get("openrpc", {}).get("x-canon-sockets"):
+            raise ConfigurationError("Cannot configure bindings without sockets")
+        if "openapi" in selected:
+            selected["openapi"] = self._select_openapi(selected["openapi"], target)
+        else:
+            selected["openapi"] = {"openapi": "3.1.0", "paths": {}}
+        return selected
+
+    def _select_openapi(
+        self, document: dict[str, Any], target: TargetConfig
     ) -> dict[str, JsonValue]:
         if not re.fullmatch(
             r"3\.[012]\.\d+(?:[-+].+)?", str(document.get("openapi", ""))
@@ -31,24 +48,19 @@ class SdkOperations:
             raise UnsupportedContractError(
                 "The app SDK requires OpenAPI 3.0, 3.1 or 3.2"
             )
-        if tags is not None and (
-            not isinstance(tags, list)
-            or not tags
-            or any(not isinstance(tag, str) or not tag for tag in tags)
-            or len(set(tags)) != len(tags)
-        ):
-            raise ConfigurationError(
-                "include-tags must contain unique nonempty OpenAPI tags"
-            )
-        wanted = set(tags) if tags is not None else set()
-        selected = set(operations) if operations is not None else set()
+        wanted = set(target.include_tags or ())
+        selected = set(target.include_operations or ())
         remaining = selected.copy()
         found: set[str] = set()
         paths = {}
         for path, raw in document.get("paths", {}).items():
             item = {}
             for key, op in resolve_ref(document, raw).items():
-                if isinstance(op, dict) and "responses" in op:
+                if key in HTTP_METHODS and isinstance(op, dict):
+                    if target.transports is not None:
+                        sse = any(map(is_event_stream, success_media(document, op)))
+                        if ("sse" if sse else "http") not in target.transports:
+                            continue
                     matching = (
                         wanted.intersection(op.get("tags", [])) if wanted else set()
                     )
@@ -68,7 +80,8 @@ class SdkOperations:
                                 f"Duplicate operation ID {source}: {previous} and {route}"
                             )
                 item[key] = op
-            paths[path] = item
+            if HTTP_METHODS.intersection(item):
+                paths[path] = item
         if missing := wanted - found:
             raise ConfigurationError(
                 "Unknown include-tags: " + ", ".join(sorted(missing))
@@ -78,7 +91,11 @@ class SdkOperations:
                 "Unknown or excluded include-operations: "
                 + ", ".join(sorted(remaining))
             )
-        return {**document, "paths": paths}
+        result = {**document, "paths": paths}
+        if target.transports and "components" in document:
+            result["components"] = dict(document["components"])
+            retain_referenced_schemas(result)
+        return result
 
     def resolve(
         self, source: str, path: tuple[str, ...], session: tuple[str, ...] | None

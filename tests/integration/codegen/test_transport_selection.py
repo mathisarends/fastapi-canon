@@ -1,0 +1,229 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from fastapi_canon.codegen import ClientNameError, GenerationError
+from fastapi_canon.codegen.config import load_config
+from fastapi_canon.codegen.generate import generate
+from fastapi_canon.errors import ConfigurationError
+
+
+@pytest.mark.parametrize(
+    ("language", "package", "runtime_path"),
+    [("python", "projects/client", "."), ("typescript", ".", "src/runtime")],
+)
+@pytest.mark.parametrize(
+    ("transports", "operations"),
+    [
+        (["http"], {"http:projects.get"}),
+        (["sse"], {"sse:projects.events"}),
+        (["websocket"], {"websocket:projects.cancel"}),
+        (["http", "websocket"], {"http:projects.get", "websocket:projects.cancel"}),
+    ],
+    ids=["http", "sse", "websocket", "mixed"],
+)
+def test_selected_transports_keep_the_same_entry_point_online_and_offline(
+    tmp_path: Path,
+    language: str,
+    package: str,
+    runtime_path: str,
+    transports: list[str],
+    operations: set[str],
+) -> None:
+    config = load_config(
+        _project(tmp_path, language, f"transports = {json.dumps(transports)}")
+    )
+    (target,) = config.targets
+    assert target.generator == "app-sdk"
+    assert target.transports == tuple(transports)
+    assert target.options == {}
+    generate(config)
+    root = tmp_path / "sdk" / package
+    runtime = root / runtime_path
+    manifest = json.loads((root / ".canon-app-sdk.json").read_bytes())
+    assert set(manifest["operations"]) == operations
+    for name in ("sse", "websocket"):
+        assert (runtime / name).is_dir() == (name in transports)
+    if "websocket" not in transports:
+        (tmp_path / "contracts/openrpc.json").write_text("unselected")
+    if transports == ["websocket"]:
+        (tmp_path / "contracts/openapi.json").unlink()
+    assert generate(config, offline=True, check=True)[1].status == "current"
+
+
+def test_python_target_names_the_importable_client(tmp_path: Path) -> None:
+    generate(load_config(_project(tmp_path, "python", 'transports = ["websocket"]')))
+    root = tmp_path / "sdk/projects/client"
+    assert "class ProjectsClient" in (root / "client.py").read_text()
+    assert "ProjectsClient" in (root / "__init__.py").read_text()
+
+
+def test_typescript_target_names_the_client_interface_and_package(
+    tmp_path: Path,
+) -> None:
+    generate(load_config(_project(tmp_path, "typescript", 'transports = ["sse"]')))
+    root = tmp_path / "sdk"
+    assert (
+        json.loads((root / "package.json").read_bytes())["name"] == "@example/projects"
+    )
+    assert "type ProjectsClient" in (root / "src/index.ts").read_text()
+    assert (
+        "createClient(config: ClientOptions): ProjectsClient"
+        in (root / "src/client.ts").read_text()
+    )
+
+
+def test_typescript_selects_a_viewer_from_its_own_saved_contract(
+    tmp_path: Path,
+) -> None:
+    config = load_config(
+        _project(
+            tmp_path,
+            "typescript",
+            'transports = ["webrtc"]',
+            app="tests.fixtures.app_sdk_webrtc:app",
+        )
+    )
+    generate(config)
+    manifest = json.loads((tmp_path / "sdk/.canon-app-sdk.json").read_bytes())
+    assert set(manifest["operations"]) == {
+        "webrtc:cameras.watch",
+        "webrtc:sessions.video",
+        "webrtc:cameras.listen",
+    }
+    (tmp_path / "contracts/openapi.json").unlink()
+    assert generate(config, offline=True, check=True)[1].status == "current"
+
+
+def test_target_exposes_typed_filters_and_renames(tmp_path: Path) -> None:
+    config = load_config(
+        _project(
+            tmp_path,
+            "typescript",
+            """
+transports = ["http"]
+include-tags = ["projects"]
+include-operations = ["projects.get"]
+operation-names = {"http:projects.get" = "catalog.byId"}
+model-names = {"Project" = "PublicProject"}
+""",
+        )
+    )
+    (target,) = config.targets
+    assert target.package_name == "@example/projects"
+    assert target.include_tags == ("projects",)
+    assert target.include_operations == ("projects.get",)
+    assert target.operation_names == {"http:projects.get": "catalog.byId"}
+    assert target.model_names == {"Project": "PublicProject"}
+    assert target.options == {}
+    generate(config)
+    manifest = json.loads((tmp_path / "sdk/.canon-app-sdk.json").read_bytes())
+    assert manifest["operations"]["http:projects.get"]["client"] == "catalog.byId"
+    types = (tmp_path / "sdk/src/models.ts").read_text()
+    assert "PublicProject" in types
+    assert "ProjectEvent" not in types
+
+
+@pytest.mark.parametrize(
+    ("language", "setting", "message"),
+    [
+        ("python", 'transports = ["webrtc"]', "webrtc"),
+        ("python", "transports = []", "transports"),
+        ("typescript", 'transports = ["http", "http"]', "transports"),
+        ("typescript", 'transports = ["socket"]', "socket"),
+        ("typescript", 'transports = "sse"', "transports"),
+        (
+            "typescript",
+            'transports = ["sse"]\ninclude-operations = ["projects.get"]',
+            "excluded",
+        ),
+        ("python", 'transports = ["http"]\nbindings = ["x:y"]', "bindings"),
+        (
+            "python",
+            'transports = ["websocket"]\ninclude-tags = ["projects"]',
+            "include-tags",
+        ),
+    ],
+)
+def test_invalid_transport_settings_do_not_write_files(
+    tmp_path: Path,
+    language: str,
+    setting: str,
+    message: str,
+) -> None:
+    with pytest.raises(ConfigurationError, match=message):
+        generate(load_config(_project(tmp_path, language, setting)))
+    assert not (tmp_path / "sdk").exists()
+    assert not (tmp_path / "contracts").exists()
+
+
+def test_selection_preserves_http_response_validation(tmp_path: Path) -> None:
+    config = load_config(_project(tmp_path, "python", 'transports = ["http"]'))
+    config.contracts.mkdir()
+    document = {
+        "openapi": "3.1.0",
+        "paths": {"/ping": {"get": {"operationId": "ping"}}},
+    }
+    (config.contracts / "openapi.json").write_text(json.dumps(document))
+    with pytest.raises(GenerationError, match="Declare at least one HTTP response"):
+        generate(config, offline=True)
+    assert not (tmp_path / "sdk").exists()
+
+
+def test_python_target_embeds_custom_socket_bindings(tmp_path: Path) -> None:
+    config = load_config(
+        _project(
+            tmp_path,
+            "python",
+            'transports = ["websocket"]\nbindings = ["examples.websockets.socket_protocol.calc_binding:BINDING"]',
+            app="examples.websockets.socket_protocol.calculator:app",
+        )
+    )
+    generate(config)
+    root = tmp_path / "sdk/projects/client/websocket"
+    assert "class CalcSession" in (root / "bindings/calc.py").read_text()
+    assert "CalcSession" in (root / "namespaces/calculator.py").read_text()
+    assert generate(config, offline=True, check=True)[1].status == "current"
+
+
+def test_explicit_transport_needs_its_own_contract(tmp_path: Path) -> None:
+    config = load_config(_project(tmp_path, "typescript", 'transports = ["websocket"]'))
+    with pytest.raises(GenerationError, match="openrpc"):
+        generate(config, offline=True)
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["Project", "ProjectsApi", "ApiError", "Root", "AsyncDisposable", "interface"],
+)
+def test_typescript_client_name_cannot_hide_imports_or_exports(
+    tmp_path: Path, name: str
+) -> None:
+    path = _project(tmp_path, "typescript", 'transports = ["http"]')
+    path.write_text(path.read_text().replace("ProjectsClient", name))
+    with pytest.raises(ClientNameError, match=name):
+        generate(load_config(path))
+    assert not (tmp_path / "sdk").exists()
+
+
+def _project(
+    root: Path,
+    language: str,
+    options: str,
+    *,
+    app: str = "examples.canonical_errors.app:create_app",
+) -> Path:
+    config = root / "fastapi-canon.toml"
+    package = (
+        'package = "projects.client"'
+        if language == "python"
+        else 'package-name = "@example/projects"'
+    )
+    config.write_text(
+        f'[codegen]\nversion = 2\napp = "{app}"\n'
+        f'[codegen.targets.sdk]\nlanguage = "{language}"\noutput = "sdk"\n'
+        f'client-name = "ProjectsClient"\n{package}\n{options}\n',
+        encoding="utf-8",
+    )
+    return config

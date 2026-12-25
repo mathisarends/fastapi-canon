@@ -53,6 +53,9 @@ def generate(
         filenames: set[str] = set()
         for target in selected:
             if target.generator != "external" and target.name not in filtered:
+                if target.generator == "app-sdk":
+                    filenames.update(target.sdk_contracts)
+                    continue
                 generator = load_generator(target.generator)
                 filenames.add(generator.contract)
                 if isinstance(generator, ApplicationGenerator):
@@ -167,9 +170,9 @@ def _bundle_contracts(
 ) -> dict[str, Contracts]:
     result: dict[str, Contracts] = {}
     for target in targets:
-        if target.generator != "app-sdk" or "include-bundles" not in target.options:
+        if not target.include_bundles:
             continue
-        names = target.options["include-bundles"]
+        names = list(target.include_bundles)
         path = config.contracts / "bundles" / f"{target.name}.json"
         if app is None:
             _regular(path)
@@ -218,7 +221,7 @@ def _render(
     target: TargetConfig, documents: dict[str, Any], contracts: Path
 ) -> tuple[Mapping[str, str], Callable[..., tuple[Path, ...]]]:
     generator = load_generator(target.generator)
-    if generator.contract not in documents:
+    if target.generator != "app-sdk" and generator.contract not in documents:
         raise ConfigurationError(
             f"Target {target.name} needs a registered {generator.contract} contract "
             f"or a saved {contracts / generator.contract}.json"
