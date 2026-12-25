@@ -398,3 +398,21 @@ async def test_without_reconnect_stream_failure_is_preserved(pool_runtime):
         assert not core._hubs
         await stream.aclose()
         await core.aclose()
+
+
+async def test_ready_consumer_can_drain_immediately_available_adapter_messages(
+    pool_runtime,
+):
+    transport = StreamTransport()
+    core = pool_runtime.WebSocketClientCore(transport, stream_queue_size=1)
+    async with (
+        asyncio.timeout(5),
+        aclosing(core),
+        updates(core, pool_runtime) as stream,
+    ):
+        for index in range(500):
+            transport.emit(index)
+        assert [await anext(stream) for _ in range(500)] == [
+            {"value": index} for index in range(500)
+        ]
+        assert core.dropped_stream_messages == 0

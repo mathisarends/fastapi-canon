@@ -1,3 +1,4 @@
+import asyncio
 import json
 from collections.abc import AsyncIterator, Mapping
 from typing import Any, Protocol
@@ -24,6 +25,13 @@ def validate_stream_options(size: int, overflow: str) -> None:
         raise ValueError("stream_queue_size must be a positive integer")
     if overflow not in ("drop_oldest", "error"):
         raise ValueError("stream_overflow must be 'error' or 'drop_oldest'")
+
+
+async def buffer_full[T](queue: asyncio.Queue[T]) -> bool:
+    """Let a ready consumer drain the queue before enforcing its limit."""
+    if queue.full():
+        await asyncio.sleep(0)
+    return queue.full()
 
 
 def can_drop_payload(message: object) -> bool:
