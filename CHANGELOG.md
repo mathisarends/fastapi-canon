@@ -267,6 +267,9 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   Pass `timeout_seconds` on the client or request to override it.
 - Regenerate Python SDKs to use package-relative imports. Import a client and its
   error types through the same package path, including any application prefix.
+- In the Projects example, generate `python` and `web`. Import `ProjectsClient`
+  and `ProblemError` from the shared package. Replace separate socket connections
+  and `problemOf` with `createClient` and `problemFrom` in TypeScript.
 
 ### Added
 
