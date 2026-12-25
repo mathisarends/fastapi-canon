@@ -288,22 +288,22 @@ class WebSocketClientCore:
         stream_overflow: str = "error",
         on_stream_overflow: WebSocketStreamOverflowHandler | None = None,
         retry_attempts: int = 0,
-        retry_attempt_timeout: float | None = None,
+        retry_attempt_timeout_seconds: float | None = None,
     ) -> None:
         validate_stream_options(stream_queue_size, stream_overflow)
         self._stream_overflow = stream_overflow
         if type(retry_attempts) is not int or retry_attempts < 0:
             raise ValueError("retry_attempts must be a nonnegative integer")
-        if retry_attempt_timeout is not None and (
-            isinstance(retry_attempt_timeout, bool)
-            or not isfinite(retry_attempt_timeout)
-            or retry_attempt_timeout <= 0
+        if retry_attempt_timeout_seconds is not None and (
+            isinstance(retry_attempt_timeout_seconds, bool)
+            or not isfinite(retry_attempt_timeout_seconds)
+            or retry_attempt_timeout_seconds <= 0
         ):
             raise ValueError(
-                "retry_attempt_timeout must be finite and positive or None"
+                "retry_attempt_timeout_seconds must be finite and positive or None"
             )
         self._retry_attempts = retry_attempts
-        self._retry_attempt_timeout = retry_attempt_timeout
+        self._retry_attempt_timeout_seconds = retry_attempt_timeout_seconds
         if isinstance(transports, Mapping) or hasattr(transports, "request"):
             static = cast(
                 ClientTransport | Mapping[ConnectionT, ClientTransport], transports
@@ -370,7 +370,7 @@ class WebSocketClientCore:
             if params is None
             else params.model_dump(mode="json", by_alias=True, exclude_unset=True)
         )
-        timeout = getattr(self._source, "request_timeout", None)
+        timeout = getattr(self._source, "request_timeout_seconds", None)
         waiting = asyncio.timeout(timeout)
         call_id = str(uuid4()) if self._middleware else ""
         timeout_error = WebSocketRequestTimeoutError(route.method, timeout)
@@ -412,9 +412,11 @@ class WebSocketClientCore:
                             )
                         ):
                             raise error from error.__cause__
-                        delay = getattr(self._source, "retry_delay", self._retry_delay)(
-                            attempt
-                        )
+                        delay = getattr(
+                            self._source,
+                            "retry_delay_seconds",
+                            self._retry_delay_seconds,
+                        )(attempt)
                         with suppress(TimeoutError):
                             await asyncio.wait_for(self._closing.wait(), timeout=delay)
                         if self._closed:
@@ -428,7 +430,7 @@ class WebSocketClientCore:
         return result
 
     @staticmethod
-    def _retry_delay(retry: int) -> float:
+    def _retry_delay_seconds(retry: int) -> float:
         return random.random() * min(0.25 * 2 ** min(retry - 1, 30), 5.0)
 
     async def _request_attempt(
@@ -493,8 +495,8 @@ class WebSocketClientCore:
         if metadata and not self._supports_metadata:
             raise ValueError("The contract does not support request metadata")
         waiting = (
-            asyncio.timeout(self._retry_attempt_timeout)
-            if self._retry_attempt_timeout is not None
+            asyncio.timeout(self._retry_attempt_timeout_seconds)
+            if self._retry_attempt_timeout_seconds is not None
             else None
         )
         try:
@@ -518,7 +520,9 @@ class WebSocketClientCore:
             if waiting is None or not waiting.expired():
                 raise
             raise _AttemptFailure(
-                WebSocketRequestTimeoutError(route.method, self._retry_attempt_timeout),
+                WebSocketRequestTimeoutError(
+                    route.method, self._retry_attempt_timeout_seconds
+                ),
                 True,
             ) from None
         except (WebSocketConnectionLostError, WebSocketRequestTimeoutError) as error:

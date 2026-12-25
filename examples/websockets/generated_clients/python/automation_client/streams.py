@@ -6,6 +6,7 @@ from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from enum import StrEnum
+from math import isfinite
 from types import MappingProxyType
 from typing import Any, Literal, Protocol, Self
 
@@ -186,6 +187,7 @@ class BinarySender:
     def __init__(self, transport: BinaryInputTransport) -> None:
         self._transport = transport
         self._input_ended = False
+        self._completed = False
 
     async def send(self, frame: bytes | bytearray | memoryview) -> None:
         """Send one frame; waits while the transport applies backpressure."""
@@ -193,13 +195,21 @@ class BinarySender:
             raise WebSocketClosedError("The binary input already ended")
         await self._transport.send(bytes(frame))
 
-    async def end(self, *, timeout: float | None = 30.0) -> None:
+    async def end(self, *, timeout_seconds: float | None = 30.0) -> None:
         """End the input and wait until the server accepted it by closing.
 
-        Raises ``BinaryStreamTimeoutError`` after ``timeout`` seconds.
+        Raises ``BinaryStreamTimeoutError`` after ``timeout_seconds``.
         Pass ``None`` to wait without a limit.
         """
-        timer = asyncio.timeout(timeout)
+        if timeout_seconds is not None and (
+            isinstance(timeout_seconds, bool)
+            or not isfinite(timeout_seconds)
+            or timeout_seconds < 0
+        ):
+            raise ValueError("timeout_seconds must be finite and nonnegative or None")
+        if self._completed:
+            return
+        timer = asyncio.timeout(timeout_seconds)
         try:
             async with timer:
                 if not self._input_ended:
@@ -208,11 +218,12 @@ class BinarySender:
                 try:
                     await self._transport.receive()
                 except WebSocketClosedError:
+                    self._completed = True
                     return
         except TimeoutError as exc:
-            if not timer.expired() or timeout is None:
+            if not timer.expired() or timeout_seconds is None:
                 raise
-            raise BinaryStreamTimeoutError(timeout) from exc
+            raise BinaryStreamTimeoutError(timeout_seconds) from exc
         raise WebSocketTransportError(
             "The server sent a frame on a client-to-server binary stream"
         )

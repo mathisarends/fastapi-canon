@@ -134,12 +134,27 @@ async function main(): Promise<void> {
   assert(sink instanceof BinarySender, "uploads return a sink");
   await sink.send(encoder.encode("one"));
   await sink.send(encoder.encode("two").buffer);
-  await sink.end();
+  for (const timeoutMs of [Infinity, NaN, -1, 2 ** 31]) {
+    const invalid = await rejection(sink.end({timeoutMs}));
+    assert(invalid instanceof RangeError, "validate timeout before ending input");
+  }
+  await sink.end({ timeoutMs: null });
   await sink.close();
   const upload = sockets.at(-1)!;
   assert(upload.url === "wss://media/s1/upload", `url ${upload.url}`);
   assert(upload.received.join() === "one,two", "frames arrive in order");
   assert(upload.inputEnded && !upload.closedByClient, "the sink ended");
+
+  let reads = 0;
+  const once = new BinarySender({
+    async send() {},
+    async receive() { reads++; throw new WebSocketClosedError("done"); },
+    async endInput() {},
+    async close() {},
+  });
+  await once.end({ timeoutMs: null });
+  await once.end();
+  assert(reads === 1, "read the upload acknowledgement once");
 
   const failing = await client.uploads.audio({ sessionId: "s2" });
   await failing.send(encoder.encode("fail"));

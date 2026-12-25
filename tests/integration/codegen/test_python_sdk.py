@@ -205,7 +205,7 @@ async def test_http_package_executes_typed_requests_and_releases_downloads(
             assert not hasattr(api, "internal")
             note = sdk.Entry(item=sdk.Note(kind="note", text="Hello"))
             args = dict(key="A #?", body=note, x_trace="trace", tags=["1", "2"])
-            saved = await api.items.notes.save(**args, timeout=1.5)
+            saved = await api.items.notes.save(**args, timeout_seconds=1.5)
             assert isinstance(saved, sdk.Entry)
             assert isinstance(saved.item, sdk.Note)
             assert saved.item.text == "A #?|Hello|trace|Bearer token|1|2"
@@ -259,10 +259,10 @@ async def test_python_client_timeout_applies_unless_a_call_overrides_it(
         httpx2.AsyncClient(timeout=7, event_hooks={"request": [record]}) as pool,
     ):
         url = base.replace("ws://", "http://")
-        limited = sdk.Service(url, http_client=pool, timeout=10)
+        limited = sdk.Service(url, http_client=pool, timeout_seconds=10)
         await limited.health.ping()
-        await limited.health.ping(timeout=120)
-        await limited.health.ping(timeout=None)
+        await limited.health.ping(timeout_seconds=120)
+        await limited.health.ping(timeout_seconds=None)
         await sdk.Service(url, http_client=pool).health.ping()
     assert timeouts == [10, 120, None, 7]
 
@@ -352,7 +352,7 @@ async def test_python_sdk_keeps_http_imports_distinct_from_contract_names(
         sdk.Service(base.replace("ws://", "http://")) as api,
     ):
         hints = get_type_hints(api.timeouts.get)
-        assert hints["timeout"] is sdk.http.Timeout
+        assert hints["timeout_seconds"] is sdk.http.Timeout
         assert hints["return"] is sdk.Timeout
         key = UUID(int=1)
         assert await api.timeouts.get(parameter=key) == sdk.Timeout(id=key)

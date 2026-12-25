@@ -143,7 +143,7 @@ async def test_delivery_certainty_and_default_disabled(
     source = SimpleNamespace(
         get=lambda _: asyncio.sleep(0, transport),
         close=transport.close,
-        retry_delay=lambda _: 0,
+        retry_delay_seconds=lambda _: 0,
     )
     core = pool_runtime.WebSocketClientCore(source, retry_attempts=1)
     route = pool_runtime.WebSocketRouteInfo(
@@ -208,7 +208,10 @@ async def test_retry_backoff_stays_within_logical_deadline_and_cleans_up(
             return 100
 
         source = SimpleNamespace(
-            get=acquire, close=transport.close, request_timeout=5, retry_delay=delay
+            get=acquire,
+            close=transport.close,
+            request_timeout_seconds=5,
+            retry_delay_seconds=delay,
         )
         core = pool_runtime.WebSocketClientCore(source, retry_attempts=3)
         route = pool_runtime.WebSocketRouteInfo(
@@ -248,11 +251,11 @@ async def test_per_attempt_timeout_can_retry_without_resetting_total_budget(
         source = SimpleNamespace(
             get=acquire,
             close=transport.close,
-            request_timeout=5,
-            retry_delay=lambda _: 0,
+            request_timeout_seconds=5,
+            retry_delay_seconds=lambda _: 0,
         )
         core = pool_runtime.WebSocketClientCore(
-            source, retry_attempts=1, retry_attempt_timeout=1
+            source, retry_attempts=1, retry_attempt_timeout_seconds=1
         )
         route = pool_runtime.WebSocketRouteInfo(
             method="read", result_adapter=TypeAdapter(str), idempotent=True

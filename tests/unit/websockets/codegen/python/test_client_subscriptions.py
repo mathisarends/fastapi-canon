@@ -246,7 +246,7 @@ async def _reconnecting_client(
             module.SessionClient.connect(
                 socket_factory=socket_factory,
                 reconnect=True,
-                reconnect_initial_delay=0.001,
+                reconnect_initial_delay_seconds=0.001,
             ) as client,
         ):
             yield client, sockets

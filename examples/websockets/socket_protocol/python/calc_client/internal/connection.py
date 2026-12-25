@@ -39,7 +39,7 @@ class _TransportFactory(Protocol):
         /,
         *,
         subprotocols: tuple[str, ...],
-        request_timeout: float | None,
+        request_timeout_seconds: float | None,
         stream_queue_size: int,
         stream_overflow: str,
     ) -> Awaitable[ClientTransport]: ...
@@ -53,13 +53,13 @@ class WebSocketTransportPool[ConnectionT: str]:
         *,
         endpoints: Iterable[_ConnectionEndpoint[ConnectionT]],
         transport_factory: _TransportFactory,
-        request_timeout: float | None = 30.0,
+        request_timeout_seconds: float | None = 30.0,
         stream_queue_size: int = 100,
         stream_overflow: str = "error",
         reconnect: bool = False,
         lazy: bool = False,
-        reconnect_initial_delay: float = 0.25,
-        reconnect_max_delay: float = 5.0,
+        reconnect_initial_delay_seconds: float = 0.25,
+        reconnect_max_delay_seconds: float = 5.0,
         reconnect_max_attempts: int | None = None,
         reconnect_should_retry: Callable[[Exception], bool] | None = None,
         reconnect_random: Callable[[], float] | None = None,
@@ -69,10 +69,10 @@ class WebSocketTransportPool[ConnectionT: str]:
         | None = None,
     ) -> None:
         if (
-            not isfinite(reconnect_initial_delay)
-            or not isfinite(reconnect_max_delay)
-            or reconnect_initial_delay <= 0
-            or reconnect_max_delay < reconnect_initial_delay
+            not isfinite(reconnect_initial_delay_seconds)
+            or not isfinite(reconnect_max_delay_seconds)
+            or reconnect_initial_delay_seconds <= 0
+            or reconnect_max_delay_seconds < reconnect_initial_delay_seconds
         ):
             raise ValueError("Invalid reconnect backoff delays")
         if reconnect_max_attempts is not None and (
@@ -82,13 +82,13 @@ class WebSocketTransportPool[ConnectionT: str]:
         validate_stream_options(stream_queue_size, stream_overflow)
         self._endpoints = {endpoint.connection: endpoint for endpoint in endpoints}
         self._transport_factory = transport_factory
-        self._request_timeout = request_timeout
+        self._request_timeout_seconds = request_timeout_seconds
         self._stream_queue_size = stream_queue_size
         self._stream_overflow = stream_overflow
         self.reconnect = reconnect
         self._lazy = lazy
-        self._reconnect_initial_delay = reconnect_initial_delay
-        self._reconnect_max_delay = reconnect_max_delay
+        self._reconnect_initial_delay_seconds = reconnect_initial_delay_seconds
+        self._reconnect_max_delay_seconds = reconnect_max_delay_seconds
         self._max_attempts = reconnect_max_attempts
         self._should_retry = reconnect_should_retry
         self._random = reconnect_random or random.random
@@ -104,16 +104,16 @@ class WebSocketTransportPool[ConnectionT: str]:
         self._closed_future: asyncio.Future[BaseException | None] | None = None
 
     @property
-    def request_timeout(self) -> float | None:
-        return self._request_timeout
+    def request_timeout_seconds(self) -> float | None:
+        return self._request_timeout_seconds
 
-    def retry_delay(self, retry: int) -> float:
+    def retry_delay_seconds(self, retry: int) -> float:
         fraction = self._random()
         if not isfinite(fraction) or not 0 <= fraction <= 1:
             raise ValueError("reconnect_random must return a value between 0 and 1")
         return fraction * min(
-            self._reconnect_initial_delay * 2 ** min(retry - 1, 30),
-            self._reconnect_max_delay,
+            self._reconnect_initial_delay_seconds * 2 ** min(retry - 1, 30),
+            self._reconnect_max_delay_seconds,
         )
 
     @property
@@ -245,18 +245,18 @@ class WebSocketTransportPool[ConnectionT: str]:
         recovering = name in self._ever_connected
         if not recovering:
             self._transition(name, WebSocketConnectionState.CONNECTING, first=True)
-        delay = self._reconnect_initial_delay
+        delay = self._reconnect_initial_delay_seconds
         attempts = 0
         endpoint = self._endpoints[name]
         while not self._closing.is_set():
             attempts += 1
-            waiting = asyncio.timeout(self._request_timeout)
+            waiting = asyncio.timeout(self._request_timeout_seconds)
             try:
                 async with waiting:
                     transport = await self._transport_factory(
                         endpoint.url,
                         subprotocols=endpoint.subprotocols,
-                        request_timeout=self._request_timeout,
+                        request_timeout_seconds=self._request_timeout_seconds,
                         stream_queue_size=self._stream_queue_size,
                         stream_overflow=self._stream_overflow,
                     )
@@ -287,7 +287,7 @@ class WebSocketTransportPool[ConnectionT: str]:
                     raise error
                 self._transition(name, WebSocketConnectionState.RECONNECTING, error)
                 await asyncio.sleep(fraction * delay)
-                delay = min(self._reconnect_max_delay, delay * 2)
+                delay = min(self._reconnect_max_delay_seconds, delay * 2)
                 continue
             if self._closing.is_set():
                 await transport.close()

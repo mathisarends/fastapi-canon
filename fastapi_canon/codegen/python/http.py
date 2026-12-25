@@ -132,7 +132,7 @@ class _HttpMethod:
         self._models = models
         self._imports = {"Mapping", "Timeout", "DEFAULT"}
         self._model_names: set[str] = set()
-        self._names = {"self", "headers", "timeout"}
+        self._names = {"self", "headers", "timeout_seconds"}
 
     def collect_problems(self, problems: dict[str, str]) -> None:
         document = self._types.document
@@ -186,13 +186,15 @@ class _HttpMethod:
         signature.extend(
             [
                 "headers: Mapping[str, str] | None = None",
-                "timeout: Timeout = DEFAULT",
+                "timeout_seconds: Timeout = DEFAULT",
             ]
         )
         response = self._response(hint)
         if response.stream:
             arguments.insert(0, python_string(endpoint.method.upper()))
-        arguments.extend([response.options, "headers=headers", "timeout=timeout"])
+        arguments.extend(
+            [response.options, "headers=headers", "timeout_seconds=timeout_seconds"]
+        )
         return PythonMethod(
             source="http:" + source,
             path=tuple(map(python_identifier, (*group, member))),

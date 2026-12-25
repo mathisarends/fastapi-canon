@@ -44,9 +44,9 @@ class Context:
         websocket_headers: Mapping[str, str] | None,
 {% endif %}
         *,
-        timeout: Timeout,
+        timeout_seconds: Timeout,
     ) -> None:
-        self.http = Http(base_url, headers, http_client, auth, timeout)
+        self.http = Http(base_url, headers, http_client, auth, timeout_seconds)
 {% if "websocket" in flags %}
         self._websocket_headers = websocket_headers
 {% if "websocket_base" in flags %}
@@ -148,7 +148,7 @@ class {{ target.client_name }}:
         headers: Mapping[str, str] | None = None,
         http_client: httpx.AsyncClient | None = None,
         auth: ClientAuth | None = None,
-        timeout: Timeout = DEFAULT,
+        timeout_seconds: Timeout = DEFAULT,
 {% if "websocket" in flags %}
         websocket_headers: Mapping[str, str] | None = None,
 {% endif %}
@@ -158,7 +158,7 @@ class {{ target.client_name }}:
 {% if "websocket" in flags %}
             websocket_headers,
 {% endif %}
-            timeout=timeout,
+            timeout_seconds=timeout_seconds,
         )
 {% for feature, name in features.items() %}
         self.{{ feature }} = {{ name }}(self._ctx)

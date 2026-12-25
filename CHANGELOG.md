@@ -176,6 +176,16 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   Use `WebSocketStreamOverflowHandler` for the callback. Replace `close` with
   the new default `error` or opt into `drop_oldest` for lossy updates.
   TypeScript binary queues use `binaryStreamQueueSize` in place of `streamQueueSize`.
+- Regenerate Python clients. Use `timeout_seconds` for HTTP calls,
+  `RequestOptions` and binary upload `end()`. Append `_seconds` to the
+  WebSocket options `request_timeout`, `retry_attempt_timeout`,
+  `reconnect_initial_delay`, `reconnect_max_delay` and the transport source's
+  `retry_delay` method. Read `duration_seconds` on middleware calls and outcomes.
+- TypeScript middleware reports milliseconds in `durationMs` on both the
+  call and its outcome. Rename `retryDelay` to `retryDelayMs`. Pass
+  `end({ timeoutMs: null })` instead of `Infinity` to disable the upload
+  deadline, or `end(timeout_seconds=None)` in Python. Use finite, nonnegative
+  limits within the runtime's timer range.
 
 ### Added
 

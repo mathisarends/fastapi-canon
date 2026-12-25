@@ -46,6 +46,6 @@ def pool(runtime, factory, **options):
     return runtime.WebSocketTransportPool(
         endpoints=[SimpleNamespace(connection="a", url="ws://test", subprotocols=())],
         transport_factory=factory,
-        request_timeout=None,
+        request_timeout_seconds=None,
         **options,
     )

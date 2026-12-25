@@ -73,12 +73,12 @@ OpenAPI `uuid` becomes `uuid.UUID`, and `date-time` becomes a timezone-aware `da
 HTTP and SSE share `headers` and a pool. Close any injected `http_client`
 yourself. For HTTPX, set `python-http-client = "httpx"`. Use `websocket_headers` for WebSockets.
 
-Set `timeout` in seconds to limit every HTTP call of a client on a shared pool:
+Set `timeout_seconds` to limit every HTTP call of a client on a shared pool:
 
 ```python
-api = ProjectsClient(base_url, http_client=pool, timeout=10.0)
+api = ProjectsClient(base_url, http_client=pool, timeout_seconds=10.0)
 await api.projects.get(project_id=1)
-await api.projects.get(project_id=1, timeout=120.0)
+await api.projects.get(project_id=1, timeout_seconds=120.0)
 ```
 
 Without it, the pool's own timeout applies. Event streams and WebSockets ignore it.

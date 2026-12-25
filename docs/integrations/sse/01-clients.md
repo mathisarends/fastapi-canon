@@ -94,7 +94,7 @@ You close an injected client yourself.
 | --- | --- |
 | Default client | 10 seconds to connect. Reads are unlimited so that quiet event streams stay open. |
 | Injected client | Its own timeout |
-| One request | `RequestOptions(timeout=seconds)`, or `None` to disable it |
+| One request | `RequestOptions(timeout_seconds=seconds)`, or `None` to disable it |
 
 <a id="http-error-contracts"></a>
 

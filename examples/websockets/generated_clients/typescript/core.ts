@@ -199,8 +199,8 @@ export function defineStream<Payload>(
 }
 
 export type WebSocketClientCallOutcome =
-  | { readonly result: unknown; readonly duration: number }
-  | { readonly error: unknown; readonly duration: number };
+  | { readonly result: unknown; readonly durationMs: number }
+  | { readonly error: unknown; readonly durationMs: number };
 
 export type WebSocketClientCall = {
   readonly route: WebSocketRouteInfo;
@@ -211,7 +211,7 @@ export type WebSocketClientCall = {
   readonly callId: string;
   transport?: ClientTransport | undefined;
   outcome?: WebSocketClientCallOutcome | undefined;
-  readonly duration?: number | undefined;
+  readonly durationMs?: number | undefined;
 };
 
 export type WebSocketClientMiddleware = {
@@ -282,7 +282,7 @@ type StreamHub = {
 
 /** Resolves the transport for a named connection. */
 export type WebSocketTransportSource = {
-  retryDelay?(retry: number): number;
+  retryDelayMs?(retry: number): number;
   readonly requestTimeoutMs?: number | undefined;
   readonly closed?: Promise<unknown> | undefined;
   readonly state?: WebSocketConnectionState | undefined;
@@ -437,7 +437,7 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
   readonly #resolveClosed: (error?: unknown) => void;
   #closed = false;
 
-  retryDelay(retry: number): number {
+  retryDelayMs(retry: number): number {
     const fraction = this.#random();
     if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1)
       throw new WebSocketTransportError(
@@ -1229,7 +1229,7 @@ export class WebSocketClientCore {
           )
             throw error;
           const delay =
-            this.#source.retryDelay?.(attempt) ??
+            this.#source.retryDelayMs?.(attempt) ??
             Math.random() *
               Math.min(250 * 2 ** Math.min(attempt - 1, 30), 5_000);
           let timer: ReturnType<typeof setTimeout> | undefined;
@@ -1353,8 +1353,8 @@ export class WebSocketClientCore {
       callId,
       connection: route.connection,
       transport,
-      get duration() {
-        return this.outcome?.duration;
+      get durationMs() {
+        return this.outcome?.durationMs;
       },
     };
     let retryable = false;
@@ -1364,7 +1364,7 @@ export class WebSocketClientCore {
         if (inputError !== undefined) {
           call.outcome = {
             error: inputError,
-            duration: (performance.now() - started) / 1000,
+            durationMs: performance.now() - started,
           };
           throw inputError;
         }
@@ -1384,7 +1384,7 @@ export class WebSocketClientCore {
             error instanceof WebSocketRequestTimeoutError;
           call.outcome = {
             error,
-            duration: (performance.now() - started) / 1000,
+            durationMs: performance.now() - started,
           };
           throw error;
         }
@@ -1398,13 +1398,13 @@ export class WebSocketClientCore {
           });
           call.outcome = {
             error,
-            duration: (performance.now() - started) / 1000,
+            durationMs: performance.now() - started,
           };
           throw error;
         }
         call.outcome = {
           result,
-          duration: (performance.now() - started) / 1000,
+          durationMs: performance.now() - started,
         };
         return result;
       }
@@ -1445,7 +1445,7 @@ export class WebSocketClientCore {
         retryable = false;
         call.outcome = {
           error: cleanup,
-          duration: (performance.now() - started) / 1000,
+          durationMs: performance.now() - started,
         };
         throw cleanup;
       }
@@ -1459,7 +1459,7 @@ export class WebSocketClientCore {
       if (call.outcome === undefined || "result" in call.outcome)
         call.outcome = {
           error,
-          duration: (performance.now() - started) / 1000,
+          durationMs: performance.now() - started,
         };
       if (
         transport === undefined &&

@@ -44,7 +44,7 @@ class WebSocketRouteInfo[ParamsT: BaseModel | None, ResultT]:
 class WebSocketClientCallOutcome:
     result: Any = None
     error: BaseException | None = None
-    duration: float = 0.0
+    duration_seconds: float = 0.0
 
 
 @dataclass(slots=True)
@@ -59,8 +59,8 @@ class WebSocketClientCall:
     metadata: dict[str, str] = field(default_factory=dict)
 
     @property
-    def duration(self) -> float | None:
-        return None if self.outcome is None else self.outcome.duration
+    def duration_seconds(self) -> float | None:
+        return None if self.outcome is None else self.outcome.duration_seconds
 
 
 @dataclass(frozen=True, slots=True)

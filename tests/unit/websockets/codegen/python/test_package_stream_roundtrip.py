@@ -182,6 +182,41 @@ async def test_sink_sends_frames_and_ends_on_normal_exit(
     assert stream.socket.closed == (ConnectionClose.NORMAL, "")
 
 
+async def test_binary_upload_validates_the_timeout_before_ending_input(
+    client_package: ModuleType,
+) -> None:
+    recording = Recording()
+    client = _client(client_package, recording)
+    async with client.uploads.audio() as sink:
+        for invalid in (float("inf"), float("nan"), -1, True):
+            with pytest.raises(ValueError, match="timeout_seconds"):
+                await sink.end(timeout_seconds=invalid)
+        await sink.send(b"ready")
+        await sink.end(timeout_seconds=None)
+    assert recording.frames == [b"ready"]
+    assert recording.completed
+
+
+async def test_explicit_upload_completion_is_not_read_again_on_exit(
+    client_package: ModuleType,
+) -> None:
+    class Transport:
+        completed = 0
+
+        async def end_input(self): ...
+
+        async def receive(self):
+            self.completed += 1
+            raise client_package.WebSocketClosedError("done")
+
+        async def close(self): ...
+
+    transport = Transport()
+    async with client_package.BinarySender(transport) as sink:
+        await sink.end(timeout_seconds=None)
+    assert transport.completed == 1
+
+
 async def test_sink_end_reports_server_failures(client_package: ModuleType) -> None:
     client = _client(client_package, Recording())
 
@@ -223,7 +258,7 @@ async def test_sink_end_gives_up_when_the_server_never_closes(
 
     with pytest.raises(client_package.BinaryStreamTimeoutError) as timeout:
         async with client.uploads.audio() as sink:
-            await sink.end(timeout=0.01)
+            await sink.end(timeout_seconds=0.01)
 
     assert timeout.value.code == "binary_stream_timeout"
     assert timeout.value.timeout_seconds == 0.01

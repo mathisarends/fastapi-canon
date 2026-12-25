@@ -55,14 +55,14 @@ class WebSocketTransport:
         self,
         socket: WebSocket,
         *,
-        request_timeout: float | None = 30.0,
+        request_timeout_seconds: float | None = 30.0,
         stream_queue_size: int = 100,
         stream_overflow: str = "error",
         on_stream_overflow: WebSocketStreamOverflowHandler | None = None,
     ) -> None:
         validate_stream_options(stream_queue_size, stream_overflow)
         self._socket = socket
-        self._request_timeout = request_timeout
+        self._request_timeout_seconds = request_timeout_seconds
         self._stream_messages: asyncio.Queue[object] = asyncio.Queue(stream_queue_size)
         self._stream_overflow = stream_overflow
         self._stream_listener = False
@@ -86,7 +86,7 @@ class WebSocketTransport:
         url: str,
         *,
         subprotocols: tuple[str, ...] = (),
-        request_timeout: float | None = 30.0,
+        request_timeout_seconds: float | None = 30.0,
         stream_queue_size: int = 100,
         stream_overflow: str = "error",
         headers: Mapping[str, str] | None = None,
@@ -133,7 +133,7 @@ class WebSocketTransport:
             raise WebSocketConnectError.from_exception(error) from error
         return cls(
             socket,
-            request_timeout=request_timeout,
+            request_timeout_seconds=request_timeout_seconds,
             stream_queue_size=stream_queue_size,
             stream_overflow=stream_overflow,
             on_stream_overflow=on_stream_overflow,
@@ -172,7 +172,7 @@ class WebSocketTransport:
         response = asyncio.get_running_loop().create_future()
         self._pending[request_id] = response
         sending = True
-        waiting = asyncio.timeout(self._request_timeout)
+        waiting = asyncio.timeout(self._request_timeout_seconds)
         try:
             async with waiting:
                 self._sent.add(request_id)
@@ -186,7 +186,9 @@ class WebSocketTransport:
                 )
                 await self._retire(failure)
                 raise failure from error
-            failure = WebSocketRequestTimeoutError(method, self._request_timeout)
+            failure = WebSocketRequestTimeoutError(
+                method, self._request_timeout_seconds
+            )
             if sending:
                 await self._retire(
                     WebSocketConnectionLostError.from_exception(
