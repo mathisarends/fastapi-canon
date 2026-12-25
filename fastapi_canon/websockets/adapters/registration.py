@@ -42,7 +42,7 @@ class RouterMount:
     raises: tuple[AnyError, ...]
     name: str | None = None
     subprotocol: str | None = None
-    version: int = 1
+    version: int | None = None
     middleware: Sequence[Middleware] = ()
     limits: Limits | None = None
 

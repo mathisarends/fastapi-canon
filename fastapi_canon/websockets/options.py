@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
 from .drain import Drain
+from .errors import ProtocolDefinitionError
 
 if TYPE_CHECKING:
     from pydantic import BaseModel
@@ -30,7 +31,7 @@ class ServeOptions:
 
 
 class DefinitionOptions(TypedDict, total=False):
-    version: int
+    version: int | None
     middleware: Sequence[Middleware]
     limits: Limits | None
 
@@ -62,6 +63,16 @@ class MountOptions(DefinitionOptions, total=False):
 class SocketDeclarationOptions(DefinitionOptions, total=False):
     raises: Sequence[AnyError]
     requires: Requirements
+
+
+def checked_version(version: object) -> int | None:
+    if version is None:
+        return None
+    if not isinstance(version, int) or version < 1:
+        raise ProtocolDefinitionError(
+            "WebSocket contract version must be a positive integer"
+        )
+    return version
 
 
 def check_option_names(options: Mapping[str, object], known: Iterable[str]) -> None:

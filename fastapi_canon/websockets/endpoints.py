@@ -1,28 +1,37 @@
 from __future__ import annotations
 
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Protocol
 from urllib.parse import unquote
 
+from fastapi import FastAPI
 from pydantic import BaseModel
 
 from fastapi_canon.error import AnyError
+from fastapi_canon.integration import WebSocketSettings
 
 from .connection import Limits
+from .errors import ProtocolDefinitionError
 from .middleware import Middleware
-from .namespace import WebSocketNamespace
+from .namespace import WebSocket, WebSocketNamespace
 from .protocol import ServiceProtocol, SocketDefinition, StreamDefinition
 
 ENDPOINT_ATTRIBUTE = "__canon_endpoint__"
 DEFAULT_ENDPOINT_NAME_ATTRIBUTE = "__canon_default_endpoint_name__"
 SOURCE_NAMESPACE_ATTRIBUTE = "__canon_source_namespaces__"
+_CONTRACT_VERSION_STATE_KEY = "_fastapi_canon_websocket_contract_version"
 
 
 class EndpointService(Protocol):
     @property
     def version(self) -> int:
-        """Protocol version the service publishes."""
+        """Contract version, or 1 when none is stated."""
+
+    @property
+    def stated_version(self) -> int | None:
+        """Contract version passed as version=, if any."""
 
     @property
     def protocol(self) -> ServiceProtocol:
@@ -107,6 +116,29 @@ class SocketEndpoint:
 
 
 type AnyEndpoint = MethodEndpoint | StreamEndpoint | SocketEndpoint
+
+
+def install_contract_version(app: FastAPI, settings: WebSocketSettings) -> None:
+    if isinstance(settings, WebSocket):
+        setattr(app.state, _CONTRACT_VERSION_STATE_KEY, settings.version)
+
+
+def contract_version(app: FastAPI, endpoints: Sequence[AnyEndpoint]) -> int:
+    default = getattr(app.state, _CONTRACT_VERSION_STATE_KEY, None)
+    paths: dict[int, str] = {}
+    for endpoint in endpoints:
+        stated = endpoint.service.stated_version
+        version = default if stated is None else stated
+        if version is not None:
+            paths.setdefault(version, endpoint.path)
+    if len(paths) > 1:
+        used = ", ".join(
+            f"{version} at {path!r}" for version, path in sorted(paths.items())
+        )
+        raise ProtocolDefinitionError(
+            f"WebSocket endpoints use different contract versions: {used}"
+        )
+    return next(iter(paths), 1)
 
 
 def match_path(template: str, path: str) -> dict[str, str] | None:

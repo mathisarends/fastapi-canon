@@ -25,6 +25,7 @@ from fastapi_canon.websockets.endpoints import (
     MethodEndpoint,
     SocketEndpoint,
     StreamEndpoint,
+    contract_version,
 )
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.namespace import request_name
@@ -63,7 +64,6 @@ def application_websocket_contract(
 ) -> WebSocketContract | None:
     endpoints: list[AnyEndpoint] = []
     paths: dict[str, str] = {}
-    versions: set[int] = set()
     routes = (
         iter_contract_routes(app.routes)
         if registered_routes is None
@@ -103,16 +103,12 @@ def application_websocket_contract(
                 f"{paths[name]!r} and {path!r}; use unique endpoint names"
             )
         paths[name] = path
-        versions.add(endpoint.service.version)
         endpoints.append(
             replace(endpoint, name=name) if name != endpoint.name else endpoint
         )
     if not endpoints:
         return None
-    if len(versions) != 1:
-        raise ProtocolDefinitionError(
-            "Mounted WebSocket endpoints use different protocol versions"
-        )
+    version = contract_version(app, endpoints)
 
     methods: list[MethodDefinition] = []
     subscriptions: list[SubscriptionDefinition] = []
@@ -162,7 +158,7 @@ def application_websocket_contract(
         subscriptions=subscriptions,
         streams=streams,
         sockets=sockets,
-        version=versions.pop(),
+        version=version,
     )
     return contract_from_endpoints(
         sorted(endpoints, key=lambda item: item.name),

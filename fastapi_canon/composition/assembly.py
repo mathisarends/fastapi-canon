@@ -27,7 +27,7 @@ from .installation import (
 from .lifespans import ApplicationLifespan, bind_lifespan, compose_lifespan
 from .middleware import install_middleware, install_request_records
 from .scopes import install_scopes
-from .sockets import drain_lifespan, serves_websockets
+from .sockets import drain_lifespan, install_websocket_version, serves_websockets
 
 
 def apply_composition(
@@ -66,6 +66,7 @@ def apply_composition(
         raise FeatureConfigurationError("Composed error catalog is unavailable")
     container = prepared.container
 
+    install_websocket_version(app, composition.websocket)
     integrations = _CollectLifespans()
     integrations(app, container, prepared.installers, before_routes=True)
     original_lifespan = app.router.lifespan_context

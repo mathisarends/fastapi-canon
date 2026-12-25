@@ -28,6 +28,7 @@ from .options import (
     EndpointOptions,
     SocketOptions,
     check_option_names,
+    checked_version,
 )
 from .protocol import (
     MethodDefinition,
@@ -43,7 +44,7 @@ from .protocol import (
 class ServiceDefinition:
     def __init__(self, **options: Unpack[DefinitionOptions]) -> None:
         check_option_names(options, DefinitionOptions.__optional_keys__)
-        self._version = _service_version(options.get("version", 1))
+        self._stated_version = checked_version(options.get("version"))
         self._middleware = tuple(options.get("middleware", ()))
         self._limits = options.get("limits") or Limits()
         self._endpoints: list[AnyEndpoint] = []
@@ -54,7 +55,11 @@ class ServiceDefinition:
 
     @property
     def version(self) -> int:
-        return self._version
+        return 1 if self._stated_version is None else self._stated_version
+
+    @property
+    def stated_version(self) -> int | None:
+        return self._stated_version
 
     @property
     def endpoints(self) -> tuple[AnyEndpoint, ...]:
@@ -314,14 +319,6 @@ def endpoint_name_for_path(path: str) -> str:
     value = re.sub(r"[{}]", "", path)
     value = re.sub(r"[^A-Za-z0-9_-]+", "_", value).strip("_")
     return f"websocket_{value}" if value else "websocket_root"
-
-
-def _service_version(version: object) -> int:
-    if not isinstance(version, int) or version < 1:
-        raise ProtocolDefinitionError(
-            "WebSocket service version must be a positive integer"
-        )
-    return version
 
 
 def _name_for(path: str, options: EndpointOptions) -> str:

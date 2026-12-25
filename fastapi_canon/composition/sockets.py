@@ -7,6 +7,7 @@ from contextlib import asynccontextmanager
 from dishka import AsyncContainer, Provider, Scope
 from fastapi import APIRouter, FastAPI
 
+from fastapi_canon.integration import WebSocketSettings
 from fastapi_canon.traversal import iter_contract_routes
 
 from .lifespans import ApplicationLifespan
@@ -26,6 +27,14 @@ def serves_websockets(routers: tuple[APIRouter, ...]) -> bool:
 
 def websockets_imported() -> bool:
     return "fastapi_canon.websockets" in sys.modules
+
+
+def install_websocket_version(app: FastAPI, settings: WebSocketSettings | None) -> None:
+    if settings is None:
+        return
+    from fastapi_canon.websockets.endpoints import install_contract_version
+
+    install_contract_version(app, settings)
 
 
 def drain_provider() -> Provider:
