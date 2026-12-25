@@ -123,7 +123,8 @@ try {
 }
 ```
 
-Use camelCase for parameters and model fields. Put request data in `body`.
+Use camelCase for parameters and model fields, including Unicode names such
+as `maßEinheit`. Put request data in `body`.
 Dictionary keys and wire names stay unchanged. `api.close()` cancels
 active requests and event streams.
 

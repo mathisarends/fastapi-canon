@@ -6,6 +6,10 @@ export async function example(
 ) {
   const saved = await api.projects.save({ body: projectInfo });
   const reply = await api.projects.mirror(saved);
+  const größe: number = reply.größe;
+  const unit: string = reply.maßEinheit;
+  const length: number = reply.längeInCm;
+  console.log(größe, unit, length);
   // @ts-expect-error The public model only exposes camelCase.
   void reply.project_id;
   // @ts-expect-error The WebSocket argument also uses camelCase.

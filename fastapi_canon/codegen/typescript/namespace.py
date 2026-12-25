@@ -1,4 +1,3 @@
-import re
 from dataclasses import dataclass
 
 from fastapi_canon.codegen.errors import ClientNameError
@@ -20,7 +19,7 @@ def namespace(operations: list[SdkOperation], names: SdkOperations) -> Namespace
     for operation in operations:
         source = operation.source
         path = names.resolve(source, operation.path, operation.session)
-        if not all(re.fullmatch(r"[a-zA-Z_$][a-zA-Z0-9_$]*", p) for p in path):
+        if not all(p.replace("$", "_").isidentifier() for p in path):
             raise ClientNameError(
                 f"Invalid client name for {source}: {'.'.join(path)!r}"
             )

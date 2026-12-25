@@ -297,6 +297,10 @@ you register handlers after creating a `Feature`.
 
 #### SDK namespaces and fields
 
+- Regenerate clients and update references to previously truncated Unicode
+  names. TypeScript uses `größe` and `maßEinheit` for `größe` and `maß_einheit`.
+  Keep the original spelling in wire data.
+
 - Regenerate TypeScript clients to use `api.index`, `api.record` or
   `api.promise` as WebSocket namespaces. Use `model-names` to rename models
   that collide with WebRTC viewer types or WebSocket error exports.

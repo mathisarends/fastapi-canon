@@ -29,6 +29,22 @@ def test_identifier_styles_handle_acronyms_stably() -> None:
 
 
 @pytest.mark.parametrize(
+    ("wire", "member"),
+    [
+        ("größe", "größe"),
+        ("größen_maße", "größenMaße"),
+        ("GRÖSSEInCM", "grösseInCm"),
+        ("mu\u0308nzen_zählen", "münzenZählen"),
+        ("東京_住所", "東京住所"),
+        ("élément_δ", "élémentΔ"),
+        ("12_élèves", "_12Élèves"),
+    ],
+)
+def test_non_ascii_names_preserve_letters(wire: str, member: str) -> None:
+    assert typescript_identifier(wire) == member
+
+
+@pytest.mark.parametrize(
     ("language", "variable"),
     [
         ("typescript", "signal"),

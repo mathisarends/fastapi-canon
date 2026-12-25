@@ -1,6 +1,6 @@
 import keyword
-import re
 from collections.abc import Iterable
+from unicodedata import normalize
 
 from .errors import ClientNameError
 
@@ -69,6 +69,28 @@ def _camel_case(value: str) -> str:
 
 
 def _words(value: str) -> tuple[str, ...]:
-    separated = re.sub(r"([A-Z]+)([A-Z][a-z])", r"\1_\2", value)
-    separated = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", separated)
-    return tuple(part for part in re.split(r"[^A-Za-z0-9]+", separated) if part)
+    value = normalize("NFC", value)
+    words: list[str] = []
+    start = 0
+    for index, character in enumerate(value):
+        valid = (
+            character.isidentifier() or character.isdecimal()
+            if index == start
+            else ("a" + character).isidentifier()
+        )
+        if character == "_" or not valid:
+            if start < index:
+                words.append(value[start:index])
+            start = index + 1
+        elif index > start and character.isupper():
+            previous = value[index - 1]
+            if (
+                previous.islower()
+                or previous.isdecimal()
+                or (previous.isupper() and value[index + 1 : index + 2].islower())
+            ):
+                words.append(value[start:index])
+                start = index
+    if start < len(value):
+        words.append(value[start:])
+    return tuple(words)

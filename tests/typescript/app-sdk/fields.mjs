@@ -5,6 +5,9 @@ const baseUrl = process.argv[2];
 const member = { memberId: 5, screenName: "Jane" };
 const input = {
   projectId: 42,
+  größe: 24,
+  maßEinheit: "cm",
+  längeInCm: 12,
   memberList: [member],
   byName: { external_key: member, ["__proto__"]: member },
   extraLabels: { member_id: "keep me", ["__proto__"]: "safe" },
@@ -25,6 +28,9 @@ assert.deepEqual(await Array.fromAsync(api.projects.events({ body: input })), [
 ]);
 for (const body of bodies) {
   assert.equal(body.project_id, 42);
+  assert.equal(body.größe, 24);
+  assert.equal(body.maß_einheit, "cm");
+  assert.equal(body["la\u0308nge_in_cm"], 12);
   assert.deepEqual(body.by_name.external_key, {
     member_id: 5,
     "screen-name": "Jane",
