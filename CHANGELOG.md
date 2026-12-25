@@ -15,7 +15,10 @@ before regenerating, then update [names and fields](#sdk-namespaces-and-fields),
 
 - Move HTTP, MCP and WebSocket operations from the router returned by
   `Composition(router_factory=...)` to a router in `Feature(routers=[...])`.
-  Keep only shared settings on the root router. See [composition](docs/05-composition.md).
+  Move `websocket=` to `Composition(websocket=...)` for a shared endpoint
+  or a feature router for a dedicated connection. See [composition](docs/05-composition.md).
+- Pass a sequence of routers to `include=` and a sequence of errors to
+  `raises=`. Catch `ConfigurationError` for invalid declarations.
 - Replace `router.include_routers(a, b, tags=["shared"])` with
   `Router(include=[a, b], tags=["shared"])`. For options specific to just these
   children, put the new router in the parent's `include=` list.

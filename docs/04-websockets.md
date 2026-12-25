@@ -78,6 +78,9 @@ composition = Composition(
 )
 ```
 
+Keep `websocket=` off the root router returned by `router_factory`.
+Set it on `Composition` or a feature router.
+
 ## A connection for one router
 
 Pass `websocket=` to give a router and the routers it includes their own

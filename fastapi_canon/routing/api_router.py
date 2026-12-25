@@ -26,6 +26,13 @@ if TYPE_CHECKING:
     from fastapi_canon.websockets.websocket import WebSocket
 
 
+def _children(routers: Sequence[FastAPIRouter]) -> Sequence[FastAPIRouter]:
+    values: object = routers
+    if not isinstance(values, Sequence) or isinstance(values, (str, bytes, bytearray)):
+        raise ConfigurationError("include must be a sequence of APIRouter instances")
+    return routers
+
+
 class Router(WebRTCRouter):
     def __init__(
         self,
@@ -38,7 +45,7 @@ class Router(WebRTCRouter):
         super().__init__(websocket=websocket, **kwargs)
         if self.gate_dependencies:
             self.dependencies.insert(0, admission_dependency(self.raises))
-        for router in include:
+        for router in _children(include):
             self.include_router(router)
 
     @property

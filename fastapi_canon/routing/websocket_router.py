@@ -95,6 +95,9 @@ class WebSocketRouter(HttpRouter):
     def include_router(
         self, router: FastAPIRouter, **options: Unpack[IncludeRouterKwargs]
     ) -> None:
+        candidate: object = router
+        if not isinstance(candidate, FastAPIRouter):
+            raise ConfigurationError("include_router expects an APIRouter instance")
         existing: set[str] | None = None
         prefix = self.prefix + options.get("prefix", "")
         routes = router.routes

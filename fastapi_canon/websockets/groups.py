@@ -138,7 +138,7 @@ class OperationGroup:
             _validate_timeout(timeout_seconds)
         local_name = None if name is None else _name(name, "method name")
         gates = gate_steps(requires)
-        raises = (*gate_errors(gates), *raises)
+        raises = (*gate_errors(gates), *normalize_raises(raises, parameter="raises"))
 
         def decorate(handler: Handler) -> Handler:
             function = namespace.validate_function(handler, "method", coroutine=True)
@@ -176,7 +176,7 @@ class OperationGroup:
         namespace.ensure_mutable()
         local_name = None if name is None else _name(name, "stream name")
         gates = gate_steps(requires)
-        raises = (*gate_errors(gates), *raises)
+        raises = (*gate_errors(gates), *normalize_raises(raises, parameter="raises"))
 
         def decorate(handler: Handler) -> Handler:
             function = namespace.validate_function(
@@ -286,7 +286,7 @@ class OperationGroup:
         return self._protocol
 
     def merge_raises(self, raises: Sequence[AnyError]) -> tuple[AnyError, ...]:
-        declared = normalize_raises(tuple(dict.fromkeys(raises)), parameter="raises")
+        declared = normalize_raises(raises, parameter="raises")
         if declared:
             self.error_registry = ErrorRegistry.merge(
                 *(() if self.error_registry is None else (self.error_registry,)),
