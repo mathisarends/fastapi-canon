@@ -474,7 +474,7 @@ class PythonModels:
             imports.append("from typing import " + ", ".join(typing_names))
         if pydantic_names:
             imports.extend(["", "from pydantic import " + ", ".join(pydantic_names)])
-        if self.native_formats:
+        if self.native_formats and "_formats." in text:
             imports.extend(["", "from . import formats as _formats"])
         return (
             "\n\n".join(

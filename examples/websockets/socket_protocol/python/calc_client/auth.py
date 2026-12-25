@@ -41,7 +41,7 @@ class AuthSession:
             raise RuntimeError("The client is closed")
         version = self.version
         provider = self.provider.get_credentials
-        headers = await provider(context) if provider else {}
+        headers: Mapping[str, str] = await provider(context) if provider else {}
         if self.closed:
             raise RuntimeError("The client is closed")
         return headers, version

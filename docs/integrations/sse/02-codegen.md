@@ -1,7 +1,8 @@
 # Contracts and client generation
 
-For one client with HTTP, SSE and WebSockets, use the [app SDK](../../06-codegen.md).
-This page covers the standalone SSE clients. Install `fastapi-canon[codegen]`.
+Install `fastapi-canon[codegen]`. Select `transports = ["sse"]` for event
+streams alone. [Add other transports](../../06-codegen.md) to the same target
+to share credentials and connections.
 
 ## Export and generate
 
@@ -13,20 +14,25 @@ version = 2
 app = "myapp.main:app"
 
 [codegen.targets.web]
-generator = "sse"
-output = "web/src/generated"
+transports = ["sse"]
+language = "typescript"
+output = "web/generated"
+package-name = "@example/runs"
 
 [codegen.targets.python]
-generator = "sse"
+transports = ["sse"]
 language = "python"
-output = "sdk/generated"
-python-http-client = "httpx"      # or "httpx2"
+output = "."
+package = "myapp.generated"
 ```
 
 ```sh
 uv run fastapi-canon generate                  # export the contract and write every client
 uv run fastapi-canon generate --check --diff   # check in CI without writing
 ```
+
+Import `ApiClient` from `myapp.generated`. For TypeScript, build the generated
+package and install it in your frontend.
 
 See [client generation](../../06-codegen.md#run) for targets, offline runs and exit
 codes. The generator only removes files that it wrote itself.
@@ -61,7 +67,7 @@ Describe replay and retention there, because the generator cannot infer them.
 
 ### SDK provenance
 
-Commit `.fastapi-canon-sse.json` with the client. It lists the generated files and
+Commit `.canon-app-sdk.json` with the client. It lists the generated files and
 records the generator version, options and a hash of the schema. A new generator
 version or schema therefore shows up as drift, even if the code stays the same.
 
@@ -94,10 +100,10 @@ Use it only for output models. Request models would get the wrong schema.
 | TypeScript | Passes it to your loop | `{ unknownEvents: "ignore" }` |
 
 ```python
-from generated import RequestOptions
+from myapp.generated import RequestOptions
 
 options = RequestOptions(unknown_events="ignore")
-async for event in client.runs.run_events(run_id="run_abc", options=options):
+async for event in client.stream_run_events(run_id="run_abc", options=options):
     ...
 ```
 
@@ -122,8 +128,8 @@ discriminated union.
 | HTTP error bodies | [Validate them yourself](01-clients.md#read-other-error-bodies) | [Validate them yourself](01-clients.md#read-other-error-bodies) |
 
 Python enforces `pattern`, `minLength`, `maxLength`, `minimum`, `maximum`,
-`exclusiveMinimum`, `exclusiveMaximum` and `multipleOf`. Formats and limits on
-arrays or objects are reported as diagnostics instead. The server must still
+`exclusiveMinimum`, `exclusiveMaximum` and `multipleOf`. Python decodes UUIDs and timestamps. Check the report for unsupported
+formats and limits on arrays and objects. The server must still
 validate every request.
 
 ## Source diagnostics and CI policy
@@ -150,7 +156,7 @@ Copy the IDs from the report into the allowance file:
   "allow": [
     {
       "id": "unsupported-constraint:<copy the exact ID from the report>",
-      "reason": "Reviewed upstream UUID validation; client remains a string."
+      "reason": "The server enforces the array length."
     }
   ]
 }

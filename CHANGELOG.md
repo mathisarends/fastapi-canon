@@ -259,6 +259,12 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   Shared connections open on first use. Open sessions with `api.terminal.connect()`.
 - Regenerate Python WebSocket clients for the typed transport callbacks. In the calculator
   example, treat `CalcSession.call()` results as `float`.
+- Use `transports = ["sse"]` for stream-only SDKs. Set Python `package` below
+  `output` and set `client-name = "Client"` to keep that class name. In TypeScript,
+  import from the package root and read `event.runId` for `run_id`. Commit
+  `.canon-app-sdk.json`. In Python, handle invalid arguments at the method call.
+  SDK-owned event streams allow idle reads and use a 10-second connect timeout.
+  Pass `timeout_seconds` on the client or request to override it.
 
 ### Added
 

@@ -3,7 +3,7 @@ import itertools
 import random
 
 import httpx
-from examples.sse.agent_runs.generated_python.runtime import iter_sse
+from examples.sse.agent_runs.generated_python.sse.runtime import iter_sse
 
 ALPHABET = ["data", ":", " ", "x", "世", "👋", "\r", "\n", "\r\n", "id", "﻿"]
 

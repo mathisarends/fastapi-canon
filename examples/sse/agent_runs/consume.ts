@@ -1,4 +1,4 @@
-import { createClient, RunEventType } from "./generated/index.js";
+import { createClient, RunEventType } from "./generated/src/index.js";
 
 const client = createClient({
   baseUrl: "http://127.0.0.1:8000",
@@ -8,13 +8,13 @@ const client = createClient({
 for await (const event of client.streamRunEvents({ runId: "demo" })) {
   switch (event.type) {
     case RunEventType.RUN_STARTED:
-      console.log(`Started ${event.run_id}`);
+      console.log(`Started ${event.runId}`);
       break;
     case RunEventType.TOKEN_DELTA:
       process.stdout.write(event.text);
       break;
     case RunEventType.RUN_COMPLETED:
-      console.log(`\nCompleted ${event.run_id}`);
+      console.log(`\nCompleted ${event.runId}`);
       break;
     case RunEventType.RUN_FAILED:
       console.error(event.message);

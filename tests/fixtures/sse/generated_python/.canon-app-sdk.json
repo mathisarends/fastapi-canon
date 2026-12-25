@@ -1,0 +1,37 @@
+{
+  "files": [
+    "tests/fixtures/sse/generated_python/.canon-app-sdk.json",
+    "tests/fixtures/sse/generated_python/__init__.py",
+    "tests/fixtures/sse/generated_python/auth.py",
+    "tests/fixtures/sse/generated_python/client.py",
+    "tests/fixtures/sse/generated_python/formats.py",
+    "tests/fixtures/sse/generated_python/http.py",
+    "tests/fixtures/sse/generated_python/models.py",
+    "tests/fixtures/sse/generated_python/namespaces/__init__.py",
+    "tests/fixtures/sse/generated_python/namespaces/_root.py",
+    "tests/fixtures/sse/generated_python/problem.py",
+    "tests/fixtures/sse/generated_python/py.typed",
+    "tests/fixtures/sse/generated_python/sse/__init__.py",
+    "tests/fixtures/sse/generated_python/sse/_root/__init__.py",
+    "tests/fixtures/sse/generated_python/sse/_root/api.py",
+    "tests/fixtures/sse/generated_python/sse/client.py",
+    "tests/fixtures/sse/generated_python/sse/models.py",
+    "tests/fixtures/sse/generated_python/sse/problem.py",
+    "tests/fixtures/sse/generated_python/sse/py.typed",
+    "tests/fixtures/sse/generated_python/sse/runtime.py"
+  ],
+  "generation": {
+    "generator": "fastapi-canon",
+    "generator_version": "0.46.0",
+    "schema_sha256": "34b0a7b121fcf2d1794ef71515e03ed9a4f93ad6d4e7766d25aff189cc0e0b2b",
+    "schema_hash_encoding": "canonical-json-v1",
+    "target": "python",
+    "python_http_client": "httpx"
+  },
+  "operations": {
+    "sse:nested_events": {
+      "route": "GET /nested/{item_id}",
+      "client": "nested_events"
+    }
+  }
+}

@@ -16,10 +16,11 @@ version = 2
 app = "examples.sse.native_proxy:app"
 
 [codegen.targets.streams]
-generator = "sse"
+transports = ["sse"]
 language = "python"
 python-http-client = "httpx2"
-output = "generated/sse"
+output = "generated"
+package = "proxy_client"
 ```
 
 Run `uv run fastapi-canon generate`. Without the application, use a

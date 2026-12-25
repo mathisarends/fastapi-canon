@@ -14,12 +14,12 @@ from examples.sse.agent_runs.generated_python import (
     TransportError,
 )
 from examples.sse.agent_runs.generated_python.models import RunEvent, RunRequest
-from examples.sse.agent_runs.generated_python.runtime import iter_sse
+from examples.sse.agent_runs.generated_python.sse.runtime import iter_sse
 from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.sse.codegen import build_ir, export_schema, generate_python
-from pydantic import TypeAdapter
+from pydantic import TypeAdapter, ValidationError
 from tests.unit.sse.codegen.helpers import load_models, load_package
 
 
@@ -180,11 +180,18 @@ async def test_python_parser_line_endings_metadata_and_eof(newline):
     assert [item async for item in iter_sse(response)] == ["1", "2"]
 
 
-async def test_sdk_owned_client_is_closed_by_context_manager():
-    async with Client("http://example.test") as client:
-        http = client._transport.http_client
+async def test_sdk_owned_client_is_closed_by_context_manager(monkeypatch):
+    http = httpx.AsyncClient()
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: http)
+    async with Client("http://example.test"):
         assert not http.is_closed
     assert http.is_closed
+
+
+async def test_sdk_validates_stream_arguments_before_iteration():
+    async with Client("http://example.test") as client:
+        with pytest.raises(ValidationError):
+            client.stream_run_events(run_id="demo", delay=-1)
 
 
 def test_optional_literal_defaults_produce_valid_discriminator_models(tmp_path):
@@ -408,7 +415,36 @@ def test_the_event_union_validates_into_the_tagged_model():
     assert event.text == "typed"
 
 
-async def test_sdk_owned_client_bounds_connect_but_not_stream_idle_time():
-    async with Client("http://example.test") as client:
-        timeout = client._transport.http_client.timeout
-    assert timeout == httpx.Timeout(None, connect=10.0)
+@pytest.mark.parametrize(
+    ("settings", "options", "expected"),
+    [
+        ({}, None, httpx.Timeout(None, connect=10.0)),
+        ({"timeout_seconds": 4.0}, None, httpx.Timeout(4)),
+        ({"timeout_seconds": None}, None, httpx.Timeout(None)),
+        (
+            {"timeout_seconds": 4.0},
+            RequestOptions(timeout_seconds=2.0),
+            httpx.Timeout(2),
+        ),
+    ],
+)
+async def test_sdk_owned_client_stream_timeouts(
+    monkeypatch, settings, options, expected
+):
+    def handler(request):
+        assert request.extensions["timeout"] == expected.as_dict()
+        return httpx.Response(
+            200,
+            headers={"Content-Type": "text/event-stream"},
+            content="event: canon.complete\ndata: {}\n\n",
+        )
+
+    factory = httpx.AsyncClient
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        lambda **kw: factory(transport=httpx.MockTransport(handler), **kw),
+    )
+    async with Client("http://example.test", **settings) as client:
+        events = client.stream_run_events(run_id="demo", options=options)
+        assert [event async for event in events] == []

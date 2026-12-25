@@ -194,6 +194,14 @@ class Contract:
     declarations: tuple[Declaration, ...]
     security_schemes: tuple[SecurityScheme, ...]
 
+    @property
+    def enum_names(self) -> tuple[str, ...]:
+        return tuple(
+            item.name
+            for item in self.declarations
+            if isinstance(item.type, StringEnum | EnumAlias)
+        )
+
 
 def build_ir(
     document: Document,

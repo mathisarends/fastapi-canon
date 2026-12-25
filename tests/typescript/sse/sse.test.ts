@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createClient, HttpError, ProblemError, ProtocolError, EventStreamParseError, TransportError } from "../../../examples/sse/agent_runs/generated/index.js";
-import { parseSSE, stream, appendQuery, setHeader } from "../../../examples/sse/agent_runs/generated/transport/sse.js";
+import { createClient, HttpError, ProblemError, ProtocolError, EventStreamParseError, TransportError } from "../../../examples/sse/agent_runs/generated/src/index.js";
+import { parseSSE, stream, appendQuery, setHeader } from "../../../examples/sse/agent_runs/generated/src/runtime/sse/transport/sse.js";
 
 const encoder = new TextEncoder();
 
@@ -366,7 +366,7 @@ test("generated operations declare their known event tags", async () => {
   const fetch = async () => response(body);
   const client = createClient({ baseUrl: "http://example.test", fetch });
   const events = await collect(client.streamRunEvents({ runId: "run_abc" }, { unknownEvents: "ignore" }));
-  assert.deepEqual(events, [{ type: "run.completed", run_id: "run_abc" }]);
+  assert.deepEqual(events, [{ type: "run.completed", runId: "run_abc" }]);
 });
 
 
