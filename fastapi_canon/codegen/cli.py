@@ -20,7 +20,14 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="fastapi-canon generate",
         description="Export contracts once and generate clients for the selected targets.",
-        epilog="Live sources import application code; lifespan is never entered. Without codegen.app, saved contracts are read. Exit codes: 0 success; 1 drift; 2 invalid configuration or generator error. With several --config files, the highest status of any configuration. Check/diff never writes Canon-owned files. External check commands must be read-only.",
+        epilog=(
+            "Live sources import application code. The lifespan is never entered. "
+            "--app overrides codegen.app, which overrides the project app. "
+            "Without an app, saved contracts are read. "
+            "Exit codes: 0 success, 1 drift, 2 invalid configuration or generator error. "
+            "With several --config files, the highest status wins. "
+            "Check/diff never writes Canon-owned files. External check commands must be read-only."
+        ),
     )
     parser.add_argument(
         "--config",
@@ -33,7 +40,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--app",
-        help="Override the configured app with module:app or a synchronous app factory",
+        help="Use module:app or a synchronous app factory for one live configuration",
     )
     parser.add_argument(
         "--target",

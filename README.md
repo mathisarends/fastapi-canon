@@ -7,14 +7,9 @@
 
 **The parts every large FastAPI app ends up writing, written once.**
 
-FastAPI gives you great endpoints. As an app grows, you also need consistent
-errors, access rules, event streams that fail cleanly, a WebSocket protocol and
-clients that stay in sync. Most teams invent these again in every project.
-
-Canon is one *canonical* answer to each of them. You declare errors, access
-rules and event streams in Python types, and the same declarations drive runtime
-behavior, API contracts and generated clients. It is still FastAPI: your app,
-your routes, your `Depends`.
+Declare errors, access rules and streams once in Python. Canon uses them
+to check your FastAPI routes, enforce permissions and generate matching
+Python and TypeScript clients. Keep your app and `Depends`.
 
 | You need | With Canon |
 | --- | --- |
@@ -38,12 +33,12 @@ task_missing = Error(error=TaskMissing, status=404, code="task_missing")
 ```
 
 Clients receive [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html) Problem
-Details, and OpenAPI documents them. The same `task_missing` works for HTTP, SSE
-and WebSockets. [Errors guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/02-errors.md)
+Details, and OpenAPI documents them. Use `task_missing` across HTTP, SSE, WebSockets
+and MCP. [Errors guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/02-errors.md)
 
 ## Authentication
 
-You decide how users log in. Canon makes sure the rule applies everywhere.
+Share one gate across HTTP, WebSocket and MCP operations.
 
 ```python
 @authenticated(denied=login_required)
@@ -106,7 +101,8 @@ give a router its own connection, pass `websocket=WebSocket("/session")`. [WebSo
 
 ## Clients
 
-`fastapi-canon generate` turns all of this into one client.
+`fastapi-canon generate` creates one SDK per target. Include all supported
+transports or select them with `transports = ["http", "sse", "websocket"]`.
 
 ```python
 async with ApiClient("http://localhost:8000") as api:
@@ -116,8 +112,15 @@ async with ApiClient("http://localhost:8000") as api:
     await api.tasks.complete(task_id=1)  # WebSocket
 ```
 
-TypeScript works the same way. Run `fastapi-canon generate --check` in CI to
-catch drift. [Client generation guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/06-codegen.md)
+Use camelCase in TypeScript. The SDK keeps `task_id` on the wire.
+
+```ts
+await using api = createClient({ baseUrl: "http://localhost:8000" });
+const task = await api.tasks.get({ taskId: 1 });
+await api.tasks.complete({ taskId: task.id });
+```
+
+Run `fastapi-canon generate --check` in CI to catch drift. [Client generation guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/06-codegen.md)
 
 ## Composition
 
@@ -128,8 +131,7 @@ tasks = Feature(name="tasks", routers=[router], providers=[TaskProvider])
 app = Composition(features=[tasks]).build(FastAPI())
 ```
 
-Missing services, wrong scopes and conflicting routes fail at build time, not on
-the first request. [Composition guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/05-composition.md)
+Canon checks for missing services, wrong scopes and conflicting routes at build time. [Composition guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/05-composition.md)
 
 **Also included:** [database and migrations](https://github.com/mathisarends/fastapi-canon/blob/main/docs/09-database.md) ·
 [OpenTelemetry](https://github.com/mathisarends/fastapi-canon/blob/main/docs/10-observability.md) · [MCP tools](https://github.com/mathisarends/fastapi-canon/blob/main/docs/12-mcp.md) ·

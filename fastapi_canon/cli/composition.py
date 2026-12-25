@@ -28,15 +28,15 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
         description=(
             "Describe the installed composition of an application or synchronous app factory."
             if inspect
-            else "Preflight a Composition or check the composition installed on --app."
+            else "Check a Composition or the application selected by --app."
         ),
         epilog=(
-            "Imports and synchronous app factories execute application code; lifespan is never entered. "
+            "Imports and synchronous app factories execute application code. The lifespan is never entered. "
             + (
                 "Exit codes: 0 success; 2 invalid target or unavailable snapshot."
                 if inspect
                 else "Exit codes: 0 success; 1 findings at the selected threshold or incomplete report when required; 2 invalid target. "
-                "Preflight is bounded validation, not proof of runtime exception coverage."
+                "Passing these checks is not proof of runtime exception coverage."
             )
         ),
     )
@@ -45,7 +45,7 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
         help=(
             "module:app or module:factory; dotted attributes are supported"
             if inspect
-            else "Check module:app or a synchronous factory called without arguments (default: a fresh FastAPI app)"
+            else "Check module:app or a synchronous factory called without arguments. With --composition only, the default is a fresh FastAPI app."
         ),
     )
     parser.add_argument(
@@ -59,7 +59,7 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
             "--config",
             type=Path,
             action="append",
-            help="Read app from fastapi-canon.toml or pyproject.toml",
+            help="Read the project app or fall back to codegen.app in fastapi-canon.toml or pyproject.toml",
         )
     else:
         parser.add_argument(
@@ -83,8 +83,8 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
             default=[],
             type=Path,
             dest="configs",
-            help="fastapi-canon.toml or pyproject.toml naming the app in [checks.composition] or [codegen]; "
-            "one application each, checked in its own process when repeated; --app overrides a single config",
+            help="Use fastapi-canon.toml or pyproject.toml. Read checks.composition.app, then the project app, then codegen.app. "
+            "Repeat for separate processes. --app overrides a single config.",
         )
     args = parser.parse_args(arguments)
     if inspect:

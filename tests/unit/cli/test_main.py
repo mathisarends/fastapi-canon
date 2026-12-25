@@ -104,7 +104,8 @@ def test_generate_help_explains_selection_json_and_exit_policy(
     assert "text (default)" in text and "versioned json" in text
     assert "implies --check" in text
     assert "without importing application code" in text
-    assert "without codegen.app, saved contracts are read" in text
+    assert "--app overrides codegen.app, which overrides the project app" in text
+    assert "without an app, saved contracts are read" in text
     assert "live sources import application code" in text
     assert "lifespan is never entered" in text
     assert "1 drift" in text and "2 invalid configuration" in text
@@ -116,7 +117,9 @@ def test_composition_help_explains_target_defaults_threshold_and_completeness(
     text = _help_text(["check", "composition", "--help"], capsys)
     assert "composition instance" in text and "dotted attributes" in text
     assert "synchronous factory called without arguments" in text
-    assert "default: a fresh fastapi app" in text
+    assert "with --composition only, the default is a fresh fastapi app" in text
+    assert "checks.composition.app, then the project app, then codegen.app" in text
+    assert "--app overrides a single config" in text
     assert "error (default)" in text and "include warnings" in text
     assert "exit 1 if a check is skipped or incomplete" in text
     assert "not proof of runtime exception coverage" in text
@@ -128,6 +131,7 @@ def test_inspect_help_explains_automatic_factory_and_snapshot_scope(
 ) -> None:
     text = _help_text(["inspect", "--help"], capsys)
     assert "installed composition" in text
+    assert "read the project app or fall back to codegen.app" in text
     assert "module:app or module:factory" in text
     assert "json snapshot/check report" in text
     assert "imports and synchronous app factories execute application code" in text

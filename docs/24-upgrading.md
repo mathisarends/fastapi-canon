@@ -1,6 +1,25 @@
 # 24. Upgrading
 
-Apply changes in order.
+## Update an application
+
+1. Apply the [router changes](../CHANGELOG.md#routers-and-features).
+   Replace `auth=` on MCP operations with [`requires=`](12-mcp.md#authentication).
+   Keep `Mcp(auth=...)` for endpoint authentication.
+2. Update [check commands](../CHANGELOG.md#commands-and-check-reports) and
+   [SDK targets](../CHANGELOG.md#sdk-targets-and-files). Keep old manifests
+   in place until the first generation finishes.
+3. Check the app and regenerate the SDKs.
+
+   ```console
+   fastapi-canon check composition --app app.main:app
+   fastapi-canon check errors src --fail-on warning --require-complete
+   fastapi-canon generate --check --diff
+   fastapi-canon generate
+   ```
+
+4. Use [camelCase in TypeScript](06-codegen.md#one-typescript-package)
+   and `aclose()` in Python. Catch [`ApiError`](06-codegen.md#errors-in-clients)
+   and compare `error.code` with the [server codes](02-errors.md#built-in-errors).
 
 ## From 0.31 or later
 
@@ -81,20 +100,14 @@ Apply the [replacements](../CHANGELOG.md#0460---2026-12-25) for `McpServer`, the
 
 ## Upgrade to 0.46.0
 
-Apply the [breaking changes](../CHANGELOG.md#0460---2026-12-25), then check
-your app and regenerate its clients.
-
-```console
-fastapi-canon check composition --app app.main:create_app
-fastapi-canon check errors src --fail-on warning --require-complete
-fastapi-canon generate
-```
+Apply the [breaking changes](../CHANGELOG.md#0460---2026-12-25), then
+[check and regenerate](#update-an-application).
 
 ## Upgrade to 0.45.0
 
 Apply the [breaking changes](../CHANGELOG.md#0450---2026-12-24) and run the
 commands above. In generated clients, catch `HttpError` for HTTP error responses,
-`TransportError` for connection failures and `ClientError` for both.
+`TransportError` for connection failures and `ApiError` for both.
 
 ## Upgrade to 0.44.0
 
@@ -214,8 +227,7 @@ Delete `rpcgen.toml` and the old contract file, then commit the regenerated clie
 
 ### Update exception handling
 
-Existing `ValueError` and `RuntimeError` handlers keep working. To handle one
-failure, catch its exception. `fastapi_canon.errors.CanonError` covers all.
+Catch [`ConfigurationError`](21-public-api.md#canon-exceptions) for invalid declarations and `CanonError` for all Canon failures.
 
 | Failure | Exception |
 | --- | --- |
@@ -306,7 +318,7 @@ to `build()` or `grace_seconds=0` to `run_background()` or `group.run()`.
 - Activate [structured logging](10-observability.md#structured-logging) in tests
   with `with TestClient(app):`. Logging conflicts now surface at lifespan startup.
   Use the same settings for apps running concurrently in one process.
-- Catch `RpcRemoteError` for unexpected RPC failures (`-32603`, `internal_error`),
+- Catch `WebSocketRemoteError` for unexpected RPC failures (`-32603`, `internal_error`),
   even on methods with `raises=`. Keep `ProblemError` for declared problems.
 - Rerun `check errors` before enabling strict CI. It now follows
   `Router(include=[child])`, including inherited gates and dependencies.
@@ -415,14 +427,14 @@ For former events:
   `notification_dropped` middleware callback.
 - Handle errors on the iterator. The channel stays open when a stream ends.
 - If only the newest value matters, drop older ones in your source.
-- Replace `channel.events` with `namespace.streams`.
+- Replace `channel.events` with [message streams](integrations/websockets/02-message-streams.md).
 
 Regenerate clients and upgrade them with the server. A parameterless stream
 can stay open for the entire session.
 
 Each open creates an independent source. For shared state, close it when
 the last reader leaves and refresh the snapshot after reconnecting.
-Custom clients now use `x-rpc-streams` in OpenRPC, call `tasks.updated.open`,
+Custom clients now use `x-canon-streams` in OpenRPC, call `tasks.updated.open`,
 match `streamId` on payloads and terminal messages, and send
 `tasks.updated.cancel` to stop early. See [message streams](integrations/websockets/02-message-streams.md).
 
@@ -455,7 +467,7 @@ return types.
 
 Regenerate your TypeScript `app-sdk`. Where TypeScript code builds a member of
 a discriminated union, add its tag, such as `type: "opened"`. If generation
-reports a collision on `RpcConnectOptions` or `RpcClientError`, rename the
+reports a collision on `WebSocketOptions` or `WebSocketError`, rename the
 model with [`model-names`](06-codegen.md#names).
 
 ## Upgrade to 0.33.0
@@ -468,8 +480,7 @@ Regenerate your TypeScript `app-sdk`. Call methods on their namespace, such as
 
 ## Upgrade to 0.32.0
 
-- If you install the `aiortc` extra, remove any `cryptography==51.0.0` pin and
-  refresh your lockfile.
+- Remove the `aiortc` extra and refresh your lockfile.
 - Regenerate your TypeScript SSE and RPC clients to use
   [`problemFrom(error)`](06-codegen.md#errors-in-clients).
 
@@ -481,14 +492,9 @@ Regenerate your TypeScript `app-sdk`. Call methods on their namespace, such as
 
 ## Upgrade to 0.30.0
 
-- Import `RpcEventErrorPolicy` from `fastapi_canon.integrations.websockets`.
-  Replace `on_error="close"` with `on_error=RpcEventErrorPolicy.CLOSE` and omit
-  `on_error="continue"` to keep the default.
-- RPC responses and message-stream frames can overtake pending events. Carry
-  a revision in both payloads when clients need to correlate them. Each event
-  has a separate buffer per connection. Review `RpcLimits.max_queue_size` and
-  set `buffer=` for individual events as needed. See
-  [event delivery](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.30.0/docs/integrations/websockets/03-connections-and-events.md#push-typed-events).
+- Replace push events with [message streams](integrations/websockets/02-message-streams.md).
+  Carry a revision when correlating messages with RPC responses. Choose a
+  `stream_queue_size` and `stream_overflow` for the client.
 - If a custom `final_providers()` rebinds a dependency, remove the duplicate
   binding or wrap it with a Dishka decorator. Put integration bindings that
   callers need to replace in `providers()` so `Composition.override()` can
@@ -509,15 +515,12 @@ Regenerate your TypeScript `app-sdk`. Call methods on their namespace, such as
   `response_class=EventSourceResponse`. Give each method its own operation ID.
   Replace `StreamOptions` with `APIRouteKwargs`. Remove stale SSE diagnostic
   allowances and empty allowance files.
-- Declare `RpcChannel(namespace="tasks")`, register handlers, then call
-  `router.include_channel(tasks, path="/{project_id}/rpc")`. Replace `path_model`
-  with `Annotated[T, Path()]` parameters matching each placeholder.
-  Move raw sockets to `@router.socket(path)`. See [WebSocket routing](04-websockets.md).
+- Register methods on `Router(namespace="tasks", websocket=WebSocket("/{project_id}/rpc"))`.
+  Move raw sockets to [`@router.socket(path)`](04-websockets.md).
 - Replace `RpcModel` with `BaseModel` and configure aliases and extra fields
   explicitly. Give each input a unique flat key. Regenerate clients.
   Omit `params` to use a model default. Passing `{}` triggers validation.
-- Import `Inject` from `fastapi_canon` and FastAPI socket adapters from
-  `fastapi_canon.integrations.websockets.adapters.fastapi`.
+- Import `Inject` from `fastapi_canon`.
 - Handle oversized requests as 413 problems. Run
   `fastapi-canon check errors src --fail-on warning` and review any `CAN003` findings.
 
@@ -537,7 +540,7 @@ for streamed uploads and telemetry setup.
 Pass a fresh factory to `check composition --app` or use `check_app(app)`
 for a shared app. Rerun `fastapi-canon check errors src --fail-on warning --require-complete`
 and declare errors from inherited dependencies. Regenerate TypeScript clients
-to use [credential renewal](integrations/websockets/08-clients.md#lazy-connections-and-multiple-servers).
+to use [credential renewal](integrations/websockets/03-connections-and-lifecycle.md#refresh-credentials-in-the-browser).
 
 ## Upgrade to 0.26.0 or earlier
 
@@ -563,19 +566,18 @@ the generated clients.
 
 | Earlier import | Current import |
 | --- | --- |
-| `fastapi_streams` | `fastapi_canon.integrations.sse` |
-| `fastapi_rpckit` | `fastapi_canon.integrations.websockets` |
-| `fastapi_rpckit.integrations` | `fastapi_canon.integrations.websockets.adapters` |
+| `fastapi_streams` | `fastapi_canon.sse` |
+| `fastapi_rpckit` | `fastapi_canon.websockets` |
 
 For routes, use [`EventSourceResponse`](03-streaming.md) or
-[`APIRouter.include_channel()`](04-websockets.md).
+[`@router.ws.method()`](04-websockets.md).
 
 ## Commands
 
 Replace `canon` with `fastapi-canon` in scripts and CI. Move SSE and RPC client
 settings to [targets of `generate`](#move-standalone-clients-to-generate).
 Register socket bindings under
-`fastapi_canon.integrations.websockets.socket_bindings`.
+`fastapi_canon.websockets.socket_bindings`.
 Regenerate clients to update their manifests.
 
 ## Codegen version 1 to 2

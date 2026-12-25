@@ -167,7 +167,7 @@ without `requires=`.
 
 `requires=` on a router or an operation runs before every tool call, resource
 read and prompt. Reuse [the gates](05-composition.md#access-gates) of your HTTP
-routes:
+and WebSocket routes. A shared gate can read the caller from `HTTPConnection`.
 
 ```python
 router = Router(namespace="portfolio", prefix="/portfolios", requires=signed_in)

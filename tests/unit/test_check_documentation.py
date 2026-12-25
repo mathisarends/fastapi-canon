@@ -1,8 +1,11 @@
+import re
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from tests.fixtures.guides import guide_anchors
 
 _ROOT = Path(__file__).resolve().parents[2]
 _LIMIT = "word " * 50
@@ -55,3 +58,23 @@ def test_short_prose_code_and_tables_pass(tmp_path: Path, guide: str) -> None:
     result = _check(tmp_path, guide)
 
     assert result.returncode == 0, result.stdout
+
+
+def test_local_guide_and_migration_links_resolve() -> None:
+    broken = []
+    main = "https://github.com/mathisarends/fastapi-canon/blob/main/"
+    for path in [
+        _ROOT / "CHANGELOG.md",
+        _ROOT / "README.md",
+        *(_ROOT / "docs").rglob("*.md"),
+    ]:
+        for link in re.findall(r"\]\(([^\s)]+)\)", path.read_text("utf-8")):
+            name, _, anchor = link.removeprefix(main).partition("#")
+            if ":" in name or (name and not name.endswith(".md")):
+                continue
+            base = _ROOT if link.startswith(main) else path.parent
+            guide = (base / name).resolve() if name else path
+            if not guide.is_file() or (anchor and anchor not in guide_anchors(guide)):
+                broken.append((path.relative_to(_ROOT), link))
+
+    assert broken == []

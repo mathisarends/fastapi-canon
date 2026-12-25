@@ -78,7 +78,7 @@ Outside a context manager, call `await api.aclose()` or `await terminal.aclose()
 HTTP and SSE share `headers` and a pool. Close any injected `http_client`
 yourself. For HTTPX, set `python-http-client = "httpx"`.
 
-Set `timeout_seconds` to limit every HTTP call of a client on a shared pool:
+Use `timeout_seconds` for HTTP and SSE on a shared pool.
 
 ```python
 api = ProjectsClient(base_url, http_client=pool, timeout_seconds=10.0)
@@ -86,7 +86,7 @@ await api.projects.get(project_id=1)
 await api.projects.get(project_id=1, timeout_seconds=120.0)
 ```
 
-Without it, the pool's own timeout applies. Event streams and WebSockets ignore it.
+By default the [pool timeout](integrations/sse/01-clients.md#python-http-library) applies. Configure WebSockets separately.
 
 For rotating credentials, pass async callbacks to the same client.
 
@@ -217,7 +217,11 @@ uv run fastapi-canon generate --check --diff
 
 Repeat `--target` to select outputs. Otherwise all run, including external commands.
 
-Commit clients, manifests and contracts. Use `--offline` or omit `app` for saved contracts.
+For live exports, `--app` overrides `codegen.app`, which overrides the
+[project `app`](22-contracts.md#application-target-rules).
+Use `--offline` or omit all three for saved contracts.
+
+Commit clients, manifests and contracts.
 `--check --diff` leaves clients unchanged and exits with `0` for clean, `1` for drift
 or `2` for errors. Regeneration preserves handwritten files.
 Configure [SSE diagnostics](integrations/sse/02-codegen.md#source-diagnostics-and-ci-policy) separately.

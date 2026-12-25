@@ -14,8 +14,8 @@
 
 ## Replace RPC names
 
-Regenerate your contracts and clients, then update your code. JSON-RPC messages,
-method names and close codes stay the same.
+Regenerate your contracts and clients. Check [error codes](07-errors.md) and
+[client names](../../06-codegen.md#names) before deploying.
 
 ```console
 fastapi-canon generate --config fastapi-canon.toml
@@ -39,10 +39,10 @@ Update your tools:
 
 | Previous | Replacement |
 | --- | --- |
-| `x-rpc-*` in OpenRPC | `x-canon-*` with the same suffix |
+| `x-rpc-*` in OpenRPC | `x-canon-*`. Replace notifications with `x-canon-streams`. |
 | `inspect --rpc`, `rpc_mounts` | `inspect`, `websockets` |
 | `"transport": "rpc"` in error check reports | `"transport": "websocket"` |
-| `rpc.method_dependencies:*` in composition checks | `websocket.method_dependencies:*` |
+| `rpc.method_dependencies:*`, `websocket.method_dependencies:*` | `providers.websocket:*` |
 | `explain CANON-029-RPC-*` | `explain CANON-029-WEBSOCKET-*` |
 | log event `rpc.request` | `websocket.request` |
 | `canon.websocket.rpc.calls` | `canon.websocket.calls` |

@@ -232,20 +232,19 @@ _EXPLANATIONS = {
         "A WebSocket method, message stream or gate injects a service without a binding in its scope, or its signature cannot be inspected.",
         "A WebSocket method accepts store: Inject[Store], but no feature provides Store.",
         "Register the default-component service in Feature(providers=[...]) at APP, SESSION or REQUEST scope.",
-        _DOCS + "23-checks-and-diagnostics.md#websocket-method-dependency-preflight",
+        _DOCS + "23-checks-and-diagnostics.md#websocket-method-dependency-checks",
     ),
     "canon.providers.E003": _Explanation(
         "An HTTP/SSE injected endpoint root is unavailable at its execution scope, or its declarations cannot be inspected.",
         "An HTTP handler injects an unbound Store, or a typed SSE generator injects a REQUEST-only resource after HTTP cleanup.",
         "Bind HTTP services through REQUEST scope. In an SSE body inject APP services, Scoped[T] or ServiceScope[T] for short operations.",
-        _DOCS
-        + "23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-preflight",
+        _DOCS + "23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-checks",
     ),
     "canon.providers.E004": _Explanation(
         "A WebRTC session, gate or ICE provider injects a service unavailable in its scope.",
         "A session takes peer: Inject[Peer] but the provider registers Peer at REQUEST scope.",
         "Register session services at APP or SESSION scope or inject ServiceScope[T] for short operations. Gates and ICE providers also accept REQUEST scope.",
-        _DOCS + "23-checks-and-diagnostics.md#webrtc-dependency-preflight",
+        _DOCS + "23-checks-and-diagnostics.md#webrtc-dependency-checks",
     ),
     "canon.providers.E005": _Explanation(
         "A feature lifespan injects a service that the prepared container cannot supply at APP scope.",
