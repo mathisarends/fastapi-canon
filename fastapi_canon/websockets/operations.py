@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
-from types import FunctionType
-from typing import Any, Unpack, overload
+from collections.abc import Callable
+from typing import Any, Unpack
 
-from fastapi_canon.error import AnyError
-from fastapi_canon.routing import Requirements, reject_direct_options
+from fastapi_canon.routing import keyword_decorator
 
 from .groups import OperationGroup
 from .options import MethodKwargs, StreamKwargs
@@ -15,44 +13,14 @@ class WebSocketRoutes:
     def __init__(self, group: OperationGroup) -> None:
         self._group = group
 
-    @overload
-    def method[Handler: Callable[..., Any]](self, function: Handler, /) -> Handler: ...
-
-    @overload
+    @keyword_decorator("router.ws.method")
     def method[Handler: Callable[..., Any]](
-        self,
-        name: str | None = None,
-        /,
-        *,
-        summary: str | None = None,
-        raises: Sequence[AnyError] = (),
-        requires: Requirements = (),
-        timeout_seconds: float | None = ...,
-        idempotent: bool = False,
-    ) -> Callable[[Handler], Handler]: ...
+        self, *, name: str | None = None, **options: Unpack[MethodKwargs]
+    ) -> Callable[[Handler], Handler]:
+        return self._group.method(name=name, **options)
 
-    def method(self, name: Any = None, /, **options: Unpack[MethodKwargs]) -> Any:
-        if isinstance(name, FunctionType):
-            reject_direct_options("router.ws.method", name, options)
-            return self._group.method(name)
-        return self._group.method(name, **options)
-
-    @overload
-    def stream[Handler: Callable[..., Any]](self, function: Handler, /) -> Handler: ...
-
-    @overload
+    @keyword_decorator("router.ws.stream")
     def stream[Handler: Callable[..., Any]](
-        self,
-        name: str | None = None,
-        /,
-        *,
-        summary: str | None = None,
-        raises: Sequence[AnyError] = (),
-        requires: Requirements = (),
-    ) -> Callable[[Handler], Handler]: ...
-
-    def stream(self, name: Any = None, /, **options: Unpack[StreamKwargs]) -> Any:
-        if isinstance(name, FunctionType):
-            reject_direct_options("router.ws.stream", name, options)
-            return self._group.stream(name)
-        return self._group.stream(name, **options)
+        self, *, name: str | None = None, **options: Unpack[StreamKwargs]
+    ) -> Callable[[Handler], Handler]:
+        return self._group.stream(name=name, **options)

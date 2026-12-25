@@ -35,7 +35,7 @@ class JobEvents:
 
 
 @jobs.ws.stream(
-    "changed",
+    name="changed",
     summary="Publish job lifecycle changes.",
 )
 async def job_changes(events: Inject[JobEvents]) -> AsyncIterator[JobUpdate]:

@@ -585,7 +585,7 @@ def test_operations_list_their_effective_gates_on_every_transport() -> None:
     assert gates == {
         "projects.list_projects": ("signed_in", "admin"),
         "projects.events": ("signed_in",),
-        "messages": ("signed_in",),
+        "projects.messages": ("signed_in",),
         "chat.write": ("signed_in", "admin"),
         "chat.updates": ("signed_in",),
     }

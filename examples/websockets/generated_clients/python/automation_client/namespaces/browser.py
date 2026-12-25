@@ -66,17 +66,6 @@ class BrowserScreencast:
             params=params,
         )
 
-    def control(self) -> AbstractAsyncContextManager[BinaryChannel]:
-        """Receive frames while sending input events back."""
-        return open_binary_stream(
-            resolve_stream_endpoint(
-                BINARY_STREAMS[BinaryStreamName.BROWSER_SCREENCAST_CONTROL],
-                self._core.variables,
-            ),
-            self._core.stream_opener,
-            BinaryChannel,
-        )
-
     def frames(self) -> AbstractAsyncContextManager[BinaryReceiver]:
         """Raw screencast frames as binary WebSocket messages."""
         return open_binary_stream(
@@ -86,6 +75,17 @@ class BrowserScreencast:
             ),
             self._core.stream_opener,
             BinaryReceiver,
+        )
+
+    def control(self) -> AbstractAsyncContextManager[BinaryChannel]:
+        """Receive frames while sending input events back."""
+        return open_binary_stream(
+            resolve_stream_endpoint(
+                BINARY_STREAMS[BinaryStreamName.BROWSER_SCREENCAST_CONTROL],
+                self._core.variables,
+            ),
+            self._core.stream_opener,
+            BinaryChannel,
         )
 
     def upload(self) -> AbstractAsyncContextManager[BinarySender]:

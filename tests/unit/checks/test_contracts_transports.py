@@ -199,7 +199,7 @@ def admit() -> bool:
 
 guarded = Router(namespace="guarded", requires=admit)
 
-@guarded.mcp.tool
+@guarded.mcp.tool()
 async def handler() -> str:
     return "ok"
 """
@@ -222,7 +222,7 @@ def test_assigned_mcp_routes_are_followed(
         """
 mcp = jobs.mcp
 
-@mcp.prompt
+@mcp.prompt()
 async def suggest() -> str:
     return "Suggest a job"
 """
@@ -276,8 +276,8 @@ def fourth() -> None:
         ("Custom()", '@owner.socket("/ping")'),
         ("create_router()", '@owner.stream("/frames")'),
         ("untyped()", '@owner.socket("/ping")'),
-        ("Custom()", "@owner.mcp.tool"),
-        ("create_router()", "@owner.mcp.tool"),
+        ("Custom()", "@owner.mcp.tool()"),
+        ("create_router()", "@owner.mcp.tool()"),
     ],
 )
 def test_handlers_of_indirect_owners_are_incomplete(
@@ -317,7 +317,7 @@ def register(path: str) -> None:
     async def video() -> AsyncIterator[Peer]:
         yield
 
-    @jobs.mcp.tool
+    @jobs.mcp.tool()
     async def job() -> int:
         return 1
 """)
@@ -379,18 +379,18 @@ class Registry:
 def create() -> Router:
     local = Router(namespace="local")
 
-    @local.mcp.tool
+    @local.mcp.tool()
     def created() -> None:
         raise Missing()
 
     return local
 
 def register(owner: Router, other: Registry) -> None:
-    @owner.mcp.tool
+    @owner.mcp.tool()
     def tool() -> None:
         raise Missing()
 
-    @owner.ws.method
+    @owner.ws.method()
     async def method() -> None:
         raise Missing()
 
@@ -457,10 +457,10 @@ def test_registered_tools_are_compared_like_decorated_tools(
 def handler() -> None:
     raise Missing()
 
-jobs.mcp.tool(handler)
-jobs.mcp.tool("named")(handler)
+jobs.mcp.tool()(handler)
+jobs.mcp.tool(name="named")(handler)
 jobs.mcp.tool(raises=[missing])(handler)
-jobs.mcp.tool("declared", raises=[missing])(handler)
+jobs.mcp.tool(name="declared", raises=[missing])(handler)
 """)
 
     assert [
@@ -484,15 +484,15 @@ def handler() -> None:
 
 registry = Registry()
 registry.tool(handler)
-jobs.mcp.tool(partial(handler))
+jobs.mcp.tool()(partial(handler))
 
 def register(owner: Router, other: Registry) -> None:
-    owner.mcp.tool(handler)
+    owner.mcp.tool()(handler)
     other.tool(handler)
 
 NAME = "named"
 
-@jobs.mcp.tool(NAME)
+@jobs.mcp.tool(name=NAME)
 def named() -> None:
     return None
 """)
@@ -502,14 +502,14 @@ def named() -> None:
 
 
 CALL_FORMS = {
-    "tool": ("jobs.mcp.tool(handler)", "mcp", "message"),
-    "prompt": ("jobs.mcp.prompt(handler)", "mcp", "message"),
-    "named prompt": ('jobs.mcp.prompt("named")(handler)', "mcp", "message"),
+    "tool": ("jobs.mcp.tool()(handler)", "mcp", "message"),
+    "prompt": ("jobs.mcp.prompt()(handler)", "mcp", "message"),
+    "named prompt": ('jobs.mcp.prompt(name="named")(handler)', "mcp", "message"),
     "resource": ('jobs.mcp.resource("jobs://all")(handler)', "mcp", "message"),
-    "method": ("jobs.ws.method(handler)", "websocket", "message"),
-    "method factory": ("jobs.ws.method()(handler)", "websocket", "message"),
-    "message stream": ("jobs.ws.stream(handler)", "websocket", "stream"),
-    "stream factory": ("jobs.ws.stream()(handler)", "websocket", "stream"),
+    "method": ("jobs.ws.method()(handler)", "websocket", "message"),
+    "named method": ('jobs.ws.method(name="named")(handler)', "websocket", "message"),
+    "message stream": ("jobs.ws.stream()(handler)", "websocket", "stream"),
+    "named stream": ('jobs.ws.stream(name="named")(handler)', "websocket", "stream"),
     "binary stream": ('jobs.stream("/frames")(handler)', "websocket", "stream"),
     "socket": ('jobs.socket("/ping")(handler)', "websocket", "message"),
     "route": ('jobs.get("/")(handler)', "http", "message"),
@@ -549,8 +549,8 @@ def test_calls_in_another_module_use_its_aliases_and_errors(
         "from api import handler, jobs, missing as declared\n\n"
         "mcp = jobs.mcp\n"
         "ws = jobs.ws\n"
-        "mcp.prompt(handler)\n"
-        "ws.method(handler)\n"
+        "mcp.prompt()(handler)\n"
+        "ws.method()(handler)\n"
         "ws.method(raises=[declared])(handler)\n",
         encoding="utf-8",
     )
@@ -566,18 +566,18 @@ def test_calls_in_another_module_use_its_aliases_and_errors(
 @pytest.mark.parametrize(
     "registration",
     [
-        "jobs.mcp.prompt(partial(handler))",
+        "jobs.mcp.prompt()(partial(handler))",
         'jobs.mcp.resource("jobs://all")(partial(handler))',
-        "jobs.ws.method(partial(handler))",
+        "jobs.ws.method()(partial(handler))",
         "jobs.ws.stream()(partial(handler))",
         'jobs.get("/")(partial(handler))',
         'webrtc("/video")(partial(handler))',
         "register = jobs.ws.method()\nregister(handler)",
         'register = jobs.mcp.resource("jobs://all")\nregister(handler)',
-        "create_router().ws.method(handler)",
+        "create_router().ws.method()(handler)",
         'create_router().get("/")(handler)',
-        "for owner in unknown():\n    owner.ws.method(handler)",
-        "def register(owner: Router) -> None:\n    owner.ws.method(handler)",
+        "for owner in unknown():\n    owner.ws.method()(handler)",
+        "def register(owner: Router) -> None:\n    owner.ws.method()(handler)",
         'def register(owner: Router) -> None:\n    owner.get("/")(handler)',
     ],
 )
@@ -633,11 +633,11 @@ def call(callbacks, client) -> None:
     assert report["operations"] == []
 
 
-def test_options_beside_a_function_do_not_count_as_declared(
+def test_an_uncalled_decorator_with_a_function_is_incomplete(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:
     report = analyze(
         CALLED_HANDLERS["message"] + "\njobs.mcp.tool(handler, raises=[missing])\n"
     )
 
-    assert [code for _, code, _ in gaps(report)] == ["CAN001"]
+    assert [code for _, code, _ in gaps(report)] == ["CAN003"]

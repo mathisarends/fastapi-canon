@@ -58,7 +58,7 @@ def test_gate_requires_bool_or_a_concrete_return_type(result: Any) -> None:
     else:
         check.__annotations__["return"] = result
     with pytest.raises(ConfigurationError, match="'check' must be annotated"):
-        gate(check)
+        gate()(check)
 
 
 def test_gate_reads_the_return_type_of_callable_instances_and_partials() -> None:
@@ -67,7 +67,7 @@ def test_gate_reads_the_return_type_of_callable_instances_and_partials() -> None
             return allowed
 
     for check in (Allowed(), partial(Allowed(), allowed=True)):
-        assert isinstance(gate(check), Gate)
+        assert isinstance(gate()(check), Gate)
 
 
 def test_gate_with_a_value_rejects_denied() -> None:
@@ -81,7 +81,7 @@ def test_gate_with_a_value_rejects_denied() -> None:
 
 
 def test_missing_path_input_cannot_be_supplied_by_query() -> None:
-    @gate
+    @gate()
     def owner(project_id: int) -> bool:
         return project_id == 7
 
@@ -95,7 +95,7 @@ def test_missing_path_input_cannot_be_supplied_by_query() -> None:
 
 
 def test_gate_cannot_read_the_request_body() -> None:
-    @gate
+    @gate()
     def large(payload: dict[str, int]) -> bool:
         return bool(payload)
 
@@ -110,7 +110,7 @@ def test_authentication_raises_rejects_values_that_are_not_errors() -> None:
 
 
 def test_websocket_cannot_silently_inherit_http_gate() -> None:
-    @gate
+    @gate()
     def staff() -> bool:
         return False
 
@@ -126,7 +126,7 @@ def test_websocket_cannot_silently_inherit_http_gate() -> None:
 
 
 def test_raw_route_cannot_bypass_router_gates() -> None:
-    @gate
+    @gate()
     def staff() -> bool:
         return False
 

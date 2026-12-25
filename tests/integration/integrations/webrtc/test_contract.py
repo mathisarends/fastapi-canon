@@ -122,7 +122,7 @@ def test_query_alias_cannot_hide_a_viewer_path_argument() -> None:
 
 
 def test_export_includes_the_query_inputs_of_a_viewer_gate() -> None:
-    @gate
+    @gate()
     def permitted(quality: Annotated[Literal["sd", "hd"], Query()] = "sd") -> bool:
         return bool(quality)
 

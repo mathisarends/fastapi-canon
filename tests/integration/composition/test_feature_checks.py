@@ -506,7 +506,7 @@ def test_missing_websocket_method_bindings_fail_without_starting_resources(
     events: list[str] = []
     stores = Router(namespace="stores", websocket=WebSocket("/v1/ws"))
 
-    @stores.ws.method("read")
+    @stores.ws.method(name="read")
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
@@ -543,7 +543,7 @@ def test_missing_websocket_method_bindings_fail_without_starting_resources(
 def test_websocket_preflight_does_not_freeze_caller_owned_routers() -> None:
     router = Router()
 
-    @router.ws.method("first")
+    @router.ws.method(name="first")
     async def first() -> str:
         return "ready"
 
@@ -553,7 +553,7 @@ def test_websocket_preflight_does_not_freeze_caller_owned_routers() -> None:
 
     assert not check().has_errors
 
-    @router.ws.method("later")
+    @router.ws.method(name="later")
     async def later(store: Inject[MissingService]) -> str:
         return "unreachable"
 
@@ -570,7 +570,7 @@ def test_gate_dependencies_do_not_supply_method_dependencies() -> None:
     async def open_service() -> MissingService:
         return MissingService()
 
-    @gate
+    @gate()
     async def open_session(
         service: Annotated[MissingService, Depends(open_service)],
     ) -> Session:
@@ -578,7 +578,7 @@ def test_gate_dependencies_do_not_supply_method_dependencies() -> None:
 
     router = Router(websocket=WebSocket("/ws", requires=open_session))
 
-    @router.ws.method("read")
+    @router.ws.method(name="read")
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
@@ -605,7 +605,7 @@ def test_websocket_preflight_rejects_bindings_below_the_call_scope(
 
     router = Router()
 
-    @router.ws.method("read")
+    @router.ws.method(name="read")
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
@@ -681,7 +681,7 @@ class GateValue:
     pass
 
 
-@gate
+@gate()
 async def supplies_value() -> GateValue:
     return GateValue()
 

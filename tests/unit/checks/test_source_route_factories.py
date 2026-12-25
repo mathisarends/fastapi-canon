@@ -181,7 +181,7 @@ def test_local_websocket_uses_factory_scope(
     status, report = analyze("""
 def factory():
     channel = Router(namespace="projects", websocket=WebSocket("/ws"))
-    @channel.ws.method
+    @channel.ws.method()
     async def endpoint(): fail()
     return channel
 """)
@@ -201,7 +201,7 @@ missing = Error(error=Missing, status=404, code='missing')
 def factory():
     socket = WebSocket("/ws", raises=[missing])
     channel = Router(namespace="projects", websocket=socket)
-    @channel.ws.method
+    @channel.ws.method()
     async def endpoint(): fail()
     return channel
 """)

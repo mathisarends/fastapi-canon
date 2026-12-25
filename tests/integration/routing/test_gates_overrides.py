@@ -49,7 +49,7 @@ async def open_room(room: str, identity: Inject[Identity]) -> Room:
     return Room(f"{room} of {identity.name}")
 
 
-@gate
+@gate()
 async def unused() -> bool:
     return True
 

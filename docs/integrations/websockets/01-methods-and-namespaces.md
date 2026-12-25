@@ -51,7 +51,7 @@ The methods are exposed as `tasks.create` and `tasks.health` on `/ws`. Use an
 explicit decorator name when the Python and wire names should differ:
 
 ```python
-@tasks.ws.method("list", summary="List the current tasks.")
+@tasks.ws.method(name="list", summary="List the current tasks.")
 async def list_tasks() -> list[Task]:
     return []
 ```
@@ -107,7 +107,7 @@ Clients call `tasks.admin.count`. Register only the parent with the feature. For
 single nested operation, put the dot in its name:
 
 ```python
-@tasks.ws.method("settings.update")
+@tasks.ws.method(name="settings.update")
 async def update_settings() -> None: ...  # tasks.settings.update
 ```
 

@@ -107,7 +107,7 @@ def _main() -> None:
 
     sockets = Router(namespace="health", websocket=WebSocket("/ws", name="methods"))
 
-    @sockets.ws.method("ping")
+    @sockets.ws.method(name="ping")
     async def ping() -> str:
         return "pong"
 
@@ -121,7 +121,7 @@ def _main() -> None:
         async for message in socket:
             await socket.send(SocketOutput(value=message.value + 1))
 
-    @gate
+    @gate()
     async def connection_label() -> str:
         return "ready"
 

@@ -15,8 +15,8 @@ export type BinaryStreamDirection =
   "server-to-client" | "client-to-server" | "bidirectional";
 
 export type BinaryStreamName =
-  | "browser.screencast.control"
   | "browser.screencast.frames"
+  | "browser.screencast.control"
   | "browser.screencast.upload";
 
 export type BinaryStreamEndpoint = {
@@ -206,23 +206,23 @@ export type BinaryStreamInfo = {
 };
 
 export const binaryStreams = {
-  browserScreencastControl: {
-    name: "browser.screencast.control",
-    url: "{baseUrl}/browser/screencast/control",
-    direction: "bidirectional",
+  browserScreencastFrames: {
+    name: "browser.screencast.frames",
+    url: "{baseUrl}/browser/screencast",
+    direction: "server-to-client",
     mediaType: "image/jpeg",
-    inputMediaType: "application/x-input-event",
     variables: {
       baseUrl: {
         default: "{baseUrl}",
       },
     },
   },
-  browserScreencastFrames: {
-    name: "browser.screencast.frames",
-    url: "{baseUrl}/browser/screencast",
-    direction: "server-to-client",
+  browserScreencastControl: {
+    name: "browser.screencast.control",
+    url: "{baseUrl}/browser/screencast/control",
+    direction: "bidirectional",
     mediaType: "image/jpeg",
+    inputMediaType: "application/x-input-event",
     variables: {
       baseUrl: {
         default: "{baseUrl}",

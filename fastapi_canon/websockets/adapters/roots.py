@@ -5,7 +5,7 @@ from fastapi.params import Depends
 
 from fastapi_canon.integration import attach_route
 from fastapi_canon.websockets.connection import Connection
-from fastapi_canon.websockets.endpoints import AnyEndpoint, MethodEndpoint
+from fastapi_canon.websockets.endpoints import AnyEndpoint, MethodEndpoint, route_name
 from fastapi_canon.websockets.protocol import (
     MethodDefinition,
     SubscriptionDefinition,
@@ -27,7 +27,7 @@ def attach_dependency_roots(handler: Callable[..., Any], endpoint: AnyEndpoint) 
 
 def _dependency_roots(endpoint: AnyEndpoint) -> _Roots:
     if not isinstance(endpoint, MethodEndpoint):
-        return ((endpoint.name, None),)
+        return ((route_name(endpoint), None),)
     path_model = endpoint.path_model
     available: frozenset[type[Any]] = (
         frozenset({Connection})

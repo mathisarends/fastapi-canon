@@ -28,6 +28,7 @@ from fastapi_canon.websockets.endpoints import (
     SOURCE_GROUP_ATTRIBUTE,
     AnyEndpoint,
     MethodEndpoint,
+    route_name,
 )
 from fastapi_canon.websockets.groups import OperationGroup
 
@@ -101,7 +102,7 @@ def mount_endpoint(
     attach_dependency_roots(handler, endpoint)
     attach_error_registries(handler, registries)
     router.add_api_websocket_route(
-        mount.path, handler, name=endpoint.name, dependencies=mount.dependencies
+        mount.path, handler, name=route_name(endpoint), dependencies=mount.dependencies
     )
     return registries
 

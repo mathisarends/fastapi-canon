@@ -41,7 +41,7 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
             include=[tasks("draft.team")],
         )
 
-        @router.ws.method("tasks.rename")
+        @router.ws.method(name="tasks.rename")
         async def rename_title(title: str) -> str:
             return title
 
@@ -54,7 +54,7 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
             include=[tasks("draft_team")],
         )
 
-        @router.ws.method("tasks.rename")
+        @router.ws.method(name="tasks.rename")
         async def rename_number(number: int) -> int:
             return number
 

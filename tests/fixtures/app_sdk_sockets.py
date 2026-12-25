@@ -22,7 +22,7 @@ class Voice:
     tone: Tone
 
 
-@gate
+@gate()
 def voice(
     loud: Annotated[bool, Query()] = False,
     tone: Annotated[Tone, Query()] = Tone.PLAIN,
@@ -63,7 +63,7 @@ class Snapshot:
     kind: str
 
 
-@gate
+@gate()
 def snapshot(
     mode: Annotated[ImageMode, Query()] = ImageMode.JPEG,
     tags: Annotated[list[str] | None, Query(alias="frameTag")] = None,

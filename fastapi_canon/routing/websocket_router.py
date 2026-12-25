@@ -130,6 +130,9 @@ class WebSocketRouter(HttpRouter):
         subprotocol: str | None = None,
         **options: Unpack[WebSocketTransportKwargs],
     ) -> Callable[[Stream], Stream]:
+        if not isinstance(path, str):
+            raise ConfigurationError('Use @router.stream("/path") with a string path.')
+
         from fastapi_canon.websockets.adapters import RouterMount, mount_stream
 
         mount = RouterMount.declare(
@@ -137,7 +140,6 @@ class WebSocketRouter(HttpRouter):
             path,
             requires=requires,
             raises=raises,
-            name=name,
             subprotocol=subprotocol,
             **options,
         )
@@ -147,6 +149,7 @@ class WebSocketRouter(HttpRouter):
                 self,
                 mount,
                 stream,
+                name=name,
                 media_type=media_type,
                 input_media_type=input_media_type,
                 summary=summary,
@@ -168,6 +171,9 @@ class WebSocketRouter(HttpRouter):
         subprotocol: str | None = None,
         **options: Unpack[WebSocketTransportKwargs],
     ) -> Callable[[Handler], Handler]:
+        if not isinstance(path, str):
+            raise ConfigurationError('Use @router.socket("/path") with a string path.')
+
         from fastapi_canon.websockets.adapters import RouterMount, mount_socket
 
         mount = RouterMount.declare(
@@ -175,7 +181,6 @@ class WebSocketRouter(HttpRouter):
             path,
             requires=requires,
             raises=raises,
-            name=name,
             subprotocol=subprotocol,
             **options,
         )
@@ -185,6 +190,7 @@ class WebSocketRouter(HttpRouter):
                 self,
                 mount,
                 handler,
+                name=name,
                 protocol=protocol,
                 summary=summary,
             )
@@ -201,7 +207,7 @@ class WebSocketRouter(HttpRouter):
         if self.gate_dependencies and not hasattr(endpoint, "__canon_admission__"):
             raise ConfigurationError(
                 f"Native WebSocket route {path!r} cannot inherit Canon gates. "
-                "Use @router.socket for gates or put native "
+                "Use @router.socket(path) for gates or put native "
                 "handlers on a separate router."
             )
 

@@ -25,13 +25,13 @@ def composition(*routers: Router, mount: McpMount | None = None) -> Composition:
 
 
 def declare_tools(admin: Router, tasks: Router) -> None:
-    admin.mcp.tool("count")(answer)
-    tasks.mcp.tool("admin_count")(answer)
+    admin.mcp.tool(name="count")(answer)
+    tasks.mcp.tool(name="admin_count")(answer)
 
 
 def declare_prompts(admin: Router, tasks: Router) -> None:
-    admin.mcp.prompt("count")(answer)
-    tasks.mcp.prompt("admin_count")(answer)
+    admin.mcp.prompt(name="count")(answer)
+    tasks.mcp.prompt(name="admin_count")(answer)
 
 
 def declare_resources(admin: Router, tasks: Router) -> None:
@@ -95,8 +95,8 @@ def test_routers_cannot_expose_one_name_twice(
 
 def test_a_router_cannot_repeat_an_operation_name() -> None:
     router = Router(namespace="tasks")
-    router.mcp.tool("count")(answer)
-    router.mcp.tool("count")(answer)
+    router.mcp.tool(name="count")(answer)
+    router.mcp.tool(name="count")(answer)
 
     with pytest.raises(
         FeatureConfigurationError,
@@ -107,7 +107,7 @@ def test_a_router_cannot_repeat_an_operation_name() -> None:
 
 def test_a_router_cannot_repeat_the_tool_of_a_mounted_server() -> None:
     router = Router(namespace="tasks")
-    router.mcp.tool("admin_count")(answer)
+    router.mcp.tool(name="admin_count")(answer)
     server = FastMCP("Admin")
     server.tool(answer, name="count")
 
@@ -122,7 +122,7 @@ def test_a_router_cannot_repeat_the_tool_of_a_mounted_server() -> None:
 
 async def test_a_disabled_mounted_tool_does_not_occupy_its_name() -> None:
     router = Router(namespace="tasks")
-    router.mcp.tool("admin_count")(answer)
+    router.mcp.tool(name="admin_count")(answer)
     server = FastMCP("Admin")
     server.tool(answer, name="count")
     server.disable(names={"count"})

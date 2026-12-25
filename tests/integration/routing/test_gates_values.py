@@ -97,7 +97,7 @@ def other_project(user: Inject[Account]) -> Project:
     return Project(-1, user.name)
 
 
-@gate
+@gate()
 def broken() -> Project:
     wrong: Any = None
     return wrong

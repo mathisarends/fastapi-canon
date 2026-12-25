@@ -80,7 +80,7 @@ _EXPLANATIONS = {
     "CANON-029-WEBSOCKET-CHANNEL-ROUTING": _Explanation(
         "APIRouter.channel() and RpcChannel.socket() were removed.",
         "router.channel('/ws', namespace='tasks')",
-        "Declare handlers with @tasks.ws.method on tasks = Router(namespace='tasks'). Pass websocket=WebSocket('/ws') to the router for its own URL. Declare sockets with @router.socket() and use Annotated[T, Path()] in place of path_model=.",
+        "Declare handlers with @tasks.ws.method() on tasks = Router(namespace='tasks'). Pass websocket=WebSocket('/ws') to the router for its own URL. Declare sockets with @router.socket(path) and use Annotated[T, Path()] in place of path_model=.",
         _UPGRADE_029,
     ),
     "CANON-029-WEBSOCKET-PATH-DECLARATIONS": _Explanation(
@@ -92,7 +92,7 @@ _EXPLANATIONS = {
     "CANON-029-WEBSOCKET-CHANNEL-NAMESPACE": _Explanation(
         "Declare WebSocket operations on a router with a namespace.",
         "RpcChannel('tasks')",
-        "Use tasks = Router(namespace='tasks') and declare operations with @tasks.ws.method.",
+        "Use tasks = Router(namespace='tasks') and declare operations with @tasks.ws.method().",
         _UPGRADE_029,
     ),
     "CANON-029-BODY-LIMIT-PROBLEMS": _Explanation(
@@ -104,7 +104,7 @@ _EXPLANATIONS = {
     "CANON-029-WEBSOCKETS-FACADE": _Explanation(
         "Several imports moved out of the WebSocket facade.",
         "from fastapi_canon.websockets import Inject",
-        "Import Inject and WebSocket from fastapi_canon. Declare endpoints with @router.ws.method, @router.ws.stream, @router.socket or @router.stream.",
+        "Import Inject and WebSocket from fastapi_canon. Declare endpoints with @router.ws.method(), @router.ws.stream(), @router.socket(path) or @router.stream(path).",
         _UPGRADE_029,
     ),
     "CANON-029-COMPLETE-ERROR-CHECK": _Explanation(
@@ -187,14 +187,14 @@ _EXPLANATIONS = {
     ),
     "canon.mcp.E004": _Explanation(
         "Two MCP tools, prompts or resources have the same name after their namespaces are applied.",
-        "@router.mcp.tool('count') on Router(namespace='tasks.admin') and @router.mcp.tool('admin_count') on Router(namespace='tasks') both expose tasks_admin_count.",
+        "@router.mcp.tool(name='count') on Router(namespace='tasks.admin') and @router.mcp.tool(name='admin_count') on Router(namespace='tasks') both expose tasks_admin_count.",
         "Set a distinct operation name, Router(namespace=) or McpMount(namespace=).",
         _DOCS + "12-mcp.md#a-tool",
     ),
     "canon.mcp.W001": _Explanation(
         "The root router declares gates, but a feature mounts an MCP server that they do not protect and the MCP endpoint has no authentication.",
         "Composition(router_factory=lambda: Router(requires=signed_in), mcp=Mcp()) serves the tools of Feature(mcp=[McpMount(...)]) without a login.",
-        "Declare the tools with @router.mcp.tool so the gates run, or pass Mcp(auth=...) or Mcp(auth_factory=...).",
+        "Declare the tools with @router.mcp.tool() so the gates run, or pass Mcp(auth=...) or Mcp(auth_factory=...).",
         _DOCS + "12-mcp.md#authentication",
     ),
     "canon.database.W001": _Explanation(
@@ -261,7 +261,7 @@ _EXPLANATIONS = {
     ),
     "canon.providers.E008": _Explanation(
         "An MCP tool, resource or prompt, or one of its gates, injects a service that the prepared container cannot supply in a REQUEST scope.",
-        "@router.mcp.tool\nasync def play(config: Inject[Config]) -> str: ...  # No feature provides Config.",
+        "@router.mcp.tool()\nasync def play(config: Inject[Config]) -> str: ...  # No feature provides Config.",
         "Register the service in Feature(providers=[...]) at APP or REQUEST scope, or supply it with a gate in requires=.",
         _DOCS + "12-mcp.md#a-tool",
     ),

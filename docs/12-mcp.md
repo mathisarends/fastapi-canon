@@ -23,10 +23,9 @@ class PortfolioProvider(Provider):
 
 
 router = Router(namespace="portfolio", prefix="/portfolios")
-mcp = router.mcp
 
 
-@mcp.tool
+@router.mcp.tool()
 async def get_portfolio(
     portfolio_id: str,
     service: Inject[PortfolioService],
@@ -51,15 +50,15 @@ Each call to `portfolio_get_portfolio` at `/mcp` opens a request scope.
 Injected parameters stay out of the schema. Set `Composition(prefix="/api/v1")`
 to serve `/api/v1/mcp`.
 
-`@mcp.resource("portfolio://{portfolio_id}")` and `@mcp.prompt` declare resources
+`@router.mcp.resource("portfolio://{portfolio_id}")` and `@router.mcp.prompt()` declare resources
 and prompts. The router namespace becomes part of each name, with `_` for dots.
 Exposed names must be unique:
 
 | On `Router(namespace="tasks.admin")` | Agents see |
 | --- | --- |
-| `@mcp.tool("count")` | `tasks_admin_count` |
-| `@mcp.prompt("review")` | `tasks_admin_review` |
-| `@mcp.resource("tasks://{task_id}")` | `tasks://tasks_admin/{task_id}` |
+| `@router.mcp.tool(name="count")` | `tasks_admin_count` |
+| `@router.mcp.prompt(name="review")` | `tasks_admin_review` |
+| `@router.mcp.resource("tasks://{task_id}")` | `tasks://tasks_admin/{task_id}` |
 
 ## Ship a skill with your tools
 
@@ -107,7 +106,7 @@ from mcp.types import (
 )
 
 
-@mcp.tool
+@router.mcp.tool()
 async def export_portfolio(
     portfolio_id: str, ctx: Context, service: Inject[PortfolioService]
 ) -> dict[str, str] | InputRequiredResult:
@@ -148,7 +147,7 @@ extension.
 from fastmcp_tasks import TasksExtension
 
 
-@mcp.tool(task=True)
+@router.mcp.tool(task=True)
 async def build_report(
     portfolio_id: str, service: Inject[PortfolioService]
 ) -> dict[str, str]:
@@ -173,10 +172,9 @@ routes:
 
 ```python
 router = Router(namespace="portfolio", prefix="/portfolios", requires=signed_in)
-mcp = router.mcp
 
 
-@mcp.tool(requires=accessible_portfolio)
+@router.mcp.tool(requires=accessible_portfolio)
 async def rename_portfolio(
     portfolio_id: str, name: str, portfolio: Inject[Portfolio]
 ) -> str:
@@ -266,7 +264,7 @@ class PortfolioMissing(Exception): ...
 portfolio_missing = Error(error=PortfolioMissing, status=404, code="portfolio_missing")
 
 
-@mcp.tool(raises=[portfolio_missing])
+@router.mcp.tool(raises=[portfolio_missing])
 async def archive_portfolio(
     portfolio_id: str, service: Inject[PortfolioService]
 ) -> None: ...

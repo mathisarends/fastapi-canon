@@ -25,7 +25,6 @@ router = Router(
 
 @router.post(
     "",
-    operation_id="tasks.create",
     status_code=status.HTTP_201_CREATED,
 )
 async def create(
@@ -36,10 +35,7 @@ async def create(
     return to_response(task)
 
 
-@router.get(
-    "",
-    operation_id="tasks.list_recent",
-)
+@router.get("")
 async def list_recent(
     tasks: Inject[TaskService],
     limit: Annotated[int, Query(ge=1, le=100)] = 50,
@@ -50,7 +46,6 @@ async def list_recent(
 
 @router.post(
     "/{task_id}/completion",
-    operation_id="tasks.complete",
     raises=[task_not_found],
 )
 async def complete(

@@ -660,13 +660,12 @@
   "x-canon-application": true,
   "x-canon-binary-streams": [
     {
-      "direction": "bidirectional",
+      "direction": "server-to-client",
       "frameType": "binary",
-      "inputMediaType": "application/x-input-event",
       "mediaType": "image/jpeg",
-      "name": "browser.screencast.control",
-      "summary": "Receive frames while sending input events back.",
-      "url": "{baseUrl}/browser/screencast/control",
+      "name": "browser.screencast.frames",
+      "summary": "Raw screencast frames as binary WebSocket messages.",
+      "url": "{baseUrl}/browser/screencast",
       "variables": {
         "baseUrl": {
           "default": "{baseUrl}"
@@ -674,12 +673,13 @@
       }
     },
     {
-      "direction": "server-to-client",
+      "direction": "bidirectional",
       "frameType": "binary",
+      "inputMediaType": "application/x-input-event",
       "mediaType": "image/jpeg",
-      "name": "browser.screencast.frames",
-      "summary": "Raw screencast frames as binary WebSocket messages.",
-      "url": "{baseUrl}/browser/screencast",
+      "name": "browser.screencast.control",
+      "summary": "Receive frames while sending input events back.",
+      "url": "{baseUrl}/browser/screencast/control",
       "variables": {
         "baseUrl": {
           "default": "{baseUrl}"

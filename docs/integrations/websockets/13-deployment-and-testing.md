@@ -40,8 +40,8 @@ async def prepare_stop(drain: Inject[Drain]) -> None:
     await drain.drain(timeout_seconds=30)
 ```
 
-Add the router to a `Feature`. The drain covers every WebSocket, `@router.socket`
-and `@router.stream` in the `Composition`.
+Add the router to a `Feature`. The drain covers every WebSocket, `@router.socket(path)`
+and `@router.stream(path)` in the `Composition`.
 
 Wait for the response before you send the termination signal.
 `--timeout-graceful-shutdown` does not replace this step.

@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from enum import Enum
 from math import isfinite
 from types import FunctionType
-from typing import Any, Unpack, overload
+from typing import Any, Unpack
 
 from fastapi_canon.error import AnyError, ErrorRegistry
 from fastapi_canon.routing import (
@@ -119,33 +119,16 @@ class OperationGroup:
     def protocol(self) -> ServiceProtocol:
         return self.freeze()
 
-    @overload
-    def method[Handler: Callable[..., Any]](self, function: Handler, /) -> Handler: ...
-
-    @overload
     def method[Handler: Callable[..., Any]](
         self,
+        *,
         name: str | None = None,
-        /,
-        *,
         summary: str | None = None,
         raises: Sequence[AnyError] = (),
         requires: Requirements = (),
         timeout_seconds: float | _TimeoutDefault | None = _INHERIT_TIMEOUT,
         idempotent: bool = False,
-    ) -> Callable[[Handler], Handler]: ...
-
-    def method(
-        self,
-        name: str | Callable[..., Any] | None = None,
-        /,
-        *,
-        summary: str | None = None,
-        raises: Sequence[AnyError] = (),
-        requires: Requirements = (),
-        timeout_seconds: float | _TimeoutDefault | None = _INHERIT_TIMEOUT,
-        idempotent: bool = False,
-    ) -> Any:
+    ) -> Callable[[Handler], Handler]:
         namespace = self
         namespace.ensure_mutable()
         if type(idempotent) is not bool:
@@ -153,18 +136,12 @@ class OperationGroup:
         has_timeout = timeout_seconds is not _INHERIT_TIMEOUT
         if has_timeout and timeout_seconds is not None:
             _validate_timeout(timeout_seconds)
-        if isinstance(name, FunctionType):
-            return self.method(requires=requires, raises=raises)(name)
-        if name is not None and not isinstance(name, str):
-            raise ProtocolDefinitionError(
-                "WebSocket method decorator expects a function or name"
-            )
         local_name = None if name is None else _name(name, "method name")
         gates = gate_steps(requires)
         raises = (*gate_errors(gates), *raises)
 
-        def decorate(function: FunctionType) -> FunctionType:
-            namespace.validate_function(function, "method", coroutine=True)
+        def decorate(handler: Handler) -> Handler:
+            function = namespace.validate_function(handler, "method", coroutine=True)
             wire_name = join_wire_name(namespace.name, local_name or function.__name__)
             merged_raises = namespace.merge_raises(raises)
             namespace.reserve_name(wire_name)
@@ -183,54 +160,36 @@ class OperationGroup:
                     gates,
                 )
             )
-            return function
+            return handler
 
         return decorate
 
-    @overload
-    def stream[Handler: Callable[..., Any]](self, function: Handler, /) -> Handler: ...
-
-    @overload
     def stream[Handler: Callable[..., Any]](
         self,
+        *,
         name: str | None = None,
-        /,
-        *,
         summary: str | None = None,
         raises: Sequence[AnyError] = (),
         requires: Requirements = (),
-    ) -> Callable[[Handler], Handler]: ...
-
-    def stream(
-        self,
-        name: str | Callable[..., Any] | None = None,
-        /,
-        *,
-        summary: str | None = None,
-        raises: Sequence[AnyError] = (),
-        requires: Requirements = (),
-    ) -> Any:
+    ) -> Callable[[Handler], Handler]:
         namespace = self
         namespace.ensure_mutable()
-        if isinstance(name, FunctionType):
-            return self.stream(requires=requires, raises=raises)(name)
-        if name is not None and not isinstance(name, str):
-            raise ProtocolDefinitionError(
-                "Message stream decorator expects a function or name"
-            )
+        local_name = None if name is None else _name(name, "stream name")
         gates = gate_steps(requires)
         raises = (*gate_errors(gates), *raises)
 
-        def decorate(function: FunctionType) -> FunctionType:
-            namespace.validate_function(function, "message stream", coroutine=False)
-            local = _name(name or function.__name__, "message stream name")
+        def decorate(handler: Handler) -> Handler:
+            function = namespace.validate_function(
+                handler, "message stream", coroutine=False
+            )
+            local = local_name or _name(function.__name__, "message stream name")
             wire_name = join_wire_name(namespace.name, local)
             if (
                 not inspect.isasyncgenfunction(function)
                 or stream_payload(function, "Message stream") is bytes
             ):
                 raise ProtocolDefinitionError(
-                    "Declare binary streams on @router.stream, not @router.ws.stream"
+                    "Use @router.stream(path) for binary streams."
                 )
             merged_raises = namespace.merge_raises(raises)
             message_stream = subscription_definition(
@@ -249,7 +208,7 @@ class OperationGroup:
                 )
             namespace.reserve_name(wire_name)
             namespace._streams.append(message_stream)
-            return function
+            return handler
 
         return decorate
 
@@ -375,7 +334,9 @@ class OperationGroup:
         ]
         return snapshot
 
-    def validate_function(self, function: Any, kind: str, *, coroutine: bool) -> None:
+    def validate_function(
+        self, function: Any, kind: str, *, coroutine: bool
+    ) -> FunctionType:
         if not isinstance(function, FunctionType) or not _is_free_function(function):
             raise ProtocolDefinitionError(
                 f"WebSocket {kind} must decorate a free function, got {function!r}"
@@ -384,6 +345,8 @@ class OperationGroup:
             raise ProtocolDefinitionError(
                 f"WebSocket method {function.__qualname__} must be async"
             )
+
+        return function
 
     def ensure_mutable(self) -> None:
         if self._protocol is not None:
@@ -463,7 +426,7 @@ def binary_stream(
 
     def decorate(function: FunctionType) -> FunctionType:
         namespace.validate_function(function, "binary stream", coroutine=False)
-        local = _name(name or function.__name__, "binary stream name")
+        local = _name(function.__name__ if name is None else name, "binary stream name")
         wire_name = join_wire_name(namespace.name, local)
         definition = stream_definition(
             name=wire_name,

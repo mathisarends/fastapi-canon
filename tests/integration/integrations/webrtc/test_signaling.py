@@ -346,7 +346,7 @@ async def test_root_router_protects_and_prefixes_signaling() -> None:
             yield user.tracker_id
             lifecycle.append("access_released")
 
-    @gate
+    @gate()
     def owns_tracker(tracker_id: int, owned: Inject[int]) -> bool:
         return tracker_id == owned
 
@@ -389,7 +389,7 @@ async def test_malformed_gate_input_rejects_before_credentials_and_subscription(
 ):
     effects: list[str] = []
 
-    @gate
+    @gate()
     def can_view(tracker_id: int) -> bool:
         return tracker_id == 42
 
@@ -422,7 +422,7 @@ def test_generator_cannot_reuse_a_released_request_service() -> None:
         def tracker(self) -> int:
             return 42
 
-    @gate
+    @gate()
     def can_view(tracker: Inject[int]) -> bool:
         return tracker == 42
 

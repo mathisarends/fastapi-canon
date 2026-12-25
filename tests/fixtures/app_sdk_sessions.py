@@ -36,7 +36,7 @@ async def count() -> int:
 jobs = Router(namespace="jobs")
 
 
-@jobs.ws.method("list")
+@jobs.ws.method(name="list")
 async def list_jobs() -> list[str]:
     return ["build"]
 

@@ -129,12 +129,12 @@ def test_applications_sharing_a_router_use_their_own_container() -> None:
     assert names == ["first", "second"]
 
 
-@gate
+@gate()
 async def open_owner(owner_id: int, owners: Inject[Owners]) -> Owner:
     return Owner(owners.offset + owner_id)
 
 
-@gate
+@gate()
 async def open_owner_from_socket(
     websocket: FastAPIWebSocket, owners: Inject[Owners]
 ) -> Owner:
@@ -161,7 +161,7 @@ def test_providers_receive_the_gate_value_in_one_session_per_connection() -> Non
     streamed: list[Streamer] = []
     released: list[int] = []
 
-    @gate
+    @gate()
     async def prepare(owner_id: int) -> Owner:
         opened.append(Owner(owner_id))
         return opened[-1]

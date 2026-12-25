@@ -48,8 +48,9 @@ _DYNAMIC = frozenset(
         "super",
     )
 )
-_DIRECT_DECLARATIONS = frozenset({"method", "stream", "tool", "prompt"})
-_HANDLER_DECLARATIONS = _DIRECT_DECLARATIONS | {"resource", "socket"}
+_HANDLER_DECLARATIONS = frozenset(
+    {"method", "stream", "tool", "prompt", "resource", "socket"}
+)
 LIBRARY_VALUE = "builtins.object"
 _OPAQUE_ANNOTATIONS = frozenset(
     {
@@ -707,12 +708,6 @@ class SourceIndex:
             target.attr not in _HANDLER_DECLARATIONS
         ):
             return
-        elif (
-            target.attr in _DIRECT_DECLARATIONS
-            and handler is not None
-            and not isinstance(handler, ast.Constant)
-        ):
-            declaration = target
         else:
             declaration, handler = call, None
         self._call_registrations.append(

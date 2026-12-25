@@ -25,7 +25,7 @@ class Mode(StrEnum):
     PNG = "png"
 
 
-@gate
+@gate()
 def supported(mode: Annotated[Mode, Query()] = Mode.JPEG) -> bool:
     return mode in Mode
 
@@ -74,7 +74,7 @@ def test_export_lists_query_inputs_of_gates_and_router_dependencies(
 
 
 def test_export_rejects_one_query_name_with_two_declarations() -> None:
-    @gate
+    @gate()
     def sized(tenant: Annotated[str, Query()]) -> bool:
         return bool(tenant)
 
@@ -89,7 +89,7 @@ def test_export_rejects_one_query_name_with_two_declarations() -> None:
 
 
 def test_export_rejects_a_required_query_that_method_clients_cannot_send() -> None:
-    @gate
+    @gate()
     def admitted(ticket: Annotated[str, Query()]) -> bool:
         return bool(ticket)
 
@@ -98,7 +98,7 @@ def test_export_rejects_a_required_query_that_method_clients_cannot_send() -> No
 
 
 def test_export_accepts_a_required_query_kept_out_of_the_schema() -> None:
-    @gate
+    @gate()
     def admitted(ticket: Annotated[str, Query(include_in_schema=False)]) -> bool:
         return bool(ticket)
 

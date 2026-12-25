@@ -125,8 +125,8 @@ waiting for another message.
 
 ## Which one?
 
-A declaration with a path owns its endpoint: `@router.get`, `@router.socket`,
-`@router.stream`. `router.ws.*` takes no path and declares an operation on the shared
+A declaration with a path owns its endpoint: `@router.get`, `@router.socket(path)`,
+`@router.stream(path)`. `router.ws.*` takes no path and declares an operation on the shared
 connection.
 
 | Need | Use | Guide |

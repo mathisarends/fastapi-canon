@@ -53,7 +53,7 @@ def catalog_router() -> Router:
     router = Router(namespace="sonos")
     mcp = router.mcp
 
-    @mcp.tool
+    @mcp.tool()
     async def play(room: str, catalog: Inject[Catalog], config: Inject[Config]) -> str:
         return room
 
@@ -61,7 +61,7 @@ def catalog_router() -> Router:
     async def rooms(catalog: Inject[Catalog]) -> str:
         return "rooms"
 
-    @mcp.prompt
+    @mcp.prompt()
     async def suggest(catalog: Inject[Catalog]) -> str:
         return "Suggest a room"
 
@@ -132,7 +132,7 @@ def test_broad_exceptions_in_mcp_errors_warn_once() -> None:
     missing = Error(error=KeyError, status=404, code="missing_key")
     router = Router(namespace="sonos", raises=[shared])
 
-    @router.mcp.tool
+    @router.mcp.tool()
     async def heating(room: str) -> str:
         return room
 
@@ -227,7 +227,7 @@ def test_root_router_without_gates_does_not_warn() -> None:
     assert gated(Mcp(), requires=()).check(FastAPI()).issues == ()
 
 
-@gate
+@gate()
 async def configured(config: Inject[Config]) -> bool:
     return True
 
@@ -236,7 +236,7 @@ def routed(*providers: type[Provider]) -> Composition:
     router = Router(namespace="catalog", prefix="/catalog")
     mcp = router.mcp
 
-    @mcp.tool
+    @mcp.tool()
     async def play(room: str, catalog: Inject[Catalog], user: Inject[User]) -> str:
         return room
 
@@ -296,7 +296,7 @@ class RegionBlocked(Exception):
 
 
 def test_inspection_lists_mcp_operations_with_gates_and_errors() -> None:
-    @gate
+    @gate()
     def owner() -> bool:
         return True
 
@@ -318,7 +318,7 @@ def test_inspection_lists_mcp_operations_with_gates_and_errors() -> None:
     async def rooms() -> str:
         return "rooms"
 
-    @mcp.prompt
+    @mcp.prompt()
     async def suggest() -> str:
         return "Suggest a room"
 

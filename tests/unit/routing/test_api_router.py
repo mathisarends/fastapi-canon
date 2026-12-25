@@ -9,6 +9,7 @@ from fastapi import APIRouter
 
 from fastapi_canon import (
     APIRouteKwargs,
+    Background,
     CanonResponse,
     IncludeRouterKwargs,
     RouteKwargs,
@@ -16,6 +17,7 @@ from fastapi_canon import (
     RouterKwargs,
     WebSocket,
     WebSocketKwargs,
+    gate,
 )
 from fastapi_canon.error import AnyError
 from fastapi_canon.errors import ConfigurationError
@@ -178,3 +180,37 @@ def _keywords(function: Callable[..., Any]) -> set[str]:
             and parameter.name != "self"
         )
     }
+
+
+@pytest.mark.parametrize(
+    ("declaration", "usage"),
+    [
+        (Router().ws.method, "@router.ws.method()"),
+        (Router().ws.stream, "@router.ws.stream()"),
+        (Router().mcp.tool, "@router.mcp.tool()"),
+        (Router().mcp.prompt, "@router.mcp.prompt()"),
+        (Router().mcp.resource, "@router.mcp.resource("),
+        (Router().socket, "@router.socket("),
+        (Router().stream, "@router.stream("),
+        (Background().task, "@background.task()"),
+        (gate, "@gate()"),
+    ],
+)
+def test_missing_parentheses_suggest_a_valid_declaration(
+    declaration: Callable[..., object], usage: str
+) -> None:
+    async def handler() -> str:
+        return "value"
+
+    with pytest.raises(ConfigurationError) as caught:
+        declaration(handler)
+    assert usage in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    "operation",
+    [Router().ws.method, Router().ws.stream, Router().mcp.tool, Router().mcp.prompt],
+)
+def test_positional_name_suggests_the_keyword(operation: Callable[..., object]) -> None:
+    with pytest.raises(ConfigurationError, match="name="):
+        operation("read")

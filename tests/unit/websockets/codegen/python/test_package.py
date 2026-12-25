@@ -659,7 +659,7 @@ def test_long_event_models_and_route_annotations_are_ruff_clean(
 def _methods_only() -> Router:
     channel = Router(namespace="demo")
 
-    @channel.ws.method
+    @channel.ws.method()
     async def echo(params: _Params) -> _Result: ...
 
     return channel
@@ -670,7 +670,7 @@ def _error_document(*, with_errors: bool) -> dict[str, Any]:
         errors = (_UNAVAILABLE, _MISSING)
         channel = Router(namespace="demo", raises=errors)
 
-        @channel.ws.method
+        @channel.ws.method()
         async def echo(params: _Params) -> _Result:
             return _Result(x=params.x)
 
@@ -690,7 +690,7 @@ def _error_document(*, with_errors: bool) -> dict[str, Any]:
 def _streams_only() -> Router:
     channel = Router(namespace="demo")
 
-    @channel.ws.stream
+    @channel.ws.stream()
     async def ticks() -> AsyncIterator[_Tick]:
         yield _Tick(n=1)
 
@@ -700,10 +700,10 @@ def _streams_only() -> Router:
 def _methods_and_streams() -> Router:
     channel = Router(namespace="demo", raises=(_MISSING,))
 
-    @channel.ws.method
+    @channel.ws.method()
     async def echo(params: _Params) -> _Result: ...
 
-    @channel.ws.stream
+    @channel.ws.stream()
     async def ticks() -> AsyncIterator[_Tick]:
         yield _Tick(n=1)
 
@@ -713,7 +713,7 @@ def _methods_and_streams() -> Router:
 def _all_stream_directions() -> Router:
     channel = Router(namespace="media")
 
-    @channel.ws.method
+    @channel.ws.method()
     async def echo(params: _Params) -> _Result: ...
 
     @binary_stream(group_of(channel))

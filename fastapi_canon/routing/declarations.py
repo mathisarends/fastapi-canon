@@ -1,4 +1,5 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Sequence
+from functools import wraps
 from types import FunctionType
 
 from fastapi_canon.error import AnyError, Error, ErrorConfigurationError
@@ -18,12 +19,29 @@ def normalize_raises(
     return tuple(unique_instances(values, Error, parameter=parameter))
 
 
-def reject_direct_options(
-    operation: str, function: FunctionType, options: Mapping[str, object]
-) -> None:
-    given = [f"{name}=..." for name, value in options.items() if value != ()]
-    if given:
-        raise ConfigurationError(
-            f"{operation}() takes options or a function, not both. "
-            f"Use {operation}({', '.join(given)})({function.__name__})"
-        )
+def keyword_decorator[**P, R](
+    operation: str, *, method: bool = True
+) -> Callable[[Callable[P, R]], Callable[P, R]]:
+    def decorate(factory: Callable[P, R]) -> Callable[P, R]:
+        @wraps(factory)
+        def checked(*args: P.args, **kwargs: P.kwargs) -> R:
+            positional = args[1:] if method else args
+            if positional:
+                match positional[0]:
+                    case FunctionType() as function:
+                        options = ", ".join(f"{key}=..." for key in kwargs)
+                        call = f"{operation}({options})"
+                        raise ConfigurationError(
+                            f"Use @{call} or {call}({function.__name__})."
+                        )
+                    case str() as name if operation.startswith("router."):
+                        raise ConfigurationError(f"Use @{operation}(name={name!r}).")
+                    case _:
+                        raise ConfigurationError(
+                            f"Use @{operation}() with keyword arguments."
+                        )
+            return factory(*args, **kwargs)
+
+        return checked
+
+    return decorate

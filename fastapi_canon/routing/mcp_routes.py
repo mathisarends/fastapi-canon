@@ -3,14 +3,14 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from types import FunctionType
-from typing import Any, TypedDict, Unpack, overload
+from typing import Any, TypedDict, Unpack
 
 from fastapi_canon.diagnostics import McpKind
 from fastapi_canon.error import AnyError
 from fastapi_canon.error.types import JsonValue
 from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 
-from .declarations import normalize_raises, reject_direct_options
+from .declarations import keyword_decorator, normalize_raises
 from .gates import GateStep, Requirements, gate_steps
 
 
@@ -71,36 +71,15 @@ class McpRoutes:
     def operations(self) -> tuple[McpOperation, ...]:
         return tuple(self._operations)
 
-    @overload
-    def tool[Handler: Callable[..., Any]](self, function: Handler, /) -> Handler: ...
-
-    @overload
+    @keyword_decorator("router.mcp.tool")
     def tool[Handler: Callable[..., Any]](
         self,
+        *,
         name: str | None = None,
-        /,
-        *,
         requires: Requirements = (),
         raises: Sequence[AnyError] = (),
         **options: Unpack[ToolKwargs],
-    ) -> Callable[[Handler], Handler]: ...
-
-    def tool(
-        self,
-        name: Any = None,
-        /,
-        *,
-        requires: Requirements = (),
-        raises: Sequence[AnyError] = (),
-        **options: Unpack[ToolKwargs],
-    ) -> Any:
-        if isinstance(name, FunctionType):
-            reject_direct_options(
-                "router.mcp.tool",
-                name,
-                {"requires": requires, "raises": raises, **options},
-            )
-            return self._declare("tool", name, gates=(), raises=(), options={})
+    ) -> Callable[[Handler], Handler]:
         return self._decorator(
             "tool",
             requires=requires,
@@ -118,41 +97,22 @@ class McpRoutes:
         **options: Unpack[ResourceKwargs],
     ) -> Callable[[Handler], Handler]:
         if not isinstance(uri, str) or not uri:
-            raise ConfigurationError("An MCP resource needs a URI")
+            raise ConfigurationError(
+                'An MCP resource needs a URI. Use @router.mcp.resource("items://all").'
+            )
         return self._decorator(
             "resource", requires=requires, raises=raises, options=options, uri=uri
         )
 
-    @overload
-    def prompt[Handler: Callable[..., Any]](self, function: Handler, /) -> Handler: ...
-
-    @overload
+    @keyword_decorator("router.mcp.prompt")
     def prompt[Handler: Callable[..., Any]](
         self,
+        *,
         name: str | None = None,
-        /,
-        *,
         requires: Requirements = (),
         raises: Sequence[AnyError] = (),
         **options: Unpack[PromptKwargs],
-    ) -> Callable[[Handler], Handler]: ...
-
-    def prompt(
-        self,
-        name: Any = None,
-        /,
-        *,
-        requires: Requirements = (),
-        raises: Sequence[AnyError] = (),
-        **options: Unpack[PromptKwargs],
-    ) -> Any:
-        if isinstance(name, FunctionType):
-            reject_direct_options(
-                "router.mcp.prompt",
-                name,
-                {"requires": requires, "raises": raises, **options},
-            )
-            return self._declare("prompt", name, gates=(), raises=(), options={})
+    ) -> Callable[[Handler], Handler]:
         return self._decorator(
             "prompt",
             requires=requires,

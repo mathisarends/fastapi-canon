@@ -10,7 +10,7 @@ Group routes with `Router` and `WebSocket` from `fastapi_canon`.
 | `@router.stream(path)` | A binary stream on its own WebSocket; the signature sets the direction |
 | `@router.socket(path)` | A typed or raw message socket on its own WebSocket |
 | `@router.websocket(...)` | Native FastAPI WebSocket handler and application protocol |
-| `@router.mcp.tool`, `resource`, `prompt` | [MCP](12-mcp.md) operations |
+| `@router.mcp.tool()`, `@router.mcp.resource(uri)`, `@router.mcp.prompt()` | [MCP](12-mcp.md) operations |
 
 ## Include several routers
 
@@ -102,51 +102,38 @@ app = Composition(
 - The [dependency preflight](23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-preflight)
   reports missing bindings before startup.
 
-## Automatic HTTP and SSE operation names
+## Operation names
 
-Declare a stable namespace once per router. Canon derives an omitted
-`operation_id` from the endpoint function name:
+Call decorators with parentheses. Set `Router(namespace=...)` once. The default
+local name is the function name. On Canon decorators, `name=` replaces the
+local name. On HTTP and SSE routes, `operation_id=` sets the entire ID.
 
 ```python
-from collections.abc import AsyncIterator
-
-from fastapi.sse import EventSourceResponse
-
-from fastapi_canon import Router
+projects = Router(namespace="projects")
 
 
-router = Router(namespace="projects", prefix="/projects")
-
-
-@router.get("/{project_id}")
+@projects.get("/{project_id}")
 async def get(project_id: int) -> int:
     return project_id
 
 
-@router.get("/{project_id}/events", response_class=EventSourceResponse)
-async def events(project_id: int) -> AsyncIterator[int]:
-    yield project_id
+@projects.ws.method(name="complete")
+async def finish() -> None: ...
 ```
 
-These operations are named `projects.get` and `projects.events`. In generated
-clients they become `client.projects.get()` and `client.projects.events()`.
+| Declaration | Public name |
+| --- | --- |
+| HTTP above | `projects.get` |
+| WebSocket above | `projects.complete` |
+| `@projects.socket("/chat", name="talk")` | `projects.talk` |
+| `@projects.stream("/preview", name="frames")` | `projects.frames` |
+| `@router.mcp.tool()` on `get_portfolio` in `portfolio` | `portfolio_get_portfolio` |
+| `@router.mcp.resource("portfolio://{id}")` in `portfolio` | `portfolio://portfolio/{id}` |
 
-- An explicit `operation_id=` wins. Set one when the public name must
-  survive a Python rename.
-- Without a namespace, the ID is the function name.
-- URL prefixes, methods, tags and `Feature.name` do not affect the ID.
-- Included Canon routers keep their own namespace.
-- A custom `generate_unique_id_function=` replaces this rule.
-
-Canon rejects duplicate IDs when you build the app instead of adding
-suffixes. Find them early with:
-
-```console
-fastapi-canon check composition app:composition
-```
-
-A route with `response_class=EventSourceResponse` infers its event model, so it
-rejects `response_model=` and `response=`.
+MCP joins names with underscores. Included routers keep their own namespace.
+Without one, use the local name. Prefixes, tags and feature names leave IDs
+unchanged. A custom `generate_unique_id_function=` replaces HTTP ID generation.
+Check duplicates with `fastapi-canon check composition app:composition`.
 
 ## Give a router its own WebSocket
 
@@ -200,7 +187,7 @@ accepting the connection. Other arguments follow the
 
 - An included router without `websocket=` joins its nearest parent's connection.
 - For a second path, declare `websocket=` on another router.
-- `name=` sets a stable connection name in contracts.
+- `WebSocket(name=...)` names the connection.
 - Add [`session=True`](integrations/websockets/01-methods-and-namespaces.md#session-connections)
   for one connection per session.
 
@@ -208,10 +195,10 @@ See [dependency lifetimes](integrations/websockets/06-dependency-injection.md).
 
 ## Message streams on the same connection
 
-Declare message streams with `ws.stream`.
+Declare message streams with `@router.ws.stream()`.
 
 ```python
-@projects.ws.stream("events")
+@projects.ws.stream(name="events")
 async def project_events() -> AsyncIterator[str]:
     yield "updated"
 ```
@@ -267,7 +254,7 @@ async def changes(project_id: int) -> AsyncIterator[ProjectEvent]:
 | Gate on | Runs | Its value lives for |
 | --- | --- | --- |
 | HTTP or SSE route | Before the handler | One request, including the SSE generator |
-| `WebSocket`, the router that declares it, its parents, `@router.socket` or `@router.stream` | Before accepting the WebSocket | One connection |
+| `WebSocket`, the router that declares it, its parents, `@router.socket(path)` or `@router.stream(path)` | Before accepting the WebSocket | One connection |
 | A router that joins a parent's or the application's connection | With each call or message stream | One call or message stream |
 | `ws.method` | On every call, after parameter validation | One call |
 | `ws.stream` | On each open, before issuing a stream ID | One message stream |

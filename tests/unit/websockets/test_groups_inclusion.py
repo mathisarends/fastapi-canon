@@ -14,7 +14,7 @@ def _combined(*namespaces: OperationGroup) -> OperationGroup:
 def test_anonymous_groups_have_unprefixed_operations() -> None:
     group = OperationGroup()
 
-    @group.method("rename")
+    @group.method(name="rename")
     async def rename() -> str:
         return "renamed"
 
@@ -26,11 +26,11 @@ def test_combined_namespaces_keep_their_names() -> None:
     projects = OperationGroup("projects")
     tasks = projects.namespace("tasks")
 
-    @projects.method("rename")
+    @projects.method(name="rename")
     async def rename() -> None:
         return None
 
-    @tasks.method("create")
+    @tasks.method(name="create")
     async def create() -> None:
         return None
 
@@ -44,13 +44,13 @@ def test_combined_namespaces_keep_their_names() -> None:
 def test_combining_snapshots_without_freezing_the_source() -> None:
     source = OperationGroup("tasks")
 
-    @source.method("first")
+    @source.method(name="first")
     async def first() -> None:
         return None
 
     session = _combined(source)
 
-    @source.method("later")
+    @source.method(name="later")
     async def later() -> None:
         return None
 
@@ -64,7 +64,7 @@ def test_combining_snapshots_without_freezing_the_source() -> None:
 def test_a_namespace_cannot_be_listed_twice() -> None:
     source = OperationGroup("tasks")
 
-    @source.method("read")
+    @source.method(name="read")
     async def read() -> None:
         return None
 
@@ -75,13 +75,13 @@ def test_a_namespace_cannot_be_listed_twice() -> None:
 def test_operations_cannot_become_included_namespaces() -> None:
     source = OperationGroup("tasks")
 
-    @source.method("read")
+    @source.method(name="read")
     async def read() -> None:
         return None
 
     session = OperationGroup()
 
-    @session.method("tasks")
+    @session.method(name="tasks")
     async def tasks() -> None:
         return None
 
@@ -92,7 +92,7 @@ def test_operations_cannot_become_included_namespaces() -> None:
 def test_message_stream_names_and_controls_are_composed() -> None:
     source = OperationGroup("projects")
 
-    @source.stream("events")
+    @source.stream(name="events")
     async def events() -> AsyncIterator[str]:
         yield "updated"
 
@@ -103,7 +103,7 @@ def test_message_stream_names_and_controls_are_composed() -> None:
 
     controls = OperationGroup()
 
-    @controls.method("projects.events.open")
+    @controls.method(name="projects.events.open")
     async def shadow() -> None:
         return None
 

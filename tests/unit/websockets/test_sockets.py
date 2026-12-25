@@ -182,7 +182,7 @@ async def test_errors_declared_by_another_socket_stay_internal() -> None:
 
 
 async def test_pre_acceptance_failures_reject_the_handshake() -> None:
-    @gate
+    @gate()
     async def open_session() -> Login:
         raise BrowserNotFound
 
@@ -389,7 +389,7 @@ def test_sockets_can_only_be_mounted_once() -> None:
 def test_socket_names_share_the_operation_namespace() -> None:
     router = Router(namespace="browser")
 
-    @router.ws.method("cdp")
+    @router.ws.method(name="cdp")
     async def method() -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket operation"):

@@ -159,7 +159,7 @@ async def star(session: Inject[Session], sessions: Inject[Sessions]) -> SessionR
     return await sessions.star(session)
 ```
 
-The return annotation decides what `@gate` does:
+The return annotation decides what `@gate()` does:
 
 | Annotation | Behavior |
 | --- | --- |
@@ -251,7 +251,7 @@ CORS blocks neither WebSocket handshakes nor simple cross-site POSTs. With
 cookie authentication, check the `Origin` header in a gate.
 
 ```python
-@gate
+@gate()
 def trusted_origin(connection: HTTPConnection) -> bool:
     return connection.headers.get("origin") in origins
 ```

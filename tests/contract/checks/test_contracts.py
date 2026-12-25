@@ -35,7 +35,7 @@ class Refused({attribute}):
 
 tools = Router(namespace="tools")
 
-@tools.mcp.tool
+@tools.mcp.tool()
 def refuse() -> None:
     raise Refused()
 """,
@@ -56,7 +56,7 @@ def refuse() -> None:
         raises=[Error(error=refused, status=409, code="refused")],
     )
 
-    @router.mcp.tool
+    @router.mcp.tool()
     def refuse() -> None:
         raise refused()
 

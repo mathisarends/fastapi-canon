@@ -19,7 +19,7 @@ def admit() -> bool:
 def test_router_records_its_mcp_operations_in_declaration_order() -> None:
     mcp = Router(namespace="jobs").mcp
 
-    @mcp.tool
+    @mcp.tool()
     async def find(job_id: str) -> str:
         return job_id
 
@@ -27,7 +27,7 @@ def test_router_records_its_mcp_operations_in_declaration_order() -> None:
     async def read(job_id: str) -> str:
         return job_id
 
-    @mcp.prompt("review", raises=[denied], title="Review")
+    @mcp.prompt(name="review", raises=[denied], title="Review")
     async def review_job() -> str:
         return "Review the job"
 
@@ -51,7 +51,7 @@ def test_decorators_return_the_handler_unchanged() -> None:
     async def find(job_id: str) -> str:
         return job_id
 
-    assert mcp.tool("lookup", requires=admit)(find) is find
+    assert mcp.tool(name="lookup", requires=admit)(find) is find
     assert mcp.operations[0].function is find
 
 
@@ -60,7 +60,7 @@ def test_operation_names_must_be_non_empty_strings(name: object) -> None:
     mcp = Router(namespace="jobs").mcp
 
     with pytest.raises(ConfigurationError, match="non-empty string"):
-        mcp.tool(name)  # type: ignore[call-overload]  # Invalid name under test.
+        mcp.tool(name=name)  # type: ignore[arg-type]  # Invalid name under test.
 
 
 @pytest.mark.parametrize("operation", ["tool", "resource", "prompt"])

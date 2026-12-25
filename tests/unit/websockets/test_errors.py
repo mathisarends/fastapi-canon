@@ -363,9 +363,9 @@ def test_a_second_error_for_an_exception_is_rejected_at_registration(kind) -> No
     with pytest.raises(
         ErrorConfigurationError, match=r"TaskNotFound.*task_not_found.*gone"
     ):
-        decorate("read", raises=[gone])(function)
+        decorate(name="read", raises=[gone])(function)
 
-    decorate("read")(function)
+    decorate(name="read")(function)
     protocol = channel.protocol
     [operation] = (*protocol.methods, *protocol.subscriptions)
     assert operation.raises == (TASK_NOT_FOUND,)

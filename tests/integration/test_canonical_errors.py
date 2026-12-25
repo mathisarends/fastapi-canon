@@ -217,7 +217,7 @@ async def test_websocket_router_contributes_catalog_and_uses_composition_type_ba
 
     system = Router(namespace="system")
 
-    @gate
+    @gate()
     async def session(tenant: str) -> str:
         return tenant
 

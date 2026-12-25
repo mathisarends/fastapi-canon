@@ -36,12 +36,12 @@ async def health() -> bool:
     return True
 
 
-@router.socket("/messages/ping", name="ping")
+@router.socket("/messages/ping")
 async def ping(message: Ping) -> Pong:
     return Pong(value=message.value + 1)
 
 
-@router.socket("/messages/session", name="session")
+@router.socket("/messages/session")
 async def session(socket: Inject[PingSocket]) -> None:
     await socket.send(Pong(value=0))
     async for message in socket:

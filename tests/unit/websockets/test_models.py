@@ -25,7 +25,7 @@ class Navigation:
         self.params: NavigateParams | None = None
 
 
-@navigation_router.ws.method("navigate")
+@navigation_router.ws.method(name="navigate")
 async def navigate(
     params: NavigateParams,
     navigation: Inject[Navigation],
@@ -97,7 +97,7 @@ def test_contract_rejects_colliding_wire_field_names() -> None:
 
     router = Router(namespace="collision")
 
-    @router.ws.method("test")
+    @router.ws.method(name="test")
     async def test(params: CollidingParams) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="wire field 'fooBar'"):

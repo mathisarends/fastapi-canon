@@ -67,7 +67,7 @@ def screencast(
     return Relay(mode, theme)
 
 
-@gate
+@gate()
 def project(project_id: int) -> Project:
     return Project(project_id)
 
@@ -193,7 +193,7 @@ def test_an_overridden_dependency_replaces_its_gate_inputs() -> None:
     def token(authorization: Annotated[str, Header()]) -> str:
         return authorization
 
-    @gate
+    @gate()
     def permitted(token: Annotated[str, Depends(token)]) -> bool:
         return token == "secret"
 

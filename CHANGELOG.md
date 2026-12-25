@@ -16,7 +16,7 @@ All notable changes to `fastapi-canon` are documented in this file.
   Existing `Logging(redaction=...)` configurations need no changes.
 - Rerun `fastapi-canon check errors src --strict --require-complete` and declare
   the reported errors. It now follows [functions registered by a call](docs/07-error-checking.md#transports),
-  such as `router.ws.method(complete)` and `router.mcp.resource(uri)(read)`.
+  such as `router.ws.method()(complete)` and `router.mcp.resource(uri)(read)`.
 - Replace `router.mcp.tool(f, requires=gate)` with `router.mcp.tool(requires=gate)(f)`,
   likewise for `mcp.prompt`, `ws.method` and `ws.stream`. Options beside a function
   now raise a `ConfigurationError`. They were dropped silently before.
@@ -91,6 +91,15 @@ All notable changes to `fastapi-canon` are documented in this file.
   `RouterKwargs`, `RouteKwargs`, `APIRouteKwargs`, `IncludeRouterKwargs` and
   `WebSocketKwargs`. Use them for `**kwargs` after the path or included router.
   Keep `ErrorOptions` and `BackgroundOptions` as values.
+- Always call decorators, including `@gate()`, `@router.ws.method()`,
+  `@router.ws.stream()`, `@router.mcp.tool()` and `@router.mcp.prompt()`.
+  For a separate handler, use `router.ws.method()(handler)`. Pass an explicit
+  local name with `name="read"` instead of a positional string. Keep the MCP
+  resource URI and socket or stream path positional.
+- On `@router.socket` and `@router.stream`, `name=` now changes the operation
+  name relative to the router namespace. Remove it to keep the function name.
+  Dedicated connection names follow their paths. Check the exported contracts
+  and regenerate clients. HTTP and SSE `operation_id=` remain absolute.
 
 ### Added
 

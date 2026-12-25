@@ -77,7 +77,7 @@ async def get_actor() -> Actor:
     return Actor("ada")
 
 
-@gate
+@gate()
 async def open_job_session(
     job_id: UUID, actor: Annotated[Actor, Depends(get_actor)]
 ) -> JobSession:
@@ -474,7 +474,7 @@ def test_gate_values_are_injected_by_the_annotated_type() -> None:
     class GuestJobSession(JobSession):
         pass
 
-    @gate
+    @gate()
     async def open_guest_session(job_id: UUID) -> JobSession:
         return GuestJobSession(job_id, Actor("guest"))
 
@@ -531,7 +531,7 @@ def test_failures_before_acceptance_release_request_resources(stage: str) -> Non
         if stage == "dependency":
             raise JobNotFound
 
-    @gate
+    @gate()
     async def open_session(job_id: UUID, actor: Inject[Actor]) -> JobSession:
         calls.append("gate")
         raise JobNotFound

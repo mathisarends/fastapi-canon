@@ -49,7 +49,7 @@ class TrackerPeer:
 _waiting: dict[UUID, TrackerPeer] = {}
 
 
-@gate
+@gate()
 def trusted_origin(connection: HTTPConnection) -> bool:
     origin = f"http://127.0.0.1:{connection.url.port}"
     return connection.headers.get("origin") == origin

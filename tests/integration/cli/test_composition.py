@@ -894,7 +894,7 @@ def _inspect_mcp_app(tmp_path: Path, output: str) -> str:
 
         room_missing = Error(error=RoomMissing, status=404, code="room_missing")
 
-        @gate
+        @gate()
         def owner() -> bool:
             return True
 
