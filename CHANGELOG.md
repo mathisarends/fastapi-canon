@@ -247,6 +247,10 @@ you register handlers after creating a `Feature`.
 
 #### SDK targets and files
 
+- Supply complete OpenAPI documents for HTTP and SSE targets. Add a valid
+  `info.title` and `info.version` to saved contracts, resolve local references,
+  and fix invalid paths and schemas before running `generate`.
+
 - When filtering HTTP or SSE by tag or operation, remove imports and
   `model-names` entries for excluded schemas. Run `generate` without `--check`
   or `--diff` to update diagnostic reports.

@@ -198,6 +198,7 @@ def test_selection_preserves_http_response_validation(tmp_path: Path) -> None:
     config.contracts.mkdir()
     document = {
         "openapi": "3.1.0",
+        "info": {"title": "SDK test", "version": "1"},
         "paths": {"/ping": {"get": {"operationId": "ping"}}},
     }
     (config.contracts / "openapi.json").write_text(json.dumps(document))
@@ -399,3 +400,85 @@ def test_filtered_models_do_not_depend_on_an_explicit_transport_list(
     }
     path.write_text(json.dumps(contract))
     assert generate(config, offline=True, check=True)[1].status == "current"
+
+
+@pytest.mark.parametrize("language", ["typescript", "python"])
+@pytest.mark.parametrize("transports", ['["http"]', '["http", "sse"]'])
+def test_invalid_openapi_is_rejected_independently_of_streams(
+    tmp_path: Path, language: str, transports: str
+) -> None:
+    config = load_config(_project(tmp_path, language, f"transports = {transports}"))
+    generate(config)
+    path = tmp_path / "contracts/openapi.json"
+    document = json.loads(path.read_bytes())
+    document["info"]["title"] = 42
+    path.write_text(json.dumps(document))
+    with pytest.raises(GenerationError, match=r"Invalid OpenAPI.*info.title"):
+        generate(config, offline=True)
+
+
+@pytest.mark.parametrize("version", ["3.0.3", "3.1.1", "3.2.0"])
+def test_http_sdk_validates_its_openapi_version_offline(
+    tmp_path: Path, version: str
+) -> None:
+    config = load_config(_project(tmp_path, "python", 'transports = ["http"]'))
+    config.contracts.mkdir()
+    path = config.contracts / "openapi.json"
+    contract = {
+        "openapi": version,
+        "info": {"title": "Status", "version": "1"},
+        "paths": {
+            "/ping": {
+                "get": {
+                    "operationId": "ping",
+                    "responses": {"204": {"description": "OK"}},
+                }
+            }
+        },
+    }
+    path.write_text(json.dumps(contract))
+    generate(config, offline=True)
+    assert generate(config, offline=True, check=True)[1].status == "current"
+    del contract["info"]
+    path.write_text(json.dumps(contract))
+    with pytest.raises(GenerationError, match=r"Invalid OpenAPI.*info"):
+        generate(config, offline=True)
+
+
+@pytest.mark.parametrize("transport", ["sse", "http"])
+@pytest.mark.parametrize(
+    ("schema", "match"),
+    [
+        ({"type": "string", "pattern": "["}, "Invalid JSON Schema"),
+        ({"$ref": "elsewhere.json#/Item"}, "Only local OpenAPI references"),
+    ],
+)
+def test_sdk_validates_references_and_schemas_before_transport_selection(
+    tmp_path: Path, transport: str, schema: dict[str, str], match: str
+) -> None:
+    config = load_config(_project(tmp_path, "python", f'transports = ["{transport}"]'))
+    generate(config)
+    path = tmp_path / "contracts/openapi.json"
+    contract = json.loads(path.read_bytes())
+    contract["components"]["schemas"]["Project"] = schema
+    path.write_text(json.dumps(contract))
+    with pytest.raises(GenerationError, match=match):
+        generate(config, offline=True)
+
+
+@pytest.mark.parametrize(
+    ("payload", "message"),
+    [
+        ("[]", "OpenAPI document object"),
+        ('{"openapi":"2.0.0"}', "Unsupported OpenAPI version"),
+    ],
+)
+def test_malformed_offline_contract_cannot_write_sdk(
+    tmp_path: Path, payload: str, message: str
+) -> None:
+    config = load_config(_project(tmp_path, "typescript", 'transports = ["http"]'))
+    config.contracts.mkdir()
+    (config.contracts / "openapi.json").write_text(payload)
+    with pytest.raises(GenerationError, match=message):
+        generate(config, offline=True)
+    assert not (tmp_path / "sdk").exists()
