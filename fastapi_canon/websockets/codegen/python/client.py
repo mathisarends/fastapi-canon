@@ -120,6 +120,7 @@ def render_client(
     if ir.connections:
         imports.add(f"{options.package}.endpoints", "ConnectionName")
     if app_sdk:
+        imports.add("typing", "TypedDict")
         imports.add(runtime_module(options), "WebSocketConnectError")
         imports.add(
             options.package.rpartition(".")[0] + ".auth",

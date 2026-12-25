@@ -30,8 +30,13 @@ from .websocket import WebSocketClient
 {% else %}
 from .websocket import WebSocketClient, ConnectionName
 {% endif %}
+from .websocket.client import WebSocketOptions
+{% if "sessions" in flags %}
+from .websocket.client import WebSocketStateHandler
+{% endif %}
 from .websocket.internal import ClientConnection
 {% if "sockets" in flags %}
+from .websocket.client import socket_variables
 from .websocket.sockets import SOCKETS, SocketName, resolve_socket_endpoint
 {% endif %}
 {% endif %}
@@ -46,8 +51,13 @@ from .namespaces.{{ namespace }} import {{ name }}
 class Context:
     def __init__(
         self, base_url: str, auth: ClientAuth | None,
-{% if "http" in flags %}
+{% if "http" in flags or "websocket" in flags %}
         *,
+{% endif %}
+{% if "websocket" in flags %}
+        websocket: WebSocketOptions | None,
+{% endif %}
+{% if "http" in flags %}
         headers: Mapping[str, str] | None,
         http_client: httpx.AsyncClient | None,
         timeout_seconds: Timeout,
@@ -60,10 +70,15 @@ class Context:
         self.auth = AuthSession(auth)
 {% endif %}
 {% if "websocket" in flags %}
+        self._websocket_options = websocket.copy() if websocket else WebSocketOptions()
+        if "middleware" in self._websocket_options:
+            self._websocket_options["middleware"] = tuple(self._websocket_options["middleware"])
 {% if "websocket_base" in flags %}
-        self._socket_url = base_url.rstrip("/").replace("https://", "wss://", 1).replace("http://", "ws://", 1)
+        socket_url = base_url.rstrip("/").replace("https://", "wss://", 1).replace("http://", "ws://", 1)
+        if self._websocket_options.get("base_url") is None:
+            self._websocket_options["base_url"] = socket_url
 {% endif %}
-        self.websocket = self._connect(lazy=True).lazy_client()
+        self.websocket = self._connect(self._websocket_options, lazy=True).lazy_client()
 {% if "sessions" in flags %}
         self._sessions: set[WebSocketClient] = set()
 {% endif %}
@@ -92,17 +107,15 @@ class Context:
 {% if "websocket" in flags %}
 
     def _connect(
-        self,
+        self, options: WebSocketOptions,
         *,
         lazy: bool,
         open_connections: tuple[{{ "str" if "dedicated_only" in flags else "ConnectionName" }}, ...] | None = None,
     ) -> ClientConnection[WebSocketClient, {{ "str" if "dedicated_only" in flags else "ConnectionName" }}]:
         return WebSocketClient.connect(
-{% if "websocket_base" in flags %}
-            base_url=self._socket_url,
-{% endif %}
             lazy=lazy, auth=self.auth,
             open_connections=open_connections,
+            **options,
         )
 {% endif %}
 {% if "sockets" in flags %}
@@ -115,7 +128,7 @@ class Context:
     ) -> str:
         return resolve_socket_endpoint(
             SOCKETS[SocketName(name)],
-            {{ '{"baseUrl": self._socket_url}' if "websocket_base" in flags else "None" }},
+            socket_variables(self._websocket_options),
             values,
             query,
         ).url
@@ -123,10 +136,16 @@ class Context:
 {% if "sessions" in flags %}
 
     @asynccontextmanager
-    async def session(self, connections: tuple[{{ "str" if "dedicated_only" in flags else "ConnectionName" }}, ...]) -> AsyncIterator[WebSocketClient]:
+    async def session(
+        self, connections: tuple[{{ "str" if "dedicated_only" in flags else "ConnectionName" }}, ...],
+        *, reconnect: bool, on_state_change: WebSocketStateHandler | None,
+    ) -> AsyncIterator[WebSocketClient]:
         if self.auth.closed:
             raise RuntimeError("The client is closed")
-        async with self._connect(lazy=False, open_connections=connections) as websocket:
+        options = self._websocket_options.copy()
+        options["reconnect"] = reconnect
+        options["on_state_change"] = on_state_change
+        async with self._connect(options, lazy=False, open_connections=connections) as websocket:
             if self.auth.closed:
                 raise RuntimeError("The client is closed")
             self._sessions.add(websocket)
@@ -157,6 +176,9 @@ class {{ target.client_name }}{% if root %}(_Root){% endif %}:
         base_url: str,
         *,
         auth: ClientAuth | None = None,
+{% if "websocket" in flags %}
+        websocket: WebSocketOptions | None = None,
+{% endif %}
 {% if "http" in flags %}
         headers: Mapping[str, str] | None = None,
         http_client: httpx.AsyncClient | None = None,
@@ -165,6 +187,9 @@ class {{ target.client_name }}{% if root %}(_Root){% endif %}:
     ) -> None:
         self._ctx = Context(
             base_url, auth,
+{% if "websocket" in flags %}
+            websocket=websocket,
+{% endif %}
 {% if "http" in flags %}
             headers=headers, http_client=http_client, timeout_seconds=timeout_seconds,
 {% endif %}

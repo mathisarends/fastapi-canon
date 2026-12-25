@@ -6,7 +6,7 @@ Install `fastapi-canon[codegen]` for development. The default generator
 ## Configure
 
 Save either or both targets in `fastapi-canon.toml` next to the
-[quickstart](01-quickstart.md) app. Give each a separate directory.
+[quickstart](01-quickstart.md) app. Use separate directories.
 In `pyproject.toml`, prefix tables with `tool.fastapi-canon.`
 
 ```toml
@@ -103,8 +103,7 @@ Both callbacks receive `AuthContext` with `transport` and `url`. Return a header
 mapping from `read_headers`. Renew with the underlying HTTP client or return
 `False` to decline. Concurrent requests share one refresh.
 
-GET, HEAD and a rejected WebSocket handshake retry once on 401. Writes and sent WebSocket
-calls are never replayed. A browser hides that status. See the
+On 401, renewal retries GET, HEAD and rejected handshakes once. For browsers, see the
 [TypeScript client](26-typescript-client.md#authentication).
 
 ## One TypeScript package
@@ -114,8 +113,7 @@ pnpm --dir clients/web install
 pnpm --dir clients/web build
 ```
 
-Add the built package to your frontend with `pnpm add ./clients/web`, adjusting
-the path relative to its `package.json`.
+Install the package from your frontend with `pnpm add ./clients/web`.
 
 ```ts
 import { createClient } from "@example/projects";
@@ -142,18 +140,19 @@ WebSocket calls open their connection on first use. For a
 call `connect()` first. Closing the client also closes its sessions.
 
 ```python
-async with api.terminal.connect() as terminal:
+async with api.terminal.connect(reconnect=True) as terminal:
     await terminal.write(data="ls\n")
 ```
 
 ```ts
-await using terminal = await api.terminal.connect({ signal });
+await using terminal = await api.terminal.connect({ signal, reconnect: true });
 await terminal.write({ data: "ls\n" });
 ```
 
-TypeScript sessions expose `state`, `closed` and `close()`. Enable reconnection
-with `websocket: { reconnect: true }`, or with `connect({ reconnect: true })` for a
-session.
+Reconnection is off by default. For shared connections, pass
+`websocket=WebSocketOptions(reconnect=True, reconnect_max_attempts=5)` in Python
+or `websocket: { reconnect: true, reconnectMaxAttempts: 5 }` in TypeScript.
+Sessions opt in separately and expose `state` and `closed`.
 
 To let another library open a [socket](integrations/websockets/05-sockets.md), ask for its URL:
 

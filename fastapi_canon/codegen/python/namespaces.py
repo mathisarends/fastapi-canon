@@ -33,6 +33,8 @@ _RESERVED = frozenset(
         "ClientConnection",
         "StreamClient",
         "WebSocketClient",
+        "WebSocketOptions",
+        "WebSocketStateHandler",
     }
 )
 
@@ -144,6 +146,9 @@ class _NamespaceImports:
             lines.append(
                 f"    from {package}.websocket import WebSocketClient, WebSocketConnectionState"
             )
+            lines.append(
+                f"    from {package}.websocket.client import WebSocketStateHandler"
+            )
         return "\n".join(lines) + "\n"
 
 
@@ -244,8 +249,13 @@ def _class(
                     [
                         "",
                         "    @asynccontextmanager",
-                        f"    async def connect(self) -> AsyncIterator[{child}]:",
-                        f"        async with self._ctx.session({_connections(entry)}) as websocket:",
+                        "    async def connect(",
+                        "        self, *, reconnect: bool = False,",
+                        "        on_state_change: WebSocketStateHandler | None = None,",
+                        f"    ) -> AsyncIterator[{child}]:",
+                        "        async with self._ctx.session(",
+                        f"            {_connections(entry)}, reconnect=reconnect, on_state_change=on_state_change,",
+                        "        ) as websocket:",
                         f"            yield {child}(websocket)",
                     ]
                 )
@@ -347,7 +357,15 @@ def package_exports(
     if "sse" in flags:
         groups["sse"] = ("RequestOptions", "EventStreamError", "EventStreamParseError")
     if "websocket" in flags:
+        groups["websocket.client"] = ("WebSocketOptions", "WebSocketStateHandler")
         groups["websocket"] = (
+            "WebSocketClientMiddleware",
+            "WebSocketClientCall",
+            "WebSocketClientCallOutcome",
+            "WebSocketConnectionState",
+            "WebSocketStreamInfo",
+            "WebSocketStreamOverflowHandler",
+            *(("ConnectionName", "Endpoint") if "dedicated_only" not in flags else ()),
             *websocket_errors(flags),
             "WebSocketStreamValidationError",
         )

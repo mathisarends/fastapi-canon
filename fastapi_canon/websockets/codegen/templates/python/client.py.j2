@@ -1,4 +1,41 @@
-{% from "python/macros.py.j2" import operation, message_stream, stream, socket_method with context %}{% set dedicated = binary_streams or sockets %}class {{ client_name }}:
+{% from "python/macros.py.j2" import operation, message_stream, stream, socket_method with context %}{% set dedicated = binary_streams or sockets %}{% if app_sdk %}type WebSocketStateHandler = Callable[
+    [{{ "ConnectionName" if connections else "str" }}, WebSocketConnectionState, BaseException | None], None
+]
+
+
+class WebSocketOptions(TypedDict, total=False):
+    """WebSocket settings shared by the client and its dedicated sessions."""
+
+{% for variable in variables %}    {{ variable.name | identifier }}: {{ variable | variable_annotation }} | None
+{% endfor %}{% if connections | length == 1 %}    url: str | None
+{% endif %}{% if connections %}    connections: Mapping[ConnectionName, str | Endpoint] | None
+{% endif %}    request_timeout_seconds: float | None
+    stream_queue_size: int
+    stream_overflow: Literal["error", "drop_oldest"]
+    on_stream_overflow: WebSocketStreamOverflowHandler | None
+    retry_attempts: int
+    retry_attempt_timeout_seconds: float | None
+    socket_factory: WebSocketFactory | None
+{% if binary_streams %}    stream_socket_factory: BinaryWebSocketFactory | None
+{% endif %}{% if sockets %}    socket_connection_factory: SocketConnectionFactory | None
+{% endif %}    middleware: Iterable[WebSocketClientMiddleware]
+    reconnect: bool
+    reconnect_initial_delay_seconds: float
+    reconnect_max_delay_seconds: float
+    reconnect_max_attempts: int | None
+    reconnect_should_retry: Callable[[Exception], bool] | None
+    reconnect_random: Callable[[], float] | None
+    on_state_change: WebSocketStateHandler | None
+{% if sockets %}
+
+def socket_variables(options: WebSocketOptions) -> dict[str, str]:
+    connected: dict[str, str] = {}
+{% for variable in variables %}    if (value := options.get({{ variable.name | identifier | literal }})) is not None:
+        connected[{{ variable.name | literal }}] = value
+{% endfor %}    return connected
+{% endif %}
+
+{% endif %}class {{ client_name }}:
     def __init__(
         self,
 {% if connections %}        transport: (
@@ -111,14 +148,15 @@
         reconnect_max_attempts: int | None = None,
         reconnect_should_retry: Callable[[Exception], bool] | None = None,
         reconnect_random: Callable[[], float] | None = None,
-        on_state_change: (
+{% if app_sdk %}        on_state_change: WebSocketStateHandler | None = None,
+{% else %}        on_state_change: (
             {% if connections %}Callable[
                 [ConnectionName, WebSocketConnectionState, BaseException | None], None
             ]
             | None
 {% else %}Callable[[str, WebSocketConnectionState, BaseException | None], None] | None
 {% endif %}        ) = None,
-    ) -> ClientConnection[Self, {{ "ConnectionName" if connections else "str" }}]:
+{% endif %}    ) -> ClientConnection[Self, {{ "ConnectionName" if connections else "str" }}]:
         """Open every declared connection unless ``lazy=True`` is set."""
 
 {% if variables %}        variables: dict[str, str | None] = {
