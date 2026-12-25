@@ -8,7 +8,7 @@
 2. Update [check commands](../CHANGELOG.md#commands-and-check-reports) and
    [SDK targets](../CHANGELOG.md#sdk-targets-and-files). Keep old manifests
    in place until the first generation finishes.
-3. Check the app and regenerate the SDKs.
+3. Check the app. Preview SDK changes, then regenerate. Exit 1 from `generate --check` indicates drift.
 
    ```console
    fastapi-canon check composition --app app.main:app

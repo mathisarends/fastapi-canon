@@ -6,487 +6,292 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
-Start with the [upgrade steps](docs/24-upgrading.md#update-an-application).
-For generated clients, check [SDK targets and files](#sdk-targets-and-files)
-before regenerating, then update [names and fields](#sdk-namespaces-and-fields),
-[credentials](#credentials-and-lifecycle) and [error handling](#client-errors).
+Follow the [upgrade checklist](docs/24-upgrading.md#update-an-application).
+Update declarations and [CLI commands](#commands-and-check-reports) first.
+Then [regenerate SDKs](#sdk-targets-and-files) and update callers.
 
 #### Routers and features
 
-- WebSocket `ServiceScope[T]` and `Scoped[T]` reuse the connection's SESSION
-  services. Register resources that need a fresh instance per call at REQUEST scope.
+Move HTTP, WebSocket and MCP operations from `Composition(router_factory=...)` to
+`Feature(routers=[...])`. Set `websocket=` on `Composition` for a shared endpoint
+or on a feature router for a dedicated connection. Declare methods and message
+streams on `router.ws`. Use sequences for `include=` and `raises=`.
 
-- Move HTTP, MCP and WebSocket operations from the router returned by
-  `Composition(router_factory=...)` to a router in `Feature(routers=[...])`.
-  Move `websocket=` to `Composition(websocket=...)` for a shared endpoint
-  or a feature router for a dedicated connection. See [composition](docs/05-composition.md).
-- Pass a sequence of routers to `include=` and a sequence of errors to
-  `raises=`. Catch `ConfigurationError` for invalid declarations.
-- Replace `router.include_routers(a, b, tags=["shared"])` with
-  `Router(include=[a, b], tags=["shared"])`. For options specific to just these
-  children, put the new router in the parent's `include=` list.
-- Read `feature.routers` instead of `feature.all_routers`. Declare methods and
-  message streams with `router.ws` and include children with `Router(include=[...])`.
-  WebSocket mount state and operation groups are private.
-- Rename the `RouterOptions`, `RouteOptions`, `APIRouteOptions`,
-  `IncludeRouterOptions` and `WebSocketOptions` TypedDict imports to
-  `RouterKwargs`, `RouteKwargs`, `APIRouteKwargs`, `IncludeRouterKwargs` and
-  `WebSocketKwargs`. Use `WebSocketKwargs` for `WebSocket`, `SocketRouteKwargs`
-  for `router.socket` and `StreamRouteKwargs` for `router.stream`.
-  Keep `ErrorOptions` and `BackgroundOptions` as values.
-- Always call decorators, including `@gate()`, `@router.ws.method()`,
-  `@router.ws.stream()`, `@router.mcp.tool()` and `@router.mcp.prompt()`.
-  For a separate handler, use `router.ws.method()(handler)`. Pass an explicit
-  local name with `name="read"` instead of a positional string. Keep the MCP
-  resource URI and socket or stream path positional.
-- Pass options before the handler, for example `router.mcp.tool(requires=gate)(f)`
-  in place of `router.mcp.tool(f, requires=gate)`. Apply the same change to
-  `mcp.prompt`, `ws.method` and `ws.stream`.
-- On `@router.socket` and `@router.stream`, `name=` now changes the operation
-  name relative to the router namespace. Remove it to keep the function name.
-  Dedicated connection names follow their paths. Check the exported contracts
-  and regenerate clients. HTTP and SSE `operation_id=` remain absolute.
-- Rename [feature arguments](docs/05-composition.md#integrations) and attributes
-  `errors`, `mcp` and `background` to `raises`, `mcp_mounts` and `jobs`, respectively.
-  Keep `Composition(errors=..., mcp=...)` and `build(app, background=...)`.
-- Replace `@authenticated(error=login_required)` with
-  `@authenticated(denied=login_required)`. Keep `Error(error=ExceptionClass, ...)`.
-- Replace `WebSocket(path, connection="dedicated")` with `WebSocket(path, session=True)`.
-- `@router.stream(content_type=...)` → `@router.stream(media_type=...)`.
-- `@router.stream(input_content_type=...)` → `@router.stream(input_media_type=...)`.
-- `contentType` → `mediaType` and `inputContentType` → `inputMediaType` in
-  `x-canon-binary-streams`. Export contracts again. The generator rejects the old keys.
-- Regenerate WebSocket clients. Their binary stream endpoints use `media_type` and
-  `input_media_type`, or `mediaType` and `inputMediaType` in TypeScript.
-
-Move WebRTC sessions onto [routers](docs/11-webrtc.md) before constructing
-`Composition` and regenerate viewer clients. Check for duplicate sessions if
-you register handlers after creating a `Feature`.
-
-| Before | Replacement |
+| Replace | With |
 | --- | --- |
-| `@webrtc(path)` | `@router.webrtc(path)` on an async generator that yields one peer |
-| `Feature(webrtc=[video])` | `Feature(routers=[router])`. Remove duplicate prefixes, gates and errors. |
-| Viewer group from `Feature.name` | Set `Router(namespace=...)` to retain that group. Read the full ID from `webrtc.json` session `name`. |
+| `router.include_routers(a, b, tags=tags)` | `Router(include=[a, b], tags=tags)`. Nest it in the parent's `include=` for child-only options. |
+| `feature.all_routers` and WebSocket mount state | `feature.routers` and exported contracts |
+| `Feature(errors=..., mcp=..., background=...)` and its attributes | `raises`, `mcp_mounts` and `jobs`. Keep `Composition(errors=..., mcp=...)` and `build(app, background=...)`. |
+| `RouterOptions`, `RouteOptions`, `APIRouteOptions`, `IncludeRouterOptions`, `WebSocketOptions` | `RouterKwargs`, `RouteKwargs`, `APIRouteKwargs`, `IncludeRouterKwargs`, `WebSocketKwargs`. |
+| `@authenticated(error=...)` | `@authenticated(denied=...)`. Keep `Error(error=...)`. |
+| `WebSocket(path, connection="dedicated")` | `WebSocket(path, session=True)` |
+| `@webrtc(path)` and `Feature(webrtc=[video])` | [`@router.webrtc(path)`](docs/11-webrtc.md) on an async generator yielding one peer. Include its router before composition. Remove duplicate prefixes, gates, errors and sessions. |
+| WebRTC group from `Feature.name` | Set `Router(namespace=...)`. Read session `name` from `webrtc.json`. |
+| Binary `content_type` and `input_content_type` on `router.stream` and Python endpoints | `media_type` and `input_media_type`. Replace `contentType` and `inputContentType` with `mediaType` and `inputMediaType` in `x-canon-binary-streams` and TypeScript. |
+
+- Use `WebSocketKwargs` for `WebSocket`, `SocketRouteKwargs` for `router.socket` and
+  `StreamRouteKwargs` for `router.stream`. Keep `ErrorOptions` and `BackgroundOptions`.
+- Call `@gate()`, `@router.ws.method()`, `@router.ws.stream()`, `@router.mcp.tool()`
+  and `@router.mcp.prompt()`. Pass options before handlers, e.g.
+  `router.mcp.tool(requires=gate)(f)` or `router.ws.method()(handler)`. Replace positional names with `name="read"`.
+  Keep resource URIs and socket or stream paths positional.
+- Use namespace-relative `name=` for sockets and binary streams or omit it to use
+  the function name. Dedicated connections follow paths. HTTP and SSE keep absolute `operation_id=`.
+- WebSocket `ServiceScope[T]` and `Scoped[T]` reuse SESSION services. Register
+  per-call resources at REQUEST scope.
 
 #### MCP permissions and endpoints
 
-- Set the OAuth provider's `base_url` (or a remote provider's explicit
-  `resource_base_url`) to the public mount URL including any prefix, such as
-  `https://example.org/api/mcp`. The composition check rejects mismatched paths.
-- Handle explicit HTTP 4xx denials as `http_401`, `http_403` or the corresponding
-  status code in MCP errors.
-- Replace `auth=` on MCP tools, resources and prompts with a `requires=` gate
-  that checks the caller's permissions. Gates protect calls and leave operations
-  visible in listings. Keep endpoint authentication on [`Mcp(auth=...)`](docs/12-mcp.md#authentication).
-- In MCP middleware, catch `DeclaredMcpError` instead of `DeclaredToolError`,
-  `DeclaredResourceError` or `DeclaredPromptError`.
-  It covers tools, resources and prompts.
-- Rename MCP operations that expose the same name. `build()` and
-  `check composition` now reject them with `canon.mcp.E004`. For example, `count`
-  on `Router(namespace="tasks.admin")` and `admin_count` on
-  `Router(namespace="tasks")` both expose `tasks_admin_count`.
-- Add the composition prefix to MCP client URLs. With
-  `Composition(prefix="/api/v1", mcp=Mcp())` the endpoint moves from `/mcp` to
-  `/api/v1/mcp`. Remove the prefix from `Mcp(path=...)` if you repeated it there,
-  and add it to the `base_url` of an OAuth provider.
-- Rename `Mcp(cache_ttl=60)` to `Mcp(cache_ttl_seconds=60)`. Keep the
-  same value and `cache_scope=`. Clients still receive milliseconds.
-- For OAuth-protected MCP endpoints, include the full public mount path
-  in the provider's `base_url`. Remove any duplicate `/.well-known/`
-  routes supplied by that provider from the parent app. Canon now serves
-  them at the application root and rejects conflicts before installation.
+- Replace operation `auth=` with `requires=` on tools, resources and prompts.
+  Gates check calls. All operations stay listed. Keep [`Mcp(auth=...)`](docs/12-mcp.md#authentication)
+  for endpoint authentication.
+- Include the composition prefix once in client URLs and the public OAuth
+  `base_url` or remote `resource_base_url`, e.g. `https://example.org/api/mcp`.
+  Remove repeated prefixes from `Mcp(path=...)`. Remove duplicate provider discovery
+  routes at the app root. Keep an existing `/.well-known/openid-configuration`
+  when the provider supplies separate authorization server metadata.
+- Rename `cache_ttl` to `cache_ttl_seconds`. Preserve `cache_scope` and the value.
+  Rename operations with duplicate exposed names (`canon.mcp.E004`).
+- Catch `DeclaredMcpError` in place of `DeclaredToolError`, `DeclaredResourceError`
+  and `DeclaredPromptError`. Parse JSON messages for undeclared errors and invalid
+  arguments. Handle explicit 4xx denials as `http_401`, `http_403` or the matching status.
 
 #### Configuration and imports
 
-- Catch `fastapi_canon.errors.ConfigurationError` for declaration failures,
-  including invalid event streams, WebSocket options, handlers, dependency
-  signatures, job settings and binary media types. Replace catches of
-  `TypeError` for these checks. Catch `ResponseConfigurationError` for
-  `CanonResponse`. Feature, protocol, integration and response failures no longer
-  inherit from `ErrorConfigurationError`, which is specific to error declarations
-  and catalogs. Catch `MissingDependencyError` separately for missing extras.
-- Annotate composition settings with `WebSocket`, `Database`, `Telemetry`, `Mcp`
-  and `WebRTC`. Use `Instrumentation` and `McpMount` for feature contributions.
-  Replace imports of `WebSocketSettings` with `from fastapi_canon import WebSocket`.
-  Runtime signatures use forward references for optional integrations.
-- Import `Error` and `export_contracts` from `fastapi_canon`, and
-  `ErrorConfigurationError` from `fastapi_canon.errors`. Replace
-  `fastapi_canon.error.ErrorRegistry` with `Feature(raises=[...])` and
-  `Composition(errors=ErrorOptions(...))`. Replace `contracts.OPENAPI` and
-  `route_exporters` with `export_contracts(app).openapi` and
-  `export_contracts(app).documents`.
-- Read the installed catalog with `fastapi_canon.error.installed_catalog(app)`.
-  In `Integration.providers(context)`, use `context.errors` as shown in
-  [custom integrations](docs/21-public-api.md#custom-integrations).
-- Read `Error.error` instead of `Error.exception`.
-- Rename `ErrorOptions(registry_name=...)` to `ErrorOptions(catalog_name=...)`.
-- On `ErrorOptions`, replace
-  `include_validation_error` and `include_unhandled_error` with
-  `include_validation_errors` and `include_unhandled_errors`.
-- Catch `Disconnect` and `InputEnded` from `fastapi_canon.websockets`. Import
-  test helpers explicitly from `fastapi_canon.websockets.testing`. Replace
-  `MessageType` annotations with `TextSocket` or `BinarySocket`.
-  In `websockets.codegen.bindings` use `BindingContext`, `ProtocolBinding` and
-  `SocketBinding`. Use `str` for a protocol name. Replace `bind_sockets` and
-  `load_binding` with the target's `bindings` list. Register plugins in the
-  `fastapi_canon.websockets.socket_bindings` group instead of importing `ENTRY_POINT_GROUP`.
-  Set `accepts_typed_messages = False` on raw protocol bindings and `True`
-  on TypeScript bindings that accept decoded JSON messages.
+- Catch `fastapi_canon.errors.ConfigurationError` in place of `TypeError` for invalid declarations,
+  including handlers, dependencies, jobs, streams and WebSocket options.
+  Use `ResponseConfigurationError` for `CanonResponse`, `ErrorConfigurationError`
+  for errors and catalogs, and `MissingDependencyError` for missing extras.
+- Replace `WebSocketSettings` with `fastapi_canon.WebSocket`. Annotate integrations
+  with `Database`, `Telemetry`, `Mcp` or `WebRTC` and feature contributions with
+  `Instrumentation` or `McpMount`.
+- Import `Error` and `export_contracts` from `fastapi_canon`. Replace `ErrorRegistry`
+  with `Feature(raises=[...])` and `Composition(errors=ErrorOptions(...))`.
+  Read `fastapi_canon.error.installed_catalog(app)` or [`context.errors`](docs/21-public-api.md#custom-integrations)
+  in `Integration.providers(context)`. Replace `contracts.OPENAPI` and `route_exporters` with
+  `export_contracts(app).openapi` and `export_contracts(app).documents`.
+- Read `Error.error` in place of `Error.exception`. In `ErrorOptions` rename
+  `registry_name` to `catalog_name`, `include_validation_error`
+  to `include_validation_errors` and `include_unhandled_error` to `include_unhandled_errors`.
+- Import `Disconnect` and `InputEnded` from `fastapi_canon.websockets` and test
+  helpers from its `testing` module. Replace `MessageType` with `TextSocket` or `BinarySocket`.
+- Use `BindingContext`, `ProtocolBinding` and `SocketBinding` from `fastapi_canon.websockets.codegen.bindings`
+  and `str` for names. Replace `bind_sockets` and `load_binding` with target `bindings`.
+  Register plugins under `fastapi_canon.websockets.socket_bindings` in place of
+  `ENTRY_POINT_GROUP`. Set `accepts_typed_messages` to `False` for raw bindings or
+  `True` for TypeScript bindings accepting decoded JSON.
 
 #### Error codes and validation
 
-- Regenerate OpenRPC and clients for WebSocket operations under a router with
-  `raises=`. Check inherited error codes and socket close reasons. Move errors
-  that apply to only one operation to its decorator.
-
-- Treat invalid dates and times as `invalid_format` and email failures as
-  `invalid_email`. Read `issues[].path` as wire fields and indices without
-  Pydantic validator labels.
-
-- Treat invalid WebSocket handshake inputs as 422 problems where HTTP denials
-  are supported. Handle `1008` with reason `validation_error` on the close path.
-  To keep a custom `WebSocketRequestValidationError` handler, disable
-  `include_validation_errors` and redact rejected values in your handler.
-
-- Regenerate contracts and clients and update [built-in error](docs/02-errors.md#built-in-errors)
-  checks. Replace `internal_server_error` with `internal_error` and both
+- Export contracts again. Check inherited `raises=` on WebSocket operations and move
+  local errors to their decorators. Update [codes](docs/02-errors.md#built-in-errors)
+  and problem URIs. Replace `internal_server_error` with `internal_error` and both
   `request_validation_error` and `invalid_params` with `validation_error`.
-  Update problem type URIs and rename conflicting application codes. JSON-RPC
-  retains the protocol numbers `-32603` and `-32602`.
-- Read `issues` in HTTP, SSE and MCP failures and `error.data.details.issues`
-  for JSON-RPC. Use `path`, `code` and `message` in place of pointers, parameter
-  fields or raw validator fields. Handle `required` for a missing field.
-  Typed sockets close with `validation_error` on bad input. Internal failures
-  close sockets and binary streams with `internal_error`.
-- Parse the JSON error message for undeclared failures and invalid arguments
-  on router MCP operations, including those without gates or declared errors.
+  Rename conflicting codes. JSON-RPC keeps `-32603` and `-32602`.
+- Read `issues` on HTTP, SSE and MCP and `error.data.details.issues` on JSON-RPC.
+  Use `path` (wire keys and indices), `code` and `message`. Handle `required`,
+  `invalid_format` for dates and times, and `invalid_email`.
+- Handle `validation_error` for invalid typed messages and `internal_error` for
+  socket and binary stream failures. Invalid handshakes return 422 where supported
+  or close with `1008` and `validation_error`. To keep a custom `WebSocketRequestValidationError`
+  handler, disable `include_validation_errors` and redact rejected values.
 
 #### Logging and telemetry
 
-- Remove the `activate_logging` import and replace
-  `with activate_logging(logs, service=service):` with
-  [`with logs.activate(service):`](docs/10-observability.md#workers-and-commands).
-  Pass a service name or a `Service` instance.
-- Replace direct imports of the internal `MaskSecrets` processor with
-  `Redaction(...).processor()` from `fastapi_canon.logging`. For a custom
-  structlog pipeline, place it after `format_exc_info` and before the renderer.
-  Existing `Logging(redaction=...)` configurations need no changes.
-- Update [access log](docs/10-observability.md#request-logging) queries to use
-  `operation` for the WebSocket method, socket or binary stream name and
-  `outcome` for its result.
-  WebSocket `method` is `WEBSOCKET`. Only HTTP records carry `status`.
-  Remove `operation`, `outcome`, `job_id` and `job_name` from custom logging
-  fields and `include_extra` or rename them.
-- Move `tracer_provider=`, `meter_provider=` and `logger_provider=` from
-  `Telemetry` into `Telemetry(sdk=SdkProviders(...))`. Import both types from
-  `fastapi_canon.integrations.opentelemetry`. Use `telemetry.sdk` on a resolved
-  configuration to read its providers. Keep `shutdown=` on `Telemetry` only
-  for cleanup outside an SDK factory. Pass a `SdkProviders(...)` instance.
-  Remove duplicate shutdown calls around `container()`, `run()` and
-  `run_background()`. Each invokes the callback after closing its services.
-- Replace `fastapi_canon.websockets.adapters.opentelemetry.OpenTelemetry(...)`
-  with `Telemetry(...).websocket_middleware(...)`. Set `tracing=`, `metrics=`
-  and `sdk=` on `Telemetry`. Pass booleans for `connection_spans=`,
-  `propagate_baggage=` and `record_exceptions=` and a callable or `None` for
-  `exclude=` on the middleware. Unspecified WebSocket providers follow the
-  app's tracer and meter. Supply a provider to override it for one connection.
+- Replace `activate_logging(logs, service=service)` with [`logs.activate(service)`](docs/10-observability.md#workers-and-commands)
+  in context managers. Pass a name or a `Service`. Replace `MaskSecrets` with `fastapi_canon.logging.Redaction(...).processor()`
+  after `format_exc_info` and before rendering.
+- Query `operation` and `outcome` in [access logs](docs/10-observability.md#request-logging).
+  WebSocket `method` is `WEBSOCKET`. Only HTTP carries `status`. Rename custom
+  `operation`, `outcome`, `job_id` and `job_name` fields, including `include_extra`.
+- Import `Telemetry` and `SdkProviders` from `fastapi_canon.integrations.opentelemetry`.
+  Move `tracer_provider`, `meter_provider` and `logger_provider` into the instance
+  `Telemetry(sdk=SdkProviders(...))`. Read `telemetry.sdk`. Keep `shutdown=` for cleanup
+  outside factories. Remove duplicate shutdown in `container()`, `run()` and `run_background()`.
+- Replace `websockets.adapters.opentelemetry.OpenTelemetry(...)` with
+  `Telemetry(...).websocket_middleware(...)`. Set `tracing`, `metrics` and `sdk` on
+  `Telemetry`. Missing providers follow the app. Pass booleans for `connection_spans`,
+  `propagate_baggage` and `record_exceptions` and a callable or `None` for `exclude`.
 
 #### Commands and check reports
 
-- After a provider failure, expect WebSocket operations, WebRTC sessions
-  and MCP namespaces with status `skipped`. Fix the graph before evaluating those checks.
+| Replace | With |
+| --- | --- |
+| Positional targets and `inspect --factory` | `inspect --app module:app` or `check composition --composition module:composition`. [`--app` overrides `app`](docs/22-contracts.md#application-target-rules), which takes precedence over `codegen.app`. |
+| `[database] target` | `app` for an app or synchronous factory, `database` for a `Database`. Use `db --app` or `db --database`. Select one config for `db`, `inspect` and `contracts export`. |
+| `python -m fastapi_canon.checks` | `fastapi-canon check errors` or `python -m fastapi_canon check errors` |
+| `--strict` or `[checks.errors] strict = true` | `--fail-on warning` or `fail-on = "warning"`. Drop `strict = false` for the default `error` threshold. |
 
-- `check composition --app` now honors `fail-on` and `require-complete` from
-  the local project. Adjust `[checks.composition]` if CI starts returning 1.
+- Run `fastapi-canon check errors src --fail-on warning --require-complete`.
+  Declare errors for [handlers registered by call](docs/07-error-checking.md#transports),
+  including `add_api_route`. Move nested registrations to module scope to clear
+  `CAN003`, including helpers taking `McpRoutes`, `WebSocketRoutes` or untyped
+  `router`, `router.mcp` and `router.ws` parameters.
+- Both [checks](docs/23-checks-and-diagnostics.md#cli-and-json) use `schema_version`
+  and `applications[].report` even for one app. Handle exit 1 for policy failures
+  (including incomplete coverage with `--require-complete`) and 2 for invalid input.
+  `check composition --app` reads local `fail-on` and `require-complete`.
+- For `inspect_app()` and `inspect --format json`, use schema version 3. Drop
+  `--websockets` and include `mcp_operations` in [public operation checks](docs/23-checks-and-diagnostics.md#test-which-operations-are-public).
 
-- If both `app` and `codegen.app` are set, keep the desired target in `app`.
-  Generation now uses the same fallback order as inspection and export.
-
-- Use `inspect --app module:app` and `check composition --composition module:composition`
-  in place of positional targets. Set [`app`](docs/22-contracts.md#application-target-rules)
-  once for a project. `--app` overrides it for one configuration.
-- Remove `--factory` from `fastapi-canon inspect`. It accepts app factories without it.
-- Replace `[database] target` with `app` for an application or synchronous factory,
-  or `database` for a `Database` instance. Use the corresponding `db --app` or
-  `db --database` option. Select only one configuration for `db`, `inspect` and
-  `contracts export`.
-- Use `fastapi-canon check errors` or `python -m fastapi_canon check errors` in
-  place of `python -m fastapi_canon.checks`. Replace `--strict` with
-  `--fail-on warning` and `[checks.errors] strict = true` with `fail-on = "warning"`.
-  For the default threshold, remove `strict = false` or set `fail-on = "error"`.
-- Rerun `fastapi-canon check errors src --fail-on warning --require-complete`
-  and declare errors for [handlers registered by a call](docs/07-error-checking.md#transports),
-  including `router.ws.method()(complete)`, `router.mcp.resource(uri)(read)`
-  and `router.add_api_route(path, read)`.
-- Move nested registrations to module level to clear `CAN003`. This includes
-  helpers with `McpRoutes` or `WebSocketRoutes` parameters and untyped
-  helpers called directly with `router`, `router.mcp` or `router.ws`.
-- Handle exit 1 for incomplete coverage under `--require-complete` on both
-  checks. Exit 2 indicates invalid input. Parse `schema_version` and
-  `applications[].report` for JSON from either check, including direct roots
-  and single configurations. See [check output](docs/23-checks-and-diagnostics.md#cli-and-json).
-- Update consumers of `inspect_app()` and `fastapi-canon inspect --format json` to
-  `schema_version` 3, which describes WebSockets and MCP in one snapshot.
-
-  | Before | After |
-  | --- | --- |
-  | `inspect --websockets` | `inspect` |
-  | `websocket_mounts` | `websockets` |
-  | `kind` value `namespace` | `connection` |
-  | `methods_added_after_mount` | `methods_added_late` |
-  | `mounts` with `kind`, `path`, `authenticated` | `mcp_endpoints` with `path`, `authenticated` |
-  | `MountInfo(kind, path, authenticated)` | `McpEndpointInfo(path, authenticated)` |
-  | `Installer(mounts=...)` | `Installer(mcp_endpoints=...)` |
-
-- Allow `mcp_operations` on features in the same snapshot. Extend tests that
-  [list public operations](docs/23-checks-and-diagnostics.md#test-which-operations-are-public),
-  because MCP operations were missing before.
+| Previous inspection field or type | Replacement |
+| --- | --- |
+| `websocket_mounts`, `kind="namespace"`, `methods_added_after_mount` | `websockets`, `kind="connection"`, `methods_added_late` |
+| `mounts`, `MountInfo(kind, path, authenticated)`, `Installer(mounts=...)` | `mcp_endpoints`, `McpEndpointInfo(path, authenticated)`, `Installer(mcp_endpoints=...)` |
 
 #### Diagnostic names
 
-- Use `canon.providers.E004` for missing WebRTC services. Reserve
-  `canon.providers.E002` for WebSocket methods, message streams and gates.
-- Match `CheckResult.name` and JSON check names by area. Replace
-  `http.routers`, `http.paths` and `http.operation_ids` with `routing.routers`,
-  `routing.paths` and `routing.operation_ids`. Replace `http.description`
-  and `http.contracts` with `description.http` and `contracts.http`.
-  Use `composition.installation` for `installation`, `integrations.*` for
-  `integration.*` and `checks.feature:<feature>:<callable>` for feature
-  checks (`checks.feature` when skipped).
-- Replace `http.endpoint_dependencies`, `websocket.method_dependencies`,
-  `webrtc.session_dependencies`, `mcp.dependencies`, `feature.lifespan_dependencies`
-  and `middleware.dependencies` with `providers.http`, `providers.websocket`,
-  `providers.webrtc`, `providers.mcp`, `providers.lifespan` and
-  `providers.middleware` respectively. Keep the existing colon-separated details.
+Match `CheckResult.name` and JSON names by area. Keep colon-separated details.
+Use `canon.providers.E004` for WebRTC and `canon.providers.E002` for WebSocket methods, message
+streams and gates. After a graph failure, expect dependent checks to be `skipped`.
+
+| Previous name | Replacement in the same order |
+| --- | --- |
+| `http.routers`, `http.paths`, `http.operation_ids` | `routing.routers`, `routing.paths`, `routing.operation_ids` |
+| `http.description`, `http.contracts`, `installation` | `description.http`, `contracts.http`, `composition.installation` |
+| `integration.*`, feature checks | `integrations.*`, `checks.feature:<feature>:<callable>` (`checks.feature` when skipped) |
+| `http.endpoint_dependencies`, `websocket.method_dependencies`, `webrtc.session_dependencies` | `providers.http`, `providers.websocket`, `providers.webrtc` |
+| `mcp.dependencies`, `feature.lifespan_dependencies`, `middleware.dependencies` | `providers.mcp`, `providers.lifespan`, `providers.middleware` |
 
 #### SDK targets and files
 
-- In generator extensions, replace `problem_runtime("python")` with
-  `python_problem_runtime()`. Use the SDK's `src/runtime/problem.ts` for TypeScript.
-  Regenerate to use field translation with pre-ES2022 compiler libraries.
-
-- Supply complete OpenAPI documents for HTTP and SSE targets. Add a valid
-  `info.title` and `info.version` to saved contracts, resolve local references,
-  and fix invalid paths and schemas before running `generate`.
-
-- When filtering HTTP or SSE by tag or operation, remove imports and
-  `model-names` entries for excluded schemas. Run `generate` without `--check`
-  or `--diff` to update diagnostic reports.
-
-- Keep the manifest when rerunning `write_generated_files`. It now protects
-  unowned files by default. Choose distinct output paths even on filesystems
-  that distinguish letter case. After an interrupted run, keep the `.pending`
-  file in place and rerun generation.
-
-- Use the default `app-sdk` [generator](docs/06-codegen.md#configure).
-  Replace `generator = "websockets"` with `transports = ["websocket"]` and
-  `generator = "sse"` with `transports = ["sse"]`. Omit `transports` for one
-  SDK across all supported transports. WebRTC requires TypeScript.
-- Set Python `output` to the directory containing the import `package`.
-  Set `python-http-client = "httpx"` to keep HTTPX. Use `package-name` for
-  npm and import the TypeScript package through `src/index.ts`. Set `client-name`
-  to name the Python class or the TypeScript interface returned by `createClient`.
-- For WebSockets, construct `TasksClient(url)` or call TypeScript
-  `createClient({ baseUrl })`. Import socket bindings from
-  `<package>.websocket.bindings` or `<package-name>/bindings/<module>`.
-  Move handwritten `tsconfig.json` files aside before generating an npm package.
-- For SSE, set `client-name = "Client"` to keep that class name. In
-  TypeScript, read `event.runId` for `run_id`. In Python, handle invalid
-  arguments at the method call. SDK-owned event streams allow idle reads
-  and use a 10-second connect timeout. Pass `timeout_seconds` on the client
-  or request to override it.
-- Replace `generate --native` with named targets such as
-  `generate --target web --target python`. In Python, pass `targets=("web", "python")`
-  to `generate()`. Omitting the selection runs all targets, including external commands.
-- Read `TargetConfig.package_name`, `include_bundles`, `include_tags`,
-  `operation_names` and `model_names` as typed attributes in SDK tooling.
-  Remove duplicate filter entries and keep model aliases only for the selected contracts.
-- Use `fastapi-canon generate` instead of `websockets.codegen.generate_python_client`,
-  `generate_typescript_client` or the transport-specific `write_files` helpers.
-  Read `generation.generator_version` and `generation.schema_sha256` from the
-  SDK manifest. Run `generate --check --diff` to preview removals before writing.
-- Commit `.canon-app-sdk.json` in each SDK package. Keep existing SSE or
-  WebSocket manifests in the package through the first run so Canon can
-  replace only files it owns. Give Python targets distinct packages when
-  sharing an output directory.
-- Replace symlinks and directory junctions inside generated output with regular
-  files and directories before regenerating. Check stale manifest entries too.
-  Generation now stops before following such a link during cleanup.
-- Regenerate Python SDKs to use package-relative imports. Import a client and its
-  error types through the same package path, including any application prefix.
-- Use explicit imports from generated Python packages. `from client import *`
-  follows the SDK's `__all__` and excludes internal modules.
-- Remove fetch options from WebSocket-only and WebRTC-only TypeScript clients.
-  Import `WebSocketOptions` and connection types from the SDK root. Rename
-  conflicting models with `model-names`. For HTTP helpers include `http` in
-  `transports` and regenerate.
+1. Use [`app-sdk`](docs/06-codegen.md#configure) by default. Replace `generator = "websockets"`
+   or `"sse"` with `transports = ["websocket"]` or `["sse"]`. Omit `transports` for
+   all supported transports. WebRTC requires TypeScript. Set `client-name` for the
+   Python class or TypeScript interface (`"Client"` keeps the SSE class name).
+2. Supply valid OpenAPI for HTTP and SSE, including `info.title`, `info.version`,
+   paths, schemas and resolved local references. Deduplicate filters. Remove
+   imports and `model-names` for excluded models. Read `package_name`, `include_bundles`,
+   `include_tags`, `operation_names` and `model_names` on `TargetConfig`.
+3. Set Python `output` to the parent of each distinct `package`. Choose
+   `python-http-client = "httpx"` for HTTPX. Use `package-name` for npm and move
+   handwritten `tsconfig.json` aside. Replace symlinks and junctions in current
+   and stale output. Keep paths distinct even on case-insensitive filesystems.
+4. Replace transport-specific `generate_python_client`, `generate_typescript_client`
+   and `write_files` with `fastapi-canon generate`. Replace `--native` with
+   `--target web --target python` or `generate(targets=("web", "python"))`.
+   Omitting targets runs all, including external commands. Preview with
+   `generate --check --diff`. Run `generate` to write files and diagnostic reports.
+5. Keep existing SSE and WebSocket manifests for the first run. Commit
+   `.canon-app-sdk.json` per package. Read `generation.generator_version` and
+   `generation.schema_sha256` there. `write_generated_files` protects unowned
+   files by default. Keep `.pending` when retrying an interrupted generation.
+6. Import Python clients and errors explicitly through the same package path
+   including any app prefix. Star imports follow `__all__`. Use `src/index.ts`
+   for TypeScript. Import socket bindings from `<package>.websocket.bindings`
+   or `<package-name>/bindings/<module>`.
+7. For WebSockets, call `TasksClient(url)` or `createClient({ baseUrl })`.
+   Import `WebSocketOptions` and connection types from the SDK root. Remove
+   fetch options from WebSocket-only and WebRTC-only TypeScript clients.
+   Include `http` for HTTP helpers. Rename conflicting models with `model-names`.
+8. In generator extensions, replace `problem_runtime("python")` with
+   `python_problem_runtime()`. Use the SDK's `src/runtime/problem.ts` for TypeScript.
+   Regenerate to use field translation with pre-ES2022 compiler libraries.
 
 #### SDK namespaces and fields
 
-- Use the exported Python `StrEnum` classes for string enums in HTTP models,
-  including clients without event streams. Pass `ProjectStatus.READY` and
-  use `status.value` for the wire string.
-
-- Regenerate clients and update references to previously truncated Unicode
-  names. TypeScript uses `größe` and `maßEinheit` for `größe` and `maß_einheit`.
-  Keep the original spelling in wire data.
-
-- Regenerate TypeScript clients to use `api.index`, `api.record` or
-  `api.promise` as WebSocket namespaces. Use `model-names` to rename models
-  that collide with WebRTC viewer types or WebSocket error exports.
-
-- If two WebSocket names generate the same route key, rename one operation
-  with `name=` or change its router namespace and regenerate. Generation
-  now rejects collisions such as `task.list_items` and `task_list.items`.
-
-- Use `Router(namespace="projects")` or a dotted operation ID to generate
-  `api.projects.get()`. Unqualified operations are now direct members such as
-  `api.health()`. Remove tag-based, `http`, `streams` and `websocket` prefixes
-  from calls unless those names are declared. Import SDKs from their package
-  root and regenerate the `namespaces/` modules in place of `features/`.
-  Resolve duplicate names with distinct namespaces or `operation-names`.
-- Regenerate SDKs and use TypeScript member names such as
-  `api.projects.delete()` in place of `_delete()` or `delete_()`. Acronyms
-  now follow the same casing in each transport, for example `parseUrl` in
-  TypeScript and `parse_url` in Python. Update generated type imports such
-  as `HTTPValidationError` to `HttpValidationError`. Use `value_1st` for Python names
-  beginning with a digit. Use camelCase in TypeScript `connect()` and
-  `endpoints.*()` arguments, keeping the URL template unchanged.
-- Regenerate TypeScript clients and pass path, query and header parameters
-  in camelCase across HTTP, SSE, socket URLs, binary streams and WebRTC.
-  For example, use `get({ projectId: 42, includeMembers: true })` and
-  `xRequestId` for `X-Request-ID`. Resolve conflicting aliases in the contract.
-  URLs and header names sent to the service stay unchanged.
-- Use camelCase in TypeScript SDK models, request bodies, response fields,
-  error extensions, stream events and typed WebSocket messages. For example,
-  replace `api.projects.cancel({ project_id: 1 })` with
-  `api.projects.cancel({ projectId: 1 })` and `result.owner_id` with
-  `result.ownerId`. Apply the same rule to union members inside arrays,
-  tuples, objects and dictionary values. Keep dictionary keys, validation
-  paths and raw JSON messages unchanged. Resolve field collisions before
-  regenerating the SDK.
-- Rename URL variables which map to a WebSocket connect option such as
-  `lazy`, `reconnect` or `url`. Generation now reports collisions before it
-  writes a client.
+- Use `Router(namespace="projects")` or dotted operation IDs for `api.projects.get()`.
+  Call unqualified operations as `api.health()`. Remove undeclared tag, `http`,
+  `streams` and `websocket` prefixes. Regenerate `namespaces/` in place of `features/`.
+  Resolve duplicates via namespaces or `operation-names`. For WebSocket route
+  key collisions such as `task.list_items` and `task_list.items`, change `name=` or the namespace.
+- Use `api.projects.delete()` in place of `_delete()` or `delete_()` and
+  `api.index`, `api.record` or `api.promise` for those WebSocket namespaces.
+  Use `parseUrl` in TypeScript, `parse_url` in Python and `HttpValidationError`
+  for `HTTPValidationError`. Use `value_1st` for digit-leading Python names.
+  Rename URL variables colliding with `url`, `lazy` or `reconnect`.
+- Use camelCase in TypeScript across transports, including `connect()`, `endpoints.*()`,
+  path, query and header inputs, bodies, models, error extensions, events, typed
+  messages and nested union values. Call `api.projects.get({ projectId: 42, includeMembers: true })`.
+  Resolve alias collisions in the contract.
+- Access `project_id`, `owner_id`, `run_id` and `X-Request-ID` as `projectId`, `ownerId`,
+  `runId` and `xRequestId`. Use `größe` and `maßEinheit` for `größe` and `maß_einheit`.
+  Preserve wire names, dictionary keys, validation paths and raw JSON.
+- Use exported Python `StrEnum` members for string enums in HTTP models even without SSE.
+  Pass `ProjectStatus.READY` and read `status.value` for the wire string.
+  Handle invalid SSE arguments at the method call.
 
 #### Credentials and lifecycle
 
-- Replace Python SDK `ClientAuth(get_headers=...)` and `websocket_headers=`
-  with `ClientAuth(get_credentials=...)`. Return a header mapping for each
-  `AuthContext.transport`. Use `on_credentials_expired` to renew credentials
-  or return `False` to keep this request's rejection. Concurrent requests can
-  still renew. Handle `RuntimeError` when closing a Python client during
-  renewal. Explicit task cancellation still raises `CancelledError`.
-  A socket or binary stream
-  can now retry its opening handshake once after renewal.
-  For `transports = ["websocket"]`, drop HTTP-only constructor arguments.
-- Regenerate Python clients and replace `await client.close()` and
-  `await session.close()` with `await client.aclose()` and
-  `await session.aclose()`. Use `aclose()` on generated sockets and binary
-  streams and implement it on custom SDK transports. Native WebSocket
-  factories still return sockets with `close()`.
-- TypeScript clients implement `AsyncDisposable`. Include `ESNext.Disposable`
-  in your compiler libraries for `await using`, or call `await api.close()`.
-- WebSocket clients now borrow injected transports. Set `close_transport=True`
-  or `closeTransport: true` when the client should close them. The SDK
-  closes the connections it opens. After cancellation, await `aclose()` again
-  to join cleanup. On shutdown, owned connections close directly and borrowed
-  transports receive a best-effort stream cancellation.
-- Import `WebSocketOptions` from the generated Python package. Configure
-  shared connections on `Client(base_url, websocket=WebSocketOptions(...))`
-  and opt into reconnecting a session with `connect(reconnect=True)`.
-  Rename models or namespaces that collide with the new WebSocket exports.
-  After a shared connection fails, a new call can open a fresh connection.
+- Replace `ClientAuth(get_headers=...)` and `websocket_headers=` with
+  `ClientAuth(get_credentials=...)`. Return headers per `AuthContext.transport`.
+  Use `on_credentials_expired` to renew or return `False` to decline for one request.
+  Socket and binary handshakes can retry once. Handle `RuntimeError` on Python
+  client shutdown during renewal and `CancelledError` on explicit task cancellation.
+  Drop HTTP-only arguments for WebSocket-only clients.
+- Replace Python `close()` with `aclose()` on clients, sessions, sockets, binary
+  streams and custom transports. Await it again after cancellation to join cleanup.
+  Native sockets keep `close()`. In TypeScript, use `await api.close()` or add
+  `ESNext.Disposable` for `await using` with `AsyncDisposable` clients.
+- Set `websocket=WebSocketOptions(...)` on the Python client for shared connections.
+  Open sessions with `api.terminal.connect()` and opt in with `reconnect=True`.
+  After a shared connection fails, another call can reopen it.
 - Replace `with_transports(fake)` with `websocket=WebSocketAdapter(transports=fake)`
-  and `withTransports(fake)` with `websocket: { transports: fake }` on the SDK.
-  Sessions share one reader per injected transport. For `reconnect` or
-  `on_state_change` / `onStateChange`, supply a socket factory instead.
-  Sessions reject these options with an injected transport.
-  Set `websocket` options on the client and supply credentials through `auth`.
-  Shared connections open on first use. Open sessions with `api.terminal.connect()`.
+  or `withTransports(fake)` with `websocket: { transports: fake }`. Supply credentials
+  via `auth`. Sessions share one reader. Use a socket factory for `reconnect` and
+  `on_state_change` or `onStateChange`. Injected transports are borrowed and receive
+  best-effort stream cancellation. Set `close_transport=True` or `closeTransport: true`
+  to transfer ownership.
 
 #### WebSocket connections and streams
 
-- In TypeScript, handle `WebSocketRefusedError` or `WebSocketFailedError`
-  after the last buffered socket message when the server closes abnormally.
-
-- On a closed client, catch `WebSocketConnectionLostError` when starting
-  a message stream. Iteration over an already closed stream still ends normally.
-
-- Wait for binary upload `end()` before closing. Handle `WebSocketClosedError`
-  on local abort and `WebSocketFailedError` on a peer leaving with `1001`.
-  Only server close `1000` confirms completion.
-
-- Regenerate WebSocket clients. Use `ConnectionName` for `ServerName`,
-  `connections` for address overrides and `connection` on endpoints, calls
-  and routes. Rename `open_servers` / `openServers` to `open_connections` /
-  `openConnections` and `WebSocketServerInfo`, `WebSocketServerVariable` and
-  `ServerVariables` to their `Connection` equivalents. Keep `servers` in OpenRPC.
-- Re-export OpenRPC and regenerate clients. Replace legacy event listeners
-  with `@router.ws.stream()` and consume the resulting message stream.
-  Drop `x-canon-notifications` and `x-canon-notification-types` from
-  saved contracts. Read streams from `x-canon-streams`. Use
-  `WebSocketStreamInfo`, `defineStream` and `messageStreams` for stream
-  metadata. Custom transports implement
-  `stream_messages()` / `streamMessages()` and optional
-  `start_stream_messages()` / `startStreamMessages()`.
+- In SDKs replace `ServerName`, `servers`, `server`, `open_servers`, `WebSocketServerInfo`,
+  `WebSocketServerVariable` and `ServerVariables` with `ConnectionName`, `connections`,
+  `connection`, `open_connections`, `WebSocketConnectionInfo`, `WebSocketConnectionVariable`
+  and `ConnectionVariables`. Use camelCase in TypeScript, e.g. `openServers` becomes
+  `openConnections`. Keep `servers` in OpenRPC.
+- Replace listeners with `@router.ws.stream()`. Re-export `x-canon-streams` in place
+  of `x-canon-notifications` and `x-canon-notification-types`. Use `WebSocketStreamInfo`,
+  `defineStream` and `messageStreams`. Implement `stream_messages()` and optionally
+  `start_stream_messages()` on custom transports (`streamMessages` and `startStreamMessages`).
 - Rename `notification_queue_size`, `notification_overflow`, `on_overflow` and
-  `dropped_notifications` to `stream_queue_size`, `stream_overflow`,
-  `on_stream_overflow` and `dropped_stream_messages` (camelCase in TypeScript).
-  Use `WebSocketStreamOverflowHandler` for the callback. Replace `close` with
-  the new default `error` or opt into `drop_oldest` for lossy updates.
-  TypeScript binary queues use `binaryStreamQueueSize` in place of `streamQueueSize`.
+  `dropped_notifications` to `stream_queue_size`, `stream_overflow`, `on_stream_overflow`
+  and `dropped_stream_messages` (camelCase in TypeScript). Use `WebSocketStreamOverflowHandler`.
+  Replace `close` with the default `error` or choose `drop_oldest`. Rename the TypeScript
+  binary `streamQueueSize` option to `binaryStreamQueueSize`.
+- Catch `WebSocketConnectionLostError` when starting a stream on a closed client.
+  On abnormal TypeScript socket closure, handle `WebSocketRefusedError` or
+  `WebSocketFailedError` after buffered messages. Await upload `end()` before closing.
+  Only `1000` confirms completion. Handle `WebSocketClosedError` on local abort and
+  `WebSocketFailedError` on peer close `1001`.
 
 #### Durations and timeouts
 
-- Regenerate Python clients. Use `timeout_seconds` for HTTP calls,
-  `RequestOptions` and binary upload `end()`. Append `_seconds` to the
-  WebSocket options `request_timeout`, `retry_attempt_timeout`,
-  `reconnect_initial_delay`, `reconnect_max_delay` and the transport source's
-  `retry_delay` method. Read `duration_seconds` on middleware calls and outcomes.
-- TypeScript middleware reports milliseconds in `durationMs` on both the
-  call and its outcome. Rename `retryDelay` to `retryDelayMs`. Pass
-  `end({ timeoutMs: null })` instead of `Infinity` to disable the upload
-  deadline, or `end(timeout_seconds=None)` in Python. Use finite, nonnegative
-  limits within the runtime's timer range.
+- Use Python `timeout_seconds` for HTTP, `RequestOptions` and binary `end()`.
+  SDK-owned SSE connections allow idle reads and use a 10-second connect timeout.
+  Override with `timeout_seconds` on the client or request.
+- Append `_seconds` to `request_timeout`, `retry_attempt_timeout`, `reconnect_initial_delay`,
+  `reconnect_max_delay` and `retry_delay`. Read `duration_seconds` or `durationMs` on
+  middleware calls and outcomes. Rename `retryDelay` to `retryDelayMs`.
+- Supply finite nonnegative limits in timer range. Replace `Infinity` on uploads
+  with `end(timeout_seconds=None)` or `end({ timeoutMs: null })`.
 
 #### Client errors
 
-- Catch the same Python error class for an HTTP problem and its SSE
-  equivalent, including `canon.problem` events. Use `error.status` for the
-  HTTP response status. Embedded problems have no HTTP status.
-- Treat malformed `application/problem+json` responses and contradictory
-  codes or statuses as `ProtocolError` in both SDKs. Handle other non-problem HTTP
-  failures with `HttpError`.
+Import [SDK errors](docs/06-codegen.md#errors-in-clients) from the package root.
 
-- Regenerate clients. Catch `ApiError` instead of `ClientError`, `WebSocketError`
-  instead of `WebSocketClientError`, `WebRtcError` instead of `ViewerError` and
-  `EventStreamParseError` instead of `StreamParseError`. Import these errors from
-  the package root. Use `WebSocketStreamValidationError` in place of
-  `WebSocketNotificationValidationError` in Python.
-- Replace `WebSocketStreamClosed`, `WebSocketStreamFailed`, `WebSocketStreamRefused`
-  and `WebSocketStreamsUnavailableError` with `WebSocketClosedError`,
-  `WebSocketFailedError`, `WebSocketRefusedError` and `WebSocketOpenerError`.
-  Catch `BinaryStreamTimeoutError` for upload timeouts in both languages
-  (previously `TimeoutError` in Python and `WebSocketStreamTimeout` in TypeScript).
-- Branch on the string `error.code`. Read numeric close codes from `close_code`
-  or `closeCode`, including `closeCode` on WebRTC session results. Read timeout
-  durations from `timeout_seconds` or `timeoutMs`. Use `numeric_code` or
-  `numericCode` for JSON-RPC numbers. See [SDK errors](docs/06-codegen.md#errors-in-clients).
+| Replace | With |
+| --- | --- |
+| `ClientError`, `WebSocketClientError`, `ViewerError`, `StreamParseError` | `ApiError`, `WebSocketError`, `WebRtcError`, `EventStreamParseError` |
+| Python `WebSocketNotificationValidationError` | `WebSocketStreamValidationError` |
+| `WebSocketStreamClosed`, `WebSocketStreamFailed`, `WebSocketStreamRefused`, `WebSocketStreamsUnavailableError` | `WebSocketClosedError`, `WebSocketFailedError`, `WebSocketRefusedError`, `WebSocketOpenerError` |
+| Upload `TimeoutError` or `WebSocketStreamTimeout` | `BinaryStreamTimeoutError` |
+
+- Branch on string `error.code`. Use `close_code` or `closeCode` (including WebRTC
+  results), `numeric_code` or `numericCode` for JSON-RPC, and `timeout_seconds` or `timeoutMs`.
+- Catch the same Python problem class for HTTP and SSE, including `canon.problem`
+  events. Read `error.status` for HTTP responses. Embedded problems have no response
+  status. Handle malformed `application/problem+json` or conflicting codes and
+  statuses as `ProtocolError`, other non-problem HTTP failures as `HttpError`.
 
 #### Example applications
 
-- In the [reference service](examples/reference-service/README.md#test-the-task-api),
-  set `DATABASE_URL` before importing `app.main`. For tests, replace
-  `create_app(database=db, telemetry=options)` with `create_app(selected)`.
-  Build `selected` with
-  `composition.for_test(features=["tasks"], database=db, telemetry=options)`.
-- In the Projects example, generate `python` and `web`. Import `ProjectsClient`
-  and `ProblemError` from the shared package. Replace separate socket connections
-  and `problemOf` with `createClient` and `problemFrom` in TypeScript.
-- Regenerate Python WebSocket clients for the typed transport callbacks. In the calculator
-  example, treat `CalcSession.call()` results as `float`.
+- Set `DATABASE_URL` before importing `app.main` in the [reference service](examples/reference-service/README.md#test-the-task-api).
+  Pass `composition.for_test(features=["tasks"], database=db, telemetry=options)`
+  to `create_app` in place of separate arguments.
+- Generate Projects targets `python` and `web`. Import `ProjectsClient` and `ProblemError`
+  together. Use TypeScript `createClient` and `problemFrom` in place of separate socket
+  connections and `problemOf`. Regenerate typed callbacks and expect `float` from `CalcSession.call()`.
 
 ### Added
 
@@ -504,6 +309,11 @@ you register handlers after creating a `Feature`.
 
 ### Fixed
 
+- Regenerate SDKs for unknown enum values and recursive unions. Fields keep their
+  SDK names when the server adds enum members. Recursive variant selection
+  avoids repeated traversal of the same object and schema.
+- Regenerate WebSocket clients to drain queued messages, route concurrent
+  streams to their subscribers and close clients with pending requests.
 - `fastapi-canon explain` uses current API names and working guide links, for
   example `fastapi-canon explain canon.providers.E004` for WebRTC sessions.
 - Sockets, binary streams and router-owned connections without `version=` use the
