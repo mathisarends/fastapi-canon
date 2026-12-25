@@ -58,7 +58,7 @@ def trusted_origin(connection: HTTPConnection) -> bool:
 
 
 @authenticated(
-    error=Error(error=Unauthenticated, status=401, code="login_required"),
+    denied=Error(error=Unauthenticated, status=401, code="login_required"),
     expires_at=lambda login: login.expires_at,
 )
 async def signed_in(connection: HTTPConnection, sessions: Inject[Sessions]) -> Login:

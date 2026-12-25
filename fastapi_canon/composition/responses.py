@@ -118,9 +118,9 @@ def validate_error_installation(
     handlers: tuple[tuple[type[Exception], ExceptionHandler], ...],
     *,
     registry: ErrorRegistry,
-    include_validation_error: bool,
+    include_validation_errors: bool,
     include_http_exceptions: bool,
-    include_unhandled_error: bool,
+    include_unhandled_errors: bool,
 ) -> tuple[CheckIssue, ...]:
     if app.openapi_schema is not None:
         msg = "install features before generating or caching OpenAPI"
@@ -131,15 +131,15 @@ def validate_error_installation(
         try:
             registry.install(
                 app,
-                include_validation_error=include_validation_error,
+                include_validation_errors=include_validation_errors,
                 include_http_exceptions=include_http_exceptions,
-                include_unhandled_error=include_unhandled_error,
+                include_unhandled_errors=include_unhandled_errors,
             )
             registry.install(
                 validation_app,
-                include_validation_error=include_validation_error,
+                include_validation_errors=include_validation_errors,
                 include_http_exceptions=include_http_exceptions,
-                include_unhandled_error=include_unhandled_error,
+                include_unhandled_errors=include_unhandled_errors,
             )
         except ConfigurationError as error:
             raise FeatureConfigurationError(str(error)) from error
@@ -149,9 +149,9 @@ def validate_error_installation(
     try:
         registry.install(
             validation_app,
-            include_validation_error=include_validation_error,
+            include_validation_errors=include_validation_errors,
             include_http_exceptions=include_http_exceptions,
-            include_unhandled_error=include_unhandled_error,
+            include_unhandled_errors=include_unhandled_errors,
         )
         document = validation_app.openapi()
     except ConfigurationError as error:

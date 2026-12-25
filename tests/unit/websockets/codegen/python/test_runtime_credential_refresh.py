@@ -50,7 +50,7 @@ async def test_expiry_refreshes_python_headers_or_stops_on_denial(
         return {"text": params.name}
 
     @authenticated(
-        error=Error(error=PermissionError, status=401, code="login_required"),
+        denied=Error(error=PermissionError, status=401, code="login_required"),
         expires_at=lambda login: FUTURE,
     )
     async def signed_in(connection: HTTPConnection) -> Login:

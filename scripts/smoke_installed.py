@@ -217,7 +217,7 @@ def _canon_check() -> None:
             "class Missing(Exception): pass\n"
             "missing = Error(error=Missing, status=404, code='missing')\n"
             "router = Router()\n"
-            "feature = Feature(name='api', routers=[router], errors=[missing])\n"
+            "feature = Feature(name='api', routers=[router], raises=[missing])\n"
             "@router.get('/')\n"
             "def endpoint(): raise Missing()\n",
             encoding="utf-8",
@@ -481,7 +481,7 @@ def _authentication_gates() -> None:
     class User:
         pass
 
-    @authenticated(error=authentication_required)
+    @authenticated(denied=authentication_required)
     async def signed_in(verified: None = Depends(require_user)) -> User:
         return User()
 

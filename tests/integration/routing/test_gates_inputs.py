@@ -50,7 +50,7 @@ login_required = Error(error=LoginRequired, status=401, code="login_required")
 relays: list[str] = []
 
 
-@authenticated(error=login_required)
+@authenticated(denied=login_required)
 async def device(authorization: Annotated[str, Header()]) -> Device:
     if authorization != "secret":
         raise LoginRequired

@@ -88,7 +88,7 @@ def test_inherited_stream_errors_stay_local_to_each_inclusion() -> None:
         FastAPI()
     )
     second = Composition(
-        features=[Feature(name="projects", routers=[child], errors=[project_missing])]
+        features=[Feature(name="projects", routers=[child], raises=[project_missing])]
     ).build(FastAPI())
 
     with TestClient(first) as client:

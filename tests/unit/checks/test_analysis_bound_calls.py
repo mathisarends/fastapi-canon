@@ -15,7 +15,7 @@ class Missing(Exception):
     pass
 
 missing = Error(error=Missing, status=404, code="missing", title="Missing")
-feature = Feature(name="api", errors=[missing])
+feature = Feature(name="api", raises=[missing])
 router = Router()
 """
 
@@ -101,7 +101,7 @@ def test_shared_auth_preserves_reraise_and_http_context(
         PRELUDE
         if contract != "unmapped"
         else PRELUDE.replace(
-            'feature = Feature(name="api", errors=[missing])',
+            'feature = Feature(name="api", raises=[missing])',
             "",
         )
     )
@@ -145,7 +145,7 @@ def test_callable_instances_do_not_hide_contract_gaps(
         PRELUDE
         if catalog
         else PRELUDE.replace(
-            'feature = Feature(name="api", errors=[missing])',
+            'feature = Feature(name="api", raises=[missing])',
             "",
         )
     )

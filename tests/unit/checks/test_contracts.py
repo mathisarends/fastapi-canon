@@ -27,7 +27,7 @@ class Unmapped(Exception):
 missing = Error(error=Missing, status=404, code="missing", title="Missing")
 router = Router()
 channel = Router(namespace="projects")
-feature = Feature(name="projects", routers=[router], errors=[missing])
+feature = Feature(name="projects", routers=[router], raises=[missing])
 """
 
 

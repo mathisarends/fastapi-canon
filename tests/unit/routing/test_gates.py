@@ -18,7 +18,7 @@ def test_invalid_requirements_are_not_treated_as_public(invalid: Any) -> None:
 def test_authentication_and_denial_require_matching_statuses() -> None:
     error = Error(error=ValueError, status=400, code="invalid")
     with pytest.raises(ConfigurationError, match="401"):
-        authenticated(error=error)
+        authenticated(denied=error)
     with pytest.raises(ConfigurationError, match="403"):
         gate(denied=error)
 
@@ -29,7 +29,7 @@ def test_authentication_rejects_an_async_expiry_selector() -> None:
 
     error = Error(error=ValueError, status=401, code="invalid")
     with pytest.raises(ConfigurationError, match="expires_at"):
-        authenticated(error=error, expires_at=expiry)  # type: ignore[arg-type]  # Invalid callback under test.
+        authenticated(denied=error, expires_at=expiry)  # type: ignore[arg-type]  # Invalid callback under test.
 
 
 def test_authentication_requires_a_concrete_return_type() -> None:
@@ -37,7 +37,7 @@ def test_authentication_requires_a_concrete_return_type() -> None:
         return None
 
     with pytest.raises(ConfigurationError, match="concrete identity"):
-        authenticated(error=Error(error=ValueError, status=401, code="invalid"))(
+        authenticated(denied=Error(error=ValueError, status=401, code="invalid"))(
             optional
         )
 
@@ -106,7 +106,7 @@ def test_gate_cannot_read_the_request_body() -> None:
 def test_authentication_raises_rejects_values_that_are_not_errors() -> None:
     error = Error(error=ValueError, status=401, code="invalid")
     with pytest.raises(ConfigurationError, match="raises"):
-        authenticated(error=error, raises=[KeyError])  # type: ignore[list-item]  # Invalid declaration under test.
+        authenticated(denied=error, raises=[KeyError])  # type: ignore[list-item]  # Invalid declaration under test.
 
 
 def test_websocket_cannot_silently_inherit_http_gate() -> None:

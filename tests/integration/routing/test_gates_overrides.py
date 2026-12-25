@@ -34,7 +34,7 @@ class Room:
     name: str
 
 
-@authenticated(error=Error(error=LoginRequired, status=401, code="login_required"))
+@authenticated(denied=Error(error=LoginRequired, status=401, code="login_required"))
 async def signed_in(connection: HTTPConnection) -> Identity:
     raise LoginRequired()
 

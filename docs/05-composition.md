@@ -44,15 +44,12 @@ dependencies, without `@inject`.
 
 [WebSocket operations](04-websockets.md) declared on a feature's routers share
 one connection at `/ws`. Configure it with `Composition(websocket=WebSocket(...))`.
-Register [background handlers](13-background.md) with
-`Feature(background=[background])`.
 
 ### Export the composition
 
-Export `composition` next to `app`, as above. Handlers start with the API unless
-it passes `background=False` to `build()` and a worker runs
-`await composition.run_background()`. [Tests](14-testing.md) derive their own app from
-it. A factory that returns only `FastAPI` rules both out.
+Export `composition` next to `app` for [tests](14-testing.md) and workers.
+To run jobs separately, pass `background=False` to `build()` and run
+`await composition.run_background()` in a worker.
 
 ## Bundles
 
@@ -134,7 +131,7 @@ from fastapi_canon import Inject, Router, authenticated, gate
 from app.features.sessions.presentation import errors
 
 
-@authenticated(error=login_required, raises=[login_unavailable])
+@authenticated(denied=login_required, raises=[login_unavailable])
 async def signed_in(
     connection: HTTPConnection,
     auth: Inject[AuthenticationService],
@@ -159,7 +156,8 @@ async def star(session: Inject[Session], sessions: Inject[Sessions]) -> SessionR
     return await sessions.star(session)
 ```
 
-The return annotation decides what `@gate()` does:
+Use `denied=` for 401 on `@authenticated(...)` and 403 on a boolean `@gate()`.
+The return annotation determines gate behavior.
 
 | Annotation | Behavior |
 | --- | --- |
@@ -272,11 +270,13 @@ projects = Feature(
 app = Composition(features=[projects], telemetry=Telemetry()).build(FastAPI())
 ```
 
-| Integration | On `Feature` | On `Composition` |
+| Setting | On `Feature` | On `Composition` |
 | --- | --- | --- |
+| [Errors](02-errors.md) | `raises=[missing]` | `errors=ErrorOptions(...)` |
+| [Background](13-background.md) | `jobs=[background]` | `build(app, background=False)` |
 | [Database](09-database.md) | `tables=`, optional | `database=`, required |
 | [Telemetry](10-observability.md) | `instrumentation=`, optional | `telemetry=`, required |
-| [MCP](12-mcp.md) | `@router.mcp.*` or `mcp=` | `mcp=`, required |
+| [MCP](12-mcp.md) | `@router.mcp.*` or `mcp_mounts=` | `mcp=`, required |
 | [WebRTC](11-webrtc.md) | `@router.webrtc(path)` | `webrtc=`, optional |
 | [Your own](21-public-api.md#custom-integrations) | `integrations=[part]` | `integrations=[service]`, optional with `auto_enable` |
 

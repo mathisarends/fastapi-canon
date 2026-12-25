@@ -94,7 +94,7 @@ def callable_application(options: Telemetry) -> FastAPI:
                 name="items",
                 providers=[Dependencies],
                 routers=[router],
-                errors=[
+                raises=[
                     Error(error=Missing, status=404, code="missing", title="Missing")
                 ],
                 instrumentation=[
@@ -395,7 +395,7 @@ def test_declared_client_errors_are_expected_without_explicit_types(
     feature = Feature(
         name="items",
         providers=[Dependencies],
-        errors=[Error(error=Missing, status=status, code="missing", title="Missing")],
+        raises=[Error(error=Missing, status=status, code="missing", title="Missing")],
         instrumentation=[Instrumentation(port=Repository)],
     )
     with SpanCapture() as capture:

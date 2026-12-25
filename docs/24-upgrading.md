@@ -6,6 +6,7 @@ Apply changes in order.
 
 | Area | Before | Now |
 | --- | --- | --- |
+| Feature | `errors=`, `mcp=`, `background=` | [`raises=`, `mcp_mounts=`, `jobs=`](05-composition.md#integrations) |
 | WebRTC | `@webrtc(path)`, `Feature(webrtc=[video])` | [`@router.webrtc(path)`](11-webrtc.md), `Feature(routers=[router])` |
 | Viewer | `Feature.name` | Set `Router(namespace=...)` and regenerate |
 | Decorators | Bare decorators, positional names | [Call decorators and use `name=`](20-routers.md#operation-names) |
@@ -14,8 +15,8 @@ Apply changes in order.
 | HTTP | `APIRouter` from `fastapi_canon` | `Router` |
 | HTTP | `Error(Missing, ...)`, `exception=` | `Error(error=Missing, ...)` |
 | HTTP | `policy=RouterPolicy(...)` | `requires=`, `dependencies=` and `raises=` on the router |
-| HTTP | `authenticated(User, error=...)` | [`@authenticated(error=...)`](05-composition.md#access-gates) on a function that returns `User` |
-| HTTP | `ErrorRegistry(errors=[...]).install(app)` | `Feature(errors=[...])` and `Composition(errors=ErrorOptions(...))` |
+| HTTP | `authenticated(error=...)` | [`@authenticated(denied=...)`](05-composition.md#access-gates) returning `User` |
+| HTTP | `ErrorRegistry(errors=[...]).install(app)` | `Feature(raises=[...])` and `Composition(errors=ErrorOptions(...))` |
 | HTTP | `registry.responses(error)` on a FastAPI router | [`Router(include=[router], raises=[error])`](20-routers.md#include-a-fastapi-router) |
 | HTTP | `install_openapi_contracts(app)` | Remove the call |
 | HTTP | A `@gate()` function without a return annotation | `-> bool` or the class it returns |
@@ -27,9 +28,9 @@ Apply changes in order.
 | Telemetry | `instrument(A, B, expected=errors)` | `instrumentation=[Instrumentation(A, expected=errors), Instrumentation(B, expected=errors)]` |
 | Logging | `Logging(service="tasks")`, `console(service_name="tasks")` | `Composition(service="tasks")` |
 | Logging | `logs.activate(service=...)`, `logs.uvicorn_config(service=...)` | `activate_logging(logs, service=...)`, `uvicorn_config(logs, service=...)` |
-| Background | `Workers`, `@workers.worker()`, `Feature(workers=...)`, `run_workers()` | `Background`, `@background.task()`, `Feature(background=...)`, `run_background()` |
-| Background | `workers=True` | Remove it. Pass `background=False` to `build()` in API-only processes. |
-| MCP | `integrations=[McpMount(...)]`, `Inject` from `fastapi_canon.integrations.mcp` | `mcp=[McpMount(...)]` on `Feature`, `Inject` from `fastapi_canon` |
+| Background | `Workers`, `@workers.worker()`, `Feature(workers=...)`, `run_workers()` | `Background`, `@background.task()`, `Feature(jobs=...)`, `run_background()` |
+| Background | `workers=True` | Use `build(app, background=False)` for API-only processes. |
+| MCP | `integrations=[McpMount(...)]`, `Inject` from `fastapi_canon.integrations.mcp` | `mcp_mounts=[McpMount(...)]` on `Feature`, `Inject` from `fastapi_canon` |
 | MCP | `McpServer`, `@server.tool` | [`@router.mcp.tool()`](#move-mcp-tools-onto-routers) on a `Router`; `FastMCP` in `McpMount` |
 | Install | The `sse` and `websockets` extras | Remove them. The base install includes both. |
 | Clients | `sse` and `websockets` commands, `rpcgen.toml` | [`fastapi-canon generate`](#move-standalone-clients-to-generate) |
@@ -331,7 +332,7 @@ Native `@router.websocket` remains available on routers without gates.
 | Previous setting | Replacement |
 | --- | --- |
 | Authentication, permissions, Origin checks | [`requires=`](20-routers.md#protect-websocket-operations) on the router or connection |
-| Credential expiry via a context | [`@authenticated(error=..., expires_at=lambda login: login.expires_at)`](integrations/websockets/03-connections-and-lifecycle.md#authentication-and-credential-expiry) |
+| Credential expiry via a context | [`@authenticated(denied=..., expires_at=lambda login: login.expires_at)`](integrations/websockets/03-connections-and-lifecycle.md#authentication-and-credential-expiry) |
 | Shared connection settings | Pass [`middleware=` or `limits=`](20-routers.md#share-websocket-connection-options) to each connection. Included routers inherit gates only for access control. |
 | `strict_errors=` | Remove the flag. Declare errors with `raises=` on methods and streams. |
 | `hooks=`, `resolver=`, `before_accept=`, `error_mapper=` | See the [current replacements](#update-websocket-applications) |
@@ -491,7 +492,7 @@ Regenerate your TypeScript `app-sdk`. Call methods on their namespace, such as
   callers need to replace in `providers()` so `Composition.override()` can
   replace them.
 - Move any worker or CLI error mappings from the HTTP router factory to a
-  feature's `errors=`. `Composition.container()` skips the HTTP router factory
+  feature's `raises=`. `Composition.container()` skips the HTTP router factory
   and exception-handler checks.
 - Run `uv run fastapi-canon skill install` to install the renamed skill. Then
   remove the old `build-canon-backend` directories under `.agents/skills/` and

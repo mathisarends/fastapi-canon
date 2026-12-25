@@ -37,23 +37,23 @@ from .errors import (
 )
 from .lifespans import DeclaredLifespan, lifespan_injection
 from .routers import router_contributions, shared_socket
-from .settings import SharedWebSocket, feature_contributions
+from .settings import SharedWebSocket, feature_contributions, sequence_items
 
 
 @dataclass(frozen=True, slots=True, init=False)
 class Feature:
     name: str
     routers: tuple[APIRouter, ...]
-    background: tuple[Background, ...]
+    jobs: tuple[Background, ...]
     providers: tuple[Provider | Callable[[], Provider], ...]
     tables: tuple[type | SqlTable, ...]
     instrumentation: tuple[type | TelemetryPart, ...]
-    mcp: tuple[McpPart, ...]
+    mcp_mounts: tuple[McpPart, ...]
     integrations: tuple[IntegrationPart, ...]
     all_integrations: tuple[IntegrationPart, ...] = field(
         init=False, repr=False, compare=False
     )
-    errors: tuple[AnyError, ...]
+    raises: tuple[AnyError, ...]
     exception_handlers: Mapping[type[Exception], ExceptionHandler]
     lifespan: DeclaredLifespan | None
     checks: tuple[FeatureCheck, ...]
@@ -64,15 +64,15 @@ class Feature:
         *,
         name: str,
         routers: Sequence[APIRouter] = (),
-        background: Sequence[Background] = (),
+        jobs: Sequence[Background] = (),
         providers: Sequence[Provider | Callable[[], Provider]] = (),
-        errors: Sequence[AnyError] = (),
+        raises: Sequence[AnyError] = (),
         exception_handlers: Mapping[type[Exception], ExceptionHandler] | None = None,
         lifespan: DeclaredLifespan | None = None,
         checks: Sequence[FeatureCheck] = (),
         tables: Sequence[type | SqlTable] = (),
         instrumentation: Sequence[type | TelemetryPart] = (),
-        mcp: Sequence[McpPart] = (),
+        mcp_mounts: Sequence[McpPart] = (),
         integrations: Sequence[IntegrationPart] = (),
     ) -> None:
         object.__setattr__(self, "checks", _normalize_checks(checks))
@@ -80,13 +80,12 @@ class Feature:
         owner = f"feature {feature_name!r}"
         declared_routers = unique_instances(routers, APIRouter, f"{owner} routers")
         sessions = router_contributions(declared_routers)
-        declared = declared_errors(errors, owner=owner)
+        declared = declared_errors(raises, owner=owner)
         object.__setattr__(self, "name", feature_name)
         object.__setattr__(self, "routers", declared_routers)
+        job_groups = sequence_items(jobs, f"{owner} jobs", kind="Background")
         object.__setattr__(
-            self,
-            "background",
-            unique_instances(background, Background, f"{owner} background"),
+            self, "jobs", unique_instances(job_groups, Background, f"{owner} jobs")
         )
         object.__setattr__(
             self,
@@ -97,7 +96,7 @@ class Feature:
             owner=owner,
             tables=tables,
             instrumentation=instrumentation,
-            mcp=mcp,
+            mcp_mounts=mcp_mounts,
             sessions=sessions,
             integrations=integrations,
         )
@@ -108,7 +107,7 @@ class Feature:
             "exception_handlers",
             exception_handler_map(exception_handlers, owner=owner),
         )
-        object.__setattr__(self, "errors", declared)
+        object.__setattr__(self, "raises", declared)
         object.__setattr__(
             self, "lifespan", _validate_lifespan(lifespan, feature_name=feature_name)
         )
@@ -119,7 +118,7 @@ class Feature:
     @property
     def error_registry(self) -> ErrorRegistry | None:
         return feature_error_registry(
-            self.name, self.routers, self.errors, parts=self.all_integrations
+            self.name, self.routers, self.raises, parts=self.all_integrations
         )
 
 
@@ -127,35 +126,35 @@ class Feature:
 class ErrorOptions:
     type_base: str | None
     catalog_name: str | None
-    include_validation_error: bool
+    include_validation_errors: bool
     include_http_exceptions: bool
-    include_unhandled_error: bool
+    include_unhandled_errors: bool
 
     def __init__(
         self,
         *,
         type_base: str | None = None,
         catalog_name: str | None = "application",
-        include_validation_error: bool = True,
+        include_validation_errors: bool = True,
         include_http_exceptions: bool = True,
-        include_unhandled_error: bool = True,
+        include_unhandled_errors: bool = True,
     ) -> None:
         try:
             validated = ErrorRegistry(errors=[], type_base=type_base, name=catalog_name)
         except ErrorConfigurationError as error:
             raise FeatureConfigurationError(str(error)) from error
-        validate_bool(include_validation_error, "include_validation_error")
+        validate_bool(include_validation_errors, "include_validation_errors")
         validate_bool(include_http_exceptions, "include_http_exceptions")
-        validate_bool(include_unhandled_error, "include_unhandled_error")
+        validate_bool(include_unhandled_errors, "include_unhandled_errors")
         object.__setattr__(self, "type_base", validated.type_base)
         object.__setattr__(self, "catalog_name", validated.name)
         object.__setattr__(
             self,
-            "include_validation_error",
-            include_validation_error,
+            "include_validation_errors",
+            include_validation_errors,
         )
         object.__setattr__(self, "include_http_exceptions", include_http_exceptions)
-        object.__setattr__(self, "include_unhandled_error", include_unhandled_error)
+        object.__setattr__(self, "include_unhandled_errors", include_unhandled_errors)
 
 
 def shared_connection(
@@ -183,7 +182,7 @@ def feature_for_test(
             instrumentation=(
                 feature.instrumentation if TelemetryIntegration in enabled else ()
             ),
-            mcp=feature.mcp if McpIntegration in enabled else (),
+            mcp_mounts=feature.mcp_mounts if McpIntegration in enabled else (),
             integrations=integrations,
         )
         if WebRTCIntegration not in enabled:
@@ -198,7 +197,7 @@ def feature_for_test(
     return Feature(
         name=feature.name,
         providers=feature.providers,
-        errors=tuple(registry) if registry is not None else (),
+        raises=tuple(registry) if registry is not None else (),
         exception_handlers=feature.exception_handlers,
     )
 

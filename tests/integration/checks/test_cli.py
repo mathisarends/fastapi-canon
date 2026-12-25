@@ -50,7 +50,7 @@ def read_document() -> str:
 
 feature = Feature(
     name='files', routers=[router],
-    errors=[{"missing" if contract == "undeclared" else ""}],
+    raises=[{"missing" if contract == "undeclared" else ""}],
 )
 app = FastAPI()
 Composition(

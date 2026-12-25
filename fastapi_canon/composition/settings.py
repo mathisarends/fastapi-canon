@@ -36,7 +36,7 @@ class Inherit(Enum):
 class FeatureContributions:
     tables: tuple[type | SqlTable, ...]
     instrumentation: tuple[type | TelemetryPart, ...]
-    mcp: tuple[McpPart, ...]
+    mcp_mounts: tuple[McpPart, ...]
     integrations: tuple[IntegrationPart, ...]
     all_integrations: tuple[IntegrationPart, ...]
 
@@ -64,7 +64,7 @@ class AppServices:
 _FEATURE_OPTIONS: Mapping[type[Integration], str] = {
     DatabaseIntegration: "tables",
     TelemetryIntegration: "instrumentation",
-    McpIntegration: "mcp",
+    McpIntegration: "mcp_mounts",
 }
 _APP_OPTIONS: Mapping[type[Integration], str] = {
     DatabaseIntegration: "database",
@@ -79,13 +79,13 @@ def feature_contributions(
     owner: str,
     tables: Sequence[type | SqlTable],
     instrumentation: Sequence[type | TelemetryPart],
-    mcp: Sequence[McpPart],
+    mcp_mounts: Sequence[McpPart],
     sessions: Sequence[IntegrationPart],
     integrations: Sequence[IntegrationPart],
 ) -> FeatureContributions:
-    rows = _sequence(tables, f"{owner} tables")
-    ports = _sequence(instrumentation, f"{owner} instrumentation")
-    mounts = _instances(mcp, McpPart, f"{owner} mcp")
+    rows = sequence_items(tables, f"{owner} tables")
+    ports = sequence_items(instrumentation, f"{owner} instrumentation")
+    mounts = _mounts(mcp_mounts, f"{owner} mcp_mounts")
     custom = _custom_parts(integrations, f"{owner} integrations")
     parts: list[IntegrationPart] = []
     if rows:
@@ -96,7 +96,7 @@ def feature_contributions(
     return FeatureContributions(
         tables=rows,
         instrumentation=ports,
-        mcp=mounts,
+        mcp_mounts=mounts,
         integrations=custom,
         all_integrations=tuple(parts),
     )
@@ -161,14 +161,13 @@ def missing_integration_hint(kind: type[Integration]) -> str:
     return f"Pass {option}= to Composition."
 
 
-def _instances[ItemT](
-    values: Sequence[ItemT], kind: type[ItemT], name: str
-) -> tuple[ItemT, ...]:
-    items = _sequence(values, name)
+def _mounts(values: Sequence[McpPart], name: str) -> tuple[McpPart, ...]:
+    items = sequence_items(values, name, kind="McpMount")
     for index, item in enumerate(items):
-        if not isinstance(item, kind):
+        if not isinstance(item, McpPart):
             raise FeatureConfigurationError(
-                f"{name}[{index}] cannot be a {type(item).__name__}"
+                f"{name}[{index}] expects a McpMount, got {type(item).__name__}. "
+                "Pass Mcp to Composition(mcp=...)."
             )
     return items
 
@@ -176,7 +175,7 @@ def _instances[ItemT](
 def _custom_parts(
     values: Sequence[IntegrationPart], name: str
 ) -> tuple[IntegrationPart, ...]:
-    parts = _sequence(values, name)
+    parts = sequence_items(values, name)
     for index, part in enumerate(parts):
         owner = getattr(type(part), "integration", None)
         if not isinstance(owner, type) or not issubclass(owner, Integration):
@@ -194,7 +193,7 @@ def _custom_parts(
 
 
 def _custom_integrations(values: Sequence[Integration]) -> tuple[Integration, ...]:
-    integrations = _sequence(values, "integrations")
+    integrations = sequence_items(values, "integrations")
     seen: set[type[Integration]] = set()
     for index, item in enumerate(integrations):
         if not isinstance(item, Integration):
@@ -214,9 +213,12 @@ def _custom_integrations(values: Sequence[Integration]) -> tuple[Integration, ..
     return integrations
 
 
-def _sequence[ItemT](values: Sequence[ItemT], name: str) -> tuple[ItemT, ...]:
+def sequence_items[ItemT](
+    values: Sequence[ItemT], name: str, *, kind: str | None = None
+) -> tuple[ItemT, ...]:
     if not isinstance(values, Sequence) or isinstance(values, str | bytes):
-        raise FeatureConfigurationError(f"{name} must be a sequence")
+        expected = f" of {kind} instances" if kind else ""
+        raise FeatureConfigurationError(f"{name} must be a sequence{expected}")
     return tuple(values)
 
 

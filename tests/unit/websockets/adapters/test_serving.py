@@ -297,7 +297,7 @@ def test_authentication_denies_the_handshake_with_status_and_headers(
         error=SignInRequired, status=401, code="sign_in_required", headers=CHALLENGE
     )
 
-    @authenticated(error=sign_in_required)
+    @authenticated(denied=sign_in_required)
     async def signed_in(connection: HTTPConnection) -> Actor:
         if connection.headers.get("authorization") == "Bearer secret":
             return Actor("ada")

@@ -39,7 +39,7 @@ class Account:
     name: str
 
 
-@authenticated(error=Error(error=LoginRequired, status=401, code="login_required"))
+@authenticated(denied=Error(error=LoginRequired, status=401, code="login_required"))
 async def signed_in(connection: HTTPConnection) -> Account:
     name = connection.cookies.get("access")
     if not name:
@@ -70,7 +70,7 @@ login_unavailable = Error(error=LoginUnavailable, status=503, code="login_unavai
 
 
 @authenticated(
-    error=Error(error=LoginRequired, status=401, code="login_required"),
+    denied=Error(error=LoginRequired, status=401, code="login_required"),
     raises=[login_unavailable],
 )
 async def configured(connection: HTTPConnection) -> Account:
@@ -413,7 +413,7 @@ def test_websocket_service_and_stream_reuse_one_authenticated_account(
     services.provide(Service)
     services.provide(Accounts)
 
-    @authenticated(error=Error(error=LoginRequired, status=401, code="login_required"))
+    @authenticated(denied=Error(error=LoginRequired, status=401, code="login_required"))
     async def login(connection: HTTPConnection, accounts: Inject[Accounts]) -> Account:
         name = connection.cookies.get("access")
         if not name:
@@ -476,11 +476,11 @@ def test_lazy_websocket_login_keeps_the_earliest_connection_deadline(
 ) -> None:
     error = Error(error=LoginRequired, status=401, code="login_required")
 
-    @authenticated(error=error, expires_at=lambda account: first)
+    @authenticated(denied=error, expires_at=lambda account: first)
     async def login() -> Account:
         return Account("ada")
 
-    @authenticated(error=error, expires_at=lambda token: second)
+    @authenticated(denied=error, expires_at=lambda token: second)
     def authorize_device() -> str:
         return "device"
 
@@ -505,7 +505,7 @@ def test_lazy_websocket_login_keeps_the_earliest_connection_deadline(
 
 def test_expired_login_is_denied_before_accept_without_changing_http() -> None:
     @authenticated(
-        error=Error(error=LoginRequired, status=401, code="login_required"),
+        denied=Error(error=LoginRequired, status=401, code="login_required"),
         expires_at=lambda account: 1.0,
     )
     def login() -> Account:

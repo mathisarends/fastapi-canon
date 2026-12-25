@@ -20,7 +20,7 @@ async def answer_for(key: str) -> str:
 
 def composition(*routers: Router, mount: McpMount | None = None) -> Composition:
     mounts = [] if mount is None else [mount]
-    feature = Feature(name="tasks", routers=routers, mcp=mounts)
+    feature = Feature(name="tasks", routers=routers, mcp_mounts=mounts)
     return Composition(features=[feature], mcp=Mcp())
 
 

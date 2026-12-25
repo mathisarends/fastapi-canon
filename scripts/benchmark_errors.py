@@ -90,7 +90,7 @@ def _project(root: Path, *, features: int, routes: int, depth: int) -> None:
         "missing = Error(error=Missing, status=404, code='missing')\n"
         "unauthorized = Error(error=Unauthorized, status=401, code='unauthorized', "
         "title='Unauthorized')\n"
-        "feature = Feature(name='errors', errors=[missing, unauthorized])\n",
+        "feature = Feature(name='errors', raises=[missing, unauthorized])\n",
         encoding="utf-8",
     )
     helpers = [

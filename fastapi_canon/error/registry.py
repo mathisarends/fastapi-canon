@@ -166,16 +166,16 @@ class ErrorRegistry:
         self,
         app: FastAPI,
         *,
-        include_validation_error: bool = True,
+        include_validation_errors: bool = True,
         include_http_exceptions: bool = True,
-        include_unhandled_error: bool = True,
+        include_unhandled_errors: bool = True,
     ) -> None:
         install_handlers(
             self,
             app,
-            include_validation_error=include_validation_error,
+            include_validation_errors=include_validation_errors,
             include_http_exceptions=include_http_exceptions,
-            include_unhandled_error=include_unhandled_error,
+            include_unhandled_errors=include_unhandled_errors,
         )
 
     def _initialize(

@@ -118,7 +118,7 @@ def provider_overrides(
 def background_plan(composition: CompositionConfig) -> BackgroundPlan:
     groups: list[Background] = []
     for feature in composition.all_features:
-        groups.extend(feature.background)
+        groups.extend(feature.jobs)
     return BackgroundPlan(groups)
 
 

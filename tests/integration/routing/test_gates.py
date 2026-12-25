@@ -48,7 +48,7 @@ class Renewal:
 login_required = Error(error=LoginRequired, status=401, code="login_required")
 
 
-@authenticated(error=login_required)
+@authenticated(denied=login_required)
 async def signed_in(request: Request) -> Account:
     name = request.cookies.get("access")
     if not name:
@@ -56,7 +56,7 @@ async def signed_in(request: Request) -> Account:
     return Account(name)
 
 
-@authenticated(error=login_required)
+@authenticated(denied=login_required)
 def refresh_token(request: Request) -> Renewal:
     name = request.cookies.get("refresh")
     if not name:
@@ -256,7 +256,7 @@ def test_only_literal_true_grants_access(decision: Any) -> None:
 
 
 def test_missing_authentication_service_fails_preflight() -> None:
-    @authenticated(error=login_required)
+    @authenticated(denied=login_required)
     async def needs_service(service: Inject[Renewal]) -> Account:
         return Account(service.name)
 
@@ -294,7 +294,7 @@ def test_authentication_shares_one_lookup_with_gates_handler_and_service() -> No
     services.provide(Accounts)
     services.provide(Invitations)
 
-    @authenticated(error=login_required)
+    @authenticated(denied=login_required)
     async def login(connection: HTTPConnection, accounts: Inject[Accounts]) -> Account:
         return await accounts.authenticate(connection.cookies["access"])
 
@@ -336,7 +336,7 @@ def test_sse_receives_the_verified_value_after_authentication_scope_closes() -> 
             finally:
                 lifecycle.append("closed")
 
-    @authenticated(error=login_required)
+    @authenticated(denied=login_required)
     async def login(name: Inject[str]) -> Account:
         lifecycle.append("login")
         return Account(name)
@@ -429,7 +429,7 @@ def test_other_routes_cannot_inject_an_identity_without_authentication() -> None
 def test_invalid_authentication_result_never_reaches_a_handler() -> None:
     invalid: Any = None
 
-    @authenticated(error=login_required)
+    @authenticated(denied=login_required)
     async def broken() -> Account:
         return invalid
 

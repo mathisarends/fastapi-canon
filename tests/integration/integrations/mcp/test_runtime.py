@@ -135,7 +135,7 @@ async def test_mount_serves_skill_catalog_alongside_router_tools() -> None:
     feature = Feature(
         name="portfolio",
         routers=[router],
-        mcp=[McpMount(server=skills, namespace="portfolio")],
+        mcp_mounts=[McpMount(server=skills, namespace="portfolio")],
     )
     app = Composition(features=[feature], mcp=Mcp()).build(FastAPI())
 
@@ -407,7 +407,7 @@ async def test_resources_and_prompts_use_dishka() -> None:
 def test_mounts_require_explicit_composition_options() -> None:
     feature = Feature(
         name="portfolio",
-        mcp=[McpMount(server=FastMCP("Portfolio"), namespace="portfolio")],
+        mcp_mounts=[McpMount(server=FastMCP("Portfolio"), namespace="portfolio")],
     )
     with pytest.raises(FeatureConfigurationError, match="mcp="):
         Composition(features=[feature]).build(FastAPI())
@@ -416,7 +416,7 @@ def test_mounts_require_explicit_composition_options() -> None:
 def test_duplicate_namespaces_are_rejected() -> None:
     feature = Feature(
         name="portfolio",
-        mcp=[
+        mcp_mounts=[
             McpMount(server=FastMCP("First"), namespace="portfolio"),
             McpMount(server=FastMCP("Second"), namespace="portfolio"),
         ],
@@ -434,7 +434,7 @@ async def test_native_fastmcp_tools_need_no_providers() -> None:
 
     feature = Feature(
         name="native",
-        mcp=[McpMount(server=server, namespace="native")],
+        mcp_mounts=[McpMount(server=server, namespace="native")],
     )
     app = Composition(features=[feature], mcp=Mcp()).build(FastAPI())
     async with connected(app) as client:
@@ -461,7 +461,7 @@ async def test_mcp_lifespan_runs_once_inside_container_lifetime() -> None:
 async def test_composition_is_idempotent_with_mcp() -> None:
     feature = Feature(
         name="native",
-        mcp=[McpMount(server=FastMCP("Native"), namespace="native")],
+        mcp_mounts=[McpMount(server=FastMCP("Native"), namespace="native")],
     )
     composition = Composition(features=[feature], mcp=Mcp())
     app = composition.build(FastAPI())
@@ -557,7 +557,7 @@ def test_child_http_auth_is_rejected_instead_of_silently_ignored() -> None:
     )
     feature = Feature(
         name="protected",
-        mcp=[McpMount(server=server, namespace="protected")],
+        mcp_mounts=[McpMount(server=server, namespace="protected")],
     )
     with pytest.raises(FeatureConfigurationError, match="Mcp"):
         Composition(features=[feature], mcp=Mcp()).build(FastAPI())
@@ -851,7 +851,7 @@ async def test_root_masks_forwarded_execution_failures_when_requested(
         features=[
             Feature(
                 name="native",
-                mcp=[McpMount(server=server, namespace="native")],
+                mcp_mounts=[McpMount(server=server, namespace="native")],
             )
         ],
         mcp=Mcp(mask_error_details=masked),
@@ -869,7 +869,7 @@ def test_masking_endpoint_rejects_a_server_that_exposes_error_details() -> None:
         features=[
             Feature(
                 name="portfolio",
-                mcp=[
+                mcp_mounts=[
                     McpMount(
                         server=FastMCP("Masked", mask_error_details=True),
                         namespace="masked",
@@ -896,7 +896,7 @@ async def test_late_tool_registration_cannot_expose_a_duplicate_name(
 
     feature = Feature(
         name="collision",
-        mcp=[
+        mcp_mounts=[
             McpMount(server=first, namespace="a"),
             McpMount(server=second, namespace="a_b"),
         ],
@@ -924,7 +924,7 @@ async def test_late_prompt_registration_cannot_expose_a_duplicate_name(
 
     feature = Feature(
         name="collision",
-        mcp=[
+        mcp_mounts=[
             McpMount(server=first, namespace="a"),
             McpMount(server=second, namespace="a_b"),
         ],
@@ -954,7 +954,7 @@ async def test_distinct_versions_of_a_public_tool_name_remain_supported() -> Non
 
     feature = Feature(
         name="versions",
-        mcp=[
+        mcp_mounts=[
             McpMount(server=first, namespace="a"),
             McpMount(server=second, namespace="a_b"),
         ],
@@ -977,7 +977,7 @@ async def test_late_tool_registration_cannot_introduce_an_ambiguous_call() -> No
 
     feature = Feature(
         name="dynamic",
-        mcp=[
+        mcp_mounts=[
             McpMount(server=first, namespace="a"),
             McpMount(server=second, namespace="a_b"),
         ],

@@ -13,6 +13,6 @@ For Alembic migrations, see `fastapi-canon db --help`.
 - For several calls in one transaction, provide `ServiceScope[T]` at APP scope.
   Exit its `async with` block before yielding or waiting for input.
 
-Register a `Background` group on `Feature(background=[jobs])`. Events, periodic
+Register a `Background` group on `Feature(jobs=[jobs])`. Events, periodic
 runs and queue items each get a fresh REQUEST scope. Long-running listeners
 use APP scope. Pass business IDs explicitly, since jobs have no HTTP identity.

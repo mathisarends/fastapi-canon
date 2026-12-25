@@ -151,7 +151,7 @@ _EXPLANATIONS = {
     ),
     "canon.integrations.E001": _Explanation(
         "A feature contributes a part or router MCP operations to an integration that the composition does not enable.",
-        "Feature(name='tools', mcp=[McpMount(server=server, namespace='tools')]) requires Composition(mcp=Mcp()).",
+        "Feature(name='tools', mcp_mounts=[McpMount(server=server, namespace='tools')]) requires Composition(mcp=Mcp()).",
         "Enable the owning integration explicitly, for example Composition(mcp=Mcp(path='/mcp')), or remove the part from the feature.",
         _DOCS + "05-composition.md#integrations",
     ),
@@ -193,7 +193,7 @@ _EXPLANATIONS = {
     ),
     "canon.mcp.W001": _Explanation(
         "The root router declares gates, but a feature mounts an MCP server that they do not protect and the MCP endpoint has no authentication.",
-        "Composition(router_factory=lambda: Router(requires=signed_in), mcp=Mcp()) serves the tools of Feature(mcp=[McpMount(...)]) without a login.",
+        "Composition(router_factory=lambda: Router(requires=signed_in), mcp=Mcp()) serves the tools of Feature(mcp_mounts=[McpMount(...)]) without a login.",
         "Declare the tools with @router.mcp.tool() so the gates run, or pass Mcp(auth=...) or Mcp(auth_factory=...).",
         _DOCS + "12-mcp.md#authentication",
     ),

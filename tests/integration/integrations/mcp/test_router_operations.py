@@ -83,7 +83,7 @@ class Services(Provider):
 bearer = HTTPBearer(auto_error=False)
 
 
-@authenticated(error=login_required)
+@authenticated(denied=login_required)
 async def signed_in(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(bearer)],
     verifier: Inject[Verifier],
@@ -312,7 +312,7 @@ async def test_gate_override_replaces_the_gate_for_tools() -> None:
 
 
 async def test_gates_run_without_providers() -> None:
-    @authenticated(error=login_required)
+    @authenticated(denied=login_required)
     def visitor(connection: HTTPConnection) -> User:
         return User(connection.headers.get("x-user", "guest"))
 

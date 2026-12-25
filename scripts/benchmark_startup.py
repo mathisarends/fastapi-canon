@@ -84,7 +84,7 @@ def _application(routes: int) -> Composition:
                 raises=[missing],
             )(_read_item)
         features.append(
-            Feature(name=f"items{start}", routers=[router], errors=[missing])
+            Feature(name=f"items{start}", routers=[router], raises=[missing])
         )
     return Composition(features=features, prefix="/api/v1")
 

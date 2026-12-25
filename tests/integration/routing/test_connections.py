@@ -40,7 +40,7 @@ class Account:
     name: str
 
 
-@authenticated(error=LOGIN)
+@authenticated(denied=LOGIN)
 async def signed_in(connection: HTTPConnection) -> Account:
     name = connection.headers.get("X-User")
     if not name:

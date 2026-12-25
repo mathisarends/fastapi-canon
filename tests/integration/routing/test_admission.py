@@ -86,7 +86,7 @@ def test_admission_runs_in_order_and_closes_resources_before_accepting(
                 resource.closed = True
                 events.append("close")
 
-    @authenticated(error=Error(error=Denied, status=401, code="sign_in"))
+    @authenticated(denied=Error(error=Denied, status=401, code="sign_in"))
     async def signed_in(connection: HTTPConnection) -> User:
         events.append("authenticate")
         return User(connection.headers["x-token"])
@@ -186,7 +186,7 @@ def test_admission_runs_in_order_and_closes_resources_before_accepting(
 def test_router_gates_refuse_before_router_dependencies_run() -> None:
     events: list[str] = []
 
-    @authenticated(error=Error(error=Denied, status=401, code="sign_in"))
+    @authenticated(denied=Error(error=Denied, status=401, code="sign_in"))
     async def signed_in(connection: HTTPConnection) -> User:
         if "x-token" not in connection.headers:
             raise Denied

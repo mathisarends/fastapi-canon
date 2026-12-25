@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import MetaData, Table
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import BackgroundOptions, Composition, ErrorOptions, Feature
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
 from fastapi_canon.integrations.database import Database
@@ -119,9 +119,26 @@ def test_for_test_shares_an_automatic_integration_with_its_source() -> None:
 @pytest.mark.parametrize(
     ("name", "value", "message"),
     [
+        pytest.param(
+            "jobs",
+            BackgroundOptions(),
+            "jobs must be a sequence of Background",
+            id="job-options",
+        ),
+        pytest.param(
+            "raises", ErrorOptions(), "raises must be a sequence", id="error-options"
+        ),
+        pytest.param(
+            "mcp_mounts",
+            Mcp(),
+            "mcp_mounts must be a sequence of McpMount",
+            id="mcp-options",
+        ),
         pytest.param("tables", Service, "tables must be a sequence", id="bare-table"),
         pytest.param("instrumentation", [Service()], "must be a class", id="instance"),
-        pytest.param("mcp", [Mcp()], r"mcp\[0\] cannot be a Mcp", id="app-mcp"),
+        pytest.param(
+            "mcp_mounts", [Mcp()], r"mcp_mounts\[0\] expects a McpMount", id="app-mcp"
+        ),
         pytest.param("integrations", [Service()], "integration part", id="no-owner"),
         pytest.param(
             "integrations",

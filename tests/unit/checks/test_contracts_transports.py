@@ -19,7 +19,7 @@ class Missing(Exception):
 missing = Error(error=Missing, status=404, code="missing")
 router = Router(namespace="media")
 jobs = Router(namespace="jobs")
-feature = Feature(name="jobs", routers=[jobs], errors=[missing])
+feature = Feature(name="jobs", routers=[jobs], raises=[missing])
 """
 
 HANDLERS = {

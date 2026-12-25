@@ -84,7 +84,7 @@ def install_openapi(
     registry: ErrorCatalog,
     app: FastAPI,
     *,
-    include_validation_error: bool,
+    include_validation_errors: bool,
     include_http_exceptions: bool,
     include_internal_error: bool = False,
 ) -> None:
@@ -98,7 +98,7 @@ def install_openapi(
         compiled = _compile_document(
             registry,
             document,
-            include_validation_error=include_validation_error,
+            include_validation_errors=include_validation_errors,
             include_http_exceptions=include_http_exceptions,
             include_internal_error=include_internal_error,
             inherited=_inherited_operations(app),
@@ -127,7 +127,7 @@ def _compile_document(
     registry: ErrorCatalog,
     document: dict[str, Any],
     *,
-    include_validation_error: bool,
+    include_validation_errors: bool,
     include_http_exceptions: bool,
     include_internal_error: bool = False,
     inherited: Mapping[str, tuple[tuple[AnyError, ...], tuple[int, ...]]] | None = None,
@@ -142,7 +142,7 @@ def _compile_document(
             compile_error_schema(registry, error),
         )
 
-    if include_validation_error:
+    if include_validation_errors:
         add_problem_component(
             components,
             "RequestValidationProblem",
@@ -243,7 +243,7 @@ def _compile_document(
                 success_media_type = response.pop(SUCCESS_EXTENSION, _MISSING)
                 if success_media_type is not _MISSING:
                     retain_success_content(response, success_media_type)
-        if include_validation_error:
+        if include_validation_errors:
             replaced_validation |= replace_default_validation_response(responses)
             if "422" in responses:
                 add_builtin_response(

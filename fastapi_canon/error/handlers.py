@@ -39,22 +39,22 @@ def install_handlers(
     registry: ErrorCatalog,
     app: FastAPI,
     *,
-    include_validation_error: bool,
+    include_validation_errors: bool,
     include_http_exceptions: bool,
-    include_unhandled_error: bool,
+    include_unhandled_errors: bool,
 ) -> None:
     if not isinstance(app, FastAPI):
         raise ErrorConfigurationError("app must be a FastAPI instance")
     options = (
-        include_validation_error,
+        include_validation_errors,
         include_http_exceptions,
-        include_unhandled_error,
+        include_unhandled_errors,
     )
     for name, value in zip(
         (
-            "include_validation_error",
+            "include_validation_errors",
             "include_http_exceptions",
-            "include_unhandled_error",
+            "include_unhandled_errors",
         ),
         options,
         strict=True,
@@ -79,7 +79,7 @@ def install_handlers(
 
     registry.require_resolved()
     if (
-        include_validation_error or include_unhandled_error
+        include_validation_errors or include_unhandled_errors
     ) and registry.type_base is None:
         msg = (
             "type_base is required when validation or unhandled-error normalization "
@@ -95,20 +95,20 @@ def install_handlers(
 
     if include_http_exceptions:
         _ensure_default_or_available(app, HTTPException, http_exception_handler)
-    if include_validation_error:
+    if include_validation_errors:
         _ensure_default_or_available(
             app, RequestValidationError, request_validation_exception_handler
         )
         _ensure_handler_available(app, ResponseValidationError)
-    if include_unhandled_error:
+    if include_unhandled_errors:
         _ensure_handler_available(app, Exception)
 
     reserved: set[type[Exception]] = set()
     if include_http_exceptions:
         reserved.add(HTTPException)
-    if include_validation_error:
+    if include_validation_errors:
         reserved.update((RequestValidationError, ResponseValidationError))
-    if include_unhandled_error:
+    if include_unhandled_errors:
         reserved.add(Exception)
     overlap = domain_classes & reserved
     if overlap:
@@ -118,9 +118,9 @@ def install_handlers(
             f"domain exceptions conflict with enabled normalization handlers: {names}"
         )
     builtin_codes = set()
-    if include_validation_error:
+    if include_validation_errors:
         builtin_codes.add("request_validation_error")
-    if include_validation_error or include_unhandled_error:
+    if include_validation_errors or include_unhandled_errors:
         builtin_codes.add("internal_server_error")
     for error in registry.errors:
         if error.code in builtin_codes:
@@ -131,9 +131,9 @@ def install_handlers(
     install_openapi(
         registry,
         app,
-        include_validation_error=include_validation_error,
+        include_validation_errors=include_validation_errors,
         include_http_exceptions=include_http_exceptions,
-        include_internal_error=include_validation_error or include_unhandled_error,
+        include_internal_error=include_validation_errors or include_unhandled_errors,
     )
     domain_handler = _domain_handler(registry)
     for exception_class in domain_classes:
@@ -148,14 +148,14 @@ def install_handlers(
             return _BodyLimitProblems(build())
 
         app.build_middleware_stack = build_with_body_limit_problems  # type: ignore[method-assign]  # Wrap FastAPI's lazy stack outside the body limiter.
-    if include_validation_error:
+    if include_validation_errors:
         app.add_exception_handler(
             RequestValidationError, _request_validation_handler(registry)
         )
         app.add_exception_handler(
             ResponseValidationError, _response_validation_handler(registry)
         )
-    if include_unhandled_error:
+    if include_unhandled_errors:
         app.add_exception_handler(Exception, _unhandled_handler(registry))
     setattr(app.state, INSTALLED_REGISTRY_STATE_KEY, registry)
     setattr(app.state, INSTALLED_HANDLERS_STATE_KEY, options)

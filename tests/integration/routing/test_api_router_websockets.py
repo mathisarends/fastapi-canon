@@ -63,7 +63,7 @@ class Recorder(Middleware):
             self.events.append(f"{self.label}:close")
 
 
-@authenticated(error=UNAUTHORIZED)
+@authenticated(denied=UNAUTHORIZED)
 async def signed_in(connection: HTTPConnection) -> User:
     return user_of(connection)
 
@@ -125,7 +125,7 @@ def test_one_error_declaration_answers_http_and_rejects_the_handshake() -> None:
         title="Sign in first",
     )
 
-    @authenticated(error=sign_in_required)
+    @authenticated(denied=sign_in_required)
     async def login(connection: HTTPConnection) -> User:
         return user_of(connection)
 

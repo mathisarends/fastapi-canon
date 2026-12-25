@@ -74,7 +74,7 @@ async def test_http_scope_finishes_before_response_start(
             Feature(
                 name="items",
                 routers=[router],
-                errors=[
+                raises=[
                     Error(
                         error=Rejected,
                         type="urn:test:rejected",

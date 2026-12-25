@@ -15,7 +15,7 @@ from fastapi_canon.traversal import iter_contract_routes
 
 def declared_errors(errors: Sequence[AnyError], *, owner: str) -> tuple[AnyError, ...]:
     try:
-        return normalize_raises(errors, parameter=f"{owner} errors")
+        return normalize_raises(errors, parameter=f"{owner} raises")
     except ErrorConfigurationError as error:
         raise FeatureConfigurationError(str(error)) from error
 
