@@ -168,7 +168,8 @@ you register handlers after creating a `Feature`.
   structlog pipeline, place it after `format_exc_info` and before the renderer.
   Existing `Logging(redaction=...)` configurations need no changes.
 - Update [access log](docs/10-observability.md#request-logging) queries to use
-  `operation` for the WebSocket method name and `outcome` for its result.
+  `operation` for the WebSocket method, socket or binary stream name and
+  `outcome` for its result.
   WebSocket `method` is `WEBSOCKET`. Only HTTP records carry `status`.
   Remove `operation`, `outcome`, `job_id` and `job_name` from custom logging
   fields and `include_extra` or rename them.

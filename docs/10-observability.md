@@ -295,7 +295,9 @@ app = Composition(features=features, request_logging=True).build(FastAPI())
 
 Use `request_logging=True` for HTTP with your own handlers. `Logging` enables
 HTTP and WebSocket records on `fastapi_canon.access`. Both report the full
-route template, `duration_ms` and the registered `operation` or `null`.
+route template, `duration_ms` and `operation`. Sockets and binary streams log
+their registered name. Shared connections log `null` and identify each method
+on its request record.
 
 | Event | `method` | `outcome` | Additional fields |
 | --- | --- | --- | --- |
