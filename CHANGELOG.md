@@ -342,6 +342,9 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
 - Regenerate TypeScript clients for union fields that differ inside objects,
   arrays, tuples or dictionary values. Use camelCase for the selected member's
   fields. Keep dictionary keys unchanged.
+- Rerun `check errors` for `Router.add_api_route` and helpers that receive
+  a router, `router.mcp` or `router.ws` in a module-level call. Declare missing
+  errors and move nested registrations to module level to clear `CAN003`.
 
 ### Added
 

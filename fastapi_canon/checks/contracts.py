@@ -298,7 +298,9 @@ class CheckContracts:
         if target.attr in _HANDLER_OWNERS:
             owners = _HANDLER_OWNERS[target.attr]
             transport = _handler_transport(target.attr)
-        elif target.attr in HTTP_ROUTE_METHODS and isinstance(declaration, ast.Call):
+        elif isinstance(declaration, ast.Call) and (
+            target.attr in HTTP_ROUTE_METHODS or target.attr == "add_api_route"
+        ):
             owners = _API_ROUTERS
             transport = "sse" if self._event_stream(declaration, module) else "http"
         else:
@@ -310,6 +312,16 @@ class CheckContracts:
         order = self._owner_classes(target.value, module, enclosing, owners=owners)
         if order is not None:
             return transport if owners.intersection(order) else None
+        if enclosing is None and target.attr == "add_api_route":
+            return transport
+        for location, argument in self.source.helper_arguments(enclosing, target.value):
+            if self._operations_router(argument, location, attribute) is not None:
+                return transport
+            if (
+                _API_ROUTERS.intersection(owners)
+                and self.source.receiver(argument, location, None) in _API_ROUTERS
+            ):
+                return transport
         named = (
             attribute is not None
             and isinstance(target.value, ast.Attribute)
