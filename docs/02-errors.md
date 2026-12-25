@@ -182,7 +182,11 @@ values stay out of the issue.
 
 JSON-RPC keeps its numeric `error.code`. Read `error.data.code` and
 `error.data.details.issues` for invalid parameters. MCP returns `code` and `issues`
-in the JSON error message. A socket close can carry just the Canon code as its reason.
+in the JSON error message.
+
+An invalid WebSocket handshake returns a 422 problem when the server supports
+HTTP denials. Otherwise the app closes with 1008 and `validation_error`.
+A server can turn a pre-accept close into an HTTP 403.
 
 ## A readiness 503
 

@@ -6,7 +6,7 @@ from typing import Annotated
 import pytest
 from fastapi import Cookie, Depends, FastAPI, Header, Query
 from fastapi.testclient import TestClient
-from starlette.websockets import WebSocketDisconnect
+from starlette.testclient import WebSocketDenialResponse
 
 from fastapi_canon import (
     Composition,
@@ -160,11 +160,15 @@ def test_handshake_gate_reads_declared_header_and_query(kind: str) -> None:
             ("/recordings/live?mode=gif", secret),
         ):
             with (
-                pytest.raises(WebSocketDisconnect) as rejected,
+                pytest.raises(WebSocketDenialResponse) as rejected,
                 client.websocket_connect(path, headers=headers),
             ):
                 pytest.fail("The handshake was accepted")
-            assert rejected.value.code == 1008
+            assert rejected.value.status_code == 422
+            assert rejected.value.json()["code"] == "validation_error"
+            assert (
+                "secret" not in rejected.value.text and "gif" not in rejected.value.text
+            )
 
 
 @pytest.mark.parametrize(

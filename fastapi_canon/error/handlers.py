@@ -5,8 +5,13 @@ from fastapi import FastAPI, Request, WebSocket
 from fastapi.exception_handlers import (
     http_exception_handler,
     request_validation_exception_handler,
+    websocket_request_validation_exception_handler,
 )
-from fastapi.exceptions import RequestValidationError, ResponseValidationError
+from fastapi.exceptions import (
+    RequestValidationError,
+    ResponseValidationError,
+    WebSocketRequestValidationError,
+)
 from fastapi.utils import is_body_allowed_for_status_code
 from starlette.datastructures import Headers
 from starlette.exceptions import HTTPException
@@ -100,6 +105,11 @@ def install_handlers(
         _ensure_default_or_available(
             app, RequestValidationError, request_validation_exception_handler
         )
+        _ensure_default_or_available(
+            app,
+            WebSocketRequestValidationError,
+            websocket_request_validation_exception_handler,
+        )
         _ensure_handler_available(app, ResponseValidationError)
     if include_unhandled_errors:
         _ensure_handler_available(app, Exception)
@@ -108,7 +118,13 @@ def install_handlers(
     if include_http_exceptions:
         reserved.add(HTTPException)
     if include_validation_errors:
-        reserved.update((RequestValidationError, ResponseValidationError))
+        reserved.update(
+            (
+                RequestValidationError,
+                ResponseValidationError,
+                WebSocketRequestValidationError,
+            )
+        )
     if include_unhandled_errors:
         reserved.add(Exception)
     overlap = domain_classes & reserved
@@ -150,11 +166,18 @@ def install_handlers(
 
         app.build_middleware_stack = build_with_body_limit_problems  # type: ignore[method-assign]  # Wrap FastAPI's lazy stack outside the body limiter.
     if include_validation_errors:
-        app.add_exception_handler(
-            RequestValidationError, _request_validation_handler(registry)
-        )
+        validation_handler = _request_validation_handler(registry)
+        app.add_exception_handler(RequestValidationError, validation_handler)
+        app.add_exception_handler(WebSocketRequestValidationError, validation_handler)
         app.add_exception_handler(
             ResponseValidationError, _response_validation_handler(registry)
+        )
+    elif app.exception_handlers.get(WebSocketRequestValidationError) is cast(
+        ExceptionHandler, websocket_request_validation_exception_handler
+    ):
+        app.add_exception_handler(
+            WebSocketRequestValidationError,
+            cast(ExceptionHandler, _close_invalid_handshake),
         )
     if include_unhandled_errors:
         app.add_exception_handler(Exception, _unhandled_handler(registry))
@@ -271,8 +294,12 @@ async def _http_exception_handler(
 
 
 def _request_validation_handler(registry: ErrorCatalog) -> ExceptionHandler:
-    async def handler(request: Request | WebSocket, exception: Exception) -> Response:
-        if not isinstance(exception, RequestValidationError):
+    async def handler(
+        request: Request | WebSocket, exception: Exception
+    ) -> Response | None:
+        if not isinstance(
+            exception, RequestValidationError | WebSocketRequestValidationError
+        ):
             raise exception
         issues = validation_issues(exception.errors())
         payload: dict[str, JsonValue] = {
@@ -282,9 +309,17 @@ def _request_validation_handler(registry: ErrorCatalog) -> ExceptionHandler:
             "code": "validation_error",
             "issues": [issue.model_dump(mode="json") for issue in issues],
         }
-        return problem_response(request, payload, 422)
+        return await connection_response(
+            request, problem_response(request, payload, 422), code="validation_error"
+        )
 
     return cast(ExceptionHandler, handler)
+
+
+async def _close_invalid_handshake(
+    socket: WebSocket, _exception: WebSocketRequestValidationError
+) -> None:
+    await socket.close(code=1008, reason="validation_error")
 
 
 def _response_validation_handler(registry: ErrorCatalog) -> ExceptionHandler:
