@@ -124,14 +124,15 @@ try {
   for await (const event of api.projects.events({ projectId: project.id })) {
     console.log(event.sequence);
   }
-  await api.projects.cancel({ project_id: project.id });
+  await api.projects.cancel({ projectId: project.id });
 } finally {
   await api.close();
 }
 ```
 
-Use camelCase for path, query and header parameters. Put request data in `body`. `api.close()` cancels active
-requests and event streams.
+Use camelCase for parameters and model fields. Put request data in `body`.
+Dictionary keys and wire names stay unchanged. `api.close()` cancels
+active requests and event streams.
 
 ## WebSocket connections
 

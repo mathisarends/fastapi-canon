@@ -83,7 +83,7 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
         inputs.append(_body(types, request))
         required |= request.required
         media = [content.name for content in request.contents]
-    parts: dict[Any, Any] = {}
+    parts: dict[Any, Any] = {"operation": source}
     for location in ("query", "header"):
         if values := {
             p.name: Code(text=input_expression(p.name))
@@ -103,7 +103,7 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
     if REDIRECTS & responses.keys():
         parts["redirect"] = "manual"
     target = path_expression(path)
-    options = {Code(text="...options"): None, **parts} if parts else "options"
+    options = {Code(text="...options"): None, **parts}
     arguments = (input_argument(inputs, required=required),) if inputs else ()
     result = " | ".join(dict.fromkeys(result_types)) or "never"
     member = operation_path(source)

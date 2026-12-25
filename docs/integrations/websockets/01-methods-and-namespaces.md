@@ -310,12 +310,9 @@ after an uncertain delivery. Canon does not deduplicate requests.
 
 ## Pydantic models
 
-Field names are sent as written, so `project_id` stays `project_id`. For camelCase,
-give your models a shared base with `alias_generator=to_camel` and regenerate the
-clients. See [shared DTOs](../../06-codegen.md).
-
-Named parameters have no alias generator. Take a single params model to accept
-`projectId`:
+The TypeScript SDK exposes `projectId` for `project_id`. To change the JSON
+field on the wire too, set `alias_generator=to_camel` on your Pydantic model,
+take it as a single parameter and [regenerate](../../06-codegen.md).
 
 ```python
 @tasks.ws.method()

@@ -23,6 +23,7 @@ from fastapi_canon.codegen import (
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from tests.fixtures.app_sdk_bindings import app as rooms
+from tests.fixtures.app_sdk_fields import app as projects
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets
 from tests.fixtures.app_sdk_sockets import mixed
@@ -75,6 +76,114 @@ def test_sdk_maps_selected_operations_to_public_methods(
         },
         "websocket:projects.cancel": {"client": "projects.cancel"},
     }
+
+
+async def test_typescript_converts_only_declared_fields_across_transports(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.app_sdk_fields:app",
+        ),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    _build(tmp_path, "fields-consumer.ts")
+    async with asyncio.timeout(30), serve(projects) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "fields.mjs", base.replace("ws://", "http://")
+        )
+        assert runtime.returncode == 0, runtime.stderr
+
+
+def test_recursive_fields_union_variants_and_form_media_round_trip(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    document = _http_contract()
+    schemas = document["components"]["schemas"]
+    node = {"$ref": "#/components/schemas/Tree"}
+    schemas["Tree"] = {
+        "type": "object",
+        "properties": {
+            "node_id": {"type": "integer"},
+            "child_nodes": {"type": "array", "items": node},
+            "branch_data": {
+                "oneOf": [
+                    {
+                        "type": "object",
+                        "properties": {
+                            "event_kind": {"const": "typed"},
+                            "event_data": node,
+                        },
+                        "required": ["event_kind", "event_data"],
+                    },
+                    {
+                        "type": "object",
+                        "properties": {
+                            "event_kind": {"const": "free"},
+                            "event_data": {
+                                "type": "object",
+                                "additionalProperties": True,
+                            },
+                        },
+                        "required": ["event_kind", "event_data"],
+                    },
+                ],
+            },
+            "node_pair": {
+                "type": "array",
+                "prefixItems": [node, {"type": "object"}],
+                "items": False,
+                "minItems": 2,
+            },
+            "extra_value": {
+                "allOf": [
+                    {"properties": {"asset_key": _STRING}},
+                    {"properties": {"display-id": _STRING}},
+                ]
+            },
+        },
+        "required": ["node_id"],
+    }
+    form = {
+        "type": "object",
+        "properties": {
+            "upload_file": {"type": "string", "format": "binary"},
+            "item_count": {"type": "integer"},
+        },
+    }
+    document["paths"]["/tree"] = {
+        "post": {
+            "operationId": "wire.tree",
+            "requestBody": {
+                "required": True,
+                "content": {
+                    "application/json": {"schema": node},
+                    "multipart/form-data": {"schema": form},
+                    "application/x-www-form-urlencoded": {
+                        "schema": {
+                            "type": "object",
+                            "properties": {"item_count": {"type": "integer"}},
+                        }
+                    },
+                },
+            },
+            "responses": {
+                "200": {
+                    "description": "tree",
+                    "content": {"application/json": {"schema": node}},
+                }
+            },
+        }
+    }
+    (tmp_path / "contracts/openapi.json").write_text(json.dumps(document))
+    generate(load_config(config), offline=True)
+    _build(tmp_path)
+    runtime = _node(tmp_path, "tree.mjs")
+    assert runtime.returncode == 0, runtime.stderr
 
 
 def test_http_sdk_executes_documented_wire_formats(tmp_path: Path) -> None:
@@ -369,6 +478,8 @@ def test_websocket_model_alias_cannot_overwrite_internal_envelope(
         ("required-nullable", "Unsupported wire shape"),
         ("nullable-items", "Unsupported wire shape"),
         ("shared-input", "names both a path parameter and a query parameter"),
+        ("camel-intersection", r"alias-id.*alias_id"),
+        ("camel-model", r"screen-name.*screen_name"),
         ("camel-input", r"item_id.*itemId"),
         ("camel-body", r"body"),
         ("2XX", "Unsupported response status"),
@@ -410,6 +521,17 @@ def test_invalid_http_contract_leaves_prior_output_intact(
     elif change == "deepObject":
         params = paths["/path/{item_id}"]["get"]["parameters"]
         next(p for p in params if p["in"] == "query")["style"] = change
+    elif change == "camel-intersection":
+        document["components"]["schemas"]["Echo"] = {
+            "allOf": [
+                {"type": "object", "properties": {"alias-id": _STRING}},
+                {"type": "object", "properties": {"alias_id": _STRING}},
+            ]
+        }
+    elif change == "camel-model":
+        document["components"]["schemas"]["Echo"]["properties"].update(
+            {"screen-name": _STRING, "screen_name": _STRING}
+        )
     elif change == "camel-input":
         paths["/path/{item_id}"]["get"]["parameters"].append(
             {"name": "itemId", "in": "query", "schema": _STRING}

@@ -110,24 +110,24 @@ try {
   assert.equal(refreshes, 1);
   assert.deepEqual(seen.sort(), ["http", "http", "sse", "sse"]);
   await Promise.all([
-    api.projects.cancel({ project_id: 1 }),
-    api.projects.cancel({ project_id: 1 }),
+    api.projects.cancel({ projectId: 1 }),
+    api.projects.cancel({ projectId: 1 }),
   ]);
   assert.ok(seen.includes("websocket"));
   await assert.rejects(
-    session.projects.cancel({ project_id: 1 }),
+    session.projects.cancel({ projectId: 1 }),
     (error) =>
       error instanceof WebSocketError &&
       error instanceof TransportError &&
       error instanceof ApiError,
   );
-  await session.projects.cancel({ project_id: 1 });
+  await session.projects.cancel({ projectId: 1 });
   assert.equal(renewals, 1);
   for (const [run, status] of [
     [() => api.projects.get({ projectId: 0 }), 404],
     [() => events(0), 404],
     [() => events(2), undefined],
-    [() => api.projects.cancel({ project_id: 0 }), undefined],
+    [() => api.projects.cancel({ projectId: 0 }), undefined],
   ]) {
     await assert.rejects(run, (error) => {
       const problem = problemFrom(error);
@@ -150,7 +150,7 @@ try {
   await assert.rejects(api.projects.get({ projectId: 1 }), {
     name: "AbortError",
   });
-  await assert.rejects(api.projects.cancel({ project_id: 1 }), {
+  await assert.rejects(api.projects.cancel({ projectId: 1 }), {
     name: "AbortError",
   });
   await assert.rejects(events(1));
