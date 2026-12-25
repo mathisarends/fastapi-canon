@@ -34,8 +34,8 @@ for issue in report.issues:
     print(issue.hint)
 ```
 
-A check never starts lifespans, resolves services or opens connections. It does
-call your provider and router factories, so keep I/O out of them.
+Checks call provider and router factories. Keep them free of I/O. Checks skip
+lifespans, service resolution and connections.
 
 `check_app(app)` returns the findings and skipped checks from `build()` and also
 checks HTTP and WebSocket routes you added afterwards.
@@ -52,12 +52,12 @@ Read `report.issues` for each `CheckIssue` with its `code`, `severity`,
 | `skipped` | A prerequisite failed, or Canon cannot inspect this setup. |
 | `incomplete` | The check could not produce a valid result. |
 
-`report.has_errors` tells you about errors. `report.complete` is false when a
-check was skipped or incomplete.
+Read `report.has_errors` for errors. Skipped or incomplete checks set
+`report.complete` to false.
 
-Group built-in checks by the area before the first dot or colon in `name`.
-For example, `providers.webrtc:trackers:/watch` checks service bindings.
-Use `issue.code` to select the exact diagnostic.
+Group checks by the prefix in `name`, such as `providers` in
+`providers.webrtc:trackers:/watch`. Fix provider failures and rerun skipped
+WebSocket, WebRTC and MCP checks. Select diagnostics by `issue.code`.
 
 | Code | Problem |
 | --- | --- |
@@ -250,7 +250,7 @@ Follow the [application target rules](22-contracts.md#application-target-rules).
 | --- | --- |
 | `--fail-on warning` | Warnings also exit with 1. The default is `error`. |
 | `--require-complete` | Skipped or incomplete checks exit with 1. |
-| `--config fastapi-canon.toml` | Reads `checks.composition.app`, then `app`, then `codegen.app`. `--app` overrides the target and keeps the configured check policy, including when the file is discovered automatically. Repeat `--config` for [several applications](07-error-checking.md#several-applications). |
+| `--config fastapi-canon.toml` | Reads `checks.composition.app`, then `app`, then `codegen.app`. `--app` keeps the check policy even for auto-discovered configs. Repeat `--config` for [several applications](07-error-checking.md#several-applications). |
 
 Both checks exit with 0 for success, 1 for a policy failure and 2 for invalid
 inputs. Read `applications[].report` in the

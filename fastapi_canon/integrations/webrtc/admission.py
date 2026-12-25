@@ -37,7 +37,7 @@ def check_session(
     factory: Callable[..., object],
     servers: Callable[..., object] | None,
 ) -> None:
-    check = f"providers.webrtc:{context.feature}:{context.path}"
+    check = session_check_name(context.feature, context.path)
     if context.external_container:
         context.record(CheckResult(check, "skipped"))
         return
@@ -57,6 +57,10 @@ def check_session(
     for issue in dict.fromkeys(issues):
         context.report(issue)
     context.record(CheckResult(check, "failed" if issues else "passed"))
+
+
+def session_check_name(feature: str, path: str) -> str:
+    return f"providers.webrtc:{feature}:{path}"
 
 
 def resolver_after_gates(

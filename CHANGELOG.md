@@ -194,6 +194,9 @@ you register handlers after creating a `Feature`.
 
 #### Commands and check reports
 
+- After a provider failure, expect WebSocket operations, WebRTC sessions
+  and MCP namespaces with status `skipped`. Fix the graph before evaluating those checks.
+
 - `check composition --app` now honors `fail-on` and `require-complete` from
   the local project. Adjust `[checks.composition]` if CI starts returning 1.
 

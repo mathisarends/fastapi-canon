@@ -9,7 +9,7 @@ from dishka import AsyncContainer
 from fastapi import APIRouter, FastAPI
 from fastapi.params import Depends
 
-from fastapi_canon.diagnostics import CheckReport
+from fastapi_canon.diagnostics import CheckReport, CheckResult
 from fastapi_canon.integration import (
     CheckLog,
     Integration,
@@ -22,6 +22,7 @@ from fastapi_canon.routing import (
     AuthenticationDependency,
     ValueDependency,
     mcp_groups,
+    mcp_namespaces,
     supplied_types,
 )
 from fastapi_canon.traversal import iter_contract_routes
@@ -62,6 +63,23 @@ def check_integration_routes(
             available=available,
             log=log,
         )
+
+
+def skipped_provider_checks(
+    app: FastAPI,
+    composition: CompositionConfig,
+    routers: tuple[APIRouter, ...],
+) -> tuple[CheckResult, ...]:
+    names: list[str] = []
+    for entry in _attached_entries(app, composition, routers):
+        names.extend(entry.route.provider_checks(entry.owner, entry.path))
+    if composition.mcp is not None:
+        for feature, router in owned_routers(composition):
+            names.extend(
+                f"providers.mcp:{feature.name}:{namespace}"
+                for namespace in mcp_namespaces((router,))
+            )
+    return tuple(CheckResult(name, "skipped") for name in dict.fromkeys(names))
 
 
 def check_later_routes(app: FastAPI, installed: Installation) -> CheckReport:
@@ -237,6 +255,14 @@ class _AttachedEntry(NamedTuple):
     path: str
     mounted: Any
 
+    @property
+    def route(self) -> IntegrationRoute:
+        if isinstance(self.mounted, IntegrationRoute):
+            return self.mounted
+        route = attached_route(self.mounted.endpoint)
+        assert route is not None
+        return route
+
 
 def _check_route(
     entry: _AttachedEntry,
@@ -249,12 +275,7 @@ def _check_route(
     log: CheckLog,
 ) -> None:
     owner, path, mounted = entry
-    route = (
-        mounted
-        if isinstance(mounted, IntegrationRoute)
-        else attached_route(mounted.endpoint)
-    )
-    assert route is not None
+    route = entry.route
     enabled: dict[object, Integration] = {type(item): item for item in integrations}
     context = RouteContext(
         feature=owner,

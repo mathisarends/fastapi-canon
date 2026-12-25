@@ -35,10 +35,13 @@ class McpGroup:
 
 
 def declares_mcp(routers: Iterable[APIRouter]) -> bool:
-    return any(
-        isinstance(router, HttpRouter) and router.mcp.operations
-        for router in _descendants(routers)
-    )
+    return next(mcp_namespaces(routers), None) is not None
+
+
+def mcp_namespaces(routers: Iterable[APIRouter]) -> Iterator[str]:
+    for router in _descendants(routers):
+        if isinstance(router, HttpRouter) and router.mcp.operations:
+            yield (router.namespace or "").replace(".", "_")
 
 
 def mcp_groups(routers: Iterable[APIRouter]) -> Iterator[McpGroup]:
