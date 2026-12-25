@@ -12,10 +12,16 @@ from .namespaces import import_lines
 from .transports import Transports
 
 
-def index_module(documents: dict[str, Any], transports: Transports) -> str:
+def index_module(
+    documents: dict[str, Any], transports: Transports, *, client_name: str
+) -> str:
+    if any(f"WebSocket{name}" == client_name for name in transports.websocket_errors):
+        raise ClientNameError(
+            f"WebSocket error collides with client-name: {client_name}"
+        )
     websocket = "websocket" in transports.flags
     lines = [
-        'export { createClient, type Client } from "./client.js";',
+        *import_lines(["createClient", f"type {client_name}"], "./client.js", "export"),
         *import_lines(
             ["ClientOptions", *(["WebSocketConnectOptions"] if websocket else [])],
             "./context.js",

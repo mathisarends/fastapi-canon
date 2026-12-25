@@ -13,16 +13,29 @@ GROUP = "fastapi_canon.generators"
 
 type ClientLanguage = Literal["python", "typescript"]
 type HttpClient = Literal["httpx", "httpx2"]
+type SdkTransport = Literal["http", "sse", "websocket", "webrtc"]
+_CONTRACTS: Mapping[SdkTransport, str] = {
+    "http": "openapi",
+    "sse": "openapi",
+    "websocket": "openrpc",
+    "webrtc": "webrtc",
+}
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class TargetConfig:
     name: str
-    generator: str
+    generator: str = "app-sdk"
     language: str = "typescript"
     output: Path | None = None
     package: str = "api_client"
+    package_name: str = "app-client"
     client_name: str = "ApiClient"
+    transports: tuple[SdkTransport, ...] | None = None
+    include_bundles: tuple[str, ...] | None = None
+    include_tags: tuple[str, ...] | None = None
+    operation_names: Mapping[str, str] = field(default_factory=dict)
+    model_names: Mapping[str, str] = field(default_factory=dict)
     http_client: HttpClient = "httpx"
     generate_command: tuple[str, ...] = ()
     check_command: tuple[str, ...] = ()
@@ -34,6 +47,22 @@ class TargetConfig:
     bindings: tuple[str, ...] = ()
     # smelt: ignore-next[typing/untyped-dict-field] -- keys each generator declares
     options: Mapping[str, Any] = field(default_factory=dict)
+
+    @property
+    def sdk_transports(self) -> tuple[SdkTransport, ...]:
+        if self.transports is not None:
+            return self.transports
+        return supported_transports(self.language)
+
+    @property
+    def sdk_contracts(self) -> frozenset[str]:
+        return frozenset(_CONTRACTS[transport] for transport in self.sdk_transports)
+
+
+def supported_transports(language: str) -> tuple[SdkTransport, ...]:
+    if language == "python":
+        return ("http", "sse", "websocket")
+    return tuple(_CONTRACTS)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

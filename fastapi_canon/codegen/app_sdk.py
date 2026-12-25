@@ -15,30 +15,21 @@ _MANIFEST = ".canon-app-sdk.json"
 class AppSdkGenerator:
     contract = "openapi"
     optional_contracts = ("openrpc", "webrtc")
+    _common = frozenset(
+        {
+            "transports",
+            "bindings",
+            "client-name",
+            "include-bundles",
+            "include-tags",
+            "include-operations",
+            "operation-names",
+            "model-names",
+        }
+    )
     settings: Mapping[str, frozenset[str]] = {
-        "typescript": frozenset(
-            {
-                "package-name",
-                "bindings",
-                "include-bundles",
-                "include-tags",
-                "include-operations",
-                "operation-names",
-                "model-names",
-            }
-        ),
-        "python": frozenset(
-            {
-                "package",
-                "client-name",
-                "python-http-client",
-                "include-bundles",
-                "include-tags",
-                "include-operations",
-                "operation-names",
-                "model-names",
-            }
-        ),
+        "typescript": _common | {"package-name"},
+        "python": _common | {"package", "python-http-client"},
     }
 
     def render(
@@ -49,18 +40,19 @@ class AppSdkGenerator:
     def render_application(
         self, target: TargetConfig, documents: dict[str, Any], contracts: Path
     ) -> Rendering:
-        names = SdkOperations(target.options.get("operation-names", {}))
-        selected = names.select(
-            documents["openapi"],
-            tags=target.options.get("include-tags"),
-            operations=target.include_operations,
-        )
-        documents = require_discriminator_tags({**documents, "openapi": selected})
-        models = SdkModels(documents, target.options.get("model-names", {}))
+        names = SdkOperations(target.operation_names)
+        documents = require_discriminator_tags(names.select(documents, target))
+        models = SdkModels(documents, target.model_names)
         if target.language == "python":
             from .python import python_files
 
-            files = python_files(target, documents, catalog=models, names=names)
+            files = python_files(
+                target,
+                documents,
+                contract=contracts / "openrpc.json",
+                catalog=models,
+                names=names,
+            )
         else:
             from .typescript import typescript_files
 

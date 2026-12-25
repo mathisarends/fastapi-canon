@@ -53,7 +53,7 @@ the wire format, but server code no longer names it.
 ## One client generator
 
 `fastapi-canon generate` reads one configuration and writes every client. A new client
-format is a target of it, not another command. `contracts export` writes only the
+format is a generator, selected by a target. `contracts export` writes only the
 documents.
 
 ## Change the API

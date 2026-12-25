@@ -2,7 +2,6 @@ from pathlib import Path
 from typing import Any
 
 from fastapi_canon.codegen.http_contract import streams_events
-from fastapi_canon.errors import ConfigurationError
 
 from .schema import SchemaTypes
 from .transports import Transports, sse_transport
@@ -17,8 +16,6 @@ def render_transports(
     bindings: tuple[str, ...],
     contract: Path,
 ) -> Transports:
-    if bindings and not documents.get("openrpc", {}).get("x-canon-sockets"):
-        raise ConfigurationError("Cannot configure bindings without sockets")
     result = Transports()
     if streams_events(types.document):
         sse_transport(result, types)

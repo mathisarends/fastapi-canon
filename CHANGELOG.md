@@ -212,6 +212,10 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   Resolve duplicate names with distinct namespaces or `operation-names`.
 - TypeScript clients implement `AsyncDisposable`. Include `ESNext.Disposable`
   in your compiler libraries for `await using`, or call `await api.close()`.
+- Read `TargetConfig.package_name`, `include_bundles`, `include_tags`,
+  `operation_names` and `model_names` as typed attributes in SDK tooling.
+  Remove duplicate filter entries. Use `transports` to select the SDK protocols
+  and keep only model aliases from those contracts.
 
 ### Added
 

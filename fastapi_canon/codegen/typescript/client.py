@@ -22,6 +22,7 @@ def typescript_files(
     models: SdkModels,
     names: SdkOperations,
 ) -> dict[str, str]:
+    models.validate_typescript_client(target.client_name)
     types = SchemaTypes(documents["openapi"], models)
     transports = render_transports(
         documents,
@@ -32,9 +33,11 @@ def typescript_files(
     operations = [*http_operations(types), *transports.operations]
     return {
         **transports.files,
-        **package_files(target.options.get("package-name", "app-client")),
-        **namespaces(namespace(operations, names)),
+        **package_files(target.package_name),
+        **namespaces(namespace(operations, names), client_name=target.client_name),
         **runtime_files(transports.flags, models),
         "src/models.ts": types.definitions(),
-        "src/index.ts": index_module(documents, transports),
+        "src/index.ts": index_module(
+            documents, transports, client_name=target.client_name
+        ),
     }

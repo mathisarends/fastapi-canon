@@ -1,7 +1,7 @@
 # 6. Client generation
 
-Install `fastapi-canon[codegen]` for development. The experimental `app-sdk`
-groups HTTP, SSE and WebSockets by namespace in Python and TypeScript.
+Install `fastapi-canon[codegen]` for development. The default generator
+`app-sdk` groups operations by namespace.
 
 ## Configure
 
@@ -15,27 +15,32 @@ version = 2
 app = "src.app:app"
 
 [codegen.targets.python]
-generator = "app-sdk"
 language = "python"
 output = "clients/python"
 package = "projects_client"
 client-name = "ProjectsClient"
 
 [codegen.targets.web]
-generator = "app-sdk"
 language = "typescript"
 output = "clients/web"
 package-name = "@example/projects"
 ```
 
-Run `uv run fastapi-canon generate`. Both targets accept `include-tags = ["projects"]`
+Run `uv run fastapi-canon generate`. Omit `transports` to include all supported
+transports, or set `transports = ["http", "sse"]` on a target. HTTP and SSE
+read `openapi.json`, `websocket` reads `openrpc.json` and `webrtc` (TypeScript)
+reads `webrtc.json`. For `--offline`, save the selected contracts.
+
+`client-name` names the Python class or the TypeScript interface returned
+by `createClient`.
+
+Both targets accept `include-tags = ["projects"]`
 and `include-operations = ["projects.get", "projects.events"]` for HTTP and SSE.
 Operations must match a selected tag and ID when both filters are set. Unknown
 tags and missing or excluded IDs fail generation. These filters leave WebSockets unchanged.
 
 For [typed socket sessions](integrations/websockets/05-sockets.md#configure-a-typescript-session),
-set `bindings = ["room_binding:BINDING"]` on the TypeScript or a standalone
-`websockets` target.
+set `bindings = ["room_binding:BINDING"]` on a target with WebSockets.
 Keep the binding module next to the configuration or install a named binding.
 
 Set `include-bundles = ["sales"]` on an `app-sdk` target to select the
@@ -245,7 +250,6 @@ version = 2
 contracts = "../kernel/contracts"
 
 [codegen.targets.kernel]
-generator = "app-sdk"
 language = "python"
 output = "clients"
 package = "browser_client.kernel"
@@ -254,8 +258,6 @@ client-name = "KernelClient"
 
 Python targets of different configurations may share an `output` when their packages
 differ, side by side or nested like `browser_client` and `browser_client.kernel`.
-
-For a client without the app's sockets, set `include-bundles` to the bundles it needs.
 
 Two apps in one package keep their configuration files side by side, each with its
 own `name`, `contracts` and `output`. `check composition` and

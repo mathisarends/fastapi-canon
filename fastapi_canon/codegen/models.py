@@ -101,6 +101,26 @@ class SdkModels:
         self.names = _model_names(self.schemas, aliases)
         self.reserved = set(_RESERVED).union(self.names.values())
 
+    def validate_typescript_client(self, name: str) -> None:
+        if (
+            not _ascii_identifier(name)
+            or not name[0].isupper()
+            or name in self.reserved - {"Client"}
+            or name
+            in {
+                "Root",
+                "Promise",
+                "AsyncDisposable",
+                "ViewerOptions",
+                "ViewerSession",
+                "ViewerClose",
+                "ViewerVideoStats",
+            }
+        ):
+            raise ClientNameError(
+                f"Invalid or reserved TypeScript SDK client-name: {name}"
+            )
+
     def transport_document(
         self, document: dict[str, Any], *, websocket: bool = False
     ) -> dict[str, JsonValue]:
