@@ -403,6 +403,12 @@ def _query(
     )
 
 
+def _variable_type(variable: Mapping[str, Any]) -> TypeExpr:
+    if enum := variable.get("enum"):
+        return type_expression({"enum": enum})
+    return _sendable(type_expression(variable.get("schema", {"type": "string"})))
+
+
 def _sendable(expression: TypeExpr) -> TypeExpr:
     if not isinstance(expression, UnionType):
         return expression
@@ -426,6 +432,7 @@ def _url_variables(
             default=variable["default"],
             description=variable.get("description", ""),
             enum=tuple(variable.get("enum", ())),
+            type=_variable_type(variable),
         )
         for variable_name, variable in variables.items()
     )

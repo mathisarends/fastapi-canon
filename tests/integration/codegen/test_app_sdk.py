@@ -27,6 +27,7 @@ from tests.fixtures.app_sdk_fields import app as projects
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets
 from tests.fixtures.app_sdk_sockets import mixed
+from tests.fixtures.app_sdk_variables import app as variables
 from tests.fixtures.http_statuses import app as reports
 from tests.fixtures.server import serve
 
@@ -429,6 +430,27 @@ async def test_socket_only_sdk_opens_one_connection_per_call(
             "socket-only.mjs",
             base.replace("ws://", "http://"),
             streams,
+        )
+        assert runtime.returncode == 0, runtime.stderr
+
+
+@pytest.mark.asyncio
+async def test_url_variables_are_typed_and_sent_like_http_parameters(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.app_sdk_variables:app",
+        ),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    _build(tmp_path, "variables-consumer.ts")
+    async with asyncio.timeout(30), serve(variables) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "variables.mjs", base.replace("ws://", "http://")
         )
         assert runtime.returncode == 0, runtime.stderr
 

@@ -45,7 +45,7 @@ class WebSocketAdapter(TypedDict, total=False):
     retry_attempts: int
     retry_attempt_timeout_seconds: float | None
     socket_opener: SocketOpener | None
-    variables: Mapping[str, str] | None
+    variables: Mapping[str, object] | None
 
 
 class WebSocketOptions(TypedDict, total=False):
@@ -72,8 +72,8 @@ class WebSocketOptions(TypedDict, total=False):
     on_state_change: WebSocketStateHandler | None
 
 
-def socket_variables(options: WebSocketOptions) -> dict[str, str]:
-    connected: dict[str, str] = {}
+def socket_variables(options: WebSocketOptions) -> dict[str, object]:
+    connected: dict[str, object] = {}
     if (value := options.get("base_url")) is not None:
         connected["baseUrl"] = value
     return connected
@@ -96,7 +96,7 @@ class WebSocketClient:
         retry_attempts: int = 0,
         retry_attempt_timeout_seconds: float | None = None,
         socket_opener: SocketOpener | None = None,
-        variables: Mapping[str, str] | None = None,
+        variables: Mapping[str, object] | None = None,
     ) -> None:
         self._close_task: asyncio.Task[None] | None = None
         self._core = WebSocketClientCore(
@@ -143,7 +143,7 @@ class WebSocketClient:
         retry_attempts: int = 0,
         retry_attempt_timeout_seconds: float | None = None,
         socket_opener: SocketOpener | None = None,
-        variables: Mapping[str, str] | None = None,
+        variables: Mapping[str, object] | None = None,
     ) -> Self:
         """Build a client on transports the caller owns, for tests and adapters."""
         return cls(
@@ -178,7 +178,7 @@ class WebSocketClient:
         middleware: Iterable[WebSocketClientMiddleware] = (),
         lazy: bool = False,
         open_connections: Iterable[ConnectionName] | None = None,
-        path_variables: Mapping[str, str] | None = None,
+        path_variables: Mapping[str, object] | None = None,
         reconnect: bool = False,
         reconnect_initial_delay_seconds: float = 0.25,
         reconnect_max_delay_seconds: float = 5.0,
@@ -189,7 +189,7 @@ class WebSocketClient:
     ) -> ClientConnection[Self, ConnectionName]:
         """Open every declared connection unless ``lazy=True`` is set."""
 
-        variables: dict[str, str | None] = {
+        variables: dict[str, object] = {
             "baseUrl": base_url,
         }
         overrides = dict(connections or {})

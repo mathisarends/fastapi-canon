@@ -17,13 +17,13 @@ class WebSocketAdapter(TypedDict, total=False):
     retry_attempt_timeout_seconds: float | None
 {% if binary_streams %}    stream_opener: BinaryStreamOpener | None
 {% endif %}{% if sockets %}    socket_opener: SocketOpener | None
-{% endif %}{% if dedicated %}    variables: Mapping[str, str] | None
+{% endif %}{% if dedicated %}    variables: Mapping[str, object] | None
 {% endif %}
 
 class WebSocketOptions(TypedDict, total=False):
     """WebSocket settings shared by the client and its dedicated sessions."""
 
-{% for variable in variables %}    {{ variable.name | identifier }}: {{ variable | variable_annotation }} | None
+{% for variable in variables %}    {{ variable.name | identifier }}: {{ variable | input_annotation }} | None
 {% endfor %}{% if connections | length == 1 %}    url: str | None
 {% endif %}{% if connections %}    connections: Mapping[ConnectionName, str | Endpoint] | None
 {% endif %}    request_timeout_seconds: float | None
@@ -45,8 +45,8 @@ class WebSocketOptions(TypedDict, total=False):
     on_state_change: WebSocketStateHandler | None
 {% if sockets %}
 
-def socket_variables(options: WebSocketOptions) -> dict[str, str]:
-    connected: dict[str, str] = {}
+def socket_variables(options: WebSocketOptions) -> dict[str, object]:
+    connected: dict[str, object] = {}
 {% for variable in variables %}    if (value := options.get({{ variable.name | identifier | literal }})) is not None:
         connected[{{ variable.name | literal }}] = value
 {% endfor %}    return connected
@@ -71,7 +71,7 @@ class {{ client_name }}:
         retry_attempt_timeout_seconds: float | None = None,
 {% if binary_streams %}        stream_opener: BinaryStreamOpener | None = None,
 {% endif %}{% if sockets %}        socket_opener: SocketOpener | None = None,
-{% endif %}{% if dedicated %}        variables: Mapping[str, str] | None = None,
+{% endif %}{% if dedicated %}        variables: Mapping[str, object] | None = None,
 {% endif %}    ) -> None:
         self._close_task: asyncio.Task[None] | None = None
         self._core = WebSocketClientCore(
@@ -120,7 +120,7 @@ class {{ client_name }}:
         retry_attempt_timeout_seconds: float | None = None,
 {% if binary_streams %}        stream_opener: BinaryStreamOpener | None = None,
 {% endif %}{% if sockets %}        socket_opener: SocketOpener | None = None,
-{% endif %}{% if dedicated %}        variables: Mapping[str, str] | None = None,
+{% endif %}{% if dedicated %}        variables: Mapping[str, object] | None = None,
 {% endif %}    ) -> Self:
         """Build a client on transports the caller owns, for tests and adapters."""
         return cls(
@@ -141,7 +141,7 @@ class {{ client_name }}:
     def connect(
         cls,
         *,
-{% for variable in variables %}        {{ variable.name | identifier }}: {{ variable | variable_annotation }} | None = None,
+{% for variable in variables %}        {{ variable.name | identifier }}: {{ variable | input_annotation }} | None = None,
 {% endfor %}{% if connections | length == 1 %}        url: str | None = None,
 {% endif %}{% if connections %}        connections: Mapping[ConnectionName, str | Endpoint] | None = None,
 {% endif %}        request_timeout_seconds: float | None = 30.0,
@@ -157,7 +157,7 @@ class {{ client_name }}:
 {% endif %}        middleware: Iterable[WebSocketClientMiddleware] = (),
         lazy: bool = False,
         open_connections: Iterable[{{ "ConnectionName" if connections else "str" }}] | None = None,
-        path_variables: Mapping[str, str] | None = None,
+        path_variables: Mapping[str, object] | None = None,
         reconnect: bool = False,
         reconnect_initial_delay_seconds: float = 0.25,
         reconnect_max_delay_seconds: float = 5.0,
@@ -168,10 +168,10 @@ class {{ client_name }}:
     ) -> ClientConnection[Self, {{ "ConnectionName" if connections else "str" }}]:
         """Open every declared connection unless ``lazy=True`` is set."""
 
-{% if variables %}        variables: dict[str, str | None] = {
+{% if variables %}        variables: dict[str, object] = {
 {% for variable in variables %}            {{ variable.name | literal }}: {{ variable.name | identifier }},
 {% endfor %}        }
-{% else %}        variables: dict[str, str | None] = {}
+{% else %}        variables: dict[str, object] = {}
 {% endif %}{% if connections | length == 1 %}        overrides = dict(connections or {})
         if url is not None:
             overrides.setdefault(ConnectionName.{{ connections[0].name | constant }}, url)

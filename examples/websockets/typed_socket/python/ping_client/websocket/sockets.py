@@ -69,8 +69,8 @@ class SocketInfo:
 
 def resolve_socket_endpoint(
     socket: SocketInfo,
-    connected: Mapping[str, str] | None = None,
-    values: Mapping[str, str | None] | None = None,
+    connected: Mapping[str, object] | None = None,
+    values: Mapping[str, object] | None = None,
     query: Mapping[str, object] | None = None,
 ) -> SocketEndpoint:
     """Fill a socket URL from the call's values, then the client's connect values."""

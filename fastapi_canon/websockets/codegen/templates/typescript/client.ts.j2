@@ -2,7 +2,7 @@
 {% endfor %}
 {% if sockets %}export function connectionVariables(
   options: NonNullable<Parameters<typeof {{ client_name }}.connect>[0]>,
-): Record<string, string | undefined> {
+): EndpointValues {
 {% if variables %}  return {
 {% for variable in variables %}    {{ variable.name | property }}: options.{{ variable.name | identifier }},
 {% endfor %}  };
@@ -48,7 +48,7 @@
       readonly onStreamOverflow?: WebSocketStreamOverflowHandler | undefined;
 {% if binary_streams %}      readonly streamOpener?: BinaryStreamOpener | undefined;
 {% endif %}{% if sockets %}      readonly socketOpener?: SocketOpener | undefined;
-{% endif %}{% if binary_streams or sockets %}      readonly variables?: Readonly<Record<string, string>> | undefined;
+{% endif %}{% if binary_streams or sockets %}      readonly variables?: EndpointValues | undefined;
 {% endif %}    },
   ) {
     this.#core = new WebSocketClientCore(transport, {
@@ -75,7 +75,7 @@
       readonly onStreamOverflow?: WebSocketStreamOverflowHandler | undefined;
 {% if binary_streams %}      readonly streamOpener?: BinaryStreamOpener | undefined;
 {% endif %}{% if sockets %}      readonly socketOpener?: SocketOpener | undefined;
-{% endif %}{% if binary_streams or sockets %}      readonly variables?: Readonly<Record<string, string>> | undefined;
+{% endif %}{% if binary_streams or sockets %}      readonly variables?: EndpointValues | undefined;
 {% endif %}    },
   ): {{ client_name }} {
     return new {{ client_name }}(transports, options);
@@ -84,14 +84,14 @@
   /** Open every declared connection unless lazy is true. */
   static async connect(
     options: {
-{% for variable in variables %}      readonly {{ variable.name | identifier }}?: {{ variable | connection_variable_type }} | undefined;
+{% for variable in variables %}      readonly {{ variable.name | identifier }}?: {{ variable.type | type }} | undefined;
 {% endfor %}{% if connections | length == 1 %}      readonly url?: string | URL | undefined;
 {% endif %}{% if connections %}      readonly connections?: EndpointOverrides | undefined;
 {% endif %}      readonly lazy?: boolean | undefined;
       /** Connections to open up front instead of all of them. */
       readonly openConnections?: readonly {{ "ConnectionName" if connections else "string" }}[] | undefined;
       /** Values for the URL paths of the connections to open. */
-      readonly pathVariables?: Readonly<Record<string, string>> | undefined;
+      readonly pathVariables?: EndpointValues | undefined;
       /** Cancels eager connection establishment. */
       readonly signal?: AbortSignal | undefined;
       readonly requestTimeoutMs?: number | null | undefined;
@@ -134,10 +134,10 @@
   ): Promise<{{ client_name }}> {
     options.signal?.throwIfAborted();
 {% if sockets %}    const variables = connectionVariables(options);
-{% elif variables %}    const variables: Record<string, string | undefined> = {
+{% elif variables %}    const variables: EndpointValues = {
 {% for variable in variables %}      {{ variable.name | property }}: options.{{ variable.name | identifier }},
 {% endfor %}    };
-{% else %}    const variables: Record<string, string | undefined> = {};
+{% else %}    const variables: EndpointValues = {};
 {% endif %}
 {% if connections %}{% if connections | length == 1 %}    const overrides: EndpointOverrides = { ...options.connections };
     if (options.url !== undefined) {
@@ -238,7 +238,7 @@
           },
         );
       },
-{% endif %}{% if binary_streams or sockets %}      variables: definedVariables(variables),
+{% endif %}{% if binary_streams or sockets %}      variables,
 {% endif %}    });
   }
 {% for route in operations %}
@@ -254,12 +254,3 @@
     return this.close();
   }
 }
-{% if binary_streams or sockets %}
-function definedVariables(
-  values: Readonly<Record<string, string | undefined>>,
-): Readonly<Record<string, string>> {
-  return Object.fromEntries(
-    Object.entries(values).filter(([, value]) => value !== undefined),
-  ) as Record<string, string>;
-}
-{% endif %}

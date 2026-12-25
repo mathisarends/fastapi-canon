@@ -9,6 +9,7 @@ from typing import Any, Literal
 from urllib.parse import quote, urlencode
 
 from pydantic import BaseModel, TypeAdapter
+from pydantic_core import to_jsonable_python
 
 from .errors import WebSocketRemoteError
 from .problem import ProblemError
@@ -112,7 +113,9 @@ class WebSocketConnectionInfo:
     def __post_init__(self) -> None:
         object.__setattr__(self, "variables", MappingProxyType(dict(self.variables)))
 
-    def resolve(self, values: Mapping[str, str] | None = None, /, **kwargs: str) -> str:
+    def resolve(
+        self, values: Mapping[str, object] | None = None, /, **kwargs: object
+    ) -> str:
         return resolve_url_template(
             f"connection {self.name!r}",
             self.url,
@@ -125,12 +128,14 @@ def resolve_url_template(
     subject: str,
     template: str,
     variables: Mapping[str, WebSocketConnectionVariable],
-    values: Mapping[str, str | None],
+    values: Mapping[str, object],
     *,
     query: Mapping[str, object] | None = None,
 ) -> str:
     """Fill one URL template, percent-encoding values after its origin."""
-    supplied = {name: value for name, value in values.items() if value is not None}
+    supplied = {
+        name: _scalar(value) for name, value in values.items() if value is not None
+    }
     unknown = sorted(set(supplied) - set(variables))
     if unknown:
         raise ValueError(f"Unknown variables for {subject}: {', '.join(unknown)}")
@@ -157,7 +162,7 @@ def resolve_url_template(
 
     url = re.sub(r"\{([^{}]+)\}", replace, template)
     pairs = [
-        (name, str(item).lower() if isinstance(item, bool) else str(item))
+        (name, _scalar(item))
         for name, value in (query or {}).items()
         for item in (value if isinstance(value, list) else [value])
         if item is not None
@@ -165,6 +170,11 @@ def resolve_url_template(
     if not pairs:
         return url
     return f"{url}{'&' if '?' in url else '?'}{urlencode(pairs)}"
+
+
+def _scalar(value: object) -> str:
+    text = to_jsonable_python(value)
+    return str(text).lower() if isinstance(text, bool) else str(text)
 
 
 type JsonValue = (

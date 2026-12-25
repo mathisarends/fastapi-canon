@@ -3,6 +3,7 @@
 // Regenerate it from the OpenRPC document instead.
 
 import { decodeFields, encodeFields } from "../fields.js";
+import { encoded, scalar } from "../url.js";
 import {
   ApiError,
   type ApiErrorOptions,
@@ -24,7 +25,9 @@ import type {
   SocketTransport,
 } from "./sockets.js";
 
-type EndpointValues = Readonly<Record<string, string | undefined>>;
+export type EndpointValues = Readonly<
+  Record<string, string | number | boolean | undefined>
+>;
 type EndpointVariable = {
   readonly default: string;
   readonly enum?: readonly string[] | undefined;
@@ -49,12 +52,13 @@ export function resolveEndpointUrl(
   const origin = `${template}/`.indexOf("/", template.indexOf("//") + 2);
   const fill = (token: string, name: string, offset: number) => {
     const variable = variables?.[name];
-    const supplied = values[name] ?? connected[name];
-    if (supplied === undefined) {
+    const given = values[name] ?? connected[name];
+    if (given === undefined) {
       if (variable === undefined || variable.default === token)
         throw new TypeError(`Missing URL variable ${name}`);
       return variable.default;
     }
+    const supplied = scalar(given);
     if (variable?.enum && !variable.enum.includes(supplied))
       throw new TypeError(
         `Invalid value for URL variable ${name}: ${supplied}`,
@@ -62,7 +66,7 @@ export function resolveEndpointUrl(
     if (offset < origin) return supplied;
     if (supplied === "." || supplied === "..")
       throw new TypeError(`Invalid path segment for ${name}`);
-    return encodeURIComponent(supplied);
+    return encoded(supplied);
   };
   const url = template.replace(/\{([^{}]+)\}/g, fill);
   if (!suffix) return url;
@@ -1127,7 +1131,7 @@ export class WebSocketClientCore {
   readonly #closeTransport: boolean;
   readonly streamOpener?: BinaryStreamOpener | undefined;
   readonly socketOpener?: SocketOpener | undefined;
-  readonly variables: Readonly<Record<string, string>>;
+  readonly variables: EndpointValues;
 
   readonly #activeHubs = new Set<StreamHub>();
   readonly #messageStreams = new Set<WebSocketStream<unknown>>();
@@ -1173,7 +1177,7 @@ export class WebSocketClientCore {
       readonly onStreamOverflow?: WebSocketStreamOverflowHandler | undefined;
       readonly streamOpener?: BinaryStreamOpener | undefined;
       readonly socketOpener?: SocketOpener | undefined;
-      readonly variables?: Readonly<Record<string, string>> | undefined;
+      readonly variables?: EndpointValues | undefined;
     },
   ) {
     this.#source = isTransportSource(transport)

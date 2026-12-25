@@ -119,26 +119,27 @@ Pass path variables of a [router's WebSocket](20-routers.md#give-a-router-its-ow
 to `connect()`. Such a router needs a `namespace`:
 
 ```python
-async with api.projects.connect(project_id="42", reconnect=True) as project:
+async with api.projects.connect(project_id=42, reconnect=True) as project:
     await project.rename(title="Updated")
 ```
 
 ```ts
-await using project = await api.projects.connect({ projectId: "42" }, { reconnect: true });
+await using project = await api.projects.connect({ projectId: 42 }, { reconnect: true });
 await project.rename({ title: "Updated" });
 ```
 
 Shared connections reconnect with `websocket=WebSocketOptions(reconnect=True)` or
 `websocket: { reconnect: true }`.
 
-Get a [socket](websockets/05-sockets.md) URL for another library. You own that connection.
+Get a [socket](websockets/05-sockets.md) URL for another library. Path variables keep their
+declared type. You own that connection.
 
 ```python
-url = api.browser.rfb_url(browser_id="one")
+url = api.browser.rfb_url(browser_id=4)
 ```
 
 ```ts
-const url = api.browser.rfbUrl({ browserId: "one" });
+const url = api.browser.rfbUrl({ browserId: 4 });
 ```
 
 ## Names

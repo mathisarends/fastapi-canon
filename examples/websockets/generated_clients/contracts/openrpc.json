@@ -426,7 +426,10 @@
           "url": "{baseUrl}/browser/ws",
           "variables": {
             "baseUrl": {
-              "default": "{baseUrl}"
+              "default": "{baseUrl}",
+              "schema": {
+                "type": "string"
+              }
             }
           },
           "x-canon-transport": {
@@ -460,7 +463,10 @@
           "url": "{baseUrl}/automation/ws",
           "variables": {
             "baseUrl": {
-              "default": "{baseUrl}"
+              "default": "{baseUrl}",
+              "schema": {
+                "type": "string"
+              }
             }
           },
           "x-canon-transport": {
@@ -500,7 +506,10 @@
           "url": "{baseUrl}/automation/ws",
           "variables": {
             "baseUrl": {
-              "default": "{baseUrl}"
+              "default": "{baseUrl}",
+              "schema": {
+                "type": "string"
+              }
             }
           },
           "x-canon-transport": {
@@ -543,7 +552,10 @@
           "url": "{baseUrl}/automation/ws",
           "variables": {
             "baseUrl": {
-              "default": "{baseUrl}"
+              "default": "{baseUrl}",
+              "schema": {
+                "type": "string"
+              }
             }
           },
           "x-canon-transport": {
@@ -587,7 +599,10 @@
           "url": "{baseUrl}/browser/stream",
           "variables": {
             "baseUrl": {
-              "default": "{baseUrl}"
+              "default": "{baseUrl}",
+              "schema": {
+                "type": "string"
+              }
             }
           },
           "x-canon-transport": {
@@ -616,7 +631,10 @@
       "url": "{baseUrl}/browser/ws",
       "variables": {
         "baseUrl": {
-          "default": "{baseUrl}"
+          "default": "{baseUrl}",
+          "schema": {
+            "type": "string"
+          }
         }
       },
       "x-canon-transport": {
@@ -630,7 +648,10 @@
       "url": "{baseUrl}/automation/ws",
       "variables": {
         "baseUrl": {
-          "default": "{baseUrl}"
+          "default": "{baseUrl}",
+          "schema": {
+            "type": "string"
+          }
         }
       },
       "x-canon-transport": {
@@ -644,7 +665,10 @@
       "url": "{baseUrl}/browser/stream",
       "variables": {
         "baseUrl": {
-          "default": "{baseUrl}"
+          "default": "{baseUrl}",
+          "schema": {
+            "type": "string"
+          }
         }
       },
       "x-canon-transport": {
@@ -668,7 +692,10 @@
       "url": "{baseUrl}/browser/screencast",
       "variables": {
         "baseUrl": {
-          "default": "{baseUrl}"
+          "default": "{baseUrl}",
+          "schema": {
+            "type": "string"
+          }
         }
       }
     },
@@ -682,7 +709,10 @@
       "url": "{baseUrl}/browser/screencast/control",
       "variables": {
         "baseUrl": {
-          "default": "{baseUrl}"
+          "default": "{baseUrl}",
+          "schema": {
+            "type": "string"
+          }
         }
       }
     },
@@ -695,7 +725,10 @@
       "url": "{baseUrl}/browser/screencast/upload",
       "variables": {
         "baseUrl": {
-          "default": "{baseUrl}"
+          "default": "{baseUrl}",
+          "schema": {
+            "type": "string"
+          }
         }
       }
     }
@@ -756,7 +789,10 @@
       "url": "{baseUrl}/browser/cdp",
       "variables": {
         "baseUrl": {
-          "default": "{baseUrl}"
+          "default": "{baseUrl}",
+          "schema": {
+            "type": "string"
+          }
         }
       },
       "x-canon-handshake-errors": [
@@ -796,7 +832,10 @@
           "url": "{baseUrl}/automation/ws",
           "variables": {
             "baseUrl": {
-              "default": "{baseUrl}"
+              "default": "{baseUrl}",
+              "schema": {
+                "type": "string"
+              }
             }
           },
           "x-canon-transport": {

@@ -7,6 +7,7 @@ from fastapi_canon.codegen import python_identifier as identifier
 from fastapi_canon.codegen import schema_name
 from fastapi_canon.websockets.codegen.ir import (
     AliasDecl,
+    ConnectionVariableDecl,
     EnumLiteralType,
     FieldDecl,
     ListType,
@@ -92,7 +93,9 @@ def parameter_annotation(
     return f"{_union((annotation, 'UnsetType'))} = UNSET"
 
 
-def query_parameter(parameter: ParamDecl, imports: Imports) -> str:
+def input_parameter(
+    parameter: ConnectionVariableDecl | ParamDecl, imports: Imports
+) -> str:
     annotation = type_annotation(parameter.type, imports)
     default = "" if parameter.required else " | None = None"
     return f"{identifier(parameter.name)}: {annotation}{default}"
@@ -103,7 +106,7 @@ def type_annotation(expression: TypeExpr, imports: Imports) -> str:
         case PrimitiveType():
             return _primitive_annotation(expression.primitive, imports)
         case NamedType():
-            return schema_name(expression.name)
+            return imports.model(expression.name)
         case LiteralType():
             imports.add("typing", "Literal")
             return f"Literal[{literal(expression.value)}]"

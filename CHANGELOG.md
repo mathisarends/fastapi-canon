@@ -268,18 +268,22 @@ streams and gates. After a graph failure, expect dependent checks to be `skipped
 
 #### WebSocket connections and streams
 
-- For a router whose WebSocket path has variables, such as
-  `WebSocket("/{project_id}/session")`, open a connection per value. Regenerate clients.
+- Export contracts again and regenerate clients. Pass URL variables in their declared
+  type. A router whose WebSocket path has variables, such as
+  `WebSocket("/{project_id}/session")`, opens one connection per value.
 
   | Replace | With |
   | --- | --- |
-  | `WebSocketOptions(project_id="42")` and `api.projects.rename(...)` | `async with api.projects.connect(project_id="42") as project:` and `project.rename(...)` |
-  | `websocket: { projectId: "42" }` and `api.projects.rename(...)` | `await using project = await api.projects.connect({ projectId: "42" })` and `project.rename(...)` |
+  | `WebSocketOptions(project_id="42")` and `api.projects.rename(...)` | `async with api.projects.connect(project_id=42) as project:` and `project.rename(...)` |
+  | `websocket: { projectId: "42" }` and `api.projects.rename(...)` | `await using project = await api.projects.connect({ projectId: 42 })` and `project.rename(...)` |
+  | `task_id="4"` on Python sockets, binary streams and `chat_url()` | `task_id=4`. Pass `float`, `UUID`, `datetime` and exported enums the same way. |
+  | `taskId: "4"` on TypeScript sockets, binary streams and `chatUrl()` | `taskId: 4` |
+  | `api.tasks.chat(tone="asking")` for Python query inputs with an enum | `tone=Tone.ASKING` |
 
   Set `namespace=` on such routers and those they include. Pass `reconnect` to `connect()`.
   Rename variables called `reconnect` or `on_state_change`. Pass sockets and binary
   streams their own path variables on each call. Pass raw values, since clients
-  percent-encode them. Stop passing `.` and `..`.
+  percent-encode them. Stop passing `.` and `..`. Variables of older contracts stay strings.
 - In SDKs replace `ServerName`, `servers`, `server`, `open_servers`, `WebSocketServerInfo`,
   `WebSocketServerVariable` and `ServerVariables` with `ConnectionName`, `connections`,
   `connection`, `open_connections`, `WebSocketConnectionInfo`, `WebSocketConnectionVariable`

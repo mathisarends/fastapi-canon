@@ -11,12 +11,14 @@ from fastapi_canon.codegen import (
 )
 from fastapi_canon.websockets.codegen.bindings import SocketBinding
 from fastapi_canon.websockets.codegen.ir import (
+    BinaryStreamDecl,
     ClientIr,
     EnumDecl,
     MessageStreamDecl,
     ModelDecl,
     RouteDecl,
     SocketDecl,
+    call_inputs,
     connect_variables,
 )
 from fastapi_canon.websockets.codegen.names import (
@@ -35,6 +37,7 @@ from fastapi_canon.websockets.codegen.templating import render_template
 from .naming import (
     api_class_name,
     api_file,
+    input_models,
     property_key,
     referenced_models,
     route_key,
@@ -59,7 +62,6 @@ from .syntax import (
     array,
     comment,
     connection_subprotocols,
-    connection_variable_type,
     enum_type_alias,
     esm_imports,
     schema_array,
@@ -137,7 +139,6 @@ class _TemplateFilters:
     route_key: Callable[..., object]
     route_params: Callable[..., object]
     schema_name: Callable[..., object]
-    connection_variable_type: Callable[..., object]
     stream_endpoint: Callable[..., object]
     stream_signature: Callable[..., object]
     stream_connection: Callable[..., object]
@@ -286,6 +287,10 @@ class _Renderer:
                 for message in (socket.client_message, socket.server_message):
                     if message is not None:
                         model_names.update(referenced_models(message))
+            for item in chain[BinaryStreamDecl | SocketDecl](
+                node.streams, node.sockets
+            ):
+                model_names.update(input_models(*call_inputs(item)))
             model_names.update(route_models(node.operations))
             model_names.update(
                 chain.from_iterable(
@@ -314,6 +319,7 @@ class _Renderer:
             "type WebSocketStreamOverflowHandler",
             "type ClientTransport",
             "type WebSocketTransportSource",
+            "type EndpointValues",
         ]
         if self._root_events:
             core_imports.append("type WebSocketStream")
@@ -374,6 +380,12 @@ class _Renderer:
             for event in self._root_events
             if event.params_model is not None
         )
+        variables = connect_variables(self._ir)
+        models.update(input_models(*variables))
+        for item in chain[BinaryStreamDecl | SocketDecl](
+            self._root_streams, self._root_sockets
+        ):
+            models.update(input_models(*call_inputs(item)))
         if models:
             imports.append(type_import(models, "./models"))
         if self._ir.connections:
@@ -406,7 +418,7 @@ class _Renderer:
             imports=imports,
             client_name=self._client_name,
             connections=self._ir.connections,
-            variables=connect_variables(self._ir),
+            variables=variables,
             nodes=self._nodes,
             operations=self._root_operations,
             message_streams=self._root_events,
@@ -420,8 +432,15 @@ class _Renderer:
         return self.module(body)
 
     def endpoints(self) -> str:
+        models = input_models(
+            *chain.from_iterable(item.variables for item in self._ir.connections)
+        )
         return self.module(
-            self._template("endpoints", connections=self._ir.connections)
+            self._template(
+                "endpoints",
+                connections=self._ir.connections,
+                model_import=type_import(models, "./models") if models else "",
+            )
         )
 
     def errors(self) -> str:
@@ -513,7 +532,6 @@ class _Renderer:
                 else schema_name(route.params_model)
             ),
             schema_name=schema_name,
-            connection_variable_type=connection_variable_type,
             stream_endpoint=stream_endpoint,
             stream_signature=stream_signature,
             stream_connection=stream_connection,
