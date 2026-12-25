@@ -27,7 +27,7 @@
   ],
   "generation": {
     "generator": "fastapi-canon",
-    "generator_version": "0.46.0",
+    "generator_version": "0.47.0",
     "schema_sha256": "6a376cd1a84e66b606053b35b67c64bd90502a2f0c4b4fc89b9dac3fb8e348af",
     "schema_hash_encoding": "canonical-json-v1",
     "target": "typescript",
