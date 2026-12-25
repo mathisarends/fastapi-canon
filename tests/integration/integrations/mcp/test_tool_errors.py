@@ -4,7 +4,7 @@ from typing import Annotated, Any
 
 import pytest
 from fastapi import FastAPI
-from fastmcp.exceptions import McpError, ToolError
+from fastmcp.exceptions import McpError, PromptError, ResourceError, ToolError
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from fastmcp_tasks import TasksExtension
 from mcp.types import TextContent
@@ -282,6 +282,26 @@ async def test_prompt_and_resource_inputs_have_safe_validation_issues() -> None:
         payload = json.loads(text)
         assert payload["code"] == "validation_error"
         assert payload["issues"][0]["path"][0] == "arguments"
+
+
+async def test_conversion_errors_from_handlers_keep_their_public_meaning() -> None:
+    router = Router(namespace="portfolio")
+
+    @router.mcp.prompt()
+    async def review(quantity: int) -> str:
+        raise PromptError("Explicit prompt failure") from ValueError("private-input")
+
+    @router.mcp.resource("portfolio://{quantity}")
+    def report(quantity: int) -> str:
+        raise ResourceError("Explicit resource failure") from ValueError(
+            "private-input"
+        )
+
+    async with connected(masked(router)) as client:
+        with pytest.raises(McpError, match="Explicit prompt failure"):
+            await client.get_prompt("portfolio_review", {"quantity": "1"})
+        with pytest.raises(McpError, match="Explicit resource failure"):
+            await client.read_resource("portfolio://portfolio/1")
 
 
 async def test_raises_keeps_the_input_schema() -> None:
