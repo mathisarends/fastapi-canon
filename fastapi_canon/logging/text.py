@@ -81,11 +81,11 @@ class TextMask:
         patterns: Sequence[re.Pattern[str]],
     ) -> None:
         self._names = names
-        self.known = known
+        self._known = known
         self._patterns = patterns
 
     def __call__(self, text: str) -> str:
-        text = self.known(text)
+        text = self._known(text)
         if not text.isidentifier() and not text.isalnum():
             text = self._structured(text)
         for pattern in self._patterns:

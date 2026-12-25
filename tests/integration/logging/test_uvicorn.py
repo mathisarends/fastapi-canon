@@ -8,9 +8,16 @@ from pathlib import Path
 import uvicorn
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 
 from fastapi_canon import Composition, Service
-from fastapi_canon.logging import Logging, Redaction, UvicornConfig, uvicorn_config
+from fastapi_canon.logging import (
+    Logging,
+    Redaction,
+    UvicornConfig,
+    register_secrets,
+    uvicorn_config,
+)
 
 
 def test_uvicorn_worker_formats_lifecycle_once_and_hides_raw_paths(
@@ -34,7 +41,7 @@ def test_uvicorn_worker_formats_lifecycle_once_and_hides_raw_paths(
         "starting",
         "WebSocket handshake",
         "http.request.completed",
-        "stopping [REDACTED]",
+        "stopping [REDACTED] [REDACTED]",
     ]
     assert {record["service"] for record in records} == {"api"}
     assert {record["schema_version"] for record in records} == {1}
@@ -52,6 +59,7 @@ def _serve(config: UvicornConfig, path: Path) -> None:
         server = logging.getLogger("uvicorn.error")
         server.info("starting")
         with TestClient(app) as client:
+            register_secrets(SecretStr("worker-secret"))
             server.info(
                 '%s - "WebSocket %s" [accepted]',
                 "client",
@@ -59,4 +67,4 @@ def _serve(config: UvicornConfig, path: Path) -> None:
             )
             logging.getLogger("uvicorn.access").info("/raw/secret")
             client.get("/absent")
-        server.info("stopping %s", "provider-secret")
+        server.info("stopping %s %s", "provider-secret", "worker-secret")

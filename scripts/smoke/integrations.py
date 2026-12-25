@@ -7,7 +7,7 @@ from typing import Annotated
 
 from fastapi import FastAPI, Form, Response, UploadFile
 from fastapi.testclient import TestClient
-from pydantic import BaseModel
+from pydantic import BaseModel, SecretStr
 
 _MCP_SMOKE_TIMEOUT_SECONDS = 10
 
@@ -21,10 +21,35 @@ class UploadSummary(BaseModel):
 
 def _main() -> None:
     selected = set(sys.argv[1:])
+    _settings_check(selected)
     _database_check(selected)
     _mcp_check(selected)
     if "--uploads" in selected:
         _uploads_check()
+
+
+def _settings_check(selected: set[str]) -> None:
+    from fastapi_canon.logging import Redaction
+
+    if "pydantic_settings" in sys.modules:
+        raise SystemExit("Core imports loaded pydantic-settings")
+    if "--settings" not in selected and selected != {"fastapi-canon"}:
+        return
+    try:
+        from fastapi_canon.integrations.settings import Settings
+    except ModuleNotFoundError as error:
+        assert "--settings" not in selected
+        assert "fastapi-canon[settings]" in str(error)
+        return
+    assert "--settings" in selected
+
+    class ServiceSettings(Settings):
+        credential: SecretStr
+
+    redact = Redaction().processor()
+    settings = ServiceSettings(credential=SecretStr("installed-secret"))
+    event = {"event": settings.credential.get_secret_value()}
+    assert redact(None, "info", event) == {"event": "[REDACTED]"}
 
 
 def _uploads_check() -> None:
