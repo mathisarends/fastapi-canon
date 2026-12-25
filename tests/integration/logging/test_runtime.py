@@ -24,12 +24,7 @@ from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
 from fastapi_canon.integrations.opentelemetry import Telemetry
 from fastapi_canon.integrations.settings import Settings
-from fastapi_canon.logging import (
-    Logging,
-    Redaction,
-    RequestLogging,
-    activate_logging,
-)
+from fastapi_canon.logging import Logging, Redaction, RequestLogging
 from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 from tests.fixtures.telemetry import SpanCapture
 
@@ -43,16 +38,13 @@ def test_worker_and_app_share_one_service_and_restore_after_failure(
     logs = Logging(stream="stderr", fields={"schema_version": 3})
     app = Composition(service=service, logging=logs).build(FastAPI())
     assert inspect_app(app).service == service
-    with (
-        pytest.raises(RuntimeError, match="stopped"),
-        activate_logging(logs, service=service),
-    ):
+    with pytest.raises(RuntimeError, match="stopped"), logs.activate(service):
         logger.info("before", service="other", schema_version=4)
         with TestClient(app) as client:
             assert client.get("/absent").status_code == 404
         logger.info("after")
         raise RuntimeError("stopped")
-    with activate_logging(logs, service="cli"):
+    with logs.activate("cli"):
         logger.info("cli")
     output = capsys.readouterr()
     assert output.out == ""
@@ -87,7 +79,7 @@ def test_extra_allowlist_and_custom_rules_apply_after_stdlib_interpolation(
         "cookies": [{"Set-Cookie": "hidden-cookie"}],
         "values": (SecretStr("hidden"), SecretBytes(b"hidden")),
     }
-    with activate_logging(logs, service="cli"):
+    with logs.activate("cli"):
         logging.getLogger("payments").warning(
             "retry %s",
             "https://example.test/prov_hidden?ok=1&Signature=hidden&access%5ftoken=hidden",
@@ -109,7 +101,7 @@ def test_recursive_values_do_not_lose_the_event(
 ) -> None:
     cycle: list[object] = []
     cycle.append(cycle)
-    with activate_logging(Logging(), service="cli"):
+    with Logging().activate("cli"):
         logger.info("cycle", items=cycle)
     assert json.loads(capsys.readouterr().out)["items"] == ["[REDACTED]"]
 
@@ -117,7 +109,7 @@ def test_recursive_values_do_not_lose_the_event(
 def test_formatter_failure_does_not_dump_the_original_record(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    with activate_logging(Logging(exclusive=True), service="cli"):
+    with Logging(exclusive=True).activate("cli"):
         logging.getLogger("payments").warning("%d", "Bearer sensitive-data")
     output = capsys.readouterr()
     assert "sensitive-data" not in output.err + output.out
@@ -159,7 +151,7 @@ def test_running_handlers_mask_settings_loaded_and_rotated_after_startup(
         signing: SecretStr
 
     logs = Logging(format=fmt, exclusive=True)
-    with activate_logging(logs, service="worker"):
+    with logs.activate("worker"):
         logger.info("worker.started")
         previous = WorkerSettings(signing=SecretStr(f"original/{fmt} key"))
         logging.getLogger("client").warning(
@@ -677,7 +669,7 @@ def test_exclusive_output_detaches_other_handlers_until_exit(
     root = logging.getLogger()
     vendor = logging.getLogger("vendor.sdk")
     attached = [tuple(target.handlers) for target in (root, vendor)]
-    with activate_logging(Logging(exclusive=True), service="cli"):
+    with Logging(exclusive=True).activate("cli"):
         vendor.warning("Bearer provider-secret")
         logger.info("cli.started")
     assert [tuple(target.handlers) for target in (root, vendor)] == attached
@@ -695,7 +687,7 @@ def test_off_silences_a_logger_and_its_children(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     logs = Logging(overrides={"aiohttp.access": "OFF", "aiohttp.access.audit": "INFO"})
-    with activate_logging(logs, service="cli"):
+    with logs.activate("cli"):
         logging.getLogger("aiohttp.access").critical("GET /raw/secret")
         logging.getLogger("aiohttp.access.server").critical("GET /raw/secret")
         logging.getLogger("aiohttp.access.audit").info("audited")
@@ -730,7 +722,7 @@ def test_uuids_are_readable_and_unseparated_api_keys_are_masked(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     run_id = UUID(int=7)
-    with activate_logging(Logging(), service="cli"):
+    with Logging().activate("cli"):
         logger.info("run", run_id=run_id, apiKey="hidden", url="/v1?apikey=hidden")
     output = capsys.readouterr().out
     assert "hidden" not in output
@@ -741,7 +733,7 @@ def test_bearer_tokens_are_masked_after_an_escaped_line_break(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     text = "failed\nBearer hidden"
-    with activate_logging(Logging(), service="cli"):
+    with Logging().activate("cli"):
         logger.info("call", error=repr(text), body=json.dumps({"detail": text}))
     output = capsys.readouterr().out
     assert "hidden" not in output and output.count("Bearer [REDACTED]") == 2
