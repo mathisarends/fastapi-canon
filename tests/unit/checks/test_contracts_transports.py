@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 
 import fastapi_canon.cli as canon_cli
+from fastapi_canon.checks import analyze_error_contracts
 
 PRELUDE = """
 from collections.abc import AsyncIterator
@@ -464,6 +465,67 @@ def register(routes: {annotation}) -> None:
     assert [code for _, code, _ in gaps(report)] == ["CAN003", "CAN003"]
 
 
+def test_route_arguments_identify_untyped_registration_helpers(
+    analyze: Callable[..., dict[str, Any]],
+) -> None:
+    report = analyze("""
+def register(tools, /, web, *, methods):
+    tools.tool()(handler)
+    methods.method()(handler)
+    web.add_api_route("/", handler)
+
+def handler() -> str:
+    raise Missing()
+
+tools = jobs.mcp
+register(tools, jobs, methods=jobs.ws)
+""")
+    assert [op["transport"] for op in report["operations"]] == [
+        "mcp",
+        "websocket",
+        "http",
+    ]
+    assert report["incomplete_operations"] == 3
+    assert [code for _, code, _ in gaps(report)] == ["CAN003"] * 3
+
+
+def test_imported_registration_helper_receives_router_operations(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "api.py").write_text(
+        PRELUDE
+        + """
+from setup import declare
+
+declare(jobs.mcp)
+"""
+    )
+    (tmp_path / "setup.py").write_text("""
+def handler() -> str:
+    return "registered"
+
+def declare(operations):
+    operations.tool()(handler)
+""")
+    report = analyze_error_contracts([tmp_path])
+    assert [op.transport for op in report.operations] == ["mcp"]
+    assert report.incomplete == 1
+
+
+def test_dynamic_endpoint_only_marks_its_own_route_incomplete(
+    analyze: Callable[..., dict[str, Any]],
+) -> None:
+    report = analyze("""
+@jobs.get("/ready")
+def ready() -> bool:
+    return True
+
+jobs.add_api_route("/dynamic", create_handler())
+""")
+    assert [op["complete"] for op in report["operations"]] == [True, False]
+    assert [code for _, code, _ in gaps(report)] == ["CAN003"]
+
+
 def test_registered_tools_are_compared_like_decorated_tools(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:
@@ -527,6 +589,12 @@ CALL_FORMS = {
     "binary stream": ('jobs.stream("/frames")(handler)', "websocket", "stream"),
     "socket": ('jobs.socket("/ping")(handler)', "websocket", "message"),
     "route": ('jobs.get("/")(handler)', "http", "message"),
+    "add API route": ('jobs.add_api_route("/", handler)', "http", "message"),
+    "named endpoint": (
+        'jobs.add_api_route(path="/", endpoint=handler)',
+        "http",
+        "message",
+    ),
     "webrtc": ('session = router.webrtc("/video")(handler)', "webrtc", "stream"),
 }
 CALLED_HANDLERS = {
@@ -585,6 +653,10 @@ def test_calls_in_another_module_use_its_aliases_and_errors(
         "jobs.ws.method()(partial(handler))",
         "jobs.ws.stream()(partial(handler))",
         'jobs.get("/")(partial(handler))',
+        'jobs.add_api_route("/", partial(handler))',
+        "jobs.add_api_route(**settings)",
+        'unknown().add_api_route("/", handler)',
+        'def register(owner: Router) -> None:\n    owner.add_api_route("/", handler)',
         'router.webrtc("/video")(partial(handler))',
         "register = jobs.ws.method()\nregister(handler)",
         'register = jobs.mcp.resource("jobs://all")\nregister(handler)',
@@ -638,6 +710,13 @@ registry.resource("a")(handler)
 {"a": print}.get("a")(handler)
 FastMCP("Plain").prompt(handler)
 APIRouter().get("/")(handler)
+APIRouter().add_api_route("/", handler)
+
+def register_plain(registry, routes):
+    registry.prompt()(handler)
+    routes.add_api_route("/", handler)
+
+register_plain(FastMCP("Plain"), APIRouter())
 
 def call(callbacks, client) -> None:
     callbacks.get("a")(handler)

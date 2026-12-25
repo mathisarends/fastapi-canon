@@ -389,6 +389,7 @@ class SourceIndex:
         self._shared_sockets: tuple[SharedSocket, ...] | None = None
         self._error_declarations: list[tuple[str, ast.expr]] = []
         self._call_registrations: list[CallRegistration] = []
+        self._helper_calls: dict[ast.AST, list[tuple[str, ast.Call]]] = {}
         self._roots: list[Path] = []
         self._references: set[str] = set()
         self._externals: dict[str, bool] = {}
@@ -625,6 +626,7 @@ class SourceIndex:
                                 )
         for module, call, direct, _ in calls:
             source._index_mount(call, module, unconditional=direct)
+        source._index_helper_calls()
         source._index_route_factories()
         return source
 
@@ -703,6 +705,11 @@ class SourceIndex:
         declaration: ast.Attribute | ast.Call
         if isinstance(target, ast.Call):
             declaration = target
+        elif isinstance(target, ast.Attribute) and target.attr == "add_api_route":
+            declaration = call
+            handler = (
+                call.args[1] if len(call.args) > 1 else keyword_value(call, "endpoint")
+            )
         elif not isinstance(target, ast.Attribute) or (
             target.attr not in _HANDLER_DECLARATIONS
         ):
@@ -712,6 +719,49 @@ class SourceIndex:
         self._call_registrations.append(
             CallRegistration(module, declaration, handler, owner)
         )
+
+    def _index_helper_calls(self) -> None:
+        helpers = {
+            item.enclosing for item in self._call_registrations if item.enclosing
+        }
+        if not helpers:
+            return
+        for module, tree in self._trees.items():
+            if module in self._references:
+                continue
+            for statement in tree.body:
+                if not isinstance(statement, ast.Expr | ast.Assign | ast.AnnAssign):
+                    continue
+                call = statement.value
+                if not isinstance(call, ast.Call) or not is_dotted(call.func):
+                    continue
+                helper = self._definitions.get(self.resolve(call.func, module) or "")
+                if helper is not None and helper.node in helpers:
+                    self._helper_calls.setdefault(helper.node, []).append(
+                        (module, call)
+                    )
+
+    def helper_arguments(
+        self, enclosing: ast.AST | None, receiver: ast.expr
+    ) -> Iterator[tuple[str, ast.expr]]:
+        if not isinstance(
+            enclosing, ast.FunctionDef | ast.AsyncFunctionDef
+        ) or not isinstance(receiver, ast.Name):
+            return
+        arguments = enclosing.args
+        positional = [*arguments.posonlyargs, *arguments.args]
+        named = {arg.arg for arg in (*arguments.args, *arguments.kwonlyargs)}
+        for module, call in self._helper_calls.get(enclosing, ()):
+            if (
+                receiver.id in named
+                and (value := keyword_value(call, receiver.id)) is not None
+            ):
+                yield module, value
+            for parameter, argument in zip(positional, call.args, strict=False):
+                if isinstance(argument, ast.Starred):
+                    break
+                if parameter.arg == receiver.id:
+                    yield module, argument
 
     def _extends_included_routes(
         self, node: ast.expr, module: str, seen: set[int]
@@ -993,10 +1043,7 @@ class SourceIndex:
                 case ast.Expr() if (
                     isinstance(node.value, ast.Call)
                     and isinstance(node.value.func, ast.Attribute)
-                    and (
-                        node.value.func.attr
-                        in {"append", "extend", "insert", "update", "add_api_route"}
-                    )
+                    and node.value.func.attr in {"append", "extend", "insert", "update"}
                 ):
                     self._uncertain.setdefault(module, []).append(
                         "dynamic module declarations or contract mutation"

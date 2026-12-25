@@ -100,16 +100,18 @@ first. Use `--format json` for tools.
 | `@router.webrtc(...)` | Gate and session failures against router and session `raises=`. |
 | `@jobs.mcp.tool()`, `@jobs.mcp.resource(uri)` and `@jobs.mcp.prompt()` on a `Router` | Gate and handler failures against router and operation `raises=`. |
 
-Module-level calls on functions from the roots are checked:
+Register handlers at module level for complete analysis.
 
 ```python
-jobs.mcp.tool()(load)  # also mcp.prompt, ws.method and ws.stream
-jobs.mcp.resource("jobs://all")(read)  # any decorator above
+jobs.mcp.tool()(load)
+jobs.mcp.resource("jobs://all")(read)
+jobs.add_api_route("/jobs", list_jobs)
 ```
 
-Nested registrations, unresolved functions and stored decorators report
-`CAN003`. Move declarations on `McpRoutes` or `WebSocketRoutes` parameters
-to module level, for example `@router.mcp.tool()` or `@router.ws.method()`.
+Nested registrations, unresolved handlers and stored decorators report
+`CAN003`. Annotate helper parameters with `Router`, `McpRoutes` or
+`WebSocketRoutes`. Direct module-level calls can also identify untyped
+parameters passed `jobs`, `jobs.mcp` or `jobs.ws`.
 
 Plain FastAPI routers and `FastMCP` servers are skipped.
 
