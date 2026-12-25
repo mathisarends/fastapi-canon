@@ -52,11 +52,18 @@ def load_binding(reference: str) -> ProtocolBinding:
                 f"{_ENTRY_POINT_GROUP!r} entry point group or pass module:attr"
             )
         binding = next(iter(matches)).load()
-    if not isinstance(binding, ProtocolBinding):
+    return _binding(binding, reference)
+
+
+def _binding(candidate: object, reference: str) -> ProtocolBinding:
+    if not isinstance(candidate, ProtocolBinding) or not isinstance(
+        candidate.accepts_typed_messages, bool
+    ):
         raise ConfigurationError(
-            f"Socket binding {reference!r} is not a ProtocolBinding"
+            f"Socket binding {reference!r} is not a ProtocolBinding. "
+            "Provide protocol, bind() and a boolean accepts_typed_messages."
         )
-    return binding
+    return candidate
 
 
 def bind_sockets(
@@ -75,7 +82,8 @@ def bind_sockets(
                 protocols.append(socket.protocol)
     bound: dict[SocketProtocolName, SocketBinding] = {}
     modules: set[str] = set()
-    for binding in bindings:
+    for candidate in bindings:
+        binding = _binding(candidate, type(candidate).__name__)
         name = binding.protocol
         if name in bound:
             raise UnsupportedSchemaError(f"Duplicate socket binding for {name!r}")
@@ -89,10 +97,7 @@ def bind_sockets(
             if socket.protocol is not None and socket.protocol.name == name
         )
         typed = any(socket.client_message is not None for socket in matching)
-        if typed and not (
-            language == "typescript"
-            and getattr(binding, "accepts_typed_messages", False) is True
-        ):
+        if typed and not (language == "typescript" and binding.accepts_typed_messages):
             raise UnsupportedSchemaError(
                 f"Socket binding {name!r} cannot wrap typed JSON sockets; "
                 "use a TypeScript binding that accepts typed messages"

@@ -102,6 +102,7 @@ async def test_raw_protocol_binding_and_typed_connection_share_a_client(
 def test_foreign_bindings_do_not_wrap_already_decoded_messages() -> None:
     class Binding:
         protocol = "example"
+        accepts_typed_messages = False
 
         def bind(self, context):
             raise AssertionError("Typed sockets must not invoke the binding")
