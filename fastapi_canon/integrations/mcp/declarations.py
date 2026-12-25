@@ -23,6 +23,7 @@ class Mcp(McpOptions):
                 check_authentication,
                 check_dependencies,
                 check_errors,
+                check_names,
             )
             from .configuration import prepare_runtime
             from .operations import declared_mounts, router_mounts
@@ -76,6 +77,7 @@ class Mcp(McpOptions):
             ) from error
         mounted = declared_mounts(context)
         declared = (*mounted, *router_mounts(context, self))
+        check_names(context, declared)
         check_dependencies(context, declared)
         check_errors(context, declared)
         authenticated = runtime.auth is not None

@@ -885,7 +885,7 @@ def test_masking_endpoint_rejects_a_server_that_exposes_error_details() -> None:
         composition.build(app)
 
 
-async def test_concatenated_tool_names_cannot_be_discovered(
+async def test_late_tool_registration_cannot_expose_a_duplicate_name(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     first, second = FastMCP("First"), FastMCP("Second")
@@ -894,10 +894,6 @@ async def test_concatenated_tool_names_cannot_be_discovered(
     async def one() -> str:
         return "first"
 
-    @second.tool(name="c")
-    async def two() -> str:
-        return "second"
-
     feature = Feature(
         name="collision",
         mcp=[
@@ -906,6 +902,10 @@ async def test_concatenated_tool_names_cannot_be_discovered(
         ],
     )
     app = Composition(features=[feature], mcp=Mcp()).build(FastAPI())
+
+    @second.tool(name="c")
+    async def two() -> str:
+        return "second"
 
     async with connected(app) as client:
         with pytest.raises(MCPError, match="Internal server error"):
@@ -913,36 +913,7 @@ async def test_concatenated_tool_names_cannot_be_discovered(
     assert "Duplicate MCP component 'tool:a_b_c@'" in caplog.text
 
 
-async def test_ambiguous_tool_call_is_rejected_before_either_handler_runs() -> None:
-    calls: list[str] = []
-    first, second = FastMCP("First"), FastMCP("Second")
-
-    @first.tool(name="b_c")
-    async def one() -> str:
-        calls.append("first")
-        return "first"
-
-    @second.tool(name="c")
-    async def two() -> str:
-        calls.append("second")
-        return "second"
-
-    feature = Feature(
-        name="collision",
-        mcp=[
-            McpMount(server=first, namespace="a"),
-            McpMount(server=second, namespace="a_b"),
-        ],
-    )
-    app = Composition(features=[feature], mcp=Mcp()).build(FastAPI())
-
-    async with connected(app) as client:
-        with pytest.raises(MCPError, match="Internal server error"):
-            await client.call_tool("a_b_c", raise_on_error=False)
-    assert calls == []
-
-
-async def test_concatenated_prompt_names_cannot_be_discovered(
+async def test_late_prompt_registration_cannot_expose_a_duplicate_name(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     first, second = FastMCP("First"), FastMCP("Second")
@@ -951,10 +922,6 @@ async def test_concatenated_prompt_names_cannot_be_discovered(
     async def one() -> str:
         return "first"
 
-    @second.prompt(name="c")
-    async def two() -> str:
-        return "second"
-
     feature = Feature(
         name="collision",
         mcp=[
@@ -963,6 +930,10 @@ async def test_concatenated_prompt_names_cannot_be_discovered(
         ],
     )
     app = Composition(features=[feature], mcp=Mcp()).build(FastAPI())
+
+    @second.prompt(name="c")
+    async def two() -> str:
+        return "second"
 
     async with connected(app) as client:
         with pytest.raises(MCPError, match="Internal server error"):

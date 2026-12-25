@@ -11,6 +11,10 @@ All notable changes to `fastapi-canon` are documented in this file.
   such as `router.ws.method(complete)` and `router.mcp.resource(uri)(read)`.
 - Replace `router.mcp.tool(f, raises=[...])` with `router.mcp.tool(raises=[...])(f)`.
   The checker now ignores options that the direct form drops at runtime.
+- Rename MCP operations that expose the same name. `build()` and
+  `check composition` now reject them with `canon.mcp.E004`. For example, `count`
+  on `Router(namespace="tasks.admin")` and `admin_count` on
+  `Router(namespace="tasks")` both expose `tasks_admin_count`.
 
 ### Fixed
 

@@ -53,6 +53,7 @@ def _validate_components(components: Sequence[FastMCPComponent]) -> None:
         if component.key in seen:
             raise FeatureConfigurationError(
                 f"Duplicate MCP component {component.key!r}; "
-                "rename the local component or change its mount namespace"
+                "set a distinct operation name, Router(namespace=) or "
+                "McpMount(namespace=)"
             )
         seen.add(component.key)
