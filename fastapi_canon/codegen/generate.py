@@ -16,13 +16,14 @@ from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.targets import application_path, open_application
 
 from .config import Configuration
-from .errors import GeneratedOutputError, GenerationError
+from .errors import GenerationError
 from .generators import (
     ApplicationGenerator,
     TargetConfig,
     contract_kinds,
     load_generator,
 )
+from .writer import require_regular_output
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -113,11 +114,11 @@ def generate(
                 expected, writer = _render(target, inputs, config.contracts)
             assert target.output is not None
             for name in expected:
-                _regular(target.output / name)
+                require_regular_output(target.output / name)
             paths = writer(check=True)
             prepared.append((target, expected, writer, paths))
     for path in contracts:
-        _regular(path)
+        require_regular_output(path)
     if not check:
         for path in changed:
             if contracts[path]:
@@ -174,7 +175,7 @@ def _bundle_contracts(
         names = list(target.include_bundles)
         path = config.contracts / "bundles" / f"{target.name}.json"
         if app is None:
-            _regular(path)
+            require_regular_output(path)
             snapshot = json.loads(path.read_bytes()) if path.is_file() else {}
             if (
                 not isinstance(snapshot, dict)
@@ -264,19 +265,10 @@ def _json(value: Any) -> str:
 
 
 def _changed(path: Path, expected: str) -> bool:
-    _regular(path)
+    require_regular_output(path)
     if not expected:
         return path.exists()
     return not path.is_file() or path.read_bytes() != expected.encode("utf-8")
-
-
-def _regular(path: Path) -> None:
-    if any(parent.is_symlink() for parent in (path, *path.parents)) or (
-        path.exists() and not path.is_file()
-    ):
-        raise GeneratedOutputError(
-            f"Generated output must be a regular file without symlinks: {path}"
-        )
 
 
 def _diff(expected: dict[Path, str], changed: tuple[Path, ...]) -> str:

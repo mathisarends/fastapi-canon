@@ -5,12 +5,8 @@ import sys
 from pathlib import Path
 
 import pytest
-from fastapi_canon.sse.codegen import (
-    Reference,
-    generate_python,
-    generate_typescript,
-    write_files,
-)
+from fastapi_canon.codegen import write_generated_files
+from fastapi_canon.sse.codegen import Reference, generate_python, generate_typescript
 from pydantic import TypeAdapter, ValidationError
 from tests.unit.sse.codegen.helpers import load_models, schema_contract
 
@@ -245,12 +241,12 @@ def generated_matrix(tmp_path_factory):
     for name, schema, components, valid, invalid in CASES:
         contract = schema_contract(schema, components)
         python = generate_python(contract)
-        write_files(root / name / "python", python)
-        write_files(
+        write_generated_files(root / name / "python", python)
+        write_generated_files(
             root / name / "python_httpx2",
             generate_python(contract, http_client="httpx2"),
         )
-        write_files(root / name / "typescript", generate_typescript(contract))
+        write_generated_files(root / name / "typescript", generate_typescript(contract))
         event = contract.operations[0].event
         event_name = event.name if isinstance(event, Reference) else "EventsEvent"
         generated[name] = (root / name / "python", python, event_name, valid, invalid)

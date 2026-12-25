@@ -10,11 +10,12 @@ from typing import Any
 
 import pytest
 from fastapi_canon import Router
-from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
+from fastapi_canon.websockets.codegen import PythonClientOptions
 from fastapi_canon.websockets.definition import ServiceDefinition
 from pydantic import TypeAdapter
 
 from tests.fixtures.websocket_calls import group_of
+from tests.fixtures.websocket_runtime import write_python_runtime
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.client_sockets import ControlledSocket
 from tests.unit.websockets.codegen.helpers import (
@@ -122,7 +123,7 @@ async def test_binary_websocket_stream_sends_and_receives_raw_frames(
         }
     ]
     package = "voice_client"
-    generate_python_client(
+    write_python_runtime(
         deployed,
         tmp_path / package,
         PythonClientOptions(package=package),

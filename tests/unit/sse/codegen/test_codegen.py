@@ -5,14 +5,12 @@ import pytest
 from examples.sse.agent_runs import app
 from fastapi_canon.codegen.cli import main
 from fastapi_canon.sse.codegen import (
-    MANIFEST,
     ContractError,
     Reference,
     Union,
     build_ir,
     export_schema,
     generate_typescript,
-    write_files,
 )
 from tests.fixtures.generation import run_generate, save_contract, stream_sdk
 
@@ -23,17 +21,20 @@ from tests.fixtures.generation import run_generate, save_contract, stream_sdk
 def test_generation_adds_provenance_to_an_older_manifest(tmp_path, target, backend):
     save_contract(tmp_path, "openapi", export_schema(app))
     output = tmp_path / "sdk"
-    write_files(output, {"stale.txt": "old"})
+    output.mkdir()
+    legacy = output / ".fastapi-canon-sse.json"
+    legacy.write_text(json.dumps({"files": ["stale.txt"]}), encoding="utf-8")
+    (output / "stale.txt").write_text("old", encoding="utf-8")
     handwritten = output / "handwritten.txt"
     handwritten.write_text("keep", encoding="utf-8")
     sdk = stream_sdk(target)
     if backend:
         sdk["python-http-client"] = backend
-    older = (output / MANIFEST).read_bytes()
+    older = legacy.read_bytes()
     assert run_generate(tmp_path, {"sdk": sdk}, "--check") == 1
-    assert (output / MANIFEST).read_bytes() == older
+    assert legacy.read_bytes() == older
     assert run_generate(tmp_path, {"sdk": sdk}) == 0
-    assert not (output / MANIFEST).exists()
+    assert not legacy.exists()
     current = output / ".canon-app-sdk.json"
     manifest = json.loads(current.read_bytes())
     assert manifest["generation"]["target"] == target
@@ -88,75 +89,6 @@ def test_included_operations_limit_the_generated_streams(tmp_path):
     assert run_generate(tmp_path, {"sdk": selected}, "--check") == 0
     unknown = {**sdk, "include-operations": ["missing"]}
     assert run_generate(tmp_path, {"sdk": unknown}, "--check") == 2
-
-
-def test_writer_removes_only_owned_files_and_checks_stale(tmp_path):
-    write_files(tmp_path, {"old/api.ts": "old"})
-    (tmp_path / "handwritten.ts").write_text("keep")
-    assert tmp_path / "old/api.ts" in write_files(
-        tmp_path, {"new.ts": "new"}, check=True
-    )
-    assert (tmp_path / "old/api.ts").exists()
-    write_files(tmp_path, {"new.ts": "new"})
-    assert not (tmp_path / "old/api.ts").exists()
-    assert (tmp_path / "handwritten.ts").read_text() == "keep"
-    assert not write_files(tmp_path, {"new.ts": "new"}, check=True)
-
-
-@pytest.mark.parametrize("canonical_exists", [False, True])
-def test_writer_migrates_legacy_manifest_and_preserves_unowned_files(
-    tmp_path, canonical_exists
-):
-    legacy = tmp_path / ".fastapi-streams.json"
-    legacy.write_text(json.dumps({"files": ["stale.ts"]}), encoding="utf-8")
-    (tmp_path / "stale.ts").write_text("old", encoding="utf-8")
-    handwritten = tmp_path / "handwritten.ts"
-    handwritten.write_text("keep", encoding="utf-8")
-    if canonical_exists:
-        (tmp_path / MANIFEST).write_text(
-            json.dumps({"files": ["other.ts"]}), encoding="utf-8"
-        )
-        (tmp_path / "other.ts").write_text("old", encoding="utf-8")
-    before = {path.name: path.read_bytes() for path in tmp_path.iterdir()}
-
-    changed = write_files(tmp_path, {"new.ts": "new"}, check=True)
-    assert legacy in changed and tmp_path / "stale.ts" in changed
-    assert {path.name: path.read_bytes() for path in tmp_path.iterdir()} == before
-
-    write_files(tmp_path, {"new.ts": "new"})
-    assert {path.name for path in tmp_path.iterdir()} == {
-        MANIFEST,
-        "new.ts",
-        "handwritten.ts",
-    }
-    assert handwritten.read_text("utf-8") == "keep"
-    assert not write_files(tmp_path, {"new.ts": "new"}, check=True)
-
-
-def test_writer_preflights_unsafe_legacy_manifest_before_migration(tmp_path):
-    legacy = tmp_path / ".fastapi-streams.json"
-    content = json.dumps({"files": ["../outside.ts"]})
-    legacy.write_text(content, encoding="utf-8")
-    with pytest.raises(ValueError, match="Unsafe"):
-        write_files(tmp_path, {"safe.ts": "new"})
-    assert legacy.read_text("utf-8") == content
-    assert not (tmp_path / MANIFEST).exists()
-    assert not (tmp_path / "safe.ts").exists()
-
-
-def test_writer_preflights_unsafe_manifest_before_any_write(tmp_path):
-    (tmp_path / MANIFEST).write_text(json.dumps({"files": ["../outside.ts"]}))
-    with pytest.raises(ValueError, match="Unsafe"):
-        write_files(tmp_path, {"safe.ts": "new"})
-    assert not (tmp_path / "safe.ts").exists()
-
-
-@pytest.mark.parametrize(
-    "unsafe", ["../outside.ts", "/absolute.ts", "C:/drive.ts", "..\\outside.ts"]
-)
-def test_writer_rejects_unsafe_new_paths(tmp_path, unsafe):
-    with pytest.raises(ValueError):
-        write_files(tmp_path, {unsafe: "no"})
 
 
 def test_generator_rejects_untyped_streams_and_name_collisions():

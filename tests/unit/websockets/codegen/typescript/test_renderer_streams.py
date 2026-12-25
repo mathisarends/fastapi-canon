@@ -6,10 +6,9 @@ from textwrap import dedent
 from typing import Any
 
 import pytest
-from fastapi_canon.websockets.codegen import (
-    TypeScriptClientOptions,
-    generate_typescript_client,
-)
+from fastapi_canon.websockets.codegen import TypeScriptClientOptions
+
+from tests.fixtures.websocket_runtime import write_typescript_runtime
 
 _RUNNER = """
 import {
@@ -274,7 +273,7 @@ def test_generated_typescript_input_streams_follow_the_wire_protocol(
             "variables": {"room": {"default": "talk"}},
         },
     ]
-    generate_typescript_client(
+    write_typescript_runtime(
         deployed,
         tmp_path / "generated",
         TypeScriptClientOptions(

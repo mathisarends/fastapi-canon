@@ -5,12 +5,12 @@ import sys
 
 import pytest
 from examples.sse.agent_runs import app
+from fastapi_canon.codegen import write_generated_files
 from fastapi_canon.sse.codegen import (
     ContractError,
     build_ir,
     export_schema,
     generate_python,
-    write_files,
 )
 from tests.fixtures.generation import run_generate, save_contract, stream_sdk
 from tests.unit.sse.codegen.helpers import load_package
@@ -54,7 +54,7 @@ def test_typescript_rejects_python_backend_option(tmp_path, capsys):
 def test_client_types_accept_only_the_selected_native_family(tmp_path):
     contract = build_ir(export_schema(app))
     for backend in ("httpx", "httpx2"):
-        write_files(
+        write_generated_files(
             tmp_path / ("sdk_" + backend),
             generate_python(contract, http_client=backend),
         )

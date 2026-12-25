@@ -6,6 +6,13 @@ from typing import Any
 from fastapi_canon.cli import main
 
 
+def write_modules(root: Path, files: Mapping[str, str]) -> None:
+    for name, content in files.items():
+        path = root / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8", newline="\n")
+
+
 def save_contract(root: Path, kind: str, document: Mapping[str, Any]) -> Path:
     path = root / "contracts" / f"{kind}.json"
     path.parent.mkdir(exist_ok=True)

@@ -15,11 +15,12 @@ from fastapi_canon.websockets import (
     SocketProtocol,
     TextSocket,
 )
-from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
+from fastapi_canon.websockets.codegen import PythonClientOptions
 from fastapi_canon.websockets.definition import ServiceDefinition
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import socket_of
+from tests.fixtures.websocket_runtime import write_python_runtime
 from tests.unit.websockets.codegen.client_sockets import LoopbackSocket, UnusedTransport
 
 PACKAGE = "browser_client"
@@ -75,7 +76,7 @@ def client_package(tmp_path_factory: pytest.TempPathFactory) -> Iterator[ModuleT
     document = contract_of(
         service, title="Browser", base_url="ws://localhost"
     ).to_openrpc()
-    generate_python_client(
+    write_python_runtime(
         document,
         root / PACKAGE,
         PythonClientOptions(package=PACKAGE, client_name="BrowserClient"),

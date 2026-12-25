@@ -15,7 +15,6 @@ def write_generated_files(
     package_manifests: tuple[str, ...] = (),
     check: bool = False,
     protect_unowned: bool = False,
-    sort_files: bool = True,
     remove_empty_directories: bool = False,
 ) -> tuple[Path, ...]:
     package = PurePosixPath(manifest).parent if manifest else PurePosixPath()
@@ -48,8 +47,7 @@ def write_generated_files(
                     f"Existing file is not owned by the generator: {paths[name]}"
                 )
     changed: list[Path] = []
-    items = sorted(files.items()) if sort_files else files.items()
-    for name, content in items:
+    for name, content in sorted(files.items()):
         path = paths[name]
         if path.is_file() and path.read_bytes() == content.encode("utf-8"):
             continue
@@ -96,10 +94,22 @@ def _manifest_files(output: Path, name: str) -> tuple[str, ...]:
     return tuple(names)
 
 
+def require_regular_output(path: Path) -> None:
+    if any(
+        part.is_symlink() or part.is_junction() for part in (path, *path.parents)
+    ) or (path.exists() and not path.is_file()):
+        raise GeneratedOutputError(
+            f"Generated output must be a regular file without symlinks or junctions: {path}"
+        )
+
+
 def _owned_path(root: Path, relative: str) -> Path:
     path = PurePosixPath(relative)
     if path.is_absolute() or ".." in path.parts or "\\" in relative or ":" in relative:
         raise GeneratedOutputError(f"Unsafe generated path: {relative!r}")
+    if not path.parts:
+        raise GeneratedOutputError(f"Unsafe generated path: {relative!r}")
+    require_regular_output(root / relative)
     resolved_root = root.resolve()
     resolved = (root / relative).resolve()
     if not resolved.is_relative_to(resolved_root) or resolved == resolved_root:

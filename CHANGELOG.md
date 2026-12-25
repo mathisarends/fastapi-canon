@@ -281,6 +281,13 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   Keep the old manifest for the first run, then commit `.canon-app-sdk.json`.
 - Use explicit imports from generated Python packages. `from client import *`
   follows the SDK's `__all__` and excludes internal modules.
+- Use `fastapi-canon generate` instead of `websockets.codegen.generate_python_client`,
+  `generate_typescript_client` or the transport-specific `write_files` helpers.
+  Read `generation.generator_version` and `generation.schema_sha256` from the
+  SDK manifest. Run `generate --check --diff` to preview removals before writing.
+- Replace symlinks and directory junctions inside generated output with regular
+  files and directories before regenerating. Check stale manifest entries too.
+  Generation now stops before following such a link during cleanup.
 
 ### Added
 

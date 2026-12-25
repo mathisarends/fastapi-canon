@@ -15,9 +15,6 @@ from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
     build_ir,
-    generate_python_client,
-    generate_typescript_client,
-    render_python_client,
 )
 from fastapi_canon.websockets.codegen.bindings import (
     BindingContext,
@@ -33,6 +30,11 @@ from fastapi_canon.websockets.codegen.ir import (
 from fastapi_canon.websockets.definition import ServiceDefinition
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.generation import run_generate, save_contract
+from tests.fixtures.websocket_runtime import (
+    render_python_runtime,
+    write_python_runtime,
+    write_typescript_runtime,
+)
 from tests.unit.websockets.codegen.client_sockets import LoopbackSocket, UnusedTransport
 from tests.unit.websockets.codegen.echo_binding import (
     PYTHON_SESSION,
@@ -63,7 +65,7 @@ def client_package(
     echo_document: dict[str, Any], tmp_path_factory: pytest.TempPathFactory
 ) -> Iterator[ModuleType]:
     root = tmp_path_factory.mktemp("bound_client")
-    generate_python_client(
+    write_python_runtime(
         echo_document,
         root / PACKAGE,
         PythonClientOptions(
@@ -119,7 +121,7 @@ async def test_sockets_without_a_bound_protocol_stay_generic(
 def test_unbound_protocols_generate_a_generic_socket(
     echo_document: dict[str, Any],
 ) -> None:
-    files = render_python_client(echo_document, PythonClientOptions(package=PACKAGE))
+    files = render_python_runtime(echo_document, PythonClientOptions(package=PACKAGE))
 
     assert not any(name.startswith("bindings/") for name in files)
     assert "AbstractAsyncContextManager[Socket]" in files["namespaces/echo.py"]
@@ -134,7 +136,7 @@ def test_bindings_see_the_declared_protocols_and_resolved_schemas(
         package=PACKAGE, bindings=(binding,), contract=contract
     )
 
-    files = render_python_client(echo_document, options)
+    files = render_python_runtime(echo_document, options)
 
     (context,) = binding.contexts
     assert context.language == "python"
@@ -188,7 +190,7 @@ async def test_python_bindings_can_export_identical_names(
     deployed = json.loads(json.dumps(echo_document))
     deployed["x-canon-sockets"][1]["x-canon-protocol"] = {"name": "other"}
     package_name = "collision_client"
-    generate_python_client(
+    write_python_runtime(
         deployed,
         tmp_path / package_name,
         PythonClientOptions(
@@ -473,7 +475,7 @@ def test_bound_typescript_sockets_return_the_binding_session(
             }
         ],
     }
-    generate_typescript_client(
+    write_typescript_runtime(
         deployed,
         output,
         TypeScriptClientOptions(
@@ -698,7 +700,7 @@ def test_typed_binding_preserves_message_direction_and_call_lifetime(
             },
         ],
     }
-    generate_typescript_client(
+    write_typescript_runtime(
         document,
         tmp_path / "generated",
         TypeScriptClientOptions(

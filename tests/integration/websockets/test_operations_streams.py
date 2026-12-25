@@ -17,8 +17,10 @@ from fastapi_canon import Router, export_contracts
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
-    generate_python_client,
-    generate_typescript_client,
+)
+from tests.fixtures.websocket_runtime import (
+    write_python_runtime,
+    write_typescript_runtime,
 )
 from tests.fixtures.websockets import CamelModel, app_with
 
@@ -194,7 +196,7 @@ async def test_typescript_stream_disposal_cleans_up_a_real_server(
     async with asyncio.timeout(20), _client(tmp_path, router):
         document = json.loads((tmp_path / "openrpc.json").read_text("utf-8"))
         output = tmp_path / "typescript"
-        generate_typescript_client(
+        write_typescript_runtime(
             document,
             output,
             TypeScriptClientOptions(client_name="StreamsClient"),
@@ -275,7 +277,7 @@ async def _client(
             (tmp_path / "openrpc.json").write_text(
                 json.dumps(document), encoding="utf-8"
             )
-            generate_python_client(
+            write_python_runtime(
                 document,
                 tmp_path / package,
                 PythonClientOptions(

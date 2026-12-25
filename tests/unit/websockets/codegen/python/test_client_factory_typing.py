@@ -3,7 +3,9 @@ import subprocess
 import sys
 from pathlib import Path
 
-from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
+from fastapi_canon.websockets.codegen import PythonClientOptions
+
+from tests.fixtures.websocket_runtime import write_python_runtime
 
 
 def test_generated_backends_and_differently_named_custom_factories_are_typed(
@@ -13,7 +15,7 @@ def test_generated_backends_and_differently_named_custom_factories_are_typed(
         Path(__file__).parents[5]
         / "examples/websockets/generated_clients/contracts/openrpc.json"
     )
-    generate_python_client(
+    write_python_runtime(
         json.loads(source.read_text("utf-8")),
         tmp_path / "factory_client",
         PythonClientOptions(package="factory_client"),

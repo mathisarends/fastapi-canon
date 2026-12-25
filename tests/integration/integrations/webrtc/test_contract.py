@@ -28,10 +28,8 @@ from fastapi_canon.integrations.webrtc import (
     WebRTC,
 )
 from fastapi_canon.websockets import Socket
-from fastapi_canon.websockets.codegen import (
-    TypeScriptClientOptions,
-    generate_typescript_client,
-)
+from fastapi_canon.websockets.codegen import TypeScriptClientOptions
+from tests.fixtures.websocket_runtime import write_typescript_runtime
 
 
 def test_nested_sessions_use_router_contracts_without_consuming_the_handler() -> None:
@@ -201,7 +199,7 @@ def test_generated_ice_servers_configure_a_browser_connection(tmp_path: Path) ->
     app = Composition(features=[feature]).build(FastAPI())
     document = export_contracts(app, kinds=["openrpc"]).openrpc
     assert document is not None
-    generate_typescript_client(
+    write_typescript_runtime(
         document, tmp_path / "sdk", TypeScriptClientOptions(client_name="LiveClient")
     )
     consumer = tmp_path / "consumer.ts"
