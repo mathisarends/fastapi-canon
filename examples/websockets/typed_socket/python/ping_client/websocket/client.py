@@ -5,9 +5,9 @@ import asyncio
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import Literal, Required, Self, TypedDict
 
-from ping_client.auth import AuthContext, AuthSession
-from ping_client.websocket.endpoints import ConnectionName, Endpoint, resolve_endpoints
-from ping_client.websocket.internal import (
+from ..auth import AuthContext, AuthSession
+from .endpoints import ConnectionName, Endpoint, resolve_endpoints
+from .internal import (
     ClientConnection,
     ClientTransport,
     WebSocketClientCore,
@@ -18,15 +18,15 @@ from ping_client.websocket.internal import (
     WebSocketTransportPool,
     WebSocketTransportSource,
 )
-from ping_client.websocket.namespaces import Messages
-from ping_client.websocket.sockets import (
+from .namespaces import Messages
+from .sockets import (
     SocketConnectionFactory,
     SocketConnectionStream,
     SocketEndpoint,
     SocketOpener,
     SocketTransport,
 )
-from ping_client.websocket.transport import WebSocketFactory, WebSocketTransport
+from .transport import WebSocketFactory, WebSocketTransport
 
 type WebSocketStateHandler = Callable[
     [ConnectionName, WebSocketConnectionState, BaseException | None], None

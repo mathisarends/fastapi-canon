@@ -3,20 +3,9 @@
 
 from collections.abc import Awaitable, Callable
 
-from automation_client.websocket.internal import WebSocketClientCore, WebSocketStream
-from automation_client.websocket.models import (
-    Task,
-    TaskList,
-    TasksCreateParams,
-    TasksDeleteParams,
-    TaskUpdated,
-)
-from automation_client.websocket.routes import (
-    TASKS_CREATE,
-    TASKS_DELETE,
-    TASKS_LIST,
-    TASKS_UPDATED,
-)
+from ..internal import WebSocketClientCore, WebSocketStream
+from ..models import Task, TaskList, TasksCreateParams, TasksDeleteParams, TaskUpdated
+from ..routes import TASKS_CREATE, TASKS_DELETE, TASKS_LIST, TASKS_UPDATED
 
 
 class Tasks:

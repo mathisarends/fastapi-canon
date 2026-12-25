@@ -4,7 +4,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from examples.sse.agent_runs.generated_python.client import Context
+    from ..client import Context
 
 
 class Api:

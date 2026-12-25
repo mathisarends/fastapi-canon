@@ -32,7 +32,7 @@ def render_api(
     *,
     bound: Mapping[SocketProtocolName, SocketBinding],
 ) -> str:
-    imports = Imports()
+    imports = Imports(relative_to=options.package, level=2)
     imports.add(runtime_module(options), "WebSocketClientCore")
     nodes = tuple(walk_namespaces_postorder((root,)))
     if any(node.streams for node in nodes):
@@ -75,7 +75,7 @@ def render_client(
     root_events = view.message_streams
     root_streams = view.streams
     root_sockets = view.sockets
-    imports = Imports()
+    imports = Imports(relative_to=options.package)
     imports.add_module("asyncio")
     imports.add("collections.abc", "Iterable", "Mapping")
     imports.add("typing", "Literal", "Self")
@@ -122,11 +122,7 @@ def render_client(
     if app_sdk:
         imports.add("typing", "Required", "TypedDict")
         imports.add(runtime_module(options), "WebSocketConnectError")
-        imports.add(
-            options.package.rpartition(".")[0] + ".auth",
-            "AuthContext",
-            "AuthSession",
-        )
+        imports.add("..auth", "AuthContext", "AuthSession")
     imports.add("collections.abc", "Awaitable", "Callable")
     imports.add(runtime_module(options), "ClientConnection", "WebSocketTransportPool")
     if ir.connections:

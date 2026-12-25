@@ -98,7 +98,7 @@ def websocket_transport(
         ),
         shared_models=shared,
     )
-    files["internal/problem.py"] = exports(f"{target.package}.problem", PROBLEM_EXPORTS)
+    files["internal/problem.py"] = exports("...problem", PROBLEM_EXPORTS)
     for name, text in files.items():
         transports.files[f"websocket/{name}"] = text
     exported = {

@@ -3,7 +3,7 @@
 
 from pydantic import TypeAdapter
 
-from ping_client.websocket.internal import WebSocketRouteInfo
+from .internal import WebSocketRouteInfo
 
 MESSAGES_HEALTH: WebSocketRouteInfo[None, bool] = WebSocketRouteInfo(
     method="messages.health",

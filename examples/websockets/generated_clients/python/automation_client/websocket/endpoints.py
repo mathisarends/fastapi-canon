@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, replace
 from enum import StrEnum
 
-from automation_client.websocket.internal import (
+from .internal import (
     WebSocketConnectionInfo,
     WebSocketConnectionVariable,
     WebSocketTransportDescriptor,

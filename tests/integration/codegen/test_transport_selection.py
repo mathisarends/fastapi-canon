@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -57,6 +59,31 @@ def test_python_target_names_the_importable_client(tmp_path: Path) -> None:
     root = tmp_path / "sdk/projects/client"
     assert "class ProjectsClient" in (root / "client.py").read_text()
     assert "ProjectsClient" in (root / "__init__.py").read_text()
+
+
+def test_python_client_can_be_embedded_below_an_application(tmp_path: Path) -> None:
+    generate(load_config(_project(tmp_path, "python", "")))
+    program = """
+import asyncio
+from sdk.projects.client import ProjectsClient
+
+async def run():
+    async with ProjectsClient("http://example.test") as api:
+        assert callable(api.projects.get)
+        assert callable(api.projects.events)
+        assert callable(api.projects.cancel)
+
+asyncio.run(run())
+"""
+    result = subprocess.run(
+        [sys.executable, "-c", program],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
 
 
 def test_typescript_target_names_the_client_interface_and_package(

@@ -1,31 +1,17 @@
-from examples.sse.agent_runs.generated_python.models import (
-    InternalServerProblem as InternalServerProblem,
-)
-from examples.sse.agent_runs.generated_python.models import (
-    RequestValidationProblem as RequestValidationProblem,
-)
-from examples.sse.agent_runs.generated_python.models import (
+from ..models import InternalServerProblem as InternalServerProblem
+from ..models import RequestValidationProblem as RequestValidationProblem
+from ..models import (
     RequestValidationProblemIssuesItem as RequestValidationProblemIssuesItem,
 )
-from examples.sse.agent_runs.generated_python.models import RunCompleted as RunCompleted
-from examples.sse.agent_runs.generated_python.models import RunEvent as RunEvent
-from examples.sse.agent_runs.generated_python.models import RunEventType as RunEventType
-from examples.sse.agent_runs.generated_python.models import RunFailed as RunFailed
-from examples.sse.agent_runs.generated_python.models import RunRequest as RunRequest
-from examples.sse.agent_runs.generated_python.models import RunStarted as RunStarted
-from examples.sse.agent_runs.generated_python.models import (
-    StreamPromptError as StreamPromptError,
-)
-from examples.sse.agent_runs.generated_python.models import (
-    StreamPromptErrorBody as StreamPromptErrorBody,
-)
-from examples.sse.agent_runs.generated_python.models import (
-    StreamRunEventsDelay as StreamRunEventsDelay,
-)
-from examples.sse.agent_runs.generated_python.models import (
-    StreamRunEventsError as StreamRunEventsError,
-)
-from examples.sse.agent_runs.generated_python.models import (
-    StreamRunEventsErrorBody as StreamRunEventsErrorBody,
-)
-from examples.sse.agent_runs.generated_python.models import TokenDelta as TokenDelta
+from ..models import RunCompleted as RunCompleted
+from ..models import RunEvent as RunEvent
+from ..models import RunEventType as RunEventType
+from ..models import RunFailed as RunFailed
+from ..models import RunRequest as RunRequest
+from ..models import RunStarted as RunStarted
+from ..models import StreamPromptError as StreamPromptError
+from ..models import StreamPromptErrorBody as StreamPromptErrorBody
+from ..models import StreamRunEventsDelay as StreamRunEventsDelay
+from ..models import StreamRunEventsError as StreamRunEventsError
+from ..models import StreamRunEventsErrorBody as StreamRunEventsErrorBody
+from ..models import TokenDelta as TokenDelta

@@ -92,8 +92,7 @@ def test_the_generated_package_embeds_its_runtime(
         "from fastapi_canon.websockets" not in content for content in files.values()
     )
     assert (
-        "from greeting_client.internal import WebSocketClientCore"
-        in files["namespaces/greeting.py"]
+        "from ..internal import WebSocketClientCore" in files["namespaces/greeting.py"]
     )
 
 

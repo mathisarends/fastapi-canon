@@ -5,12 +5,7 @@ from typing import Any
 
 from pydantic import TypeAdapter, ValidationError
 
-from ping_client.websocket.internal import (
-    ProblemError,
-    ProtocolError,
-    WebSocketRemoteError,
-    parse_problem,
-)
+from .internal import ProblemError, ProtocolError, WebSocketRemoteError, parse_problem
 
 _PROBLEM_TYPES: dict[str, tuple[type[ProblemError[Any]], TypeAdapter[Any]]] = {}
 

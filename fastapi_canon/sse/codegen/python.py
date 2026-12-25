@@ -70,7 +70,6 @@ def generate_python(
     *,
     http_client: HttpClient = "httpx",
     models: PythonModels | None = None,
-    app_package: str | None = None,
 ) -> dict[str, str]:
     if http_client not in {"httpx", "httpx2"}:
         raise ContractError(f"Unsupported Python HTTP client: {http_client!r}")
@@ -182,7 +181,7 @@ def generate_python(
             functions.append("RequestOptions")
         params = list(chain.from_iterable(op.parameters for op in operations))
         validator = "validate_parameter"
-        if app_package is None or any(
+        if not app_sdk or any(
             python_identifier(param.name) == validator for param in params
         ):
             validator = "_validate_parameter"
@@ -199,18 +198,9 @@ def generate_python(
         ):
             if any(param.location == location for param in params):
                 functions.append(function)
-        if app_package is None:
-            models_package = "." * (len(keys) + 2)
-            formats_package = models_package + "."
-            runtime_import = (
-                f"from {models_package}runtime import {', '.join(sorted(functions))}"
-            )
-        else:
-            formats_package = app_package
-            models_package = f"{app_package}.sse"
-            runtime_import = python_import(
-                f"{models_package}.runtime", sorted(functions)
-            )
+        models_package = "." * (len(keys) + 2)
+        formats_package = models_package + "."
+        runtime_import = python_import(f"{models_package}runtime", sorted(functions))
         output[f"{directory}/api.py"] = env.get_template("python/api.py.j2").render(
             class_name=class_name,
             operations=sorted(operations, key=lambda op: op.name),

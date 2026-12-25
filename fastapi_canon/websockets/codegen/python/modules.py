@@ -22,12 +22,10 @@ from .source import Imports, collapse_blank_lines, render_module, runtime_module
 def render_models(
     ir: ClientIr, options: PythonClientOptions, shared: frozenset[str]
 ) -> str:
-    imports = Imports()
+    imports = Imports(relative_to=options.package)
     for name in sorted(shared):
         local = schema_name(name)
-        imports.add(
-            options.package.rpartition(".")[0] + ".models", f"{name} as {local}"
-        )
+        imports.add("..models", f"{name} as {local}")
     if ir.models:
         imports.add("pydantic", "BaseModel", "ConfigDict")
     for declaration in ir.declarations:
@@ -55,7 +53,7 @@ def render_models(
 
 
 def render_routes(ir: ClientIr, options: PythonClientOptions) -> str:
-    imports = Imports()
+    imports = Imports(relative_to=options.package)
     if ir.operations or ir.message_streams:
         imports.add("pydantic", "TypeAdapter")
     if ir.operations:
@@ -89,7 +87,7 @@ def render_routes(ir: ClientIr, options: PythonClientOptions) -> str:
 
 
 def render_endpoints(ir: ClientIr, options: PythonClientOptions) -> str:
-    imports = Imports()
+    imports = Imports(relative_to=options.package)
     imports.add("collections.abc", "Mapping")
     imports.add("dataclasses", "dataclass", "replace")
     imports.add("enum", "StrEnum")
@@ -118,7 +116,7 @@ def render_endpoints(ir: ClientIr, options: PythonClientOptions) -> str:
 
 
 def render_streams(ir: ClientIr, options: PythonClientOptions) -> str:
-    imports = Imports()
+    imports = Imports(relative_to=options.package)
     imports.add_module("asyncio")
     imports.add(
         "collections.abc",
@@ -157,7 +155,7 @@ def render_streams(ir: ClientIr, options: PythonClientOptions) -> str:
 
 
 def render_sockets(ir: ClientIr, options: PythonClientOptions) -> str:
-    imports = Imports()
+    imports = Imports(relative_to=options.package)
     imports.add(
         "collections.abc",
         "AsyncGenerator",
@@ -207,7 +205,7 @@ def render_sockets(ir: ClientIr, options: PythonClientOptions) -> str:
 
 
 def render_errors(ir: ClientIr, options: PythonClientOptions) -> str:
-    imports = Imports()
+    imports = Imports(relative_to=options.package)
     imports.add("typing", "Any")
     imports.add("pydantic", "TypeAdapter", "ValidationError")
     imports.add(

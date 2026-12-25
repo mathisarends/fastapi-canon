@@ -12,7 +12,7 @@ from typing import Any, Literal, Protocol, Self
 
 from pydantic import BaseModel, ConfigDict
 
-from automation_client.websocket.internal import (
+from .internal import (
     BinaryStreamTimeoutError,
     WebSocketClosedError,
     WebSocketConnectError,

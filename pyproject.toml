@@ -198,7 +198,7 @@ score = false
 
 [tool.coverage.run]
 branch = true
-source = ["fastapi_canon.sse", "examples.sse.agent_runs.generated_python.runtime"]
+source = ["fastapi_canon.sse", "examples.sse.agent_runs.generated_python.sse.runtime"]
 omit = ["*/codegen/templates/*"]
 
 [tool.coverage.report]

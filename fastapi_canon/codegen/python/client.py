@@ -40,7 +40,6 @@ def python_files(
     modules = namespace_modules(
         [*http.methods, *transports.methods],
         names,
-        package=target.package,
         client=target.client_name,
     )
     files = transports.files

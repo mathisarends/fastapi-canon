@@ -6,10 +6,9 @@ from functools import partial
 from math import isfinite
 from types import MappingProxyType
 from typing import Any, Protocol
-{% if app_sdk %}
-from {{ app_package }}.auth import AuthContext, AuthSession
-{% endif %}
-from .errors import (
+
+{% if app_sdk %}from ...auth import AuthContext, AuthSession
+{% endif %}from .errors import (
     WebSocketConnectError,
     WebSocketConnectionLostError,
     WebSocketTransportError,

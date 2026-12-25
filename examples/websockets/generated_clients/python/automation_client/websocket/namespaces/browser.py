@@ -3,24 +3,11 @@
 
 from contextlib import AbstractAsyncContextManager
 
-from automation_client.websocket.internal import UNSET, UnsetType, WebSocketClientCore
-from automation_client.websocket.models import (
-    BrowserScreencastStartParams,
-    BrowserTabsOpenParams,
-    Tab,
-)
-from automation_client.websocket.routes import (
-    BROWSER_SCREENCAST_START,
-    BROWSER_TABS_OPEN,
-)
-from automation_client.websocket.sockets import (
-    SOCKETS,
-    Socket,
-    SocketName,
-    open_socket,
-    resolve_socket_endpoint,
-)
-from automation_client.websocket.streams import (
+from ..internal import UNSET, UnsetType, WebSocketClientCore
+from ..models import BrowserScreencastStartParams, BrowserTabsOpenParams, Tab
+from ..routes import BROWSER_SCREENCAST_START, BROWSER_TABS_OPEN
+from ..sockets import SOCKETS, Socket, SocketName, open_socket, resolve_socket_endpoint
+from ..streams import (
     BINARY_STREAMS,
     BinaryChannel,
     BinaryReceiver,

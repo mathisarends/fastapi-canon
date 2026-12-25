@@ -3,7 +3,7 @@
 
 from pydantic import TypeAdapter
 
-from calc_client.websocket.internal import WebSocketRouteInfo
+from .internal import WebSocketRouteInfo
 
 CALCULATOR_OPERATIONS: WebSocketRouteInfo[None, list[str]] = WebSocketRouteInfo(
     method="calculator.operations",
