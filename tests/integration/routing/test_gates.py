@@ -238,7 +238,7 @@ def test_stream_admission_rejects_before_the_generator_runs() -> None:
 
 @pytest.mark.parametrize("decision", [None, 1, "yes"])
 def test_only_literal_true_grants_access(decision: Any) -> None:
-    @gate
+    @gate()
     def allowed() -> bool:
         return decision
 

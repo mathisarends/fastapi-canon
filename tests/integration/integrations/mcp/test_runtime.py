@@ -128,7 +128,7 @@ async def test_mount_serves_skill_catalog_alongside_router_tools() -> None:
     skills = FastMCP("Portfolio", providers=[SkillCatalogProvider([review])])
     router = Router(namespace="portfolio")
 
-    @router.mcp.tool
+    @router.mcp.tool()
     async def holdings() -> list[str]:
         return ["equities"]
 
@@ -200,7 +200,7 @@ async def test_extension_serves_the_endpoint_and_its_router_tools() -> None:
 
     router = Router(namespace="portfolio")
 
-    @router.mcp.tool
+    @router.mcp.tool()
     async def holdings() -> list[str]:
         return ["equities"]
 
@@ -282,14 +282,14 @@ async def test_replicas_share_user_sessions_through_the_session_state_store() ->
     def replica() -> FastAPI:
         router = Router(namespace="portfolio")
 
-        @router.mcp.tool
+        @router.mcp.tool()
         async def remember(
             fact: str, session: UserSession, service: Inject[Service]
         ) -> str:
             await session.set("fact", fact)
             return service.identifier
 
-        @router.mcp.tool
+        @router.mcp.tool()
         async def recall(session: UserSession) -> str:
             return str(await session.get("fact"))
 
@@ -316,7 +316,7 @@ async def test_schema_and_shared_request_scope() -> None:
     events: list[str] = []
     router = Router(namespace="portfolio")
 
-    @router.mcp.tool
+    @router.mcp.tool()
     async def get(
         portfolio_id: str, first: Inject[Service], second: Inject[Service]
     ) -> str:
@@ -337,7 +337,7 @@ async def test_concurrent_calls_have_independent_scopes() -> None:
     events: list[str] = []
     router = Router(namespace="portfolio")
 
-    @router.mcp.tool("identify")
+    @router.mcp.tool(name="identify")
     async def identify_caller(service: Inject[Service]) -> str:
         await asyncio.sleep(0)
         return service.identifier
@@ -355,7 +355,7 @@ async def test_handler_failure_rolls_back_before_mcp_error() -> None:
     events: list[str] = []
     router = Router(namespace="portfolio")
 
-    @router.mcp.tool
+    @router.mcp.tool()
     async def fail(service: Inject[Service]) -> str:
         raise ValueError(service.identifier)
 
@@ -370,7 +370,7 @@ async def test_same_router_can_serve_independent_apps() -> None:
     events_b: list[str] = []
     router = Router(namespace="portfolio")
 
-    @router.mcp.tool
+    @router.mcp.tool()
     async def identify(service: Inject[Service]) -> str:
         return service.identifier
 
@@ -392,7 +392,7 @@ async def test_resources_and_prompts_use_dishka() -> None:
     async def current(service: Inject[Service]) -> str:
         return service.identifier
 
-    @router.mcp.prompt
+    @router.mcp.prompt()
     async def describe(service: Inject[Service]) -> str:
         return "Portfolio " + service.identifier
 
@@ -492,7 +492,7 @@ async def test_cancelled_handler_closes_scope() -> None:
     events: list[str] = []
     router = Router(namespace="portfolio")
 
-    @router.mcp.tool
+    @router.mcp.tool()
     async def cancelled(service: Inject[Service]) -> str:
         assert service.identifier
         raise asyncio.CancelledError
@@ -529,7 +529,7 @@ async def test_shared_database_transactions_commit_and_rollback() -> None:
             raise ValueError("negative")
         return value
 
-    router.mcp.tool(insert)
+    router.mcp.tool()(insert)
     database = Database(url="sqlite:///:memory:")
     feature = Feature(name="store", routers=[router], providers=[StoreProvider])
     app = Composition(features=[feature], database=database, mcp=Mcp()).build(FastAPI())
@@ -622,7 +622,7 @@ async def test_runtime_factories_borrow_each_app_container_without_opening_resou
 
     router = Router(namespace="identity")
 
-    @router.mcp.tool
+    @router.mcp.tool()
     async def identify(identity: Inject[Identity]) -> str:
         return identity.name
 
@@ -804,7 +804,7 @@ async def test_root_middleware_wraps_operations_before_dependency_cleanup() -> N
 
     router = Router(namespace="portfolio")
 
-    @router.mcp.tool
+    @router.mcp.tool()
     async def identify(service: Inject[Service]) -> str:
         events.append("handler")
         return service.identifier

@@ -84,10 +84,10 @@ def test_rendering_rejects_two_distinct_types_sharing_a_schema_name() -> None:
 
     router = Router(namespace="greeting")
 
-    @router.ws.method("a")
+    @router.ws.method(name="a")
     async def a(params: ParamsA) -> None: ...
 
-    @router.ws.method("b")
+    @router.ws.method(name="b")
     async def b(params: ParamsB) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="Duplicate protocol schema name"):

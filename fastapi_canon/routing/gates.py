@@ -11,7 +11,7 @@ from functools import partial
 from math import isfinite
 from time import time
 from types import NoneType
-from typing import Annotated, Any, get_type_hints, overload
+from typing import Annotated, Any, get_type_hints
 
 from fastapi import Depends
 from fastapi import WebSocket as FastAPIWebSocket
@@ -23,7 +23,7 @@ from starlette.routing import compile_path
 from fastapi_canon.error import AnyError, Error, ErrorConfigurationError
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 
-from .declarations import normalize_raises
+from .declarations import keyword_decorator, normalize_raises
 from .injection import gate_scope
 from .inputs import declared_queries, input_validator
 
@@ -83,7 +83,7 @@ class Gate:
 
     def __post_init__(self) -> None:
         if not self._steps:
-            raise ConfigurationError("Create a gate with authenticated() or @gate")
+            raise ConfigurationError("Create a gate with authenticated() or @gate()")
 
     def returning(self, value: object) -> GateResult:
         step = self._steps[-1]
@@ -153,34 +153,13 @@ def authenticated(
     return decorate
 
 
-@overload
-def gate(
-    check: _Check,
-    /,
-    *,
-    requires: Requirements = (),
-    denied: AnyError | None = None,
-    raises: Sequence[AnyError] = (),
-) -> Gate: ...
-
-
-@overload
+@keyword_decorator("gate", method=False)
 def gate(
     *,
     requires: Requirements = (),
     denied: AnyError | None = None,
     raises: Sequence[AnyError] = (),
-) -> Callable[[_Check], Gate]: ...
-
-
-def gate(
-    check: _Check | None = None,
-    /,
-    *,
-    requires: Requirements = (),
-    denied: AnyError | None = None,
-    raises: Sequence[AnyError] = (),
-) -> Gate | Callable[[_Check], Gate]:
+) -> Callable[[_Check], Gate]:
     prerequisites = gate_steps(requires)
     declared = normalize_raises(raises, parameter="raises")
     error = _FORBIDDEN if denied is None else denied
@@ -217,7 +196,7 @@ def gate(
             step = GateStep(dependency, function, raises=declared)
         return Gate(name, _distinct_steps((*prerequisites, step)))
 
-    return decorate if check is None else decorate(check)
+    return decorate
 
 
 def admission_requirements(

@@ -475,7 +475,7 @@ def test_generated_typescript_passes_strict_type_checking(
 def test_contracts_without_models_do_not_export_a_models_module() -> None:
     router = Router(namespace="control")
 
-    @router.ws.method
+    @router.ws.method()
     async def ping() -> str:
         return "pong"
 

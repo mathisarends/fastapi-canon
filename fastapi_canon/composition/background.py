@@ -23,6 +23,7 @@ from fastapi_canon.errors import (
     FeatureConfigurationError,
 )
 from fastapi_canon.logging.jobs import job_context
+from fastapi_canon.routing import keyword_decorator
 
 from .background_shutdown import BackgroundShutdown
 from .invocation import (
@@ -104,6 +105,7 @@ class Background:
 
         return register
 
+    @keyword_decorator("background.task")
     def task[**P](self) -> Callable[[_Handler[P]], _Handler[P]]:
         def register(handler: _Handler[P]) -> _Handler[P]:
             self._jobs.append(_Declaration(Invocation(handler)))

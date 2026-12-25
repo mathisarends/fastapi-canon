@@ -47,13 +47,13 @@ def test_method_deadline_keeps_inheritance_distinct_from_explicit_none():
 
 def test_control_method_prefix_is_reserved():
     with pytest.raises(ProtocolDefinitionError):
-        OperationGroup("controls").method("$/cancelRequest")
+        OperationGroup("controls").method(name="$/cancelRequest")
 
 
-def test_group_defaults_and_bare_decorators() -> None:
+def test_group_defaults_and_explicit_declarations() -> None:
     group = OperationGroup("control", raises=[SHARED_ERROR])
 
-    @group.method
+    @group.method()
     async def ping() -> None: ...
 
     @group.method(raises=[LOCAL_ERROR])
@@ -67,7 +67,7 @@ def test_group_defaults_and_bare_decorators() -> None:
 def test_message_and_binary_stream_inference() -> None:
     group = OperationGroup("events")
 
-    @group.stream
+    @group.stream()
     async def changed() -> AsyncIterator[Event]:
         yield Event(value="x")
 
@@ -142,10 +142,10 @@ def test_dotted_names_are_relative_to_the_namespace() -> None:
     group = OperationGroup("browser.input", raises=[SHARED_ERROR])
     nested = group.namespace("pointer.touch")
 
-    @group.method("text.insert")
+    @group.method(name="text.insert")
     async def insert_text() -> None: ...
 
-    @group.stream("text.watch")
+    @group.stream(name="text.watch")
     async def watch_text() -> AsyncIterator[Event]:
         yield Event(value="x")
 
@@ -168,16 +168,16 @@ def test_each_segment_of_a_dotted_name_is_validated(name: str) -> None:
     group = OperationGroup("input")
 
     with pytest.raises(ProtocolDefinitionError, match="Invalid WebSocket method name"):
-        group.method(name)
+        group.method(name=name)
 
 
 def test_dotted_name_and_child_route_cannot_share_a_wire_name() -> None:
     group = OperationGroup("input")
 
-    @group.method("text.insert")
+    @group.method(name="text.insert")
     async def insert_text() -> None: ...
 
-    @group.namespace("text").method("insert")
+    @group.namespace("text").method(name="insert")
     async def insert() -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket method"):
@@ -187,10 +187,10 @@ def test_dotted_name_and_child_route_cannot_share_a_wire_name() -> None:
 def test_dotted_name_cannot_turn_an_operation_into_a_namespace() -> None:
     group = OperationGroup("input")
 
-    @group.method
+    @group.method()
     async def text() -> None: ...
 
-    @group.method("text.insert")
+    @group.method(name="text.insert")
     async def insert_text() -> None: ...
 
     service = ServiceDefinition()
@@ -202,10 +202,10 @@ def test_dotted_name_cannot_turn_an_operation_into_a_namespace() -> None:
 def test_group_declarations_are_served_by_its_server() -> None:
     group = OperationGroup("room")
 
-    @group.method
+    @group.method()
     async def join() -> None: ...
 
-    @group.stream("joined")
+    @group.stream(name="joined")
     async def joined_events() -> AsyncIterator[Event]:
         yield Event(value="x")
 
@@ -217,13 +217,13 @@ def test_group_declarations_are_served_by_its_server() -> None:
 def test_group_decorators_declare_server_operations() -> None:
     group = OperationGroup("room")
 
-    @group.method
+    @group.method()
     async def join() -> None: ...
 
-    @group.method("leave", summary="Leave the room.")
+    @group.method(name="leave", summary="Leave the room.")
     async def leave_room() -> None: ...
 
-    @group.stream
+    @group.stream()
     async def members() -> AsyncIterator[Event]:
         yield Event(value="x")
 
@@ -240,12 +240,12 @@ def test_group_decorators_declare_server_operations() -> None:
 def test_group_rejects_duplicate_route_names() -> None:
     group = OperationGroup("room")
 
-    @group.method
+    @group.method()
     async def join() -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket operation"):
 
-        @group.method("join")
+        @group.method(name="join")
         async def join_again() -> None: ...
 
 
@@ -315,7 +315,7 @@ def test_stream_control_names_cannot_be_shadowed(suffix: str) -> None:
     async def progress() -> AsyncIterator[int]:
         yield 1
 
-    @group.method("progress." + suffix)
+    @group.method(name="progress." + suffix)
     async def conflicting() -> None:
         pass
 

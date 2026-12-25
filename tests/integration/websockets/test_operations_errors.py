@@ -27,15 +27,15 @@ def _tasks(socket: WebSocket, raises: Sequence[Error[Any]] = ()) -> Router:
     admin = Router(namespace="tasks.admin")
     tasks = Router(namespace="tasks", raises=raises, websocket=socket)
 
-    @tasks.ws.method
+    @tasks.ws.method()
     async def read() -> None:
         raise Missing()
 
-    @admin.ws.method
+    @admin.ws.method()
     async def purge() -> None:
         raise Missing()
 
-    @tasks.ws.stream
+    @tasks.ws.stream()
     async def events() -> AsyncIterator[int]:
         raise Missing()
         yield 1

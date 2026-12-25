@@ -47,18 +47,6 @@ export class BrowserScreencast {
     await this.#core.request(routes.browserScreencastStart, params, options);
   }
 
-  /** Receive frames while sending input events back. */
-  control(options?: { readonly signal?: AbortSignal }): Promise<BinaryChannel> {
-    return this.#core.openStream(
-      resolveStreamEndpoint(
-        binaryStreams.browserScreencastControl,
-        this.#core.variables,
-      ),
-      (transport) => new BinaryChannel(transport),
-      options?.signal,
-    );
-  }
-
   /** Raw screencast frames as binary WebSocket messages. */
   frames(options?: { readonly signal?: AbortSignal }): Promise<BinaryReceiver> {
     return this.#core.openStream(
@@ -67,6 +55,18 @@ export class BrowserScreencast {
         this.#core.variables,
       ),
       (transport) => new BinaryReceiver(transport),
+      options?.signal,
+    );
+  }
+
+  /** Receive frames while sending input events back. */
+  control(options?: { readonly signal?: AbortSignal }): Promise<BinaryChannel> {
+    return this.#core.openStream(
+      resolveStreamEndpoint(
+        binaryStreams.browserScreencastControl,
+        this.#core.variables,
+      ),
+      (transport) => new BinaryChannel(transport),
       options?.signal,
     );
   }

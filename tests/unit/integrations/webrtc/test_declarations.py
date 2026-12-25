@@ -17,7 +17,7 @@ class Secrets:
     pass
 
 
-@gate
+@gate()
 def trusted(secrets: Inject[Secrets]) -> bool:
     return isinstance(secrets, Secrets)
 

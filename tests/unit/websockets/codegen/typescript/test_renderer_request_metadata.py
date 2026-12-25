@@ -201,7 +201,7 @@ async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
     provider.add_span_processor(SimpleSpanProcessor(exporter))
     router = Router(namespace="greeting")
 
-    @router.ws.method("greeted")
+    @router.ws.method(name="greeted")
     async def greeted() -> dict[str, list[str]]:
         return {"names": []}
 

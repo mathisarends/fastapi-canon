@@ -36,7 +36,7 @@ async def preview(source: Inject[FrameSource]) -> AsyncIterator[bytes]:
         yield frame
 ```
 
-The binary stream is named `media.preview`. `@router.stream` accepts the connection options of
+The binary stream is named `media.preview`. `@router.stream(path)` accepts the connection options of
 `WebSocket`, such as `requires=` and `limits=`.
 
 ## Receive and send frames
@@ -108,7 +108,7 @@ the handshake with 404.
 Read query parameters in a [gate](../../05-composition.md#access-gates):
 
 ```python
-@gate
+@gate()
 def preview_options(
     quality: Annotated[Quality, Query()] = Quality.LOW,
 ) -> PreviewOptions:

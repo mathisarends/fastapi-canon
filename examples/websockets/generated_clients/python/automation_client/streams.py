@@ -23,8 +23,8 @@ from automation_client.internal import (
 
 
 class BinaryStreamName(StrEnum):
-    BROWSER_SCREENCAST_CONTROL = "browser.screencast.control"
     BROWSER_SCREENCAST_FRAMES = "browser.screencast.frames"
+    BROWSER_SCREENCAST_CONTROL = "browser.screencast.control"
     BROWSER_SCREENCAST_UPLOAD = "browser.screencast.upload"
 
 
@@ -368,22 +368,22 @@ class BinaryWebSocketStream:
 
 
 BINARY_STREAMS: Mapping[BinaryStreamName, BinaryStreamInfo] = {
-    BinaryStreamName.BROWSER_SCREENCAST_CONTROL: BinaryStreamInfo(
-        name=BinaryStreamName.BROWSER_SCREENCAST_CONTROL,
-        url="{baseUrl}/browser/screencast/control",
+    BinaryStreamName.BROWSER_SCREENCAST_FRAMES: BinaryStreamInfo(
+        name=BinaryStreamName.BROWSER_SCREENCAST_FRAMES,
+        url="{baseUrl}/browser/screencast",
         media_type="image/jpeg",
-        direction="bidirectional",
-        input_media_type="application/x-input-event",
         variables={
             "baseUrl": WebSocketServerVariable(
                 default="{baseUrl}",
             ),
         },
     ),
-    BinaryStreamName.BROWSER_SCREENCAST_FRAMES: BinaryStreamInfo(
-        name=BinaryStreamName.BROWSER_SCREENCAST_FRAMES,
-        url="{baseUrl}/browser/screencast",
+    BinaryStreamName.BROWSER_SCREENCAST_CONTROL: BinaryStreamInfo(
+        name=BinaryStreamName.BROWSER_SCREENCAST_CONTROL,
+        url="{baseUrl}/browser/screencast/control",
         media_type="image/jpeg",
+        direction="bidirectional",
+        input_media_type="application/x-input-event",
         variables={
             "baseUrl": WebSocketServerVariable(
                 default="{baseUrl}",

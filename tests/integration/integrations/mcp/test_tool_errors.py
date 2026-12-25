@@ -124,7 +124,7 @@ def add_items() -> Generator[str, None, None]:
 )
 async def test_every_kind_of_handler_is_mapped(function: Callable[..., Any]) -> None:
     router = Router(namespace="portfolio")
-    router.mcp.tool("add", raises=[symbol_rejected])(function)
+    router.mcp.tool(name="add", raises=[symbol_rejected])(function)
 
     is_error, text = await call(masked(router))
 
@@ -149,9 +149,9 @@ async def test_middleware_reads_the_declared_error_of_a_router() -> None:
         on_get_prompt = on_call_tool
 
     router = Router(namespace="portfolio", raises=[symbol_rejected])
-    router.mcp.tool("add")(add_async)
+    router.mcp.tool(name="add")(add_async)
     router.mcp.resource("portfolio://report")(add_async)
-    router.mcp.prompt("review")(add_async)
+    router.mcp.prompt(name="review")(add_async)
 
     async with connected(masked(router, middleware=(Observe(),))) as client:
         result = await client.call_tool("portfolio_add", raise_on_error=False)
@@ -173,7 +173,7 @@ async def test_tool_error_replaces_the_router_error_for_its_exception() -> None:
         error=SymbolRejected, status=503, code="market_data_unavailable"
     )
     router = Router(namespace="portfolio", raises=[symbol_rejected])
-    router.mcp.tool("add", raises=[unavailable])(add_async)
+    router.mcp.tool(name="add", raises=[unavailable])(add_async)
 
     _, text = await call(masked(router))
 

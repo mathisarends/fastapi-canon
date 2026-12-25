@@ -93,7 +93,7 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
             raise Missing()
         return resource.value
 
-    @router.ws.method
+    @router.ws.method()
     async def role(owner: Inject[str]) -> str:
         return owner
 
@@ -145,7 +145,7 @@ async def test_binary_stream_and_raw_socket_use_the_registered_routes() -> None:
 
 
 async def test_http_handshake_denial_keeps_the_production_status_and_body() -> None:
-    @gate
+    @gate()
     async def deny() -> bool:
         raise HTTPException(401, "sign in")
 
@@ -184,7 +184,7 @@ async def test_websocket_error_propagates_through_the_application_lifespan() -> 
 
 
 async def test_asgi_application_failure_ends_the_handshake() -> None:
-    @gate
+    @gate()
     async def broken() -> bool:
         raise RuntimeError("broken admission")
 

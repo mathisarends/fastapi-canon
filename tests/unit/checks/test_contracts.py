@@ -151,9 +151,9 @@ async def events(service: Inject[Service]) -> AsyncIterator[int]:
 @pytest.mark.parametrize(
     ("shared", "decorator", "expected"),
     [
-        (False, "@channel.ws.method", [("websocket", "CAN001", "raises")]),
+        (False, "@channel.ws.method()", [("websocket", "CAN001", "raises")]),
         (False, "@channel.ws.method(raises=[missing])", []),
-        (True, "@channel.ws.method", []),
+        (True, "@channel.ws.method()", []),
     ],
 )
 def test_websocket_method_errors_need_raises(
@@ -217,7 +217,7 @@ async def find() -> int:
 def test_websocket_unmapped_exception(analyze: Callable[..., dict[str, Any]]) -> None:
     report = analyze(
         """
-@channel.ws.method
+@channel.ws.method()
 async def find() -> int:
     raise Unmapped()
 """,
@@ -416,7 +416,7 @@ async def watch() -> AsyncIterator[int]:
 
 
 OPERATION = """
-@channel.ws.method
+@channel.ws.method()
 async def approve() -> None:
     raise Missing()
 """
@@ -664,11 +664,11 @@ tools = Router(namespace="tools", raises=[invalid])
 async def read() -> None:
     return None
 
-@named.ws.method
+@named.ws.method()
 async def call() -> None:
     return None
 
-@tools.mcp.tool
+@tools.mcp.tool()
 async def tool() -> None:
     return None
 """

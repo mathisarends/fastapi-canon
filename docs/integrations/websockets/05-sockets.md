@@ -9,7 +9,7 @@ Use `@router.socket(path)` for message-based WebSockets.
 | `socket: Inject[Socket]` | [Untouched text and binary](#declare-and-mount-an-untyped-socket), for example to proxy CDP |
 | `socket: Inject[TextSocket]` or `Inject[BinarySocket]` | [Untouched messages of one type](#accept-one-message-type) |
 
-For media and uploads, use a [binary stream](04-binary-streams.md). `@router.socket` accepts
+For media and uploads, use a [binary stream](04-binary-streams.md). `@router.socket(path)` accepts
 the connection options of `WebSocket`.
 
 ## Typed JSON messages

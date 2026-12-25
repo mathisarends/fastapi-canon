@@ -1,11 +1,12 @@
 # 24. Upgrading
 
-Apply the table, then read the sections above your version, oldest first.
+Apply newer changes in chronological order.
 
 ## From 0.31 or later
 
 | Area | Before | Now |
 | --- | --- | --- |
+| Decorators | Bare decorators, positional names | [Call decorators and use `name=`](20-routers.md#operation-names) |
 | Wrappers | `*Options` TypedDicts | [`*Kwargs`](20-routers.md#typed-http-options) |
 | HTTP | `router.include_routers(a, b, tags=["shared"])` | `Router(include=[a, b], tags=["shared"])` |
 | HTTP | `APIRouter` from `fastapi_canon` | `Router` |
@@ -15,7 +16,7 @@ Apply the table, then read the sections above your version, oldest first.
 | HTTP | `ErrorRegistry(errors=[...]).install(app)` | `Feature(errors=[...])` and `Composition(errors=ErrorOptions(...))` |
 | HTTP | `registry.responses(error)` on a FastAPI router | [`Router(include=[router], raises=[error])`](20-routers.md#include-a-fastapi-router) |
 | HTTP | `install_openapi_contracts(app)` | Remove the call |
-| HTTP | A `@gate` function without a return annotation | `-> bool` or the class it returns |
+| HTTP | A `@gate()` function without a return annotation | `-> bool` or the class it returns |
 | HTTP | `schema=` on `CanonResponse.binary()` and `.stream()` | `CanonResponse(media_type=..., schema=..., description=...)` |
 | Composition | `integrations=[Database(...)]`, `AppIntegrations(database=db)` | `database=db`, likewise `telemetry=`, `mcp=` and `webrtc=` |
 | Composition | Your own entries, `custom=[item]` | `integrations=[item]` |
@@ -27,7 +28,7 @@ Apply the table, then read the sections above your version, oldest first.
 | Background | `Workers`, `@workers.worker()`, `Feature(workers=...)`, `run_workers()` | `Background`, `@background.task()`, `Feature(background=...)`, `run_background()` |
 | Background | `workers=True` | Remove it. Pass `background=False` to `build()` in API-only processes. |
 | MCP | `integrations=[McpMount(...)]`, `Inject` from `fastapi_canon.integrations.mcp` | `mcp=[McpMount(...)]` on `Feature`, `Inject` from `fastapi_canon` |
-| MCP | `McpServer`, `@server.tool` | [`@router.mcp.tool`](#move-mcp-tools-onto-routers) on a `Router`; `FastMCP` in `McpMount` |
+| MCP | `McpServer`, `@server.tool` | [`@router.mcp.tool()`](#move-mcp-tools-onto-routers) on a `Router`; `FastMCP` in `McpMount` |
 | Install | The `sse` and `websockets` extras | Remove them. The base install includes both. |
 | Clients | `sse` and `websockets` commands, `rpcgen.toml` | [`fastapi-canon generate`](#move-standalone-clients-to-generate) |
 | Clients | A short `package` on a Python target | The full import path, such as `acme.projects_client` |
@@ -128,17 +129,17 @@ Then replace:
 | `WebSocket(path, default_namespace="tasks")`, `socket.namespace("tasks")` | `tasks = Router(namespace="tasks")` |
 | `@socket.method()`, `@socket.stream()` | `@tasks.ws.method()`, `@tasks.ws.stream()`. Omit `namespace=` for names without a prefix. |
 | `group.include_namespace(tasks)` | `Router(namespace="group.tasks")`, included in the `group` router |
-| `router.stream(...)` and `router.socket(...)` on it | [`@router.stream`](integrations/websockets/04-binary-streams.md) and [`@router.socket`](integrations/websockets/05-sockets.md) on a Canon `Router` |
+| `router.stream(...)` and `router.socket(...)` on it | [`@router.stream(path)`](integrations/websockets/04-binary-streams.md) and [`@router.socket(path)`](integrations/websockets/05-sockets.md) on a Canon `Router` |
 | `RpcError` subclass, `RpcErrorBinding` | [`Error`](integrations/websockets/07-errors.md) with `extensions=` for typed fields |
 | `rejects=`, `closes=`, `rejections=`, `error_mapper=` | [`raises=`](integrations/websockets/03-connections-and-lifecycle.md#report-connection-failures) |
 | `raise RpcReject(...)` | Raise a domain exception that `raises=` declares |
 | `before_accept=` | A [gate](05-composition.md#access-gates) in `requires=`, or a `yield` dependency in [`Router(dependencies=...)`](integrations/websockets/01-methods-and-namespaces.md#capacity-across-connections) |
-| `dependencies=` on `WebSocket`, `@router.socket` and `@router.stream` | `requires=` for checks. [`Router(dependencies=...)`](integrations/websockets/01-methods-and-namespaces.md#capacity-across-connections) for setup and cleanup, with the connection's gates moved to `Router(requires=...)`. |
+| `dependencies=` on `WebSocket`, `@router.socket(path)` and `@router.stream(path)` | `requires=` for checks. [`Router(dependencies=...)`](integrations/websockets/01-methods-and-namespaces.md#capacity-across-connections) for setup and cleanup, with the connection's gates moved to `Router(requires=...)`. |
 | `context=` | [A gate that returns the value](integrations/websockets/06-dependency-injection.md#dishka), in `requires=` |
 | `ConnectionExpiry` | [`@authenticated(expires_at=...)`](integrations/websockets/03-connections-and-lifecycle.md#authentication-and-credential-expiry), or `connection.expire_at(timestamp)` in a handler |
 | `hooks=` | `Depends` in a [gate](05-composition.md#access-gates) |
 | `resolver=`, `Dishka()`, `serve_websocket()` | `Feature(providers=...)` and `Composition` |
-| `serve=` | `@router.socket` with `Inject[Socket]` |
+| `serve=` | `@router.socket(path)` with `Inject[Socket]` |
 | `drain=` | [`Inject[Drain]`](integrations/websockets/03-connections-and-lifecycle.md#draining-connections). Remove your shutdown drain. |
 | `app.include_router(router)` with WebSockets | `Composition(features=[Feature(name="tasks", routers=[router])]).build(app)` |
 | `router.contract(...)` | [`export_contracts(app)`](22-contracts.md) |
@@ -323,9 +324,8 @@ Existing SSE routes still use `fastapi.sse.EventSourceResponse`.
 
 ### WebSocket imports and router options
 
-Remove `websocket_policy=WebSocketPolicy(...)` and the interim
-`websocket=WebSocketOptions(...)` from the router. Remove reads of
-`router.websocket_policy` or `router.websocket_options` and calls to `extend()`.
+Remove `websocket_policy=WebSocketPolicy(...)`, `websocket=WebSocketOptions(...)`,
+`router.websocket_policy`, `router.websocket_options` and `extend()`.
 Native `@router.websocket` remains available on routers without gates.
 
 | Previous setting | Replacement |
@@ -512,7 +512,7 @@ Regenerate your TypeScript `app-sdk`. Call methods on their namespace, such as
 - Declare `RpcChannel(namespace="tasks")`, register handlers, then call
   `router.include_channel(tasks, path="/{project_id}/rpc")`. Replace `path_model`
   with `Annotated[T, Path()]` parameters matching each placeholder.
-  Move raw sockets to `@router.socket`. See [WebSocket routing](04-websockets.md).
+  Move raw sockets to `@router.socket(path)`. See [WebSocket routing](04-websockets.md).
 - Replace `RpcModel` with `BaseModel` and configure aliases and extra fields
   explicitly. Give each input a unique flat key. Regenerate clients.
   Omit `params` to use a model default. Passing `{}` triggers validation.

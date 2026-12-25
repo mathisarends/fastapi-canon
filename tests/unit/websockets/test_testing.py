@@ -20,7 +20,7 @@ from tests.fixtures.websockets import app_for
 control_router = Router(namespace="control")
 
 
-@control_router.ws.method("ping")
+@control_router.ws.method(name="ping")
 async def ping() -> None:
     return None
 
@@ -261,7 +261,7 @@ async def test_factory_cancellation_during_handshake_leaves_no_tasks():
         baseline = asyncio.all_tasks()
         entered = asyncio.Event()
 
-        @gate
+        @gate()
         async def open_session() -> Login:
             entered.set()
             await asyncio.Event().wait()

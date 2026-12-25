@@ -71,10 +71,10 @@ def test_method_names_collide_across_channels() -> None:
     first = OperationGroup("room")
     second = OperationGroup("room")
 
-    @first.method("play")
+    @first.method(name="play")
     async def play() -> None: ...
 
-    @second.method("play")
+    @second.method(name="play")
     async def play_again() -> None: ...
 
     service = ServiceDefinition()

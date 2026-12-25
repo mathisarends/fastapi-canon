@@ -22,7 +22,7 @@ type SessionEvent = Annotated[Opened | Closed, Field(discriminator="type")]
 sessions = Router(namespace="sessions")
 
 
-@sessions.ws.stream("changed", summary="Publish session changes.")
+@sessions.ws.stream(name="changed", summary="Publish session changes.")
 async def session_changes() -> AsyncIterator[SessionEvent]:
     yield Opened(id="session-1")
 

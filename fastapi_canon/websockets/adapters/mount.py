@@ -89,6 +89,7 @@ def mount_stream(
     mount: RouterMount,
     stream: Callable[..., Any],
     *,
+    name: str | None,
     media_type: str | None,
     input_media_type: str | None,
     summary: str | None,
@@ -96,6 +97,7 @@ def mount_stream(
     namespace = OperationGroup(router.namespace or "")
     declare = binary_stream(
         namespace,
+        name=name,
         media_type=media_type,
         input_media_type=input_media_type,
         summary=summary,

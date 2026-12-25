@@ -680,7 +680,7 @@ def test_websocket_controllers_export_independent_traces_before_disconnect() -> 
         )
         tracer = capture.provider.get_tracer("application")
 
-        @router.ws.method("ping")
+        @router.ws.method(name="ping")
         async def ping() -> str:
             with tracer.start_as_current_span("controller.work"):
                 await asyncio.sleep(0)

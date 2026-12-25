@@ -74,7 +74,7 @@ _tasks: dict[str, Task] = {}
 _subscribers: set[asyncio.Queue[Task]] = set()
 
 
-@tasks.ws.method("list", summary="List all tasks.")
+@tasks.ws.method(name="list", summary="List all tasks.")
 async def list_tasks() -> TaskList:
     return TaskList(tasks=list(_tasks.values()))
 
@@ -124,7 +124,6 @@ frames_router = Router(prefix="/browser/screencast", namespace="browser.screenca
     "",
     media_type="image/jpeg",
     summary="Raw screencast frames as binary WebSocket messages.",
-    name="frames",
 )
 async def frames() -> AsyncIterator[bytes]:
     yield b"\xff\xd8\xff\xd9"
@@ -134,7 +133,6 @@ async def frames() -> AsyncIterator[bytes]:
     "/upload",
     input_media_type="video/webm",
     summary="Upload a recorded screencast as binary WebSocket messages.",
-    name="upload",
 )
 async def upload(recording: Inject[BinaryInput]) -> None:
     async for _chunk in recording:
@@ -146,7 +144,6 @@ async def upload(recording: Inject[BinaryInput]) -> None:
     media_type="image/jpeg",
     input_media_type="application/x-input-event",
     summary="Receive frames while sending input events back.",
-    name="control",
 )
 async def control(
     events: Inject[BinaryInput],
@@ -164,7 +161,6 @@ cdp_router = Router(prefix="/browser", namespace="browser")
     protocol=CDP,
     raises=(BROWSER_NOT_FOUND,),
     summary="Proxy the Chrome DevTools Protocol unchanged.",
-    name="cdp",
 )
 async def cdp(socket: Inject[TextSocket]) -> None:
     async for message in socket:

@@ -151,7 +151,7 @@ def test_composed_channels_resolve_services_and_close_their_scopes(
 
     router = Router(websocket=WebSocket("/session"))
 
-    @router.ws.method("read")
+    @router.ws.method(name="read")
     async def read(store: Inject[Store]) -> int:
         return store.identifier
 
@@ -186,14 +186,14 @@ def test_websocket_preflight_accepts_gate_values_without_providers() -> None:
         events.append("dependency")
         return Store(42)
 
-    @gate
+    @gate()
     async def prepare(store: Annotated[Store, Depends(open_store)]) -> Rename:
         events.append("gate")
         return Rename(title=str(store.identifier))
 
     router = Router(websocket=WebSocket("/session", requires=prepare))
 
-    @router.ws.method("read")
+    @router.ws.method(name="read")
     async def read(data: Inject[Rename], connection: Inject[Connection]) -> str:
         return f"{data.title}:{connection.path}"
 
@@ -251,11 +251,11 @@ def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
     projects = Router(namespace="projects")
     tasks = Router(namespace="tasks")
 
-    @projects.ws.method("rename")
+    @projects.ws.method(name="rename")
     async def rename(title: str, project_id: Annotated[int, Path()]) -> str:
         return f"{project_id}: {title}"
 
-    @tasks.ws.method("create")
+    @tasks.ws.method(name="create")
     async def create() -> str:
         return "created"
 
@@ -292,7 +292,7 @@ def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
 def test_mounting_snapshots_and_reuses_a_router_at_different_paths() -> None:
     source = Router(namespace="tasks")
 
-    @source.ws.method("first")
+    @source.ws.method(name="first")
     async def first() -> str:
         return "first"
 
@@ -301,7 +301,7 @@ def test_mounting_snapshots_and_reuses_a_router_at_different_paths() -> None:
         routers=[Router(websocket=WebSocket("/first"), include=[source])],
     )
 
-    @source.ws.method("later")
+    @source.ws.method(name="later")
     async def later() -> str:
         return "later"
 
@@ -331,7 +331,7 @@ def test_typed_channel_paths_include_the_router_prefix(include_prefix: bool) -> 
         prefix="" if include_prefix else prefix, websocket=WebSocket("/session")
     )
 
-    @router.ws.method("read")
+    @router.ws.method(name="read")
     async def read(project_id: Annotated[UUID, Path()]) -> UUID:
         return project_id
 
@@ -358,11 +358,11 @@ def test_nested_channel_errors_are_collected_and_do_not_close_the_connection() -
     )
     router = Router(namespace="projects", websocket=WebSocket("/session"))
 
-    @router.ws.method("read", raises=[missing])
+    @router.ws.method(name="read", raises=[missing])
     async def read() -> None:
         raise MissingProject("private database context")
 
-    @router.ws.method("ping")
+    @router.ws.method(name="ping")
     async def ping() -> str:
         return "pong"
 
@@ -392,7 +392,7 @@ def test_message_stream_cancel_keeps_methods_available_and_cleans_up() -> None:
     cleaned = asyncio.Event()
     router = Router(namespace="projects", websocket=WebSocket("/session"))
 
-    @router.ws.stream("events")
+    @router.ws.stream(name="events")
     async def events() -> AsyncIterator[str]:
         try:
             yield "updated"
@@ -400,7 +400,7 @@ def test_message_stream_cancel_keeps_methods_available_and_cleans_up() -> None:
         finally:
             cleaned.set()
 
-    @router.ws.method("ping")
+    @router.ws.method(name="ping")
     async def ping() -> str:
         return "pong"
 
@@ -432,7 +432,7 @@ def test_disconnect_closes_an_active_message_stream() -> None:
     cleaned = asyncio.Event()
     router = Router(websocket=WebSocket("/session"))
 
-    @router.ws.stream("events")
+    @router.ws.stream(name="events")
     async def events() -> AsyncIterator[str]:
         try:
             yield "ready"
@@ -479,13 +479,13 @@ def test_methods_execute_concurrently_on_the_same_connection() -> None:
     entered = asyncio.Event()
     release = asyncio.Event()
 
-    @router.ws.method("slow")
+    @router.ws.method(name="slow")
     async def slow() -> str:
         entered.set()
         await release.wait()
         return "slow finished"
 
-    @router.ws.method("fast")
+    @router.ws.method(name="fast")
     async def fast() -> str:
         release.set()
         return "fast finished"
@@ -694,7 +694,7 @@ def test_separate_websocket_urls_and_shared_http_urls_remain_reachable() -> None
     second = Router()
     first.get("/one", operation_id="http.one")(lambda: "http")
 
-    @first.ws.method("read")
+    @first.ws.method(name="read")
     async def read() -> str:
         return "websocket"
 

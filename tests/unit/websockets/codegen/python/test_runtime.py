@@ -497,13 +497,13 @@ async def test_late_response_from_a_served_endpoint_keeps_the_client_usable(
         router = Router(namespace="resilience")
         entered, release = asyncio.Event(), asyncio.Event()
 
-        @router.ws.method
+        @router.ws.method()
         async def slow() -> str:
             entered.set()
             await release.wait()
             return "late"
 
-        @router.ws.method
+        @router.ws.method()
         async def fast() -> str:
             return "ok"
 
@@ -777,7 +777,7 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
 
         router = Router(namespace="disconnect")
 
-        @router.ws.method
+        @router.ws.method()
         async def fail(connection: Inject[Connection]) -> None:
             await connection.close(
                 ConnectionClose.INTERNAL_ERROR, reason="server failure"

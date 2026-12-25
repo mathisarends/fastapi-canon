@@ -119,6 +119,16 @@ class SocketEndpoint:
 type AnyEndpoint = MethodEndpoint | StreamEndpoint | SocketEndpoint
 
 
+def route_name(endpoint: AnyEndpoint) -> str:
+    match endpoint:
+        case StreamEndpoint():
+            return endpoint.stream.name
+        case SocketEndpoint():
+            return endpoint.socket.name
+        case MethodEndpoint():
+            return endpoint.name
+
+
 def install_contract_version(app: FastAPI, settings: WebSocketSettings) -> None:
     if isinstance(settings, WebSocket):
         setattr(app.state, _CONTRACT_VERSION_STATE_KEY, settings.version)

@@ -98,7 +98,7 @@ async def accessible_project(project_id: int, projects: Inject[Projects]) -> Pro
     return projects.accessible(project_id)
 
 
-@gate
+@gate()
 def is_ada(user: Inject[User]) -> bool:
     return user.name == "ada"
 
@@ -117,11 +117,11 @@ def projects_router() -> Router:
     ) -> str:
         return f"{project.owner}:{user.name}:{project_id}"
 
-    @mcp.tool
+    @mcp.tool()
     async def whoami(user: Inject[User]) -> str:
         return user.name
 
-    @mcp.tool("rename", requires=is_ada)
+    @mcp.tool(name="rename", requires=is_ada)
     async def rename_project(title: str) -> str:
         return title
 
@@ -252,7 +252,7 @@ async def test_prompt_runs_its_gates() -> None:
 async def test_operations_inherit_the_gates_of_including_routers() -> None:
     tools = Router(namespace="reports.daily")
 
-    @tools.mcp.tool
+    @tools.mcp.tool()
     async def owner(user: Inject[User]) -> str:
         return user.name
 
@@ -268,7 +268,7 @@ async def test_operations_inherit_the_gates_of_including_routers() -> None:
 async def test_operations_inherit_the_gates_of_the_root_router() -> None:
     tools = Router()
 
-    @tools.mcp.tool
+    @tools.mcp.tool()
     async def owner(user: Inject[User]) -> str:
         return user.name
 
@@ -287,7 +287,7 @@ async def test_operation_error_wins_over_the_router_error_for_one_exception() ->
     async def archive() -> None:
         raise ProjectMissing
 
-    @router.mcp.tool
+    @router.mcp.tool()
     async def restore() -> None:
         raise ProjectMissing
 
@@ -318,7 +318,7 @@ async def test_gates_run_without_providers() -> None:
 
     router = Router(requires=visitor)
 
-    @router.mcp.tool
+    @router.mcp.tool()
     async def greet(user: Inject[User]) -> str:
         return user.name
 
@@ -329,7 +329,7 @@ async def test_gates_run_without_providers() -> None:
 
 
 async def test_gate_input_missing_from_the_request_is_reported() -> None:
-    @gate
+    @gate()
     def tenant_known(x_tenant: Annotated[str, Header()]) -> bool:
         return bool(x_tenant)
 
@@ -407,7 +407,7 @@ def test_router_dependencies_are_rejected_above_operations() -> None:
 
     router = Router(dependencies=[Depends(audit)])
 
-    @router.mcp.tool
+    @router.mcp.tool()
     async def report() -> str:
         return "done"
 
@@ -419,11 +419,11 @@ def test_duplicate_operations_in_one_namespace_are_rejected() -> None:
     first = Router(namespace="projects")
     second = Router(namespace="projects")
 
-    @first.mcp.tool
+    @first.mcp.tool()
     async def report() -> str:
         return "first"
 
-    @second.mcp.tool("report")
+    @second.mcp.tool(name="report")
     async def other() -> str:
         return "second"
 

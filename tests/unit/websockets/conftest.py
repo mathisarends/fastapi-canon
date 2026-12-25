@@ -65,7 +65,7 @@ class GreetingState:
         self.greeted: list[str] = []
 
 
-@greeting_router.ws.method("say", summary="Greet someone by name.")
+@greeting_router.ws.method(name="say", summary="Greet someone by name.")
 async def say(
     params: SayParams,
     state: Inject[GreetingState],
@@ -75,7 +75,7 @@ async def say(
 
 
 @greeting_router.ws.method(
-    "forget", raises=(UNKNOWN_GREETING,), summary="Forget a greeted name."
+    name="forget", raises=(UNKNOWN_GREETING,), summary="Forget a greeted name."
 )
 async def forget(
     params: ForgetParams,
@@ -86,20 +86,20 @@ async def forget(
     state.greeted.remove(params.name)
 
 
-@greeting_router.ws.method("greeted", summary="List everyone greeted so far.")
+@greeting_router.ws.method(name="greeted", summary="List everyone greeted so far.")
 async def greeted_names(
     state: Inject[GreetingState],
 ) -> GreetedResult:
     return GreetedResult(names=list(state.greeted))
 
 
-@greeting_router.ws.method("clear", summary="Forget everyone.")
+@greeting_router.ws.method(name="clear", summary="Forget everyone.")
 async def clear(state: Inject[GreetingState]) -> None:
     state.greeted.clear()
 
 
 @greeting_router.ws.stream(
-    "changed",
+    name="changed",
     summary="Publish a greeting change.",
 )
 async def greeting_changed() -> AsyncIterator[GreetingUpdate]:

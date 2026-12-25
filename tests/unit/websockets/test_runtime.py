@@ -744,7 +744,7 @@ async def test_pending_rejection_logs_are_bounded_even_at_debug(caplog) -> None:
                 finally:
                     finished.append(scope.outcome)
 
-        @channel.ws.method
+        @channel.ws.method()
         async def wait() -> None:
             entered.set()
             await release.wait()
@@ -828,7 +828,7 @@ async def test_batches_reserve_capacity_per_item_and_preserve_response_shape():
         started = asyncio.Queue()
         channel = Router(namespace="capacity")
 
-        @channel.ws.method
+        @channel.ws.method()
         async def wait(params: Params) -> Params:
             started.put_nowait(params.value)
             await release.wait()
@@ -932,7 +932,7 @@ async def test_item_capacity_is_released_after_every_outcome(
         entered, release, finished = asyncio.Event(), asyncio.Event(), asyncio.Event()
         channel = Router(namespace="release")
 
-        @channel.ws.method
+        @channel.ws.method()
         async def work() -> None:
             entered.set()
             try:
@@ -942,7 +942,7 @@ async def test_item_capacity_is_released_after_every_outcome(
             finally:
                 finished.set()
 
-        @channel.ws.method
+        @channel.ws.method()
         async def ready() -> str:
             return "ok"
 
@@ -970,7 +970,7 @@ async def test_item_capacity_is_released_after_disconnect(pending_capacities):
         entered, release, finished = asyncio.Event(), asyncio.Event(), asyncio.Event()
         channel = Router(namespace="release")
 
-        @channel.ws.method
+        @channel.ws.method()
         async def work() -> None:
             entered.set()
             try:
@@ -1041,7 +1041,7 @@ async def test_documented_shared_capacity_releases_worker_permits(end):
             websocket=WebSocket("/ws", middleware=[capacity]),
         )
 
-        @router.ws.method
+        @router.ws.method()
         async def wait(params: Params) -> None:
             started.put_nowait(params.value)
             await release.wait()

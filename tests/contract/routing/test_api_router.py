@@ -3,7 +3,14 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 
-from fastapi_canon import Composition, Feature, Router, WebSocket, export_contracts
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Router,
+    WebSocket,
+    export_contracts,
+    inspect_app,
+)
 
 
 def test_one_router_exports_http_sse_and_websocket_with_effective_paths() -> None:
@@ -11,11 +18,11 @@ def test_one_router_exports_http_sse_and_websocket_with_effective_paths() -> Non
     projects = Router(namespace="projects")
     tasks = Router(namespace="tasks")
 
-    @projects.ws.method("rename")
+    @projects.ws.method(name="rename")
     async def rename() -> None:
         called.append("websocket")
 
-    @tasks.ws.method("create")
+    @tasks.ws.method(name="create")
     async def create() -> None:
         called.append("websocket")
 
@@ -74,11 +81,11 @@ def test_multiple_channel_endpoints_with_the_same_suffix_export_separately() -> 
         websocket=WebSocket("/{project_id}/tasks/session"),
     )
 
-    @projects.ws.method("rename")
+    @projects.ws.method(name="rename")
     async def rename() -> None:
         return None
 
-    @tasks.ws.method("create")
+    @tasks.ws.method(name="create")
     async def create() -> None:
         return None
 
@@ -98,4 +105,31 @@ def test_multiple_channel_endpoints_with_the_same_suffix_export_separately() -> 
     assert {method["name"] for method in contract["methods"]} == {
         "projects.rename",
         "tasks.create",
+    }
+
+
+def test_operation_overrides_are_relative_to_the_websocket_namespace() -> None:
+    router = Router(namespace="media")
+
+    @router.socket("/chat", name="talk")
+    async def echo(message: str) -> str:
+        return message
+
+    @router.stream("/frames", name="screen")
+    async def video() -> AsyncIterator[bytes]:
+        yield b"frame"
+
+    app = Composition(features=[Feature(name="other", routers=[router])]).build(
+        FastAPI()
+    )
+    document = export_contracts(app).openrpc
+    assert document is not None
+    (socket,) = document["x-canon-sockets"]
+    (binary,) = document["x-canon-binary-streams"]
+    assert (socket["name"], socket["url"]) == ("media.talk", "{baseUrl}/chat")
+    assert (binary["name"], binary["url"]) == ("media.screen", "{baseUrl}/frames")
+    operations = inspect_app(app).features[0].websocket_operations
+    assert {operation.operation_id for operation in operations} == {
+        "media.talk",
+        "media.screen",
     }

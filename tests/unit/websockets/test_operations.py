@@ -5,7 +5,7 @@ from fastapi_canon import Router, gate
 from fastapi_canon.errors import ConfigurationError
 
 
-@gate
+@gate()
 def admit() -> bool:
     return True
 

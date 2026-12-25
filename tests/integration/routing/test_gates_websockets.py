@@ -329,7 +329,7 @@ def test_websocket_gate_uses_validated_path_and_rejects_spoofed_parameters() -> 
 def test_websocket_preflight_sees_injections_used_only_for_stream_admission() -> None:
     router = Router(websocket=WebSocket("/ws"))
 
-    @gate
+    @gate()
     def needs_service(service: Inject[Account]) -> bool:
         return service.name == "alice"
 

@@ -109,7 +109,7 @@ def test_admission_runs_in_order_and_closes_resources_before_accepting(
         events.append("authorize")
         return Access(project_id)
 
-    @gate
+    @gate()
     async def open_session(
         first: Annotated[Access, Depends(authorize)],
         second: Annotated[Access, Depends(authorize)],
@@ -235,7 +235,7 @@ def failing_preparation_app(failure: str, events: list[str]) -> FastAPI:
             raise Denied("access denied")
         return Access(7)
 
-    @gate
+    @gate()
     async def open_session(access: Annotated[Access, Depends(authorize)]) -> Session:
         if failure == "gate":
             raise Denied("gate failed")
@@ -294,7 +294,7 @@ async def test_cancelled_preparation_releases_request_resources() -> None:
             finally:
                 events.append("close")
 
-    @gate
+    @gate()
     async def open_session(resource: Inject[Resource]) -> Session:
         entered.set()
         await asyncio.Future[None]()

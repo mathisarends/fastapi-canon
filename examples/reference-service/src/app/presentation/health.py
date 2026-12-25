@@ -5,9 +5,6 @@ from .schemas import HealthResponse
 router = Router(namespace="system", tags=["system"])
 
 
-@router.get(
-    "/health",
-    operation_id="system.health",
-)
+@router.get("/health")
 async def health() -> HealthResponse:
     return HealthResponse(status="ok")

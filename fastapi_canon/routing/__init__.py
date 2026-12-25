@@ -6,8 +6,8 @@ from .binary_body import (
     BinaryBody,
 )
 from .declarations import (
+    keyword_decorator,
     normalize_raises,
-    reject_direct_options,
 )
 from .gates import (
     AdmissionDependency,
@@ -98,9 +98,9 @@ __all__ = [
     "injected_dependency",
     "injected_resolver_dependency",
     "is_scope_factory",
+    "keyword_decorator",
     "mcp_groups",
     "normalize_raises",
-    "reject_direct_options",
     "route_provenance",
     "supplied_types",
     "unbound_inputs",

@@ -403,7 +403,7 @@ async def test_a_validation_error_in_handler_is_internal(caplog) -> None:
 
     router = Router(namespace="greeting")
 
-    @router.ws.method("broken")
+    @router.ws.method(name="broken")
     async def broken(params: SayParams) -> None:
         NestedParams.model_validate({"params": 1})
 
@@ -531,7 +531,7 @@ broken_router = Router(namespace="greeting")
 
 
 @broken_router.ws.method(
-    "break", raises=[Error(error=LookupError, status=404, code="missing")]
+    name="break", raises=[Error(error=LookupError, status=404, code="missing")]
 )
 async def fail(params: BrokenParams) -> None:
     raise BreakageError("boom")

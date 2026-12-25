@@ -71,7 +71,7 @@ def create_app() -> FastAPI:
     async def events(counter: Inject[Counter]) -> AsyncIterator[CounterEvent]:
         yield CounterEvent(value=counter.value)
 
-    @router.ws.method("increment")
+    @router.ws.method(name="increment")
     async def increment_websocket(
         increment_counter: Inject[IncrementCounter],
     ) -> IncrementResult:
