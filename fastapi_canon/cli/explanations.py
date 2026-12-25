@@ -15,7 +15,7 @@ class _Explanation:
 
 _DOCS = "https://github.com/mathisarends/fastapi-canon/blob/main/docs/"
 _CHECKS = _DOCS + "23-checks-and-diagnostics.md#findings-and-coverage"
-_UPGRADE_029 = _DOCS + "24-upgrading.md#upgrade-to-0290"
+_UPGRADE_029 = _DOCS + "24-upgrading.md#older-versions"
 _EXPLANATIONS = {
     "CAN001": _Explanation(
         "A reachable application exception has a known Error mapping but is missing from the operation's raises declaration.",
@@ -117,7 +117,7 @@ _EXPLANATIONS = {
         "The bundled agent skill is now named fastapi-canon.",
         "A project has the skill installed in .agents/skills/build-canon-backend or .claude/skills/build-canon-backend.",
         "Run uv run fastapi-canon skill install, then remove the old build-canon-backend skill directories.",
-        _DOCS + "24-upgrading.md#upgrade-to-0300",
+        _DOCS + "24-upgrading.md#older-versions",
     ),
     "canon.composition.E001": _Explanation(
         "The application cannot accept this composition at its current installation phase or with its current integration options.",
@@ -201,8 +201,7 @@ _EXPLANATIONS = {
         "A message stream injects a service that holds the REQUEST-scoped database session, so one transaction and connection stay open until the message stream ends.",
         "@session.ws.stream()\nasync def run(conversations: Inject[Conversations]): ...  # Conversations takes an AsyncSession.",
         "Inject Scoped[T] for a use case or a ServiceScope[T] factory and open a short scope for each unit of work.",
-        _DOCS
-        + "integrations/websockets/02-message-streams.md#database-work-in-a-stream",
+        _DOCS + "websockets/02-message-streams.md#database-work-in-a-stream",
     ),
     "canon.handlers.E001": _Explanation(
         "Features contribute conflicting exception handlers for the same exception type.",
@@ -292,7 +291,7 @@ _EXPLANATIONS = {
         "An exclude_success entry matches no installed route, so no access record is ever skipped for it.",
         "RequestLogging(exclude_success=['/health']) while the route is mounted at /api/v1/health.",
         "Use the full route template, including the Composition prefix, as shown in the OpenAPI or OpenRPC document.",
-        _DOCS + "10-observability.md#structured-logging",
+        _DOCS + "16-logging.md#structured-logging",
     ),
     "canon.checks.E001": _Explanation(
         "A synchronous feature check raised an exception or returned invalid findings, leaving its result incomplete.",

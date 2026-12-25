@@ -114,22 +114,22 @@ def test_text_explanations_keep_existing_code_names(
         (
             "CANON-029-NATIVE-SSE-ROUTES",
             "response_class=EventSourceResponse",
-            "upgrade-to-0290",
+            "older-versions",
         ),
         (
             "CANON-029-WEBSOCKET-CHANNEL-ROUTING",
             "websocket=WebSocket('/ws')",
-            "upgrade-to-0290",
+            "older-versions",
         ),
         (
             "CANON-029-WEBSOCKETS-FACADE",
             "Import Inject and WebSocket from fastapi_canon.",
-            "upgrade-to-0290",
+            "older-versions",
         ),
         (
             "CANON-030-SKILL-NAME",
             "uv run fastapi-canon skill install",
-            "upgrade-to-0300",
+            "older-versions",
         ),
     ],
 )

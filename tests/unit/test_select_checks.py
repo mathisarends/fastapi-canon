@@ -25,9 +25,7 @@ _FULL = {
         pytest.param(["AGENTS.md"], {"static"}, id="agent-instructions"),
         pytest.param(["docs/01-start.md"], {"static"}, id="first-guide"),
         pytest.param(["docs/12-mcp.md"], {"static"}, id="mcp-guide"),
-        pytest.param(
-            ["docs/integrations/sse/01-clients.md"], {"static"}, id="nested-guide"
-        ),
+        pytest.param(["docs/sse/01-clients.md"], {"static"}, id="nested-guide"),
         pytest.param(
             ["CHANGELOG.md", "examples/sse/README.md", "LICENSE"],
             set(),

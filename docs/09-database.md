@@ -1,7 +1,7 @@
 # 9. Database
 
-Install `fastapi-canon[postgres,migrations]` or `fastapi-canon[sqlite,migrations]`;
-add `sqlmodel` for SQLModel sessions.
+One transaction per request on async SQLAlchemy or SQLModel. Install
+`fastapi-canon[postgres,migrations]` or `fastapi-canon[sqlite,migrations]`.
 
 ## Configuration and ownership
 
@@ -22,11 +22,6 @@ orders = Feature(
 app = Composition(features=[orders], database=database).build(FastAPI())
 ```
 
-Pass mapped classes or SQLAlchemy `Table` objects to `tables=`.
-`postgresql://` selects asyncpg and `sqlite://` selects aiosqlite.
-Canon creates the engine on demand and disposes it at shutdown.
-Startup checks migrations without applying them.
-
 | Option | Use |
 | --- | --- |
 | `engine_options={...}` | SQLAlchemy engine options such as `pool_size` |
@@ -34,9 +29,10 @@ Startup checks migrations without applying them.
 | `check_migrations_on_startup=False` | when deployments check migrations separately |
 | `engine_context=` | attach engine listeners for the engine's lifetime |
 
-### Sharing a schema across processes
+Canon opens the engine on demand and disposes it at shutdown. Startup checks
+[migrations](17-database-migrations.md) without applying them.
 
-If a worker installs only some features, declare all table owners once.
+If a worker installs only some features, declare all table owners:
 
 ```python
 database = Database(
@@ -46,35 +42,6 @@ database = Database(
 )
 worker = Composition(features=[payments], database=database)
 ```
-
-`schema_features` supplies table declarations. Each runtime table keeps its owner.
-Target this `Database` in the CLI. `Composition.check()` verifies ownership,
-naming conventions and foreign keys.
-
-### Isolated tests
-
-```python
-app = composition.for_test(
-    features=["accounts", "orders"],
-    database=Database.for_test(),
-).build(FastAPI())
-
-with TestClient(app) as client:
-    response = client.get("/orders")
-```
-
-SQLite gives each test engine a temporary file. Include foreign key targets.
-
-For named schemas on SQLite, pass `Database.for_test(flatten_schemas=True)`.
-`sales.orders` becomes `orders`. Keep using the original models and unqualified
-raw SQL. `Composition.check()` reports name collisions ignoring ASCII case.
-
-For PostgreSQL, use `Database.for_test(url=test_url)` with a dedicated database
-and permission to create schemas. Each engine gets a private schema.
-Close transactions before teardown. `SchemaCleanupError` names any remaining schema.
-
-PostgreSQL and unflattened SQLite tests require unqualified table names.
-[Test migrations](#test-migrations) separately.
 
 ## One transaction per request
 
@@ -92,14 +59,12 @@ async def create_order(
     return await service.create(command)
 ```
 
-Repositories take an `AsyncSession`. Every dependency in a request shares it.
-The request commits on success and rolls back when an exception escapes,
-including declared errors.
+Repositories take an `AsyncSession`. The request commits on success and rolls back when an
+exception escapes, including declared errors.
 
 ### Keep a write when you raise
 
-Run it as a [`Scoped[T]`](#short-scopes-for-workers-and-streams) use case. It
-commits before returning.
+A `Scoped[T]` use case commits before it returns:
 
 ```python
 @router.post("/connections/{connection_id}/use", raises=[connection_revoked])
@@ -108,17 +73,9 @@ async def use(connection_id: int, revoke: Inject[Scoped[RevokeConnection]]) -> N
     raise ConnectionRevoked
 ```
 
-Test it with [`Database.for_test()`](#isolated-tests). Fakes never roll back.
-
-```python
-assert client.post("/connections/1/use").status_code == 410
-assert client.get("/connections").json() == []
-```
-
 ## Short scopes for workers and streams
 
-Register an async callable at REQUEST scope. Inject `Scoped[T]` to release
-its connection between calls.
+Inject `Scoped[T]` to run an async callable in its own transaction and release the connection:
 
 ```python
 from dishka import Provider, Scope, provide
@@ -147,23 +104,12 @@ async def process_turn(
     await engine.run(plan)
 ```
 
-Each call opens a fresh REQUEST scope. The session commits and closes before
-`prepare` returns. An exception or cancellation rolls back that call. Return
-data you can use after the session closes. A later failure in `engine.run`
-cannot undo it.
-
-Use `Inject[T]` when the operation should share the handler's transaction.
-In a provider or service constructor, annotate the dependency as `Scoped[T]`.
-Canon supplies `ServiceScope[T]` for registered service classes and `Scoped[T]`
-for async callable services. Each uses the service's Dishka component.
-Explicit scope providers and overrides take precedence.
+Return data you can use after the session closes.
 
 ### Authenticated streams
 
-On a router with [`requires=signed_in`](05-composition.md#access-gates),
-inject `Scoped[T]` directly into the SSE or WebSocket handler to keep the verified
-actor across calls. To share one transaction across several service methods,
-inject `ServiceScope[T]` and use `async with`.
+`ServiceScope[T]` shares one transaction across several calls. Both keep the
+[signed-in user](15-authentication.md).
 
 ```python
 from fastapi_canon import ServiceScope
@@ -188,14 +134,11 @@ async def recent(
         yield to_response(task)
 ```
 
-Close the scope before yielding or waiting for the
-[next message](integrations/websockets/02-message-streams.md#database-work-in-a-stream).
-The factory carries verified identities only. Recheck changing permissions in the service.
+Close the scope before yielding.
 
 ## Transactional outbox
 
-Delete a project and record its cleanup in one transaction. Keep the files
-under a unique storage key that survives the deletion and is never reused.
+Save a change and its event in one transaction:
 
 ```python
 @dataclass(frozen=True, slots=True)
@@ -211,106 +154,30 @@ class DeleteProject:
         return True
 ```
 
-`Projects` and `ProjectEvents` are [application interfaces](../examples/database/projects.py).
-Bind both adapters to the same transaction in your
-[request provider](../examples/database/outbox.py). With Canon's `Database`,
-inject the same REQUEST-scoped `AsyncSession` into both.
+A [background job](13-background.md#consume-an-outbox) reads the events after the commit. A crash
+can repeat an effect, so make handlers idempotent.
+Runnable: `uv run python -m examples.database.outbox`.
+
+## Isolated tests
 
 ```python
-@router.delete("/projects/{project_id}")
-@projects.ws.method()
-async def remove(project_id: int, delete_project: Inject[DeleteProject]) -> bool:
-    return await delete_project(project_id)
+app = composition.for_test(
+    features=["accounts", "orders"],
+    database=Database.for_test(),
+).build(FastAPI())
+
+with TestClient(app) as client:
+    response = client.get("/orders")
 ```
 
-Your application owns the connection, schema, event format and delivery policy.
+| Database | Isolation |
+| --- | --- |
+| `Database.for_test()` | A temporary SQLite file |
+| `Database.for_test(flatten_schemas=True)` | The same for models with named schemas |
+| `Database.for_test(url=test_url)` | A private PostgreSQL schema per engine |
 
-After commit, a separate process reads pending events and acknowledges each
-one only after its work succeeded. A crash in between can repeat the effect.
-
-For **at-least-once** delivery, retry unacknowledged events and treat a missing
-file as deleted. For email, reuse a stable message ID with a provider that
-supports idempotency.
-
-Run `uv run python -m examples.database.outbox` for a single-reader example.
-For multiple readers, implement atomic claims and recovery in your store.
-[Background handlers](13-background.md#consume-an-outbox) can run the consumer.
-
-## Migrations
-
-```toml
-[database]
-app = "app.main:create_app"
-```
-
-Use `fastapi-canon.toml`, or `[tool.fastapi-canon.database]` in
-`pyproject.toml`. Declare `directory=` from `Path(__file__)`. A relative path
-is fixed against the working directory at declaration.
-
-```console
-fastapi-canon db init
-fastapi-canon db revision --autogenerate -m "create orders" --rev-id 0001
-fastapi-canon db upgrade head
-fastapi-canon db check
-```
-
-Run `upgrade` once before starting workers. For a `Database`, set `database`
-in `[database]` or pass `--database module:service.db`.
-
-```console
-fastapi-canon db --app app.main:create_app upgrade head
-```
-
-From synchronous code, call
-`run_migrations("app.main:create_app", "upgrade", "head")`.
-Catch `MigrationError` for migration failures or `DatabaseStateError` for
-database lifecycle failures. In a custom Alembic `env.py`, import and call
-`run_alembic_environment()` from `fastapi_canon.integrations.database`.
-
-`fastapi-canon db tables` lists owners and foreign keys offline. Autogeneration
-refuses to drop a table or column until you pass its name.
-
-```console
-fastapi-canon db revision --autogenerate -m "remove notes" --allow-drop-table sales.notes --allow-drop-column users.nickname
-```
-
-`AlembicMigrations.revision()` takes `allow_drop_tables=` and
-`allow_drop_columns=`. The guard covers upgrades only.
-
-### Keep retired columns
-
-While the database holds columns your models no longer declare, pass
-the full schema as `metadata=`. Autogeneration and `db check` keep them.
-
-```python
-full = MetaData(naming_convention=Base.metadata.naming_convention)
-for table in Base.metadata.tables.values():
-    table.to_metadata(full)
-full.tables["users"].append_column(Column("nickname", String(80)))
-
-migrations = AlembicMigrations(
-    directory=Path(__file__).parent / "migrations", metadata=full
-)
-```
-
-`metadata` may only add to the feature tables.
-
-### Test migrations
-
-```python
-from fastapi_canon.integrations.database import InstalledDatabase, installed_database
-
-
-@pytest.fixture
-async def migrated(app: FastAPI) -> AsyncIterator[AsyncEngine]:
-    installed: InstalledDatabase | None = installed_database(app)
-    assert installed is not None and installed.migrations is not None
-    async with installed.database.open_engine() as engine:
-        await installed.migrations.upgrade(engine)
-        yield engine
-```
-
-Build `app` with a scratch database URL.
+Close transactions before teardown. `SchemaCleanupError` names a schema that remains.
+`DatabaseStateError` reports lifecycle mistakes.
 
 ## Locks
 
@@ -318,12 +185,11 @@ Build `app` with a scratch database URL.
 await acquire_lock(allocation_key)  # an injected AcquireTransactionLock
 ```
 
-On PostgreSQL this is a transaction advisory lock, released on commit or
-rollback. SQLite raises `NotImplementedError` by default. If a test can run
-without locking, opt in with `Database.for_test(sqlite_advisory_locks="ignore")`.
+A PostgreSQL advisory lock, held until the transaction ends. In SQLite tests, pass
+`Database.for_test(sqlite_advisory_locks="ignore")`.
 
-Runnable: [`examples/database`](../examples/database/README.md).
+Runnable: [`examples/database`](../examples/database/README.md)
 
 ---
 
-Previous: [8. File transfers](08-file-transfers.md) · [Learning path](README.md) · Next: [10. Observability](10-observability.md)
+Previous: [8. File transfers](08-file-transfers.md) · [Docs](README.md) · Next: [10. Observability](10-observability.md)

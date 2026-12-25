@@ -64,7 +64,7 @@ async def get(task_id: int, service: Inject[TaskService]) -> Task:
 ```
 
 Every route on this router checks access, and the 401, 403 and 404 responses
-document themselves. [Access gates guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/05-composition.md#access-gates)
+document themselves. [Access gates guide →](https://github.com/mathisarends/fastapi-canon/blob/main/docs/15-authentication.md)
 
 ## Event streams
 

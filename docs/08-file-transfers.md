@@ -23,9 +23,7 @@ async def upload(
     return [file.filename or "unnamed" for file in files]
 ```
 
-This is plain FastAPI; Canon adds problem responses for invalid forms and the
-OpenAPI contract for your HTTP client generator. Read large files in chunks and
-finish with them before the handler returns.
+This is plain FastAPI. Invalid forms answer with a problem.
 
 ## Limits
 
@@ -33,8 +31,7 @@ finish with them before the handler returns.
 @router.post("/reports", max_body_size=10_000_000, form_limits={"max_files": 5}, http_statuses=[413])
 ```
 
-Oversized bodies return a 413 problem with either a fixed or streamed request body.
-Too many files return a 400 problem.
+Oversized bodies return a 413 problem, too many files a 400.
 
 For an app-wide limit with a cross-origin frontend, declare CORS in
 `outer_middleware` so early 413 responses include CORS headers.
@@ -134,4 +131,4 @@ Runnable: [`examples/uploads`](../examples/uploads/app.py)
 
 ---
 
-Previous: [7. Error checking](07-error-checking.md) · [Learning path](README.md) · Next: [9. Database](09-database.md)
+Previous: [7. Error checking](07-error-checking.md) · [Docs](README.md) · Next: [9. Database](09-database.md)

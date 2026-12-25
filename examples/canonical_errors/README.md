@@ -50,4 +50,4 @@ Catch `ProblemError` and check `error.code` for `project_missing` on all three
 transports. In TypeScript, use `problemFrom(error, "project_missing")` to
 read the typed `replacement` field.
 
-See [version-1 migration](../../docs/24-upgrading.md#codegen-version-1-to-2).
+See the [codegen configuration](../../docs/06-codegen.md#configure).

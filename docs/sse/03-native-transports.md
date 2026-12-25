@@ -5,7 +5,7 @@ a proxy. The generator only needs an OpenAPI 3.2 contract.
 
 ## Describe an existing event stream
 
-The [native proxy example](../../../examples/sse/native_proxy.py) declares its
+The [native proxy example](../../examples/sse/native_proxy.py) declares its
 event union through `itemSchema.properties.data.contentSchema` and forwards the
 upstream bytes unchanged. Authentication, allowed headers and replay stay in your
 application.
@@ -38,7 +38,7 @@ uv run python -m examples.sse.rest_codegen contracts/openapi.json build/rest.ope
 uv run python -m examples.sse.rest_codegen contracts/openapi.json build/rest.openapi.json --check
 ```
 
-The [script](../../../examples/sse/rest_codegen.py) lowers the version and turns
+The [script](../../examples/sse/rest_codegen.py) lowers the version and turns
 each SSE `itemSchema` into a plain `schema`, so the generator still finds the
 event models.
 

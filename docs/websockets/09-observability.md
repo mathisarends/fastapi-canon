@@ -1,18 +1,9 @@
-# Middleware and OpenTelemetry
-
-Canon can trace and measure every WebSocket call, connection, message stream and binary stream. Use the built-in
-OpenTelemetry support or write your own middleware.
+# WebSocket middleware and OpenTelemetry
 
 ## Enable OpenTelemetry
 
-```bash
-uv add "fastapi-canon[otel]~=0.47.0"
-```
-
-[Add `Telemetry`](../../10-observability.md) to `Composition`, and Canon instruments
-all WebSockets with it.
-
-To configure a single connection yourself, pass `middleware=`:
+[Add `Telemetry`](../10-observability.md) to `Composition` to trace all WebSockets. Configure one
+connection with `middleware=`:
 
 ```python
 from collections.abc import AsyncIterator
@@ -32,14 +23,7 @@ async def frames() -> AsyncIterator[bytes]:
     yield b"frame"
 ```
 
-`WebSocket(...)` takes the same option. The connection uses the app's
-tracer and meter, including providers from an SDK factory. Supply a provider
-on the connection to override that signal.
-
 ## Configure signals and providers
-
-Without app instrumentation, `Telemetry()` uses global providers.
-Pass SDK factories to the app's `Telemetry`.
 
 ```python
 from fastapi_canon.integrations.opentelemetry import SdkProviders
@@ -63,18 +47,9 @@ middleware = telemetry.websocket_middleware(
 | Binary stream | `INTERNAL`, for its whole lifetime |
 | Connection | None, unless `connection_spans=True` |
 
-Each call starts its own trace, so you see it before the socket closes. If the client
-sends [trace context](#per-request-trace-context), the call joins that trace.
-Spans carry the full route template, including the `Composition` prefix, in
-`canon.websocket.route`.
-
-Canon never records payloads, header values, path values or query strings.
-`record_exceptions=True` adds exception messages and stack traces. To skip an
-operation, return `True` from `exclude`, which receives its scope.
+Payloads, header values, path values and query strings are never recorded.
 
 ## Metrics
-
-Durations are in seconds.
 
 | Instrument | Measurement |
 | --- | --- |
@@ -92,12 +67,7 @@ Durations are in seconds.
 | `canon.websocket.notifications` | Outgoing notification count by registered operation |
 | `canon.websocket.slow_consumers` | JSON-RPC slow-consumer closures |
 
-Frame counters update while a binary stream or socket runs, so use them to watch long
-ones. A binary stream's span appears only when it ends.
-
 ## Write middleware
-
-Subclass `Middleware` and override the hooks you need:
 
 ```python
 import logging
@@ -131,27 +101,14 @@ class StreamTiming(Middleware):
 | `request(scope: RequestScope)` | `RequestOutcome` | Call, notification or message stream open |
 | `stream(scope: StreamScope)` | `StreamOutcome` | Binary stream |
 
-Four callbacks report live activity: `notification_sent`, `stream_frame_sent`,
-`stream_frame_received` and `slow_consumer_closed`. Sockets have no scope of their own.
-Their messages, text included, report as stream frames.
-
-- Read `scope.outcome` after `yield`. It has the duration, result and error. A failed
-  call has the error's `code`.
-- Keep state in local variables or in the scope, because calls run in parallel.
-- The first middleware in the list is the outermost.
-- Errors in middleware are logged. Middleware cannot change a response.
-
-## Observe generated-client calls
-
-Generated clients have their own
-[middleware](08-clients.md#client-middleware-and-per-attempt-outcomes). Log only the
-method, server, attempt and error class. Params and error causes can contain
-sensitive data.
+- `scope.outcome` is set after `yield`.
+- `notification_sent`, `stream_frame_sent`, `stream_frame_received` and `slow_consumer_closed`
+  report live activity.
+- The first middleware is the outermost. Errors in it are logged and do not affect the call.
 
 ## Per-request trace context
 
-The client middleware below continues a trace on the server. It sends the trace in a
-`meta` object next to `params`:
+Clients continue a trace with a `meta` object next to `params`:
 
 ```json
 {
@@ -165,18 +122,9 @@ The client middleware below continues a trace on the server. It sends the trace 
 }
 ```
 
-- Allowed keys are `traceparent`, `tracestate` and `baggage`, with string values.
-- The whole object can have up to 4096 bytes. Invalid metadata is rejected with
-  `invalid_request`.
-- Middleware reads it from `scope.metadata`. Handlers never see it as a parameter.
-
-Regenerate the clients after upgrading the server. Clients from older contracts
-refuse to send metadata.
+Allowed keys are `traceparent`, `tracestate` and `baggage`, up to 4096 bytes in total.
 
 ### Python client recipe
-
-Configure OpenTelemetry in your application and pass the middleware with
-`connect(middleware=[Tracing()])`. Replace `my_client` with your package:
 
 ```python
 from collections.abc import AsyncGenerator
@@ -212,11 +160,7 @@ class Tracing:
                     span.set_status(StatusCode.ERROR)
 ```
 
-Each retry gets its own span.
-
 ### TypeScript client recipe
-
-Configure the OpenTelemetry API with a W3C propagator and a context manager:
 
 ```ts
 import { context, propagation } from "@opentelemetry/api";
@@ -236,12 +180,9 @@ const tracing: WebSocketClientMiddleware = {
 const client = createClient({ baseUrl, websocket: { middleware: [tracing] } });
 ```
 
-You can also pass `metadata` in the options of a single call.
-
 ### Baggage
 
 Canon ignores remote baggage by default. Enable it with
-`Telemetry().websocket_middleware(propagate_baggage=True)` and add `baggage` to the keys your client
-sends. Baggage is untrusted: never use it for authorization or copy it into logs.
+`Telemetry().websocket_middleware(propagate_baggage=True)`. Never use it for authorization.
 
-[Back to documentation](../../04-websockets.md)
+[Back to documentation](../04-websockets.md)

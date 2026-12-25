@@ -1,0 +1,247 @@
+# Sockets
+
+| Handler | Use it for |
+| --- | --- |
+| `async def ping(message: Ping) -> Pong` | [One typed reply per message](#typed-json-messages) |
+| `socket: Inject[Socket[Ping, Pong]]` | [A typed socket](#typed-sockets) that sends at any time |
+| `socket: Inject[Socket]` | [Untouched text and binary](#declare-and-mount-an-untyped-socket), for example to proxy CDP |
+| `socket: Inject[TextSocket]` or `Inject[BinarySocket]` | [Untouched messages of one type](#accept-one-message-type) |
+
+For media and uploads, use a [binary stream](04-binary-streams.md).
+
+## Typed JSON messages
+
+```python
+from pydantic import BaseModel, ConfigDict
+
+from fastapi_canon import Router
+
+
+class Ping(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    value: int
+
+
+class Pong(BaseModel):
+    value: int
+
+
+router = Router(prefix="/messages", namespace="messages")
+
+
+@router.socket("/ping")
+async def ping(message: Ping) -> Pong:
+    return Pong(value=message.value + 1)
+```
+
+Messages are handled in order. The first parameter without `Inject[...]` is the message, further
+ones are path variables.
+
+| Invalid message | Close code |
+| --- | --- |
+| From the client | 1002 `validation_error` |
+| From your handler | 1011 `internal_error` |
+
+```python
+async with client.messages.ping() as socket:
+    await socket.send(Ping(value=41))
+    response = await socket.receive()  # Pong
+```
+
+```typescript
+await using socket = await client.messages.ping();
+await socket.send({ value: 41 });
+const response = await socket.receive(); // Pong
+```
+
+Runnable: [typed socket example](../../examples/websockets/typed_socket/README.md)
+
+## Typed sockets
+
+The handler owns the loop and sends at any time:
+
+```python
+from fastapi_canon import Inject
+from fastapi_canon.websockets import Socket
+
+
+type PingSocket = Socket[Ping, Pong]
+
+
+@router.socket("/session")
+async def session(socket: Inject[PingSocket]) -> None:
+    await socket.send(Pong(value=0))  # An unsolicited initial message.
+    async for message in socket:
+        await socket.send(Pong(value=message.value))
+        await socket.send(Pong(value=message.value + 1))
+```
+
+Unions work too: `Socket[Command, Reply | Event]`.
+
+## Declare and mount an untyped socket
+
+Forward messages unchanged, for example to a browser's CDP connection:
+
+```python
+import asyncio
+
+from fastapi_canon import Error, Inject, Router
+from fastapi_canon.websockets import Socket
+
+
+class BrowserNotFound(Exception): ...
+
+
+class CdpUnavailable(Exception): ...
+
+
+browser_not_found = Error(error=BrowserNotFound, status=404, code="browser_not_found")
+cdp_unavailable = Error(error=CdpUnavailable, status=502, code="cdp_unavailable")
+
+router = Router(prefix="/browser", namespace="browser")
+
+
+@router.socket("/cdp", raises=[browser_not_found, cdp_unavailable])
+async def cdp(socket: Inject[Socket], browsers: Inject[BrowserService]) -> None:
+    async with browsers.connect_page_cdp() as upstream:
+
+        async def to_upstream() -> None:
+            async for message in socket:
+                await upstream.send(message)
+
+        async with asyncio.TaskGroup() as group:
+            forwarding = group.create_task(to_upstream())
+            async for message in upstream:
+                await socket.send(message)
+            forwarding.cancel()
+```
+
+```python
+async with AutomationClient("https://api.example.com") as client:
+    async with client.browser.cdp() as socket:
+        await socket.send('{"id": 1, "method": "Page.enable"}')
+        async for message in socket:
+            ...  # str for text, bytes for binary
+```
+
+```ts
+await using client = createClient({ baseUrl: "https://api.example.com" });
+await using socket = await client.browser.cdp();
+await socket.send(JSON.stringify({ id: 1, method: "Page.enable" }));
+for await (const message of socket) {
+  // string for text, ArrayBuffer for binary
+}
+```
+
+Sockets do not reconnect.
+
+## Accept one message type
+
+The other type closes the socket with 1002.
+
+```python
+from fastapi_canon.websockets import BinarySocket, TextSocket
+
+
+@router.socket("/cdp")
+async def cdp(socket: Inject[TextSocket], browser: Inject[Browser]) -> None:
+    async for message in socket:  # str
+        await browser.send(message)
+
+
+@router.socket("/rfb")
+async def rfb(socket: Inject[BinarySocket], display: Inject[Display]) -> None:
+    async for frame in socket:  # bytes
+        await display.write(frame)
+```
+
+## Declare the protocol
+
+Metadata for the contract and client bindings:
+
+```python
+from fastapi_canon.websockets import SocketProtocol, TextSocket
+
+CDP = SocketProtocol(
+    name="cdp",
+    version="1.3",
+    schemas=(
+        "https://raw.githubusercontent.com/ChromeDevTools/devtools-protocol/master/json/browser_protocol.json",
+        "https://raw.githubusercontent.com/ChromeDevTools/devtools-protocol/master/json/js_protocol.json",
+    ),
+)
+
+
+@router.socket("/cdp", protocol=CDP)
+async def cdp(socket: Inject[TextSocket], browsers: Inject[BrowserService]) -> None: ...
+```
+
+## Lifecycle and closure
+
+| Situation | Close |
+|---|---|
+| The handler returns | 1000 |
+| `await socket.close(code, reason=...)` | the given code and reason |
+| An error in `raises=` | [the code for its status](03-connections-and-lifecycle.md#report-connection-failures), with `code` as the reason |
+| Any other exception | 1011 `internal_error` |
+
+On disconnect, Canon cancels the handler. Release upstream connections with `async with`.
+Test with [`WebSocketTestClient`](13-deployment-and-testing.md#test-the-application).
+
+## Typed protocol clients
+
+A binding wraps the socket in your own session class:
+
+```python
+from fastapi_canon.websockets.codegen.bindings import (
+    BindingContext,
+    ProtocolBinding,
+    SocketBinding,
+)
+
+
+class CalcBinding:
+    protocol = "calc"
+    accepts_typed_messages = False
+
+    def bind(self, context: BindingContext) -> SocketBinding:
+        if context.language == "python":
+            return SocketBinding("calc", PYTHON_SOURCE, "open_calc", "CalcSession")
+        return SocketBinding("calc", TYPESCRIPT_SOURCE, "openCalc", "CalcSession")
+
+
+BINDING: ProtocolBinding = CalcBinding()
+```
+
+```toml
+[codegen.targets.python]
+transports = ["websocket"]
+language = "python"
+output = "python"
+package = "calc_client"
+client-name = "CalculatorClient"
+bindings = ["calc_binding:BINDING"]
+```
+
+| Language | `open` receives | It returns |
+| --- | --- | --- |
+| Python | `AbstractAsyncContextManager[Socket]` | `AbstractAsyncContextManager[session]` |
+| TypeScript | The opened `Socket` | The session or a promise of it |
+
+`context.schemas()` reads the protocol's schemas. Runnable:
+[socket protocol example](../../examples/websockets/socket_protocol/README.md)
+
+### Configure a TypeScript session
+
+```ts
+const session = await client.rooms.watch(
+  { room: "lobby" },
+  { signal: controller.signal, onGreeting: showRoom },
+);
+```
+
+Export `Options` and set `options="Options"` on `SocketBinding` for custom options. With
+`accepts_typed_messages = True`, import `BoundSockets` from `"../sockets"` and accept
+`BoundSockets["rooms.watch"]`.
+
+[Back to documentation](../04-websockets.md)

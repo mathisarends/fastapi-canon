@@ -1,25 +1,49 @@
 # 7. Error checking
 
-Run the source checker to find application exceptions missing from the
-`raises=` declarations of your [operations](#transports):
+Find exceptions that escape an operation but are missing from `raises=`:
 
 ```console
 fastapi-canon check errors src --fail-on warning --require-complete
 ```
 
-Run in the application's environment. Pass the Python import root (`src`
-for `src/app/features`). The checker parses source without importing your app.
+```text
+service.py:24: CAN001 [app.router.complete_task] app.service.TaskNotFound: app.errors.task_not_found is missing from raises
+  app.router.complete_task -> app.service.TaskService.complete
+```
 
-Use `--reference-root` to follow calls into shared code without including its
-routes, `raises=` lists or Dishka providers.
+The checker reads source and never imports your app. Pass the import root.
 
-With `Composition`, declaring an [error](02-errors.md) in `raises=` registers
-its mapping and documents it on the affected operations.
+## Findings and CI
+
+| Code | Meaning |
+| --- | --- |
+| `CAN001` | An application exception is mapped in the catalog but missing from the operation's combined `raises`. |
+| `CAN002` | An application exception has no mapping in `raises` or the catalog. |
+| `CAN003` | A call or declaration could not be resolved; see [analysis boundaries](#analysis-boundaries). |
+| `CAN004` | A fully analyzed operation's own `raises=` lists an error that no path raises. A note, never a failure. |
+
+| Option | Effect |
+| --- | --- |
+| `--fail-on warning` | Exit 1 for CAN001 and CAN002 |
+| `--require-complete` | Exit 1 for CAN003 |
+| `--reference-root` | Follow calls into shared code without checking its routes |
+| `--format json` | One report per application under `applications` |
+
+Invalid input exits 2.
+
+## Reviewed findings
+
+Record a path you have reviewed. An entry without a match fails the run.
+
+```toml
+[[checks.errors.reviewed]]
+operations = ["app.router.start_turn"]
+errors = ["app.memory.MemoryConflict"]
+through = "app.replies.ReplyStream.produce"
+reason = "The detached task records the failure."
+```
 
 ## Several applications
-
-Each `--config` file describes one application and is analyzed separately, so
-provider bindings never mix. Paths are relative to the file:
 
 ```toml
 # e2e/fastapi-canon.toml
@@ -36,116 +60,36 @@ require-complete = false
 fastapi-canon check errors --config backend/fastapi-canon.toml --config e2e/fastapi-canon.toml
 ```
 
-Pass `--fail-on warning` or `--require-complete` to tighten the configured policy.
-In `pyproject.toml`, use `[tool.fastapi-canon.checks.errors]`. The exit status is
-the highest of all applications.
-
-JSON always contains one report per application, including when you pass roots.
-`{"schema_version": 1, "applications": [{"name": ..., "report": {...}}]}`.
-
-## Reviewed findings
-
-A finding is a possible path. Record one you have reviewed:
-
-```toml
-[[checks.errors.reviewed]]
-operations = ["app.router.start_turn"]
-errors = ["app.memory.MemoryConflict"]
-through = "app.replies.ReplyStream.produce"
-reason = "The detached task records the failure."
-```
-
-It accepts the `CAN001` or `CAN002` of each listed operation and error whose
-trace contains `through`, and the output lists it. An entry without a match
-fails the run, unless its operation is incomplete.
-
-## Findings and CI
-
-```text
-service.py:24: CAN001 [app.router.complete_task] app.service.TaskNotFound: app.errors.task_not_found is missing from raises
-  app.router.complete_task -> app.service.TaskService.complete
-```
-
-| Code | Meaning |
-| --- | --- |
-| `CAN001` | An application exception is mapped in the catalog but missing from the operation's combined `raises`. |
-| `CAN002` | An application exception has no mapping in `raises` or the catalog. |
-| `CAN003` | A call or declaration could not be resolved; see [analysis boundaries](#analysis-boundaries). |
-| `CAN004` | A fully analyzed operation's own `raises=` lists an error that no path raises. A note, never a failure. |
-
-The catalog is every `Error` referenced by a `raises=` or `errors=` keyword in the
-scanned source. Gate, router and operation `raises` combine. The checker
-follows named [gates](05-composition.md#access-gates) and their prerequisites,
-including `error=` and `denied=` references. Dynamic gate factories report CAN003.
-
-The default threshold is `error`. `--fail-on warning` exits one for CAN001/CAN002.
-`--require-complete` exits one for CAN003 or a scan without
-supported operations. Invalid roots, duplicate modules and syntax errors exit two.
-The [quickstart](01-quickstart.md#step-6-check-for-drift-and-undeclared-errors) shows a minimal CI setup.
-
-For `CAN001`, follow the trace. Add the error to `raises=` when clients should
-handle it. Otherwise handle or translate the failure.
-
-Text output ends with the causes of incomplete analysis, most affected
-first. Use `--format json` for tools.
-
 ## Transports
 
-| Declaration | Compared with |
+| Checked | Notes |
 | --- | --- |
-| `@router.get(...)` and other HTTP methods | Endpoint and dependency failures against gate, router and operation `raises=`. |
-| `@router.get(..., response_class=EventSourceResponse)` | The same, plus the event body and generators it iterates. |
-| `@tasks.ws.method()` and `@tasks.ws.stream()` on a `Router` | Failures against connection, router and operation `raises=`. |
-| `@router.stream(...)` and `@router.socket(...)` | Handler failures against router and handler `raises=`. Handshake failures also against gates and parent routers. |
-| `@router.webrtc(...)` | Gate and session failures against router and session `raises=`. |
-| `@jobs.mcp.tool()`, `@jobs.mcp.resource(uri)` and `@jobs.mcp.prompt()` on a `Router` | Gate and handler failures against router and operation `raises=`. |
+| `@router.get()` and other methods | Includes dependencies and SSE generators |
+| `@tasks.ws.method()`, `@tasks.ws.stream()` | Includes errors of their connection |
+| `@router.socket()`, `@router.stream()`, `@router.webrtc()` | Includes the handshake |
+| `@jobs.mcp.tool()`, `.resource(uri)`, `.prompt()` | |
 
-Register handlers at module level for complete analysis.
+Gates, parent routers and operations contribute their `raises=`. Plain FastAPI routers and
+`FastMCP` servers are skipped.
+
+Register handlers at module level. Annotate helpers that receive a router:
 
 ```python
-jobs.mcp.tool()(load)
-jobs.mcp.resource("jobs://all")(read)
-jobs.add_api_route("/jobs", list_jobs)
+def register(jobs: Router, tools: McpRoutes, sockets: WebSocketRoutes) -> None:
+    jobs.add_api_route("/jobs", list_jobs)
+    tools.tool()(load)
+    sockets.method()(cancel)
 ```
-
-Nested registrations, unresolved handlers and stored decorators report
-`CAN003`. Annotate helper parameters with `Router`, `McpRoutes` or
-`WebSocketRoutes`. Direct module-level calls can also identify untyped
-parameters passed `jobs`, `jobs.mcp` or `jobs.ws`.
-
-Plain FastAPI routers and `FastMCP` servers are skipped.
-
-A single unconditional module-level mount passes the parent's `raises`,
-dependencies and `requires` to its HTTP children. Use `Router(include=[child])`
-with a resolvable list or tuple.
 
 ## How the check works
 
-For each operation, the checker follows every call and collects the application
-exceptions that can escape. It assumes that every branch may run.
+It follows every call and assumes that:
 
-The checker assumes:
+- Every branch may run and annotations are true.
+- Libraries raise no application exceptions, except through your callbacks.
+- The roots contain every application class.
 
-- **Libraries raise no application exceptions.** They reach your code only through
-  callbacks, overridden methods, and hooks such as Pydantic validators.
-- **Scanned code supplies every callable.** Calling a parameter or attribute
-  follows the values that your code passes to it.
-- **The roots contain every application class.** A `Protocol` or abstract method
-  without a Dishka binding follows every scanned implementation.
-- **Annotations are true.** Parameters, fields and return values have their
-  annotated types, and `isinstance` narrows them.
-- **Handlers catch by inheritance.** `except LibraryError` catches application
-  exceptions that subclass it and nothing else.
-- **Deferred bodies run later.** A handler does not catch errors of a generator
-  expression or coroutine that it only creates.
-
-Built-in and third-party exceptions, startup code and background tasks are not
-checked.
-
-### Dishka ports
-
-Calls to a port follow the implementations that `Provider` classes in the roots
-bind to it, without constructing a container:
+Calls to a Dishka port follow the implementations that providers bind:
 
 ```python
 class TaskProvider(Provider):
@@ -158,54 +102,21 @@ class TaskProvider(Provider):
     verifier = provide(LocalTokenVerifier, provides=TokenVerifier, scope=Scope.APP)
 ```
 
-Several bindings of one port, including `override=True` and test providers,
-contribute the union of their errors.
-
-### WebSocket operations
-
-Operations inherit `raises=` from their router, its parents and the `WebSocket`
-of the router that owns their connection. Operations on the application
-connection inherit the errors of `Composition(websocket=WebSocket(...))`. With
-several compositions, only errors that all of them declare count.
-
-Pass `WebSocket(...)` to `websocket=` directly or as a module-level name.
-Anything else reports `CAN003`.
-
-### Direct local route factories
-
-A synchronous, undecorated factory without parameters may declare local routers,
-their operations and helpers, and return them. Their operations get
-names such as `app.create_router.<locals>.endpoint`.
-
 ## Analysis boundaries
 
-These cases stay `CAN003`; the message names what to fix:
+`CAN003` means the checker could not follow a call. The message names what to fix.
 
-- **Ambiguous calls:** a method that application classes define, called on a
-  receiver of unknown type. The message lists candidates; annotate the receiver,
-  for example `payload: dict[str, object] = response.json()`.
-- **Unknown callables:** a called parameter, attribute or `ContextVar` value that
-  no scanned code supplies.
-- **Dynamic dispatch:** `getattr` with a computed name, calling the result of
-  `eval`, `exec`, `compile` or `__import__`, unresolved `super()` calls, and
-  raising a value of unknown type.
-- **Application decorators:** a decorator defined in the roots can wrap a call
-  arbitrarily.
-- **Transport narrowing:** a `WebSocketException` that may escape an HTTP
-  operation through a connection of unknown origin.
-- **Unlocated code:** imports that are neither scanned nor installed, or packages
-  that contain a scanned root during a partial scan.
-- **Ports without implementations:** an abstract method that no scanned class
-  implements.
-- **Dynamic contracts:** unresolved `raises`/`errors` sequences, reassigned or
-  mutated declarations, conditional or repeated mounts with inherited contracts,
-  and `Router` or customized WebSocket subclasses.
-- **Unsupported route factories:** parameters, conditional setup, decorators,
-  async or generator factories.
-
-Measure the checker with
-`uv run --locked python scripts/benchmark_errors.py --output dist/checker-benchmark.json`.
+| Cause | Fix |
+| --- | --- |
+| Receiver of unknown type | Annotate it: `payload: dict[str, object] = response.json()` |
+| `getattr(obj, name)()`, `eval`, `exec` | Call the function directly |
+| Application decorators | Move the wrapped call out of the decorator |
+| Import that is neither scanned nor installed | Pass its root |
+| Abstract method without implementation | Add the root that implements it |
+| Computed or mutated `raises=` lists, conditional mounts | Use a literal list and `Router(include=[child])` |
+| `websocket=` that is not a `WebSocket(...)` | Pass the call or a module-level name |
+| Route factories with parameters or conditions | Declare the router at module level |
 
 ---
 
-Previous: [Client generation](06-codegen.md) · [Learning path](README.md) · Next: [File transfers](08-file-transfers.md)
+Previous: [Client generation](06-codegen.md) · [Docs](README.md) · Next: [File transfers](08-file-transfers.md)

@@ -1,11 +1,10 @@
 # 6. Client generation
 
-Install `fastapi-canon[codegen]`. Clients group operations by namespace.
+Generate Python and TypeScript SDKs. Install `fastapi-canon[codegen]`.
 
 ## Configure
 
-Save targets in `fastapi-canon.toml` beside the [quickstart](01-quickstart.md) app.
-In `pyproject.toml`, prefix tables with `tool.fastapi-canon.`
+Save as `fastapi-canon.toml`:
 
 ```toml
 [codegen]
@@ -24,31 +23,23 @@ output = "clients/web"
 package-name = "@example/projects"
 ```
 
-Run `uv run fastapi-canon generate`. Omit `transports = ["http", "sse"]`
-to include all transports. `client-name` names the Python class or TypeScript interface.
+```console
+uv run fastapi-canon generate --target web
+uv run fastapi-canon generate --offline
+uv run fastapi-canon generate --check --diff
+```
 
-For `--offline` save `openapi.json` (HTTP, SSE), `openrpc.json` (WebSocket)
-and `webrtc.json` (TypeScript WebRTC) as needed. Supply a complete OpenAPI
-3.0, 3.1 or 3.2 document with local references.
-
-Both targets accept `include-tags = ["projects"]`
-and `include-operations = ["projects.get", "projects.events"]` for HTTP and SSE.
-Both filters must match when set. Unknown tags and excluded or missing IDs
-fail generation. Only referenced models remain. WebSockets stay unchanged.
-
-For [typed socket sessions](integrations/websockets/05-sockets.md#configure-a-typescript-session),
-set `bindings = ["room_binding:BINDING"]`. Keep the module beside the config
-or install a named binding.
-
-`include-bundles = ["sales"]` selects [bundles](05-composition.md#bundles)
-by unique name before filtering operations. Bundle names leave namespaces
-unchanged. After changing bundles, run `generate` online and commit
-`contracts/bundles/<target>.json` with the full contracts.
+| Target option | Effect |
+| --- | --- |
+| `transports = ["http", "sse"]` | Only these transports. The default is all. |
+| `include-tags`, `include-operations` | Filter HTTP and SSE operations. Both must match. |
+| `include-bundles = ["sales"]` | Only these [bundles](05-composition.md#bundles) |
+| `python-http-client = "httpx"` | HTTPX instead of HTTPX2 |
+| `bindings = ["room_binding:BINDING"]` | [Typed socket sessions](websockets/05-sockets.md#configure-a-typescript-session) |
 
 ## One Python package
 
-Add `clients/python` to the import path. Install Pydantic 2 on Python 3.12+,
-`httpx2` for HTTP and SSE, and `websockets` for WebSockets.
+Install Pydantic 2, `httpx2` and `websockets`.
 
 ```python
 from projects_client import ProjectsClient
@@ -62,28 +53,16 @@ async def watch(base_url: str) -> None:
         await api.projects.cancel(project_id=project.id)
 ```
 
-Use snake_case keywords and one request media type per endpoint. Pass a model
-or bytes as `body`. A 204 returns `None`. For downloads, iterate
-`response.aiter_bytes()` inside `async with api.files.download() as response`.
-
-Use `UUID` for `uuid`, timezone-aware `datetime` for `date-time` and the exported
-`StrEnum` for string enums on model fields.
-
-Outside a context manager, call `await api.aclose()` or `await terminal.aclose()`.
-HTTP and SSE share `headers` and a pool. Close any injected `http_client`
-yourself. For HTTPX, set `python-http-client = "httpx"`.
-
-Use `timeout_seconds` for HTTP and SSE on a shared pool.
-
 ```python
 api = ProjectsClient(base_url, http_client=pool, timeout_seconds=10.0)
 await api.projects.get(project_id=1)
 await api.projects.get(project_id=1, timeout_seconds=120.0)
 ```
 
-By default the [pool timeout](integrations/sse/01-clients.md#python-http-library) applies. Configure WebSockets separately.
+Downloads stream: `async with api.files.download() as response`, then
+`response.aiter_bytes()`. You close an injected `http_client` yourself.
 
-For rotating credentials, pass async callbacks to the same client.
+Rotate credentials with async callbacks:
 
 ```python
 from projects_client import ClientAuth
@@ -93,13 +72,7 @@ async with ProjectsClient(base_url, http_client=http, auth=auth) as api:
     project = await api.projects.get(project_id=1)
 ```
 
-Both callbacks receive `AuthContext` with `transport` and `url`. Return a header
-mapping from `read_headers`. Renew with the underlying HTTP client or return
-`False` to decline this request. Concurrent requests share a successful
-refresh. After a decline, the next request can renew independently.
-
-On 401, renewal retries GET, HEAD and rejected handshakes once. For browsers, see the
-[TypeScript client](26-typescript-client.md#authentication).
+`read_headers` returns a header mapping. `renew_session` returns `False` to decline.
 
 ## One TypeScript package
 
@@ -107,8 +80,6 @@ On 401, renewal retries GET, HEAD and rejected handshakes once. For browsers, se
 pnpm --dir clients/web install
 pnpm --dir clients/web build
 ```
-
-Install the package from your frontend with `pnpm add ./clients/web`.
 
 ```ts
 import { createClient } from "@example/projects";
@@ -125,15 +96,14 @@ try {
 }
 ```
 
-Use camelCase parameters and fields (`maßEinheit`). Preserve dictionary keys,
-wire names and tag values, e.g. `body: { paymentKind: "bank", bankId: 42 }`.
-`api.close()` cancels requests and streams.
+Parameters and fields are camelCase: `body: { paymentKind: "bank", bankId: 42 }`. Tag values,
+dictionary keys and wire names stay unchanged. See the
+[TypeScript client](26-typescript-client.md).
 
 ## WebSocket connections
 
-WebSocket calls open their connection on first use. For a
-[session connection](integrations/websockets/01-methods-and-namespaces.md#session-connections),
-call `connect()` first. Closing the client also closes its sessions.
+Calls connect on first use. A
+[session](websockets/01-methods-and-namespaces.md#session-connections) connects explicitly:
 
 ```python
 async with api.terminal.connect(reconnect=True) as terminal:
@@ -145,12 +115,10 @@ await using terminal = await api.terminal.connect({ signal, reconnect: true });
 await terminal.write({ data: "ls\n" });
 ```
 
-Reconnection is off by default. For shared connections, pass
-`websocket=WebSocketOptions(reconnect=True, reconnect_max_attempts=5)` in Python
-or `websocket: { reconnect: true, reconnectMaxAttempts: 5 }` in TypeScript.
-Sessions opt in separately and expose `state` and `closed`.
+Shared connections reconnect with `websocket=WebSocketOptions(reconnect=True)` or
+`websocket: { reconnect: true }`.
 
-To let another library open a [socket](integrations/websockets/05-sockets.md), ask for its URL:
+Get a [socket](websockets/05-sockets.md) URL for another library. You own that connection.
 
 ```python
 url = api.browser.rfb_url(browser_id="one")
@@ -160,14 +128,10 @@ url = api.browser.rfb_url(browser_id="one")
 const url = api.browser.rfbUrl({ browserId: "one" });
 ```
 
-You own that connection. The client's auth, reconnection and `close()` do not cover it.
-
 ## Names
 
-Use `api.projects.delete()` in both languages and `api.projects.getById()`
-or Python's `api.projects.get_by_id()`. An operation without a namespace lives
-on the client, for example `api.health()`. Tags only filter operations.
-Find names and overrides under `operations` in `.canon-app-sdk.json`.
+`Router(namespace="projects")` and `get_by_id` become `api.projects.get_by_id()` and
+`api.projects.getById()`. Override names on the target:
 
 ```toml
 [codegen.targets.web.operation-names]
@@ -177,15 +141,18 @@ Find names and overrides under `operations` in `.canon-app-sdk.json`.
 Task = "TaskModel"
 ```
 
-Import models from the package root. Supply the tag on each discriminated
-union member, even if the server gives it a default.
-
 ## Errors in clients
 
-Catch `ApiError` from the package root and branch on `error.code`. Read
-`error.message`, `error.status` (when available) and `error.issues`. For declared
-extensions use `error.problem` on `ProblemError` or
-[`problemFrom(error)`](26-typescript-client.md#problems) in TypeScript.
+```python
+from projects_client import ApiError, ProjectMissingError
+
+try:
+    await api.projects.get(project_id=0)
+except ProjectMissingError as error:
+    print(error.problem.detail)
+except ApiError as error:
+    print(error.code, error.status, error.issues)
+```
 
 | Error | Meaning |
 | --- | --- |
@@ -198,35 +165,16 @@ extensions use `error.problem` on `ProblemError` or
 | `WebSocketRemoteError` | Undeclared remote rejection |
 | `WebSocketConnectError` | Connection failed. Stop retrying on `error.permanent`. |
 
-Catch Python's `ProjectMissingError` across HTTP and SSE. HTTP failures
-carry the response status. Embedded stream problems have no status.
-
-Read the numeric close code from `close_code` or `closeCode` and the JSON-RPC
-number from `numeric_code` or `numericCode`. WebSocket errors like
-`WebSocketProjectMissingError` are exported by name. See
-`__cause__` (Python) or `cause` (TypeScript).
-
 ## Run
 
 ```console
-uv run fastapi-canon generate --target web
-uv run fastapi-canon generate --offline
 uv run fastapi-canon generate --check --diff
+uv run fastapi-canon generate --offline
 ```
 
-Repeat `--target` to select outputs. Otherwise all run, including external commands.
-
-For live exports, `--app` overrides the [project `app`](22-contracts.md#application-target-rules).
-Use `codegen.app` only as a fallback.
-Use `--offline` or omit all three for saved contracts.
-
-Commit clients, manifests and contracts.
-`--check` and `--diff` preserve clients and diagnostic reports. Expect `0` when clean, `1` for drift
-or `2` for errors. Regeneration preserves handwritten files. After an interruption, keep any `.pending` file and rerun generation.
-Configure [SSE diagnostics](integrations/sse/02-codegen.md#source-diagnostics-and-ci-policy) separately.
-
-If `--diff` reports that only line endings differ, run `uv run fastapi-canon generate`.
-Keep LF on checkout with these `.gitattributes` rules.
+- `--check` exits 0 when clean, 1 on drift and 2 on errors.
+- `--offline` reads the saved `contracts/` instead of the app.
+- Commit clients, manifests and contracts. Keep LF line endings:
 
 ```gitattributes
 contracts/** text eol=lf
@@ -236,14 +184,11 @@ clients/web/** text eol=lf
 
 ## Several services in one repository
 
-Pass one config per service. The highest exit code wins. `--target` needs one config.
-
 ```console
 uv run fastapi-canon generate --check --config kernel/fastapi-canon.toml --config browser/fastapi-canon.toml --config browser/kernel.toml
 ```
 
-To generate a client from another service's contracts, add a configuration without
-`app` and point `contracts` at that service's committed directory.
+Generate a client from another service's contracts by omitting `app`:
 
 ```toml
 # browser/kernel.toml
@@ -258,22 +203,6 @@ package = "browser_client.kernel"
 client-name = "KernelClient"
 ```
 
-Import `KernelClient` from `clients.browser_client.kernel` in your application or
-`browser_client.kernel` with `clients` on your import path. Sibling packages
-may share `output`, including `"."`.
-Use separate configurations for nested packages.
-
-Two apps in one package keep their configuration files side by side, each with its
-own `name`, `contracts` and `output`. `check composition` and
-[`check errors`](07-error-checking.md#several-applications) also accept `--config`
-several times.
-
-## Go deeper
-
-- [TypeScript authentication and HTTP](26-typescript-client.md)
-- [SSE](integrations/sse/02-codegen.md) and [WebSocket](integrations/websockets/08-clients.md) clients
-- [Contract export](22-contracts.md) and [other generators](22-contracts.md#client-generation)
-
 ---
 
-Previous: [5. Composition](05-composition.md) · [Learning path](README.md) · Next: [7. Error checking](07-error-checking.md)
+Previous: [5. Composition](05-composition.md) · [Docs](README.md) · Next: [7. Error checking](07-error-checking.md)

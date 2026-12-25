@@ -41,4 +41,4 @@ uv run fastapi-canon generate
 and rejected handshakes. See
 [in-memory testing](13-deployment-and-testing.md#in-memory-testing-and-directional-faults).
 
-[Back to documentation](../../04-websockets.md)
+[Back to documentation](../04-websockets.md)

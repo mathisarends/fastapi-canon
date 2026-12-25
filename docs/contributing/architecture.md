@@ -1,0 +1,55 @@
+# Architecture
+
+```text
+fastapi_canon/          Library and public facades
+  composition/         Features, installation, checks and application lifecycle
+  logging/             Log settings, output, redaction and access records
+  routing/             HTTP routing, transport composition and dependency injection
+  contracts/           Application contract export
+  diagnostics/         Immutable descriptions and check results
+  cli/                 Command dispatch and application-loading adapters
+  error/               Error values and HTTP/OpenAPI adapters
+  sse/                 Typed HTTP event streams
+  websockets/          JSON-RPC methods, message sockets and binary streams
+  integrations/        Optional settings, database, MCP, WebRTC and telemetry support
+  codegen/             Client generation workflow and shared emitters
+  checks/              Static error-contract analysis
+tests/                 Unit, integration, contract and TypeScript suites
+  fixtures/            Shared support, snapshots and generated clients
+examples/              Runnable applications
+docs/                  Task guides and contributor reference
+scripts/               Development, artifact and release commands
+```
+
+[smelt.yml](../../smelt.yml) defines and enforces the dependency map.
+
+## Dependency direction
+
+| Layer | Rule |
+| --- | --- |
+| Values and responses | Standard library and Pydantic only |
+| HTTP and OpenAPI adapters | Use values and the read-only `ErrorCatalog` |
+| Routing | Builds on HTTP adapters |
+| Logging | Never imports composition |
+| Settings | Optional. Core imports work without Pydantic Settings. |
+| Composition | Owns installation, Dishka and lifecycle |
+| Contracts | Export without starting the runtime |
+| SSE and WebSockets | Independent of each other |
+| Integrations | Extend composition, loaded lazily |
+| Generation | Builds SDKs from exported contracts |
+| CLI | Adapts commands to the layers above |
+| Analysis | Standard library only, never imports the application |
+
+Core imports and CLI help must work without generator or telemetry packages.
+
+## Tests
+
+```text
+fastapi_canon/error/registry.py
+tests/unit/error/test_registry.py          Isolated behavior
+tests/integration/error/test_registry.py   Real collaborators
+tests/contract/error/test_registry.py      Schemas that consumers see
+tests/fixtures/                            Snapshots and generated clients
+```
+
+See [choose tests](development.md#choose-tests).

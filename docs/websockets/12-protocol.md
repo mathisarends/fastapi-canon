@@ -54,4 +54,4 @@ A request can carry tracing data in a top-level `meta` object. See
 | `x-canon-binary-streams` | [Binary streams](04-binary-streams.md) |
 | `x-canon-sockets` | [Sockets](05-sockets.md) |
 
-[Back to documentation](../../04-websockets.md)
+[Back to documentation](../04-websockets.md)
