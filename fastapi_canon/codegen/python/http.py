@@ -329,7 +329,8 @@ class _HttpMethod:
         if downloads:
             if annotations:
                 raise UnsupportedContractError(
-                    "Streamed downloads need a separate operation from ordinary responses"
+                    "Streamed downloads need a separate operation from ordinary "
+                    "responses"
                 )
             self._imports.update(("AbstractAsyncContextManager", "Response"))
             annotations.append("AbstractAsyncContextManager[Response]")

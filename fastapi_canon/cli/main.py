@@ -16,8 +16,14 @@ from fastapi_canon.errors import ConfigurationError
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="fastapi-canon",
-        description="Declare and check Canon applications, export contracts and coordinate client generation.",
-        epilog="Use COMMAND --help for target syntax, defaults, side effects and exit policies.",
+        description=(
+            "Declare and check Canon applications, export contracts and coordinate "
+            "client generation."
+        ),
+        epilog=(
+            "Use COMMAND --help for target syntax, defaults, side effects and exit "
+            "policies."
+        ),
     )
     parser.add_argument("--version", action="version", version=__version__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -44,28 +50,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         )
     args, remaining = parser.parse_known_args(arguments)
     if args.command in extensions:
-        command: Callable[[Sequence[str]], int] = extensions[args.command].load()
-        return command(remaining)
-    if args.command == "contracts":
-        from .contracts import main as contracts_main
-
-        return contracts_main(remaining)
-    elif args.command == "inspect":
-        from .composition import main as inspect_main
-
-        return inspect_main(remaining, inspect=True)
-    elif args.command == "explain":
-        from .explanations import main as explain_main
-
-        return explain_main(remaining)
-    elif args.command == "skill":
-        return _skill_main(remaining)
-    elif args.command == "generate":
-        from fastapi_canon.codegen.cli import main as generate_main
-
-        return generate_main(remaining)
-    else:
-        return _check_main(remaining)
+        extension: Callable[[Sequence[str]], int] = extensions[args.command].load()
+        return extension(remaining)
+    return _run_command(args.command, remaining)
 
 
 COMMANDS = "fastapi_canon.commands"
@@ -80,10 +67,35 @@ def _describe(load: Callable[[], object]) -> str:
     return summary[0].rstrip(".") if summary else ""
 
 
+def _run_command(command: str, remaining: Sequence[str]) -> int:
+    if command == "contracts":
+        from .contracts import main as contracts_main
+
+        return contracts_main(remaining)
+    if command == "inspect":
+        from .composition import main as inspect_main
+
+        return inspect_main(remaining, inspect=True)
+    if command == "explain":
+        from .explanations import main as explain_main
+
+        return explain_main(remaining)
+    if command == "skill":
+        return _skill_main(remaining)
+    if command == "generate":
+        from fastapi_canon.codegen.cli import main as generate_main
+
+        return generate_main(remaining)
+    return _check_main(remaining)
+
+
 def _check_main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="fastapi-canon check",
-        description="Source error checking never imports application code; composition checking imports its target modules.",
+        description=(
+            "Source error checking never imports application code; composition "
+            "checking imports its target modules."
+        ),
     )
     commands = parser.add_subparsers(dest="kind", required=True)
     commands.add_parser("errors", help="Check source error contracts", add_help=False)
@@ -139,6 +151,25 @@ def _skill_main(argv: Sequence[str]) -> int:
 
 
 def _install_skill(source: Path, destinations: Sequence[Path], *, force: bool) -> None:
+    _check_destinations(source, destinations, force=force)
+    with ExitStack() as stack:
+        prepared: list[_StagedSkill] = []
+        for destination in destinations:
+            destination.parent.mkdir(parents=True, exist_ok=True)
+            temporary = Path(
+                stack.enter_context(
+                    TemporaryDirectory(prefix=".canon-skill-", dir=destination.parent)
+                )
+            )
+            staged, backup = temporary / "skill", temporary / "previous"
+            shutil.copytree(source, staged)
+            prepared.append(_StagedSkill(destination, staged, backup))
+        _replace_destinations(prepared)
+
+
+def _check_destinations(
+    source: Path, destinations: Sequence[Path], *, force: bool
+) -> None:
     resolved = [destination.resolve() for destination in destinations]
     if len(set(resolved)) != len(resolved):
         raise ConfigurationError("Skill destinations must be distinct directories")
@@ -154,36 +185,27 @@ def _install_skill(source: Path, destinations: Sequence[Path], *, force: bool) -
             )
         if destination.exists() and (not force or not destination.is_dir()):
             raise ConfigurationError(
-                f"{destination} already exists; use --force to replace a skill directory"
+                f"{destination} already exists; use --force to replace a skill "
+                "directory"
             )
-
-    with ExitStack() as stack:
-        prepared: list[_StagedSkill] = []
-        for destination in destinations:
-            destination.parent.mkdir(parents=True, exist_ok=True)
-            temporary = Path(
-                stack.enter_context(
-                    TemporaryDirectory(prefix=".canon-skill-", dir=destination.parent)
-                )
-            )
-            staged, backup = temporary / "skill", temporary / "previous"
-            shutil.copytree(source, staged)
-            prepared.append(_StagedSkill(destination, staged, backup))
-        try:
-            for destination, staged, backup in prepared:
-                if destination.exists():
-                    destination.rename(backup)
-                staged.rename(destination)
-        except OSError:
-            for destination, staged, backup in reversed(prepared):
-                if not staged.exists():
-                    destination.rename(staged)
-                if backup.exists():
-                    backup.rename(destination)
-            raise
 
 
 class _StagedSkill(NamedTuple):
     destination: Path
     staged: Path
     backup: Path
+
+
+def _replace_destinations(prepared: Sequence[_StagedSkill]) -> None:
+    try:
+        for destination, staged, backup in prepared:
+            if destination.exists():
+                destination.rename(backup)
+            staged.rename(destination)
+    except OSError:
+        for destination, staged, backup in reversed(prepared):
+            if not staged.exists():
+                destination.rename(staged)
+            if backup.exists():
+                backup.rename(destination)
+        raise

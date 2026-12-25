@@ -38,11 +38,13 @@ _CONFIGURATION_FIELDS = frozenset(
 def validate_app(app: FastAPI) -> None:
     if not isinstance(getattr(app, "_telemetry", None), dict):
         raise FeatureConfigurationError(
-            "Canon telemetry requires the native telemetry configuration of FastAPI >=0.165"
+            "Canon telemetry requires the native telemetry configuration of "
+            "FastAPI >=0.165"
         )
     if not _CONFIGURATION_FIELDS.issubset(app._telemetry):
         raise FeatureConfigurationError(
-            "unsupported FastAPI telemetry configuration; the native telemetry fields changed"
+            "unsupported FastAPI telemetry configuration; the native telemetry "
+            "fields changed"
         )
     if app.middleware_stack is not None:
         raise FeatureConfigurationError("install telemetry before the app starts")

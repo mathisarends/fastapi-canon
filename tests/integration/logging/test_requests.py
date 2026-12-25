@@ -1,10 +1,12 @@
 import asyncio
 import logging
+import socket
 import subprocess
 import sys
 import textwrap
 from collections.abc import AsyncIterator
 
+import httpx
 import pytest
 import uvicorn
 from fastapi import FastAPI
@@ -287,10 +289,6 @@ def test_consumed_exceptions_retain_one_diagnostic(
 async def test_uvicorn_owns_one_propagated_traceback(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    import socket
-
-    import httpx
-
     caplog.set_level(logging.INFO)
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))

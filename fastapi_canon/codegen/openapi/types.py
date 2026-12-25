@@ -132,7 +132,9 @@ class OpenApiTypes:
         return tuple(result[name] for name in sorted(result))
 
     def http_problems(
-        self, media_type: str, schema: Document | bool
+        self,
+        media_type: str,
+        schema: Document | bool,
     ) -> Iterator[tuple[str, Type]]:
         media = media_type.partition(";")[0].strip().lower()
         if media != "application/problem+json" or isinstance(schema, bool):

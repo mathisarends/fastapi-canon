@@ -144,13 +144,15 @@ def session_gate_types(
         if not _declared_for_session(key, providers):
             raise FeatureConfigurationError(
                 f"{owners[key]} also binds {name}, which a gate supplies. Remove the "
-                f"provider. For SESSION services, declare from_context({value_type.__name__}, "
+                "provider. For SESSION services, declare "
+                f"from_context({value_type.__name__}, "
                 "scope=Scope.SESSION) instead."
             )
         if value_type in gates.per_call:
             raise FeatureConfigurationError(
                 f"{owners[key]} declares {name} at SESSION scope, but a WebSocket gate "
-                "supplies it for each call. Require the gate on the WebSocket, or build "
+                "supplies it for each call. Require the gate on the WebSocket, or "
+                "build "
                 "on the value at REQUEST scope without from_context()."
             )
         session.add(value_type)
@@ -237,7 +239,8 @@ def reject_shadowed_bindings(
                 f"{owners[key]} binds {qualified_name(key.type_hint)}, which "
                 f"{claimant} also binds",
                 "Remove the duplicate binding or wrap the existing binding "
-                "with a Dishka decorator in final_providers(). Declare integration bindings in "
+                "with a Dishka decorator in final_providers(). Declare "
+                "integration bindings in "
                 "providers() to make them replaceable with Composition.override(...).",
             )
     owners.update(dict.fromkeys(keys, claimant))

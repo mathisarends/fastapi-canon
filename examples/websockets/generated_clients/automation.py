@@ -113,7 +113,9 @@ async def open(url: str) -> Tab:
 
 
 @screencast.ws.method(summary="Start the browser screencast.")
-async def start(quality: int = 80) -> None:
+async def start(
+    quality: int = 80,
+) -> None:
     return None
 
 

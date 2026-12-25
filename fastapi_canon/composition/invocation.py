@@ -151,7 +151,8 @@ def _require(
     if not background_dependency_available(container, key, scope):
         msg = (
             f"{label} cannot resolve {dependency!r} in {scope.name} scope. "
-            "Check the provider and its dependencies. Background handlers have no request context."
+            "Check the provider and its dependencies. Background handlers have no "
+            "request context."
         )
         raise FeatureConfigurationError(msg)
 

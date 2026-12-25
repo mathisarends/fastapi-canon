@@ -929,7 +929,10 @@ class CheckContracts:
             if exception_node is None:
                 self._unknown(
                     operation,
-                    f"pass the exception class as error= in the Error for {ast.unparse(element)}",
+                    (
+                        "pass the exception class as error= in the Error for "
+                        f"{ast.unparse(element)}"
+                    ),
                 )
                 continue
             exception = self.source.resolve(exception_node, scope)
@@ -1119,7 +1122,10 @@ class CheckContracts:
                     operation.report(
                         _Diagnostic(
                             "CAN003",
-                            "WebSocketException may escape an HTTP operation; transport narrowing is unresolved",
+                            (
+                                "WebSocketException may escape an HTTP operation; "
+                                "transport narrowing is unresolved"
+                            ),
                             str(self.source.paths[origin.module]),
                             escape.line,
                             escape.trace,
@@ -1159,7 +1165,10 @@ class CheckContracts:
             message = (
                 f"{escape.exception}: {mapped} is missing from raises"
                 if mapped
-                else f"{escape.exception}: no Error mapping in raises or the application catalog"
+                else (
+                    f"{escape.exception}: no Error mapping in raises or the "
+                    "application catalog"
+                )
             )
             origin = self.source.definitions[escape.trace[-1]]
             operation.report(

@@ -154,8 +154,8 @@ class _ExchangeSignals:
         self._deadline = deadline
         self._timeout_seconds = timeout_seconds
         self._incoming = asyncio.Queue[Signal](maxsize=_MAX_CANDIDATES + 1)
-        self._browser = _ForwardSignals(offerer == "browser", self._apply)
-        self._backend = _ForwardSignals(offerer == "peer", self._send)
+        self._browser = _ForwardSignals(self._apply, offers=offerer == "browser")
+        self._backend = _ForwardSignals(self._send, offers=offerer == "peer")
 
     async def __call__(self) -> None:
         tasks = (
@@ -240,7 +240,9 @@ class _ExchangeSignals:
 
 
 class _ForwardSignals:
-    def __init__(self, offers: bool, send: Callable[[Signal], Awaitable[None]]) -> None:
+    def __init__(
+        self, send: Callable[[Signal], Awaitable[None]], *, offers: bool
+    ) -> None:
         self._offers = offers
         self._send = send
         self.described = False

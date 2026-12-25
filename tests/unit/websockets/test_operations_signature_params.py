@@ -48,7 +48,7 @@ async def test_a_single_model_parameter_is_the_whole_params_object() -> None:
         return greeting
 
     @router.ws.method()
-    async def wrap(greeting: Greeting, loud: bool = False) -> str:
+    async def wrap(greeting: Greeting, *, loud: bool = False) -> str:
         return greeting.text.upper() if loud else greeting.text
 
     server = WebSocketServer.from_protocol(group_of(router).freeze())

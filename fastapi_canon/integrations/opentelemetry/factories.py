@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import re
 import sys
 from collections.abc import Callable
@@ -31,9 +32,7 @@ def takes_service(sdk: Callable[..., object]) -> bool:
 
 def _signature(target: Callable[..., object]) -> Signature:
     if sys.version_info >= (3, 14):
-        from inspect import Format
-
-        return signature(target, annotation_format=Format.FORWARDREF)
+        return signature(target, annotation_format=inspect.Format.FORWARDREF)
     return signature(target)
 
 

@@ -26,7 +26,7 @@ def _main() -> None:
     print(json.dumps(sorted(checks)))
 
 
-def _checks_for(path: PurePosixPath) -> set[str]:
+def _checks_for(path: PurePosixPath) -> set[str]:  # noqa: C901, PLR0911 -- one branch per path group
     parts = path.parts
     if parts[0] == ".smelt" or parts in {
         ("README.md",),

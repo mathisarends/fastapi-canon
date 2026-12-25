@@ -6,6 +6,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from uuid import UUID
 
+import fastapi_canon.websockets.sessions as sessions_module
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket, gate
@@ -17,7 +18,9 @@ from fastapi_canon.websockets import (
     Limits,
     Middleware,
 )
+from fastapi_canon.websockets.admission import PendingRequests
 from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.envelopes import RequestEnvelope
 from fastapi_canon.websockets.errors import (
     CallErrorCode,
     InvalidParamsError,
@@ -79,8 +82,6 @@ async def deadline_socket(app, socket=None, options=None):
 
 @pytest.fixture
 def pending_capacities(monkeypatch):
-    import fastapi_canon.websockets.sessions as sessions_module
-
     capacities = []
     original = sessions_module.PendingRequests
 
@@ -120,7 +121,7 @@ async def test_hung_calls_expire_including_queued_batch_item_and_release_capacit
 
     @channel.ws.method()
     async def work() -> None:
-        entered.put_nowait(True)
+        entered.put_nowait(None)
         try:
             await asyncio.Future()
         finally:
@@ -457,7 +458,7 @@ async def test_boolean_batch_id_cannot_alias_a_valid_request_id():
     app.socket("/ws", groups=[group_of(channel)])
     async with deadline_socket(app) as (socket, _):
         await socket.client_send(
-            json.dumps([deadline_request(True), deadline_request(1)])
+            json.dumps([deadline_request(request_id=True), deadline_request(1)])
         )
         invalid, valid = json.loads(await socket.client_receive())
         assert invalid["id"] is None
@@ -995,8 +996,6 @@ async def test_item_capacity_is_released_after_disconnect(pending_capacities):
 
 
 def test_reservation_release_is_idempotent_and_never_negative():
-    from fastapi_canon.websockets.admission import PendingRequests
-
     capacity = PendingRequests(1)
     reservation = capacity.reserve()
     assert reservation is not None
@@ -1260,8 +1259,6 @@ def test_raises_takes_one_error_per_exception(raises, message) -> None:
 
 
 async def test_request_envelope_is_validated_once(monkeypatch) -> None:
-    from fastapi_canon.websockets.envelopes import RequestEnvelope
-
     calls = []
     original = RequestEnvelope.model_validate
 

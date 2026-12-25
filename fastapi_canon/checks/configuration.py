@@ -47,7 +47,8 @@ def load_applications(
     for name in names:
         if names.count(name) > 1:
             raise ConfigurationError(
-                f"duplicate application name {name!r}; set a distinct name in each configuration"
+                f"duplicate application name {name!r}; set a distinct name in "
+                "each configuration"
             )
     return applications
 

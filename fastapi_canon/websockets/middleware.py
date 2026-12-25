@@ -137,13 +137,22 @@ class StreamScope:
 
 
 class Middleware:
-    def connection(self, scope: ConnectionScope) -> AbstractAsyncContextManager[None]:
+    def connection(
+        self,
+        scope: ConnectionScope,
+    ) -> AbstractAsyncContextManager[None]:
         return nullcontext()
 
-    def request(self, scope: RequestScope) -> AbstractAsyncContextManager[None]:
+    def request(
+        self,
+        scope: RequestScope,
+    ) -> AbstractAsyncContextManager[None]:
         return nullcontext()
 
-    def stream(self, scope: StreamScope) -> AbstractAsyncContextManager[None]:
+    def stream(
+        self,
+        scope: StreamScope,
+    ) -> AbstractAsyncContextManager[None]:
         return nullcontext()
 
     async def connection_opened(self, connection: Connection) -> None:
@@ -161,7 +170,7 @@ class Middleware:
     async def stream_frame_received(self, connection: Connection, size: int) -> None:
         pass
 
-    def _with_defaults(self, installed: Middleware) -> Self:
+    def _with_defaults(self, _installed: Middleware, /) -> Self:
         return self
 
 

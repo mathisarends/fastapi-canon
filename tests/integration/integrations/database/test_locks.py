@@ -47,9 +47,9 @@ async def test_postgres_advisory_lock_follows_its_scoped_transaction(
                         is False
                     )
                     if outcome == "rollback":
-                        raise Abort()
+                        raise Abort
                     if outcome == "cancel":
-                        raise asyncio.CancelledError()
+                        raise asyncio.CancelledError
             assert (
                 await observer.scalar(
                     text("SELECT pg_try_advisory_xact_lock(-1234567890123)")

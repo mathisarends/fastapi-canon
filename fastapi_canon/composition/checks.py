@@ -163,13 +163,19 @@ class _CheckComposition:
                     "routing.routers",
                     self._prepare_routers,
                     code="canon.routing.E001",
-                    hint="Contribute each router once and return a fresh empty application router.",
+                    hint=(
+                        "Contribute each router once and return a fresh empty "
+                        "application router."
+                    ),
                 ),
                 _CheckStep(
                     "handlers",
                     self._handlers,
                     code="canon.handlers.E001",
-                    hint="Keep one handler per exception across the application and its features.",
+                    hint=(
+                        "Keep one handler per exception across the application and "
+                        "its features."
+                    ),
                 ),
             ),
             _CheckStep(
@@ -183,7 +189,10 @@ class _CheckComposition:
                     partial(self._prepare_integration, integration),
                     ("routing.routers", "providers"),
                     code="canon.integrations.E002",
-                    hint="Check the integration options and the routes and services it depends on.",
+                    hint=(
+                        "Check the integration options and the routes and services it "
+                        "depends on."
+                    ),
                     enabled=lambda: not self._missing_dependencies,
                 )
                 for integration in self.composition.all_integrations
@@ -214,7 +223,10 @@ class _CheckComposition:
                 self._middleware_dependencies,
                 ("providers",),
                 code="canon.providers.E007",
-                hint="Pass each constructor argument once and bind injected services at APP scope.",
+                hint=(
+                    "Pass each constructor argument once and bind injected services "
+                    "at APP scope."
+                ),
             ),
             _CheckStep(
                 "contracts.http",
@@ -256,20 +268,29 @@ class _CheckComposition:
                 "composition.installation",
                 self._runtime_options,
                 code="canon.composition.E001",
-                hint="Install before startup and OpenAPI generation; check integration options.",
+                hint=(
+                    "Install before startup and OpenAPI generation; check integration "
+                    "options."
+                ),
             ),
             *http_steps,
             _CheckStep(
                 "errors",
                 self._prepare_errors,
                 code="canon.errors.E001",
-                hint="Use compatible error definitions and one explicit application type base.",
+                hint=(
+                    "Use compatible error definitions and one explicit application "
+                    "type base."
+                ),
             ),
             _CheckStep(
                 "providers",
                 self._providers,
                 code="canon.providers.E001",
-                hint="Check the named provider sources and supply the missing Dishka bindings.",
+                hint=(
+                    "Check the named provider sources and supply the missing Dishka "
+                    "bindings."
+                ),
             ),
         )
 

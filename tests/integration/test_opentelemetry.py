@@ -48,7 +48,7 @@ class MemoryRepository(Repository):
         if fail == "unexpected":
             raise ValueError(secret)
         if fail == "cancel":
-            raise asyncio.CancelledError()
+            raise asyncio.CancelledError
         return str(key)
 
     async def save(self, body: dict[str, str]) -> None:

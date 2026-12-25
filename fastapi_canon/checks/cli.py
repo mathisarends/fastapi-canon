@@ -18,10 +18,16 @@ def main(arguments: Sequence[str] | None = None) -> int:
     prog = "fastapi-canon check errors"
     parser = argparse.ArgumentParser(
         prog=prog,
-        description="Check explicit application exceptions against HTTP, SSE, WebSocket, WebRTC and MCP raises declarations without importing application code.",
-        epilog="This is bounded source analysis, not proof of all runtime exception paths. "
-        "Use --fail-on warning and --require-complete together to reject both contract gaps and incomplete analysis. "
-        "Exit codes: 0 selected policy passes; 1 policy findings or stale reviewed entries; 2 invalid roots, configuration, source or arguments. "
+        description=(
+            "Check explicit application exceptions against HTTP, SSE, WebSocket, "
+            "WebRTC and MCP raises declarations without importing application code."
+        ),
+        epilog="This is bounded source analysis, not proof of all runtime exception "
+        "paths. "
+        "Use --fail-on warning and --require-complete together to reject both "
+        "contract gaps and incomplete analysis. "
+        "Exit codes: 0 selected policy passes; 1 policy findings or stale "
+        "reviewed entries; 2 invalid roots, configuration, source or arguments. "
         "With several --config files, the highest status of any application.",
     )
     parser.add_argument(
@@ -36,7 +42,10 @@ def main(arguments: Sequence[str] | None = None) -> int:
         default=[],
         type=Path,
         dest="references",
-        help="Import root whose definitions resolve without contributing operations, catalog entries or provider bindings; repeatable",
+        help=(
+            "Import root whose definitions resolve without contributing operations, "
+            "catalog entries or provider bindings; repeatable"
+        ),
     )
     parser.add_argument(
         "--config",
@@ -44,18 +53,27 @@ def main(arguments: Sequence[str] | None = None) -> int:
         default=[],
         type=Path,
         dest="configs",
-        help="fastapi-canon.toml or pyproject.toml with [checks.errors]; one application each, analyzed separately; repeatable",
+        help=(
+            "fastapi-canon.toml or pyproject.toml with [checks.errors]; one "
+            "application each, analyzed separately; repeatable"
+        ),
     )
     parser.add_argument(
         "--fail-on",
         choices=("error", "warning"),
         default="error",
-        help="Use warning to exit 1 for CAN001/CAN002 missing mappings or declarations (default: error)",
+        help=(
+            "Use warning to exit 1 for CAN001/CAN002 missing mappings or declarations "
+            "(default: error)"
+        ),
     )
     parser.add_argument(
         "--require-complete",
         action="store_true",
-        help="Exit 1 for CAN003 incomplete analysis or no supported operations; independent of --fail-on",
+        help=(
+            "Exit 1 for CAN003 incomplete analysis or no supported operations; "
+            "independent of --fail-on"
+        ),
     )
     parser.add_argument(
         "--format",
@@ -75,19 +93,29 @@ def main(arguments: Sequence[str] | None = None) -> int:
             return _fail(parser, args.format, "supply import roots or --config")
         args.configs = [config_path()]
     if not args.configs:
-        try:
-            report = analyze_error_contracts(args.roots, args.references)
-        except _ANALYSIS_ERRORS as error:
-            return _fail(parser, args.format, str(error))
-        if args.format == "json":
-            print_reports([(Path.cwd().name, report.as_dict())])
-        else:
-            _print(report)
-        return _status(
-            report,
-            fail_on_warning=args.fail_on == "warning",
-            complete=args.require_complete,
-        )
+        return _check_roots(parser, args)
+    return _check_applications(parser, args)
+
+
+def _check_roots(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    try:
+        report = analyze_error_contracts(args.roots, args.references)
+    except _ANALYSIS_ERRORS as error:
+        return _fail(parser, args.format, str(error))
+    if args.format == "json":
+        print_reports([(Path.cwd().name, report.as_dict())])
+    else:
+        _print(report)
+    return _status(
+        report,
+        fail_on_warning=args.fail_on == "warning",
+        complete=args.require_complete,
+    )
+
+
+def _check_applications(
+    parser: argparse.ArgumentParser, args: argparse.Namespace
+) -> int:
     try:
         applications = load_applications(args.configs)
         for application in applications:
@@ -110,7 +138,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
             status = 2
             results.append((application.name, {"error": str(error)}))
             if args.format == "text":
-                print(f"{prog}: {error}", file=sys.stderr)
+                print(f"{parser.prog}: {error}", file=sys.stderr)
             continue
         status = max(
             status,
@@ -137,7 +165,7 @@ def _fail(parser: argparse.ArgumentParser, output: str, message: str) -> int:
     if output == "json":
         print_reports([(Path.cwd().name, {"error": message})])
         return 2
-    parser.exit(2, f"{parser.prog}: {message}\n")
+    return parser.exit(2, f"{parser.prog}: {message}\n")
 
 
 def _status(report: ContractReport, *, fail_on_warning: bool, complete: bool) -> int:
@@ -154,7 +182,8 @@ def _print(report: ContractReport) -> None:
     for operation in report.operations:
         for diagnostic in operation.diagnostics:
             print(
-                f"{diagnostic.path}:{diagnostic.line}: {diagnostic.code} [{operation.function}] {diagnostic.message}"
+                f"{diagnostic.path}:{diagnostic.line}: {diagnostic.code} "
+                f"[{operation.function}] {diagnostic.message}"
             )
             if diagnostic.trace:
                 print(f"  {' -> '.join(diagnostic.trace)}")
@@ -163,26 +192,35 @@ def _print(report: ContractReport) -> None:
         print("Root causes of incomplete analysis:")
     for cause in causes[:_ROOT_CAUSES]:
         print(
-            f"  {cause.path}:{cause.line}: {cause.message} ({cause.operations} operations)"
+            f"  {cause.path}:{cause.line}: {cause.message} ({cause.operations} "
+            "operations)"
         )
     if len(causes) > _ROOT_CAUSES:
         print(f"  ... and {len(causes) - _ROOT_CAUSES} more; use --format json")
+    _print_reviews(report)
+    print(
+        f"Analyzed {len(report.operations)} operations; {report.gaps} contract "
+        f"gaps; {report.incomplete} incomplete operations."
+    )
+    if not report.operations:
+        print(
+            "No supported Canon operations found; check the import roots and "
+            "supported declaration forms."
+        )
+
+
+def _print_reviews(report: ContractReport) -> None:
     if report.reviewed:
         print("Accepted reviewed findings:")
     for review in report.reviewed:
         print(f"  {review.operation} {review.error} ({review.reason})")
     for review in report.unverified:
         print(
-            f"Reviewed entry not checked, {review.operation} is incomplete: {review.error} through {review.through}"
+            f"Reviewed entry not checked, {review.operation} is incomplete: "
+            f"{review.error} through {review.through}"
         )
     for review in report.stale:
         print(
-            f"Stale reviewed entry matches no finding: {review.operation} {review.error} through {review.through}"
-        )
-    print(
-        f"Analyzed {len(report.operations)} operations; {report.gaps} contract gaps; {report.incomplete} incomplete operations."
-    )
-    if not report.operations:
-        print(
-            "No supported Canon operations found; check the import roots and supported declaration forms."
+            f"Stale reviewed entry matches no finding: {review.operation} "
+            f"{review.error} through {review.through}"
         )

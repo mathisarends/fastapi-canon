@@ -26,7 +26,8 @@ def typescript_fields(fields: Iterable[str], *, owner: str) -> dict[str, str]:
         name = typescript_identifier(wire)
         if name in owners:
             raise ClientNameError(
-                f"TypeScript field collision in {owner}: {owners[name]!r} and {wire!r} both map to {name!r}"
+                f"TypeScript field collision in {owner}: {owners[name]!r} and "
+                f"{wire!r} both map to {name!r}"
             )
         owners[name] = wire
         result[wire] = name

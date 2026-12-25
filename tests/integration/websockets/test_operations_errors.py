@@ -41,15 +41,15 @@ def _tasks(socket: WebSocket, raises: Sequence[Error[Any]] = ()) -> Router:
 
     @tasks.ws.method()
     async def read() -> None:
-        raise Missing()
+        raise Missing
 
     @admin.ws.method()
     async def purge() -> None:
-        raise Missing()
+        raise Missing
 
     @tasks.ws.stream()
     async def events() -> AsyncIterator[int]:
-        raise Missing()
+        raise Missing
         yield 1
 
     tasks.include_router(admin)
@@ -143,20 +143,20 @@ def _operations(*, owned: bool = False) -> Router:
 
     @router.ws.method(raises=[LOCKED])
     async def read() -> None:
-        raise Missing()
+        raise Missing
 
     @router.ws.stream(raises=[LOCKED])
     async def events() -> AsyncIterator[int]:
-        raise Missing()
+        raise Missing
         yield 1
 
     @router.socket("/messages", raises=[LOCKED])
     async def echo(message: str) -> str:
-        raise Missing()
+        raise Missing
 
     @router.stream("/frames", raises=[LOCKED])
     async def download() -> AsyncIterator[bytes]:
-        raise Missing()
+        raise Missing
         yield b""
 
     return router

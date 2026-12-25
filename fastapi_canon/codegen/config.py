@@ -33,7 +33,8 @@ def load_config(path: Path) -> Configuration:
     assert isinstance(raw, dict)
     if raw.get("version") != 2:
         raise ConfigurationError(
-            "Use codegen version = 2; version 1 domain SDK generation was removed. See docs/06-codegen.md for migration."
+            "Use codegen version = 2; version 1 domain SDK generation was "
+            "removed. See docs/06-codegen.md for migration."
         )
     app = configured_app(document)
     if app is not None and (not isinstance(app, str) or not app.strip()):
@@ -82,7 +83,8 @@ def load_config(path: Path) -> Configuration:
             )
         ):
             raise ConfigurationError(
-                "Diagnostics reports must be distinct and outside inputs and generated outputs"
+                "Diagnostics reports must be distinct and outside inputs and "
+                "generated outputs"
             )
     return Configuration(path=path, app=app, contracts=contracts, targets=targets)
 
@@ -236,7 +238,8 @@ def _transports(
     allowed = supported_transports(language)
     if unknown := set(values).difference(allowed):
         raise ConfigurationError(
-            f"Target {name} has unsupported {language} transports: {', '.join(sorted(unknown))}. "
+            f"Target {name} has unsupported {language} transports: "
+            f"{', '.join(sorted(unknown))}. "
             f"Choose from {', '.join(allowed)}"
         )
     if "websocket" not in values and "bindings" in settings:
@@ -315,7 +318,8 @@ def _command(value: object) -> tuple[str, ...]:
         or not all(isinstance(part, str) and part for part in value)
     ):
         raise ConfigurationError(
-            "External targets need nonempty generate-command and check-command argument arrays"
+            "External targets need nonempty generate-command and check-command "
+            "argument arrays"
         )
     return tuple(value)
 

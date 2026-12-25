@@ -60,5 +60,5 @@ def render_files(
     if view.children:
         files["namespaces/__init__.py"] = render_namespaces_init(view.children, options)
         for node in view.children:
-            files[api_file(node)] = render_api(node, ir, options, bound=bound)
+            files[api_file(node)] = render_api(node, options, bound=bound)
     return files

@@ -227,7 +227,7 @@ class CallSession:
         self,
         call: PendingCall,
         key: _RequestKey | None,
-        task: asyncio.Task[CallSuccess | CallFailure | None],
+        _task: asyncio.Task[CallSuccess | CallFailure | None],
     ) -> None:
         self._call_tasks.discard(call.task)
         if call.reservation is not None:
@@ -290,7 +290,7 @@ class CallSession:
             if collectors_full:
                 self._close_full_collectors()
                 return False
-            call = self._schedule_call(item, batch)
+            call = self._schedule_call(item, batch=batch)
             if call is None:
                 return False
             items.append(call)
@@ -299,7 +299,7 @@ class CallSession:
         if self._collectors_full():
             self._close_full_collectors()
             return False
-        task = asyncio.create_task(self._invoke(items, batch, controls))
+        task = asyncio.create_task(self._invoke(items, controls, batch=batch))
         self._tasks.add(task)
         task.add_done_callback(self._invocation_done)
         return True
@@ -330,7 +330,7 @@ class CallSession:
             ConnectionClose.POLICY_VIOLATION, "Too many response collectors"
         )
 
-    def _schedule_call(self, item: Any, batch: bool) -> PendingCall | None:
+    def _schedule_call(self, item: Any, *, batch: bool) -> PendingCall | None:
         envelope = request_envelope(item)
         invalid = envelope is None
         draining = self.accepted.drain.draining
@@ -393,8 +393,9 @@ class CallSession:
     async def _invoke(
         self,
         items: Sequence[PendingCall],
-        batch: bool,
         controls: Sequence[CallSuccess | CallFailure] = (),
+        *,
+        batch: bool,
     ) -> None:
         try:
             if len(items) == 1:

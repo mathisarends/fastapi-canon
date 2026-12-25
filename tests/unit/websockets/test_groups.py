@@ -7,7 +7,7 @@ from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.groups import OperationGroup, binary_stream
 from fastapi_canon.websockets.server import WebSocketServer
-from pydantic import Field
+from pydantic import Field, TypeAdapter
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import server_for
@@ -287,8 +287,6 @@ def test_message_stream_retains_payload_validation_metadata() -> None:
     @group.stream()
     async def positive() -> AsyncIterator[Annotated[int, Field(gt=0)]]:
         yield 1
-
-    from pydantic import TypeAdapter
 
     assert TypeAdapter(group.streams[0].payload).json_schema()["exclusiveMinimum"] == 0
 

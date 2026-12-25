@@ -5,11 +5,12 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
-from fastapi_canon import Error, Router
+from fastapi_canon import Error, Inject, Router
 from fastapi_canon.websockets import Limits, Middleware
 from fastapi_canon.websockets.envelopes import CallFailure, CallSuccess
 from fastapi_canon.websockets.errors import (
     CallErrorCode,
+    RequestTimeoutError,
 )
 from fastapi_canon.websockets.server import WebSocketServer
 from pydantic import BaseModel
@@ -98,9 +99,6 @@ async def test_deadlines_include_semaphore_wait_and_method_none_disables_default
 async def test_deadline_cancels_dependency_resolution_and_exits_its_scope(monkeypatch):
 
     async with asyncio.timeout(10):
-        from fastapi_canon import Inject
-        from fastapi_canon.websockets.errors import RequestTimeoutError
-
         clock = ControlledDeadlines(monkeypatch)
         resolving = asyncio.Event()
         exited = asyncio.Event()
@@ -143,7 +141,7 @@ async def test_cancelling_standalone_batch_preserves_outer_cancellation():
 
         @channel.ws.method()
         async def work() -> None:
-            started.put_nowait(True)
+            started.put_nowait(None)
             try:
                 await asyncio.Future()
             finally:

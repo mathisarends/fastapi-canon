@@ -1,6 +1,8 @@
 import asyncio
 import importlib
 import json
+import shutil
+import subprocess
 import sys
 from collections.abc import AsyncIterator, Iterator
 from contextlib import contextmanager
@@ -9,14 +11,26 @@ from typing import Any
 
 import httpx
 import pytest
+from fastapi import APIRouter, FastAPI
 from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError as SchemaValidationError
+from pydantic import BaseModel, Field
+from websockets.asyncio.client import connect
 
-from examples.canonical_errors.app import create_app, project_missing
+from examples.canonical_errors.app import (
+    ProjectEvent,
+    ProjectMissing,
+    create_app,
+    project_missing,
+)
+from examples.canonical_errors.app import (
+    feature as projects,
+)
 from fastapi_canon import (
     Composition,
+    Error,
     ErrorOptions,
     Feature,
     Inject,
@@ -29,15 +43,20 @@ from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.sse.codegen import build_ir as stream_ir
 from fastapi_canon.sse.codegen import generate_python
-from fastapi_canon.websockets.codegen import PythonClientOptions
-from tests.fixtures.websocket_runtime import render_python_package
+from fastapi_canon.websockets import Socket
+from fastapi_canon.websockets.codegen import (
+    PythonClientOptions,
+    TypeScriptClientOptions,
+)
+from tests.fixtures.server import serve
+from tests.fixtures.websocket_runtime import (
+    render_python_package,
+    render_typescript_package,
+)
+from tests.unit.sse.codegen.helpers import typescript_sdk
 
 
 def test_empty_catalog_keeps_its_configured_internal_problem_identity() -> None:
-    from fastapi import FastAPI
-
-    from examples.canonical_errors.app import ProjectEvent
-
     router = Router()
 
     @router.get("/events", response_class=EventSourceResponse)
@@ -99,10 +118,6 @@ def test_same_domain_error_across_http_stream_and_websocket() -> None:
 def test_sse_raises_registers_shared_and_local_processing_errors(
     shared: bool, before_first_yield: bool
 ) -> None:
-    from fastapi import FastAPI
-
-    from examples.canonical_errors.app import ProjectMissing
-
     router = Router(raises=[project_missing] if shared else [])
 
     @router.get(
@@ -134,11 +149,6 @@ def test_sse_raises_registers_shared_and_local_processing_errors(
 def test_sse_logs_registered_error_missing_from_raises(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    from fastapi import FastAPI
-
-    from examples.canonical_errors.app import ProjectMissing
-    from fastapi_canon import Router
-
     router = Router()
 
     @router.get("/events", response_class=EventSourceResponse)
@@ -164,10 +174,6 @@ def test_sse_logs_registered_error_missing_from_raises(
 
 
 def test_nested_plain_router_keeps_declarations_isolated_between_applications() -> None:
-    from fastapi import APIRouter, FastAPI
-
-    from examples.canonical_errors.app import feature as projects
-
     parent = APIRouter(prefix="/nested")
     for router in projects.routers:
         parent.include_router(router)
@@ -209,11 +215,6 @@ def test_nested_plain_router_keeps_declarations_isolated_between_applications() 
 async def test_websocket_router_contributes_catalog_and_uses_composition_type_base() -> (
     None
 ):
-    from fastapi import FastAPI
-    from websockets.asyncio.client import connect
-
-    from tests.fixtures.server import serve
-
     system = Router(namespace="system")
 
     @gate()
@@ -224,8 +225,6 @@ async def test_websocket_router_contributes_catalog_and_uses_composition_type_ba
 
     @projects.ws.method(raises=[project_missing])
     async def missing() -> None:
-        from examples.canonical_errors.app import ProjectMissing
-
         raise ProjectMissing("secret")
 
     @system.ws.method()
@@ -270,12 +269,6 @@ async def test_websocket_router_contributes_catalog_and_uses_composition_type_ba
 
 
 async def test_websocket_router_serves_all_endpoint_kinds_with_one_contract() -> None:
-    from fastapi import FastAPI
-    from websockets.asyncio.client import connect
-
-    from fastapi_canon.websockets import Socket
-    from tests.fixtures.server import serve
-
     router = Router(
         prefix="/api", namespace="demo", websocket=WebSocket("/ws", version=2)
     )
@@ -319,11 +312,6 @@ async def test_websocket_router_serves_all_endpoint_kinds_with_one_contract() ->
 
 
 def test_nested_public_extensions_keep_aliases_and_valid_contract_references() -> None:
-    from fastapi import FastAPI
-    from pydantic import BaseModel, Field
-
-    from fastapi_canon import Error
-
     class Retry(BaseModel):
         retry_after: int = Field(alias="retryAfter")
 
@@ -436,11 +424,6 @@ async def test_python_stream_rejects_incomplete_or_malformed_controls_and_cleans
 
 
 def test_stream_shared_declarations_and_safe_renderer_failures() -> None:
-    from fastapi import FastAPI
-
-    from examples.canonical_errors.app import ProjectEvent, ProjectMissing
-    from fastapi_canon import Error
-
     def bad_detail(_: ProjectMissing) -> str:
         raise ValueError("private renderer failure")
 
@@ -476,10 +459,6 @@ def test_stream_shared_declarations_and_safe_renderer_failures() -> None:
 
 @pytest.mark.asyncio
 async def test_cancelled_server_stream_runs_cleanup_without_terminal_problem() -> None:
-    from fastapi import FastAPI
-
-    from examples.canonical_errors.app import ProjectEvent
-
     router = Router()
     closed = []
 
@@ -576,8 +555,6 @@ def test_generated_python_websocket_error_uses_type_uri_and_preserves_extensions
             )
 
         async def request() -> None:
-            from tests.fixtures.server import serve
-
             transport_module = importlib.import_module(
                 "canonical_websocket_sdk.websocket.transport"
             )
@@ -601,13 +578,6 @@ def test_generated_python_websocket_error_uses_type_uri_and_preserves_extensions
 def test_generated_typescript_clients_execute_problem_and_stream_lifecycle(
     tmp_path: Path,
 ) -> None:
-    import shutil
-    import subprocess
-
-    from fastapi_canon.websockets.codegen import TypeScriptClientOptions
-    from tests.fixtures.websocket_runtime import render_typescript_package
-    from tests.unit.sse.codegen.helpers import typescript_sdk
-
     node = shutil.which("node")
     compiler = Path(__file__).parents[2] / "node_modules/typescript/bin/tsc"
     if node is None or not compiler.exists():

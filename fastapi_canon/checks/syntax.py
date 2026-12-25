@@ -125,6 +125,19 @@ def nested_statements(body: list[ast.stmt]) -> Iterator[ast.stmt]:
                     yield from nested_statements(child.body)
 
 
+def attribute_stores(
+    method: ast.FunctionDef | ast.AsyncFunctionDef, name: str
+) -> Iterator[ast.stmt]:
+    receiver = [*method.args.posonlyargs, *method.args.args][:1]
+    if not receiver:
+        return
+    for statement in ast.walk(method):
+        if isinstance(
+            statement, ast.Assign | ast.AnnAssign | ast.AugAssign
+        ) and name in assigned_names(statement, receiver[0].arg):
+            yield statement
+
+
 def assigned_names(statement: ast.stmt, receiver: str | None) -> list[str]:
     targets: list[ast.expr]
     match statement:

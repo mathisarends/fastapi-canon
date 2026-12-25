@@ -397,7 +397,7 @@ async def test_upload_rejects_a_peer_going_away_before_acknowledgement(
 
         async def recv(self) -> bytes:
             close = Close(1001, "going away")
-            raise ConnectionClosedOK(close, close, True)
+            raise ConnectionClosedOK(close, close, rcvd_then_sent=True)
 
         async def close(self) -> None: ...
 

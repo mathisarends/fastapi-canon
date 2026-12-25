@@ -27,10 +27,11 @@ class StreamTransport:
         self.opened = 0
 
     async def request(self, method, params=None, *, metadata=None):
-        if method == "update.open":
-            self.opened += 1
-            return {"streamId": str(self.opened)}
-        assert method == "update.cancel"
+        if method == "update.cancel":
+            return None
+        assert method == "update.open"
+        self.opened += 1
+        return {"streamId": str(self.opened)}
 
     async def stream_messages(self):
         self.active += 1

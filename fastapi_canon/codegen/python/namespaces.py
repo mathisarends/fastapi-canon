@@ -253,7 +253,10 @@ def _class(
                         "        on_state_change: WebSocketStateHandler | None = None,",
                         f"    ) -> AsyncIterator[{child}]:",
                         "        async with self._ctx.session(",
-                        f"            {_connections(entry)}, reconnect=reconnect, on_state_change=on_state_change,",
+                        (
+                            f"            {_connections(entry)}, reconnect=reconnect, "
+                            "on_state_change=on_state_change,"
+                        ),
                         "        ) as websocket:",
                         f"            yield {child}(websocket)",
                     ]

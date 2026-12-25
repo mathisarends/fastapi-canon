@@ -127,8 +127,11 @@ class _HttpSpan(Span):
     def update_name(self, name: str) -> None:
         self._span.update_name(name)
 
+    @override
     def set_status(
-        self, status: Status | StatusCode, description: str | None = None
+        self,
+        status: Status | StatusCode,
+        description: str | None = None,
     ) -> None:
         self._span.set_status(
             status.status_code if isinstance(status, Status) else status

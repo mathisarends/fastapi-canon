@@ -16,6 +16,7 @@ from .libraries import inherits
 from .syntax import (
     FunctionNode,
     assigned_names,
+    attribute_stores,
     bound_value,
     has_parameters,
     has_two_arguments,
@@ -1864,16 +1865,9 @@ class SourceIndex:
                     member, ast.FunctionDef | ast.AsyncFunctionDef
                 ):
                     continue
-                receiver = [*member.args.posonlyargs, *member.args.args][:1]
-                for statement in ast.walk(member):
-                    if (
-                        isinstance(
-                            statement, ast.Assign | ast.AnnAssign | ast.AugAssign
-                        )
-                        and receiver
-                        and name in assigned_names(statement, receiver[0].arg)
-                    ):
-                        stores.append((method, statement))
+                stores.extend(
+                    (method, store) for store in attribute_stores(member, name)
+                )
         if constructor is not None:
             assert isinstance(constructor.node, ast.FunctionDef)
             arguments = constructor.node.args
@@ -1914,18 +1908,7 @@ class SourceIndex:
                 == "dataclasses.dataclass"
                 for decorator in definition.node.decorator_list
             )
-            for statement in definition.node.body:
-                if (
-                    isinstance(statement, ast.AnnAssign)
-                    and isinstance(statement.target, ast.Name)
-                    and self.annotation(statement.annotation, definition.module)
-                    != "typing.ClassVar"
-                ):
-                    fields.append(
-                        _DeclaredField(
-                            statement.target.id, statement, definition.module
-                        )
-                    )
+            fields.extend(self._declared_fields(definition.node, definition.module))
         names = [item.name for item in fields]
         if name not in names:
             return None
@@ -1935,6 +1918,17 @@ class SourceIndex:
             return None
         position = names.index(name) if dataclass else None
         return _StoredParameter(name, position, default, module)
+
+    def _declared_fields(
+        self, node: ast.ClassDef, module: str
+    ) -> Iterator[_DeclaredField]:
+        for statement in node.body:
+            if (
+                isinstance(statement, ast.AnnAssign)
+                and isinstance(statement.target, ast.Name)
+                and self.annotation(statement.annotation, module) != "typing.ClassVar"
+            ):
+                yield _DeclaredField(statement.target.id, statement, module)
 
     def http_request(self, value: SymbolValue) -> bool:
         return value.instance and value.name in _REQUESTS

@@ -45,7 +45,7 @@ class SocketOutput(BaseModel):
     value: int
 
 
-def _main() -> None:
+def _main() -> None:  # noqa: C901, PLR0915 -- runs its steps in order
     selected = set(sys.argv[1:])
     assert importlib.util.find_spec("rpckit") is None
     assert importlib.util.find_spec("fastapi_wsrpc") is None
@@ -495,7 +495,9 @@ def _authentication_gates() -> None:
         pass
 
     @authenticated(denied=authentication_required)
-    async def signed_in(verified: None = Depends(require_user)) -> User:
+    async def signed_in(
+        verified: None = Depends(require_user),  # noqa: ARG001 -- the gate runs the dependency
+    ) -> User:
         return User()
 
     for direct in (False, True):

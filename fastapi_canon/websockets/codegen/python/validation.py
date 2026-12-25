@@ -3,8 +3,13 @@ from __future__ import annotations
 import keyword
 from itertools import chain
 
-from fastapi_canon.codegen import pascal_case, schema_name
-from fastapi_canon.codegen import python_identifier as identifier
+from fastapi_canon.codegen import (
+    pascal_case,
+    schema_name,
+)
+from fastapi_canon.codegen import (
+    python_identifier as identifier,
+)
 from fastapi_canon.websockets.codegen.ir import (
     BinaryStreamDecl,
     ClientIr,

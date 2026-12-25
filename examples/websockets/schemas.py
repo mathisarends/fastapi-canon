@@ -20,7 +20,11 @@ search = Router(namespace="search")
 
 
 @search.ws.method()
-async def run(project_id: str, query: str, max_results: int = 10) -> SearchResult:
+async def run(
+    project_id: str,
+    query: str,
+    max_results: int = 10,
+) -> SearchResult:
     return SearchResult(items=[])
 
 

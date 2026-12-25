@@ -47,6 +47,7 @@ class UseCase[**Parameters, ResultT](Protocol):
 def build_app(
     app: FastAPI,
     composition: CompositionConfig,
+    *,
     background: bool | BackgroundOptions,
 ) -> FastAPI:
     options = _background_options(background)

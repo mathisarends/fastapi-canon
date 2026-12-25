@@ -11,7 +11,9 @@ from fastapi_canon.routing import (
     injected_dependency,
     is_scope_factory,
 )
-from fastapi_canon.routing import Inject as Inject
+from fastapi_canon.routing import (
+    Inject as Inject,
+)
 
 
 class DependencyResolver(Protocol):

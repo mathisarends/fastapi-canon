@@ -18,7 +18,7 @@ def _resource_telemetry_check(selected: set[str]) -> None:
         import httpx
         from fastapi_canon.integrations.opentelemetry.httpx import instrument_httpx
 
-        def application(environ, start_response):
+        def application(_environ, start_response):
             start_response("200 OK", [("Content-Type", "text/plain")])
             return [b"ok"]
 

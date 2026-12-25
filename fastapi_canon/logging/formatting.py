@@ -62,7 +62,7 @@ def _formatter(
             event["event"] = "WebSocket handshake"
         return allowed(logger, method, event)
 
-    def enrich(logger: WrappedLogger, method: str, event: EventDict) -> EventDict:
+    def enrich(_logger: WrappedLogger, _method: str, event: EventDict) -> EventDict:
         record: logging.LogRecord = event["_record"]
         event.update(fields)
         event["logger"] = record.name.removeprefix(f"{APPLICATION_LOGGER}.")
@@ -116,7 +116,7 @@ def _formatter(
     )
 
 
-def _compact(logger: WrappedLogger, method: str, event: EventDict) -> EventDict:
+def _compact(_logger: WrappedLogger, _method: str, event: EventDict) -> EventDict:
     event.pop("service_instance_id")
     event.pop("service")
     if event.pop("logger") == "fastapi_canon.access":

@@ -200,7 +200,8 @@ class SdkModels:
         elif not _same_shape(self.schemas[name], schema):
             raise UnsupportedContractError(
                 f"Incompatible {source} definition for shared SDK model {name!r}: "
-                f"OpenAPI #/components/schemas/{name} and {source} #/components/schemas/{name}"
+                f"OpenAPI #/components/schemas/{name} and {source} "
+                f"#/components/schemas/{name}"
             )
 
 
@@ -217,11 +218,13 @@ def _model_names(
     for raw, name in sorted(names.items()):
         if isinstance(name, str) and name in owners:
             raise ClientNameError(
-                f"SDK model collision at {name!r}: {owners[name]!r} and {raw!r}; set model-names"
+                f"SDK model collision at {name!r}: {owners[name]!r} and {raw!r}; "
+                "set model-names"
             )
         if not _valid_model_name(name, alias=raw in aliases) or name in exported:
             raise ClientNameError(
-                f"SDK model {raw!r} collides with an export or has an invalid name {name!r}; set model-names to a unique PascalCase name"
+                f"SDK model {raw!r} collides with an export or has an invalid "
+                f"name {name!r}; set model-names to a unique PascalCase name"
             )
         owners[name] = raw
     return names

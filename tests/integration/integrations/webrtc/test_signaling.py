@@ -517,7 +517,7 @@ def test_engine_timeout_is_reported_as_a_peer_failure() -> None:
 async def test_browser_leaving_during_a_peer_call_ends_the_session_normally() -> None:
     applying = asyncio.Event()
     left = asyncio.Event()
-    completed = asyncio.Queue[bool]()
+    completed = asyncio.Queue[str]()
 
     class BusyPeer(Viewer):
         async def set_remote_description(self, description: Offer | Answer) -> None:
@@ -535,9 +535,9 @@ async def test_browser_leaving_during_a_peer_call_ends_the_session_normally() ->
         try:
             yield BusyPeer()
         except WebSocketDisconnect:
-            completed.put_nowait(False)
+            completed.put_nowait("disconnected")
             raise
-        completed.put_nowait(True)
+        completed.put_nowait("finished")
 
     feature = Feature(name="tracker", routers=[router])
     app = Composition(features=[feature]).build(FastAPI())
@@ -547,7 +547,7 @@ async def test_browser_leaving_during_a_peer_call_ends_the_session_normally() ->
             await client.send('{"type":"offer","sdp":"browser"}')
             await applying.wait()
         left.set()
-        assert await completed.get()
+        assert await completed.get() == "finished"
 
 
 @pytest.mark.parametrize(

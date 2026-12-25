@@ -76,7 +76,10 @@ def validate_websocket_paths(
                         "canon.routing.E004",
                         f"Duplicate WebSocket path {path!r}: {previous.owner!r} "
                         f"({previous.name}) and {owner!r} ({name})",
-                        "Use distinct effective WebSocket paths or remove the duplicate contribution.",
+                        (
+                            "Use distinct effective WebSocket paths or remove the "
+                            "duplicate contribution."
+                        ),
                         feature_names=tuple(dict.fromkeys((previous.owner, owner))),
                         locations=(previous.location, location),
                     )
@@ -281,7 +284,10 @@ def check_http_paths(
                     CheckIssue(
                         "canon.routing.E003",
                         f"Ambiguous HTTP route {method} {path}",
-                        "Use distinct effective paths or HTTP methods; operation IDs do not change dispatch.",
+                        (
+                            "Use distinct effective paths or HTTP methods; operation "
+                            "IDs do not change dispatch."
+                        ),
                         feature_names=tuple(dict.fromkeys((previous.owner, owner))),
                         locations=(f"{method} {previous.path}", f"{method} {path}"),
                     )
@@ -316,7 +322,10 @@ def run_feature_checks(
                     CheckIssue(
                         "canon.checks.E001",
                         f"Feature check {name!r} did not complete",
-                        "Fix the check function; it must return a finite sequence of CheckIssue objects.",
+                        (
+                            "Fix the check function; it must return a finite sequence "
+                            "of CheckIssue objects."
+                        ),
                         feature_names=(feature.name,),
                     )
                 )

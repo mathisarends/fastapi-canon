@@ -46,7 +46,11 @@ def instrument_sqlalchemy[T](
         raise FeatureConfigurationError("pool_name must not be empty")
     with claim_resource(target):
         observer = _EngineInstrumentation(
-            target, telemetry, pool_name, pool_metrics, capture_statement
+            target,
+            telemetry,
+            pool_name=pool_name,
+            pool_metrics=pool_metrics,
+            capture_statement=capture_statement,
         )
         try:
             observer.install()
@@ -91,6 +95,7 @@ class _EngineInstrumentation:
         self,
         engine: Engine,
         telemetry: Telemetry,
+        *,
         pool_name: str,
         pool_metrics: bool,
         capture_statement: bool,
@@ -105,7 +110,9 @@ class _EngineInstrumentation:
         self._listeners: list[tuple[str, Any]] = []
         self._lock = Lock()
         self._pool_state = _PoolState(engine, pool_name)
-        self._pool_metrics = _observe_pool(meter, self._pool_state, pool_metrics)
+        self._pool_metrics = _observe_pool(
+            meter, self._pool_state, enabled=pool_metrics
+        )
 
     def install(self) -> None:
         from sqlalchemy import event
@@ -210,20 +217,20 @@ class _PoolState:
         self._used: set[int] = set()
         self._lock = Lock()
 
-    def connect(self, connection: Any, record: Any) -> None:
+    def connect(self, _connection: Any, record: Any) -> None:
         with self._lock:
             self._connections.add(id(record))
 
-    def checkout(self, connection: Any, record: Any, proxy: Any) -> None:
+    def checkout(self, _connection: Any, record: Any, _proxy: Any) -> None:
         with self._lock:
             self._connections.add(id(record))
             self._used.add(id(record))
 
-    def checkin(self, connection: Any, record: Any) -> None:
+    def checkin(self, _connection: Any, record: Any) -> None:
         with self._lock:
             self._used.discard(id(record))
 
-    def close(self, connection: Any, record: Any) -> None:
+    def close(self, _connection: Any, record: Any) -> None:
         with self._lock:
             self._connections.discard(id(record))
             self._used.discard(id(record))
@@ -232,7 +239,7 @@ class _PoolState:
     def identity(self) -> dict[str, str]:
         return dict(self._attributes)
 
-    def observe(self, options: CallbackOptions) -> Iterator[Observation]:
+    def observe(self, _options: CallbackOptions) -> Iterator[Observation]:
         from opentelemetry.metrics import Observation
 
         engine = self._engine()
@@ -310,7 +317,7 @@ def _duration(meter: Meter | None) -> Histogram | None:
     return meter.create_histogram("db.client.operation.duration", unit="s")
 
 
-def _observe_pool(meter: Meter | None, state: _PoolState, enabled: bool) -> bool:
+def _observe_pool(meter: Meter | None, state: _PoolState, *, enabled: bool) -> bool:
     if meter is None or not enabled:
         return False
     _pool_observations(meter).add(state)

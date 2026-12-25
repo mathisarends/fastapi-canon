@@ -47,7 +47,7 @@ def _main() -> None:
     print(f"Native FastAPI telemetry compatibility passed: {', '.join(versions)}")
 
 
-def _verify() -> None:
+def _verify() -> None:  # noqa: PLR0915 -- runs its steps in order
     from dishka import FromDishka, Provider, Scope
     from dishka.integrations.fastapi import inject
     from fastapi import FastAPI
@@ -85,7 +85,10 @@ def _verify() -> None:
 
         @router.get("/{name}")
         @inject
-        async def endpoint(name: str, port: FromDishka[Ping]) -> str:
+        async def endpoint(
+            name: str,  # noqa: ARG001 -- the path declares this parameter
+            port: FromDishka[Ping],
+        ) -> str:
             return await port()
 
         def exclude(scope) -> bool:
@@ -143,7 +146,13 @@ def _verify() -> None:
         with tracer.get_tracer("owner").start_as_current_span("owner"):
             pass
         assert exporter.get_finished_spans()[-1].name == "owner"
-        app.get("/{alias:str}", operation_id="late.alias")(lambda alias: "late")
+
+        def late(
+            alias: str,  # noqa: ARG001 -- the path declares this parameter
+        ) -> str:
+            return "late"
+
+        app.get("/{alias:str}", operation_id="late.alias")(late)
         report = composition.check(app)
         assert report.has_errors
         [issue] = report.issues

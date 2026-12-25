@@ -34,7 +34,8 @@ def index_module(
     ):
         if name in exports:
             raise ClientNameError(
-                f"Duplicate TypeScript SDK export: {name}. Set model-names to a unique PascalCase name"
+                f"Duplicate TypeScript SDK export: {name}. Set model-names to a "
+                "unique PascalCase name"
             )
         exports.add(name)
         runtime.add(name)

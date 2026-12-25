@@ -11,7 +11,7 @@ class MessageCodec:
         try:
             return json.loads(message)
         except (ValueError, RecursionError) as error:
-            raise ParseError() from error
+            raise ParseError from error
 
     def encode[ModelT: BaseModel](self, message: ModelT | list[ModelT]) -> str:
         if isinstance(message, list):

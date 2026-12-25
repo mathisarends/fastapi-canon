@@ -64,8 +64,18 @@ async def test_python_sdk_round_trips_formatted_strings(
         hints = get_type_hints(api.records.save)
         assert hints["record_id"] is hints["owner"] is hints["x_trace"] is UUID
         assert hints["since"] is datetime
-        fields = dict(id=record_id, label="invalid", relatedIds=[owner], started_at=utc)
-        params = dict(record_id=record_id, owner=owner, x_trace=trace, since=offset)
+        fields = {
+            "id": record_id,
+            "label": "invalid",
+            "relatedIds": [owner],
+            "started_at": utc,
+        }
+        params = {
+            "record_id": record_id,
+            "owner": owner,
+            "x_trace": trace,
+            "since": offset,
+        }
         body = records_sdk.Record(**fields)
         saved = await api.records.save(**params, body=body)
         assert saved.id == record_id and saved.related_ids == [owner]
@@ -104,7 +114,7 @@ async def test_python_sdk_round_trips_formatted_strings(
             "finished_at": None,
         }
 
-        naive = datetime(2026, 12, 12)
+        naive = utc.replace(tzinfo=None)
         with pytest.raises(ValidationError, match="timezone"):
             records_sdk.Record(**{**fields, "started_at": naive})
         with pytest.raises(ValidationError, match="timezone"):
@@ -205,7 +215,7 @@ async def test_http_package_executes_typed_requests_and_releases_downloads(
         ) as api:
             assert not hasattr(api, "internal")
             note = sdk.Entry(item=sdk.Note(kind="note", text="Hello"))
-            args = dict(key="A #?", body=note, x_trace="trace", tags=["1", "2"])
+            args = {"key": "A #?", "body": note, "x_trace": "trace", "tags": ["1", "2"]}
             saved = await api.items.notes.save(**args, timeout_seconds=1.5)
             assert isinstance(saved, sdk.Entry)
             assert isinstance(saved.item, sdk.Note)

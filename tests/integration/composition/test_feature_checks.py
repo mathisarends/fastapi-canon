@@ -66,7 +66,7 @@ def test_build_compiles_the_final_document_once() -> None:
     app.get("/health")(lambda: "ready")
     app.webhooks.post("created")(lambda: None)
     router = Router()
-    router.get("/items", response_model=list[Item])(lambda: [])
+    router.get("/items", response_model=list[Item])(list)
     composition = Composition(features=[Feature(name="items", routers=[router])])
     document = composition.build(app).openapi()
     assert compiled == ["Item"]
@@ -99,7 +99,7 @@ def test_changed_operation_id_uses_the_installed_routes() -> None:
 
     app = FastAPI(generate_unique_id_function=generate)
     router = APIRouter()
-    router.get("/items")(lambda: [])
+    router.get("/items")(list)
     Composition(features=[Feature(name="items", routers=[router])]).build(app)
     assert app.openapi()["paths"]["/items"]["get"]["operationId"] == ids[-1]
 

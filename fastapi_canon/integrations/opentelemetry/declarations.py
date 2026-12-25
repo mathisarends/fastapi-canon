@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from typing import (
     TYPE_CHECKING,
+    Annotated,
     Any,
     Protocol,
     Self,
@@ -88,7 +89,8 @@ def _validate_port(port: object) -> None:
         raise FeatureConfigurationError("Instrumentation port must be a class")
     if not instrumented_methods(port):
         raise FeatureConfigurationError(
-            f"{port.__name__}: Instrumentation requires public async methods or async __call__"
+            f"{port.__name__}: Instrumentation requires public async methods or "
+            "async __call__"
         )
 
 
@@ -313,7 +315,8 @@ def instrumentation_providers(
         if key in seen:
             raise FeatureConfigurationError(
                 f"port {port.__name__} is instrumented more than once in "
-                f"component {spec.component!r} by features {seen[key]!r} and {feature!r}"
+                f"component {spec.component!r} by features {seen[key]!r} and "
+                f"{feature!r}"
             )
         seen[key] = feature
     port_spans = options.tracing and options.port_spans
@@ -388,8 +391,6 @@ def _sdk_resource(
 
 
 def _owned(options: Telemetry) -> Callable[[SdkProviders], Telemetry]:
-    from typing import Annotated
-
     from dishka import FromComponent
 
     def owned(providers: SdkProviders) -> Telemetry:

@@ -101,7 +101,10 @@ def generate(
                 StepResult(
                     name=target.name,
                     status="blocked",
-                    output="Exported contracts are stale; regenerate before checking dependent clients.",
+                    output=(
+                        "Exported contracts are stale; regenerate before checking "
+                        "dependent clients."
+                    ),
                 )
                 for target in selected
             ),
@@ -189,7 +192,8 @@ def _bundle_contracts(
                 or not isinstance(snapshot.get("documents"), dict)
             ):
                 raise GenerationError(
-                    f"Run generate without --offline to export include-bundles for target {target.name}"
+                    "Run generate without --offline to export include-bundles "
+                    f"for target {target.name}"
                 )
         else:
             selection = ContractSelection(bundles=tuple(names))
@@ -295,8 +299,8 @@ def _diff(expected: dict[Path, str], changed: tuple[Path, ...]) -> str:
             continue
         parts.extend(
             difflib.unified_diff(
-                normalized.splitlines(True),
-                desired.splitlines(True),
+                normalized.splitlines(keepends=True),
+                desired.splitlines(keepends=True),
                 fromfile=str(path),
                 tofile=str(path),
             )

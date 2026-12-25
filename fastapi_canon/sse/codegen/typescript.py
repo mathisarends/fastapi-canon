@@ -4,8 +4,13 @@ from dataclasses import replace
 from importlib.resources import files
 from itertools import chain
 
-from fastapi_canon.codegen import SharedModels, schema_name
-from fastapi_canon.codegen import typescript_identifier as identifier
+from fastapi_canon.codegen import (
+    SharedModels,
+    schema_name,
+)
+from fastapi_canon.codegen import (
+    typescript_identifier as identifier,
+)
 from fastapi_canon.codegen.openapi import (
     Array,
     ContractError,
@@ -230,13 +235,15 @@ def generate_typescript(
         directory = f"namespaces/{directories[keys]}" if keys else "_root"
         factory = factories[keys]
         if len(keys) == 1:
-            namespaces.append(dict(name=keys[0], factory=factory, directory=directory))
-        children = [
-            dict(
-                name=child[-1],
-                factory=factories[child],
-                directory=directories[child].rsplit("/", 1)[-1],
+            namespaces.append(
+                {"name": keys[0], "factory": factory, "directory": directory}
             )
+        children = [
+            {
+                "name": child[-1],
+                "factory": factories[child],
+                "directory": directories[child].rsplit("/", 1)[-1],
+            }
             for child in sorted(by_namespace)
             if len(child) > 1 and child[:-1] == keys
         ]

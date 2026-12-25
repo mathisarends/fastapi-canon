@@ -32,10 +32,10 @@ def shared_runtime(document: dict[str, Any], language: str) -> Mapping[str, str]
         name="shared",
         language=language,
         transports=("websocket",),
-        output=Path("."),
+        output=Path(),
         package="sdk",
     )
-    return generator.render_application(target, {"openrpc": document}, Path(".")).files
+    return generator.render_application(target, {"openrpc": document}, Path()).files
 
 
 def render_python_package(

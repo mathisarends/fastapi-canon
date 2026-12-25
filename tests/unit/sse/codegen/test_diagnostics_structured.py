@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
-from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router
+from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router, __version__
 from fastapi_canon.codegen.openapi import ContractError, export_schema, resolve_pointer
 from fastapi_canon.sse.codegen import accepted_diagnostics, build_ir
 from tests.fixtures.generation import run_generate, save_contract, stream_sdk
@@ -266,8 +266,6 @@ def test_invalid_or_stale_allowances_fail(allowances):
 def test_report_describes_actual_target_phases_and_stable_schema_content(
     tmp_path, target, backend
 ):
-    from fastapi_canon import __version__
-
     document = event_document(str)
     report = tmp_path / "report.json"
     schema = save_contract(tmp_path, "openapi", document)

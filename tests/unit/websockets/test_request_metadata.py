@@ -6,6 +6,7 @@ from fastapi_canon import Router
 from fastapi_canon.websockets import Middleware
 from fastapi_canon.websockets.codegen import build_ir
 from fastapi_canon.websockets.envelopes import RequestEnvelope
+from fastapi_canon.websockets.openrpc import render_openrpc
 from fastapi_canon.websockets.request_metadata import (
     REQUEST_METADATA_CAPABILITY,
     validate_request_metadata,
@@ -93,8 +94,6 @@ def test_metadata_wire_schema_and_exact_capability_negotiation():
     @router.ws.method()
     async def ping() -> None:
         pass
-
-    from fastapi_canon.websockets.openrpc import render_openrpc
 
     document = render_openrpc(group_of(router).protocol, title="Demo")
     assert document["x-canon-request-metadata"] == REQUEST_METADATA_CAPABILITY

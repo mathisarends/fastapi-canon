@@ -84,7 +84,7 @@ async def test_engine_context_exits_before_disposal_even_on_failure(
                 if outcome == "operation":
                     raise RuntimeError("operation failed")
                 if outcome == "cancel":
-                    raise asyncio.CancelledError()
+                    raise asyncio.CancelledError
     assert calls == expected
     assert observed_errors == (
         [asyncio.CancelledError]

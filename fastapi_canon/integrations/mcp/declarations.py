@@ -67,7 +67,10 @@ class Mcp(McpOptions):
             raise IntegrationError(
                 "canon.mcp.E001",
                 str(error),
-                "Reserve the reported HTTP method and path for MCP or its provider metadata.",
+                (
+                    "Reserve the reported HTTP method and path for MCP or its "
+                    "provider metadata."
+                ),
             ) from error
         name = self.name if self.name is not None else context.app.title
         try:
@@ -82,7 +85,10 @@ class Mcp(McpOptions):
             raise IntegrationError(
                 "canon.mcp.E003",
                 str(error),
-                "Use extensions with distinct identifiers that can produce an unbound clone.",
+                (
+                    "Use extensions with distinct identifiers that can produce an "
+                    "unbound clone."
+                ),
             ) from error
         mounted = mounted_sources(context)
         routed = router_sources(context, self)

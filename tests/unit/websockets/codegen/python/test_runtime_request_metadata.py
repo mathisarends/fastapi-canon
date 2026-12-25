@@ -141,7 +141,8 @@ client = WebSocketClientCore(transport)
 """,
         encoding="utf-8",
     )
-    checked = subprocess.run(
+    checked = await asyncio.to_thread(
+        subprocess.run,
         [
             sys.executable,
             "-m",

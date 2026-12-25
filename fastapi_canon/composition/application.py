@@ -123,7 +123,7 @@ class Composition(CompositionConfig):
     def build(
         self, app: FastAPI, *, background: bool | BackgroundOptions = True
     ) -> FastAPI:
-        return build_app(app, self, background)
+        return build_app(app, self, background=background)
 
     async def run[**Parameters, ResultT](
         self,

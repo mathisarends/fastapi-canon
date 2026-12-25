@@ -9,12 +9,16 @@ from .namespace import Namespace, SessionNamespace
 from .operations import Argument, SdkOperation
 
 _IMPORTS = {
-    "webrtc": 'import type { ViewerOptions, ViewerSession } from "../runtime/webrtc.js";',
+    "webrtc": (
+        'import type { ViewerOptions, ViewerSession } from "../runtime/webrtc.js";'
+    ),
     "models": 'import type * as M from "../models.js";',
     "http": 'import type { HttpOptions } from "../runtime/http.js";',
     "path": 'import { path } from "../runtime/url.js";',
     "sse": 'import type * as Sse from "../runtime/sse/index.js";',
-    "websocket": 'import type { WebSocketClient } from "../runtime/websocket/client.js";',
+    "websocket": (
+        'import type { WebSocketClient } from "../runtime/websocket/client.js";'
+    ),
     "sockets": 'import { sockets } from "../runtime/websocket/sockets.js";',
 }
 
@@ -148,7 +152,10 @@ def _connect(
         returns=f"Promise<{name}>",
         body=(
             call(
-                f"return Resource.connection(this, {_connections(session.members)}, options).then",
+                (
+                    "return Resource.connection(this, "
+                    f"{_connections(session.members)}, options).then"
+                ),
                 [f"(c) => new {name}(c)"],
                 BODY_INDENT,
             ),

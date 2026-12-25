@@ -3,6 +3,11 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import replace
+from typing import Annotated
+
+from pydantic import Field as PydanticField
+from pydantic import TypeAdapter
+from pydantic_core import SchemaError
 
 from fastapi_canon.codegen.identifiers import python_identifier, schema_name
 
@@ -277,15 +282,9 @@ class PythonModels:
                 if self.native_formats and type_.format in STRING_FORMATS:
                     native = "_formats." + STRING_FORMATS[type_.format]
                 if constraints:
-                    from pydantic import Field as PydanticField
-                    from pydantic import TypeAdapter
-                    from pydantic_core import SchemaError
-
                     if name == "string" and any(
                         key == "pattern" for key, _ in constraints
                     ):
-                        from typing import Annotated
-
                         pattern = dict(constraints)["pattern"]
                         assert isinstance(pattern, str)
                         try:

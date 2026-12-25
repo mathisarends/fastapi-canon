@@ -33,7 +33,7 @@ class MaskSecrets:
         self._mask: _EventMask | None = None
 
     def __call__(
-        self, logger: WrappedLogger, method: str, event: EventDict
+        self, _logger: WrappedLogger, _method: str, event: EventDict
     ) -> EventDict:
         try:
             supplied = supplied_secrets(self._source)

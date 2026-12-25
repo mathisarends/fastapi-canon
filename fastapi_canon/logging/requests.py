@@ -88,7 +88,7 @@ class _RequestLogging:
                 "route": route,
                 "status": status,
                 "operation": operation,
-                "outcome": _outcome(completed, status),
+                "outcome": _outcome(status, completed=completed),
                 "duration_ms": duration_ms,
                 **correlation,
             }
@@ -136,7 +136,7 @@ def _route_fields(scope: Scope) -> _RouteFields:
     )
 
 
-def _outcome(completed: bool, status: int | None) -> str:
+def _outcome(status: int | None, *, completed: bool) -> str:
     if not completed:
         return "aborted"
     return "error" if status is not None and status >= 400 else "ok"

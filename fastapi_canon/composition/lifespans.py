@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 import sys
 from collections.abc import AsyncGenerator, Awaitable, Callable, Mapping
 from contextlib import (
@@ -163,9 +164,7 @@ def callable_injection(
 
 def read_signature(target: Callable[..., Any]) -> Signature:
     if sys.version_info >= (3, 14):
-        from inspect import Format
-
-        return signature(target, annotation_format=Format.FORWARDREF)
+        return signature(target, annotation_format=inspect.Format.FORWARDREF)
     return signature(target)
 
 

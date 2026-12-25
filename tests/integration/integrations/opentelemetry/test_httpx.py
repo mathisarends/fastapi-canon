@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from importlib import import_module
 from typing import Any
 
+import httpx2
 import pytest
 from opentelemetry import trace
 from opentelemetry.instrumentation.utils import suppress_instrumentation
@@ -157,8 +158,6 @@ async def test_http_adapter_respects_independent_signal_settings(
     metrics: bool,
     meter_reader: tuple[MeterProvider, InMemoryMetricReader],
 ) -> None:
-    import httpx2
-
     async def endpoint(request: Request) -> JSONResponse:
         return JSONResponse({"ok": True})
 
@@ -184,8 +183,6 @@ async def test_http_adapter_respects_independent_signal_settings(
 
 
 async def test_http_adapter_detaches_after_task_cancellation() -> None:
-    import httpx2
-
     started = asyncio.Event()
 
     async def endpoint(request: Request) -> JSONResponse:

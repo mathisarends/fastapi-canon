@@ -27,7 +27,9 @@ from .remote import SignalingPeer
 from .signaling import Hello
 
 _HINTS = {
-    Scope.SESSION: "Provide the service at APP or SESSION scope or inject a short service scope.",
+    Scope.SESSION: (
+        "Provide the service at APP or SESSION scope or inject a short service scope."
+    ),
     Scope.REQUEST: "Provide the service at APP, SESSION or REQUEST scope.",
 }
 

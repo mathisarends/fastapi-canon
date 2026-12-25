@@ -126,7 +126,7 @@ class SubscriptionSession:
             definition = self._definitions[name[: -len(".open")]]
             try:
                 if len(self._tasks) + self._pending_subscriptions >= self._limit:
-                    raise StreamLimitError()
+                    raise StreamLimitError
                 params = (
                     definition.params_default()
                     if definition.params_default is not None

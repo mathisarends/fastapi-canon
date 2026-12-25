@@ -34,6 +34,7 @@ from fastapi_canon import (
     Feature,
     Router,
 )
+from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 from starlette.types import Message, Receive, Send
 from starlette.types import Scope as ASGIScope
@@ -495,7 +496,6 @@ GENERATED_PROBLEM_MODELS = (
 
 def export_and_generate(root: Path, language: str) -> str:
     pytest.importorskip("jinja2")
-    from fastapi_canon.codegen.openapi import export_schema
 
     cached = copy.deepcopy(app.openapi())
     document = export_schema(app)

@@ -59,7 +59,7 @@ def drain_lifespan(container: AsyncContainer) -> ApplicationLifespan:
     from fastapi_canon.websockets import Drain
 
     @asynccontextmanager
-    async def drained(app: FastAPI) -> AsyncGenerator[None]:
+    async def drained(_app: FastAPI) -> AsyncGenerator[None]:
         drain = await container.get(Drain)
         yield
         await drain.drain(timeout_seconds=0)

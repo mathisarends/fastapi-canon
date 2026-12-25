@@ -46,7 +46,7 @@ def app(stopped: list[int]) -> FastAPI:
     @feed.ws.stream(raises=[MISSING])
     async def broken() -> AsyncIterator[int]:
         yield 1
-        raise Missing()
+        raise Missing
 
     @feed.ws.method()
     async def leave(connection: Inject[Connection]) -> None:

@@ -5,6 +5,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from types import SimpleNamespace
 
+import fastapi_canon.websockets.drain as module
 import httpx
 import pytest
 import uvicorn
@@ -115,21 +116,19 @@ async def test_controlled_grace_expiry_cancels_stuck_work_and_cleans_sessions(
     monkeypatch,
 ):
     async with asyncio.timeout(10):
-        import fastapi_canon.websockets.drain as module
-
         before = asyncio.all_tasks()
         expired, timer_started = asyncio.Event(), asyncio.Event()
         proxy = SimpleNamespace(**vars(asyncio))
         real_wait = asyncio.wait
         calls = []
 
-        async def wait(work, *, timeout):
-            calls.append(timeout)
+        async def wait(work, **options):
+            calls.append(options["timeout"])
             if len(calls) == 1:
                 timer_started.set()
                 await expired.wait()
                 return set(), set(work)
-            return await real_wait(work, timeout=timeout)
+            return await real_wait(work, **options)
 
         proxy.wait = wait
         monkeypatch.setattr(module, "asyncio", proxy)
@@ -238,8 +237,6 @@ async def test_shutdown_cleans_subscription_while_another_request_is_stuck(drain
 
 async def test_blocked_flush_is_cancelled_at_grace_expiry(monkeypatch):
     async with asyncio.timeout(10):
-        import fastapi_canon.websockets.drain as module
-
         send_started, send_cancelled, expired, timer_started = (
             asyncio.Event() for _ in range(4)
         )
@@ -255,14 +252,14 @@ async def test_blocked_flush_is_cancelled_at_grace_expiry(monkeypatch):
         real_wait = asyncio.wait
         calls = 0
 
-        async def wait(work, *, timeout):
+        async def wait(work, **options):
             nonlocal calls
             calls += 1
             if calls == 1:
                 timer_started.set()
                 await expired.wait()
                 return set(), set(work)
-            return await real_wait(work, timeout=timeout)
+            return await real_wait(work, **options)
 
         proxy.wait = wait
         monkeypatch.setattr(module, "asyncio", proxy)
@@ -347,8 +344,6 @@ async def test_disconnect_during_drain_preserves_peer_close_cause():
 @pytest.mark.parametrize("kind", ["binary", "raw"])
 async def test_long_lived_streams_close_with_restart_at_grace_expiry(kind, monkeypatch):
     async with asyncio.timeout(10):
-        import fastapi_canon.websockets.drain as module
-
         entered, cancelled, expired, timer_started = (asyncio.Event() for _ in range(4))
         router = Router(namespace="streams")
 
@@ -378,14 +373,14 @@ async def test_long_lived_streams_close_with_restart_at_grace_expiry(kind, monke
         real_wait = asyncio.wait
         calls = 0
 
-        async def wait(work, *, timeout):
+        async def wait(work, **options):
             nonlocal calls
             calls += 1
             if calls == 1:
                 timer_started.set()
                 await expired.wait()
                 return set(), set(work)
-            return await real_wait(work, timeout=timeout)
+            return await real_wait(work, **options)
 
         proxy.wait = wait
         monkeypatch.setattr(module, "asyncio", proxy)
@@ -488,7 +483,7 @@ async def test_restarted_application_accepts_connections_again():
             assert json.loads(await client.recv())["result"] == 42
 
 
-@pytest.mark.parametrize("timeout", [-1, float("inf"), float("nan"), True])
-async def test_drain_rejects_invalid_timeout(timeout):
+@pytest.mark.parametrize("seconds", [-1, float("inf"), float("nan"), True])
+async def test_drain_rejects_invalid_timeout(seconds):
     with pytest.raises(ValueError, match="timeout"):
-        await Drain().drain(timeout_seconds=timeout)
+        await Drain().drain(timeout_seconds=seconds)

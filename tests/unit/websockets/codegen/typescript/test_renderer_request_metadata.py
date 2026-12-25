@@ -1,3 +1,4 @@
+import asyncio
 import json
 import subprocess
 from copy import deepcopy
@@ -185,7 +186,8 @@ async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
     """),
         encoding="utf-8",
     )
-    result = subprocess.run(
+    result = await asyncio.to_thread(
+        subprocess.run,
         [node, "--unhandled-rejections=strict", str(runner)],
         capture_output=True,
         text=True,

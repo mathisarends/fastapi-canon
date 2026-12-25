@@ -23,12 +23,14 @@ def _check_documentation(root: Path = _ROOT) -> list[str]:
     errors: list[str] = []
     canon = tomllib.loads((root / "pyproject.toml").read_text("utf-8"))
     legacy = {"fastapi-streams", "fastapi-rpckit", "fastapi-webrtc"}
-    for dependencies in (
-        canon["project"]["dependencies"],
-        *canon["project"]["optional-dependencies"].values(),
-    ):
-        if any(re.split(r"[\[<>=]", value)[0] in legacy for value in dependencies):
-            errors.append("Canon dependencies must not install legacy distributions")
+    errors.extend(
+        "Canon dependencies must not install legacy distributions"
+        for dependencies in (
+            canon["project"]["dependencies"],
+            *canon["project"]["optional-dependencies"].values(),
+        )
+        if any(re.split(r"[\[<>=]", value)[0] in legacy for value in dependencies)
+    )
     for folder in ("docs", "examples"):
         for path in (root / folder).rglob("*.md"):
             if (

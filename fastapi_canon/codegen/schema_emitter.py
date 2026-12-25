@@ -36,7 +36,10 @@ class SharedModels:
     names: Mapping[str, str]
 
     def alias(self, local: str, key: str) -> str:
-        return f"export type {local} = import({json.dumps(self.module)}).{self.names[key]};"
+        return (
+            f"export type {local} = "
+            f"import({json.dumps(self.module)}).{self.names[key]};"
+        )
 
 
 class SchemaEmitter:

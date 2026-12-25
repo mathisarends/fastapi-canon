@@ -440,7 +440,7 @@ def test_exclude_only_success_and_keep_failure_problem_code(
     app = FastAPI()
 
     @app.get("/health")
-    async def health(fail: bool = False) -> None:
+    async def health(*, fail: bool = False) -> None:
         if fail:
             raise RuntimeError("private failure")
 

@@ -38,7 +38,11 @@ class WebRTCExporter:
     kind = "webrtc"
 
     def export(
-        self, app: FastAPI, routes: Sequence[tuple[str, Any]], *, base_url: str
+        self,
+        app: FastAPI,
+        routes: Sequence[tuple[str, Any]],
+        *,
+        base_url: str,
     ) -> dict[str, JsonValue]:
         sessions: list[JsonValue] = []
         for path, route in routes:

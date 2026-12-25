@@ -4,8 +4,13 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-from fastapi_canon.codegen import operation_path, schema_name
-from fastapi_canon.codegen import typescript_identifier as identifier
+from fastapi_canon.codegen import (
+    operation_path,
+    schema_name,
+)
+from fastapi_canon.codegen import (
+    typescript_identifier as identifier,
+)
 from fastapi_canon.codegen.openapi import (
     Array,
     ContractError,

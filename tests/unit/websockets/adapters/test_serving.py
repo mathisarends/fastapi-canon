@@ -10,8 +10,15 @@ from uuid import UUID
 
 import pytest
 from dishka import Provider, Scope, provide
-from fastapi import Depends, FastAPI, HTTPException, WebSocketDisconnect
-from fastapi import WebSocket as FastAPIWebSocket
+from fastapi import (
+    Depends,
+    FastAPI,
+    HTTPException,
+    WebSocketDisconnect,
+)
+from fastapi import (
+    WebSocket as FastAPIWebSocket,
+)
 from fastapi.testclient import TestClient
 from fastapi_canon import (
     Composition,

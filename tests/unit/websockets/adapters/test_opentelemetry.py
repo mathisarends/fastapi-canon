@@ -1,4 +1,5 @@
 import asyncio
+import json
 import subprocess
 import sys
 from collections.abc import AsyncIterator
@@ -149,8 +150,6 @@ async def test_per_request_contexts_are_remote_independent_and_detached(
 
 async def test_request_metadata_overrides_handshake_and_links_connection(providers):
     async with asyncio.timeout(10):
-        import json
-
         sdk, exporter, _ = providers
         router = Router(namespace="trace")
 
@@ -225,8 +224,6 @@ async def test_remote_handshake_baggage_requires_opt_in(providers, include_bagga
 
 async def test_subscription_metadata_parents_controls_and_generator(providers):
     async with asyncio.timeout(10):
-        import json
-
         sdk, exporter, _ = providers
         router = Router(namespace="updates")
         stream_parent = asyncio.get_running_loop().create_future()

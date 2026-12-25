@@ -255,7 +255,8 @@ output = "typescript_sdk"
             raise SystemExit(
                 "Run pnpm install --frozen-lockfile --ignore-scripts first"
             )
-        subprocess.run(
+        await asyncio.to_thread(
+            subprocess.run,
             [
                 node,
                 str(tsc),
@@ -264,7 +265,8 @@ output = "typescript_sdk"
             ],
             check=True,
         )
-        result = subprocess.run(
+        result = await asyncio.to_thread(
+            subprocess.run,
             [
                 node,
                 str(_ROOT / "scripts/sse/benchmark_runtime.mjs"),

@@ -510,7 +510,7 @@ async def test_partial_middleware_entry_cancellation_unwinds_entered_scopes():
     class Cancel(Middleware):
         @asynccontextmanager
         async def request(self, scope: RequestScope) -> AsyncGenerator[None, None]:
-            raise asyncio.CancelledError()
+            raise asyncio.CancelledError
             yield
 
     router = Router(namespace="demo")

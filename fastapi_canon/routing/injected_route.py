@@ -61,7 +61,8 @@ class InjectedRoute(APIRoute):
             )
             if route.body_field is not None:
                 raise ConfigurationError(
-                    f"Route {route.path!r}: BinaryBody cannot be combined with other request body parameters or dependencies"
+                    f"Route {route.path!r}: BinaryBody cannot be combined with "
+                    "other request body parameters or dependencies"
                 )
         return super().get_route_handler()
 
@@ -92,7 +93,8 @@ def _inject_endpoint[EndpointT: Callable[..., Any]](
         return endpoint
     if inspect.isclass(endpoint):
         raise ConfigurationError(
-            "Endpoint constructors with injection need a typed function or callable instance"
+            "Endpoint constructors with injection need a typed function or "
+            "callable instance"
         )
     if inspect.iscoroutinefunction(endpoint) and not any(
         is_scope_factory(key.type_hint) for key in dependencies
@@ -133,7 +135,8 @@ def _endpoint_signature(
         hints = get_type_hints(source, localns=namespace or None, include_extras=True)
     except (TypeError, ValueError, NameError, AttributeError):
         raise ConfigurationError(
-            f"Cannot inspect endpoint {get_name(endpoint)!r}; use a typed function, bound method, callable instance or functools.partial"
+            f"Cannot inspect endpoint {get_name(endpoint)!r}; use a typed "
+            "function, bound method, callable instance or functools.partial"
         ) from None
     return _EndpointSignature(signature, hints, source)
 
@@ -165,7 +168,8 @@ def _adapt_endpoint(
         for parameter in signature.parameters.values()
     ):
         raise ConfigurationError(
-            f"Endpoint {get_name(endpoint)!r} needs named parameters; bind positional-only arguments before registration"
+            f"Endpoint {get_name(endpoint)!r} needs named parameters; bind "
+            "positional-only arguments before registration"
         )
     if inspect.isasyncgenfunction(source):
 
@@ -321,7 +325,8 @@ def _binary_body_parameter(declared: _EndpointSignature) -> _BinaryBodyParameter
             or _parse_dependency(parameter, hint) is not None
         ):
             raise ConfigurationError(
-                "BinaryBody cannot be combined with another parameter declaration or a default"
+                "BinaryBody cannot be combined with another parameter declaration "
+                "or a default"
             )
         body = _BinaryBodyParameter(name, markers[0])
     return body

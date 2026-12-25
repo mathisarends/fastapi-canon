@@ -3,6 +3,8 @@ import importlib.util
 import fastapi_canon.websockets
 import pytest
 from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.websockets import testing
+from fastapi_canon.websockets.codegen import bindings
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.groups import OperationGroup
 from fastapi_canon.websockets.server import WebSocketServer
@@ -38,9 +40,6 @@ def test_facade_exports_only_names_that_handlers_and_middleware_use() -> None:
 
 
 def test_only_testing_helpers_and_binding_declarations_are_public() -> None:
-    from fastapi_canon.websockets import testing
-    from fastapi_canon.websockets.codegen import bindings
-
     assert set(testing.__all__) == {
         "CallFailed",
         "HandshakeRejected",

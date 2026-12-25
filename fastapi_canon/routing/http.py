@@ -256,7 +256,10 @@ class HttpRouter(APIRouter):
         status_code = kwargs.get("status_code")
         if response is not None:
             if response.media_type is None and kwargs.get("response_model") is not None:
-                msg = f"route {path!r} response_model conflicts with bodyless CanonResponse"
+                msg = (
+                    f"route {path!r} response_model conflicts with bodyless "
+                    "CanonResponse"
+                )
                 raise ResponseConfigurationError(msg)
             if status_code is None:
                 kwargs["status_code"] = response.status

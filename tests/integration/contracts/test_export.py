@@ -315,7 +315,7 @@ def test_export_preserves_raw_sockets_and_composed_error_catalog(
 
     @routes.ws.method(raises=[missing])
     async def open() -> None:
-        raise Missing()
+        raise Missing
 
     @routes.socket("/frames")
     async def frames(socket: Inject[Socket]) -> None:

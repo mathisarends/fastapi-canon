@@ -55,7 +55,8 @@ class AlembicMigrations:
             template.read_text(encoding="utf-8"), encoding="utf-8"
         )
         (self.directory / "env.py").write_text(
-            "from fastapi_canon.integrations.database import run_alembic_environment\n\n"
+            "from fastapi_canon.integrations.database import run_alembic_environment"
+            "\n\n"
             "run_alembic_environment()\n",
             encoding="utf-8",
         )
@@ -150,7 +151,7 @@ class AlembicMigrations:
         async with engine.connect() as connection:
             sqlite = connection.dialect.name == "sqlite"
             if sqlite:
-                await connection.run_sync(_sqlite_foreign_keys, False)
+                await connection.run_sync(_set_sqlite_foreign_keys, "OFF")
             try:
                 async with connection.begin():
                     await connection.run_sync(_run_operation, config, operation)
@@ -164,7 +165,7 @@ class AlembicMigrations:
                             )
             finally:
                 if sqlite:
-                    await connection.run_sync(_sqlite_foreign_keys, True)
+                    await connection.run_sync(_set_sqlite_foreign_keys, "ON")
 
     def _config(self) -> Config:
         _require_alembic()
@@ -299,7 +300,7 @@ def _named_schema_filter(
     if schemas <= {None}:
         return None
 
-    def include_name(name: str | None, type_: str, parent_names: object) -> bool:
+    def include_name(name: str | None, type_: str, _parent_names: object) -> bool:
         return type_ != "schema" or name in schemas
 
     return include_name
@@ -312,15 +313,15 @@ def _run_operation(
     operation(config)
 
 
-def _sqlite_foreign_keys(connection: Connection, enabled: bool) -> None:
+def _set_sqlite_foreign_keys(
+    connection: Connection, state: Literal["ON", "OFF"]
+) -> None:
     dbapi_connection = connection.connection.dbapi_connection
     if dbapi_connection is None:
         raise MigrationError("SQLite migration connection is closed")
     cursor = dbapi_connection.cursor()
     try:
-        cursor.execute(
-            "PRAGMA foreign_keys=ON" if enabled else "PRAGMA foreign_keys=OFF"
-        )
+        cursor.execute(f"PRAGMA foreign_keys={state}")
     finally:
         cursor.close()
 
@@ -354,5 +355,6 @@ def _require_schema(connection: Connection, metadata: MetaData) -> None:
         raise MigrationError(
             "Database schema is incomplete: "
             + ", ".join(sorted(missing))
-            + ". Add a forward repair migration; do not stamp or rewrite migration history."
+            + ". Add a forward repair migration; do not stamp or rewrite migration "
+            "history."
         )

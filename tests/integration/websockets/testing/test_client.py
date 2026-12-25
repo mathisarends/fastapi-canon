@@ -5,8 +5,15 @@ from typing import Annotated
 
 import pytest
 from dishka import Provider, Scope, provide
-from fastapi import Depends, FastAPI, HTTPException, WebSocketException
-from fastapi import WebSocket as FastAPIWebSocket
+from fastapi import (
+    Depends,
+    FastAPI,
+    HTTPException,
+    WebSocketException,
+)
+from fastapi import (
+    WebSocket as FastAPIWebSocket,
+)
 from pydantic import BaseModel
 
 from fastapi_canon import (
@@ -90,7 +97,7 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
     @router.ws.method(raises=[missing])
     async def read(params: ReadParams, resource: Inject[Resource]) -> str:
         if params.fail:
-            raise Missing()
+            raise Missing
         return resource.value
 
     @router.ws.method()
@@ -168,7 +175,7 @@ async def test_websocket_error_propagates_through_the_application_lifespan() -> 
 
     @router.ws.method(raises=[missing])
     async def read() -> str:
-        raise Missing()
+        raise Missing
 
     app = app_with(router)
     with pytest.raises(CallFailed) as caught:

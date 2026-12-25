@@ -114,7 +114,8 @@ def _endpoint(
     if any(map(is_event_stream, successes)):
         if len(successes) != 1:
             raise UnsupportedContractError(
-                "Mixed SSE and ordinary HTTP success representations need separate operations"
+                "Mixed SSE and ordinary HTTP success representations need "
+                "separate operations"
             )
         return None
     request = _request(resolve_ref(document, op.get("requestBody", {})))
@@ -257,7 +258,8 @@ def _parameters(
             or p.get("allowReserved")
         ):
             raise UnsupportedContractError(
-                f"Unsupported serialization of {loc} parameter {wire!r} in the Canon HTTP profile"
+                f"Unsupported serialization of {loc} parameter {wire!r} in the "
+                "Canon HTTP profile"
             )
         required = bool(p.get("required"))
         if not _wire_parameter(
