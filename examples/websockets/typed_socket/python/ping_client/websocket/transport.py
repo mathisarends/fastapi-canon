@@ -186,18 +186,18 @@ class WebSocketTransport:
                 )
                 await self._retire(failure)
                 raise failure from error
-            failure = WebSocketRequestTimeoutError(
+            timeout = WebSocketRequestTimeoutError(
                 method, self._request_timeout_seconds
             )
             if sending:
                 await self._retire(
                     WebSocketConnectionLostError.from_exception(
-                        failure, sent=True, socket=self._socket
+                        timeout, sent=True, socket=self._socket
                     )
                 )
             elif not response.done():
                 self._cancel_request(request_id)
-            raise failure from error
+            raise timeout from error
         except asyncio.CancelledError as error:
             if sending:
                 await self._retire(

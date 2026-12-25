@@ -257,6 +257,8 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   Use `on_state_change` / `onStateChange` for shared connection state.
   Set `websocket` options on the client and supply credentials through `auth`.
   Shared connections open on first use. Open sessions with `api.terminal.connect()`.
+- Regenerate Python WebSocket clients for the typed transport callbacks. In the calculator
+  example, treat `CalcSession.call()` results as `float`.
 
 ### Added
 

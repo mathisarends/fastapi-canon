@@ -5,7 +5,6 @@ import asyncio
 import json
 from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
-from typing import Any
 
 from ..sockets import Socket
 
@@ -20,7 +19,7 @@ class CalcSession:
     def __init__(self, socket: Socket) -> None:
         self._socket = socket
         self._next_id = 0
-        self._pending: dict[int, asyncio.Future[Any]] = {}
+        self._pending: dict[int, asyncio.Future[float]] = {}
 
     async def add(self, a: float, b: float) -> float:
         return await self.call("add", a, b)
@@ -28,10 +27,10 @@ class CalcSession:
     async def multiply(self, a: float, b: float) -> float:
         return await self.call("multiply", a, b)
 
-    async def call(self, method: str, *params: float) -> Any:
+    async def call(self, method: str, *params: float) -> float:
         self._next_id += 1
         command_id = self._next_id
-        reply = asyncio.get_running_loop().create_future()
+        reply: asyncio.Future[float] = asyncio.get_running_loop().create_future()
         self._pending[command_id] = reply
         command = {"id": command_id, "method": method, "params": params}
         await self._socket.send(json.dumps(command))
