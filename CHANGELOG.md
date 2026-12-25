@@ -128,6 +128,8 @@ you register handlers after creating a `Feature`.
   `SocketBinding`. Use `str` for a protocol name. Replace `bind_sockets` and
   `load_binding` with the target's `bindings` list. Register plugins in the
   `fastapi_canon.websockets.socket_bindings` group instead of importing `ENTRY_POINT_GROUP`.
+  Set `accepts_typed_messages = False` on raw protocol bindings and `True`
+  on TypeScript bindings that accept decoded JSON messages.
 
 #### Error codes and validation
 

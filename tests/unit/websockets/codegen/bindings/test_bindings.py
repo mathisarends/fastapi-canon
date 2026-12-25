@@ -16,7 +16,11 @@ from fastapi_canon.websockets.codegen import (
     TypeScriptClientOptions,
     build_ir,
 )
-from fastapi_canon.websockets.codegen.bindings import BindingContext, SocketBinding
+from fastapi_canon.websockets.codegen.bindings import (
+    BindingContext,
+    ProtocolBinding,
+    SocketBinding,
+)
 from fastapi_canon.websockets.codegen.ir import (
     SocketDecl,
     SocketProtocolDecl,
@@ -171,6 +175,7 @@ def _sockets(*protocols: str | None) -> list[SocketDecl]:
 
 @dataclass
 class StaticBinding:
+    accepts_typed_messages = False
     protocol: str
     result: object
 
@@ -294,6 +299,7 @@ def test_generate_loads_bindings_next_to_the_config(
 
             class Binding:
                 protocol = "echo"
+                accepts_typed_messages = False
 
                 def bind(self, context):
                     return SocketBinding(
@@ -757,3 +763,37 @@ def _run_typescript(tmp_path: Path, source: str) -> None:
         timeout=120,
     )
     assert behavior.returncode == 0, behavior.stdout + behavior.stderr
+
+
+class IncompleteBinding:
+    protocol = "echo"
+
+    def bind(self, context: BindingContext) -> SocketBinding:
+        raise AssertionError("Invalid bindings must fail before bind()")
+
+
+INCOMPLETE = IncompleteBinding()
+
+
+class AmbiguousBinding(IncompleteBinding):
+    accepts_typed_messages = "yes"
+
+
+AMBIGUOUS = AmbiguousBinding()
+
+
+@pytest.mark.parametrize("name", ["INCOMPLETE", "AMBIGUOUS"])
+def test_typed_message_support_is_explicit_and_boolean(name: str) -> None:
+    with pytest.raises(ValueError, match="accepts_typed_messages"):
+        load_binding(f"{__name__}:{name}")
+    invalid: Any = globals()[name]
+    with pytest.raises(ValueError, match="accepts_typed_messages"):
+        bind_sockets(_sockets("echo"), [invalid], "typescript")
+
+
+def test_protocol_binding_exposes_typed_message_support() -> None:
+    raw: ProtocolBinding = EchoBinding()
+    typed: ProtocolBinding = ViewerBinding()
+    assert not isinstance(INCOMPLETE, ProtocolBinding)
+    assert raw.accepts_typed_messages is False
+    assert typed.accepts_typed_messages is True

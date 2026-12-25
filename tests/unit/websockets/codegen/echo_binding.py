@@ -76,6 +76,7 @@ export async function openEcho(socket: Socket): Promise<EchoSession> {
 
 @dataclass
 class EchoBinding:
+    accepts_typed_messages = False
     protocol: str = "echo"
     contexts: list[BindingContext] = field(default_factory=list)
 

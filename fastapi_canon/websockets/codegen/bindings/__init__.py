@@ -40,5 +40,9 @@ class ProtocolBinding(Protocol):
     def protocol(self) -> str:
         """Socket protocol URI this binding generates access for."""
 
+    @property
+    def accepts_typed_messages(self) -> bool:
+        """Whether the TypeScript session accepts decoded JSON socket messages."""
+
     def bind(self, context: BindingContext) -> SocketBinding:
         """Generate the typed client module for the sockets in *context*."""

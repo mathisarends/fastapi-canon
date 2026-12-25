@@ -258,6 +258,7 @@ from fastapi_canon.websockets.codegen.bindings import (
 
 class CalcBinding:
     protocol = "calc"
+    accepts_typed_messages = False
 
     def bind(self, context: BindingContext) -> SocketBinding:
         if context.language == "python":

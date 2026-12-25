@@ -144,6 +144,7 @@ export function openCalc(socket: Socket): CalcSession {
 
 class CalcBinding:
     protocol = "calc"
+    accepts_typed_messages = False
 
     def bind(self, context: BindingContext) -> SocketBinding:
         if context.language == "python":
