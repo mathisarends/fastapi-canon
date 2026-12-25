@@ -30,7 +30,7 @@ class ValidationIssue(BaseModel):
     message: StrictStr
 
 
-_ISSUES = TypeAdapter(list[ValidationIssue])
+_ISSUES: TypeAdapter[list[ValidationIssue]] = TypeAdapter(list[ValidationIssue])
 
 
 def close_error_code(reason: str, fallback: str) -> str:
