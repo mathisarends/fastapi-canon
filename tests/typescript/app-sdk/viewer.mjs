@@ -14,11 +14,11 @@ const api = createClient({
 });
 const first = new AbortController();
 const video = api.sessions.video(
-  { session_id: "room ?#" },
+  { sessionId: "room ?#" },
   { signal: first.signal },
 );
 const camera = api.cameras.watch({
-  camera_id: 42,
+  cameraId: 42,
   quality: "hd",
   tag: ["a&b", "c"],
 });
@@ -26,7 +26,7 @@ const audio = api.cameras.listen({ timeoutMs: 15 });
 first.abort();
 await assert.rejects(video, { name: "AbortError" });
 await assert.rejects(audio, { name: "TimeoutError" });
-await assert.rejects(api.sessions.video({ session_id: ".." }), TypeError);
+await assert.rejects(api.sessions.video({ sessionId: ".." }), TypeError);
 await api.close();
 await assert.rejects(camera, { name: "AbortError" });
 assert.deepEqual(paths, [
@@ -216,8 +216,8 @@ for (const offerer of ["browser", "peer"]) {
   const options = { iceTransportPolicy: "relay", signal: controller.signal };
   const pending =
     offerer === "browser"
-      ? client.sessions.video({ session_id: "one" }, options)
-      : client.cameras.watch({ camera_id: 1, quality: "sd" }, options);
+      ? client.sessions.video({ sessionId: "one" }, options)
+      : client.cameras.watch({ cameraId: 1, quality: "sd" }, options);
   await tick();
   const socket = opened.at(-1);
   assert.equal(socket.url.searchParams.get("ticket"), "viewer");
@@ -345,7 +345,7 @@ const conflict = createClient({
   auth: { getCredentials: () => ({ query: { quality: "sd" } }) },
 });
 await assert.rejects(
-  conflict.cameras.watch({ camera_id: 1, quality: "hd" }),
+  conflict.cameras.watch({ cameraId: 1, quality: "hd" }),
   /conflicts with query input quality/,
 );
 await conflict.close();

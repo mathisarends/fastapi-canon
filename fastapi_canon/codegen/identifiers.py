@@ -1,5 +1,6 @@
 import keyword
 import re
+from collections.abc import Iterable
 
 from .errors import ClientNameError
 
@@ -16,6 +17,20 @@ def schema_name(value: str) -> str:
     if not name:
         raise ClientNameError(f"Cannot derive a type name from {value!r}")
     return "_" + name if name[0].isdigit() else name
+
+
+def typescript_fields(fields: Iterable[str], *, owner: str) -> dict[str, str]:
+    result: dict[str, str] = {}
+    owners: dict[str, str] = {}
+    for wire in fields:
+        name = typescript_identifier(wire)
+        if name in owners:
+            raise ClientNameError(
+                f"TypeScript field collision in {owner}: {owners[name]!r} and {wire!r} both map to {name!r}"
+            )
+        owners[name] = wire
+        result[wire] = name
+    return result
 
 
 def typescript_identifier(value: str) -> str:

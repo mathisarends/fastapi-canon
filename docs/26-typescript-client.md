@@ -109,7 +109,7 @@ is not retried.
 Pass `headers`, `signal`, `keepalive` or `cache` for one request:
 
 ```ts
-await api.sessions.end({ session_id: id }, { keepalive: true });
+await api.sessions.end({ sessionId: id }, { keepalive: true });
 ```
 
 For several request media types, pass `body: { contentType, value }`.

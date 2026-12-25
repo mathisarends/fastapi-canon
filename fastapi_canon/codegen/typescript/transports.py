@@ -28,7 +28,7 @@ def sse_transport(result: Transports, types: SchemaTypes) -> None:
 
     names: dict[str, str] = {}
     document = types.models.transport_document(types.document)
-    ir = build_ir(document, target="typescript", component_names=names, wire_names=True)
+    ir = build_ir(document, target="typescript", component_names=names)
     exports = {
         local: unquote(ref.split("/", 3)[-1]).replace("~1", "/").replace("~0", "~")
         for ref, local in names.items()

@@ -7,7 +7,7 @@ import { viewers, type ViewerOptions, type ViewerRequest } from "./runtime/webrt
 import { createClient as createStreams } from "./runtime/sse/client.js";
 {% endif %}
 {% if "websocket" in flags %}
-import { WebSocketClient } from "./runtime/websocket/client.js";
+import { {{ "connectionVariables, " if "sockets" in flags else "" }}WebSocketClient } from "./runtime/websocket/client.js";
 import { WebSocketRenewals } from "./runtime/websocket/core.js";
 import type { WebSocketConnectionState } from "./runtime/websocket/index.js";
 {% if "sockets" in flags %}
@@ -143,7 +143,7 @@ export function makeContext(options: ClientOptions): Context {
 {% endif %}
 {% if "sockets" in flags %}
   function socketUrl(socket: SocketInfo, values?: SocketVariables, query?: Readonly<Record<string, unknown>>): string {
-    const connected = { {{ "...socketBase, " if "websocketBase" in flags }}...config.websocket } as unknown as SocketVariables;
+    const connected = connectionVariables({ {{ "...socketBase, " if "websocketBase" in flags }}...config.websocket });
     return String(resolveSocketEndpoint(socket, connected, values, query).url);
   }
 {% endif %}

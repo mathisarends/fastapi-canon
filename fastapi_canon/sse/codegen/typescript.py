@@ -136,12 +136,6 @@ def generate_typescript(
     def event_policy(operation: Operation) -> str | None:
         return _event_policy(contract, operation)
 
-    def access(key: str) -> str:
-        return "[" + json.dumps(key) + "]" if shared_models is not None else "." + key
-
-    def path(operation: Operation) -> str:
-        return _path(operation, wire_names=shared_models is not None)
-
     add_filters(
         env,
         ts_type=_render_type,
@@ -150,9 +144,7 @@ def generate_typescript(
         input_name=input_name,
         required=_required,
         error_type=_error_type,
-        path=path,
-        param_key=json.dumps if shared_models is not None else str,
-        access=access,
+        path=_path,
         operation_doc=documentation,
         event_policy=event_policy,
     )
@@ -327,15 +319,14 @@ def _property_name(name: str) -> str:
     return name if re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", name) else json.dumps(name)
 
 
-def _path(operation: Operation, *, wire_names: bool = False) -> str:
+def _path(operation: Operation) -> str:
     parts: list[str] = []
     cursor = 0
     by_name = {param.name: param.argument for param in operation.parameters}
     for match in re.finditer(r"\{([^{}]+)\}", operation.path):
         parts.append(json.dumps(operation.path[cursor : match.start()]))
         arg = by_name[match[1]]
-        access = "[" + json.dumps(arg) + "]" if wire_names else "." + arg
-        parts.append(f"encodePath(input{access})")
+        parts.append(f"encodePath(input.{arg})")
         cursor = match.end()
     parts.append(json.dumps(operation.path[cursor:]))
     return " + ".join(parts)

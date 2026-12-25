@@ -8,7 +8,7 @@ const api = createClient({ baseUrl: "/" });
 
 async function watch(video: HTMLVideoElement, signal: AbortSignal) {
   const session: ViewerSession = await api.cameras.watch({
-    camera_id: 42,
+    cameraId: 42,
     quality: "hd",
   });
   video.srcObject = session.stream;
@@ -17,7 +17,7 @@ async function watch(video: HTMLVideoElement, signal: AbortSignal) {
   await session.close();
 
   await using viewer = await api.sessions.video(
-    { session_id: "s1" },
+    { sessionId: "s1" },
     {
       signal,
       iceTransportPolicy: "relay",
@@ -49,10 +49,10 @@ async function watch(video: HTMLVideoElement, signal: AbortSignal) {
 // @ts-expect-error Path arguments are required.
 void api.sessions.video();
 // @ts-expect-error Camera IDs are numbers.
-void api.cameras.watch({ camera_id: "42", quality: "hd" });
+void api.cameras.watch({ cameraId: "42", quality: "hd" });
 // @ts-expect-error Quality is required.
-void api.cameras.watch({ camera_id: 42 });
+void api.cameras.watch({ cameraId: 42 });
 // @ts-expect-error Only the declared qualities are accepted.
-void api.cameras.watch({ camera_id: 42, quality: "high" });
+void api.cameras.watch({ cameraId: 42, quality: "high" });
 // @ts-expect-error Transport options are separate from path parameters.
-void api.sessions.video({ session_id: "s1", signal: AbortSignal.abort() });
+void api.sessions.video({ sessionId: "s1", signal: AbortSignal.abort() });

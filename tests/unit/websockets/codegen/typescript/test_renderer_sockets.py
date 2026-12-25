@@ -9,6 +9,7 @@ from typing import Any
 import pytest
 from fastapi_canon.websockets.codegen import (
     TypeScriptClientOptions,
+    UnsupportedSchemaError,
     generate_typescript_client,
     render_typescript_client,
 )
@@ -219,9 +220,9 @@ def deployed(document: dict[str, Any]) -> dict[str, Any]:
         },
         {
             "name": "browser.tabs.cdp",
-            "url": "wss://api/tabs/{tabId}/cdp",
+            "url": "wss://api/tabs/{tab_id}/cdp",
             "messageTypes": ["text"],
-            "variables": {"tabId": {"default": "{tabId}"}},
+            "variables": {"tab_id": {"default": "{tab_id}"}},
             "x-canon-protocol": {"name": "cdp", "schemas": ["./cdp.json"]},
         },
         {
@@ -316,6 +317,16 @@ def test_generated_typescript_sockets_are_prettier_formatted(
     )
 
     assert formatting.returncode == 0, formatting.stdout + formatting.stderr
+
+
+def test_socket_url_parameters_cannot_share_a_typescript_name(
+    deployed: dict[str, Any],
+) -> None:
+    socket = deployed["x-canon-sockets"][1]
+    socket["url"] += "/{tabId}"
+    socket["variables"]["tabId"] = {"default": "{tabId}"}
+    with pytest.raises(UnsupportedSchemaError, match=r"tab_id.*tabId"):
+        render_typescript_client(deployed, TypeScriptClientOptions())
 
 
 def test_sockets_are_exported_without_binary_streams(

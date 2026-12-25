@@ -2,9 +2,13 @@ from itertools import chain
 
 from fastapi_canon.codegen import schema_name, typescript_identifier
 from fastapi_canon.websockets.codegen.ir import (
+    BinaryStreamDecl,
     ClientIr,
+    ConnectionVariableDecl,
     MessageStreamDecl,
+    ParamDecl,
     RouteDecl,
+    SocketDecl,
     UnsupportedSchemaError,
     connect_variables,
 )
@@ -184,6 +188,16 @@ def validate(
             for socket in ir.sockets
         ),
     )
+    for op in chain[BinaryStreamDecl | SocketDecl](ir.binary_streams, ir.sockets):
+        assert_unique_names(
+            f"inputs to {op.wire_name}",
+            (
+                NameBinding(item.name, typescript_identifier(item.name))
+                for item in chain[ConnectionVariableDecl | ParamDecl](
+                    op.call_variables, op.query
+                )
+            ),
+        )
     for connection in ir.connections:
         assert_unique_names(
             f"connection {connection.name}",

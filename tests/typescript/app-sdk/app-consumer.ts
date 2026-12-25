@@ -27,22 +27,22 @@ export async function useApplication(
   });
   await cookies.close();
   // @ts-expect-error The selected tags exclude private streams.
-  api.projects.internal({ project_id: 1, "X-Stream-Tag": "test" });
+  api.projects.internal({ projectId: 1, xStreamTag: "test" });
   const project: Project = await api.projects.get(
-    { project_id: 1 },
+    { projectId: 1, includeMembers: true },
     { signal },
   );
   const events: AsyncIterable<EventPayload> = api.projects.events(
-    { project_id: project.id, "X-Stream-Tag": "test" },
+    { projectId: project.id, xStreamTag: "test" },
     { signal },
   );
   const params: CancelPayload = { project_id: project.id };
   await api.projects.cancel(params, { signal });
   const code: "project_missing" = problemCodes.projectMissing;
   // @ts-expect-error The server expects a numeric project ID.
-  api.projects.get({ project_id: "one" });
-  // @ts-expect-error Path parameters use their declared wire name.
-  api.projects.get({ projectId: 1 });
+  api.projects.get({ projectId: "one" });
+  // @ts-expect-error Wire names are not TypeScript options.
+  api.projects.get({ project_id: 1 });
   return { events, code };
 }
 
