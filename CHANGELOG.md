@@ -28,7 +28,8 @@ before regenerating, then update [names and fields](#sdk-namespaces-and-fields),
 - Rename the `RouterOptions`, `RouteOptions`, `APIRouteOptions`,
   `IncludeRouterOptions` and `WebSocketOptions` TypedDict imports to
   `RouterKwargs`, `RouteKwargs`, `APIRouteKwargs`, `IncludeRouterKwargs` and
-  `WebSocketKwargs`. Use them for `**kwargs` after the path or included router.
+  `WebSocketKwargs`. Use `WebSocketKwargs` for `WebSocket`, `SocketRouteKwargs`
+  for `router.socket` and `StreamRouteKwargs` for `router.stream`.
   Keep `ErrorOptions` and `BackgroundOptions` as values.
 - Always call decorators, including `@gate()`, `@router.ws.method()`,
   `@router.ws.stream()`, `@router.mcp.tool()` and `@router.mcp.prompt()`.

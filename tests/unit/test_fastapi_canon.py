@@ -30,6 +30,8 @@ APPLICATION_NAMES = {
     "Scoped",
     "Service",
     "ServiceScope",
+    "SocketRouteKwargs",
+    "StreamRouteKwargs",
     "WebSocket",
     "__version__",
     "authenticated",

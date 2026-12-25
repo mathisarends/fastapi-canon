@@ -40,7 +40,7 @@ from fastapi_canon.websockets import Socket
 | Import from | Public names | Guide |
 | --- | --- | --- |
 | `fastapi_canon` | `Composition`, `Feature`, `Bundle` | [Assemble features](05-composition.md#features) |
-| `fastapi_canon` | `Router`, `WebSocket`, `RouterKwargs`, `RouteKwargs`, `APIRouteKwargs`, `IncludeRouterKwargs`, `WebSocketKwargs` | [Declare routes and type wrappers](20-routers.md) |
+| `fastapi_canon` | `Router`, `WebSocket`, `RouterKwargs`, `RouteKwargs`, `APIRouteKwargs`, `IncludeRouterKwargs`, `SocketRouteKwargs`, `StreamRouteKwargs`, `WebSocketKwargs` | [Declare routes and type wrappers](20-routers.md) |
 | `fastapi_canon` | `Inject`, `authenticated`, `gate`, `Gate` | [Require access](05-composition.md#access-gates), [Test a gate](14-testing.md) |
 | `fastapi_canon` | `Error`, `ErrorOptions` | [Declare failures](02-errors.md) |
 | `fastapi_canon` | `CanonResponse`, `ResponseHeaders` | [Stream a response](03-streaming.md) |
