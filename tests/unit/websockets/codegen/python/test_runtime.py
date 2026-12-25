@@ -3,7 +3,7 @@ import importlib
 import json
 import sys
 from collections.abc import AsyncIterator, Iterator
-from contextlib import asynccontextmanager, contextmanager
+from contextlib import aclosing, asynccontextmanager, contextmanager
 from copy import deepcopy
 from types import ModuleType, SimpleNamespace
 from typing import Any
@@ -18,7 +18,6 @@ from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.client_sockets import ControlledSocket
 from tests.unit.websockets.codegen.helpers import (
-    closed_on_exit,
     imported_package,
     released_on_exit,
 )
@@ -42,7 +41,7 @@ class StubTransport:
         if False:
             yield {}
 
-    async def close(self) -> None:
+    async def aclose(self) -> None:
         self.closed += 1
 
 
@@ -72,8 +71,8 @@ async def test_client_core_closes_an_owned_transport_once(
     transport = StubTransport()
     core = runtime.WebSocketClientCore(transport)
 
-    await core.close()
-    await core.close()
+    await core.aclose()
+    await core.aclose()
 
     assert transport.closed == 1
 
@@ -168,7 +167,7 @@ async def test_binary_websocket_stream_sends_and_receives_raw_frames(
         )
 
         assert await stream.receive() == b"assistant-pcm"
-        await stream.close()
+        await stream.aclose()
 
         assert socket.sent == []
         assert socket.closed is True
@@ -194,7 +193,7 @@ class ClosingTransport:
         if False:
             yield {}
 
-    async def close(self) -> None:
+    async def aclose(self) -> None:
         self.closed += 1
 
 
@@ -208,7 +207,7 @@ async def test_reopening_after_a_stream_ended_without_completion_never_hangs(
         for _ in range(2):
             with pytest.raises(runtime.WebSocketTransportError):
                 await anext(core.open_message_stream(route))
-        await core.close()
+        await core.aclose()
 
 
 async def time_out_slow_call(runtime, transport, socket):
@@ -241,7 +240,7 @@ async def test_late_duplicate_and_unknown_responses_leave_other_calls_alive(
         transport = websocket_runtime.WebSocketTransport(
             socket, request_timeout_seconds=None
         )
-        async with closed_on_exit(transport):
+        async with aclosing(transport):
             first = await abandon(websocket_runtime, transport, socket)
             assert not transport._pending
 
@@ -302,7 +301,7 @@ async def test_cancel_before_request_starts_sends_no_frames(websocket_runtime):
         assert socket.sent.empty()
         assert not transport._pending
         assert not transport._cancellations
-        await transport.close()
+        await transport.aclose()
 
 
 async def test_best_effort_cancel_workers_have_bounded_capacity(
@@ -323,7 +322,7 @@ async def test_best_effort_cancel_workers_have_bounded_capacity(
     outcomes = await asyncio.gather(*tasks, return_exceptions=True)
     assert all(isinstance(e, asyncio.CancelledError) for e in outcomes)
     assert len(transport._cancellations) == 2
-    await transport.close()
+    await transport.aclose()
     assert not transport._cancellations
     assert not transport._pending
 
@@ -383,7 +382,7 @@ async def test_abandoned_call_cancels_server_once_and_preserves_local_outcome(
             transport = await websocket_runtime.WebSocketTransport.open(
                 "ws://test/ws", socket_factory=factory, request_timeout_seconds=5
             )
-            async with closed_on_exit(transport):
+            async with aclosing(transport):
                 task = asyncio.create_task(transport.request("cancellation.work"))
                 duration, waiting = await clock.next()
                 assert duration == 5
@@ -430,7 +429,7 @@ async def test_background_cancel_send_is_bounded_and_cleaned_up(
         elif ending == "disconnect":
             socket.inbox.put_nowait("invalid JSON")
             await transport.closed
-        await transport.close()
+        await transport.aclose()
         assert not transport._pending
         assert not transport._cancellations
         assert all(t.done() for t in sends)
@@ -452,7 +451,7 @@ async def test_cancel_send_failure_is_consumed_and_does_not_close_transport(
         transport = websocket_runtime.WebSocketTransport(
             socket, request_timeout_seconds=None
         )
-        async with closed_on_exit(transport):
+        async with aclosing(transport):
             task = asyncio.create_task(transport.request("work"))
             await socket.sent.get()
             task.cancel()
@@ -473,14 +472,14 @@ async def test_close_before_cancellation_skips_control_on_original_and_new_socke
         old = websocket_runtime.WebSocketTransport(socket, request_timeout_seconds=None)
         task = asyncio.create_task(old.request("work"))
         await socket.sent.get()
-        await old.close()
+        await old.aclose()
         with pytest.raises(websocket_runtime.WebSocketConnectionLostError):
             await task
         new_socket = ControlledSocket()
         new = websocket_runtime.WebSocketTransport(
             new_socket, request_timeout_seconds=None
         )
-        async with closed_on_exit(new):
+        async with aclosing(new):
             old._cancel_request(1)
             await asyncio.sleep(0)
             assert socket.sent.empty()
@@ -520,7 +519,7 @@ async def test_late_response_from_a_served_endpoint_keeps_the_client_usable(
             transport = await websocket_runtime.WebSocketTransport.open(
                 "ws://test/ws", socket_factory=factory, request_timeout_seconds=None
             )
-            async with closed_on_exit(transport), released_on_exit(release):
+            async with aclosing(transport), released_on_exit(release):
                 pending = asyncio.create_task(transport.request("resilience.slow"))
                 await entered.wait()
                 release.set()
@@ -646,7 +645,7 @@ async def test_integer_digit_limit_is_a_protocol_failure_not_connection_loss(
         socket, request_timeout_seconds=None
     )
     pending = asyncio.create_task(transport.request("pending"))
-    async with closed_on_exit(transport):
+    async with aclosing(transport):
         with restored_int_digit_limit():
             await socket.sent.get()
             sys.set_int_max_str_digits(640)
@@ -723,7 +722,7 @@ async def test_send_that_delivers_then_raises_is_never_classified_unsent(
 async def test_request_timeout_has_method_and_timeout_fields(websocket_runtime):
     socket = ControlledSocket()
     transport = websocket_runtime.WebSocketTransport(socket, request_timeout_seconds=0)
-    async with closed_on_exit(transport):
+    async with aclosing(transport):
         with pytest.raises(websocket_runtime.WebSocketTransportError) as raised:
             await transport.request("slow")
         assert isinstance(raised.value, websocket_runtime.WebSocketRequestTimeoutError)
@@ -737,7 +736,7 @@ async def test_unserializable_params_do_not_register_a_pending_request(
 ):
     socket = ControlledSocket()
     transport = websocket_runtime.WebSocketTransport(socket)
-    async with closed_on_exit(transport):
+    async with aclosing(transport):
         with pytest.raises(websocket_runtime.WebSocketTransportError):
             await transport.request("invalid", {"value": object()})
         assert not transport._pending
@@ -882,7 +881,7 @@ async def test_application_middleware_errors_retain_identity(runtime, phase):
     with pytest.raises(ValueError) as raised:
         await core.request(route)
     assert raised.value is original
-    await core.close()
+    await core.aclose()
 
 
 async def test_header_factory_errors_retain_application_exception_identity(
@@ -905,25 +904,25 @@ async def test_static_transport_close_waits_for_all_and_finalizes_client(
         started, release = asyncio.Event(), asyncio.Event()
 
         class Failing(StubTransport):
-            async def close(self) -> None:
+            async def aclose(self) -> None:
                 await started.wait()
                 raise OSError("close failed")
 
         class Blocking(StubTransport):
-            async def close(self) -> None:
+            async def aclose(self) -> None:
                 started.set()
                 await release.wait()
-                await super().close()
+                await super().aclose()
 
         blocking = Blocking()
         core = runtime.WebSocketClientCore({"first": Failing(), "second": blocking})
-        closing = asyncio.create_task(core.close())
+        closing = asyncio.create_task(core.aclose())
         await started.wait()
         release.set()
         await closing
         assert blocking.closed == 1
         assert core.closed.done()
-        await core.close()
+        await core.aclose()
         assert blocking.closed == 1
 
 
@@ -934,7 +933,7 @@ async def test_static_transport_close_preserves_caller_cancellation(
         started, cancelled = asyncio.Event(), asyncio.Event()
 
         class Blocking(StubTransport):
-            async def close(self) -> None:
+            async def aclose(self) -> None:
                 started.set()
                 try:
                     await asyncio.Event().wait()
@@ -942,7 +941,7 @@ async def test_static_transport_close_preserves_caller_cancellation(
                     cancelled.set()
 
         core = runtime.WebSocketClientCore({"first": Blocking(), "second": Blocking()})
-        closing = asyncio.create_task(core.close())
+        closing = asyncio.create_task(core.aclose())
         await started.wait()
         closing.cancel()
         with pytest.raises(asyncio.CancelledError):

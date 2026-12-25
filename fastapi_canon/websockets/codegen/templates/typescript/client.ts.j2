@@ -44,6 +44,7 @@ export class {{ client_name }} {
   ) {
     this.#core = new WebSocketClientCore(transport, {
       ...options,
+      closeTransport: options?.closeTransport ?? false,
       supportsMetadata: {{ "true" if request_metadata else "false" }},
     });
 {% for node in nodes %}    this.{{ node.segment | identifier }} = new {{ node.path | api_class }}(this.#core);
@@ -183,6 +184,7 @@ export class {{ client_name }} {
       }
     }
 {% endif %}    return new {{ client_name }}({{ "pool" if connections else "{}" }}, {
+      closeTransport: true,
       middleware: options.middleware,
       retryAttempts: options.retryAttempts,
       retryAttemptTimeoutMs: options.retryAttemptTimeoutMs,

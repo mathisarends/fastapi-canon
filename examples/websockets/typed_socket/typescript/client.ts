@@ -68,6 +68,7 @@ export class TypedSocketClient {
   ) {
     this.#core = new WebSocketClientCore(transport, {
       ...options,
+      closeTransport: options?.closeTransport ?? false,
       supportsMetadata: true,
     });
     this.messages = new Messages(this.#core);
@@ -196,6 +197,7 @@ export class TypedSocketClient {
       }
     }
     return new TypedSocketClient(pool, {
+      closeTransport: true,
       middleware: options.middleware,
       retryAttempts: options.retryAttempts,
       retryAttemptTimeoutMs: options.retryAttemptTimeoutMs,

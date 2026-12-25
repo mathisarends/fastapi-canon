@@ -73,7 +73,7 @@ class LoopbackTransport:
         while (message := await self._queue.get()) is not None:
             yield message
 
-    async def close(self) -> None:
+    async def aclose(self) -> None:
         self.closed = True
         self._queue.put_nowait(None)
 
@@ -313,21 +313,33 @@ async def test_the_client_closes_its_transport(
     generated_client: ModuleType,
     transport: LoopbackTransport,
 ) -> None:
-    async with generated_client.GreetingClient(transport) as client:
+    async with generated_client.GreetingClient(
+        transport, close_transport=True
+    ) as client:
         await client.greeting.say(name="Mathis")
 
     assert transport.closed
 
 
-async def test_close_is_idempotent_and_can_leave_a_shared_transport_open(
+@pytest.mark.parametrize(
+    "transport_options", [{}, {"close_transport": False}], ids=["default", "explicit"]
+)
+async def test_aclose_is_idempotent_and_borrows_a_shared_transport_by_default(
     generated_client: ModuleType,
     transport: LoopbackTransport,
+    transport_options: dict[str, bool],
 ) -> None:
-    client = generated_client.GreetingClient(transport, close_transport=False)
+    client = generated_client.GreetingClient.with_transports(
+        transport, **transport_options
+    )
+    assert not hasattr(client, "close")
+    await client.aclose()
+    await client.aclose()
 
-    await client.close()
-    await client.close()
-
+    assert client.closed.done()
+    assert not transport.closed
+    async with generated_client.GreetingClient(transport) as other:
+        await other.greeting.say(name="Mathis")
     assert not transport.closed
 
 

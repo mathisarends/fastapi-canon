@@ -129,6 +129,22 @@ def test_generated_client_connect_behavior_in_node(
             }
 
             async function main(): Promise<void> {
+              const closes: string[] = [];
+              const transport = {
+                request: async () => undefined,
+                streamMessages: async function* () {},
+                close: async () => { closes.push("closed"); },
+              };
+              const borrowed = GreetingClient.withTransports(transport);
+              await borrowed.close();
+              await borrowed.closed;
+              assert(!closes.length, "borrowed transport was closed");
+              const owned = GreetingClient.withTransports(transport, {
+                closeTransport: true,
+              });
+              await owned[Symbol.asyncDispose]();
+              await owned.close();
+              assert(closes.join() === "closed", "owned transport was not closed once");
               let mismatch: unknown;
               try {
                 await GreetingClient.connect({

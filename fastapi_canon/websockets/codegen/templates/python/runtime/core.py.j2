@@ -115,7 +115,7 @@ class WebSocketTransportSource(Protocol):
 
     async def get(self, connection: str | None) -> ClientTransport: ...
 
-    async def close(self) -> None: ...
+    async def aclose(self) -> None: ...
 
 
 class _StaticTransports:
@@ -149,14 +149,14 @@ class _StaticTransports:
             "multiple transports"
         )
 
-    async def close(self) -> None:
+    async def aclose(self) -> None:
         transports = (
             (self._single,)
             if self._single is not None
             else tuple(dict.fromkeys(self._transports.values()))
         )
         await asyncio.gather(
-            *(transport.close() for transport in transports), return_exceptions=True
+            *(transport.aclose() for transport in transports), return_exceptions=True
         )
 
 
@@ -831,7 +831,7 @@ class WebSocketClientCore:
             if self._hubs.get(id(hub.transport)) is hub:
                 self._hubs.pop(id(hub.transport), None)
 
-    async def close(self) -> None:
+    async def aclose(self) -> None:
         if self._closed:
             return
         self._closed = True
@@ -851,7 +851,7 @@ class WebSocketClientCore:
             await asyncio.gather(*tasks, return_exceptions=True)
         try:
             if self._close_transport:
-                await self._source.close()
+                await self._source.aclose()
         finally:
             if not self.closed.done():
                 self.closed.set_result(None)

@@ -58,8 +58,8 @@ await using client = await TasksClient.connect({
 const task = await client.tasks.create({ title: "Write docs" });
 ```
 
-Without a context manager, `await TasksClient.connect(...)` returns a client that
-you close with `await client.close()`.
+Close clients explicitly with `await client.aclose()` in Python or
+`await client.close()` in TypeScript.
 
 In Python, pass `headers=` to authenticate. An async function runs again for each
 connection, so it can refresh the token:
@@ -272,7 +272,7 @@ const metrics = {
 ## Custom transports
 
 Pass a transport or connection map to `with_transports()` or `withTransports()`.
-Set `close_transport=False` or `closeTransport: false` for borrowed transports.
+To transfer ownership, set `close_transport=True` or `closeTransport: true`.
 
 Supply `stream_messages()` or `streamMessages(signal)` as an async iterator
 of JSON-RPC messages with a `params.streamId`. Start receiving before the open

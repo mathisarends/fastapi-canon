@@ -255,7 +255,7 @@ class WebSocketTransport:
             self.closed.set_result(failure)
         self._fail_pending(failure)
         with suppress(Exception):
-            await self.close()
+            await self.aclose()
 
     def start_stream_messages(self) -> None:
         self._stream_listener = True
@@ -293,7 +293,7 @@ class WebSocketTransport:
             assert isinstance(item, dict)
             yield item
 
-    async def close(self) -> None:
+    async def aclose(self) -> None:
         if self._closed:
             return
         self._closed = True

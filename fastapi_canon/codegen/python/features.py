@@ -20,7 +20,7 @@ _ROOT = (
     "ProtocolError",
     "TransportError",
 )
-_SESSION = frozenset({"state", "closed", "close"})
+_SESSION = frozenset({"state", "closed", "aclose"})
 _RESERVED = frozenset(
     {
         "Context",
@@ -246,9 +246,11 @@ def _class(
             imports.add(entry)
             methods.extend(_http_method(key, entry))
     if dedicated_group:
-        lines.append("        self.close = websocket.close")
         lines.extend(
             [
+                "",
+                "    async def aclose(self) -> None:",
+                "        await self._websocket.aclose()",
                 "",
                 "    @property",
                 "    def state(self) -> WebSocketConnectionState:",

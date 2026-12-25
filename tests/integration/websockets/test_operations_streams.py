@@ -6,7 +6,7 @@ import socket
 import subprocess
 import sys
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import aclosing, asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -98,14 +98,6 @@ async def test_closing_stream_interrupts_a_pending_read_and_cleans_up(
         assert stopped.is_set()
 
 
-@asynccontextmanager
-async def closed_after(resource):
-    try:
-        yield resource
-    finally:
-        await resource.close()
-
-
 async def test_client_close_cancels_stream_without_closing_borrowed_transport(
     tmp_path: Path,
 ) -> None:
@@ -129,14 +121,14 @@ async def test_client_close_cancels_stream_without_closing_borrowed_transport(
         sdk = importlib.import_module("stream_integration_client")
         document = json.loads((tmp_path / "openrpc.json").read_text("utf-8"))
         transport = await sdk.WebSocketTransport.open(document["servers"][0]["url"])
-        borrowed = sdk.StreamsClient.with_transports(transport, close_transport=False)
+        borrowed = sdk.StreamsClient.with_transports(transport)
         async with (
-            closed_after(transport),
-            closed_after(borrowed),
+            aclosing(transport),
+            aclosing(borrowed),
             borrowed.jobs.progress(),
         ):
             await started.wait()
-            await borrowed.close()
+            await borrowed.aclose()
             await stopped.wait()
             assert await transport.request("jobs.ping") == "pong"
             assert stopped.is_set()

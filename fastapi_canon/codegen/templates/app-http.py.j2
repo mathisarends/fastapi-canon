@@ -141,9 +141,9 @@ class Http:
         self._owned = client is None
         self.closed = False
 
-    async def close(self) -> None:
+    async def aclose(self) -> None:
         self.closed = True
-        await self.auth.close()
+        await self.auth.aclose()
         if self._owned:
             await self.client.aclose()
 

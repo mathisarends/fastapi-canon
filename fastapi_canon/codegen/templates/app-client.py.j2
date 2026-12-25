@@ -125,18 +125,18 @@ class Context:
                 self._sessions.discard(websocket)
 {% endif %}
 
-    async def close(self) -> None:
+    async def aclose(self) -> None:
 {% if "websocket" in flags %}
         try:
-            await self.http.close()
+            await self.http.aclose()
         finally:
 {% if "sessions" in flags %}
             for session in tuple(self._sessions):
-                await session.close()
+                await session.aclose()
 {% endif %}
-            await self.websocket.close()
+            await self.websocket.aclose()
 {% else %}
-        await self.http.close()
+        await self.http.aclose()
 {% endif %}
 
 
@@ -165,7 +165,7 @@ class {{ target.client_name }}:
 {% endfor %}
 
     async def aclose(self) -> None:
-        await self._ctx.close()
+        await self._ctx.aclose()
 
     async def __aenter__(self) -> Self:
         return self

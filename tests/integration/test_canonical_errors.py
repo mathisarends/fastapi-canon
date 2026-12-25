@@ -587,7 +587,7 @@ def test_generated_python_websocket_error_uses_type_uri_and_preserves_extensions
                 transport = await transport_module.WebSocketTransport.open(
                     f"{base_url}/ws"
                 )
-                client = sdk.ProjectsClient(transport)
+                client = sdk.ProjectsClient(transport, close_transport=True)
                 try:
                     with pytest.raises(sdk.ProjectMissingError) as caught:
                         await client.projects.cancel(project_id=0)
@@ -595,7 +595,7 @@ def test_generated_python_websocket_error_uses_type_uri_and_preserves_extensions
                     assert caught.value.problem.replacement is None
                     await client.projects.cancel(project_id=1)
                 finally:
-                    await client.close()
+                    await client.aclose()
 
         asyncio.run(request())
 
@@ -686,7 +686,7 @@ const client = (wire, status = 200, type = "text/event-stream") => sse.createCli
     close: () => { socket.readyState = 3; listeners.get("close")?.({code:1000,reason:"done"}); },
   };
   const transport = await websocket.WebSocketTransport.open("wss://test", {socketFactory: () => socket});
-  const websocketClient = new websocket.ProjectsClient(transport);
+  const websocketClient = new websocket.ProjectsClient(transport, {closeTransport: true});
   await assert.rejects(websocketClient.projects.cancel({projectId:0}), e => e instanceof websocket.ProblemError && e instanceof websocket.ProjectMissingError);
   await websocketClient.close();
   assert(error instanceof websocket.ProblemError);

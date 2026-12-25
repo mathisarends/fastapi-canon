@@ -64,7 +64,7 @@ def onion_client(pool_runtime, failure):
             raise errors[failure]
         return transport
 
-    source = SimpleNamespace(get=acquire, close=transport.close)
+    source = SimpleNamespace(get=acquire, aclose=transport.aclose)
     middleware = [recorder(events, calls, name) for name in ("outer", "inner")]
     core = pool_runtime.WebSocketClientCore(source, middleware=middleware)
     return SimpleNamespace(
@@ -87,7 +87,7 @@ async def test_onion_records_a_successful_outcome(pool_runtime):
     assert onion.calls[0].outcome.result == "ok"
     assert onion.calls[0].outcome.error is None
     assert_one_onion_call(onion, onion.transport)
-    await onion.core.close()
+    await onion.core.aclose()
 
 
 async def test_onion_records_response_validation_errors(pool_runtime):
@@ -96,7 +96,7 @@ async def test_onion_records_response_validation_errors(pool_runtime):
         await onion.core.request(route(pool_runtime))
     assert onion.calls[0].outcome.error is raised.value
     assert_one_onion_call(onion, onion.transport)
-    await onion.core.close()
+    await onion.core.aclose()
 
 
 @pytest.mark.parametrize(
@@ -112,7 +112,7 @@ async def test_onion_records_the_original_error(
     assert raised.value is onion.errors[failure]
     assert onion.calls[0].outcome.error is raised.value
     assert_one_onion_call(onion, onion.transport if reaches_transport else None)
-    await onion.core.close()
+    await onion.core.aclose()
 
 
 async def test_retry_attempt_ids_share_one_logical_call(pool_runtime):
@@ -133,7 +133,7 @@ async def test_retry_attempt_ids_share_one_logical_call(pool_runtime):
         return transport
 
     source = SimpleNamespace(
-        get=acquire, close=transport.close, retry_delay_seconds=lambda _: 0
+        get=acquire, aclose=transport.aclose, retry_delay_seconds=lambda _: 0
     )
     core = pool_runtime.WebSocketClientCore(
         source,
@@ -145,7 +145,7 @@ async def test_retry_attempt_ids_share_one_logical_call(pool_runtime):
     assert calls[0].call_id == calls[1].call_id
     assert isinstance(calls[0].outcome.error, pool_runtime.WebSocketConnectionLostError)
     assert calls[1].outcome.result == "ok"
-    await core.close()
+    await core.aclose()
 
 
 @pytest.mark.parametrize("failure", [True, False])
@@ -180,7 +180,7 @@ async def test_cleanup_preserves_existing_error_and_cleanup_only_fault_never_ret
     assert calls[0].outcome.result is None
     assert sent == 1
     assert ("middleware cleanup failed" in caplog.text) == failure
-    await core.close()
+    await core.aclose()
 
 
 async def cancel_request(runtime, task, clock):
@@ -214,10 +214,10 @@ async def test_cancel_and_overall_timeout_finalize_pending_acquisition(
             entered.set()
             await asyncio.Future()
 
-        async def close():
+        async def aclose():
             pass
 
-        source = SimpleNamespace(get=acquire, close=close, request_timeout_seconds=5)
+        source = SimpleNamespace(get=acquire, aclose=aclose, request_timeout_seconds=5)
         core = pool_runtime.WebSocketClientCore(
             source, middleware=[recorder(events, calls, "metrics")]
         )
@@ -226,7 +226,7 @@ async def test_cancel_and_overall_timeout_finalize_pending_acquisition(
         error = await abandon(pool_runtime, task, clock)
         assert calls[0].outcome.error is error
         assert calls[0].transport is None
-        await core.close()
+        await core.aclose()
         assert not asyncio.all_tasks() - before
 
 
@@ -256,7 +256,7 @@ async def test_mutated_params_revalidated_before_send(pool_runtime):
         await core.request(method, params=Params(value=1))
     assert observed[0].error is raised.value
     assert not sent
-    await core.close()
+    await core.aclose()
 
 
 async def test_subscription_control_calls_have_scopes(pool_runtime):
@@ -296,7 +296,7 @@ async def test_subscription_control_calls_have_scopes(pool_runtime):
     ]
     assert all(call.outcome.error is None for call in calls)
     assert all(call.transport is not None for call in calls)
-    await core.close()
+    await core.aclose()
 
 
 async def test_middleware_entry_failure_is_application_error_without_retry(
@@ -335,7 +335,7 @@ async def test_middleware_entry_failure_is_application_error_without_retry(
         client_module.WebSocketClientMiddleware
         is pool_runtime.WebSocketClientMiddleware
     )
-    await core.close()
+    await core.aclose()
 
 
 @pytest.mark.parametrize("factory", ["constructor", "with_transports", "connect"])
@@ -376,7 +376,7 @@ async def test_outcome_success_is_the_validated_result(pool_runtime):
     )
     assert isinstance(result, Result)
     assert calls[0].outcome.result is result
-    await core.close()
+    await core.aclose()
 
 
 @pytest.mark.parametrize("phase", ["acquisition", "wire", "enter", "exit"])
@@ -404,7 +404,7 @@ async def test_close_interrupts_borrowed_requests_and_reports_outcome(
             await block()
         return transport
 
-    async def close():
+    async def aclose():
         pytest.fail("Borrowed source must remain open")
 
     class Blocking:
@@ -417,14 +417,14 @@ async def test_close_interrupts_borrowed_requests_and_reports_outcome(
                 await block()
 
     core = pool_runtime.WebSocketClientCore(
-        SimpleNamespace(get=acquire, close=close),
+        SimpleNamespace(get=acquire, aclose=aclose),
         close_transport=False,
         middleware=[recorder(events, calls, "metrics"), Blocking()],
     )
     task = asyncio.create_task(core.request(route(pool_runtime)))
     async with cancelled_on_exit(task):
         await asyncio.wait_for(started.wait(), 1)
-        await core.close()
+        await core.aclose()
         with pytest.raises(pool_runtime.WebSocketConnectionLostError) as raised:
             await asyncio.wait_for(task, 1)
         assert raised.value.sent is (phase in ("wire", "exit"))
@@ -449,7 +449,7 @@ async def test_close_preserves_prior_caller_cancellation(pool_runtime):
         task = asyncio.create_task(core.request(route(pool_runtime)))
         await asyncio.wait_for(started.wait(), 1)
         task.cancel("caller stopped")
-        await core.close()
+        await core.aclose()
         with pytest.raises(asyncio.CancelledError, match="caller stopped"):
             await task
         assert not core._active_requests
@@ -481,7 +481,7 @@ async def test_close_cannot_send_after_cancellation_resistant_acquisition(pool_r
     task = asyncio.create_task(core.request(route(pool_runtime)))
     async with cancelled_on_exit(task), released_on_exit(release):
         await asyncio.wait_for(started.wait(), 1)
-        await core.close()
+        await core.aclose()
         await asyncio.wait_for(cancelled.wait(), 1)
         release.set()
         with pytest.raises(pool_runtime.WebSocketConnectionLostError) as raised:
@@ -511,7 +511,7 @@ async def test_attempts_validate_params_and_isolate_transport_mutations(
     transport = Adapter()
     source = SimpleNamespace(
         get=lambda server: asyncio.sleep(0, result=transport),
-        close=transport.close,
+        aclose=transport.aclose,
         retry_delay_seconds=lambda _: 0,
     )
     core = pool_runtime.WebSocketClientCore(
@@ -524,4 +524,4 @@ async def test_attempts_validate_params_and_isolate_transport_mutations(
     assert await core.request(method, params=params) == "ok"
     assert sent == [[1, 2], [1, 2]]
     assert params.values == [1, 2]
-    await core.close()
+    await core.aclose()

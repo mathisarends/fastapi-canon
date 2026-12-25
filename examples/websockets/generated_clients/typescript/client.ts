@@ -75,6 +75,7 @@ export class AutomationClient {
   ) {
     this.#core = new WebSocketClientCore(transport, {
       ...options,
+      closeTransport: options?.closeTransport ?? false,
       supportsMetadata: true,
     });
     this.browser = new Browser(this.#core);
@@ -202,6 +203,7 @@ export class AutomationClient {
       }
     }
     return new AutomationClient(pool, {
+      closeTransport: true,
       middleware: options.middleware,
       retryAttempts: options.retryAttempts,
       retryAttemptTimeoutMs: options.retryAttemptTimeoutMs,

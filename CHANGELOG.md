@@ -186,6 +186,14 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   `end({ timeoutMs: null })` instead of `Infinity` to disable the upload
   deadline, or `end(timeout_seconds=None)` in Python. Use finite, nonnegative
   limits within the runtime's timer range.
+- Regenerate Python clients and replace `await client.close()` and
+  `await session.close()` with `await client.aclose()` and
+  `await session.aclose()`. Use `aclose()` on generated sockets and binary
+  streams and implement it on custom SDK transports. Native WebSocket
+  factories still return sockets with `close()`.
+- WebSocket clients now borrow injected transports. Set `close_transport=True`
+  or `closeTransport: true` when the client should close them. Clients created
+  with `connect()` still close their own connections.
 
 ### Added
 

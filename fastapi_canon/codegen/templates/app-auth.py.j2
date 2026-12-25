@@ -31,7 +31,7 @@ class AuthSession:
         self._responses: set[httpx.Response] = set()
         self.closed = False
 
-    async def close(self) -> None:
+    async def aclose(self) -> None:
         self.closed = True
         if pending := self._refreshing:
             pending.cancel()

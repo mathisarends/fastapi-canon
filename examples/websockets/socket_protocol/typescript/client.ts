@@ -68,6 +68,7 @@ export class CalculatorClient {
   ) {
     this.#core = new WebSocketClientCore(transport, {
       ...options,
+      closeTransport: options?.closeTransport ?? false,
       supportsMetadata: true,
     });
     this.calculator = new Calculator(this.#core);
@@ -196,6 +197,7 @@ export class CalculatorClient {
       }
     }
     return new CalculatorClient(pool, {
+      closeTransport: true,
       middleware: options.middleware,
       retryAttempts: options.retryAttempts,
       retryAttemptTimeoutMs: options.retryAttemptTimeoutMs,
