@@ -213,7 +213,7 @@ def test_check_loads_instances_or_one_factory_without_runtime_execution(
     application_module: Path, attribute: str
 ) -> None:
     result = _run_loaded_target(application_module, "check", attribute)
-    assert json.loads(result.stdout)["complete"]
+    assert json.loads(result.stdout)["applications"][0]["report"]["complete"]
 
 
 @pytest.mark.parametrize("attribute", ["nested.app", "nested.factory"])
@@ -268,8 +268,10 @@ def test_invalid_targets_have_actionable_sanitized_diagnostics(
     assert "was never awaited" not in output
     assert not (application_module / "contracts").exists()
     assert not (application_module / "sdk").exists()
-    if kind in ("inspect", "check"):
+    if kind == "inspect":
         assert json.loads(result.stdout)["error"]
+    if kind == "check":
+        assert json.loads(result.stdout)["applications"][0]["report"]["error"]
 
 
 @pytest.mark.parametrize("kind", ["inspect", "check"])

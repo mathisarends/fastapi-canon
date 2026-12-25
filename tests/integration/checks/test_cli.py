@@ -68,7 +68,8 @@ Composition(
             "check",
             "errors",
             str(tmp_path),
-            "--strict",
+            "--fail-on",
+            "warning",
             "--require-complete",
             "--format",
             "json",
@@ -79,7 +80,11 @@ Composition(
         timeout=30,
     )
     assert checked.returncode == int(code is not None), checked.stderr
-    report = json.loads(checked.stdout)
+    document = json.loads(checked.stdout)
+    assert document["schema_version"] == 1
+    (app_report,) = document["applications"]
+    assert app_report["name"] == Path.cwd().name
+    report = app_report["report"]
     (operation,) = report["operations"]
     assert operation["complete"]
     assert [finding["code"] for finding in operation["diagnostics"]] == (
@@ -183,7 +188,8 @@ def test_configured_applications_keep_their_bindings_and_report_together(
             str(repository / "beta" / "fastapi-canon.toml"),
             "--config",
             str(repository / "alpha" / "fastapi-canon.toml"),
-            "--strict",
+            "--fail-on",
+            "warning",
             "--format",
             "json",
         ]
@@ -203,6 +209,40 @@ def test_configured_applications_keep_their_bindings_and_report_together(
     assert alpha["diagnostics"] == []
 
 
+@pytest.mark.parametrize(("threshold", "status"), [("error", 0), ("warning", 1)])
+def test_default_config_and_command_line_use_the_same_threshold(
+    repository: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    threshold: str,
+    status: int,
+) -> None:
+    monkeypatch.chdir(repository / "beta")
+    path = Path("fastapi-canon.toml")
+    path.write_text(
+        path.read_text(encoding="utf-8") + f'fail-on = "{threshold}"\n',
+        encoding="utf-8",
+    )
+    assert canon_cli.main(["check", "errors", "--format", "json"]) == status
+    result = json.loads(capsys.readouterr().out)
+    assert result["schema_version"] == 1
+    (app,) = result["applications"]
+    assert app["name"] == "beta"
+    assert app["report"]["contract_gaps"] == 1
+    assert canon_cli.main(["check", "errors", "--fail-on", "warning"]) == 1
+
+
+def test_invalid_source_still_reports_the_check_envelope(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "invalid.py").write_text("def fail(:", encoding="utf-8")
+    status = canon_cli.main(["check", "errors", str(tmp_path), "--format", "json"])
+    assert status == 2
+    data = json.loads(capsys.readouterr().out)
+    assert data["schema_version"] == 1
+    assert data["applications"][0]["report"]["error"]
+
+
 def test_reference_root_resolves_definitions_from_the_command_line(
     repository: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -213,7 +253,8 @@ def test_reference_root_resolves_definitions_from_the_command_line(
             str(repository / "alpha" / "src"),
             "--reference-root",
             str(repository / "shared"),
-            "--strict",
+            "--fail-on",
+            "warning",
             "--require-complete",
         ]
     )
@@ -229,6 +270,8 @@ def test_reference_root_resolves_definitions_from_the_command_line(
     [
         (["alpha/src"], "", "cannot be combined"),
         ([], 'unknown = "x"', "unknown settings in checks.errors: unknown"),
+        ([], 'fail-on = "everything"', "checks.errors.fail-on"),
+        ([], "strict = true", "unknown settings in checks.errors: strict"),
         ([], 'roots = ["absent"]', "is not a directory"),
         ([], 'reference-roots = ["src"]', "duplicate module 'alpha_app'"),
         (["--config", "beta/fastapi-canon.toml"], "", "duplicate application name"),
@@ -300,10 +343,10 @@ def test_reviewed_entry_accepts_exactly_the_matching_finding(
     config = review(
         repository / "beta", through="beta_app.BetaRepository.get", name=name
     )
-    arguments = ["check", "errors", "--config", config, "--strict"]
+    arguments = ["check", "errors", "--config", config, "--fail-on", "warning"]
 
     status = canon_cli.main([*arguments, "--format", "json"])
-    report = json.loads(capsys.readouterr().out)
+    report = json.loads(capsys.readouterr().out)["applications"][0]["report"]
     canon_cli.main(arguments)
     text = capsys.readouterr().out
 
@@ -394,10 +437,10 @@ def test_reviewed_entry_of_an_incomplete_operation_is_not_stale(
         settings.read_text(encoding="utf-8").replace("require-complete = true\n", ""),
         encoding="utf-8",
     )
-    arguments = ["check", "errors", "--config", config, "--strict"]
+    arguments = ["check", "errors", "--config", config, "--fail-on", "warning"]
 
     status = canon_cli.main([*arguments, "--format", "json"])
-    report = json.loads(capsys.readouterr().out)
+    report = json.loads(capsys.readouterr().out)["applications"][0]["report"]
     canon_cli.main(arguments)
     text = capsys.readouterr().out
 

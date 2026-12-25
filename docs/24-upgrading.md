@@ -83,7 +83,7 @@ your app and regenerate its clients.
 
 ```console
 fastapi-canon check composition --app app.main:create_app
-fastapi-canon check errors src --strict --require-complete
+fastapi-canon check errors src --fail-on warning --require-complete
 fastapi-canon generate
 ```
 
@@ -517,7 +517,7 @@ Regenerate your TypeScript `app-sdk`. Call methods on their namespace, such as
 - Import `Inject` from `fastapi_canon` and FastAPI socket adapters from
   `fastapi_canon.integrations.websockets.adapters.fastapi`.
 - Handle oversized requests as 413 problems. Run
-  `fastapi-canon check errors src --strict` and review any `CAN003` findings.
+  `fastapi-canon check errors src --fail-on warning` and review any `CAN003` findings.
 
 See the [full 0.29.0 examples](https://github.com/mathisarends/fastapi-canon/blob/ef76483b134ba712ce22f4b58751528cd02e56c4/docs/24-upgrading.md#upgrade-to-0290).
 From 0.30.0, look up individual changes with
@@ -533,7 +533,7 @@ for streamed uploads and telemetry setup.
 ## Upgrade to 0.27.0
 
 Pass a fresh factory to `check composition --app` or use `check_app(app)`
-for a shared app. Rerun `fastapi-canon check errors src --strict --require-complete`
+for a shared app. Rerun `fastapi-canon check errors src --fail-on warning --require-complete`
 and declare errors from inherited dependencies. Regenerate TypeScript clients
 to use [credential renewal](integrations/websockets/08-clients.md#lazy-connections-and-multiple-servers).
 

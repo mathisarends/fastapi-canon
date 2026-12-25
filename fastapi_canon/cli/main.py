@@ -95,9 +95,9 @@ def _check_main(argv: Sequence[str]) -> int:
         from .composition import main as composition_main
 
         return composition_main(remaining)
-    from fastapi_canon.checks import main as check_main
+    from fastapi_canon.checks.cli import main as check_main
 
-    return check_main(remaining, prog="fastapi-canon check errors")
+    return check_main(remaining)
 
 
 def _skill_main(argv: Sequence[str]) -> int:

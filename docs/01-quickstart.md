@@ -171,7 +171,7 @@ With Uvicorn running, `uv run generated/watch.py` prints `1`.
 
 ```console
 uv run fastapi-canon generate --check --diff
-uv run fastapi-canon check errors src --strict --require-complete
+uv run fastapi-canon check errors src --fail-on warning --require-complete
 ```
 
 ---

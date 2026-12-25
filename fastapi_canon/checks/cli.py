@@ -1,10 +1,10 @@
 import argparse
 import json
 import sys
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
-from typing import Any
 
+from fastapi_canon.configuration import config_path
 from fastapi_canon.errors import ConfigurationError
 
 from .configuration import load_applications
@@ -14,16 +14,13 @@ _ROOT_CAUSES = 10
 _ANALYSIS_ERRORS = (OSError, SyntaxError, UnicodeError, ValueError)
 
 
-def main(
-    arguments: Sequence[str] | None = None,
-    *,
-    prog: str = "python -m fastapi_canon.checks",
-) -> int:
+def main(arguments: Sequence[str] | None = None) -> int:
+    prog = "fastapi-canon check errors"
     parser = argparse.ArgumentParser(
         prog=prog,
         description="Check explicit application exceptions against HTTP, SSE, WebSocket, WebRTC and MCP raises declarations without importing application code.",
         epilog="This is bounded source analysis, not proof of all runtime exception paths. "
-        "Use --strict and --require-complete together to reject both contract gaps and incomplete analysis. "
+        "Use --fail-on warning and --require-complete together to reject both contract gaps and incomplete analysis. "
         "Exit codes: 0 selected policy passes; 1 policy findings or stale reviewed entries; 2 invalid roots, configuration, source or arguments. "
         "With several --config files, the highest status of any application.",
     )
@@ -50,14 +47,15 @@ def main(
         help="fastapi-canon.toml or pyproject.toml with [checks.errors]; one application each, analyzed separately; repeatable",
     )
     parser.add_argument(
-        "--strict",
-        action="store_true",
-        help="Exit 1 for CAN001/CAN002 missing mappings or declarations (default: report gaps without failing)",
+        "--fail-on",
+        choices=("error", "warning"),
+        default="error",
+        help="Use warning to exit 1 for CAN001/CAN002 missing mappings or declarations (default: error)",
     )
     parser.add_argument(
         "--require-complete",
         action="store_true",
-        help="Exit 1 for CAN003 incomplete analysis or no supported operations; independent of --strict",
+        help="Exit 1 for CAN003 incomplete analysis or no supported operations; independent of --fail-on",
     )
     parser.add_argument(
         "--format",
@@ -67,30 +65,38 @@ def main(
     )
     args = parser.parse_args(arguments)
     if args.configs and (args.roots or args.references):
-        parser.exit(
-            2, f"{prog}: --config cannot be combined with roots or --reference-root\n"
+        return _fail(
+            parser,
+            args.format,
+            "--config cannot be combined with roots or --reference-root",
         )
     if not args.configs and not args.roots:
-        parser.error("supply import roots or --config")
+        if args.references or not config_path().is_file():
+            return _fail(parser, args.format, "supply import roots or --config")
+        args.configs = [config_path()]
     if not args.configs:
         try:
             report = analyze_error_contracts(args.roots, args.references)
         except _ANALYSIS_ERRORS as error:
-            parser.exit(2, f"{prog}: {error}\n")
+            return _fail(parser, args.format, str(error))
         if args.format == "json":
-            print(json.dumps(report.as_dict(), indent=2))
+            print_reports([(Path.cwd().name, report.as_dict())])
         else:
             _print(report)
-        return _status(report, strict=args.strict, complete=args.require_complete)
+        return _status(
+            report,
+            fail_on_warning=args.fail_on == "warning",
+            complete=args.require_complete,
+        )
     try:
         applications = load_applications(args.configs)
         for application in applications:
             if application.errors is None:
                 raise ConfigurationError(f"{application.path}: missing [checks.errors]")
     except (OSError, ValueError) as error:
-        parser.exit(2, f"{prog}: {error}\n")
+        return _fail(parser, args.format, str(error))
     status = 0
-    results: list[dict[str, Any]] = []
+    results: list[tuple[str, Mapping[str, object]]] = []
     for application in applications:
         settings = application.errors
         assert settings is not None
@@ -102,7 +108,7 @@ def main(
             )
         except _ANALYSIS_ERRORS as error:
             status = 2
-            results.append({"name": application.name, "report": {"error": str(error)}})
+            results.append((application.name, {"error": str(error)}))
             if args.format == "text":
                 print(f"{prog}: {error}", file=sys.stderr)
             continue
@@ -110,29 +116,34 @@ def main(
             status,
             _status(
                 report,
-                strict=args.strict or settings.strict,
+                fail_on_warning=args.fail_on == "warning" or settings.fail_on_warning,
                 complete=args.require_complete or settings.require_complete,
             ),
         )
-        results.append({"name": application.name, "report": report.as_dict()})
+        results.append((application.name, report.as_dict()))
         if args.format == "text":
             _print(report)
     if args.format == "json":
-        if len(results) == 1:
-            print(
-                json.dumps(
-                    {"name": results[0]["name"], **results[0]["report"]}, indent=2
-                )
-            )
-        else:
-            print(json.dumps({"schema_version": 1, "applications": results}, indent=2))
+        print_reports(results)
     return status
 
 
-def _status(report: ContractReport, *, strict: bool, complete: bool) -> int:
+def print_reports(reports: Sequence[tuple[str, Mapping[str, object]]]) -> None:
+    applications = [{"name": name, "report": report} for name, report in reports]
+    print(json.dumps({"schema_version": 1, "applications": applications}, indent=2))
+
+
+def _fail(parser: argparse.ArgumentParser, output: str, message: str) -> int:
+    if output == "json":
+        print_reports([(Path.cwd().name, {"error": message})])
+        return 2
+    parser.exit(2, f"{parser.prog}: {message}\n")
+
+
+def _status(report: ContractReport, *, fail_on_warning: bool, complete: bool) -> int:
     return int(
         bool(
-            (strict and report.gaps)
+            (fail_on_warning and report.gaps)
             or (complete and (report.incomplete or not report.operations))
             or report.stale
         )
@@ -175,7 +186,3 @@ def _print(report: ContractReport) -> None:
         print(
             "No supported Canon operations found; check the import roots and supported declaration forms."
         )
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())

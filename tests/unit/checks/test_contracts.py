@@ -38,7 +38,9 @@ def analyze(
     def run(source: str, prelude: str = PRELUDE) -> dict[str, Any]:
         (tmp_path / "api.py").write_text(dedent(prelude + source), encoding="utf-8")
         canon_cli.main(["check", "errors", str(tmp_path), "--format", "json"])
-        report: dict[str, Any] = json.loads(capsys.readouterr().out)
+        report: dict[str, Any] = json.loads(capsys.readouterr().out)["applications"][0][
+            "report"
+        ]
         return report
 
     return run
@@ -579,7 +581,9 @@ def third() -> None:
     (tmp_path / "api.py").write_text(dedent(PRELUDE + source), encoding="utf-8")
 
     canon_cli.main(["check", "errors", str(tmp_path), "--format", "json"])
-    causes = json.loads(capsys.readouterr().out)["root_causes"]
+    causes = json.loads(capsys.readouterr().out)["applications"][0]["report"][
+        "root_causes"
+    ]
     canon_cli.main(["check", "errors", str(tmp_path)])
     text = capsys.readouterr().out
 
@@ -630,7 +634,7 @@ async def read() -> None:
 """
     )
     status = canon_cli.main(
-        ["check", "errors", str(tmp_path), "--strict", "--require-complete"]
+        ["check", "errors", str(tmp_path), "--fail-on", "warning", "--require-complete"]
     )
 
     assert unused(report) == [

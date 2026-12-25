@@ -150,6 +150,14 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   or `database` for a `Database` instance. Use the corresponding `db --app` or
   `db --database` option. Select only one configuration for `db`, `inspect` and
   `contracts export`.
+- Use `fastapi-canon check errors` or `python -m fastapi_canon check errors` in
+  place of `python -m fastapi_canon.checks`. Replace `--strict` with
+  `--fail-on warning` and `[checks.errors] strict = true` with `fail-on = "warning"`.
+  For the default threshold, remove `strict = false` or set `fail-on = "error"`.
+- Handle exit 1 for incomplete coverage under `--require-complete` on both
+  checks. Exit 2 indicates invalid input. Parse `schema_version` and
+  `applications[].report` for JSON from either check, including direct roots
+  and single configurations. See [check output](docs/23-checks-and-diagnostics.md#cli-and-json).
 
 ### Added
 

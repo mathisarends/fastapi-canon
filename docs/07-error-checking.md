@@ -4,7 +4,7 @@ Run the source checker to find application exceptions missing from the
 `raises=` declarations of your [operations](#transports):
 
 ```console
-fastapi-canon check errors src --strict --require-complete
+fastapi-canon check errors src --fail-on warning --require-complete
 ```
 
 Run in the application's environment. Pass the Python import root (`src`
@@ -28,7 +28,7 @@ name = "e2e"  # default: the file's directory name
 [checks.errors]
 roots = ["src"]
 reference-roots = ["../backend/src"]
-strict = true
+fail-on = "warning"
 require-complete = false
 ```
 
@@ -36,11 +36,11 @@ require-complete = false
 fastapi-canon check errors --config backend/fastapi-canon.toml --config e2e/fastapi-canon.toml
 ```
 
-Command-line `--strict` and `--require-complete` add to the configured policy.
+Pass `--fail-on warning` or `--require-complete` to tighten the configured policy.
 In `pyproject.toml`, use `[tool.fastapi-canon.checks.errors]`. The exit status is
 the highest of all applications.
 
-JSON output for several files nests each report:
+JSON always contains one report per application, including when you pass roots.
 `{"schema_version": 1, "applications": [{"name": ..., "report": {...}}]}`.
 
 ## Reviewed findings
@@ -78,7 +78,7 @@ scanned source. Gate, router and operation `raises` combine. The checker
 follows named [gates](05-composition.md#access-gates) and their prerequisites,
 including `error=` and `denied=` references. Dynamic gate factories report CAN003.
 
-Default mode reports and exits zero. `--strict` exits one for CAN001/CAN002;
+The default threshold is `error`. `--fail-on warning` exits one for CAN001/CAN002.
 `--require-complete` exits one for CAN003 or a scan without
 supported operations. Invalid roots, duplicate modules and syntax errors exit two.
 The [quickstart](01-quickstart.md#step-6-check-for-drift-and-undeclared-errors) shows a minimal CI setup.

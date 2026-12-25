@@ -87,7 +87,9 @@ def analyze(
     def run(source: str, prelude: str = PRELUDE) -> dict[str, Any]:
         (tmp_path / "api.py").write_text(dedent(prelude + source), encoding="utf-8")
         canon_cli.main(["check", "errors", str(tmp_path), "--format", "json"])
-        report: dict[str, Any] = json.loads(capsys.readouterr().out)
+        report: dict[str, Any] = json.loads(capsys.readouterr().out)["applications"][0][
+            "report"
+        ]
         return report
 
     return run

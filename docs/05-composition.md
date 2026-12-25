@@ -310,7 +310,7 @@ Put error definitions needed by a worker in its features.
 
 ```console
 fastapi-canon check composition --app app.main:app
-fastapi-canon check errors src --strict
+fastapi-canon check errors src --fail-on warning
 ```
 
 The first reports missing providers, conflicting errors and undocumented

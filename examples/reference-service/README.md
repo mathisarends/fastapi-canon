@@ -54,7 +54,7 @@ declares `task_not_found`. Check the declarations and HTTP responses from the
 repository root.
 
 ```console
-uv run --frozen fastapi-canon check errors examples/reference-service/src --strict --require-complete
+uv run --frozen fastapi-canon check errors examples/reference-service/src --fail-on warning --require-complete
 uv run --frozen --directory examples/reference-service --project ../.. python -m pytest -q
 ```
 

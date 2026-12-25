@@ -59,9 +59,9 @@ async def endpoint() -> {"AsyncIterator[int]" if transport == "sse" else "None"}
     )
 
     status = canon_cli.main(
-        ["check", "errors", str(tmp_path), "--strict", "--format", "json"]
+        ["check", "errors", str(tmp_path), "--fail-on", "warning", "--format", "json"]
     )
-    report = json.loads(capsys.readouterr().out)
+    report = json.loads(capsys.readouterr().out)["applications"][0]["report"]
 
     (operation,) = report["operations"]
     expected = {"unmapped": ["CAN002"], "undeclared": ["CAN001"], "declared": []}
@@ -106,9 +106,11 @@ def test_reexported_helper_named_after_its_module_is_followed(
     )
 
     status = canon_cli.main(
-        ["check", "errors", str(tmp_path), "--strict", "--format", "json"]
+        ["check", "errors", str(tmp_path), "--fail-on", "warning", "--format", "json"]
     )
-    report: dict[str, Any] = json.loads(capsys.readouterr().out)
+    report: dict[str, Any] = json.loads(capsys.readouterr().out)["applications"][0][
+        "report"
+    ]
 
     (operation,) = report["operations"]
     (diagnostic,) = operation["diagnostics"]
