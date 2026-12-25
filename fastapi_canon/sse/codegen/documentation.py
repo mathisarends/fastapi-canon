@@ -13,7 +13,7 @@ def operation_doc(operation: Operation, language: ClientLanguage) -> str:
             "Parameter and body preparation may fail at the method call.",
             "Does not automatically reconnect, retry, or replay events.",
             "HTTP failures raise HttpError; reading or decoding failures raise "
-            "TransportError or StreamParseError. Application error events "
+            "TransportError or EventStreamParseError. Application error events "
             "remain events.",
         ]
     )
@@ -55,7 +55,7 @@ def operation_doc(operation: Operation, language: ClientLanguage) -> str:
                 "union, RequestOptions(unknown_events='ignore') skips unknown string "
                 "tags. Malformed known events, missing tags and invalid JSON "
                 "still fail.",
-                "StreamParseError exposes operation_id, category (invalid_json or "
+                "EventStreamParseError exposes operation_id, category (invalid_json or "
                 "invalid_event_schema), and validation_errors without input values. "
                 "Its data and chained cause may contain sensitive content; the "
                 "SDK does not log them automatically.",

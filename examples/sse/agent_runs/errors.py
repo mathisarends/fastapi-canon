@@ -3,10 +3,10 @@ from typing import cast
 
 from examples.sse.agent_runs.generated_python import (
     Client,
+    EventStreamParseError,
     HttpError,
     Problem,
     ProblemError,
-    StreamParseError,
     TransportError,
 )
 from examples.sse.agent_runs.generated_python.models import (
@@ -37,7 +37,7 @@ async def consume_with_errors(client: Client, run_id: str) -> None:
         # Responses that are not problem details, for example from a proxy.
         print("Unexpected HTTP response", error.status, error.details)
         raise
-    except StreamParseError as error:
+    except EventStreamParseError as error:
         print("Invalid event data", error.operation_id, error.category)
         raise
     except TransportError as error:

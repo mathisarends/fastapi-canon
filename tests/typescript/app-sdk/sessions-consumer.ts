@@ -1,6 +1,6 @@
 import {
   createClient,
-  WebSocketClientError,
+  WebSocketError,
   type WebSocketConnectOptions,
 } from "@example/api";
 
@@ -16,5 +16,5 @@ export async function useTerminal(
     terminal.state;
   // @ts-expect-error Session operations run only on their own connection.
   void api.terminal.write;
-  return { echoed, tabs, history, state, lost: WebSocketClientError };
+  return { echoed, tabs, history, state, lost: WebSocketError };
 }

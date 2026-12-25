@@ -3,7 +3,9 @@
 // Regenerate it from the OpenRPC document instead.
 
 import {
-  ClientError,
+  ApiError,
+  type ApiErrorOptions,
+  closeErrorCode,
   ProblemError,
   ProtocolError,
   TransportError,
@@ -362,7 +364,7 @@ export class WebSocketRenewals {
 function credentialsExpired(error: unknown): boolean {
   return (
     error instanceof WebSocketConnectionLostError &&
-    error.code === 1008 &&
+    error.closeCode === 1008 &&
     error.reason === "credentials_expired"
   );
 }
@@ -378,14 +380,14 @@ export function handshakeFailed(event: unknown): WebSocketConnectError {
 
 /** A browser reports a refused handshake without a status or close code. */
 function handshakeRefused(
-  error: WebSocketClientError,
+  error: WebSocketError,
 ): error is WebSocketConnectError {
   return (
     error instanceof WebSocketConnectError &&
     handshakeFailures.has(error) &&
     (error.status === 401 ||
       (error.status === undefined &&
-        (error.code === undefined || error.code === 1006)))
+        (error.closeCode === undefined || error.closeCode === 1006)))
   );
 }
 
@@ -558,7 +560,7 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     if (error instanceof WebSocketConnectionLostError)
       return (
         credentialsExpired(error) ||
-        ![1002, 1003, 1007, 1008, 1009].includes(error.code ?? 0)
+        ![1002, 1003, 1007, 1008, 1009].includes(error.closeCode ?? 0)
       );
     return false;
   }
@@ -693,7 +695,7 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
         } catch (cause) {
           if (this.#closed) throw this.#closedError();
           const error =
-            cause instanceof WebSocketClientError &&
+            cause instanceof WebSocketError &&
             !(cause instanceof WebSocketRequestTimeoutError)
               ? cause
               : WebSocketConnectError.fromCause(cause);
@@ -847,19 +849,16 @@ class StaticTransports implements WebSocketTransportSource {
   }
 }
 
-type WebSocketErrorOptions = { readonly cause?: unknown };
-
 /** Every WebSocket failure, including transport and response validation errors. */
-export class WebSocketClientError extends ClientError {
-  constructor(message: string, options?: WebSocketErrorOptions) {
-    super(message, options);
-    this.name = new.target.name;
+export class WebSocketError extends ApiError {
+  constructor(message: string, options?: ApiErrorOptions) {
+    super(message, { code: "websocket_error", ...options });
   }
 
   static override [Symbol.hasInstance](error: unknown): boolean {
     return (
       Function.prototype[Symbol.hasInstance].call(this, error) ||
-      (this === WebSocketClientError &&
+      (this === WebSocketError &&
         (error instanceof WebSocketTransportError ||
           error instanceof WebSocketResponseValidationError))
     );
@@ -867,9 +866,8 @@ export class WebSocketClientError extends ClientError {
 }
 
 export class WebSocketTransportError extends TransportError {
-  constructor(message: string, options?: WebSocketErrorOptions) {
-    super(message, options);
-    this.name = new.target.name;
+  constructor(message: string, options?: ApiErrorOptions) {
+    super(message, { code: "websocket_transport_error", ...options });
   }
 }
 
@@ -878,19 +876,23 @@ export class WebSocketResponseValidationError extends ProtocolError {
 
   constructor(
     readonly method: string,
-    options?: WebSocketErrorOptions,
+    options?: ApiErrorOptions,
   ) {
-    super(`Invalid response for WebSocket method ${method}`, options);
+    super(`Invalid response for WebSocket method ${method}`, {
+      code: "response_validation_error",
+      ...options,
+    });
   }
 }
 
 export class WebSocketRequestTimeoutError extends WebSocketTransportError {
   constructor(
     readonly method: string,
-    readonly timeout: number | undefined,
+    readonly timeoutMs: number | undefined,
   ) {
     super(
-      `WebSocket request ${method} timed out after ${timeout}ms (request timeout)`,
+      `WebSocket request ${method} timed out after ${timeoutMs}ms (request timeout)`,
+      { code: "request_timeout" },
     );
   }
 }
@@ -898,11 +900,14 @@ export class WebSocketRequestTimeoutError extends WebSocketTransportError {
 export class WebSocketConnectionLostError extends WebSocketTransportError {
   constructor(
     readonly sent: boolean,
-    readonly code: number | undefined = undefined,
+    readonly closeCode: number | undefined = undefined,
     readonly reason = "",
-    options?: WebSocketErrorOptions,
+    options?: ApiErrorOptions,
   ) {
-    super(`WebSocket connection lost (${code}): ${reason}`, options);
+    super(`WebSocket connection lost (${closeCode}): ${reason}`, {
+      ...options,
+      code: closeErrorCode(reason, "connection_lost"),
+    });
   }
 
   static fromCause(
@@ -923,11 +928,16 @@ export class WebSocketConnectError extends WebSocketTransportError {
   constructor(
     message: string,
     readonly permanent = false,
-    readonly status: number | undefined = undefined,
-    readonly code: number | undefined = undefined,
-    options?: WebSocketErrorOptions,
+    status: number | undefined = undefined,
+    readonly closeCode: number | undefined = undefined,
+    readonly reason = "",
+    options?: ApiErrorOptions,
   ) {
-    super(message, options);
+    super(message, {
+      ...options,
+      status,
+      code: closeErrorCode(reason, "connect_error"),
+    });
   }
 
   static fromCause(error: unknown): WebSocketConnectError {
@@ -940,12 +950,13 @@ export class WebSocketConnectError extends WebSocketTransportError {
       source.statusCode ??
       source.status;
     const status = typeof value === "number" ? value : undefined;
-    const { code } = closeInfo(error);
+    const { code, reason } = closeInfo(error);
     return new WebSocketConnectError(
       "Could not open the WebSocket connection",
       status === 401 || status === 403 || status === 404 || code === 1008,
       status,
       code,
+      reason,
       { cause: error },
     );
   }
@@ -976,42 +987,55 @@ function closeInfo(error: unknown): {
   };
 }
 
-export class WebSocketRemoteError extends WebSocketClientError {
+export class WebSocketRemoteError extends WebSocketError {
   constructor(
     readonly numericCode: number,
-    readonly code: string,
+    code: string,
     message: string,
     readonly details?: unknown,
   ) {
-    super(message);
-    this.name = "WebSocketRemoteError";
+    super(message, {
+      code: code || "remote_error",
+      issues: errorObject(details).issues,
+    });
   }
 }
 
 /** The opener for a binary stream or socket is missing or unusable. */
-export class WebSocketStreamsUnavailableError extends WebSocketClientError {}
+export class WebSocketOpenerError extends WebSocketError {
+  constructor(message: string, options?: ApiErrorOptions) {
+    super(message, { code: "websocket_opener_error", ...options });
+  }
+}
 
-/** Raised when a binary stream or socket ended because the server closed it. */
-export class WebSocketStreamClosed extends WebSocketClientError {}
+/** Raised when the server closed a binary stream or socket. */
+export class WebSocketClosedError extends WebSocketError {
+  constructor(message: string, options?: ApiErrorOptions) {
+    super(message, { code: "websocket_closed", ...options });
+  }
+}
 
-/** Raised when the server closed a binary stream or socket with an error code. */
-export class WebSocketStreamFailed extends WebSocketClientError {
-  readonly code: number;
-  readonly reason: string;
-
-  constructor(code: number, reason = "") {
+/** Raised when a binary stream or socket ended with an error code. */
+export class WebSocketFailedError extends WebSocketError {
+  constructor(
+    readonly closeCode: number,
+    readonly reason = "",
+  ) {
     super(
-      reason
-        ? `The WebSocket closed with code ${code}: ${reason}`
-        : `The WebSocket closed with code ${code}`,
+      `The WebSocket closed with code ${closeCode}` +
+        (reason ? `: ${reason}` : ""),
+      {
+        code: closeErrorCode(
+          reason,
+          closeCode === 1008 ? "websocket_refused" : "websocket_failed",
+        ),
+      },
     );
-    this.code = code;
-    this.reason = reason;
   }
 }
 
 /** Raised when the server refused a binary stream or socket by policy (1008). */
-export class WebSocketStreamRefused extends WebSocketStreamFailed {}
+export class WebSocketRefusedError extends WebSocketFailedError {}
 
 export class WebSocketClientCore {
   readonly #middleware: readonly WebSocketClientMiddleware[];
@@ -1108,7 +1132,7 @@ export class WebSocketClientCore {
     signal?: AbortSignal,
   ): Promise<Connection> {
     if (this.socketOpener === undefined) {
-      throw new WebSocketStreamsUnavailableError(
+      throw new WebSocketOpenerError(
         "No socket opener configured; pass socketOpener",
       );
     }
@@ -1437,7 +1461,9 @@ export class WebSocketClientCore {
               !("streamId" in result) ||
               typeof result.streamId !== "string")
           )
-            throw new Error("Invalid message stream response");
+            throw new WebSocketTransportError(
+              "Invalid message stream response",
+            );
           return result;
         },
       },
@@ -1615,7 +1641,7 @@ export class WebSocketClientCore {
               );
             }
             if (problem !== undefined)
-              throw new ProblemError(parseProblem(problem, true));
+              throw new ProblemError(parseProblem(problem, true), error.code);
             throw new WebSocketRemoteError(
               error.code,
               code,
@@ -1834,7 +1860,7 @@ export class WebSocketClientCore {
         for (const subscriber of hub.subscribers) subscriber.queue.end();
       } else {
         const failure =
-          error instanceof WebSocketClientError ||
+          error instanceof WebSocketError ||
           error instanceof TransportError ||
           error instanceof ProtocolError
             ? error

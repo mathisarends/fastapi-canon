@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import {
-  ClientError,
+  ApiError,
   createClient,
   ProtocolError,
   TransportError,
-  WebSocketClientError,
+  WebSocketError,
   WebSocketConnectError,
 } from "@example/api";
 
@@ -32,9 +32,9 @@ await assert.rejects(offline.terminal.connect(), (error) => {
   assert.equal(error.permanent, false);
   for (const type of [
     WebSocketConnectError,
-    WebSocketClientError,
+    WebSocketError,
     TransportError,
-    ClientError,
+    ApiError,
   ])
     assert.ok(error instanceof type, type.name);
   return !(error instanceof ProtocolError);

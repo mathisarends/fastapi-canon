@@ -8,7 +8,7 @@ import type { Problem } from "./problem";
 }
 {% endfor %}
 const problemTypes: Readonly<
-  Record<string, new (problem: any) => ProblemError>
+  Record<string, new (problem: any, numericCode: number) => ProblemError>
 > = {% if errors %}{
 {% for error in errors %}  {{ error.problem_type | literal }}: {{ error.code | schema_name }}Error,
 {% endfor %}};{% else %}{};{% endif %}
@@ -25,5 +25,5 @@ export function errorFromResponse(
   }
   const parsed = parseProblem(problem, true);
   const ErrorType = problemTypes[parsed.type] ?? ProblemError<Problem>;
-  return new ErrorType(parsed);
+  return new ErrorType(parsed, numericCode);
 }

@@ -5,7 +5,7 @@
 import { ProtocolError, TransportError } from "./problem.js";
 import { errorFromResponse } from "./errors.js";
 import {
-  WebSocketClientError,
+  WebSocketError,
   WebSocketConnectError,
   WebSocketConnectionLostError,
   WebSocketRequestTimeoutError,
@@ -26,7 +26,7 @@ export type ClientTransport = {
   readonly droppedNotifications?: number | undefined;
   startNotifications?(): void;
   close(): Promise<void>;
-  readonly closed?: Promise<WebSocketClientError | undefined> | undefined;
+  readonly closed?: Promise<WebSocketError | undefined> | undefined;
 };
 
 export type WebSocketFactory = (
@@ -118,9 +118,9 @@ export class WebSocketTransport implements ClientTransport {
   #nextRequestId = 1;
   #closed = false;
   #failed = false;
-  readonly closed: Promise<WebSocketClientError | undefined>;
-  readonly #resolveClosed: (error: WebSocketClientError | undefined) => void;
-  #failure?: WebSocketClientError | undefined;
+  readonly closed: Promise<WebSocketError | undefined>;
+  readonly #resolveClosed: (error: WebSocketError | undefined) => void;
+  #failure?: WebSocketError | undefined;
   #heartbeatIntervalMs?: number | undefined;
   readonly #heartbeatTimeoutMs: number;
   readonly #consecutiveTimeoutLimit: number;
@@ -131,7 +131,7 @@ export class WebSocketTransport implements ClientTransport {
 
   private constructor(socket: SocketLike, options: WebSocketOptions) {
     this.#socket = socket;
-    let resolveClosed!: (error: WebSocketClientError | undefined) => void;
+    let resolveClosed!: (error: WebSocketError | undefined) => void;
     this.closed = new Promise((resolve) => {
       resolveClosed = resolve;
     });
@@ -398,7 +398,7 @@ export class WebSocketTransport implements ClientTransport {
       this.#scheduleHeartbeat();
     } catch (error) {
       this.#fail(
-        error instanceof WebSocketClientError ||
+        error instanceof WebSocketError ||
           error instanceof TransportError ||
           error instanceof ProtocolError
           ? error
@@ -471,7 +471,7 @@ export class WebSocketTransport implements ClientTransport {
       );
   }
 
-  #fail(error: WebSocketClientError, unexpected = true): void {
+  #fail(error: WebSocketError, unexpected = true): void {
     if (this.#failed) return;
     this.#failed = true;
     if (this.#heartbeatTimer !== undefined) clearTimeout(this.#heartbeatTimer);

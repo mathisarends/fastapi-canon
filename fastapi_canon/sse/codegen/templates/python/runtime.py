@@ -17,7 +17,7 @@ from pydantic import JsonValue, TypeAdapter, ValidationError
 from pydantic_core import ErrorDetails
 
 from fastapi_canon.codegen.templates.problem import (
-    ClientError,
+    ApiError,
     ProblemError,
     ProtocolError,
     TransportError,
@@ -29,15 +29,23 @@ _LINE_END = re.compile(r"\r\n|\r|\n")
 DEFAULT_TIMEOUT = httpx.Timeout(None, connect=10.0)
 
 
-class HttpError(ClientError):
+class HttpError(ApiError):
     def __init__(self, response: httpx.Response, details: JsonValue) -> None:
-        self.status = response.status_code
+        status = response.status_code
         self.response = response
         self.details = details
-        super().__init__(f"HTTP {self.status} {response.reason_phrase}")
+        super().__init__(
+            f"HTTP {status} {response.reason_phrase}",
+            status=status,
+            code=f"http_{status}",
+        )
 
 
-class StreamParseError(ProtocolError):
+class EventStreamError(ProtocolError):
+    code = "event_stream_error"
+
+
+class EventStreamParseError(EventStreamError):
     """Invalid event data. Raw data and chained exceptions may contain secrets."""
 
     def __init__(
@@ -52,7 +60,9 @@ class StreamParseError(ProtocolError):
         self.operation_id = operation_id
         self.category = category
         self.validation_errors = validation_errors or []
-        super().__init__("Invalid JSON or event schema in SSE data")
+        super().__init__(
+            "Invalid JSON or event schema in SSE data", code="event_stream_parse_error"
+        )
 
 
 class _Default(Enum):
@@ -304,7 +314,7 @@ class Transport:
                     .lower()
                 )
                 if media != "text/event-stream":
-                    raise ProtocolError(
+                    raise EventStreamError(
                         f"Expected text/event-stream, received {media!r}"
                     )
                 async for event, payload in _iter_frames(response, strict=canon_stream):
@@ -313,11 +323,11 @@ class Transport:
                             try:
                                 complete = _JSON_ADAPTER.validate_json(payload)
                             except ValidationError as exc:
-                                raise ProtocolError(
+                                raise EventStreamError(
                                     "Invalid canon.complete event"
                                 ) from exc
                             if complete != {}:
-                                raise ProtocolError("Invalid canon.complete event")
+                                raise EventStreamError("Invalid canon.complete event")
                             return
                         if event == "canon.problem":
                             try:
@@ -325,7 +335,7 @@ class Transport:
                                     _JSON_ADAPTER.validate_json(payload), embedded=True
                                 )
                             except ValidationError as exc:
-                                raise ProtocolError(
+                                raise EventStreamError(
                                     "Invalid canon.problem event"
                                 ) from exc
                             selected = (
@@ -339,12 +349,12 @@ class Transport:
                                         _JSON_ADAPTER.validate_json(payload)
                                     )
                                 except ValidationError as exc:
-                                    raise ProtocolError(
+                                    raise EventStreamError(
                                         "Invalid declared event stream problem"
                                     ) from exc
                                 raise ProblemError(typed)
                             raise ProblemError(problem)
-                        raise ProtocolError("Unknown Canon control event")
+                        raise EventStreamError("Unknown Canon control event")
                     try:
                         yield adapter.validate_json(payload)
                     except ValidationError as exc:
@@ -370,7 +380,7 @@ class Transport:
                             if any(error["type"] == "json_invalid" for error in details)
                             else "invalid_event_schema"
                         )
-                        raise StreamParseError(
+                        raise EventStreamParseError(
                             payload,
                             operation_id=operation_id,
                             category=category,
@@ -383,7 +393,7 @@ class Transport:
         except httpx.HTTPError as exc:
             raise TransportError("SSE HTTP transport failed") from exc
         except UnicodeDecodeError as exc:
-            raise ProtocolError("Invalid UTF-8 in SSE stream") from exc
+            raise EventStreamError("Invalid UTF-8 in SSE stream") from exc
 
 
 @cache

@@ -1,14 +1,31 @@
 import assert from "node:assert/strict";
 import {
-  ClientError,
+  ApiError,
+  EventStreamParseError,
+  EventStreamError,
+  WebSocketRequestTimeoutError,
+  WebSocketConnectionLostError,
+  WebSocketRemoteError,
+  WebSocketProjectMissingError,
   createClient,
   HttpError,
   TransportError,
   ProblemError,
   problemCodes,
   problemFrom,
-  WebSocketClientError,
+  WebSocketError,
 } from "@example/api";
+
+assert.ok(EventStreamParseError.prototype instanceof EventStreamError);
+assert.ok(WebSocketRequestTimeoutError.prototype instanceof WebSocketError);
+const lost = new WebSocketConnectionLostError(true, 1011, "internal_error");
+assert.equal(lost.code, "internal_error");
+assert.equal(lost.closeCode, 1011);
+const remote = new WebSocketRemoteError(-32602, "validation_error", "Invalid", {
+  issues: [{ path: ["params", "id"], code: "missing", message: "Required" }],
+});
+assert.equal(remote.numericCode, -32602);
+assert.deepEqual(remote.issues[0].path, ["params", "id"]);
 
 const baseUrl = process.argv[2];
 assert.throws(() => createClient({ baseUrl: "/" }), /browser/);
@@ -97,9 +114,9 @@ try {
   await assert.rejects(
     session.projects.cancel({ project_id: 1 }),
     (error) =>
-      error instanceof WebSocketClientError &&
+      error instanceof WebSocketError &&
       error instanceof TransportError &&
-      error instanceof ClientError,
+      error instanceof ApiError,
   );
   await session.projects.cancel({ project_id: 1 });
   assert.equal(renewals, 1);
@@ -111,6 +128,10 @@ try {
   ]) {
     await assert.rejects(run, (error) => {
       const problem = problemFrom(error);
+      assert.ok(error instanceof ApiError);
+      assert.equal(error.code, problemCodes.projectMissing);
+      assert.equal(error.status, status);
+      if (error.numericCode !== undefined) assert.ok(error instanceof WebSocketProjectMissingError);
       assert.equal(problem?.code, problemCodes.projectMissing);
       assert.equal(problem.detail, "Choose another project.");
       assert.equal(problem.replacement, null);

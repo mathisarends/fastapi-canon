@@ -51,7 +51,8 @@ def _render_runtime_init(ir: ClientIr, options: PythonClientOptions) -> str:
     exported.extend(["ClientConnection", "WebSocketTransportPool"])
     imports.add(
         ".problem",
-        "ClientError",
+        "ApiError",
+        "ValidationIssue",
         "Problem",
         "ProblemError",
         "ProtocolError",
@@ -60,7 +61,8 @@ def _render_runtime_init(ir: ClientIr, options: PythonClientOptions) -> str:
     )
     exported.extend(
         [
-            "ClientError",
+            "ApiError",
+            "ValidationIssue",
             "Problem",
             "ProblemError",
             "ProtocolError",
@@ -77,17 +79,18 @@ def _render_runtime_init(ir: ClientIr, options: PythonClientOptions) -> str:
     )
     imports.add(
         ".errors",
-        "WebSocketClientError",
+        "WebSocketError",
         "WebSocketConnectError",
         "WebSocketConnectionLostError",
-        "WebSocketNotificationValidationError",
+        "WebSocketStreamValidationError",
         "WebSocketRemoteError",
         "WebSocketRequestTimeoutError",
         "WebSocketResponseValidationError",
-        "WebSocketStreamClosed",
-        "WebSocketStreamFailed",
-        "WebSocketStreamRefused",
-        "WebSocketStreamsUnavailableError",
+        "BinaryStreamTimeoutError",
+        "WebSocketClosedError",
+        "WebSocketFailedError",
+        "WebSocketRefusedError",
+        "WebSocketOpenerError",
         "WebSocketTransportError",
     )
     imports.add(
@@ -111,7 +114,7 @@ def _render_runtime_init(ir: ClientIr, options: PythonClientOptions) -> str:
         [
             "JsonValue",
             "WebSocketConnectionState",
-            "WebSocketClientError",
+            "WebSocketError",
             "WebSocketConnectError",
             "WebSocketConnectionLostError",
             "WebSocketContractInfo",
@@ -119,17 +122,18 @@ def _render_runtime_init(ir: ClientIr, options: PythonClientOptions) -> str:
             "WebSocketNotificationOverflowHandler",
             "WebSocketClientCall",
             "WebSocketClientCallOutcome",
-            "WebSocketNotificationValidationError",
+            "WebSocketStreamValidationError",
             "WebSocketRemoteError",
             "WebSocketRequestTimeoutError",
             "WebSocketResponseValidationError",
             "WebSocketRouteInfo",
             "WebSocketServerInfo",
             "WebSocketServerVariable",
-            "WebSocketStreamClosed",
-            "WebSocketStreamFailed",
-            "WebSocketStreamRefused",
-            "WebSocketStreamsUnavailableError",
+            "BinaryStreamTimeoutError",
+            "WebSocketClosedError",
+            "WebSocketFailedError",
+            "WebSocketRefusedError",
+            "WebSocketOpenerError",
             "ClientTransport",
             "WebSocketTransportDescriptor",
             "WebSocketTransportError",

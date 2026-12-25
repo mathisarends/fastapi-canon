@@ -1,5 +1,5 @@
 import {
-  HttpError, ProblemError, StreamParseError, TransportError,
+  HttpError, ProblemError, EventStreamParseError, TransportError,
   type Client, type RequestOptions, type RequestValidationProblem,
 } from "./generated/index.js";
 
@@ -26,7 +26,7 @@ export async function consumeWithErrors(
     } else if (error instanceof HttpError) {
       // Responses that are not problem details, for example from a proxy.
       console.error("Unexpected HTTP response", error.status, error.details);
-    } else if (error instanceof StreamParseError) {
+    } else if (error instanceof EventStreamParseError) {
       console.error("Invalid event JSON", error.data);
     } else if (error instanceof TransportError) {
       console.error("Stream transport failed", error.message);

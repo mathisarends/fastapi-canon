@@ -670,7 +670,7 @@ async def test_socket_reset_is_a_client_error_with_cause_and_sent_state(
         call = asyncio.create_task(transport.request("inflight"))
         await socket.sent.get()
         broken.set()
-        with pytest.raises(websocket_runtime.WebSocketClientError) as raised:
+        with pytest.raises(websocket_runtime.WebSocketError) as raised:
             await call
         assert isinstance(raised.value, websocket_runtime.WebSocketConnectionLostError)
         assert raised.value.sent is True
@@ -697,7 +697,7 @@ async def test_send_that_delivers_then_raises_is_never_classified_unsent(
 
     socket = Socket()
     transport = websocket_runtime.WebSocketTransport(socket, request_timeout=None)
-    with pytest.raises(websocket_runtime.WebSocketClientError) as raised:
+    with pytest.raises(websocket_runtime.WebSocketError) as raised:
         await transport.request("delivered")
     assert isinstance(raised.value, websocket_runtime.WebSocketConnectionLostError)
     assert raised.value.sent is True
@@ -715,7 +715,7 @@ async def test_request_timeout_has_method_and_timeout_fields(websocket_runtime):
             await transport.request("slow")
         assert isinstance(raised.value, websocket_runtime.WebSocketRequestTimeoutError)
         assert raised.value.method == "slow"
-        assert raised.value.timeout == 0
+        assert raised.value.timeout_seconds == 0
         assert not transport.closed.done()
 
 
@@ -756,14 +756,14 @@ async def test_connect_errors_preserve_handshake_classification(
     async def factory(url, **kwargs):
         raise original
 
-    with pytest.raises(websocket_runtime.WebSocketClientError) as raised:
+    with pytest.raises(websocket_runtime.WebSocketError) as raised:
         await websocket_runtime.WebSocketTransport.open(
             "ws://test", socket_factory=factory
         )
     assert isinstance(raised.value, websocket_runtime.WebSocketConnectError)
     assert raised.value.permanent is permanent
     assert raised.value.status == status
-    assert raised.value.code == code
+    assert raised.value.close_code == code
     assert raised.value.__cause__ is original
 
 
@@ -792,17 +792,17 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
             )
             notifications = transport.notifications()
             listening = asyncio.create_task(anext(notifications))
-            with pytest.raises(websocket_runtime.WebSocketClientError) as raised:
+            with pytest.raises(websocket_runtime.WebSocketError) as raised:
                 await transport.request("disconnect.fail")
             assert isinstance(
                 raised.value, websocket_runtime.WebSocketConnectionLostError
             )
-            assert raised.value.code == 1011
+            assert raised.value.close_code == 1011
             assert raised.value.reason == "server failure"
             assert raised.value.sent is True
             with pytest.raises(websocket_runtime.WebSocketConnectionLostError):
                 await listening
-            assert (await transport.closed).code == 1011
+            assert (await transport.closed).close_code == 1011
             await notifications.aclose()
 
 
@@ -841,7 +841,7 @@ async def test_simultaneous_interrupted_sends_keep_their_own_delivery_state(
             isinstance(e, websocket_runtime.WebSocketConnectionLostError)
             for e in outcomes
         )
-        assert all(e.sent is True and e.code == 1011 for e in outcomes)
+        assert all(e.sent is True and e.close_code == 1011 for e in outcomes)
         with pytest.raises(websocket_runtime.WebSocketConnectionLostError) as unsent:
             await transport.request("never sent")
         assert unsent.value.sent is False

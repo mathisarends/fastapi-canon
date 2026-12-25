@@ -263,7 +263,7 @@ def test_the_index_exports_everything_a_caller_needs(
     assert 'export * from "./errors.js";' in index
     assert 'export { routes, notifications } from "./routes.js";' in index
     for name in (
-        "WebSocketClientError",
+        "WebSocketError",
         "WebSocketConnectError",
         "WebSocketConnectionLostError",
         "WebSocketRemoteError",
@@ -512,10 +512,10 @@ def test_sdk_error_types_do_not_require_upgrading_the_consumers_lib_target(
     consumer.write_text(
         dedent("""
         import {
-          WebSocketClientError, WebSocketConnectionLostError, WebSocketConnectError,
+          WebSocketError, WebSocketConnectionLostError, WebSocketConnectError,
         } from "./generated";
         const cause = new Error("reset");
-        const error: WebSocketClientError = new WebSocketConnectionLostError(
+        const error: WebSocketError = new WebSocketConnectionLostError(
           true, 1011, "closed", { cause },
         );
         const connect = WebSocketConnectError.fromCause(cause);

@@ -5,14 +5,21 @@ from dataclasses import dataclass
 from fastapi_canon.codegen.errors import ClientNameError
 from fastapi_canon.codegen.models import AUTH_TYPES
 from fastapi_canon.codegen.operations import SdkOperations
+from fastapi_canon.codegen.problems import websocket_errors
 from fastapi_canon.codegen.templating import python_import
 from fastapi_canon.sse.codegen import identifier
 
 from .http import FEATURE_IMPORTS, PythonMethod, python_string
 
 type _Group = dict[str, PythonMethod | _Group]
-_ROOT = ("ClientError", "Problem", "ProblemError", "ProtocolError", "TransportError")
-_WEBSOCKET = ("WebSocketClientError", "WebSocketConnectError", "WebSocketRemoteError")
+_ROOT = (
+    "ApiError",
+    "ValidationIssue",
+    "Problem",
+    "ProblemError",
+    "ProtocolError",
+    "TransportError",
+)
 _SESSION = frozenset({"state", "closed", "close"})
 _RESERVED = frozenset(
     {
@@ -310,6 +317,7 @@ def package_exports(
     models: Iterable[str],
     flags: Set[str],
     websocket_exports: Mapping[str, str],
+    websocket_problems: tuple[str, ...],
     errors: list[str],
 ) -> str:
     groups = {
@@ -320,9 +328,12 @@ def package_exports(
         "models": tuple(sorted(models)),
     }
     if "sse" in flags:
-        groups["sse"] = ("RequestOptions", "StreamParseError")
+        groups["sse"] = ("RequestOptions", "EventStreamError", "EventStreamParseError")
     if "websocket" in flags:
-        groups["websocket"] = _WEBSOCKET
+        groups["websocket"] = (
+            *websocket_errors(flags),
+            "WebSocketStreamValidationError",
+        )
     lines = []
     seen = set()
     for module, names in groups.items():
@@ -331,6 +342,12 @@ def package_exports(
                 raise ClientNameError(f"Duplicate Python SDK export: {name}")
             seen.add(name)
             lines.append(f"from .{module} import {name} as {name}")
+    for error in websocket_problems:
+        public = f"WebSocket{error}"
+        if public in seen:
+            raise ClientNameError(f"Duplicate Python SDK export: {public}")
+        seen.add(public)
+        lines.append(f"from .websocket import {error} as {public}")
     for name, local in sorted(websocket_exports.items()):
         if not name.isidentifier() or keyword.iskeyword(name) or name in seen:
             raise ClientNameError(

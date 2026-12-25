@@ -91,7 +91,7 @@ Use it only for output models. Request models would get the wrong schema.
 
 | Unknown event variant | Default | Change it with |
 | --- | --- | --- |
-| Python | Raises `StreamParseError` | `RequestOptions(unknown_events="ignore")` |
+| Python | Raises `EventStreamParseError` | `RequestOptions(unknown_events="ignore")` |
 | TypeScript | Passes it to your loop | `{ unknownEvents: "ignore" }` |
 
 ```python

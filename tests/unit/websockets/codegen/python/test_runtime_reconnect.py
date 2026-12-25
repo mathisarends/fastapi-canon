@@ -51,7 +51,7 @@ async def stay_connecting(runtime, source, transport, clock):
 async def enter_backoff(runtime, source, transport, clock):
     await source.get("a")
     transport.closed.set_result(
-        runtime.WebSocketConnectionLostError(sent=False, code=1012)
+        runtime.WebSocketConnectionLostError(sent=False, close_code=1012)
     )
     await clock.sleeps.get()
 
@@ -137,7 +137,7 @@ async def test_full_jitter_caps_delay_and_exhaustion_preserves_last_error(
     )
     await source.get("a")
     transport.closed.set_result(
-        pool_runtime.WebSocketConnectionLostError(sent=False, code=1001)
+        pool_runtime.WebSocketConnectionLostError(sent=False, close_code=1001)
     )
     for expected in (0.125, 0.25, 0.25):
         delay, release = await asyncio.wait_for(clock.sleeps.get(), 1)
@@ -287,7 +287,7 @@ async def test_classifier_override_and_callback_failures_preserve_cleanup(
     await source.get("a")
     transport.closed.set_result(
         pool_runtime.WebSocketConnectionLostError(
-            sent=False, code=1008, reason="credential_expired"
+            sent=False, close_code=1008, reason="credential_expired"
         )
     )
     delay, release = await asyncio.wait_for(clock.sleeps.get(), 1)
@@ -311,7 +311,7 @@ async def test_zero_reconnect_budget_stops_without_an_attempt(pool_runtime):
 
     source = pool(pool_runtime, factory, reconnect=True, reconnect_max_attempts=0)
     await source.get("a")
-    error = pool_runtime.WebSocketConnectionLostError(sent=False, code=1001)
+    error = pool_runtime.WebSocketConnectionLostError(sent=False, close_code=1001)
     transport.closed.set_result(error)
     assert await source.closed is error and calls == 1
     await source.close()
@@ -353,7 +353,7 @@ async def test_terminal_server_does_not_replace_other_server_transport(pool_runt
     )
     await source.open_all()
     error = pool_runtime.WebSocketConnectionLostError(
-        sent=False, code=1008, reason="forbidden"
+        sent=False, close_code=1008, reason="forbidden"
     )
     transports["a"].closed.set_result(error)
     assert await source.closed is error
@@ -491,6 +491,6 @@ async def test_proactive_recovery_refreshes_headers_or_surfaces_permanent_reject
             await factory.sockets[0].client_disconnect(*close)
             server, state, error = await asyncio.wait_for(states.get(), 1)
             assert server == client_module.ServerName.PRIMARY
-            assert state == "reconnecting" and error.code == close[0]
+            assert state == "reconnecting" and error.close_code == close[0]
             await settles(client_module, client, factory, states)
             assert factory.attempts == 2 and header_calls == 2

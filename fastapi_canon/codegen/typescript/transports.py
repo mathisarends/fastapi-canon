@@ -16,6 +16,7 @@ class Transports:
         self.files: dict[str, str] = {}
         self.operations: list[SdkOperation] = []
         self.flags: set[str] = set()
+        self.websocket_errors: tuple[str, ...] = ()
 
 
 def sse_transport(result: Transports, types: SchemaTypes) -> None:

@@ -128,11 +128,11 @@ class LoopbackStream:
         except Disconnect:
             code, reason = self._client.close_code, self._client.close_reason
             if code == 1000:
-                raise self._package.WebSocketStreamClosed("closed") from None
+                raise self._package.WebSocketClosedError("closed") from None
             failure = (
-                self._package.WebSocketStreamRefused
+                self._package.WebSocketRefusedError
                 if code == 1008
-                else self._package.WebSocketStreamFailed
+                else self._package.WebSocketFailedError
             )
             raise failure(code, reason) from None
 
@@ -185,11 +185,12 @@ async def test_sink_sends_frames_and_ends_on_normal_exit(
 async def test_sink_end_reports_server_failures(client_package: ModuleType) -> None:
     client = _client(client_package, Recording())
 
-    with pytest.raises(client_package.WebSocketStreamFailed) as failure:
+    with pytest.raises(client_package.WebSocketFailedError) as failure:
         async with client.uploads.audio() as sink:
             await sink.send(b"fail")
 
-    assert failure.value.code == 1011
+    assert failure.value.code == "internal_error"
+    assert failure.value.close_code == 1011
     assert failure.value.reason == "internal_error"
 
 
@@ -206,7 +207,7 @@ async def test_sink_end_gives_up_when_the_server_never_closes(
 
         async def receive(self) -> bytes:
             await self.closed.wait()
-            raise client_package.WebSocketStreamClosed("closed")
+            raise client_package.WebSocketClosedError("closed")
 
         async def close(self) -> None:
             self.closed.set()
@@ -220,10 +221,14 @@ async def test_sink_end_gives_up_when_the_server_never_closes(
         UnusedTransport(), stream_opener=opener
     )
 
-    with pytest.raises(TimeoutError):
+    with pytest.raises(client_package.BinaryStreamTimeoutError) as timeout:
         async with client.uploads.audio() as sink:
             await sink.end(timeout=0.01)
 
+    assert timeout.value.code == "binary_stream_timeout"
+    assert timeout.value.timeout_seconds == 0.01
+    assert isinstance(timeout.value, TimeoutError)
+    assert isinstance(timeout.value.__cause__, TimeoutError)
     assert transport.closed.is_set()
 
 
@@ -257,7 +262,7 @@ async def test_duplex_streams_send_and_receive_concurrently(
         await duplex.send(b"hello")
         assert await duplex.receive() == b"HELLO"
         await duplex.end_input()
-        with pytest.raises(client_package.WebSocketStreamClosed):
+        with pytest.raises(client_package.WebSocketClosedError):
             await duplex.send(b"late")
         assert [frame async for frame in duplex] == [b"bye"]
 
@@ -272,11 +277,12 @@ async def test_policy_violations_surface_as_refused_streams(
 ) -> None:
     client = _client(client_package, Recording())
 
-    with pytest.raises(client_package.WebSocketStreamRefused) as refused:
+    with pytest.raises(client_package.WebSocketRefusedError) as refused:
         async with client.voice.media(voice_session_id=str(UUID(int=0))) as duplex:
             await duplex.receive()
 
-    assert refused.value.code == 1008
+    assert refused.value.code == "websocket_refused"
+    assert refused.value.close_code == 1008
     assert refused.value.reason == "Session has an owner"
 
 
@@ -301,7 +307,7 @@ async def test_openers_without_send_cannot_open_input_streams(
         UnusedTransport(), stream_opener=opener
     )
 
-    with pytest.raises(client_package.WebSocketStreamsUnavailableError, match="send"):
+    with pytest.raises(client_package.WebSocketOpenerError, match="send"):
         async with client.uploads.audio():
             pass
     assert transport.closed

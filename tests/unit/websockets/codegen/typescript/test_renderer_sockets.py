@@ -17,10 +17,11 @@ _RUNNER = """
 import {
   GreetingClient,
   Socket,
-  WebSocketStreamClosed,
-  WebSocketStreamFailed,
-  WebSocketStreamRefused,
-  WebSocketStreamsUnavailableError,
+  WebSocketClosedError,
+  WebSocketConnectError,
+  WebSocketFailedError,
+  WebSocketRefusedError,
+  WebSocketOpenerError,
 } from "./generated";
 
 type Listener = (...args: any[]) => void;
@@ -40,6 +41,12 @@ class FakeMessageSocket {
 
   constructor(readonly url: string) {
     sockets.push(this);
+  }
+
+  deny() {
+    this.readyState = 0;
+    setTimeout(() => this.#close(1008, "browser_not_found"));
+    return this;
   }
 
   addEventListener(type: string, listener: Listener): void {
@@ -120,20 +127,21 @@ async function main(): Promise<void> {
     for await (const message of cdp) rest.push(message);
     assert(rest.length === 0, "iteration ends on a normal close");
     const closed = await rejection(cdp.receive());
-    assert(closed instanceof WebSocketStreamClosed, "receive() after close");
+    assert(closed instanceof WebSocketClosedError, "receive() after close");
   }
 
   const missing = await client.browser.cdp();
   await missing.send("missing");
   const refusal = await rejection(missing.receive());
-  assert(refusal instanceof WebSocketStreamRefused, "1008 is a refusal");
+  assert(refusal instanceof WebSocketRefusedError, "1008 is a refusal");
   assert(refusal.reason === "Unknown browser", "refusal reason");
+  assert(refusal.code === "websocket_refused", "free text is not an error code");
 
   const failing = await client.browser.cdp();
   await failing.send("fail");
   const failure = await rejection(failing.receive());
-  assert(failure instanceof WebSocketStreamFailed, "1011 fails the socket");
-  assert(failure.code === 1011, `code ${failure.code}`);
+  assert(failure instanceof WebSocketFailedError, "1011 fails the socket");
+  assert(failure.closeCode === 1011, `code ${failure.code}`);
 
   const tab = await client.browser.tabs.cdp({ tabId: "tab-7" });
   assert(sockets.at(-1)!.url === "wss://api/tabs/tab-7/cdp", "call variables");
@@ -154,6 +162,16 @@ async function main(): Promise<void> {
   const binaryOnly = await rejection(display.send("text"));
   assert(binaryOnly instanceof TypeError, "undeclared message types fail");
 
+  const denied = await GreetingClient.connect({
+    lazy: true,
+    socketConnectionFactory: (url) =>
+      new FakeMessageSocket(String(url)).deny() as never,
+  });
+  const rejected = await rejection(denied.browser.cdp());
+  assert(rejected instanceof WebSocketConnectError, "opening refused");
+  assert(rejected.closeCode === 1008 && rejected.permanent, "refusal policy");
+  assert(rejected.code === "browser_not_found", "handshake reason");
+
   const custom = GreetingClient.withTransports({
     request: async () => undefined,
     notifications: async function* () {},
@@ -161,7 +179,7 @@ async function main(): Promise<void> {
   });
   const unavailable = await rejection(custom.browser.cdp());
   assert(
-    unavailable instanceof WebSocketStreamsUnavailableError,
+    unavailable instanceof WebSocketOpenerError,
     "clients without an opener cannot open raw sockets",
   );
 }
@@ -306,6 +324,6 @@ def test_sockets_are_exported_without_binary_streams(
     files = render_typescript_client(deployed, TypeScriptClientOptions())
 
     assert "streams.ts" not in files
-    assert "export class WebSocketStreamClosed" in files["core.ts"]
+    assert "export class WebSocketClosedError" in files["core.ts"]
     assert 'from "./sockets.js"' in files["index.ts"]
     assert "socketConnectionFactory?: SocketConnectionFactory" in files["client.ts"]

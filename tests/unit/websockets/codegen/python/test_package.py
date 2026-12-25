@@ -219,7 +219,7 @@ def test_stably_named_remote_errors_get_their_own_module(
     errors = render_python_client(document, options)["errors.py"]
 
     assert "class UnknownGreetingError(ProblemError[UnknownGreetingProblem]):" in errors
-    assert 'code: ClassVar[str] = "unknown_greeting"' in errors
+    assert 'code: str = "unknown_greeting"' in errors
 
 
 def test_client_name_defaults_to_the_contract_title(document: dict[str, Any]) -> None:
@@ -530,8 +530,8 @@ def test_generated_python_imports_preserve_error_dispatch(
                 runtime = importlib.import_module("{PACKAGE}.internal")
                 transport = importlib.import_module("{PACKAGE}.transport")
                 assert sdk.ProblemError is runtime.ProblemError
-                assert sdk.ClientError is runtime.ClientError
-                assert sdk.ClientError is transport.ClientError
+                assert sdk.ApiError is runtime.ApiError
+                assert sdk.ApiError is transport.ApiError
                 assert sdk.ProtocolError is runtime.ProtocolError
                 assert sdk.ProtocolError is transport.ProtocolError
                 assert sdk.TransportError is runtime.TransportError

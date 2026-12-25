@@ -49,7 +49,7 @@ class AgentRunsApi:
 
         Does not automatically reconnect, retry, or replay events.
 
-        HTTP failures raise HttpError; reading or decoding failures raise TransportError or StreamParseError. Application error events remain events.
+        HTTP failures raise HttpError; reading or decoding failures raise TransportError or EventStreamParseError. Application error events remain events.
 
         Declared HTTP response bodies: StreamPromptErrorBody (422 application/problem+json; 500 application/problem+json). HttpError.details may also contain undeclared JSON, text, or no body; validate it before accessing application fields.
 
@@ -61,7 +61,7 @@ class AgentRunsApi:
 
         Unknown event variants fail by default. For a top-level discriminated union, RequestOptions(unknown_events='ignore') skips unknown string tags. Malformed known events, missing tags and invalid JSON still fail.
 
-        StreamParseError exposes operation_id, category (invalid_json or invalid_event_schema), and validation_errors without input values. Its data and chained cause may contain sensitive content; the SDK does not log them automatically.
+        EventStreamParseError exposes operation_id, category (invalid_json or invalid_event_schema), and validation_errors without input values. Its data and chained cause may contain sensitive content; the SDK does not log them automatically.
         """
         run_id = _validate_parameter(self._stream_prompt_run_id_adapter, run_id)
         _query: list[tuple[str, str]] = []
@@ -98,7 +98,7 @@ class AgentRunsApi:
 
         Does not automatically reconnect, retry, or replay events.
 
-        HTTP failures raise HttpError; reading or decoding failures raise TransportError or StreamParseError. Application error events remain events.
+        HTTP failures raise HttpError; reading or decoding failures raise TransportError or EventStreamParseError. Application error events remain events.
 
         Declared HTTP response bodies: StreamRunEventsErrorBody (422 application/problem+json; 500 application/problem+json). HttpError.details may also contain undeclared JSON, text, or no body; validate it before accessing application fields.
 
@@ -110,7 +110,7 @@ class AgentRunsApi:
 
         Unknown event variants fail by default. For a top-level discriminated union, RequestOptions(unknown_events='ignore') skips unknown string tags. Malformed known events, missing tags and invalid JSON still fail.
 
-        StreamParseError exposes operation_id, category (invalid_json or invalid_event_schema), and validation_errors without input values. Its data and chained cause may contain sensitive content; the SDK does not log them automatically.
+        EventStreamParseError exposes operation_id, category (invalid_json or invalid_event_schema), and validation_errors without input values. Its data and chained cause may contain sensitive content; the SDK does not log them automatically.
         """
         run_id = _validate_parameter(self._stream_run_events_run_id_adapter, run_id)
         if delay is not None:

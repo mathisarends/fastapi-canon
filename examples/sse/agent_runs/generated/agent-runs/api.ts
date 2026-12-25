@@ -32,7 +32,7 @@ export function createAgentRunsApi(client: ClientOptions) {
      *
      * Does not automatically reconnect, retry, or replay events.
      *
-     * HTTP failures raise HttpError; reading or decoding failures raise TransportError or StreamParseError. Application error events remain events.
+     * HTTP failures raise HttpError; reading or decoding failures raise TransportError or EventStreamParseError. Application error events remain events.
      *
      * Declared HTTP response bodies: StreamPromptErrorBody (422 application/problem+json; 500 application/problem+json). HttpError.details may also contain undeclared JSON, text, or no body; validate it before accessing application fields.
      *
@@ -65,7 +65,7 @@ export function createAgentRunsApi(client: ClientOptions) {
      *
      * Does not automatically reconnect, retry, or replay events.
      *
-     * HTTP failures raise HttpError; reading or decoding failures raise TransportError or StreamParseError. Application error events remain events.
+     * HTTP failures raise HttpError; reading or decoding failures raise TransportError or EventStreamParseError. Application error events remain events.
      *
      * Declared HTTP response bodies: StreamRunEventsErrorBody (422 application/problem+json; 500 application/problem+json). HttpError.details may also contain undeclared JSON, text, or no body; validate it before accessing application fields.
      *

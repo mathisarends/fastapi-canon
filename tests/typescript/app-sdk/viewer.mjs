@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { ClientError, createClient, ViewerError } from "./dist/index.js";
+import { ApiError, createClient, WebRtcError } from "./dist/index.js";
 
 const paths = [];
 const api = createClient({
@@ -273,15 +273,15 @@ for (const offerer of ["browser", "peer"]) {
   if (local) controller.abort();
   else socket.onclose({ code: 1011, reason: "upstream" });
   await assert.rejects(waiting, {
-    name: "ViewerError",
+    name: "WebRtcError",
     ...(await session.closed),
   });
-  await assert.rejects(session.waitForFirstFrame(), ViewerError);
+  await assert.rejects(session.waitForFirstFrame(), WebRtcError);
   assert.deepEqual(
     await session.closed,
     local
-      ? { code: 1000, reason: "aborted" }
-      : { code: 1011, reason: "upstream" },
+      ? { closeCode: 1000, reason: "aborted" }
+      : { closeCode: 1011, reason: "upstream" },
   );
   await session.close();
   assert.equal(session.track.stopped, true);
@@ -294,9 +294,10 @@ const expired = client.cameras.listen();
 await tick();
 opened.at(-1).onclose({ code: 1008, reason: "credentials_expired" });
 await assert.rejects(expired, (error) => {
-  assert.ok(error instanceof ViewerError && error instanceof ClientError);
-  assert.equal(error.name, "ViewerError");
-  assert.equal(error.code, 1008);
+  assert.ok(error instanceof WebRtcError && error instanceof ApiError);
+  assert.equal(error.name, "WebRtcError");
+  assert.equal(error.code, "credentials_expired");
+  assert.equal(error.closeCode, 1008);
   assert.equal(error.reason, "credentials_expired");
   return true;
 });

@@ -12,13 +12,56 @@ export interface Problem {
   [key: string]: unknown;
 }
 
+export interface ValidationIssue {
+  readonly path: readonly (string | number)[];
+  readonly code: string;
+  readonly message: string;
+}
+
+function isIssue(value: unknown): value is ValidationIssue {
+  if (!value || typeof value !== "object") return false;
+  const issue = value as Record<string, unknown>;
+  return (
+    typeof issue.code === "string" &&
+    typeof issue.message === "string" &&
+    Array.isArray(issue.path) &&
+    issue.path.every(
+      (part) => typeof part === "string" || Number.isInteger(part),
+    )
+  );
+}
+
+export function closeErrorCode(reason: string, fallback: string): string {
+  return /^[a-z][a-z0-9_]{2,}$/.test(reason) ? reason : fallback;
+}
+
+export interface ApiErrorOptions {
+  readonly cause?: unknown;
+  readonly code?: string;
+  readonly status?: number | undefined;
+  readonly issues?: unknown;
+}
+
 /** Every failure a generated client reports. */
-export class ClientError extends Error {
-  override name: string = "ClientError";
+export class ApiError extends Error {
   declare readonly cause?: unknown;
-  constructor(message: string, options?: { readonly cause?: unknown }) {
+  readonly code: string;
+  readonly status: number | undefined;
+  readonly issues: readonly ValidationIssue[];
+
+  constructor(message: string, options: ApiErrorOptions = {}) {
     super(message);
-    if (options && "cause" in options) {
+    this.name = new.target.name;
+    this.code = options.code || "api_error";
+    this.status = options.status;
+    const issues = options.issues;
+    this.issues =
+      this.code === "validation_error" &&
+      Array.isArray(issues) &&
+      issues.every(isIssue)
+        ? issues
+        : [];
+    if ("cause" in options) {
       Object.defineProperty(this, "cause", {
         value: options.cause,
         writable: true,
@@ -29,21 +72,31 @@ export class ClientError extends Error {
 }
 
 /** The server answered with a declared problem. */
-export class ProblemError<P extends Problem = Problem> extends ClientError {
-  override readonly name: string = "ProblemError";
-  constructor(readonly problem: P) {
-    super(problem.detail ?? problem.title);
+export class ProblemError<P extends Problem = Problem> extends ApiError {
+  constructor(
+    readonly problem: P,
+    readonly numericCode?: number,
+  ) {
+    super(problem.detail ?? problem.title, {
+      code: problem.code,
+      status: problem.status,
+      issues: problem.issues,
+    });
   }
 }
 
 /** No usable answer arrived. */
-export class TransportError extends ClientError {
-  override name: string = "TransportError";
+export class TransportError extends ApiError {
+  constructor(message: string, options?: ApiErrorOptions) {
+    super(message, { code: "transport_error", ...options });
+  }
 }
 
 /** The server answered, but not in the contract's shape. */
-export class ProtocolError extends ClientError {
-  override readonly name: string = "ProtocolError";
+export class ProtocolError extends ApiError {
+  constructor(message: string, options?: ApiErrorOptions) {
+    super(message, { code: "protocol_error", ...options });
+  }
 }
 
 export function parseProblem(value: unknown, embedded = false): Problem {

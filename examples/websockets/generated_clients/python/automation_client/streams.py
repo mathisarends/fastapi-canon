@@ -12,11 +12,13 @@ from typing import Any, Literal, Protocol, Self
 from pydantic import BaseModel, ConfigDict
 
 from automation_client.internal import (
+    BinaryStreamTimeoutError,
+    WebSocketClosedError,
+    WebSocketConnectError,
+    WebSocketFailedError,
+    WebSocketOpenerError,
+    WebSocketRefusedError,
     WebSocketServerVariable,
-    WebSocketStreamClosed,
-    WebSocketStreamFailed,
-    WebSocketStreamRefused,
-    WebSocketStreamsUnavailableError,
     WebSocketTransportError,
     resolve_url_template,
 )
@@ -139,7 +141,7 @@ class BinaryReceiver:
     async def __anext__(self) -> bytes:
         try:
             return await self.receive()
-        except WebSocketStreamClosed:
+        except WebSocketClosedError:
             raise StopAsyncIteration from None
 
     async def close(self) -> None:
@@ -163,13 +165,13 @@ class BinaryChannel(BinaryReceiver):
     async def send(self, frame: bytes | bytearray | memoryview) -> None:
         """Send one frame; waits while the transport applies backpressure."""
         if self._input_ended:
-            raise WebSocketStreamClosed("The binary input already ended")
+            raise WebSocketClosedError("The binary input already ended")
         await self._input.send(bytes(frame))
 
     async def end_input(self) -> None:
         """Tell the server that no more frames follow; output keeps flowing."""
         if self._input_ended:
-            raise WebSocketStreamClosed("The binary input already ended")
+            raise WebSocketClosedError("The binary input already ended")
         self._input_ended = True
         await self._input.end_input()
 
@@ -188,23 +190,29 @@ class BinarySender:
     async def send(self, frame: bytes | bytearray | memoryview) -> None:
         """Send one frame; waits while the transport applies backpressure."""
         if self._input_ended:
-            raise WebSocketStreamClosed("The binary input already ended")
+            raise WebSocketClosedError("The binary input already ended")
         await self._transport.send(bytes(frame))
 
     async def end(self, *, timeout: float | None = 30.0) -> None:
         """End the input and wait until the server accepted it by closing.
 
-        Raises ``TimeoutError`` when the server has not closed the binary stream after
-        ``timeout`` seconds; ``None`` waits without a limit.
+        Raises ``BinaryStreamTimeoutError`` after ``timeout`` seconds.
+        Pass ``None`` to wait without a limit.
         """
-        async with asyncio.timeout(timeout):
-            if not self._input_ended:
-                self._input_ended = True
-                await self._transport.end_input()
-            try:
-                await self._transport.receive()
-            except WebSocketStreamClosed:
-                return
+        timer = asyncio.timeout(timeout)
+        try:
+            async with timer:
+                if not self._input_ended:
+                    self._input_ended = True
+                    await self._transport.end_input()
+                try:
+                    await self._transport.receive()
+                except WebSocketClosedError:
+                    return
+        except TimeoutError as exc:
+            if not timer.expired() or timeout is None:
+                raise
+            raise BinaryStreamTimeoutError(timeout) from exc
         raise WebSocketTransportError(
             "The server sent a frame on a client-to-server binary stream"
         )
@@ -231,7 +239,7 @@ async def open_binary_stream[StreamT: _ManagedBinaryStream](
 ) -> AsyncGenerator[StreamT, None]:
     """Open a binary stream for one ``async with`` block and close it when it ends."""
     if opener is None:
-        raise WebSocketStreamsUnavailableError(
+        raise WebSocketOpenerError(
             "No binary stream opener configured; pass stream_opener=..."
         )
     transport = await opener(endpoint)
@@ -239,7 +247,7 @@ async def open_binary_stream[StreamT: _ManagedBinaryStream](
         hasattr(transport, "send") and hasattr(transport, "end_input")
     ):
         await transport.close()
-        raise WebSocketStreamsUnavailableError(
+        raise WebSocketOpenerError(
             f"The binary stream {endpoint.name.value!r} sends frames, "
             "but its opener returned a transport without send() "
             "and end_input()"
@@ -285,8 +293,9 @@ class BinaryWebSocketStream:
                 from websockets.asyncio.client import connect
                 from websockets.typing import Subprotocol
             except ImportError as error:
-                raise RuntimeError(
-                    "Generated WebSocket clients require the 'websockets' package"
+                raise WebSocketConnectError(
+                    "Generated WebSocket clients require the 'websockets' package",
+                    permanent=True,
                 ) from error
 
             async def connect_socket(
@@ -307,16 +316,21 @@ class BinaryWebSocketStream:
                 )
 
             socket_factory = connect_socket
-        socket = await socket_factory(
-            endpoint.url,
-            subprotocols=list(endpoint.subprotocols) or None,
-            additional_headers=headers,
-        )
+        try:
+            socket = await socket_factory(
+                endpoint.url,
+                subprotocols=list(endpoint.subprotocols) or None,
+                additional_headers=headers,
+            )
+        except WebSocketConnectError:
+            raise
+        except Exception as error:
+            raise WebSocketConnectError.from_exception(error) from error
         return cls(socket)
 
     async def receive(self) -> bytes:
         if self._closed:
-            raise WebSocketStreamClosed("The binary stream is closed")
+            raise WebSocketClosedError("The binary stream is closed")
         try:
             frame = await self._socket.recv()
         except Exception as error:
@@ -328,7 +342,7 @@ class BinaryWebSocketStream:
 
     async def send(self, frame: bytes) -> None:
         if self._closed:
-            raise WebSocketStreamClosed("The binary stream is closed")
+            raise WebSocketClosedError("The binary stream is closed")
         try:
             await self._socket.send(frame)
         except Exception as error:
@@ -337,7 +351,7 @@ class BinaryWebSocketStream:
 
     async def end_input(self) -> None:
         if self._closed:
-            raise WebSocketStreamClosed("The binary stream is closed")
+            raise WebSocketClosedError("The binary stream is closed")
         try:
             await self._socket.send(BinaryInputEnd(type="end").model_dump_json())
         except Exception as error:
@@ -359,11 +373,11 @@ class BinaryWebSocketStream:
             return
         self._closed = True
         if isinstance(error, ConnectionClosedOK):
-            raise WebSocketStreamClosed("The server closed the binary stream") from None
+            raise WebSocketClosedError("The server closed the binary stream") from None
         close = error.rcvd
         code = 1006 if close is None else close.code
         reason = "" if close is None else close.reason
-        failure = WebSocketStreamRefused if code == 1008 else WebSocketStreamFailed
+        failure = WebSocketRefusedError if code == 1008 else WebSocketFailedError
         raise failure(code, reason) from error
 
 

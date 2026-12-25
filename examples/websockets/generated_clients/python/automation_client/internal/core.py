@@ -22,11 +22,11 @@ from uuid import uuid4
 from pydantic import BaseModel, Field, TypeAdapter, ValidationError
 
 from .errors import (
-    WebSocketClientError,
     WebSocketConnectionLostError,
-    WebSocketNotificationValidationError,
+    WebSocketError,
     WebSocketRequestTimeoutError,
     WebSocketResponseValidationError,
+    WebSocketStreamValidationError,
     WebSocketTransportError,
     remote_error,
 )
@@ -679,7 +679,7 @@ class WebSocketClientCore:
                             "Message stream ended without completion"
                         )
                     if isinstance(item, BaseException):
-                        if isinstance(item, WebSocketClientError):
+                        if isinstance(item, WebSocketError):
                             raise item
                         raise WebSocketTransportError(
                             "The message stream failed"
@@ -727,7 +727,7 @@ class WebSocketClientCore:
                             values["payload"]
                         )
                     except ValidationError as error:
-                        raise WebSocketNotificationValidationError(
+                        raise WebSocketStreamValidationError(
                             notification.method, error
                         ) from error
             except Exception:
@@ -770,7 +770,7 @@ class WebSocketClientCore:
                 try:
                     envelope = notification.message_adapter.validate_python(message)
                 except ValidationError as error:
-                    raise WebSocketNotificationValidationError(
+                    raise WebSocketStreamValidationError(
                         notification.method, error
                     ) from error
                 yield envelope.params
@@ -804,7 +804,7 @@ class WebSocketClientCore:
                     if self._closed or item is _STREAM_ENDED:
                         return
                     if isinstance(item, BaseException):
-                        if isinstance(item, WebSocketClientError):
+                        if isinstance(item, WebSocketError):
                             raise item
                         raise WebSocketTransportError(
                             "The WebSocket notifications failed"
@@ -896,7 +896,7 @@ class WebSocketClientCore:
         except BaseException as error:  # noqa: BLE001 -- receive failures terminate every subscriber
             terminal = (
                 error
-                if isinstance(error, WebSocketClientError)
+                if isinstance(error, WebSocketError)
                 else WebSocketConnectionLostError.from_exception(error, sent=False)
             )
         finally:

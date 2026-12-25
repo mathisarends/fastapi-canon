@@ -65,11 +65,11 @@ class LoopbackSocket:
     def _close_error(self) -> Exception:
         code, reason = self._client.close_code, self._client.close_reason
         if code == 1000:
-            return self._package.WebSocketStreamClosed("closed")
+            return self._package.WebSocketClosedError("closed")
         failure = (
-            self._package.WebSocketStreamRefused
+            self._package.WebSocketRefusedError
             if code == 1008
-            else self._package.WebSocketStreamFailed
+            else self._package.WebSocketFailedError
         )
         return failure(code, reason)
 

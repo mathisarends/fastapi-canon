@@ -35,11 +35,13 @@ def websocket_transport(
         RouteDecl,
         SocketDecl,
         connect_variables,
+        named_error_codes,
         named_types,
     )
     from fastapi_canon.websockets.codegen.typescript import (
         call_signature,
         render_files,
+        schema_name,
         typescript_identifier,
     )
 
@@ -51,6 +53,9 @@ def websocket_transport(
         raise UnsupportedContractError(
             "The app SDK needs a server in the OpenRPC contract"
         )
+    result.websocket_errors = tuple(
+        schema_name(code) + "Error" for code in named_error_codes(ir)
+    )
     files = render_files(
         ir,
         TypeScriptClientOptions(

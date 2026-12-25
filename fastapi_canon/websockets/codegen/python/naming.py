@@ -1,11 +1,9 @@
 from __future__ import annotations
 
 import keyword
-from itertools import chain
 
 from fastapi_canon.websockets.codegen.ir import (
     BinaryStreamDecl,
-    ClientIr,
     NotificationDecl,
     RouteDecl,
     SocketDecl,
@@ -78,15 +76,6 @@ def identifier(value: str) -> str:
     if keyword.iskeyword(identifier):
         identifier = f"{identifier}_"
     return identifier
-
-
-def named_error_codes(ir: ClientIr) -> tuple[str, ...]:
-    codes: dict[str, None] = {}
-    for route in chain[RouteDecl | NotificationDecl](ir.operations, ir.notifications):
-        for error in route.errors:
-            if error.name is not None:
-                codes.setdefault(error.code, None)
-    return tuple(codes)
 
 
 def python_path(

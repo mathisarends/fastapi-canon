@@ -161,9 +161,9 @@ class WebSocketTransportPool[ServerT: str]:
         if isinstance(error, WebSocketConnectError):
             return not error.permanent
         if isinstance(error, WebSocketConnectionLostError):
-            if error.code == 1008:
+            if error.close_code == 1008:
                 return error.reason == "credentials_expired"
-            return error.code not in (1002, 1003, 1007, 1008, 1009)
+            return error.close_code not in (1002, 1003, 1007, 1008, 1009)
         return False
 
     def _terminal(self, name, error):

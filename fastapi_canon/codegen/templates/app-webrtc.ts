@@ -1,6 +1,6 @@
 import type { sessionAuth } from "./auth.js";
 import { queryString, type HttpPath } from "./http.js";
-import { ClientError } from "./problem.js";
+import { ApiError, closeErrorCode } from "./problem.js";
 import { checkTimeout, videoReceiver, type VideoReceiver } from "./video.js";
 
 export type { ViewerVideoStats } from "./video.js";
@@ -19,17 +19,19 @@ export interface ViewerOptions {
 }
 
 export interface ViewerClose {
-  readonly code: number;
+  readonly closeCode: number;
   readonly reason: string;
 }
 
-export class ViewerError extends ClientError implements ViewerClose {
+export class WebRtcError extends ApiError implements ViewerClose {
   constructor(
-    readonly code: number,
+    readonly closeCode: number,
     readonly reason: string,
   ) {
-    super(`WebRTC session closed (${code}): ${reason}`);
-    this.name = "ViewerError";
+    super(`WebRTC session closed (${closeCode}): ${reason}`, {
+      code: closeErrorCode(reason, "webrtc_error"),
+    });
+    this.name = "WebRtcError";
   }
 }
 
@@ -146,9 +148,9 @@ function negotiate(
       socket.close();
       pc?.close();
       for (const track of stream.getTracks()) track.stop();
-      finish({ code, reason });
-      if (ready) lifetime.abort(new ViewerError(code, reason));
-      else reject(error ?? new ViewerError(code, reason));
+      finish({ closeCode: code, reason });
+      if (ready) lifetime.abort(new WebRtcError(code, reason));
+      else reject(error ?? new WebRtcError(code, reason));
     }
 
     function abort() {
