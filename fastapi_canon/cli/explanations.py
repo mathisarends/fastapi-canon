@@ -256,7 +256,7 @@ _EXPLANATIONS = {
     "canon.providers.E008": _Explanation(
         "An MCP tool, resource or prompt, or one of its gates, injects a service that the prepared container cannot supply in a REQUEST scope.",
         "@router.mcp.tool\nasync def play(config: Inject[Config]) -> str: ...  # No feature provides Config.",
-        "Register the service in Feature(providers=[...]) at APP or REQUEST scope, or supply it with a gate in requires=. Handlers of a mounted McpServer receive no gate values.",
+        "Register the service in Feature(providers=[...]) at APP or REQUEST scope, or supply it with a gate in requires=.",
         _DOCS + "12-mcp.md#a-tool",
     ),
     "canon.description.E001": _Explanation(

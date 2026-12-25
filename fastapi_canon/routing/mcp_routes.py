@@ -7,7 +7,7 @@ from typing import Any, Literal, TypedDict, Unpack, overload
 
 from fastapi_canon.error import AnyError
 from fastapi_canon.error.types import JsonValue
-from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 
 from .declarations import normalize_raises
 from .gates import GateStep, Requirements, gate_steps
@@ -165,6 +165,11 @@ class McpRoutes:
     ) -> Callable[[Handler], Handler]:
         gates = gate_steps(requires)
         errors = normalize_raises(raises, parameter="raises")
+        exceptions = {error.exception for error in errors}
+        if len(exceptions) != len(errors):
+            raise ErrorConfigurationError(
+                "raises must not declare two errors for one exception class"
+            )
 
         def decorate(function: Handler) -> Handler:
             return self._declare(

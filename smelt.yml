@@ -54,7 +54,7 @@ architecture:
       third_party:
         allow: [packaging, fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
               httpx, httpx2, jsonschema, jinja2, pytest, uvicorn, anyio, opentelemetry, sqlalchemy, 
-              sqlmodel, alembic, fastmcp, mcp, fastmcp_tasks, structlog]
+              sqlmodel, alembic, fastmcp, mcp, fastmcp_tasks, structlog, key_value]
       modules:
         - scripts
     showcase:
@@ -156,7 +156,7 @@ architecture:
     mcp:
       may_depend_on: [values, responses, adapters, routing, extension]
       third_party:
-        allow: [dishka, fastapi, starlette, pydantic, fastmcp, mcp]
+        allow: [dishka, fastapi, starlette, pydantic, fastmcp, mcp, key_value]
       modules:
         - fastapi_canon.integrations.mcp
     sse:
@@ -333,7 +333,7 @@ architecture:
     extras:
       codegen: {imports: [jinja2, jsonschema]}
       database: {imports: [sqlalchemy]}
-      mcp: {imports: [fastmcp, mcp]}
+      mcp: {imports: [fastmcp, mcp, key_value]}
       migrations: {add_entries: [fastapi_canon.integrations.database], imports: [alembic]}
       otel: {imports: [opentelemetry]}
   packages:

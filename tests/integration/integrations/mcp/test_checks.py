@@ -17,7 +17,7 @@ from fastapi_canon import (
 )
 from fastapi_canon.diagnostics import MountInfo
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.mcp import Mcp, McpMount, McpServer
+from fastapi_canon.integrations.mcp import Mcp, McpMount
 
 
 class Catalog:
@@ -49,27 +49,33 @@ async def signed_in() -> User:
     return User()
 
 
-def catalog_server() -> McpServer:
-    server = McpServer("Catalog")
+def catalog_router() -> Router:
+    router = Router(namespace="sonos")
+    mcp = router.mcp
 
-    @server.tool
+    @mcp.tool
     async def play(room: str, catalog: Inject[Catalog], config: Inject[Config]) -> str:
         return room
 
-    @server.resource("catalog://rooms")
+    @mcp.resource("catalog://rooms")
     async def rooms(catalog: Inject[Catalog]) -> str:
         return "rooms"
 
-    @server.prompt
+    @mcp.prompt
     async def suggest(catalog: Inject[Catalog]) -> str:
         return "Suggest a room"
 
-    return server
+    return router
 
 
-def sonos(*providers: type[Provider], server: FastMCP | None = None) -> Feature:
-    mount = McpMount(server=server or catalog_server(), namespace="sonos")
-    return Feature(name="sonos", providers=providers, mcp=[mount])
+def sonos(*providers: type[Provider], router: Router | None = None) -> Feature:
+    routers = [router or catalog_router()]
+    return Feature(name="sonos", routers=routers, providers=providers)
+
+
+def mounted() -> Feature:
+    mount = McpMount(server=FastMCP("Plain"), namespace="plain")
+    return Feature(name="plain", providers=[ConfigProvider], mcp=[mount])
 
 
 def test_tool_without_a_provider_fails_before_startup() -> None:
@@ -111,79 +117,28 @@ def test_complete_app_passes_the_dependency_check() -> None:
     ] == "passed"
 
 
-def test_plain_fastmcp_mount_is_reported_as_skipped() -> None:
-    feature = sonos(server=FastMCP("Plain"))
-
-    report = Composition(features=[feature], mcp=Mcp()).check(FastAPI())
-
-    assert not report.has_errors
-    assert not report.complete
-    assert {check.name: check.status for check in report.checks}[
-        "mcp.dependencies:sonos:sonos"
-    ] == "skipped"
-
-
-def test_servers_mounted_inside_a_feature_server_are_checked() -> None:
-    server = McpServer("House")
-    server.mount(catalog_server(), namespace="music")
-    server.mount(FastMCP("Plain"), namespace="lights")
-    feature = sonos(CatalogProvider, server=server)
-
-    report = Composition(features=[feature], mcp=Mcp()).check(FastAPI())
-
-    [issue] = report.issues
-    assert issue.locations[0] == "MCP sonos_music (tool 'play')"
-    assert {
-        check.name: check.status
-        for check in report.checks
-        if check.name.startswith("mcp.")
-    } == {
-        "mcp.dependencies:sonos:sonos": "passed",
-        "mcp.dependencies:sonos:sonos_music": "failed",
-        "mcp.dependencies:sonos:sonos_lights": "skipped",
-    }
-
-
-def test_removed_tool_is_not_checked() -> None:
-    server = catalog_server()
-    server.local_provider.remove_tool("play")
-
-    report = Composition(
-        features=[sonos(CatalogProvider, server=server)], mcp=Mcp()
-    ).check(FastAPI())
+def test_mounted_server_needs_no_dependency_check() -> None:
+    report = Composition(features=[mounted()], mcp=Mcp()).check(FastAPI())
 
     assert report.issues == ()
     assert report.complete
-
-
-def test_child_without_a_namespace_shares_the_check_of_its_parent() -> None:
-    server = McpServer("House")
-    server.mount(catalog_server())
-    feature = sonos(CatalogProvider, server=server)
-
-    report = Composition(features=[feature], mcp=Mcp()).check(FastAPI())
-
-    assert [
-        (check.name, check.status)
-        for check in report.checks
-        if check.name.startswith("mcp.")
-    ] == [("mcp.dependencies:sonos:sonos", "failed")]
+    assert [check.name for check in report.checks if "mcp" in check.name] == []
 
 
 def test_broad_exceptions_in_mcp_errors_warn_once() -> None:
     shared = Error(error=ValueError, status=422, code="invalid_input", detail=str)
     missing = Error(error=KeyError, status=404, code="missing_key")
-    server = McpServer("House", raises=[shared])
+    router = Router(namespace="sonos", raises=[shared])
 
-    @server.tool(raises=[missing])
-    async def lights(room: str) -> str:
-        return room
-
-    @server.tool
+    @router.mcp.tool
     async def heating(room: str) -> str:
         return room
 
-    report = Composition(features=[sonos(server=server)], mcp=Mcp()).check(FastAPI())
+    @router.mcp.tool(raises=[missing])
+    async def lights(room: str) -> str:
+        return room
+
+    report = Composition(features=[sonos(router=router)], mcp=Mcp()).check(FastAPI())
 
     assert [
         (issue.code, issue.severity, issue.feature_names, issue.message)
@@ -207,7 +162,7 @@ def test_broad_exceptions_in_mcp_errors_warn_once() -> None:
 
 def gated(mcp: Mcp, *, requires: object = signed_in) -> Composition:
     return Composition(
-        features=[sonos(CatalogProvider, ConfigProvider)],
+        features=[mounted()],
         router_factory=lambda: Router(requires=requires),  # type: ignore[arg-type]  # Empty requirements under test.
         mcp=mcp,
     )
@@ -225,7 +180,7 @@ def test_root_gates_without_mcp_authentication_warn() -> None:
         "has no authentication"
     )
     assert issue.hint == "Pass Mcp(auth=...) or Mcp(auth_factory=...)."
-    assert issue.feature_names == ("sonos",)
+    assert issue.feature_names == ("plain",)
     assert inspect_app(app).mounts == (MountInfo("mcp", "/mcp", authenticated=False),)
 
 

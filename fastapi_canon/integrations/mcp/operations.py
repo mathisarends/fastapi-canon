@@ -9,8 +9,8 @@ from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import IntegrationContext
 from fastapi_canon.routing import McpGroup, McpOperation, gate_errors, mcp_groups
 
-from .server import McpServer, operation_handler
-from .tool_errors import declared_errors
+from .options import McpOptions
+from .server import OperationServer, operation_handler
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,7 +28,7 @@ def declared_mounts(context: IntegrationContext) -> tuple[DeclaredMount, ...]:
 
 
 def router_mounts(
-    context: IntegrationContext, *, masked: bool | None
+    context: IntegrationContext, options: McpOptions
 ) -> tuple[DeclaredMount, ...]:
     owners = {id(router): feature for feature, router in context.feature_routers}
     mounts: list[DeclaredMount] = []
@@ -41,8 +41,11 @@ def router_mounts(
         namespace = (
             None if group.namespace is None else group.namespace.replace(".", "_")
         )
-        server = McpServer(
-            group.namespace or feature, mask_error_details=masked, on_duplicate="error"
+        server = OperationServer(
+            group.namespace or feature,
+            mask_error_details=options.mask_error_details,
+            session_state_store=options.session_state_store,
+            on_duplicate="error",
         )
         for operation in group.operations:
             key = _Declared(operation.kind, namespace, operation.name)
@@ -62,7 +65,9 @@ class _Declared(NamedTuple):
     name: str
 
 
-def _register(server: McpServer, group: McpGroup, operation: McpOperation) -> None:
+def _register(
+    server: OperationServer, group: McpGroup, operation: McpOperation
+) -> None:
     steps = group.steps(operation)
     options: dict[str, Any] = dict(operation.options)
     if steps and _runs_in_background(options.get("task")):
@@ -94,9 +99,9 @@ def _register(server: McpServer, group: McpGroup, operation: McpOperation) -> No
 
 
 def _errors(group: McpGroup, operation: McpOperation) -> Sequence[AnyError]:
-    own = declared_errors(operation.raises)
     errors: dict[type[Exception], AnyError] = {}
-    for error in (*own, *gate_errors(operation.gates), *reversed(group.raises)):
+    inherited = (*gate_errors(operation.gates), *reversed(group.raises))
+    for error in (*operation.raises, *inherited):
         errors.setdefault(error.exception, error)
     return tuple(errors.values())
 

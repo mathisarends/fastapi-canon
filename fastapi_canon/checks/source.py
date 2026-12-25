@@ -691,17 +691,14 @@ class SourceIndex:
     def _index_tool(self, call: ast.Call, module: str, owner: ast.AST | None) -> None:
         registration = call.func if isinstance(call.func, ast.Call) else call
         target = registration.func
-        if not isinstance(target, ast.Attribute) or target.attr not in (
-            {"tool"} if registration is not call else {"tool", "add_tool"}
+        if (
+            not isinstance(target, ast.Attribute)
+            or target.attr != "tool"
+            or not call.args
+            or isinstance(call.args[0], ast.Constant)
         ):
             return
-        handler = (
-            call.args[0]
-            if call.args
-            else keyword_value(call, "name_or_fn") or keyword_value(call, "tool")
-        )
-        if handler is None or isinstance(handler, ast.Constant):
-            return
+        handler = call.args[0]
         self._tool_registrations.append(
             ToolRegistration(module, registration, target.value, handler, owner)
         )

@@ -34,16 +34,15 @@ from fastapi_canon.integrations.mcp import (
     Mcp,
     McpMount,
     McpScope,
-    McpServer,
 )
 from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.mcp import Service, Services, application, connected
 
 
-def confirming_server(*, background: bool = False) -> McpServer:
-    server = McpServer("Portfolio")
+def confirming_router(*, background: bool = False) -> Router:
+    router = Router(namespace="portfolio")
 
-    @server.tool(task=background)
+    @router.mcp.tool(task=background)
     async def sell(
         position: str, ctx: Context, service: Inject[Service]
     ) -> str | InputRequiredResult:
@@ -64,7 +63,7 @@ def confirming_server(*, background: bool = False) -> McpServer:
         assert isinstance(answer, ElicitResult)
         return f"{answer.action} asked={ctx.request_state} sold={service.identifier}"
 
-    return server
+    return router
 
 
 @pytest.mark.parametrize("background", [False, True])
@@ -72,9 +71,9 @@ async def test_tool_asks_the_user_with_a_fresh_request_scope_per_round(
     background: bool,
 ) -> None:
     events: list[str] = []
-    server = confirming_server(background=background)
+    router = confirming_router(background=background)
     extensions = (TasksExtension(),) if background else ()
-    app = application(server, events, extensions=extensions)
+    app = application(router, events, extensions=extensions)
 
     async with connected(app, answers={"confirmed": True}) as client:
         result = await client.call_tool("portfolio_sell", {"position": "ACME"})
@@ -88,10 +87,10 @@ async def test_replicas_continue_a_question_with_a_shared_state_key() -> None:
     asked: list[str] = []
     answered: list[str] = []
     first = application(
-        confirming_server(), asked, "/a", request_state_security=security
+        confirming_router(), asked, "/a", request_state_security=security
     )
     second = application(
-        confirming_server(), answered, "/a", request_state_security=security
+        confirming_router(), answered, "/a", request_state_security=security
     )
 
     async with (
@@ -106,8 +105,8 @@ async def test_replicas_continue_a_question_with_a_shared_state_key() -> None:
 
 async def test_replicas_without_a_shared_state_key_reject_the_answer() -> None:
     answered: list[str] = []
-    first = application(confirming_server(), [])
-    second = application(confirming_server(), answered)
+    first = application(confirming_router(), [])
+    second = application(confirming_router(), answered)
 
     async with (
         second.router.lifespan_context(second),
@@ -119,20 +118,28 @@ async def test_replicas_without_a_shared_state_key_reject_the_answer() -> None:
     assert answered == []
 
 
-async def test_mount_serves_skill_catalog_alongside_feature_tools() -> None:
+async def test_mount_serves_skill_catalog_alongside_router_tools() -> None:
     review = Skill(
         name="review",
         description="Review a portfolio",
         instructions="Call portfolio_holdings and use the criteria in checks.md.",
         files={"checks.md": "Check asset allocation."},
     )
-    server = McpServer("Portfolio", providers=[SkillCatalogProvider([review])])
+    skills = FastMCP("Portfolio", providers=[SkillCatalogProvider([review])])
+    router = Router(namespace="portfolio")
 
-    @server.tool
+    @router.mcp.tool
     async def holdings() -> list[str]:
         return ["equities"]
 
-    async with connected(application(server, []), skills=True) as client:
+    feature = Feature(
+        name="portfolio",
+        routers=[router],
+        mcp=[McpMount(server=skills, namespace="portfolio")],
+    )
+    app = Composition(features=[feature], mcp=Mcp()).build(FastAPI())
+
+    async with connected(app, skills=True) as client:
         entries = await client.list_skills()
         (entry,) = entries
         assert str(entry.uri) == "skill://portfolio/review/SKILL.md"
@@ -143,7 +150,7 @@ async def test_mount_serves_skill_catalog_alongside_feature_tools() -> None:
 
 
 async def test_cache_hint_reaches_the_mounted_tool_list() -> None:
-    app = application(McpServer("Portfolio"), [], cache_ttl=60)
+    app = application(FastMCP("Portfolio"), [], cache_ttl=60)
 
     async with connected(app) as client:
         listing = await client.list_tools_mcp()
@@ -154,7 +161,7 @@ async def test_cache_hint_reaches_the_mounted_tool_list() -> None:
 async def test_server_metadata_reaches_the_client() -> None:
     icon = Icon(src="https://example.com/icon.png")
     app = application(
-        McpServer("Portfolio", instructions="Feature instructions"),
+        FastMCP("Portfolio", instructions="Feature instructions"),
         [],
         instructions="Manage a portfolio.",
         version="1.4.0",
@@ -173,7 +180,7 @@ async def test_server_metadata_reaches_the_client() -> None:
     assert info.website_url == "https://example.com"
 
 
-async def test_extension_serves_the_endpoint_and_its_mounted_tools() -> None:
+async def test_extension_serves_the_endpoint_and_its_router_tools() -> None:
     events: list[str] = []
 
     class Audit(ServerExtension):
@@ -191,16 +198,13 @@ async def test_extension_serves_the_endpoint_and_its_mounted_tools() -> None:
             events.append(f"{self.server.name} {params.name}")
             return await call_next()
 
-    server = McpServer("Portfolio")
+    router = Router(namespace="portfolio")
 
-    @server.tool
+    @router.mcp.tool
     async def holdings() -> list[str]:
         return ["equities"]
 
-    feature = Feature(
-        name="portfolio",
-        mcp=[McpMount(server=server, namespace="portfolio")],
-    )
+    feature = Feature(name="portfolio", routers=[router])
     composition = Composition(features=[feature], mcp=Mcp(extensions=(Audit(),)))
     first = composition.build(FastAPI(title="first"))
     second = composition.build(FastAPI(title="second"))
@@ -253,15 +257,15 @@ async def test_background_task_runs_in_its_own_request_scope(
     dataset: str, outcome: str
 ) -> None:
     events: list[str] = []
-    server = McpServer("Portfolio")
+    router = Router(namespace="portfolio")
 
-    @server.tool(task=True)
+    @router.mcp.tool(task=True)
     async def report(dataset: str, ctx: Context, service: Inject[Service]) -> str:
         if dataset == "missing":
             raise ToolError("No such dataset")
         return f"{dataset} background={ctx.is_background_task}"
 
-    app = application(server, events, extensions=(TasksExtension(),))
+    app = application(router, events, extensions=(TasksExtension(),))
     async with connected(app) as client:
         result = await client.call_tool(
             "portfolio_report", {"dataset": dataset}, raise_on_error=False
@@ -272,25 +276,30 @@ async def test_background_task_runs_in_its_own_request_scope(
     assert events == ["open", outcome, "close"]
 
 
-async def test_replicas_share_user_sessions_through_the_feature_server_store() -> None:
+async def test_replicas_share_user_sessions_through_the_session_state_store() -> None:
     store = MemoryStore()
 
     def replica() -> FastAPI:
-        server = McpServer("Portfolio", session_state_store=store)
+        router = Router(namespace="portfolio")
 
-        @server.tool
+        @router.mcp.tool
         async def remember(
             fact: str, session: UserSession, service: Inject[Service]
         ) -> str:
             await session.set("fact", fact)
             return service.identifier
 
-        @server.tool
+        @router.mcp.tool
         async def recall(session: UserSession) -> str:
             return str(await session.get("fact"))
 
         tokens = {"secret": {"client_id": "test", "scopes": []}}
-        return application(server, [], auth=StaticTokenVerifier(tokens=tokens))
+        return application(
+            router,
+            [],
+            auth=StaticTokenVerifier(tokens=tokens),
+            session_state_store=store,
+        )
 
     first, second = replica(), replica()
     async with (
@@ -305,16 +314,16 @@ async def test_replicas_share_user_sessions_through_the_feature_server_store() -
 
 async def test_schema_and_shared_request_scope() -> None:
     events: list[str] = []
-    server = McpServer("Portfolio")
+    router = Router(namespace="portfolio")
 
-    @server.tool
+    @router.mcp.tool
     async def get(
         portfolio_id: str, first: Inject[Service], second: Inject[Service]
     ) -> str:
         assert first is second
         return portfolio_id + first.identifier
 
-    async with connected(application(server, events)) as client:
+    async with connected(application(router, events)) as client:
         tools = await client.list_tools()
         assert [tool.name for tool in tools] == ["portfolio_get"]
         assert tools[0].input_schema["required"] == ["portfolio_id"]
@@ -326,14 +335,14 @@ async def test_schema_and_shared_request_scope() -> None:
 
 async def test_concurrent_calls_have_independent_scopes() -> None:
     events: list[str] = []
-    server = McpServer("Portfolio")
+    router = Router(namespace="portfolio")
 
-    @server.tool(name="identify")
-    async def identify(service: Inject[Service]) -> str:
+    @router.mcp.tool("identify")
+    async def identify_caller(service: Inject[Service]) -> str:
         await asyncio.sleep(0)
         return service.identifier
 
-    async with connected(application(server, events)) as client:
+    async with connected(application(router, events)) as client:
         async with asyncio.timeout(5):
             results = await asyncio.gather(
                 *(client.call_tool("portfolio_identify") for _ in range(4))
@@ -344,30 +353,30 @@ async def test_concurrent_calls_have_independent_scopes() -> None:
 
 async def test_handler_failure_rolls_back_before_mcp_error() -> None:
     events: list[str] = []
-    server = McpServer("Portfolio")
+    router = Router(namespace="portfolio")
 
-    @server.tool
+    @router.mcp.tool
     async def fail(service: Inject[Service]) -> str:
         raise ValueError(service.identifier)
 
-    async with connected(application(server, events)) as client:
+    async with connected(application(router, events)) as client:
         result = await client.call_tool("portfolio_fail", raise_on_error=False)
         assert result.is_error
     assert events == ["open", "rollback", "close"]
 
 
-async def test_same_feature_server_can_serve_independent_apps() -> None:
+async def test_same_router_can_serve_independent_apps() -> None:
     events_a: list[str] = []
     events_b: list[str] = []
-    server = McpServer("Portfolio")
+    router = Router(namespace="portfolio")
 
-    @server.tool
+    @router.mcp.tool
     async def identify(service: Inject[Service]) -> str:
         return service.identifier
 
     async with (
-        connected(application(server, events_a)) as a,
-        connected(application(server, events_b, "/agent"), "/agent") as b,
+        connected(application(router, events_a)) as a,
+        connected(application(router, events_b, "/agent"), "/agent") as b,
     ):
         first = await a.call_tool("portfolio_identify")
         second = await b.call_tool("portfolio_identify")
@@ -377,17 +386,17 @@ async def test_same_feature_server_can_serve_independent_apps() -> None:
 
 async def test_resources_and_prompts_use_dishka() -> None:
     events: list[str] = []
-    server = McpServer("Portfolio")
+    router = Router(namespace="portfolio")
 
-    @server.resource("portfolio://current")
+    @router.mcp.resource("portfolio://current")
     async def current(service: Inject[Service]) -> str:
         return service.identifier
 
-    @server.prompt
+    @router.mcp.prompt
     async def describe(service: Inject[Service]) -> str:
         return "Portfolio " + service.identifier
 
-    async with connected(application(server, events)) as client:
+    async with connected(application(router, events)) as client:
         resources = await client.read_resource("portfolio://portfolio/current")
         prompt = await client.get_prompt("portfolio_describe")
         assert len(resources) == 1
@@ -442,7 +451,7 @@ async def test_mcp_lifespan_runs_once_inside_container_lifetime() -> None:
         yield
         events.append("shutdown")
 
-    server = McpServer("Portfolio", lifespan=lifespan)
+    server = FastMCP("Portfolio", lifespan=lifespan)
     async with connected(application(server, events)) as client:
         assert await client.list_tools() == []
         assert events == ["startup"]
@@ -466,14 +475,14 @@ async def test_composition_is_idempotent_with_mcp() -> None:
 async def test_response_serialization_failure_rolls_back(background: bool) -> None:
     events: list[str] = []
     missing_service = Error(error=LookupError, status=404, code="service_missing")
-    server = McpServer("Portfolio", raises=(missing_service,))
+    router = Router(namespace="portfolio", raises=[missing_service])
 
-    @server.tool(task=background)
+    @router.mcp.tool(task=background)
     async def invalid(service: Inject[Service]) -> dict[str, object]:
         return {"invalid": service}
 
     extensions = (TasksExtension(),) if background else ()
-    async with connected(application(server, events, extensions=extensions)) as client:
+    async with connected(application(router, events, extensions=extensions)) as client:
         result = await client.call_tool("portfolio_invalid", raise_on_error=False)
         assert result.is_error
     assert events == ["open", "rollback", "close"]
@@ -481,14 +490,14 @@ async def test_response_serialization_failure_rolls_back(background: bool) -> No
 
 async def test_cancelled_handler_closes_scope() -> None:
     events: list[str] = []
-    server = McpServer("Portfolio")
+    router = Router(namespace="portfolio")
 
-    @server.tool
+    @router.mcp.tool
     async def cancelled(service: Inject[Service]) -> str:
         assert service.identifier
         raise asyncio.CancelledError
 
-    async with connected(application(server, events)) as client:
+    async with connected(application(router, events)) as client:
         with pytest.raises(MCPError, match="Server returned an error response"):
             async with asyncio.timeout(0.5):
                 await client.call_tool("portfolio_cancelled")
@@ -510,7 +519,7 @@ async def test_shared_database_transactions_commit_and_rollback() -> None:
         def store(self, session: AsyncSession) -> Store:
             return Store(session)
 
-    server = McpServer("Database")
+    router = Router(namespace="store")
 
     async def insert(value: int, store: Inject[Store]) -> int:
         await store.session.execute(
@@ -520,13 +529,9 @@ async def test_shared_database_transactions_commit_and_rollback() -> None:
             raise ValueError("negative")
         return value
 
-    server.add_tool(insert)
+    router.mcp.tool(insert)
     database = Database(url="sqlite:///:memory:")
-    feature = Feature(
-        name="store",
-        providers=[StoreProvider],
-        mcp=[McpMount(server=server, namespace="store")],
-    )
+    feature = Feature(name="store", routers=[router], providers=[StoreProvider])
     app = Composition(features=[feature], database=database, mcp=Mcp()).build(FastAPI())
     async with connected(app) as client:
         engine = await app.state.dishka_container.get(AsyncEngine)
@@ -615,9 +620,9 @@ async def test_runtime_factories_borrow_each_app_container_without_opening_resou
             events.append("call:" + identity.name)
             return await call_next(context)
 
-    server = McpServer("Identity")
+    router = Router(namespace="identity")
 
-    @server.tool
+    @router.mcp.tool
     async def identify(identity: Inject[Identity]) -> str:
         return identity.name
 
@@ -628,8 +633,8 @@ async def test_runtime_factories_borrow_each_app_container_without_opening_resou
     def make_app(name: str) -> FastAPI:
         feature = Feature(
             name="identity",
+            routers=[router],
             providers=[lambda: Identities(name)],
-            mcp=[McpMount(server=server, namespace="identity")],
         )
         composition = Composition(features=[feature], mcp=options)
         app = FastAPI()
@@ -688,31 +693,18 @@ async def services_container() -> AsyncIterator[tuple[AsyncContainer, list[str]]
     await container.close()
 
 
-async def test_public_scope_shares_native_injection_and_restores_nested_context(
+async def test_public_scope_restores_nested_context(
     services_container: tuple[AsyncContainer, list[str]],
 ) -> None:
     container, events = services_container
     scope = McpScope(container)
-    server = McpServer("Operations")
-
-    @server.tool
-    async def identify(service: Inject[Service]) -> str:
-        return service.identifier
 
     async with scope() as outer:
         first = await outer.get(Service)
-        assert (await server.call_tool("identify")).structured_content == {
-            "result": first.identifier
-        }
         async with scope() as inner:
             second = await inner.get(Service)
             assert second is not first
-            assert (await server.call_tool("identify")).structured_content == {
-                "result": second.identifier
-            }
-        assert (await server.call_tool("identify")).structured_content == {
-            "result": first.identifier
-        }
+        assert await outer.get(Service) is first
     assert events == ["open", "open", "commit", "close", "commit", "close"]
     async with scope() as fresh:
         assert (await fresh.get(Service)).identifier != first.identifier
@@ -795,7 +787,7 @@ async def test_http_session_mode_is_explicitly_configurable(stateless: bool) -> 
     assert bool(response.headers.get("mcp-session-id")) is not stateless
 
 
-async def test_root_middleware_wraps_children_before_dependency_cleanup() -> None:
+async def test_root_middleware_wraps_operations_before_dependency_cleanup() -> None:
     events: list[str] = []
 
     class Recording(Middleware):
@@ -810,17 +802,17 @@ async def test_root_middleware_wraps_children_before_dependency_cleanup() -> Non
             events.append(self.name + ".after")
             return result
 
-    server = McpServer("Portfolio", middleware=[Recording("child")])
+    router = Router(namespace="portfolio")
 
-    @server.tool
+    @router.mcp.tool
     async def identify(service: Inject[Service]) -> str:
         events.append("handler")
         return service.identifier
 
     feature = Feature(
         name="portfolio",
+        routers=[router],
         providers=[lambda: Services(events)],
-        mcp=[McpMount(server=server, namespace="portfolio")],
     )
     app = Composition(
         features=[feature],
@@ -831,10 +823,8 @@ async def test_root_middleware_wraps_children_before_dependency_cleanup() -> Non
         assert (await client.call_tool("portfolio_identify")).data
     assert events == [
         "root.before",
-        "child.before",
         "open",
         "handler",
-        "child.after",
         "root.after",
         "commit",
         "close",
@@ -873,10 +863,7 @@ async def test_root_masks_forwarded_execution_failures_when_requested(
     assert ("private-operation-detail" in str(result.content)) is not masked
 
 
-@pytest.mark.parametrize("server_type", [FastMCP, McpServer])
-def test_masking_endpoint_rejects_a_server_that_exposes_error_details(
-    server_type: type[FastMCP],
-) -> None:
+def test_masking_endpoint_rejects_a_server_that_exposes_error_details() -> None:
     app = FastAPI()
     composition = Composition(
         features=[
@@ -884,10 +871,10 @@ def test_masking_endpoint_rejects_a_server_that_exposes_error_details(
                 name="portfolio",
                 mcp=[
                     McpMount(
-                        server=server_type("Masked", mask_error_details=True),
+                        server=FastMCP("Masked", mask_error_details=True),
                         namespace="masked",
                     ),
-                    McpMount(server=server_type("Portfolio"), namespace="portfolio"),
+                    McpMount(server=FastMCP("Portfolio"), namespace="portfolio"),
                 ],
             )
         ],

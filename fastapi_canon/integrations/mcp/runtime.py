@@ -41,6 +41,7 @@ def prepare_mcp_server(
         auth=configuration.auth,
         mask_error_details=options.mask_error_details,
         request_state_security=options.request_state_security,
+        session_state_store=options.session_state_store,
         cache_ttl=options.cache_ttl,
         cache_scope=options.cache_scope,
     )

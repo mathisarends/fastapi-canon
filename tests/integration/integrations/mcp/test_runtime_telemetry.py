@@ -10,8 +10,8 @@ from fastmcp.server.dependencies import get_access_token
 from fastmcp.utilities.asgi_transport import StreamingASGITransport
 from pydantic import ConfigDict, Field
 
-from fastapi_canon import Composition, Feature
-from fastapi_canon.integrations.mcp import Mcp, McpMount, McpServer
+from fastapi_canon import Composition, Feature, Router
+from fastapi_canon.integrations.mcp import Mcp
 from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
 from tests.fixtures.mcp import connected
 from tests.fixtures.telemetry import SpanCapture
@@ -92,23 +92,23 @@ async def test_typed_capability_authentication_over_instrumented_http(
     await registry.issue("turn-capability", ToolCapability("turn-1", ("read",)))
     dependencies = Provider()
     dependencies.provide(lambda: registry, provides=ToolAccessRegistry, scope=Scope.APP)
-    server = McpServer("Capabilities")
+    router = Router(namespace="tools")
 
-    @server.tool(auth=require_scopes("read"))
+    @router.mcp.tool(auth=require_scopes("read"))
     async def read(turn: str) -> str:
         token = get_access_token()
         assert isinstance(token, ToolCapabilityToken)
         assert "registry" not in token.model_dump()
         return await token.registry.execute(token.token, turn, "read")
 
-    @server.tool(auth=require_scopes("write"))
+    @router.mcp.tool(auth=require_scopes("write"))
     async def write() -> str:
         raise AssertionError("the capability must never execute this tool")
 
     feature = Feature(
         name="tools",
+        routers=[router],
         providers=[dependencies],
-        mcp=[McpMount(server=server, namespace="tools")],
         instrumentation=[Instrumentation(port=ToolAccessRegistry)],
     )
     with SpanCapture() as capture:

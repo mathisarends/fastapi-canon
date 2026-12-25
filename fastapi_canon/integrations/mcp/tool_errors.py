@@ -23,11 +23,9 @@ from typing import Any, get_type_hints
 from fastmcp.exceptions import FastMCPError, PromptError, ResourceError, ToolError
 from mcp import MCPError
 
-from fastapi_canon.error import AnyError, Error
+from fastapi_canon.error import AnyError
 from fastapi_canon.error.rendering import render_problem_payload
 from fastapi_canon.error.types import JsonValue
-from fastapi_canon.error.validation import unique_instances
-from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.routing import McpKind
 
 from .admission import GateInputError
@@ -77,16 +75,6 @@ _REJECTED: dict[McpKind, type[FastMCPError]] = {
     "resource": ResourceError,
     "prompt": PromptError,
 }
-
-
-def declared_errors(raises: Sequence[AnyError]) -> tuple[AnyError, ...]:
-    errors = tuple(unique_instances(tuple(raises), Error, parameter="raises"))
-    exceptions = {error.exception for error in errors}
-    if len(exceptions) != len(errors):
-        raise ErrorConfigurationError(
-            "raises must not declare two errors for one exception class"
-        )
-    return errors
 
 
 def map_errors(

@@ -30,22 +30,16 @@ _API_ROUTERS = frozenset(
 _FASTAPI_ROUTERS = frozenset(
     {"fastapi.APIRouter", "fastapi.routing.APIRouter", "fastapi.FastAPI"}
 )
-_MCP_SERVERS = frozenset(
-    {
-        "fastapi_canon.integrations.mcp.McpServer",
-        "fastapi_canon.integrations.mcp.server.McpServer",
-    }
-)
-_MCP_TOOL = "tool"
+_MCP_ROUTES = frozenset({"fastapi_canon.routing.mcp_routes.McpRoutes"})
 _MCP_EXCEPTIONS = ("fastmcp.exceptions.FastMCPError", "mcp.MCPError")
 _SOCKET_OPERATIONS = frozenset({"fastapi_canon.websockets.operations.WebSocketRoutes"})
 _HANDLER_OWNERS = {
     WEBSOCKET_METHOD: _SOCKET_OPERATIONS,
     MESSAGE_STREAM: _SOCKET_OPERATIONS | _API_ROUTERS,
     "socket": _API_ROUTERS,
-    _MCP_TOOL: _MCP_SERVERS,
-    "resource": _MCP_SERVERS,
-    "prompt": _MCP_SERVERS,
+    "tool": _MCP_ROUTES,
+    "resource": _MCP_ROUTES,
+    "prompt": _MCP_ROUTES,
 }
 _WEBRTC_SESSIONS = frozenset(
     {
@@ -179,7 +173,7 @@ def _declared(node: ast.Call, name: str) -> ast.expr | None:
 def _router_operations(owners: frozenset[str]) -> str | None:
     if owners >= _SOCKET_OPERATIONS:
         return WEBSOCKET_OPERATIONS
-    if owners is _MCP_SERVERS:
+    if owners is _MCP_ROUTES:
         return MCP_OPERATIONS
     return None
 
@@ -239,14 +233,14 @@ class CheckContracts:
             tool.call.lineno,
             transport="mcp",
         )
-        scope, server = self.source.value(tool.server, module)
-        if (
-            tool.enclosing is not None
-            or not isinstance(server, ast.Call)
-            or self.source.resolve(server.func, scope) not in _MCP_SERVERS
-        ):
-            receiver = self.source.receiver(tool.server, module, tool.enclosing)
-            if not _MCP_SERVERS.intersection(self.source.mro(receiver) or ()):
+        scope, owner = self.source.value(tool.server, module)
+        router = (
+            self._operations_router(owner, scope, MCP_OPERATIONS)
+            if tool.enclosing is None
+            else None
+        )
+        if router is None:
+            if not self._mcp_routes(tool):
                 return None
             self._unknown(
                 operation,
@@ -259,16 +253,25 @@ class CheckContracts:
         ):
             self._unknown(operation, "unresolved tool; pass a function from the roots")
         else:
-            self.source.record_usage(frozenset({scope, function.module}))
+            self.source.record_usage(frozenset({scope, router[0], function.module}))
+            routers = [*self._router_ancestors(router[1], operation), router]
             self._operation(
                 operation,
                 function,
                 tool.call,
-                layers=[(scope, server)],
+                layers=routers,
+                admission=routers,
                 module=module,
                 iterated=True,
             )
         return operation
+
+    def _mcp_routes(self, tool: ToolRegistration) -> bool:
+        subject, owners = tool.server, _MCP_ROUTES
+        if isinstance(subject, ast.Attribute) and subject.attr == MCP_OPERATIONS:
+            subject, owners = subject.value, _API_ROUTERS
+        receiver = self.source.receiver(subject, tool.module, tool.enclosing)
+        return bool(owners.intersection(self.source.mro(receiver) or ()))
 
     def _declared_operation(
         self, function: SourceDefinition, decorator: ast.expr, *, nested: bool
@@ -337,7 +340,7 @@ class CheckContracts:
     ) -> _CheckOperation | None:
         self.source.reset_usage({function.module})
         owners = _HANDLER_OWNERS[target.attr]
-        mcp = owners is _MCP_SERVERS
+        mcp = owners is _MCP_ROUTES
         operation = self._new_operation(
             function, decorator, "mcp" if mcp else "websocket"
         )
@@ -354,18 +357,14 @@ class CheckContracts:
                     )
                 return operation
             if (
-                isinstance(owner, ast.Call)
+                not mcp
+                and isinstance(owner, ast.Call)
                 and self.source.resolve(owner.func, scope) in owners
             ):
                 self.source.record_usage(frozenset({scope}))
-                if mcp:
-                    self._mcp_handler(
-                        operation, function, decorator, server=(scope, owner)
-                    )
-                else:
-                    self._websocket_route(
-                        operation, function, decorator, router=(scope, owner)
-                    )
+                self._websocket_route(
+                    operation, function, decorator, router=(scope, owner)
+                )
                 return operation
         if self._foreign(target, function, owners):
             return None
@@ -424,21 +423,6 @@ class CheckContracts:
         else:
             self._operation(operation, function, decorator, layers=[], iterated=True)
         return operation
-
-    def _mcp_handler(
-        self,
-        operation: _CheckOperation,
-        function: SourceDefinition,
-        decorator: ast.expr,
-        *,
-        server: tuple[str, ast.Call],
-    ) -> None:
-        call = decorator if isinstance(decorator, ast.Call) else None
-        target = call.func if call is not None else decorator
-        if isinstance(target, ast.Attribute) and target.attr == _MCP_TOOL:
-            self._operation(operation, function, call, layers=[server], iterated=True)
-        else:
-            self._unknown(operation, "MCP resources and prompts cannot declare raises=")
 
     def _mcp_operation(
         self,

@@ -91,8 +91,7 @@ def _mcp_check(selected: set[str]) -> None:
 
     import httpx2
     from dishka import Provider, Scope, provide
-    from fastapi_canon import Composition, Feature, Inject
-    from fastapi_canon.integrations.mcp import McpMount, McpServer
+    from fastapi_canon import Composition, Feature, Inject, Router
     from fastmcp import Client
     from fastmcp.client.transports import StreamableHttpTransport
     from fastmcp.utilities.asgi_transport import StreamingASGITransport
@@ -108,9 +107,9 @@ def _mcp_check(selected: set[str]) -> None:
             finally:
                 events.append("close")
 
-    server = McpServer("Installed")
+    router = Router(namespace="smoke")
 
-    @server.tool(task="--mcp-tasks" in selected)
+    @router.mcp.tool(task="--mcp-tasks" in selected)
     async def echo(value: str, label: Inject[str]) -> str:
         return f"{label}:{value}"
 
@@ -119,11 +118,7 @@ def _mcp_check(selected: set[str]) -> None:
         from fastmcp_tasks import TasksExtension
 
         options = Mcp(extensions=(TasksExtension(),))
-    feature = Feature(
-        name="installed-mcp",
-        providers=[Services],
-        mcp=[McpMount(server=server, namespace="smoke")],
-    )
+    feature = Feature(name="installed-mcp", routers=[router], providers=[Services])
     app = Composition(features=[feature], mcp=options).build(FastAPI())
 
     def factory(**kwargs: object) -> httpx2.AsyncClient:

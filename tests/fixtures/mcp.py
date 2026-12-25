@@ -13,7 +13,7 @@ from fastmcp.utilities.asgi_transport import StreamingASGITransport
 from starlette.types import Receive, Send
 from starlette.types import Scope as AsgiScope
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.integrations.mcp import Mcp, McpMount
 
 
@@ -47,12 +47,19 @@ class Services(Provider):
 
 
 def application(
-    server: FastMCP, events: list[str], path: str = "/mcp", **settings: Any
+    source: Router | FastMCP, events: list[str], path: str = "/mcp", **settings: Any
 ) -> FastAPI:
+    routers = [source] if isinstance(source, Router) else []
+    mounts = [
+        McpMount(server=server, namespace="portfolio")
+        for server in [source]
+        if isinstance(server, FastMCP)
+    ]
     feature = Feature(
         name="portfolio",
+        routers=routers,
         providers=[lambda: Services(events, identifier_prefix=f"{path}:")],
-        mcp=[McpMount(server=server, namespace="portfolio")],
+        mcp=mounts,
     )
     options = Mcp(path=path, **settings)
     return Composition(features=[feature], mcp=options).build(FastAPI(title="Maximus"))
