@@ -78,7 +78,7 @@ def client_package(
     sys.path.insert(0, str(root))
     importlib.invalidate_caches()
     try:
-        yield importlib.import_module(PACKAGE)
+        yield importlib.import_module(f"{PACKAGE}.websocket")
     finally:
         sys.path.remove(str(root))
         for name in [
@@ -100,7 +100,7 @@ async def test_bound_sockets_return_the_binding_session(
     client_package: ModuleType,
 ) -> None:
     client = _client(client_package)
-    bound = importlib.import_module(f"{PACKAGE}.bindings.echo")
+    bound = importlib.import_module(f"{PACKAGE}.websocket.bindings.echo")
 
     async with client.echo.session() as echo_session:
         assert isinstance(echo_session, bound.EchoSession)
@@ -212,8 +212,8 @@ async def test_python_bindings_can_export_identical_names(
     with imported_package(tmp_path, package_name) as package:
         client = _client(package)
         async with client.echo.session() as first, client.echo.raw() as second:
-            assert type(first).__module__ == f"{package_name}.bindings.echo"
-            assert type(second).__module__ == f"{package_name}.bindings.other"
+            assert type(first).__module__ == f"{package_name}.websocket.bindings.echo"
+            assert type(second).__module__ == f"{package_name}.websocket.bindings.other"
             assert await first.call("hi") == "echo:hi"
             assert await second.call("hi") == "hi"
 

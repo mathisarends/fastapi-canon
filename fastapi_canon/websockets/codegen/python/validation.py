@@ -26,6 +26,9 @@ from fastapi_canon.websockets.codegen.names import (
 from .naming import api_class_name, constant, model_field_name
 
 _CONNECT_OPTIONS = (
+    "open_connections",
+    "auth",
+    "transports",
     "middleware",
     "retry_attempts",
     "retry_attempt_timeout_seconds",
@@ -49,6 +52,9 @@ _CONNECT_OPTIONS = (
 
 
 _PACKAGE_EXPORTS = (
+    "WebSocketOptions",
+    "WebSocketAdapter",
+    "WebSocketStateHandler",
     "ClientTransport",
     "WebSocketClientMiddleware",
     "WebSocketClientCall",
@@ -104,7 +110,6 @@ def validate(
     view: NamespaceViewNode,
     *,
     client_name: str,
-    app_sdk: bool,
 ) -> None:
     nodes = view.children
     if not ir.connections and not ir.dedicated_only:
@@ -210,11 +215,6 @@ def validate(
             for variable in connect_variables(ir)
         ),
     ]
-    if app_sdk:
-        connect_options.extend(
-            NameBinding(f"<connect.{option}>", option)
-            for option in ("open_connections", "auth", "transports")
-        )
     if len(ir.connections) == 1:
         connect_options.append(NameBinding("<connect.url>", "url"))
     if ir.binary_streams:
@@ -229,7 +229,7 @@ def validate(
         )
     assert_unique_names("connect options", connect_options)
     assert_unique_names("root client", client_members)
-    _assert_unique_package_exports(ir, nodes, client_name=client_name, app_sdk=app_sdk)
+    _assert_unique_package_exports(ir, nodes, client_name=client_name)
     validate_namespace_names(nodes, identifier)
     assert_unique_names(
         "Python WebSocket route constants",
@@ -285,19 +285,9 @@ def _assert_unique_package_exports(
     nodes: tuple[NamespaceViewNode, ...],
     *,
     client_name: str,
-    app_sdk: bool,
 ) -> None:
     exports: list[NameBinding] = [NameBinding("<client>", client_name)]
     exports.extend(NameBinding("<runtime>", name) for name in _PACKAGE_EXPORTS)
-    if app_sdk:
-        exports.extend(
-            NameBinding("<runtime>", name)
-            for name in (
-                "WebSocketOptions",
-                "WebSocketAdapter",
-                "WebSocketStateHandler",
-            )
-        )
     if ir.connections:
         exports.extend(
             NameBinding("<endpoints>", name) for name in ("Endpoint", "ConnectionName")

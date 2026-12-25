@@ -10,6 +10,7 @@ from pydantic import BaseModel, TypeAdapter
 
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
+from tests.unit.websockets.codegen.helpers import auth_session
 from tests.unit.websockets.codegen.transport_pool import Clock, Transport, pool
 
 
@@ -340,7 +341,7 @@ async def test_terminal_server_does_not_replace_other_server_transport(pool_runt
 
     async def factory(url, **kwargs):
         calls.append(url)
-        return transports[url]
+        return transports[url], 0
 
     source = pool_runtime.WebSocketTransportPool(
         endpoints=[
@@ -384,7 +385,7 @@ async def test_request_deadline_bounds_shared_connection_wait_and_wire_work(
         async def factory(*args, **kwargs):
             entered.set()
             await release.wait()
-            return SlowTransport()
+            return SlowTransport(), 0
 
         source = pool_runtime.WebSocketTransportPool(
             endpoints=[SimpleNamespace(connection="a", url="a", subprotocols=())],
@@ -469,7 +470,7 @@ async def test_proactive_recovery_refreshes_headers_or_surfaces_permanent_reject
     states = asyncio.Queue()
     header_calls = 0
 
-    async def headers():
+    async def headers(context: object):
         nonlocal header_calls
         header_calls += 1
         return {"Authorization": f"token {header_calls}"}
@@ -480,7 +481,7 @@ async def test_proactive_recovery_refreshes_headers_or_surfaces_permanent_reject
             lazy=True,
             reconnect=True,
             request_timeout_seconds=None,
-            headers=headers,
+            auth=auth_session(client_module, headers),
             on_state_change=lambda *event: states.put_nowait(event),
         )
         async with aclosing(client):

@@ -9,6 +9,7 @@ from starlette.requests import HTTPConnection
 
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
+from tests.unit.websockets.codegen.helpers import auth_session
 
 FUTURE = 4_000_000_000
 
@@ -63,7 +64,7 @@ async def test_expiry_refreshes_python_headers_or_stops_on_denial(
     service.socket("/ws", groups=[group_of(router)])
     calls = 0
 
-    async def headers():
+    async def headers(context: object):
         nonlocal calls
         calls += 1
         return {"Authorization": f"Bearer credential-{calls}"}
@@ -72,7 +73,7 @@ async def test_expiry_refreshes_python_headers_or_stops_on_denial(
         InMemorySocketFactory(app_for(service, requires=signed_in)) as factory,
         client_module.GreetingClient.connect(
             socket_factory=factory,
-            headers=headers,
+            auth=auth_session(client_module, headers),
             lazy=True,
             reconnect=True,
             reconnect_max_attempts=3,

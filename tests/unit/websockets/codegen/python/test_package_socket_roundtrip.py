@@ -84,7 +84,7 @@ def client_package(tmp_path_factory: pytest.TempPathFactory) -> Iterator[ModuleT
     sys.path.insert(0, str(root))
     importlib.invalidate_caches()
     try:
-        yield importlib.import_module(PACKAGE)
+        yield importlib.import_module(f"{PACKAGE}.websocket")
     finally:
         sys.path.remove(str(root))
         for name in [
@@ -213,7 +213,7 @@ def test_single_type_sockets_are_typed_by_their_message_type(
     consumer.write_text(
         """\
 from typing import assert_type
-from browser_client import BrowserClient
+from browser_client.websocket import BrowserClient
 
 async def use(client: BrowserClient) -> None:
     async with client.browser.cdp() as mixed:
@@ -244,7 +244,7 @@ async def use(client: BrowserClient) -> None:
             "--outputjson",
             str(consumer),
         ],
-        cwd=Path(client_package.__file__).parents[1],
+        cwd=Path(client_package.__file__).parents[2],
         capture_output=True,
         text=True,
         check=False,

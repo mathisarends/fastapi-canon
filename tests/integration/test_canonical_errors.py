@@ -30,7 +30,7 @@ from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.sse.codegen import build_ir as stream_ir
 from fastapi_canon.sse.codegen import generate_python
 from fastapi_canon.websockets.codegen import PythonClientOptions
-from tests.fixtures.websocket_runtime import render_python_runtime
+from tests.fixtures.websocket_runtime import render_python_package
 
 
 def test_empty_catalog_keeps_its_configured_internal_problem_identity() -> None:
@@ -540,11 +540,9 @@ async def test_cancelled_server_stream_runs_cleanup_without_terminal_problem() -
 def test_generated_python_websocket_error_uses_type_uri_and_preserves_extensions(
     tmp_path: Path,
 ) -> None:
-    files = dict(
-        render_python_runtime(
-            _example_openrpc(),
-            PythonClientOptions(package="canonical_websocket_sdk"),
-        )
+    files = render_python_package(
+        _example_openrpc(),
+        PythonClientOptions(package="canonical_websocket_sdk"),
     )
     payload = {
         "type": "https://api.example.com/problems/project_missing",
@@ -553,8 +551,9 @@ def test_generated_python_websocket_error_uses_type_uri_and_preserves_extensions
         "replacement": None,
         "future": {"new": True},
     }
-    with _sdk(tmp_path, "canonical_websocket_sdk", files) as sdk:
-        errors = importlib.import_module("canonical_websocket_sdk.errors")
+    with _sdk(tmp_path, "canonical_websocket_sdk", files):
+        sdk = importlib.import_module("canonical_websocket_sdk.websocket")
+        errors = importlib.import_module("canonical_websocket_sdk.websocket.errors")
         error = errors.error_from_response(
             -32000, "", "Project not found", None, payload
         )
@@ -580,7 +579,7 @@ def test_generated_python_websocket_error_uses_type_uri_and_preserves_extensions
             from tests.fixtures.server import serve
 
             transport_module = importlib.import_module(
-                "canonical_websocket_sdk.transport"
+                "canonical_websocket_sdk.websocket.transport"
             )
             async with asyncio.timeout(15), serve(create_app()) as base_url:
                 transport = await transport_module.WebSocketTransport.open(

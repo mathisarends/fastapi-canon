@@ -526,11 +526,11 @@ def test_generated_python_imports_preserve_error_dispatch(
             textwrap.dedent(f"""\
                 import importlib
 
-                importlib.import_module("{PACKAGE}.{first_module}")
-                sdk = importlib.import_module("{PACKAGE}")
-                errors = importlib.import_module("{PACKAGE}.errors")
-                runtime = importlib.import_module("{PACKAGE}.internal")
-                transport = importlib.import_module("{PACKAGE}.transport")
+                importlib.import_module("{PACKAGE}.websocket.{first_module}")
+                sdk = importlib.import_module("{PACKAGE}.websocket")
+                errors = importlib.import_module("{PACKAGE}.websocket.errors")
+                runtime = importlib.import_module("{PACKAGE}.websocket.internal")
+                transport = importlib.import_module("{PACKAGE}.websocket.transport")
                 assert sdk.ProblemError is runtime.ProblemError
                 assert sdk.ApiError is runtime.ApiError
                 assert sdk.ApiError is transport.ApiError

@@ -116,14 +116,16 @@ async def test_contract_capability_and_current_transport_typing(
     old = deepcopy(document)
     old.pop("x-canon-request-metadata")
     write_python_runtime(old, tmp_path / "old", PythonClientOptions(package="old"))
-    assert "supports_metadata=False" in (tmp_path / "old/client.py").read_text()
+    assert (
+        "supports_metadata=False" in (tmp_path / "old/websocket/client.py").read_text()
+    )
     consumer = tmp_path / "adapter_types.py"
     consumer.write_text(
         """
 from collections.abc import AsyncIterator, Mapping
 from typing import Any
-from old import ClientTransport
-from old.internal import WebSocketClientCore
+from old.websocket import ClientTransport
+from old.websocket.internal import WebSocketClientCore
 
 class Adapter:
     async def request(self, method: str, params: dict[str, Any] | None = None,

@@ -83,7 +83,7 @@ def transport(
 ) -> LoopbackTransport:
 
     server = server_for(greeting_app, handler)
-    errors = __import__("greeting_client.errors", fromlist=["error_from_response"])
+    errors = import_module(f"{generated_client.__name__}.errors")
     return LoopbackTransport(server, errors.error_from_response)
 
 
@@ -142,8 +142,8 @@ async def test_generated_client_uses_validation_aliases_on_requests(
         PythonClientOptions(package=package, client_name="AliasClient"),
     )
     monkeypatch.syspath_prepend(str(tmp_path))
-    generated = import_module(package)
-    errors = import_module(f"{package}.errors")
+    generated = import_module(f"{package}.websocket")
+    errors = import_module(f"{package}.websocket.errors")
     transport = LoopbackTransport(
         WebSocketServer.from_protocol(protocol), errors.error_from_response
     )
@@ -194,8 +194,8 @@ async def test_generated_websocket_preserves_open_models_and_aliased_union_tags(
         PythonClientOptions(package=package, client_name="TasksClient"),
     )
     monkeypatch.syspath_prepend(str(tmp_path))
-    generated = import_module(package)
-    errors = import_module(f"{package}.errors")
+    generated = import_module(f"{package}.websocket")
+    errors = import_module(f"{package}.websocket.errors")
     transport = LoopbackTransport(
         WebSocketServer.from_protocol(protocol), errors.error_from_response
     )
@@ -239,8 +239,8 @@ async def test_generated_request_envelope_keeps_a_same_named_params_model(
         PythonClientOptions(package=package, client_name="TasksClient"),
     )
     monkeypatch.syspath_prepend(str(tmp_path))
-    generated = import_module(package)
-    errors = import_module(f"{package}.errors")
+    generated = import_module(f"{package}.websocket")
+    errors = import_module(f"{package}.websocket.errors")
     transport = LoopbackTransport(
         WebSocketServer.from_protocol(protocol), errors.error_from_response
     )

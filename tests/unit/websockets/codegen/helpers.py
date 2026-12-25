@@ -1,10 +1,18 @@
 import asyncio
 import importlib
 import sys
-from collections.abc import AsyncIterator, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Iterator, Mapping
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from types import ModuleType
+from typing import Any
+
+
+def auth_session(
+    module: ModuleType, credentials: Callable[[object], Awaitable[Mapping[str, str]]]
+) -> Any:
+    auth = importlib.import_module("..auth", module.__name__)
+    return auth.AuthSession(auth.ClientAuth(get_credentials=credentials))
 
 
 @asynccontextmanager
@@ -57,6 +65,6 @@ def imported_package(root: Path, package: str) -> Iterator[ModuleType]:
     importlib.invalidate_caches()
     try:
         with forgotten_modules(package):
-            yield importlib.import_module(package)
+            yield importlib.import_module(f"{package}.websocket")
     finally:
         sys.path.remove(str(root))

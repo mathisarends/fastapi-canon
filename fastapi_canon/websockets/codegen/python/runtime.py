@@ -6,9 +6,7 @@ from fastapi_canon.websockets.codegen.templating import render_template
 from .source import Imports, literal, render_module
 
 
-def render_runtime(
-    ir: ClientIr, options: PythonClientOptions, *, app_sdk: bool
-) -> dict[str, str]:
+def render_runtime(ir: ClientIr, options: PythonClientOptions) -> dict[str, str]:
     files = {
         "internal/__init__.py": _render_runtime_init(ir, options),
         "internal/core.py": _render_runtime_module(options, "core"),
@@ -23,7 +21,6 @@ def render_runtime(
     files["internal/connection.py"] = _render_runtime_module(
         options,
         "connection",
-        app_sdk=app_sdk,
         dedicated_only=ir.dedicated_only,
     )
     return files
@@ -151,12 +148,10 @@ def _render_runtime_module(
     options: PythonClientOptions,
     name: str,
     *,
-    app_sdk: bool = False,
     dedicated_only: bool = False,
 ) -> str:
     body = render_template(
         f"python/runtime/{name}.py.j2",
-        app_sdk=app_sdk,
         dedicated_only=dedicated_only,
     ).rstrip()
     return render_module(options, Imports(), body)

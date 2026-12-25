@@ -49,7 +49,7 @@ def test_idempotency_round_trips_contract_and_both_generated_metadata(tmp_path):
     write_typescript_runtime(
         document, tmp_path / "typescript", TypeScriptClientOptions()
     )
-    assert "idempotent=True" in (tmp_path / "python/routes.py").read_text()
+    assert "idempotent=True" in (tmp_path / "python/websocket/routes.py").read_text()
     assert "idempotent: true" in (tmp_path / "typescript/routes.ts").read_text()
     with pytest.raises(ProtocolDefinitionError, match="idempotent"):
         Router(namespace="invalid").ws.method(idempotent=1)

@@ -12,7 +12,7 @@ from fastapi_canon.websockets.codegen import PythonClientOptions
 
 from tests.fixtures.websocket_runtime import write_python_runtime
 from tests.unit.websockets.codegen.client_sockets import UnusedTransport
-from tests.unit.websockets.codegen.helpers import imported_package
+from tests.unit.websockets.codegen.helpers import auth_session, imported_package
 
 
 class FakeSocket:
@@ -201,9 +201,12 @@ async def test_connect_forwards_headers_to_websocket_factories(
 ) -> None:
     network = FakeNetwork({"text": "Hello, Mathis!"})
 
+    async def credentials(context: object) -> dict[str, str]:
+        return {"Authorization": "Bearer secret"}
+
     client = await client_module.GreetingClient.connect(
         socket_factory=network,
-        headers={"Authorization": "Bearer secret"},
+        auth=auth_session(client_module, credentials),
         lazy=True,
     )
     async with aclosing(client):
@@ -219,7 +222,7 @@ async def test_async_header_factory_refreshes_each_connection(
     calls = 0
     stream_headers: list[dict[str, str] | None] = []
 
-    async def headers() -> dict[str, str]:
+    async def headers(context: object) -> dict[str, str]:
         nonlocal calls
         calls += 1
         return {"Authorization": f"Bearer {calls}"}
@@ -237,7 +240,7 @@ async def test_async_header_factory_refreshes_each_connection(
         client_module.GreetingClient.connect(
             socket_factory=network,
             stream_socket_factory=stream_factory,
-            headers=headers,
+            auth=auth_session(client_module, headers),
         ) as client,
         client.greeting.frames(),
     ):

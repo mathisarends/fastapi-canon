@@ -97,7 +97,7 @@ def client_package(tmp_path_factory: pytest.TempPathFactory) -> Iterator[ModuleT
     sys.path.insert(0, str(root))
     importlib.invalidate_caches()
     try:
-        yield importlib.import_module(PACKAGE)
+        yield importlib.import_module(f"{PACKAGE}.websocket")
     finally:
         sys.path.remove(str(root))
         for name in [

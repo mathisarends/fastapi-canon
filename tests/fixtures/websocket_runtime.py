@@ -2,6 +2,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
+import fastapi_canon.codegen.generators as generators
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
@@ -24,12 +25,37 @@ def render_typescript_runtime(
     return typescript_files(build_ir(document), options)
 
 
+def shared_runtime(document: dict[str, Any], language: str) -> Mapping[str, str]:
+    generator = generators.load_generator("app-sdk")
+    assert isinstance(generator, generators.ApplicationGenerator)
+    target = generators.TargetConfig(
+        name="shared",
+        language=language,
+        transports=("websocket",),
+        output=Path("."),
+        package="sdk",
+    )
+    return generator.render_application(target, {"openrpc": document}, Path(".")).files
+
+
+def render_python_package(
+    document: dict[str, Any],
+    options: PythonClientOptions,
+) -> dict[str, str]:
+    modules = render_python_runtime(document, options)
+    return {
+        "__init__.py": "",
+        "auth.py": shared_runtime(document, "python")["sdk/auth.py"],
+        **{f"websocket/{path}": source for path, source in modules.items()},
+    }
+
+
 def write_python_runtime(
     document: dict[str, Any],
     output_dir: Path,
     options: PythonClientOptions,
 ) -> None:
-    write_modules(output_dir, render_python_runtime(document, options))
+    write_modules(output_dir, render_python_package(document, options))
 
 
 def write_typescript_runtime(

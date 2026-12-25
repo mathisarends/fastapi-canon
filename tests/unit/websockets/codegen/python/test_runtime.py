@@ -19,6 +19,7 @@ from tests.fixtures.websocket_runtime import write_python_runtime
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.client_sockets import ControlledSocket
 from tests.unit.websockets.codegen.helpers import (
+    auth_session,
     imported_package,
     released_on_exit,
 )
@@ -157,7 +158,7 @@ async def test_binary_websocket_stream_sends_and_receives_raw_frames(
         return socket
 
     with imported_package(tmp_path, package):
-        media = importlib.import_module(f"{package}.streams")
+        media = importlib.import_module(f"{package}.websocket.streams")
         endpoint = media.BinaryStreamEndpoint(
             name=media.BinaryStreamName.VOICE,
             url="wss://media/turn-1",
@@ -890,11 +891,13 @@ async def test_header_factory_errors_retain_application_exception_identity(
 ):
     original = ValueError("credential refresh failed")
 
-    async def headers():
+    async def headers(context: object):
         raise original
 
     with pytest.raises(ValueError) as raised:
-        await websocket_runtime.GreetingClient.connect(headers=headers)
+        await websocket_runtime.GreetingClient.connect(
+            auth=auth_session(websocket_runtime, headers)
+        )
     assert raised.value is original
 
 
