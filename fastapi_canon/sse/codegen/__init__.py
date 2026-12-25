@@ -1,4 +1,9 @@
-from .diagnostics import GenerationDiagnostic, accepted_diagnostics, emit_diagnostics
+from .diagnostics import (
+    GenerationDiagnostic,
+    accepted_diagnostics,
+    emit_diagnostics,
+    review_diagnostics,
+)
 from .ir import (
     Contract,
     Object,
@@ -44,6 +49,7 @@ __all__ = [
     "is_event_stream",
     "resolve_pointer",
     "resolve_ref",
+    "review_diagnostics",
     "validate_contract",
     "write_files",
 ]

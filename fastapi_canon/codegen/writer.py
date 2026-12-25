@@ -12,28 +12,35 @@ def write_generated_files(
     *,
     manifest: str | None = None,
     legacy_manifests: tuple[str, ...] = (),
+    package_manifests: tuple[str, ...] = (),
     check: bool = False,
     protect_unowned: bool = False,
     sort_files: bool = True,
     remove_empty_directories: bool = False,
 ) -> tuple[Path, ...]:
-    previous: set[str] = set()
-    manifests = (manifest, *legacy_manifests) if manifest else legacy_manifests
-    for name in manifests:
-        path = _owned_path(output, name)
-        if not path.exists():
-            continue
-        try:
-            value = json.loads(path.read_text(encoding="utf-8"))
-        except (ValueError, OSError) as error:
-            raise GeneratedOutputError(f"Invalid generated manifest: {path}") from error
-        names = value.get("files") if isinstance(value, dict) else None
-        if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
-            raise GeneratedOutputError(f"Invalid generated manifest: {path}")
-        previous.update(names)
-        if name in legacy_manifests:
+    package = PurePosixPath(manifest).parent if manifest else PurePosixPath()
+    previous = set(_manifest_files(output, manifest)) if manifest else set()
+    for name in legacy_manifests:
+        if _owned_path(output, name).exists():
+            previous.update(_manifest_files(output, name))
+            previous.add(name)
+    for local in package_manifests:
+        name = (package / local).as_posix()
+        if _owned_path(output, name).exists():
+            previous.update(
+                (package / path).as_posix() for path in _manifest_files(output, name)
+            )
             previous.add(name)
     paths = {name: _owned_path(output, name) for name in set(files) | previous}
+    if package.parts:
+        root = (output / package).resolve()
+        for name, path in paths.items():
+            if name not in legacy_manifests and (
+                path == root or not path.is_relative_to(root)
+            ):
+                raise GeneratedOutputError(
+                    f"Generated path escapes output package: {name!r}"
+                )
     if protect_unowned:
         for name in sorted(files.keys() - previous):
             if paths[name].exists():
@@ -73,6 +80,20 @@ def write_generated_files(
 
 def json_file(value: object) -> str:
     return json.dumps(value, indent=2, ensure_ascii=True) + "\n"
+
+
+def _manifest_files(output: Path, name: str) -> tuple[str, ...]:
+    path = _owned_path(output, name)
+    if not path.exists():
+        return ()
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (ValueError, OSError) as error:
+        raise GeneratedOutputError(f"Invalid generated manifest: {path}") from error
+    names = value.get("files") if isinstance(value, dict) else None
+    if not isinstance(names, list) or not all(isinstance(n, str) for n in names):
+        raise GeneratedOutputError(f"Invalid generated manifest: {path}")
+    return tuple(names)
 
 
 def _owned_path(root: Path, relative: str) -> Path:

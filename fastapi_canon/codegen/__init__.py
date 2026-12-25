@@ -22,6 +22,7 @@ from .identifiers import (
     snake_case,
     typescript_identifier,
 )
+from .metadata import GenerationMetadata
 from .problems import problem_runtime
 from .schema_emitter import SharedModels
 from .templating import python_import, template_environment
@@ -33,6 +34,7 @@ __all__ = [
     "ClientNameError",
     "GeneratedOutputError",
     "GenerationError",
+    "GenerationMetadata",
     "Generator",
     "HttpClient",
     "Rendering",

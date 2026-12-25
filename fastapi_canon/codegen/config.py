@@ -46,7 +46,14 @@ def load_config(path: Path) -> Configuration:
     if not isinstance(values, dict) or not values:
         raise ConfigurationError("codegen.targets must contain at least one target")
     targets = tuple(_target(root, name, value) for name, value in values.items())
-    outputs = [target.output for target in targets if target.output is not None]
+    outputs: list[Path] = []
+    for target in targets:
+        output = target.output
+        if output is None:
+            continue
+        if target.generator == "app-sdk" and target.language == "python":
+            output = _path(root, str(output.joinpath(*target.package.split("."))))
+        outputs.append(output)
     for index, output in enumerate(outputs):
         for other in [contracts, *outputs[index + 1 :]]:
             if (
@@ -157,7 +164,11 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
         or not _valid_identifier(client)
     ):
         raise ConfigurationError(f"Invalid package or client-name for target {name}")
-    output = _path(root, value.get("output"))
+    output = _path(
+        root,
+        value.get("output"),
+        allow_root=generator == "app-sdk" and language == "python",
+    )
     diagnostics = _path(root, value["diagnostics"]) if "diagnostics" in value else None
     allow_diagnostics = (
         _path(root, value["allow-diagnostics"])
@@ -234,6 +245,12 @@ def _transports(
         )
     if "websocket" not in values and "bindings" in settings:
         raise ConfigurationError(f"Target {name} bindings need the websocket transport")
+    if "sse" not in values:
+        for option in ("strict", "diagnostics", "allow-diagnostics"):
+            if option in settings:
+                raise ConfigurationError(
+                    f"Target {name} {option} needs the sse transport"
+                )
     if "http" not in values and "sse" not in values:
         for option in ("include-tags", "include-operations"):
             if option in settings:
@@ -272,14 +289,14 @@ def _valid_identifier(value: str) -> bool:
     return value.isidentifier() and not keyword.iskeyword(value)
 
 
-def _path(root: Path, value: object) -> Path:
+def _path(root: Path, value: object, *, allow_root: bool = False) -> Path:
     if not isinstance(value, str) or not value:
         raise ConfigurationError("Output paths must be nonempty strings")
     candidate = root / value
     if any(part.is_symlink() for part in (candidate, *candidate.parents)):
         raise ConfigurationError("Output paths must not traverse symlinks")
     path = candidate.resolve()
-    if path == root:
+    if path == root and not allow_root:
         raise ConfigurationError("Use a dedicated output directory")
     return path
 

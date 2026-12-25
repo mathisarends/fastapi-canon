@@ -1,12 +1,15 @@
 import json
 from collections.abc import Mapping
+from dataclasses import asdict
 from functools import partial
 from pathlib import Path
 from typing import Any
 
 from .generators import Rendering, TargetConfig
+from .metadata import GenerationMetadata
 from .models import SdkModels, require_discriminator_tags
 from .operations import SdkOperations
+from .streams import sdk_streams
 from .writer import json_file, write_generated_files
 
 _MANIFEST = ".canon-app-sdk.json"
@@ -18,6 +21,9 @@ class AppSdkGenerator:
     _common = frozenset(
         {
             "transports",
+            "strict",
+            "diagnostics",
+            "allow-diagnostics",
             "bindings",
             "client-name",
             "include-bundles",
@@ -42,7 +48,15 @@ class AppSdkGenerator:
     ) -> Rendering:
         names = SdkOperations(target.operation_names)
         documents = require_discriminator_tags(names.select(documents, target))
+        generation = GenerationMetadata.of(
+            documents,
+            target=target.language,
+            http_client=target.http_client,
+        )
         models = SdkModels(documents, target.model_names)
+        streams = sdk_streams(
+            target, models.transport_document(documents["openapi"]), generation
+        )
         if target.language == "python":
             from .python import python_files
 
@@ -50,6 +64,7 @@ class AppSdkGenerator:
                 target,
                 documents,
                 contract=contracts / "openrpc.json",
+                streams=streams.contract,
                 catalog=models,
                 names=names,
             )
@@ -60,6 +75,7 @@ class AppSdkGenerator:
                 target,
                 documents,
                 contract=contracts / "openrpc.json",
+                streams=streams,
                 models=models,
                 names=names,
             )
@@ -68,7 +84,11 @@ class AppSdkGenerator:
         if target.language == "python":
             manifest = f"{target.package.replace('.', '/')}/{_MANIFEST}"
         files[manifest] = json_file(
-            {"files": sorted([*files, manifest]), "operations": names.entries}
+            {
+                "files": sorted([*files, manifest]),
+                "generation": asdict(generation),
+                "operations": names.entries,
+            }
         )
         assert target.output is not None
         return Rendering(
@@ -84,6 +104,11 @@ def _write(
         files,
         manifest=manifest,
         legacy_manifests=_previous_manifests(output, manifest),
+        package_manifests=(
+            ".canon-websockets-sdk.json",
+            ".fastapi-canon-sse.json",
+            ".fastapi-streams.json",
+        ),
         check=check,
         protect_unowned=True,
         remove_empty_directories=True,

@@ -128,14 +128,16 @@ validate every request.
 
 ## Source diagnostics and CI policy
 
-The generator warns about schema rules that a client does not enforce. Set
-`strict` to fail on them, and record the ones you accept:
+On any target with SSE, set `strict` to fail on unenforced stream constraints.
+Review the report before adding `allow-diagnostics`. Its `generation` data
+matches the client manifest, including the selected contract hash.
 
 ```toml
 [codegen.targets.python]
-generator = "sse"
+transports = ["sse"]
 language = "python"
-output = "sdk/generated"
+output = "sdk"
+package = "generated"
 strict = true
 diagnostics = "reports/python.json"
 allow-diagnostics = "reviewed-python.json"
