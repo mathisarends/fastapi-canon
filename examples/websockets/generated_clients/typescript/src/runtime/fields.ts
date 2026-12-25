@@ -68,6 +68,11 @@ export function decodeFields<T>(
   return translate(channel, name, value, variant, false);
 }
 
+interface Projection {
+  encode: boolean;
+  scores: WeakMap<object, Map<number, number>>;
+}
+
 function translate<T>(
   channel: Channel,
   name: string,
@@ -76,19 +81,26 @@ function translate<T>(
   encode: boolean,
 ): T {
   const shape = roots.get(JSON.stringify([channel, name, variant]));
-  return shape === undefined ? value : (convert([shape], value, encode) as T);
+  return shape === undefined
+    ? value
+    : (convert([shape], value, { encode, scores: new WeakMap() }) as T);
 }
 
-function convert(indices: number[], value: unknown, encode: boolean): unknown {
+function convert(
+  indices: number[],
+  value: unknown,
+  projection: Projection,
+): unknown {
+  const { encode } = projection;
   if (typeof value !== "object" || value === null || !indices.length)
     return value;
-  const nodes = select(indices, value, encode);
+  const nodes = select(indices, value, projection);
   if (Array.isArray(value)) {
     return value.map((item, index) => {
       const children = nodes.map(
         (node) => node.prefix?.[index] ?? node.items ?? 0,
       );
-      return convert(children.filter(Boolean), item, encode);
+      return convert(children.filter(Boolean), item, projection);
     });
   }
   if (Object.prototype.toString.call(value) !== "[object Object]") return value;
@@ -109,12 +121,16 @@ function convert(indices: number[], value: unknown, encode: boolean): unknown {
     const children = field
       ? declared.map((entry) => entry[2]).filter(Boolean)
       : extra;
-    entries.set(target, convert(children, item, encode));
+    entries.set(target, convert(children, item, projection));
   }
   return Object.fromEntries(entries);
 }
 
-function select(indices: number[], value: object, encode: boolean): Shape[] {
+function select(
+  indices: number[],
+  value: object,
+  projection: Projection,
+): Shape[] {
   const seen = new Set<number>();
   const result: Shape[] = [];
   function visit(index: number) {
@@ -124,14 +140,17 @@ function select(indices: number[], value: object, encode: boolean): Shape[] {
     if (!node) return;
     result.push(node);
     node.all?.forEach(visit);
-    if (!node.one) return;
-    let selected: number | undefined;
-    let best = -Infinity;
-    for (const candidate of node.one) {
-      const rank = score(candidate, value, encode, new Set());
-      if (rank > best) {
-        best = rank;
-        selected = candidate;
+    if (!node.one?.length) return;
+    const matches = candidates(node.one, value, projection.encode);
+    let selected = matches[0];
+    if (matches.length > 1) {
+      let best = -Infinity;
+      for (const candidate of matches) {
+        const rank = score(candidate, value, projection);
+        if (rank > best) {
+          best = rank;
+          selected = candidate;
+        }
       }
     }
     if (selected !== undefined) visit(selected);
@@ -140,42 +159,108 @@ function select(indices: number[], value: object, encode: boolean): Shape[] {
   return result;
 }
 
-// Prefer a matching discriminator and required fields to an untyped dictionary.
-function score(
-  index: number,
-  value: unknown,
-  encode: boolean,
-  seen: Set<number>,
-): number {
-  const node = shapes[index];
-  if (!node || seen.has(index)) return 0;
-  seen.add(index);
+function compatible(node: Shape, value: unknown, encode: boolean): boolean {
   const kind = Array.isArray(value)
     ? "array"
     : value === null
       ? "null"
       : typeof value;
-  if (
-    node.kind &&
-    node.kind !== kind &&
-    !(node.kind === "integer" && kind === "number") &&
-    !(
-      node.kind === "string" &&
+  return (
+    !node.kind ||
+    node.kind === kind ||
+    (node.kind === "integer" && kind === "number") ||
+    (node.kind === "string" &&
       encode &&
       typeof Blob !== "undefined" &&
-      value instanceof Blob
-    )
-  )
-    return -Infinity;
-  if (node.values && !node.values.includes(value)) return -Infinity;
-  // Stop following references when a schema repeats on this path.
+      value instanceof Blob)
+  );
+}
+
+// Compare literal fields across all variants before inspecting any nested member.
+function candidates(
+  indices: number[],
+  value: object,
+  encode: boolean,
+): number[] {
+  const record = value as Record<string, unknown>;
+  function literalMatches(index: number, seen: Set<number>): number {
+    const node = shapes[index];
+    if (!node || seen.has(index)) return 0;
+    seen.add(index);
+    if (!compatible(node, value, encode)) return -Infinity;
+    let rank = 0;
+    for (const [wire, name, child] of node.fields ?? []) {
+      const literals = shapes[child]?.values;
+      const key = encode ? name : wire;
+      if (
+        literals &&
+        Object.hasOwn(record, key) &&
+        literals.includes(record[key])
+      )
+        rank++;
+    }
+    for (const part of node.all ?? []) rank += literalMatches(part, seen);
+    return rank;
+  }
+  let best = -Infinity;
+  const matches: number[] = [];
+  for (const index of indices) {
+    const rank = literalMatches(index, new Set());
+    if (rank > best) {
+      best = rank;
+      matches.length = 0;
+    }
+    if (rank === best) matches.push(index);
+  }
+  return matches;
+}
+
+function score(
+  index: number,
+  value: unknown,
+  projection: Projection,
+  existing?: Map<number, number>,
+): number {
+  const node = shapes[index];
+  if (!node) return 0;
+  let cache = existing;
+  if (value !== null && typeof value === "object") {
+    cache = projection.scores.get(value);
+    if (!cache) {
+      cache = new Map();
+      projection.scores.set(value, cache);
+    }
+  }
+  cache ??= new Map();
+  const known = cache.get(index);
+  if (known !== undefined) return known;
+  // A reference cycle contributes no additional evidence.
+  cache.set(index, 0);
+  const rank = evaluate(node, value, projection, cache);
+  cache.set(index, rank);
+  return rank;
+}
+
+function evaluate(
+  node: Shape,
+  value: unknown,
+  projection: Projection,
+  cache: Map<number, number>,
+): number {
+  if (!compatible(node, value, projection.encode)) return -Infinity;
   const nested = (child: number, member: unknown) =>
-    score(child, member, encode, new Set(seen));
-  let rank = node.values ? 1000 : 0;
-  for (const child of node.all ?? []) rank += nested(child, value);
+    score(child, member, projection);
+  let rank = node.values?.includes(value) ? 1000 : 0;
+  for (const child of node.all ?? [])
+    rank += score(child, value, projection, cache);
   if (node.one?.length) {
+    const variants =
+      value !== null && typeof value === "object"
+        ? candidates(node.one, value, projection.encode)
+        : node.one;
     let best = -Infinity;
-    for (const child of node.one) best = Math.max(best, nested(child, value));
+    for (const child of variants)
+      best = Math.max(best, score(child, value, projection, cache));
     rank += best;
   }
   if (rank === -Infinity || value === null || typeof value !== "object")
@@ -194,10 +279,10 @@ function score(
   const record = value as Record<string, unknown>;
   const declared = new Set<string>();
   for (const [wire, name, child, required] of node.fields ?? []) {
-    const key = encode ? name : wire;
+    const key = projection.encode ? name : wire;
     declared.add(key);
     if (!Object.hasOwn(record, key) || record[key] === undefined) {
-      if (required) return -Infinity;
+      if (required) rank--;
       continue;
     }
     rank += 1 + nested(child, record[key]);
