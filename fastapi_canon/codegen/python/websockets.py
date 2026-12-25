@@ -52,6 +52,7 @@ def websocket_transport(
         RouteDecl,
         SocketDecl,
         connect_variables,
+        named_error_codes,
     )
     from fastapi_canon.websockets.codegen.names import pascal_case
     from fastapi_canon.websockets.codegen.python import (
@@ -71,9 +72,14 @@ def websocket_transport(
         transports.flags.add("dedicated_only")
     if any(v.name == "baseUrl" for v in connect_variables(ir)):
         transports.flags.add("websocket_base")
+    if ir.binary_streams:
+        transports.flags.add("binary")
     if ir.sockets:
         transports.flags.add("sockets")
     shared = frozenset(models.declarations.keys() & catalog.websocket_names().keys())
+    transports.websocket_errors = tuple(
+        pascal_case(code) + "Error" for code in named_error_codes(ir)
+    )
     files = render_files(
         ir,
         PythonClientOptions(

@@ -1,5 +1,5 @@
 import {
-  ClientError,
+  ApiError,
   createClient,
   problemCodes,
   problemFrom,
@@ -69,7 +69,7 @@ export function readFailure(error: unknown) {
   }
   const stop = error instanceof WebSocketConnectError && error.permanent;
   const rejected = error instanceof WebSocketRemoteError ? error.code : "";
-  const failed: boolean = error instanceof ClientError;
+  const failed: boolean = error instanceof ApiError;
   return { replacement, unknown, stop, rejected, failed };
 }
 

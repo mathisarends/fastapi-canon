@@ -106,6 +106,28 @@ def _client(package: ModuleType, opened: list | None = None):
     )
 
 
+async def test_rejected_handshake_preserves_the_close_reason(
+    client_package: ModuleType,
+) -> None:
+    class DeniedError(OSError):
+        close_code = 1008
+        reason = "browser_not_found"
+
+    async def denied(url: str, **kwargs: object) -> None:
+        raise DeniedError
+
+    endpoint = client_package.SocketEndpoint(
+        name=client_package.SocketName.BROWSER_CDP, url="ws://localhost/browser/cdp"
+    )
+    with pytest.raises(client_package.WebSocketConnectError) as failure:
+        await client_package.SocketConnectionStream.open(
+            endpoint, socket_factory=denied
+        )
+    assert failure.value.permanent
+    assert (failure.value.close_code, failure.value.code) == (1008, "browser_not_found")
+    assert isinstance(failure.value.__cause__, DeniedError)
+
+
 async def test_mixed_messages_round_trip_until_a_normal_close(
     client_package: ModuleType,
 ) -> None:
@@ -120,7 +142,7 @@ async def test_mixed_messages_round_trip_until_a_normal_close(
         assert await socket.receive() == b"\x00\xff"
         await socket.send("done")
         assert [message async for message in socket] == []
-        with pytest.raises(client_package.WebSocketStreamClosed):
+        with pytest.raises(client_package.WebSocketClosedError):
             await socket.receive()
 
     endpoint, loopback = opened[0]
@@ -134,8 +156,8 @@ async def test_mixed_messages_round_trip_until_a_normal_close(
 @pytest.mark.parametrize(
     ("message", "failure", "code", "reason"),
     [
-        ("missing", "WebSocketStreamRefused", 1008, "browser_not_found"),
-        ("crash", "WebSocketStreamFailed", 1011, "internal_error"),
+        ("missing", "WebSocketRefusedError", 1008, "browser_not_found"),
+        ("crash", "WebSocketFailedError", 1011, "internal_error"),
     ],
 )
 async def test_server_closes_surface_as_transport_errors(
@@ -148,7 +170,8 @@ async def test_server_closes_surface_as_transport_errors(
             await socket.send(message)
             await socket.receive()
 
-    assert (raised.value.code, raised.value.reason) == (code, reason)
+    assert (raised.value.close_code, raised.value.reason) == (code, reason)
+    assert raised.value.code == reason
 
 
 async def test_call_variables_fill_the_socket_url(client_package: ModuleType) -> None:
@@ -243,8 +266,6 @@ async def test_clients_without_an_opener_report_unavailable_sockets(
 ) -> None:
     client = client_package.BrowserClient.with_transports(UnusedTransport())
 
-    with pytest.raises(
-        client_package.WebSocketStreamsUnavailableError, match="socket opener"
-    ):
+    with pytest.raises(client_package.WebSocketOpenerError, match="socket opener"):
         async with client.browser.cdp():
             pass

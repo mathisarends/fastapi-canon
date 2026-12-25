@@ -28,8 +28,10 @@ def error_from_response(
         parsed = parse_problem(problem, embedded=True)
         binding = _PROBLEM_TYPES.get(parsed.type)
         if binding is None:
-            return ProblemError(parsed)
+            return ProblemError(parsed, numeric_code=numeric_code)
         problem_type, problem_adapter = binding
-        return problem_type(problem_adapter.validate_python(problem))
+        return problem_type(
+            problem_adapter.validate_python(problem), numeric_code=numeric_code
+        )
     except ValidationError as exc:
         raise ProtocolError("Invalid WebSocket problem") from exc

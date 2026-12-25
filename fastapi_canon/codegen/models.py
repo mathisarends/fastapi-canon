@@ -9,13 +9,14 @@ from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.sse.codegen import identifier
 
 from .errors import ClientNameError, UnsupportedContractError
+from .problems import DEDICATED_ERRORS, WEBSOCKET_ERRORS
 
 AUTH_TYPES = frozenset({"AuthContext", "ClientAuth"})
 _RESERVED = frozenset(
     {
         *AUTH_TYPES,
         "Client",
-        "ClientError",
+        "ApiError",
         "ClientOptions",
         "AuthCredentials",
         "HttpError",
@@ -25,10 +26,15 @@ _RESERVED = frozenset(
         "ProblemError",
         "ProtocolError",
         "TransportError",
-        "WebSocketClientError",
-        "WebSocketConnectError",
+        *WEBSOCKET_ERRORS,
+        *DEDICATED_ERRORS,
         "WebSocketConnectOptions",
-        "WebSocketRemoteError",
+        "WebSocketStreamValidationError",
+        "BinaryStreamTimeoutError",
+        "EventStreamError",
+        "EventStreamParseError",
+        "WebRtcError",
+        "ValidationIssue",
         "createClient",
         "problemFrom",
         "problemCodes",

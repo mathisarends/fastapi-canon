@@ -241,7 +241,8 @@ for await (const message of socket) {
 
 Leaving the block closes the socket. The loop ends when the server closes normally.
 Other closes raise the [same errors as binary streams](04-binary-streams.md#binary-stream-errors):
-`WebSocketStreamRefused` (1008) or `WebSocketStreamFailed` with `code` and `reason`.
+`WebSocketRefusedError` (1008) or `WebSocketFailedError`. Read `error.code` for the
+Canon code and `error.close_code` or `error.closeCode` for the number.
 Sockets do not reconnect.
 
 ## Typed protocol clients

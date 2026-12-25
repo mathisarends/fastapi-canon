@@ -11,6 +11,7 @@ from fastapi_canon.websockets.codegen.ir import (
     SocketDecl,
     UnsupportedSchemaError,
     connect_variables,
+    named_error_codes,
 )
 from fastapi_canon.websockets.codegen.names import (
     NameBinding,
@@ -25,7 +26,6 @@ from .naming import (
     api_class_name,
     identifier,
     model_field_name,
-    named_error_codes,
     schema_name,
 )
 
@@ -51,12 +51,12 @@ _PACKAGE_EXPORTS = (
     "WebSocketClientMiddleware",
     "WebSocketClientCall",
     "WebSocketClientCallOutcome",
-    "WebSocketClientError",
+    "WebSocketError",
     "WebSocketConnectionState",
     "WebSocketNotificationOverflowHandler",
     "WebSocketConnectError",
     "WebSocketConnectionLostError",
-    "WebSocketNotificationValidationError",
+    "WebSocketStreamValidationError",
     "WebSocketRemoteError",
     "WebSocketRequestTimeoutError",
     "WebSocketResponseValidationError",
@@ -74,11 +74,12 @@ _STREAM_EXPORTS = (
     "BinaryStreamName",
     "BinaryStreamOpener",
     "BinaryStreamTransport",
+    "BinaryStreamTimeoutError",
     "BinaryWebSocketStream",
-    "WebSocketStreamClosed",
-    "WebSocketStreamFailed",
-    "WebSocketStreamRefused",
-    "WebSocketStreamsUnavailableError",
+    "WebSocketClosedError",
+    "WebSocketFailedError",
+    "WebSocketRefusedError",
+    "WebSocketOpenerError",
 )
 
 
@@ -310,7 +311,8 @@ def _assert_class_name(value: str, option: str) -> None:
 
 _RUNTIME_NAMES = frozenset(
     {
-        "ClientError",
+        "ApiError",
+        "ValidationIssue",
         "Problem",
         "ProblemError",
         "ProtocolError",

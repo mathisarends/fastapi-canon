@@ -187,7 +187,7 @@ async def media(
 ```
 
 Provide `MediaOwners` in APP scope. This refusal happens after the handshake, and
-generated clients raise `WebSocketStreamRefused`. To reject the handshake itself, use a
+generated clients raise `WebSocketRefusedError`. To reject the handshake itself, use a
 [gate](../../20-routers.md#protect-websocket-operations).
 
 ## Contract and generated clients
@@ -257,10 +257,10 @@ async def pump_microphone(media: BinaryChannel) -> None:
 
 | Error | Meaning |
 | --- | --- |
-| `WebSocketStreamRefused` | The server closed with 1008 |
-| `WebSocketStreamFailed` | Another error code. Has `code` and `reason`. |
-| `WebSocketStreamClosed` | `receive()` after a normal close. Loops just end. |
-| `TimeoutError` / `WebSocketStreamTimeout` | `end()` took too long, in Python / TypeScript |
-| `WebSocketStreamsUnavailableError` | A custom transport has no usable `stream_opener` / `streamOpener` |
+| `WebSocketRefusedError` | The server closed with 1008 |
+| `WebSocketFailedError` | Read `code`, `reason` and `close_code` / `closeCode`. |
+| `WebSocketClosedError` | `receive()` after a normal close. Loops just end. |
+| `BinaryStreamTimeoutError` | `end()` took too long |
+| `WebSocketOpenerError` | A custom transport has no usable `stream_opener` / `streamOpener` |
 
 [Back to documentation](../../04-websockets.md)

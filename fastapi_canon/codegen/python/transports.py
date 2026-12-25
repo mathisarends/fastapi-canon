@@ -16,7 +16,9 @@ from fastapi_canon.sse.codegen import (
 from .http import PythonMethod
 
 PROBLEM_EXPORTS = (
-    "ClientError",
+    "ApiError",
+    "ValidationIssue",
+    "close_error_code",
     "Problem",
     "ProblemError",
     "ProtocolError",
@@ -40,6 +42,7 @@ class PythonTransports:
         self.files: dict[str, str] = {}
         self.methods: list[PythonMethod] = []
         self.flags: set[str] = set()
+        self.websocket_errors: tuple[str, ...] = ()
         self.websocket_exports: dict[str, str] = {}
 
 

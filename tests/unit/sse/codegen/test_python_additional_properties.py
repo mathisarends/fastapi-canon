@@ -100,7 +100,7 @@ async def test_source_forbid_policy_reaches_request_validation_and_stream_errors
             with pytest.raises(ValidationError):
                 client.streams.events(body={"name": "ok", "extra": 1})
             assert requests == []
-            with pytest.raises(sdk.StreamParseError):
+            with pytest.raises(sdk.EventStreamParseError):
                 _ = [
                     event
                     async for event in client.streams.events(

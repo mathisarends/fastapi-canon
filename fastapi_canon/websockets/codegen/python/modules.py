@@ -134,13 +134,15 @@ def render_streams(ir: ClientIr, options: PythonClientOptions) -> str:
     imports.add(
         runtime_module(options),
         "WebSocketServerVariable",
-        "WebSocketStreamClosed",
-        "WebSocketStreamsUnavailableError",
+        "BinaryStreamTimeoutError",
+        "WebSocketClosedError",
+        "WebSocketConnectError",
+        "WebSocketOpenerError",
         "WebSocketTransportError",
         "resolve_url_template",
     )
     imports.add(
-        runtime_module(options), "WebSocketStreamFailed", "WebSocketStreamRefused"
+        runtime_module(options), "WebSocketFailedError", "WebSocketRefusedError"
     )
     body = render_template(
         "python/streams.py.j2",
@@ -168,12 +170,13 @@ def render_sockets(ir: ClientIr, options: PythonClientOptions) -> str:
     imports.add(
         runtime_module(options),
         "WebSocketServerVariable",
-        "WebSocketStreamClosed",
-        "WebSocketStreamsUnavailableError",
+        "WebSocketClosedError",
+        "WebSocketConnectError",
+        "WebSocketOpenerError",
         "resolve_url_template",
     )
     imports.add(
-        runtime_module(options), "WebSocketStreamFailed", "WebSocketStreamRefused"
+        runtime_module(options), "WebSocketFailedError", "WebSocketRefusedError"
     )
     typed = any(socket.client_message is not None for socket in ir.sockets)
     generic = typed or any(
@@ -218,7 +221,6 @@ def render_errors(ir: ClientIr, options: PythonClientOptions) -> str:
             if error.name is None or error.name in seen:
                 continue
             seen.add(error.name)
-            imports.add("typing", "ClassVar")
             if error.data is not None:
                 imports.add("pydantic", "TypeAdapter")
                 imports.add(f"{options.package}.models", *model_names(error.data))

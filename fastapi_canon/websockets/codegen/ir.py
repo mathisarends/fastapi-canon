@@ -435,3 +435,12 @@ _STRING_FORMATS = {
     "uuid": Primitive.UUID,
     "date-time": Primitive.DATETIME,
 }
+
+
+def named_error_codes(ir: ClientIr) -> tuple[str, ...]:
+    codes: dict[str, None] = {}
+    for route in chain[RouteDecl | NotificationDecl](ir.operations, ir.notifications):
+        for error in route.errors:
+            if error.name is not None:
+                codes.setdefault(error.code, None)
+    return tuple(codes)

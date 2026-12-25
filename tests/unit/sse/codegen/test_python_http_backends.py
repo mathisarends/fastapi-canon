@@ -168,7 +168,7 @@ async def stream_failure(
         http.AsyncClient(transport=http.MockTransport(handler)) as native,
         sdk.Client("http://example.test", http_client=native) as client,
     ):
-        with pytest.raises(sdk.ClientError) as raised:
+        with pytest.raises(sdk.ApiError) as raised:
             _ = [
                 event async for event in client.agent_runs.stream_run_events(run_id="x")
             ]
@@ -225,7 +225,11 @@ async def test_backend_connect_error_is_transport_failure(http_backend):
     ("chunks", "content_type", "expected"),
     [
         ([b"\xff"], "text/event-stream", "ProtocolError"),
-        ([b'data: {"type":"unknown"}\n\n'], "text/event-stream", "StreamParseError"),
+        (
+            [b'data: {"type":"unknown"}\n\n'],
+            "text/event-stream",
+            "EventStreamParseError",
+        ),
         ([COMPLETED], "text/html", "ProtocolError"),
     ],
     ids=["utf8", "schema", "media"],

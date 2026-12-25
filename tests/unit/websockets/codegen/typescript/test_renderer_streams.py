@@ -15,14 +15,14 @@ _RUNNER = """
 import {
   BinaryChannel,
   BinarySender,
-  ClientError,
+  ApiError,
   GreetingClient,
-  WebSocketClientError,
-  WebSocketStreamClosed,
-  WebSocketStreamFailed,
-  WebSocketStreamRefused,
-  WebSocketStreamTimeout,
-  WebSocketStreamsUnavailableError,
+  WebSocketError,
+  WebSocketClosedError,
+  WebSocketFailedError,
+  WebSocketRefusedError,
+  BinaryStreamTimeoutError,
+  WebSocketOpenerError,
 } from "./generated";
 
 type Listener = (...args: any[]) => void;
@@ -144,16 +144,16 @@ async function main(): Promise<void> {
   const failing = await client.uploads.audio({ sessionId: "s2" });
   await failing.send(encoder.encode("fail"));
   const failure = await rejection(failing.end());
-  assert(failure instanceof WebSocketStreamFailed, "end() reports failures");
-  assert(failure.code === 1011, `code ${failure.code}`);
+  assert(failure instanceof WebSocketFailedError, "end() reports failures");
+  assert(failure.closeCode === 1011, `code ${failure.code}`);
   assert(failure.reason === "Internal error", `reason ${failure.reason}`);
 
   const hanging = await client.uploads.audio({ sessionId: "s4" });
   await hanging.send(encoder.encode("hang"));
   const timeout = await rejection(hanging.end({ timeoutMs: 10 }));
-  assert(timeout instanceof WebSocketStreamTimeout, "end() gives up");
-  assert(timeout instanceof WebSocketClientError, "wrong WebSocket base");
-  assert(timeout instanceof ClientError, "wrong base");
+  assert(timeout instanceof BinaryStreamTimeoutError, "end() gives up");
+  assert(timeout instanceof WebSocketError, "wrong WebSocket base");
+  assert(timeout instanceof ApiError, "wrong base");
   assert(timeout.timeoutMs === 10, `timeout ${timeout.timeoutMs}`);
   await hanging.close();
 
@@ -171,7 +171,7 @@ async function main(): Promise<void> {
   const waiting = rejection(live.receive());
   controller.abort();
   assert(
-    (await waiting) instanceof WebSocketStreamClosed,
+    (await waiting) instanceof WebSocketClosedError,
     "abort releases pending reads",
   );
   assert(sockets.at(-1)!.closedByClient, "abort closes the live stream");
@@ -184,7 +184,7 @@ async function main(): Promise<void> {
     assert(text(await media.receive()) === "HELLO", "concurrent echo");
     await media.endInput();
     const late = await rejection(media.send(encoder.encode("late")));
-    assert(late instanceof WebSocketStreamClosed, "no input after endInput()");
+    assert(late instanceof WebSocketClosedError, "no input after endInput()");
     const rest: string[] = [];
     for await (const frame of media) rest.push(text(frame));
     assert(rest.join() === "bye", `output after end ${rest.join()}`);
@@ -192,7 +192,7 @@ async function main(): Promise<void> {
 
   const refused = await client.voice.media({ room: "refused" });
   const refusal = await rejection(refused.receive());
-  assert(refusal instanceof WebSocketStreamRefused, "1008 is a refusal");
+  assert(refusal instanceof WebSocketRefusedError, "1008 is a refusal");
   assert(refusal.reason === "Session has an owner", "refusal reason");
 
   let receiveOnlyClosed = false;
@@ -213,7 +213,7 @@ async function main(): Promise<void> {
   );
   const unavailable = await rejection(custom.uploads.audio());
   assert(
-    unavailable instanceof WebSocketStreamsUnavailableError,
+    unavailable instanceof WebSocketOpenerError,
     "receive-only transports cannot upload",
   );
   assert(receiveOnlyClosed, "the unusable transport is closed");

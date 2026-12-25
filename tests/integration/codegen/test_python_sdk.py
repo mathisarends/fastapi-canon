@@ -212,6 +212,11 @@ async def test_http_package_executes_typed_requests_and_releases_downloads(
             assert timeouts == [1.5]
             with pytest.raises(sdk.RequestValidationError) as failure:
                 await api.items.notes.save(**args, page=0)
+            assert isinstance(failure.value, sdk.ApiError)
+            assert failure.value.status == 422
+            assert failure.value.code == "validation_error"
+            assert failure.value.issues[0].path == ["query", "page"]
+            assert failure.value.message == failure.value.problem.title
             problem = failure.value.problem
             assert (problem.status, problem.code) == (422, "validation_error")
             assert problem.issues[0].path == ["query", "page"]
@@ -323,10 +328,10 @@ async def test_python_sdk_separates_answers_from_connection_failures(
     assert isinstance(unreadable.value.__cause__, httpx2.DecodingError)
     assert unreadable.value.status == status.value.status == 503
     for answer in (shape.value, status.value):
-        assert isinstance(answer, sdk.ClientError)
+        assert isinstance(answer, sdk.ApiError)
         assert not isinstance(answer, sdk.TransportError)
-    assert issubclass(sdk.ProblemError, sdk.ClientError)
-    assert issubclass(sdk.TransportError, sdk.ClientError)
+    assert issubclass(sdk.ProblemError, sdk.ApiError)
+    assert issubclass(sdk.TransportError, sdk.ApiError)
 
 
 async def test_python_sdk_keeps_http_imports_distinct_from_contract_names(
@@ -413,12 +418,12 @@ async def test_python_sdk_renews_a_shared_session(tmp_path: Path) -> None:
         await stream.aclose()
         assert project.id == event.sequence == 1
         assert expired in (["http"], ["sse"])
-        with pytest.raises(sdk.WebSocketClientError) as lost:
+        with pytest.raises(sdk.WebSocketError) as lost:
             await api.projects.cancel(project_id=1)
         assert isinstance(lost.value, sdk.TransportError)
         assert issubclass(sdk.WebSocketConnectError, sdk.TransportError)
         assert not issubclass(sdk.WebSocketRemoteError, sdk.TransportError)
-        assert issubclass(sdk.WebSocketRemoteError, sdk.ClientError)
+        assert issubclass(sdk.WebSocketRemoteError, sdk.ApiError)
         assert expired[1:] == ["websocket"]
         assert seen[-2:] == [("/ws", "Bearer 1"), ("/ws", "Bearer 2")]
         await api.projects.cancel(project_id=1)
@@ -474,10 +479,36 @@ async def test_one_python_feature_shares_http_sse_and_websocket(tmp_path: Path) 
         assert await api.projects.cancel(project_id=project.id) is None
         with pytest.raises(sdk.ProblemError) as websocket:
             await api.projects.cancel(project_id=0)
-        assert websocket.value.problem.code == "project_missing"
+        assert websocket.value.code == websocket.value.problem.code == "project_missing"
+        assert isinstance(websocket.value, sdk.WebSocketProjectMissingError)
+        assert websocket.value.status is None
+        assert isinstance(websocket.value.numeric_code, int)
+        assert issubclass(sdk.EventStreamParseError, sdk.EventStreamError)
+        assert issubclass(sdk.WebSocketRequestTimeoutError, sdk.WebSocketError)
+        failure = sdk.WebSocketConnectionLostError(
+            sent=True, close_code=1008, reason="project_missing"
+        )
+        assert (failure.code, failure.close_code) == ("project_missing", 1008)
+        remote = sdk.WebSocketRemoteError(
+            -32602,
+            "validation_error",
+            "Invalid parameters",
+            {
+                "issues": [
+                    {
+                        "path": ["params", "id"],
+                        "message": "Expected an integer",
+                        "code": "invalid_integer",
+                    }
+                ]
+            },
+        )
+        assert remote.numeric_code == -32602
+        assert remote.issues[0].path == ["params", "id"]
         with pytest.raises(sdk.ProblemError) as stream:
             async for _ in api.projects.events(project_id=2):
                 pass
+        assert stream.value.code == "project_missing"
         assert isinstance(stream.value.problem, sdk.ProjectMissingProblemEmbedded)
         pending = api.projects.events(project_id=1)
         await api.aclose()

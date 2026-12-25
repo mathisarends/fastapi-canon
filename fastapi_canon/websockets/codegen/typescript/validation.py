@@ -188,7 +188,8 @@ _RUNTIME_NAMES = frozenset(
         "WebSocketTransport",
         "WebSocketFactory",
         "WebSocketOptions",
-        "ClientError",
+        "ApiError",
+        "ValidationIssue",
         "Problem",
         "ProblemError",
         "ProtocolError",
@@ -203,7 +204,7 @@ _RUNTIME_NAMES = frozenset(
         "WebSocketResponseValidationError",
         "WebSocketConnectionState",
         "WebSocketNotificationOverflowHandler",
-        "WebSocketClientError",
+        "WebSocketError",
         "WebSocketConnectError",
         "WebSocketConnectionLostError",
         "WebSocketRemoteError",
@@ -216,16 +217,16 @@ _RUNTIME_NAMES = frozenset(
 )
 
 _STREAM_EXPORTS = (
-    "WebSocketStreamClosed",
-    "WebSocketStreamFailed",
-    "WebSocketStreamRefused",
-    "WebSocketStreamsUnavailableError",
+    "WebSocketClosedError",
+    "WebSocketFailedError",
+    "WebSocketRefusedError",
+    "WebSocketOpenerError",
 )
 _BINARY_EXPORTS = (
     "BinaryChannel",
     "BinaryReceiver",
     "BinarySender",
-    "WebSocketStreamTimeout",
+    "BinaryStreamTimeoutError",
     "BinaryInputEnd",
     "BinaryInputTransport",
     "BinaryStreamDirection",

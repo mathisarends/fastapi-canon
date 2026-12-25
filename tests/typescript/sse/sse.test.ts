@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createClient, HttpError, ProblemError, ProtocolError, StreamParseError, TransportError } from "../../../examples/sse/agent_runs/generated/index.js";
+import { createClient, HttpError, ProblemError, ProtocolError, EventStreamParseError, TransportError } from "../../../examples/sse/agent_runs/generated/index.js";
 import { parseSSE, stream, appendQuery, setHeader } from "../../../examples/sse/agent_runs/generated/transport/sse.js";
 
 const encoder = new TextEncoder();
@@ -75,7 +75,7 @@ async function outcome(events: AsyncIterable<unknown>): Promise<unknown[]> {
   try {
     for await (const event of events) result.push(event);
   } catch (error) {
-    assert.ok(error instanceof StreamParseError);
+    assert.ok(error instanceof EventStreamParseError);
     result.push({ invalid: error.data });
   }
   return result;
@@ -145,7 +145,7 @@ test("events are yielded while the response remains open", async () => {
 test("malformed JSON and empty data fail clearly and release the reader", async () => {
   for (const text of ["data: broken\n\n", "data:\n\n", "data: {\n"]) {
     const body = bytes([encoder.encode(text)]);
-    await assert.rejects(collect(parseSSE(body)), StreamParseError);
+    await assert.rejects(collect(parseSSE(body)), EventStreamParseError);
     assert.equal(body.locked, false);
   }
 });
@@ -345,7 +345,7 @@ test("unknownEvents ignore still fails on invalid JSON", async () => {
   const fetch = async () => response('data: {"type":"run.paused"}\n\ndata: {oops\n\n');
   const request = { path: "/", method: "GET", events: { discriminator: "type", known: [] } };
   await assert.rejects(collect(stream({ baseUrl: "http://example.test", fetch }, request, { unknownEvents: "ignore" })), (error: unknown) => {
-    assert.ok(error instanceof StreamParseError);
+    assert.ok(error instanceof EventStreamParseError);
     return true;
   });
 });

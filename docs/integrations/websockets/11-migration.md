@@ -22,7 +22,7 @@ fastapi-canon generate --config fastapi-canon.toml
 ```
 
 In generated clients, replace the `Rpc` prefix with `WebSocket`. For example,
-`RpcClientError` becomes `WebSocketClientError`. The other names:
+`RpcClientError` becomes `WebSocketError`. The other names:
 
 | Previous | Replacement |
 | --- | --- |

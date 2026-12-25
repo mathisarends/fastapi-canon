@@ -155,7 +155,7 @@ def _main() -> None:
 import asyncio
 import httpx
 from pydantic import ValidationError
-from sdk import Client, RequestOptions, StreamParseError
+from sdk import Client, RequestOptions, EventStreamParseError
 from sdk.models import Event
 async def main():
     for invalid in ('x', 'Bad', 'x' * 21):
@@ -192,7 +192,7 @@ async def main():
             payload = 'data: {"type":"future"}\\n\\n' + payload
             try:
                 await anext(client.streams.events(run_id='run_ok'))
-            except StreamParseError:
+            except EventStreamParseError:
                 pass
             else:
                 raise AssertionError('Default union must reject unknown events')
@@ -205,7 +205,7 @@ async def main():
                 await anext(client.streams.events(
                     run_id='run_ok',
                     options=RequestOptions(unknown_events='ignore')))
-            except StreamParseError as error:
+            except EventStreamParseError as error:
                 assert error.operation_id == 'events'
                 assert error.category == 'invalid_event_schema'
                 assert error.validation_errors

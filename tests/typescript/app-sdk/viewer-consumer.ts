@@ -31,7 +31,7 @@ async function watch(video: HTMLVideoElement, signal: AbortSignal) {
   const track: MediaStreamTrack = viewer.track;
   const receiver: RTCRtpReceiver = viewer.receiver;
   const state: RTCPeerConnectionState = viewer.state;
-  const { code, reason } = await viewer.closed;
+  const { closeCode, reason } = await viewer.closed;
   await using audio = await api.cameras.listen({ signal });
   return {
     track,
@@ -39,7 +39,7 @@ async function watch(video: HTMLVideoElement, signal: AbortSignal) {
     stats,
     sample,
     state,
-    code,
+    closeCode,
     reason,
     tracks: viewer.tracks,
     receivers: viewer.receivers,

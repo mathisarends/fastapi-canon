@@ -46,7 +46,7 @@ class Notifications:
         )
 
     def drop(self, runtime):
-        error = runtime.WebSocketConnectionLostError(sent=False, code=1012)
+        error = runtime.WebSocketConnectionLostError(sent=False, close_code=1012)
         self.closed.set_result(error)
         self.messages.put_nowait(error)
 

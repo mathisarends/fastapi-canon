@@ -1,5 +1,5 @@
 import type { HttpConfig } from "./http.js";
-import { ClientError, TransportError } from "./problem.js";
+import { ApiError, TransportError } from "./problem.js";
 
 export interface AuthContext {
   readonly transport: "http" | "sse" | "websocket"{% if "webrtc" in flags %} | "webrtc"{% endif %};
@@ -100,7 +100,7 @@ export function sessionAuth(
         if (
           transport === "sse" ||
           init?.signal?.aborted ||
-          cause instanceof ClientError
+          cause instanceof ApiError
         ) throw cause;
         throw new TransportError("HTTP request failed", { cause });
       }

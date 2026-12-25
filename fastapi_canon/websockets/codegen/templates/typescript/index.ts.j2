@@ -1,16 +1,16 @@
 export {
-  ClientError,
+  ApiError,
   ProblemError,
   ProtocolError,
   TransportError,
   problemFrom,
 } from "./problem";
-export type { Problem } from "./problem";
+export type { Problem, ValidationIssue } from "./problem";
 export { {{ client_name }} } from "./client";
 {% if nodes %}export * from "./namespaces";
 {% endif %}export {
   WebSocketStream,
-  WebSocketClientError,
+  WebSocketError,
   WebSocketConnectError,
   WebSocketConnectionLostError,
   WebSocketRemoteError,
@@ -42,16 +42,16 @@ export type {
   WebSocketOptions,
 } from "./transport";
 {% if binary_streams or sockets %}export {
-  WebSocketStreamClosed,
-  WebSocketStreamFailed,
-  WebSocketStreamRefused,
-  WebSocketStreamsUnavailableError,
+  WebSocketClosedError,
+  WebSocketFailedError,
+  WebSocketRefusedError,
+  WebSocketOpenerError,
 } from "./core";
 {% endif %}{% if binary_streams %}export {
   BinaryChannel,
   BinaryReceiver,
   BinarySender,
-  WebSocketStreamTimeout,
+  BinaryStreamTimeoutError,
   binaryStreams,
   resolveStreamEndpoint,
 } from "./streams";

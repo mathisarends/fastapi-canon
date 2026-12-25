@@ -3,9 +3,11 @@
 // Regenerate it from the OpenRPC document instead.
 
 import {
-  WebSocketStreamClosed,
-  WebSocketStreamFailed,
-  WebSocketStreamRefused,
+  WebSocketClosedError,
+  WebSocketConnectError,
+  WebSocketFailedError,
+  WebSocketRefusedError,
+  WebSocketTransportError,
   openConnection,
   resolveEndpointUrl,
 } from "./core.js";
@@ -33,7 +35,7 @@ export type SocketEndpoint = {
   readonly protocol?: SocketProtocol | undefined;
 };
 
-/** Rejects `receive()` with `WebSocketStreamClosed` once the server closed normally. */
+/** Rejects `receive()` with `WebSocketClosedError` once the server closed normally. */
 export type SocketTransport = {
   receive(): Promise<SocketMessage>;
   send(message: string | ArrayBuffer | ArrayBufferView): Promise<void>;
@@ -80,7 +82,7 @@ export class Socket<
     try {
       while (true) yield await this.receive();
     } catch (error) {
-      if (!(error instanceof WebSocketStreamClosed)) throw error;
+      if (!(error instanceof WebSocketClosedError)) throw error;
     }
   }
 
@@ -225,23 +227,28 @@ export class SocketConnectionStream implements SocketTransport {
           event.data instanceof ArrayBuffer
         ) {
           this.#messages.push(event.data);
-        } else throw new Error("The socket returned an unknown message");
+        } else
+          throw new WebSocketTransportError(
+            "The socket returned an unknown message",
+          );
       } catch (error) {
         this.#fail(
-          error instanceof Error ? error : new Error("Invalid socket message"),
+          error instanceof Error
+            ? error
+            : new WebSocketTransportError("Invalid socket message"),
         );
         socket.close();
       }
     });
     socket.addEventListener("error", () =>
-      this.#fail(new Error("The socket connection failed")),
+      this.#fail(new WebSocketTransportError("The socket connection failed")),
     );
     socket.addEventListener("close", (event) => {
       const code = event?.code ?? 1000;
       if (code === 1000 || code === 1001) this.#end();
       else {
         const failure =
-          code === 1008 ? WebSocketStreamRefused : WebSocketStreamFailed;
+          code === 1008 ? WebSocketRefusedError : WebSocketFailedError;
         this.#fail(new failure(code, event?.reason ?? ""));
       }
     });
@@ -255,7 +262,7 @@ export class SocketConnectionStream implements SocketTransport {
       options.socketFactory ?? defaultSocketConnectionFactory;
     const incomingQueueSize = options.incomingQueueSize ?? 100;
     if (!Number.isInteger(incomingQueueSize) || incomingQueueSize <= 0) {
-      throw new Error("incomingQueueSize must be a positive integer");
+      throw new RangeError("incomingQueueSize must be a positive integer");
     }
     options.signal?.throwIfAborted();
     const socket = socketFactory(endpoint.url, endpoint.subprotocols);
@@ -269,13 +276,13 @@ export class SocketConnectionStream implements SocketTransport {
 
   receive(): Promise<SocketMessage> {
     if (this.#closed)
-      return Promise.reject(new WebSocketStreamClosed("The socket is closed"));
+      return Promise.reject(new WebSocketClosedError("The socket is closed"));
     return this.#messages.receive();
   }
 
   send(message: string | ArrayBuffer | ArrayBufferView): Promise<void> {
     if (this.#closed)
-      return Promise.reject(new WebSocketStreamClosed("The socket is closed"));
+      return Promise.reject(new WebSocketClosedError("The socket is closed"));
     this.#socket.send(message);
     return Promise.resolve();
   }
@@ -289,7 +296,7 @@ export class SocketConnectionStream implements SocketTransport {
 
   #end(): void {
     this.#closed = true;
-    this.#messages.fail(new WebSocketStreamClosed("The socket is closed"));
+    this.#messages.fail(new WebSocketClosedError("The socket is closed"));
   }
 
   #fail(error: Error): void {
@@ -325,7 +332,9 @@ class SocketMessageQueue {
     if (waiter !== undefined) waiter.resolve(value);
     else {
       if (this.#values.length === this.#capacity) {
-        throw new Error("The socket message queue overflowed");
+        throw new WebSocketTransportError(
+          "The socket message queue overflowed",
+        );
       }
       this.#values.push(value);
     }
@@ -353,8 +362,9 @@ function defaultSocketConnectionFactory(
     }
   ).WebSocket;
   if (constructor === undefined) {
-    throw new Error(
+    throw new WebSocketConnectError(
       "No global WebSocket implementation is available; provide socketFactory",
+      true,
     );
   }
   return new constructor(url, protocols);
@@ -364,9 +374,11 @@ function waitForOpen(socket: SocketConnection): Promise<void> {
   if (socket.readyState === 1) return Promise.resolve();
   return new Promise((resolve, reject) => {
     socket.addEventListener("open", () => resolve());
-    socket.addEventListener("error", () =>
-      reject(new Error("Socket open failed")),
+    socket.addEventListener("error", (event) =>
+      reject(WebSocketConnectError.fromCause(event)),
     );
-    socket.addEventListener("close", () => reject(new Error("Socket closed")));
+    socket.addEventListener("close", (event) =>
+      reject(WebSocketConnectError.fromCause(event)),
+    );
   });
 }

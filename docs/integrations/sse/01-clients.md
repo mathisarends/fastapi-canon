@@ -105,9 +105,9 @@ You close an injected client yourself.
 | `ProblemError` | A Canon problem, before or during the event stream. Read `.problem`. |
 | `HttpError` | Another HTTP error, for example from a proxy. Has the status, response and details. |
 | `ProtocolError` | The answer is malformed, for example the wrong media type. |
-| `StreamParseError` | A `ProtocolError` for an event that is not valid JSON or does not match its model. |
+| `EventStreamParseError` | A `ProtocolError` for an event that is not valid JSON or does not match its model. |
 | `TransportError` | The network failed, or the event stream ended without `canon.complete`. |
-| `ClientError` | Base of all errors above. |
+| `ApiError` | Base of all errors above. |
 | Pydantic `ValidationError` (Python) | You passed invalid arguments. Raised by the method call. |
 
 Requests start with the iteration, so catch HTTP errors around the **loop**. In
@@ -118,7 +118,7 @@ Events such as `RUN_FAILED` are ordinary members of your union, not exceptions.
 
 ### Log parse errors safely
 
-Python's `StreamParseError` has these fields:
+Python's `EventStreamParseError` has these fields:
 
 | Field | Meaning |
 | --- | --- |
@@ -131,7 +131,7 @@ Python's `StreamParseError` has these fields:
 try:
     async for event in client.runs.run_events(run_id="run_abc"):
         handle(event)
-except StreamParseError as error:
+except EventStreamParseError as error:
     record_failure(error.operation_id, error.category, error.validation_errors)
 ```
 

@@ -3,19 +3,20 @@ from typing import Any, Self
 from pydantic import ValidationError
 
 from .problem import (
-    ClientError,
+    ApiError,
     ProblemError,
     ProtocolError,
     TransportError,
+    close_error_code,
     parse_problem,
 )
 
 
-class WebSocketClientError(ClientError):
-    """Base error raised by the client."""
+class WebSocketError(ApiError):
+    code = "websocket_error"
 
 
-class WebSocketRemoteError(WebSocketClientError):
+class WebSocketRemoteError(WebSocketError):
     def __init__(
         self,
         numeric_code: int,
@@ -23,53 +24,41 @@ class WebSocketRemoteError(WebSocketClientError):
         message: str,
         details: Any = None,
     ) -> None:
-        super().__init__(f"WebSocket error {code or numeric_code}: {message}")
+        super().__init__(
+            message,
+            code=code or "remote_error",
+            issues=details.get("issues") if isinstance(details, dict) else None,
+        )
         self.numeric_code = numeric_code
-        self.code = code
-        self.message = message
         self.details = details
 
 
-class WebSocketParseError(WebSocketRemoteError):
-    code = "parse_error"
-
-
-class WebSocketInvalidRequestError(WebSocketRemoteError):
-    code = "invalid_request"
-
-
-class WebSocketMethodNotFoundError(WebSocketRemoteError):
-    code = "method_not_found"
-
-
-class WebSocketInvalidParamsError(WebSocketRemoteError):
-    code = "validation_error"
-
-
-class WebSocketInternalError(WebSocketRemoteError):
-    code = "internal_error"
-
-
-class WebSocketTransportError(TransportError, WebSocketClientError):
-    """Raised when the connection cannot serve a request."""
+class WebSocketTransportError(TransportError, WebSocketError):
+    code = "websocket_transport_error"
 
 
 class WebSocketRequestTimeoutError(WebSocketTransportError):
-    def __init__(self, method: str, timeout: float | None) -> None:
+    code = "request_timeout"
+
+    def __init__(self, method: str, timeout_seconds: float | None) -> None:
         super().__init__(
-            f"WebSocket request {method!r} timed out after {timeout}s (request timeout)"
+            f"WebSocket request {method!r} timed out after "
+            f"{timeout_seconds}s (request timeout)"
         )
         self.method = method
-        self.timeout = timeout
+        self.timeout_seconds = timeout_seconds
 
 
 class WebSocketConnectionLostError(WebSocketTransportError):
     def __init__(
-        self, *, sent: bool, code: int | None = None, reason: str = ""
+        self, *, sent: bool, close_code: int | None = None, reason: str = ""
     ) -> None:
-        super().__init__(f"WebSocket connection lost ({code}): {reason}")
+        super().__init__(
+            f"WebSocket connection lost ({close_code}): {reason}",
+            code=close_error_code(reason, "connection_lost"),
+        )
         self.sent = sent
-        self.code = code
+        self.close_code = close_code
         self.reason = reason
 
     @classmethod
@@ -77,7 +66,7 @@ class WebSocketConnectionLostError(WebSocketTransportError):
         cls, error: BaseException | None, *, sent: bool, socket: Any = None
     ) -> Self:
         code, reason = _close_info(error, socket)
-        failure = cls(sent=sent, code=code, reason=reason)
+        failure = cls(sent=sent, close_code=code, reason=reason)
         failure.__cause__ = (
             error.__cause__
             if isinstance(error, cls) and error.__cause__ is not None
@@ -93,12 +82,15 @@ class WebSocketConnectError(WebSocketTransportError):
         *,
         permanent: bool = False,
         status: int | None = None,
-        code: int | None = None,
+        close_code: int | None = None,
+        reason: str = "",
     ) -> None:
-        super().__init__(message)
+        super().__init__(
+            message, status=status, code=close_error_code(reason, "connect_error")
+        )
         self.permanent = permanent
-        self.status = status
-        self.code = code
+        self.reason = reason
+        self.close_code = close_code
 
     @classmethod
     def from_exception(cls, error: Exception) -> Self:
@@ -109,12 +101,13 @@ class WebSocketConnectError(WebSocketTransportError):
         status = (
             status if isinstance(status, int) and not isinstance(status, bool) else None
         )
-        code, _ = _close_info(error)
+        code, reason = _close_info(error)
         failure = cls(
             "Could not open the WebSocket connection",
             permanent=status in (401, 403, 404) or code == 1008,
             status=status,
-            code=code,
+            close_code=code,
+            reason=reason,
         )
         failure.__cause__ = error
         return failure
@@ -142,40 +135,58 @@ def _close_info(
     return code, str(reason)
 
 
-class WebSocketStreamsUnavailableError(WebSocketClientError):
-    """The opener for a binary stream or socket is missing or unusable."""
+class WebSocketOpenerError(WebSocketError):
+    code = "websocket_opener_error"
 
 
-class WebSocketStreamClosed(WebSocketClientError):
-    """Raised when a binary stream or socket ended because the server closed it."""
+class WebSocketClosedError(WebSocketError):
+    code = "websocket_closed"
 
 
-class WebSocketStreamFailed(WebSocketClientError):
+class WebSocketFailedError(WebSocketError):
     """Raised when the server closed a binary stream or socket with an error code."""
 
-    def __init__(self, code: int, reason: str = "") -> None:
+    code = "websocket_failed"
+
+    def __init__(self, close_code: int, reason: str = "") -> None:
         super().__init__(
-            f"The WebSocket closed with code {code}" + (f": {reason}" if reason else "")
+            f"The WebSocket closed with code {close_code}"
+            + (f": {reason}" if reason else ""),
+            code=close_error_code(reason, self.code),
         )
-        self.code = code
+        self.close_code = close_code
         self.reason = reason
 
 
-class WebSocketStreamRefused(WebSocketStreamFailed):
-    """Raised when the server refused a binary stream or socket by policy (1008)."""
+class WebSocketRefusedError(WebSocketFailedError):
+    code = "websocket_refused"
 
 
-class WebSocketResponseValidationError(ProtocolError, WebSocketClientError):
+class BinaryStreamTimeoutError(WebSocketTransportError, TimeoutError):
+    code = "binary_stream_timeout"
+
+    def __init__(self, timeout_seconds: float) -> None:
+        super().__init__(
+            f"The server did not close the binary stream within {timeout_seconds}s"
+        )
+        self.timeout_seconds = timeout_seconds
+
+
+class WebSocketResponseValidationError(ProtocolError, WebSocketError):
+    code = "response_validation_error"
+
     def __init__(self, method: str, error: ValidationError) -> None:
         super().__init__(f"Invalid response for WebSocket method {method!r}: {error}")
         self.method = method
         self.validation_error = error
 
 
-class WebSocketNotificationValidationError(ProtocolError, WebSocketClientError):
+class WebSocketStreamValidationError(ProtocolError, WebSocketError):
+    code = "stream_validation_error"
+
     def __init__(self, method: str, error: ValidationError) -> None:
         super().__init__(
-            f"Invalid notification for WebSocket method {method!r}: {error}"
+            f"Invalid stream message for WebSocket method {method!r}: {error}"
         )
         self.method = method
         self.validation_error = error
@@ -186,7 +197,9 @@ def remote_error(
 ) -> WebSocketRemoteError | ProblemError[Any]:
     if problem is not None:
         try:
-            return ProblemError(parse_problem(problem, embedded=True))
+            return ProblemError(
+                parse_problem(problem, embedded=True), numeric_code=numeric_code
+            )
         except ValidationError as exc:
             raise ProtocolError("Invalid WebSocket problem") from exc
     return WebSocketRemoteError(numeric_code, code, message, details)

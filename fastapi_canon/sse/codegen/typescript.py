@@ -95,13 +95,15 @@ def generate_typescript(
         "ProblemError",
         "ProtocolError",
         "Client",
-        "ClientError",
+        "ApiError",
         "ClientOptions",
         "RequestOptions",
         "HttpError",
         "isHttpError",
         "problemFrom",
-        "StreamParseError",
+        "EventStreamError",
+        "EventStreamParseError",
+        "ValidationIssue",
         "TransportError",
     }
     for declaration in contract.declarations:
@@ -217,10 +219,11 @@ def generate_typescript(
         'export type { Client } from "./client.js";',
         'export * from "./types.js";',
         'export type { ClientOptions, RequestOptions } from "./transport/sse.js";',
-        "export { ClientError, ProblemError, ProtocolError, problemFrom } "
+        "export { ApiError, ProblemError, ProtocolError, problemFrom } "
         'from "./transport/problem.js";',
-        'export type { Problem } from "./transport/problem.js";',
-        "export { HttpError, isHttpError, TransportError, StreamParseError } "
+        'export type { Problem, ValidationIssue } from "./transport/problem.js";',
+        "export { HttpError, isHttpError, TransportError, "
+        "EventStreamError, EventStreamParseError } "
         'from "./transport/errors.js";',
     ]
     for keys, operations in sorted(grouped.items()):

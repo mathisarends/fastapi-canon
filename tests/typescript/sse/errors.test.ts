@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createClient, HttpError, isHttpError, ProblemError, problemFrom, TransportError } from "../../../examples/sse/agent_runs/generated/index.js";
+import { ApiError, createClient, HttpError, isHttpError, ProblemError, problemFrom, TransportError } from "../../../examples/sse/agent_runs/generated/index.js";
+import { closeErrorCode } from "../../../examples/sse/agent_runs/generated/transport/problem.js";
 import { consumeWithErrors, decodeValidationError } from "../../../examples/sse/agent_runs/errors.js";
 
 type MissingProblem = {
@@ -79,6 +80,33 @@ const validation = {
   status: 422,
   issues: [{ code: "too_small", message: "Value too small", path: ["query", "delay"] }],
 };
+
+test("only machine-readable close reasons become error codes", () => {
+  assert.equal(closeErrorCode("project_missing", "connection_lost"), "project_missing");
+  for (const reason of ["", "1008", "Access denied", "xy", "error.message"]) {
+    assert.equal(closeErrorCode(reason, "connection_lost"), "connection_lost");
+  }
+});
+
+test("ApiError exposes validated issues and keeps unknown problem extensions", () => {
+  const error = new ProblemError(validation);
+  assert.ok(error instanceof ApiError);
+  assert.equal(error.code, "validation_error");
+  assert.equal(error.status, 422);
+  assert.equal(error.message, validation.title);
+  assert.deepEqual(error.issues, validation.issues);
+  const issue = { code: "invalid_integer", message: "Expected an integer", path: ["body", 0] };
+  assert.deepEqual(new ProblemError({ ...validation, issues: [issue] }).issues, [issue]);
+  for (const issues of [null, 1, [null], [1], [{}], [{ code: "x" }], [{ ...issue, path: null }], [{ ...issue, path: [false] }]]) {
+    const malformed = new ProblemError({ ...validation, issues });
+    assert.deepEqual(malformed.issues, []);
+    assert.deepEqual(malformed.problem.issues, issues);
+  }
+  assert.deepEqual(new ProblemError({ ...validation, code: "other_problem" }).issues, []);
+  assert.equal(new HttpError(503, null, new Response(null, { status: 503 })).code, "http_503");
+  assert.equal(new TransportError("offline").code, "transport_error");
+  assert.equal(new ApiError("failed").code, "api_error");
+});
 
 test("consumer example handles validation problems and rethrows other failures", async t => {
   t.mock.method(console, "error", () => {});

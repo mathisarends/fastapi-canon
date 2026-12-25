@@ -125,6 +125,10 @@ To feed another generator with Canon's method names, read `operations` in
 
 ## Problems
 
+Import `ApiError` from the SDK root. When `error instanceof ApiError`, branch on
+`error.code`. For `validation_error`, each entry in `error.issues` gives a `path`,
+`message` and `code`.
+
 `problemFrom(error)` reads a problem received over HTTP, SSE or a WebSocket and
 returns `null` for other failures. Compare its `code` to get the declared extensions:
 

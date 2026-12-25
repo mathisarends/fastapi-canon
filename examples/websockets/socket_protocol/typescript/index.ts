@@ -3,18 +3,18 @@
 // Regenerate it from the OpenRPC document instead.
 
 export {
-  ClientError,
+  ApiError,
   ProblemError,
   ProtocolError,
   TransportError,
   problemFrom,
 } from "./problem.js";
-export type { Problem } from "./problem.js";
+export type { Problem, ValidationIssue } from "./problem.js";
 export { CalculatorClient } from "./client.js";
 export * from "./namespaces/index.js";
 export {
   WebSocketStream,
-  WebSocketClientError,
+  WebSocketError,
   WebSocketConnectError,
   WebSocketConnectionLostError,
   WebSocketRemoteError,
@@ -46,10 +46,10 @@ export type {
   WebSocketOptions,
 } from "./transport.js";
 export {
-  WebSocketStreamClosed,
-  WebSocketStreamFailed,
-  WebSocketStreamRefused,
-  WebSocketStreamsUnavailableError,
+  WebSocketClosedError,
+  WebSocketFailedError,
+  WebSocketRefusedError,
+  WebSocketOpenerError,
 } from "./core.js";
 export { Socket, sockets, resolveSocketEndpoint } from "./sockets.js";
 export type {

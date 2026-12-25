@@ -181,25 +181,26 @@ union member, even if the server gives it a default.
 
 ## Errors in clients
 
-Catch `ProblemError` and inspect `error.problem.code`. For HTTP validation
-errors, Python exposes `RequestValidationError` and `error.problem.issues`.
-In TypeScript, use [`problemFrom(error)`](26-typescript-client.md#problems).
-
-Both packages export the same tree:
+Catch `ApiError` from the package root and branch on `error.code`. Read
+`error.message`, `error.status` (when available) and `error.issues`. For declared
+extensions use `error.problem` on `ProblemError` or
+[`problemFrom(error)`](26-typescript-client.md#problems) in TypeScript.
 
 | Error | Meaning |
 | --- | --- |
-| `ClientError` | Base of every error below |
-| `ProblemError` | The server answered with a problem |
-| `HttpError` | Another HTTP error status, for example from a proxy |
-| `ProtocolError` | The answer does not match the contract |
+| `ApiError` | Base of every error below |
+| `ProblemError` | Declared problem |
+| `HttpError` | Other HTTP failure |
+| `ProtocolError` | Unexpected response format |
 | `TransportError` | No usable answer arrived |
-| `WebSocketClientError` | Any WebSocket failure other than a problem |
-| `WebSocketRemoteError` | The server rejected the call without a declared problem |
-| `WebSocketConnectError` | The socket did not open. Stop retrying if `error.permanent` is set. |
+| `WebSocketError` | Any WebSocket failure other than a problem |
+| `WebSocketRemoteError` | Undeclared remote rejection |
+| `WebSocketConnectError` | Connection failed. Stop retrying on `error.permanent`. |
 
-`WebSocketConnectError` is also a `TransportError`. Read the original error from
-`__cause__` in Python or `cause` in TypeScript.
+Read the numeric close code from `close_code` or `closeCode` and the JSON-RPC
+number from `numeric_code` or `numericCode`. WebSocket errors like
+`WebSocketProjectMissingError` are exported by name. See
+`__cause__` (Python) or `cause` (TypeScript).
 
 ## Run
 

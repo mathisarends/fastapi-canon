@@ -35,7 +35,7 @@ async def stream_parse_error(tmp_path, backend, policy, payload):
             ) as client,
             sdk.Client("http://example.test", http_client=client) as api,
         ):
-            with pytest.raises(sdk.StreamParseError) as caught:
+            with pytest.raises(sdk.EventStreamParseError) as caught:
                 await anext(
                     api.streams.events(
                         options=sdk.RequestOptions(unknown_events=policy)

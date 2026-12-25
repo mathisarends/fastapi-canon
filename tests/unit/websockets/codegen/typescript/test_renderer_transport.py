@@ -36,7 +36,7 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
             """
             import { WebSocketTransport } from "./generated/transport";
             import {
-              WebSocketClientError, WebSocketConnectError, WebSocketConnectionLostError,
+              WebSocketError, WebSocketConnectError, WebSocketConnectionLostError,
               WebSocketRequestTimeoutError, WebSocketTransportError,
               type WebSocketFactory,
             } from "./generated";
@@ -106,7 +106,7 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
                       "wrong timeout base",
                     );
                     assert(error.method === "slow", "timeout lost method");
-                    assert(error.timeout === 30_000, "timeout lost duration");
+                    assert(error.timeoutMs === 30_000, "timeout lost duration");
                   },
                 );
                 const [timer, expire] = [...timers.entries()][0];
@@ -152,8 +152,8 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
                     failure instanceof WebSocketConnectionLostError,
                     "untyped loss",
                   );
-                  assert(failure instanceof WebSocketClientError, "wrong loss base");
-                  assert(failure.code === 1011, "close code lost");
+                  assert(failure instanceof WebSocketError, "wrong loss base");
+                  assert(failure.closeCode === 1011, "close code lost");
                   assert(failure.reason === "server failure", "reason lost");
                   assert(failure.cause === close, "original close cause lost");
                 }
@@ -223,7 +223,7 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
                   refused instanceof WebSocketConnectError,
                   "policy failure untyped",
                 );
-                assert(refused.code === 1008 && refused.permanent, "wrong policy");
+                assert(refused.closeCode === 1008 && refused.permanent, "wrong policy");
 
                 const hookedSocket = new Socket();
                 const hookedTransport = await WebSocketTransport.open("ws://test", {

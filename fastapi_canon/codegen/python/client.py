@@ -66,6 +66,7 @@ def python_files(
         models=models.declarations,
         flags=transports.flags,
         websocket_exports=transports.websocket_exports,
+        websocket_problems=transports.websocket_errors,
         errors=error_names,
     )
     package = target.package.replace(".", "/")

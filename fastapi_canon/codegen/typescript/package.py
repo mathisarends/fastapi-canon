@@ -2,6 +2,7 @@ import re
 from typing import Any
 
 from fastapi_canon.codegen.errors import ClientNameError
+from fastapi_canon.codegen.problems import websocket_errors
 from fastapi_canon.codegen.writer import json_file
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.sse.codegen import identifier
@@ -30,26 +31,36 @@ def index_module(documents: dict[str, Any], transports: Transports) -> str:
         'export { problemFrom, type ProblemByCode } from "./problems.js";',
         *import_lines(
             [
-                "ClientError",
+                "ApiError",
                 "ProblemError",
                 "ProtocolError",
                 "TransportError",
                 "type Problem",
+                "type ValidationIssue",
             ],
             "./runtime/problem.js",
             "export",
         ),
     ]
+    if "sse" in transports.flags:
+        lines += import_lines(
+            ["EventStreamError", "EventStreamParseError"],
+            "./runtime/http-errors.js",
+            "export",
+        )
     if websocket:
         lines += import_lines(
-            ["WebSocketClientError", "WebSocketConnectError", "WebSocketRemoteError"],
+            [
+                *websocket_errors(transports.flags),
+                *(f"{name} as WebSocket{name}" for name in transports.websocket_errors),
+            ],
             "./runtime/websocket/index.js",
             "export",
         )
     if "webrtc" in transports.flags:
         lines += import_lines(
             [
-                "ViewerError",
+                "WebRtcError",
                 "type ViewerOptions",
                 "type ViewerSession",
                 "type ViewerClose",

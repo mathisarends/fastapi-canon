@@ -202,13 +202,13 @@ factory must provide its own.
 ## Errors on the client
 
 A [declared error](07-errors.md#handle-errors-in-generated-clients) raises its own
-`ProblemError` class. All other failures share a base class. `ClientError` covers both:
+`ProblemError` class. All other failures share a base class. `ApiError` covers both:
 
 ```text
-WebSocketClientError
+WebSocketError
   WebSocketRemoteError (built-in server errors)
   WebSocketResponseValidationError (also a ProtocolError)
-  WebSocketNotificationValidationError (Python, also a ProtocolError)
+  WebSocketStreamValidationError (Python, also a ProtocolError)
   WebSocketTransportError (also a TransportError)
     WebSocketRequestTimeoutError
     WebSocketConnectionLostError
@@ -221,9 +221,9 @@ from tasks_client import WebSocketConnectionLostError, WebSocketRequestTimeoutEr
 try:
     await client.tasks.create(title="Write docs")
 except WebSocketRequestTimeoutError as error:
-    print(f"{error.method} exceeded its {error.timeout}s timeout")
+    print(f"{error.method} exceeded its {error.timeout_seconds}s timeout")
 except WebSocketConnectionLostError as error:
-    print(f"Connection lost: {error.code}; may be sent: {error.sent}")
+    print(f"Connection lost: {error.code} ({error.close_code}), sent={error.sent}")
 ```
 
 `sent=False` means that the call never left the client. With `sent=True`, the

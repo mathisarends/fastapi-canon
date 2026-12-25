@@ -65,7 +65,7 @@ async def test_unknown_policy_preserves_known_validation(
     tmp_path, backend, policy, payloads
 ):
     async with event_stream(tmp_path, backend, policy, payloads) as (sdk, events):
-        with pytest.raises(sdk.StreamParseError):
+        with pytest.raises(sdk.EventStreamParseError):
             await anext(events)
 
 
@@ -132,7 +132,7 @@ async def test_ignore_reuses_policy_across_requests_and_keeps_nested_validation(
                 len([item async for item in api.streams.events(options=options)]) == 1
             )
             content = 'data: {"type":"container","child":{"type":"future"}}\n\n'
-            with pytest.raises(sdk.StreamParseError) as caught:
+            with pytest.raises(sdk.EventStreamParseError) as caught:
                 await anext(api.streams.events(options=options))
             assert caught.value.category == "invalid_event_schema"
             assert caught.value.validation_errors[0]["loc"] == ("container", "child")

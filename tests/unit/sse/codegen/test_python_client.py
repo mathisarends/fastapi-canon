@@ -6,11 +6,11 @@ import httpx
 import pytest
 from examples.sse.agent_runs.generated_python import (
     Client,
+    EventStreamParseError,
     HttpError,
     ProtocolError,
     RequestOptions,
     RunEventType,
-    StreamParseError,
     TransportError,
 )
 from examples.sse.agent_runs.generated_python.models import RunEvent, RunRequest
@@ -375,7 +375,7 @@ async def test_python_stream_close_cancellation_and_validation():
                 )
             ) as http:
                 async with Client("http://example.test", http_client=http) as client:
-                    with pytest.raises(StreamParseError):
+                    with pytest.raises(EventStreamParseError):
                         _ = [
                             event
                             async for event in client.agent_runs.stream_run_events(

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi_canon.websockets.codegen.ir import ClientIr
+from fastapi_canon.websockets.codegen.ir import ClientIr, named_error_codes
 from fastapi_canon.websockets.codegen.names import NamespaceViewNode
 from fastapi_canon.websockets.codegen.options import PythonClientOptions
 from fastapi_canon.websockets.codegen.templating import render_template
@@ -8,7 +8,6 @@ from fastapi_canon.websockets.codegen.templating import render_template
 from .naming import (
     api_class_name,
     identifier,
-    named_error_codes,
     namespaces_module,
     schema_name,
 )
@@ -45,7 +44,7 @@ def render_package_init(
     imports.add(
         runtime_module(options),
         "WebSocketStream",
-        "WebSocketClientError",
+        "WebSocketError",
         "WebSocketClientMiddleware",
         "ClientTransport",
         "WebSocketConnectionState",
@@ -54,7 +53,7 @@ def render_package_init(
         "WebSocketClientCallOutcome",
         "WebSocketConnectError",
         "WebSocketConnectionLostError",
-        "WebSocketNotificationValidationError",
+        "WebSocketStreamValidationError",
         "WebSocketRemoteError",
         "WebSocketRequestTimeoutError",
         "WebSocketResponseValidationError",
@@ -66,14 +65,14 @@ def render_package_init(
         "WebSocketClientMiddleware",
         "ClientTransport",
         "WebSocketStream",
-        "WebSocketClientError",
+        "WebSocketError",
         "WebSocketConnectionState",
         "WebSocketNotificationOverflowHandler",
         "WebSocketClientCall",
         "WebSocketClientCallOutcome",
         "WebSocketConnectError",
         "WebSocketConnectionLostError",
-        "WebSocketNotificationValidationError",
+        "WebSocketStreamValidationError",
         "WebSocketRemoteError",
         "WebSocketRequestTimeoutError",
         "WebSocketResponseValidationError",
@@ -81,14 +80,22 @@ def render_package_init(
     ]
     imports.add(
         runtime_module(options),
-        "ClientError",
+        "ApiError",
+        "ValidationIssue",
         "Problem",
         "ProblemError",
         "ProtocolError",
         "TransportError",
     )
     exported.extend(
-        ["ClientError", "Problem", "ProblemError", "ProtocolError", "TransportError"]
+        [
+            "ApiError",
+            "ValidationIssue",
+            "Problem",
+            "ProblemError",
+            "ProtocolError",
+            "TransportError",
+        ]
     )
     error_names = [schema_name(name) + "Error" for name in named_error_codes(ir)]
     if error_names:
@@ -127,10 +134,11 @@ def render_package_init(
         )
         imports.add(
             runtime_module(options),
-            "WebSocketStreamClosed",
-            "WebSocketStreamFailed",
-            "WebSocketStreamRefused",
-            "WebSocketStreamsUnavailableError",
+            "BinaryStreamTimeoutError",
+            "WebSocketClosedError",
+            "WebSocketFailedError",
+            "WebSocketRefusedError",
+            "WebSocketOpenerError",
         )
         exported.extend(
             [
@@ -143,10 +151,11 @@ def render_package_init(
                 "BinaryStreamName",
                 "BinaryStreamOpener",
                 "BinaryStreamTransport",
-                "WebSocketStreamClosed",
-                "WebSocketStreamFailed",
-                "WebSocketStreamRefused",
-                "WebSocketStreamsUnavailableError",
+                "BinaryStreamTimeoutError",
+                "WebSocketClosedError",
+                "WebSocketFailedError",
+                "WebSocketRefusedError",
+                "WebSocketOpenerError",
                 "streams",
             ]
         )
@@ -159,10 +168,10 @@ def render_package_init(
         stream_errors = [
             name
             for name in (
-                "WebSocketStreamClosed",
-                "WebSocketStreamFailed",
-                "WebSocketStreamRefused",
-                "WebSocketStreamsUnavailableError",
+                "WebSocketClosedError",
+                "WebSocketFailedError",
+                "WebSocketRefusedError",
+                "WebSocketOpenerError",
             )
             if name not in exported
         ]

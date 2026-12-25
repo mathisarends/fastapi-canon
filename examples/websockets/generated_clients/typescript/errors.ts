@@ -7,7 +7,7 @@ import { ProblemError, parseProblem } from "./problem.js";
 import type { Problem } from "./problem.js";
 
 const problemTypes: Readonly<
-  Record<string, new (problem: any) => ProblemError>
+  Record<string, new (problem: any, numericCode: number) => ProblemError>
 > = {};
 
 export function errorFromResponse(
@@ -22,5 +22,5 @@ export function errorFromResponse(
   }
   const parsed = parseProblem(problem, true);
   const ErrorType = problemTypes[parsed.type] ?? ProblemError<Problem>;
-  return new ErrorType(parsed);
+  return new ErrorType(parsed, numericCode);
 }

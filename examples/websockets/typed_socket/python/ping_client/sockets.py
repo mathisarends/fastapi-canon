@@ -13,11 +13,12 @@ from pydantic_core import PydanticSerializationError
 from typing_extensions import TypeVar
 
 from ping_client.internal import (
+    WebSocketClosedError,
+    WebSocketConnectError,
+    WebSocketFailedError,
+    WebSocketOpenerError,
+    WebSocketRefusedError,
     WebSocketServerVariable,
-    WebSocketStreamClosed,
-    WebSocketStreamFailed,
-    WebSocketStreamRefused,
-    WebSocketStreamsUnavailableError,
     resolve_url_template,
 )
 from ping_client.models import Ping, Pong
@@ -98,7 +99,7 @@ def resolve_socket_endpoint(
 
 
 class SocketTransport(Protocol):
-    """Receives ``WebSocketStreamClosed`` once the server closed the socket normally."""
+    """Receives ``WebSocketClosedError`` once the server closed the socket normally."""
 
     async def receive(self) -> SocketMessage: ...
 
@@ -140,7 +141,7 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
     async def __anext__(self) -> _IncomingT:
         try:
             return await self.receive()
-        except WebSocketStreamClosed:
+        except WebSocketClosedError:
             raise StopAsyncIteration from None
 
     async def send(self, message: _OutgoingT) -> None:
@@ -185,7 +186,7 @@ async def open_socket(
 ) -> AsyncGenerator[Socket[Any, Any], None]:
     """Open a socket for one ``async with`` block and close it when it ends."""
     if opener is None:
-        raise WebSocketStreamsUnavailableError(
+        raise WebSocketOpenerError(
             "No socket opener configured; pass socket_opener=..."
         )
     async with Socket(await opener(endpoint), endpoint) as socket:
@@ -229,8 +230,9 @@ class SocketConnectionStream:
                 from websockets.asyncio.client import connect
                 from websockets.typing import Subprotocol
             except ImportError as error:
-                raise RuntimeError(
-                    "Generated WebSocket clients require the 'websockets' package"
+                raise WebSocketConnectError(
+                    "Generated WebSocket clients require the 'websockets' package",
+                    permanent=True,
                 ) from error
 
             async def connect_socket(
@@ -251,16 +253,21 @@ class SocketConnectionStream:
                 )
 
             socket_factory = connect_socket
-        socket = await socket_factory(
-            endpoint.url,
-            subprotocols=list(endpoint.subprotocols) or None,
-            additional_headers=headers,
-        )
+        try:
+            socket = await socket_factory(
+                endpoint.url,
+                subprotocols=list(endpoint.subprotocols) or None,
+                additional_headers=headers,
+            )
+        except WebSocketConnectError:
+            raise
+        except Exception as error:
+            raise WebSocketConnectError.from_exception(error) from error
         return cls(socket)
 
     async def receive(self) -> SocketMessage:
         if self._closed:
-            raise WebSocketStreamClosed("The socket is closed")
+            raise WebSocketClosedError("The socket is closed")
         try:
             return await self._socket.recv()
         except Exception as error:
@@ -269,7 +276,7 @@ class SocketConnectionStream:
 
     async def send(self, message: SocketMessage) -> None:
         if self._closed:
-            raise WebSocketStreamClosed("The socket is closed")
+            raise WebSocketClosedError("The socket is closed")
         try:
             await self._socket.send(message)
         except Exception as error:
@@ -291,11 +298,11 @@ class SocketConnectionStream:
             return
         self._closed = True
         if isinstance(error, ConnectionClosedOK):
-            raise WebSocketStreamClosed("The server closed the socket") from None
+            raise WebSocketClosedError("The server closed the socket") from None
         close = error.rcvd
         code = 1006 if close is None else close.code
         reason = "" if close is None else close.reason
-        failure = WebSocketStreamRefused if code == 1008 else WebSocketStreamFailed
+        failure = WebSocketRefusedError if code == 1008 else WebSocketFailedError
         raise failure(code, reason) from error
 
 

@@ -70,7 +70,7 @@ async def test_python_typed_socket_round_trip(
 
 
 RUNNER = """
-import { TypedSocketClient, WebSocketStreamFailed } from "./generated";
+import { TypedSocketClient, WebSocketFailedError } from "./generated";
 
 async function main(baseUrl: string): Promise<void> {
   await using client = await TypedSocketClient.connect({ baseUrl });
@@ -102,7 +102,8 @@ async function main(baseUrl: string): Promise<void> {
     await invalid.receive();
     throw new Error("invalid input should close the connection");
   } catch (error) {
-    if (!(error instanceof WebSocketStreamFailed) || error.code !== 1002) throw error;
+    if (!(error instanceof WebSocketFailedError)) throw error;
+    if (error.closeCode !== 1002 || error.code !== "validation_error") throw error;
   }
 }
 

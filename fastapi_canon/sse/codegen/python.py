@@ -225,24 +225,28 @@ def generate_python(
     output["__init__.py"] = _HEADER + (
         "from .client import Client as Client\n"
         "from .problem import (\n"
-        "    ClientError as ClientError, Problem as Problem,\n"
+        "    ApiError as ApiError, Problem as Problem,\n"
+        "    ValidationIssue as ValidationIssue,\n"
         "    ProblemError as ProblemError, ProtocolError as ProtocolError,\n"
         "    TransportError as TransportError,\n"
         ")\n"
         "from .runtime import (\n"
         "    HttpError as HttpError, RequestOptions as RequestOptions,\n"
-        "    StreamParseError as StreamParseError,\n"
+        "    EventStreamError as EventStreamError,\n"
+        "    EventStreamParseError as EventStreamParseError,\n"
         ")\n"
     )
     for name, type_ in sorted(models.declarations.items()):
         if isinstance(type_, StringEnum | EnumAlias):
             if name in {
                 "Client",
-                "ClientError",
+                "ApiError",
                 "RequestOptions",
                 "TransportError",
                 "HttpError",
-                "StreamParseError",
+                "ValidationIssue",
+                "EventStreamError",
+                "EventStreamParseError",
             }:
                 raise ContractError(f"Reserved Python enum name: {name}")
             output["__init__.py"] += f"from .models import {name} as {name}\n"

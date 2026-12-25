@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { createServer } from "node:http";
 import { once } from "node:events";
 import {
-  ClientError,
+  ApiError,
   createClient,
   HttpError,
   ProblemError,
@@ -358,7 +358,7 @@ try {
       result(mode),
       (error) =>
         error instanceof TransportError &&
-        error instanceof ClientError &&
+        error instanceof ApiError &&
         error.cause instanceof Error,
     );
   await assert.rejects(
@@ -381,7 +381,7 @@ try {
     result("plain-error"),
     (error) =>
       error instanceof HttpError &&
-      error instanceof ClientError &&
+      error instanceof ApiError &&
       !(error instanceof TransportError) &&
       error.details === "bad data",
   );

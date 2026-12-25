@@ -125,6 +125,20 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   close sockets and binary streams with `internal_error`.
 - Parse the JSON error message for undeclared failures and invalid arguments
   on router MCP operations, including those without gates or declared errors.
+- Regenerate clients. Catch `ApiError` instead of `ClientError`, `WebSocketError`
+  instead of `WebSocketClientError`, `WebRtcError` instead of `ViewerError` and
+  `EventStreamParseError` instead of `StreamParseError`. Import these errors from
+  the package root. Use `WebSocketStreamValidationError` in place of
+  `WebSocketNotificationValidationError` in Python.
+- Replace `WebSocketStreamClosed`, `WebSocketStreamFailed`, `WebSocketStreamRefused`
+  and `WebSocketStreamsUnavailableError` with `WebSocketClosedError`,
+  `WebSocketFailedError`, `WebSocketRefusedError` and `WebSocketOpenerError`.
+  Catch `BinaryStreamTimeoutError` for upload timeouts in both languages
+  (previously `TimeoutError` in Python and `WebSocketStreamTimeout` in TypeScript).
+- Branch on the string `error.code`. Read numeric close codes from `close_code`
+  or `closeCode`, including `closeCode` on WebRTC session results. Read timeout
+  durations from `timeout_seconds` or `timeoutMs`. Use `numeric_code` or
+  `numericCode` for JSON-RPC numbers. See [SDK errors](docs/06-codegen.md#errors-in-clients).
 
 ### Added
 

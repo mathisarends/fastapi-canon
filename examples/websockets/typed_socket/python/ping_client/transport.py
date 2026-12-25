@@ -8,11 +8,11 @@ from contextlib import suppress
 from typing import Any, Protocol, Self
 
 from ping_client.internal import (
-    ClientError,
+    ApiError,
     ProtocolError,
-    WebSocketClientError,
     WebSocketConnectError,
     WebSocketConnectionLostError,
+    WebSocketError,
     WebSocketNotificationOverflowHandler,
     WebSocketRequestTimeoutError,
     WebSocketTransportError,
@@ -129,7 +129,7 @@ class WebSocketTransport:
                 subprotocols=list(subprotocols) or None,
                 additional_headers=headers,
             )
-        except ClientError:
+        except ApiError:
             raise
         except Exception as error:
             raise WebSocketConnectError.from_exception(error) from error
@@ -208,7 +208,7 @@ class WebSocketTransport:
             elif not response.done():
                 self._cancel_request(request_id)
             raise
-        except ClientError:
+        except ApiError:
             raise
         except Exception as error:
             failure = WebSocketConnectionLostError.from_exception(
@@ -283,7 +283,7 @@ class WebSocketTransport:
             if item is _STREAM_ENDED:
                 return
             if isinstance(item, BaseException):
-                if isinstance(item, WebSocketClientError):
+                if isinstance(item, WebSocketError):
                     raise item
                 raise WebSocketTransportError(
                     "The WebSocket notifications failed"
@@ -372,7 +372,7 @@ class WebSocketTransport:
         except Exception as error:  # noqa: BLE001 -- reader failures fail every pending call
             failure = (
                 error
-                if isinstance(error, WebSocketClientError)
+                if isinstance(error, WebSocketError)
                 else WebSocketConnectionLostError.from_exception(
                     error, sent=bool(self._sent), socket=self._socket
                 )
