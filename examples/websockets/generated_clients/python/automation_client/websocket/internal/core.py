@@ -725,7 +725,7 @@ class WebSocketClientCore:
                 )
                 subscription_id = result.stream_id
                 subscriber.stream_id = subscription_id
-                early = hub.early.pop((route.method, subscription_id), None)
+                early = hub.early.pop((route.method, result.stream_id), None)
                 hub.discard_unclaimed(route.method)
                 if early is not None:
                     for _ in range(early.dropped):
@@ -817,10 +817,11 @@ class WebSocketClientCore:
                 if subscriber in hub.subscribers:
                     hub.subscribers.remove(subscriber)
                     hub.discard_unclaimed(route.method)
+                closing = self._closing.is_set()
                 if subscription_id is not None and not (
-                    self._closed and self._close_transport
+                    closing and self._close_transport
                 ):
-                    timeout = _CLOSE_CANCEL_TIMEOUT_SECONDS if self._closed else None
+                    timeout = _CLOSE_CANCEL_TIMEOUT_SECONDS if closing else None
                     with suppress(Exception):
                         async with asyncio.timeout(timeout):
                             await self._request_attempt(
