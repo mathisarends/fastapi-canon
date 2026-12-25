@@ -22,6 +22,8 @@ from fastapi_canon.websockets.testing import (
     InMemoryClientSocket,
     InMemorySocketFactory,
 )
+from websockets.exceptions import ConnectionClosedOK
+from websockets.frames import Close
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import group_of
@@ -233,22 +235,7 @@ async def test_sink_end_reports_server_failures(client_package: ModuleType) -> N
 async def test_sink_end_gives_up_when_the_server_never_closes(
     client_package: ModuleType,
 ) -> None:
-    class SilentTransport:
-        def __init__(self) -> None:
-            self.closed = asyncio.Event()
-
-        async def send(self, frame: bytes) -> None: ...
-
-        async def end_input(self) -> None: ...
-
-        async def receive(self) -> bytes:
-            await self.closed.wait()
-            raise client_package.WebSocketClosedError("closed")
-
-        async def aclose(self) -> None:
-            self.closed.set()
-
-    transport = SilentTransport()
+    transport = WaitingUpload(client_package.WebSocketClosedError("closed"))
 
     async def opener(endpoint):
         return transport
@@ -347,3 +334,106 @@ async def test_openers_without_send_cannot_open_input_streams(
         async with client.uploads.audio():
             pass
     assert transport.closed
+
+
+class WaitingUpload:
+    def __init__(self, closed_error: Exception) -> None:
+        self.closed_error = closed_error
+        self.waiting = asyncio.Event()
+        self.closed = asyncio.Event()
+        self.reads = 0
+
+    async def send(self, frame: bytes) -> None: ...
+
+    async def end_input(self) -> None: ...
+
+    async def receive(self) -> bytes:
+        self.reads += 1
+        self.waiting.set()
+        await self.closed.wait()
+        raise self.closed_error
+
+    async def aclose(self) -> None:
+        self.closed.set()
+
+
+async def test_local_abort_does_not_acknowledge_a_pending_upload(
+    client_package: ModuleType,
+) -> None:
+    transport = WaitingUpload(client_package.WebSocketClosedError("closed"))
+    sender = client_package.BinarySender(transport)
+    async with asyncio.timeout(5):
+        first = asyncio.create_task(sender.end(timeout_seconds=None))
+        await transport.waiting.wait()
+        await sender.aclose()
+        with pytest.raises(client_package.WebSocketClosedError):
+            await first
+        with pytest.raises(client_package.WebSocketClosedError):
+            await sender.end()
+
+
+async def test_concurrent_upload_waiters_share_the_server_acknowledgement(
+    client_package: ModuleType,
+) -> None:
+    transport = WaitingUpload(client_package.WebSocketClosedError("finished"))
+    sender = client_package.BinarySender(transport)
+    async with asyncio.timeout(5):
+        first = asyncio.create_task(sender.end(timeout_seconds=None))
+        await transport.waiting.wait()
+        second = asyncio.create_task(sender.end(timeout_seconds=None))
+        await asyncio.sleep(0)
+        transport.closed.set()
+        await asyncio.gather(first, second)
+        await sender.aclose()
+        await sender.end()
+    assert transport.reads == 1
+
+
+async def test_upload_rejects_a_peer_going_away_before_acknowledgement(
+    client_package: ModuleType,
+) -> None:
+    class DepartingSocket:
+        async def send(self, message: str) -> None: ...
+
+        async def recv(self) -> bytes:
+            close = Close(1001, "going away")
+            raise ConnectionClosedOK(close, close, True)
+
+        async def close(self) -> None: ...
+
+    async def open_socket(url: str, **kwargs: object) -> DepartingSocket:
+        return DepartingSocket()
+
+    endpoint = client_package.BinaryStreamEndpoint(
+        name=client_package.BinaryStreamName.UPLOADS_AUDIO,
+        url="wss://media/upload",
+        direction="client-to-server",
+    )
+    transport = await client_package.BinaryWebSocketStream.open(
+        endpoint, socket_factory=open_socket
+    )
+    sender = client_package.BinarySender(transport)
+    with pytest.raises(client_package.WebSocketFailedError) as error:
+        await sender.end()
+    assert error.value.close_code == 1001
+    with pytest.raises(client_package.WebSocketFailedError):
+        await sender.end()
+    await sender.aclose()
+
+
+async def test_interrupted_end_frame_cannot_be_confirmed_by_a_later_close(
+    client_package: ModuleType,
+) -> None:
+    class BlockedEnd(WaitingUpload):
+        async def end_input(self) -> None:
+            await asyncio.Future()
+
+    transport = BlockedEnd(client_package.WebSocketClosedError("closed"))
+    sender = client_package.BinarySender(transport)
+    with pytest.raises(client_package.BinaryStreamTimeoutError):
+        await sender.end(timeout_seconds=0)
+    transport.closed.set()
+    with pytest.raises(client_package.WebSocketClosedError):
+        await sender.end()
+    await sender.aclose()
+    assert transport.reads == 0

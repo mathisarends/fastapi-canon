@@ -125,6 +125,7 @@ export class BinarySender {
   readonly #transport: BinaryInputTransport;
   #inputEnded = false;
   #completion?: Promise<void>;
+  #closed = false;
 
   constructor(transport: BinaryInputTransport) {
     this.#transport = transport;
@@ -132,7 +133,7 @@ export class BinarySender {
 
   /** Send one frame. */
   send(frame: BinaryFrame): Promise<void> {
-    if (this.#inputEnded) return Promise.reject(inputEnded());
+    if (this.#inputEnded || this.#closed) return Promise.reject(inputEnded());
     return this.#transport.send(frame);
   }
 
@@ -170,12 +171,19 @@ export class BinarySender {
   }
 
   async #complete(): Promise<void> {
+    if (this.#closed) throw new WebSocketClosedError("The upload was aborted");
     this.#inputEnded = true;
     await this.#transport.endInput();
+    if (this.#closed) throw new WebSocketClosedError("The upload was aborted");
     try {
       await this.#transport.receive();
     } catch (error) {
-      if (error instanceof WebSocketClosedError) return;
+      if (
+        error instanceof WebSocketClosedError &&
+        !(error instanceof LocalStreamClose) &&
+        !this.#closed
+      )
+        return;
       throw error;
     }
     throw new WebSocketTransportError(
@@ -184,6 +192,7 @@ export class BinarySender {
   }
 
   close(): Promise<void> {
+    this.#closed = true;
     return this.#transport.close();
   }
 
@@ -191,6 +200,8 @@ export class BinarySender {
     return this.close();
   }
 }
+
+class LocalStreamClose extends WebSocketClosedError {}
 
 function inputEnded(): WebSocketClosedError {
   return new WebSocketClosedError("The binary input already ended");
@@ -347,7 +358,11 @@ export class BinaryWebSocketStream implements BinaryStreamTransport {
     );
     socket.addEventListener("close", (event) => {
       const code = event?.code ?? 1000;
-      if (code === 1000 || code === 1001) this.#end();
+      if (
+        code === 1000 ||
+        (code === 1001 && endpoint.direction !== "client-to-server")
+      )
+        this.#end();
       else {
         const failure =
           code === 1008 ? WebSocketRefusedError : WebSocketFailedError;
@@ -377,10 +392,6 @@ export class BinaryWebSocketStream implements BinaryStreamTransport {
   }
 
   receive(): Promise<ArrayBuffer> {
-    if (this.#closed)
-      return Promise.reject(
-        new WebSocketClosedError("The binary stream is closed"),
-      );
     return this.#frames.receive();
   }
 
@@ -405,9 +416,8 @@ export class BinaryWebSocketStream implements BinaryStreamTransport {
 
   async close(): Promise<void> {
     if (this.#closed) return;
-    this.#closed = true;
+    this.#fail(new LocalStreamClose("The binary stream was closed locally"));
     this.#socket.close();
-    this.#end();
   }
 
   #end(): void {

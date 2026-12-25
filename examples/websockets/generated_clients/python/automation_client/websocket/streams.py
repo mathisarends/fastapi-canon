@@ -188,10 +188,13 @@ class BinarySender:
         self._transport = transport
         self._input_ended = False
         self._completed = False
+        self._closed = False
+        self._end_lock = asyncio.Lock()
+        self._failure: Exception | None = None
 
     async def send(self, frame: bytes | bytearray | memoryview) -> None:
         """Send one frame; waits while the transport applies backpressure."""
-        if self._input_ended:
+        if self._closed or self._input_ended:
             raise WebSocketClosedError("The binary input already ended")
         await self._transport.send(bytes(frame))
 
@@ -207,29 +210,52 @@ class BinarySender:
             or timeout_seconds < 0
         ):
             raise ValueError("timeout_seconds must be finite and nonnegative or None")
-        if self._completed:
-            return
         timer = asyncio.timeout(timeout_seconds)
         try:
-            async with timer:
-                if not self._input_ended:
-                    self._input_ended = True
-                    await self._transport.end_input()
-                try:
-                    await self._transport.receive()
-                except WebSocketClosedError:
-                    self._completed = True
+            async with timer, self._end_lock:
+                if self._completed:
                     return
+                if self._failure is not None:
+                    raise self._failure
+                if self._closed:
+                    raise WebSocketClosedError("The upload was aborted")
+                try:
+                    await self._complete()
+                except Exception as error:
+                    self._failure = error
+                    raise
         except TimeoutError as exc:
             if not timer.expired() or timeout_seconds is None:
                 raise
             raise BinaryStreamTimeoutError(timeout_seconds) from exc
+
+    async def _complete(self) -> None:
+        if not self._input_ended:
+            self._input_ended = True
+            try:
+                await self._transport.end_input()
+            except asyncio.CancelledError:
+                self._failure = WebSocketClosedError(
+                    "Upload completion was interrupted"
+                )
+                raise
+        if self._closed:
+            raise WebSocketClosedError("The upload was aborted")
+        try:
+            await self._transport.receive()
+        except WebSocketClosedError:
+            if self._closed:
+                raise WebSocketClosedError("The upload was aborted") from None
+            self._completed = True
+            return
         raise WebSocketTransportError(
             "The server sent a frame on a client-to-server binary stream"
         )
 
     async def aclose(self) -> None:
-        await self._transport.aclose()
+        if not self._closed:
+            self._closed = True
+            await self._transport.aclose()
 
     async def __aenter__(self) -> Self:
         return self
@@ -290,6 +316,7 @@ class BinaryWebSocketStream:
     def __init__(self, socket: BinaryWebSocket) -> None:
         self._socket = socket
         self._closed = False
+        self._upload = False
 
     @classmethod
     async def open(
@@ -337,7 +364,9 @@ class BinaryWebSocketStream:
             raise
         except Exception as error:
             raise WebSocketConnectError.from_exception(error) from error
-        return cls(socket)
+        stream = cls(socket)
+        stream._upload = endpoint.direction == "client-to-server"
+        return stream
 
     async def receive(self) -> bytes:
         if self._closed:
@@ -383,10 +412,10 @@ class BinaryWebSocketStream:
         if not isinstance(error, ConnectionClosed):
             return
         self._closed = True
-        if isinstance(error, ConnectionClosedOK):
-            raise WebSocketClosedError("The server closed the binary stream") from None
         close = error.rcvd
         code = 1006 if close is None else close.code
+        if isinstance(error, ConnectionClosedOK) and (not self._upload or code == 1000):
+            raise WebSocketClosedError("The server closed the binary stream") from None
         reason = "" if close is None else close.reason
         failure = WebSocketRefusedError if code == 1008 else WebSocketFailedError
         raise failure(code, reason) from error
