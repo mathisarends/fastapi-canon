@@ -12,16 +12,11 @@ from urllib.parse import quote
 import {{ http_client }}{{ " as httpx" if http_client != "httpx" else "" }}
 from pydantic import TypeAdapter, ValidationError
 
-{% if problems %}
-from . import models
-{% endif %}
 from .auth import AuthContext, AuthSession, ClientAuth
-{% if not sse %}
-from .problem import HttpError as HttpError
-{% endif %}
-from .problem import ProblemError, ProtocolError, TransportError, parse_problem
+from .http_errors import PROBLEMS
+from .problem import HttpError, ProtocolError, TransportError
 {% if sse %}
-from .sse.runtime import DEFAULT_TIMEOUT, HttpError as HttpError
+from .sse.runtime import DEFAULT_TIMEOUT
 {% endif %}
 
 Response = httpx.Response
@@ -35,26 +30,6 @@ class Unset(Enum):
 UNSET = Unset.VALUE
 DEFAULT = UNSET
 type Timeout = float | httpx.Timeout | Unset | None
-{% for uri, model, name in problems %}
-
-
-class {{ name }}(ProblemError[models.{{ model }}]):
-    pass
-{% endfor %}
-
-
-{% if problems %}
-_PROBLEMS: dict[str, tuple[type[ProblemError[Any]], TypeAdapter[Any]]] = {
-{% for uri, model, name in problems %}
-    {{ uri | python_string }}: (
-        {{ name }},
-        TypeAdapter(models.{{ model }}),
-    ),
-{% endfor %}
-}
-{% else %}
-_PROBLEMS: dict[str, tuple[type[ProblemError[Any]], TypeAdapter[Any]]] = {}
-{% endif %}
 
 
 @cache
@@ -294,21 +269,8 @@ async def _failure(response: httpx.Response) -> None:
         await response.aread()
     except (httpx.TransportError, httpx.DecodingError) as exc:
         raise HttpError(response, None) from exc
-    if _media(response) != "application/problem+json":
-        try:
-            details = response.json()
-        except ValueError:
-            details = response.text
-        raise HttpError(response, details)
     try:
-        data = response.json()
-        problem = parse_problem(data)
-        if problem.status is not None and problem.status != response.status_code:
-            raise ProtocolError("Problem status differs from HTTP response")
-        binding = _PROBLEMS.get(problem.type)
-        if binding is None:
-            raise ProblemError(problem)
-        error, decoder = binding
-        raise error(decoder.validate_python(data))
-    except ValueError as exc:
-        raise ProtocolError("Invalid HTTP problem response") from exc
+        details = response.json()
+    except ValueError:
+        details = response.text or None
+    raise PROBLEMS.http(response, details)

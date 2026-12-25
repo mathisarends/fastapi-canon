@@ -411,6 +411,13 @@ you register handlers after creating a `Feature`.
 
 #### Client errors
 
+- Catch the same Python error class for an HTTP problem and its SSE
+  equivalent, including `canon.problem` events. Use `error.status` for the
+  HTTP response status. Embedded problems have no HTTP status.
+- Treat malformed `application/problem+json` responses and contradictory
+  codes or statuses as `ProtocolError` in both SDKs. Handle other non-problem HTTP
+  failures with `HttpError`.
+
 - Regenerate clients. Catch `ApiError` instead of `ClientError`, `WebSocketError`
   instead of `WebSocketClientError`, `WebRtcError` instead of `ViewerError` and
   `EventStreamParseError` instead of `StreamParseError`. Import these errors from

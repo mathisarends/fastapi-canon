@@ -1,11 +1,11 @@
 # 6. Client generation
 
-Install `fastapi-canon[codegen]`. The default generator groups operations by namespace.
+Install `fastapi-canon[codegen]`. Clients group operations by namespace.
 
 ## Configure
 
-Save either or both targets in `fastapi-canon.toml` next to the
-[quickstart](01-quickstart.md) app. Use separate directories.
+Save one or both targets beside the [quickstart](01-quickstart.md) app
+in `fastapi-canon.toml`.
 In `pyproject.toml`, prefix tables with `tool.fastapi-canon.`
 
 ```toml
@@ -25,13 +25,10 @@ output = "clients/web"
 package-name = "@example/projects"
 ```
 
-Run `uv run fastapi-canon generate`. Omit `transports` to include all supported
-transports, or set `transports = ["http", "sse"]` on a target. HTTP and SSE
-read `openapi.json`, `websocket` reads `openrpc.json` and `webrtc` (TypeScript)
-reads `webrtc.json`. For `--offline`, save the selected contracts.
-
-`client-name` names the Python class or the TypeScript interface returned
-by `createClient`.
+Run `uv run fastapi-canon generate`. Select `transports = ["http", "sse"]`
+or omit it for all supported transports. For `--offline` save `openapi.json`
+(HTTP, SSE), `openrpc.json` (WebSocket) and `webrtc.json` (TypeScript WebRTC)
+as needed. `client-name` names the Python class or TypeScript interface.
 
 Both targets accept `include-tags = ["projects"]`
 and `include-operations = ["projects.get", "projects.events"]` for HTTP and SSE.
@@ -39,17 +36,13 @@ Operations must match a selected tag and ID when both filters are set. Unknown
 tags and missing or excluded IDs fail generation. These filters leave WebSockets unchanged.
 
 For [typed socket sessions](integrations/websockets/05-sockets.md#configure-a-typescript-session),
-set `bindings = ["room_binding:BINDING"]` on a target with WebSockets.
-Keep the binding module next to the configuration or install a named binding.
+set `bindings = ["room_binding:BINDING"]`. Keep the module beside the config
+or install a named binding.
 
-Set `include-bundles = ["sales"]` on an `app-sdk` target to select the
-[bundles](05-composition.md#bundles) that own its endpoints.
-Names must match installed bundles unambiguously. Canon applies tag and
-operation filters afterwards. Bundle names add no client namespace.
-
-Commit `contracts/bundles/<target>.json` alongside the full contracts. Run
-`generate` online after changing the bundle selection so `--offline` can
-use the new snapshot.
+`include-bundles = ["sales"]` selects [bundles](05-composition.md#bundles)
+by unique name before filtering operations. Bundle names leave namespaces
+unchanged. After changing bundles, run `generate` online and commit
+`contracts/bundles/<target>.json` with the full contracts.
 
 ## One Python package
 
@@ -194,13 +187,16 @@ extensions use `error.problem` on `ProblemError` or
 | Error | Meaning |
 | --- | --- |
 | `ApiError` | Base of every error below |
-| `ProblemError` | Declared problem |
+| `ProblemError` | Valid problem response or event |
 | `HttpError` | Other HTTP failure |
 | `ProtocolError` | Unexpected response format |
 | `TransportError` | No usable answer arrived |
 | `WebSocketError` | Any WebSocket failure other than a problem |
 | `WebSocketRemoteError` | Undeclared remote rejection |
 | `WebSocketConnectError` | Connection failed. Stop retrying on `error.permanent`. |
+
+Catch Python's `ProjectMissingError` across HTTP and SSE. HTTP failures
+carry the response status. Embedded stream problems have no status.
 
 Read the numeric close code from `close_code` or `closeCode` and the JSON-RPC
 number from `numeric_code` or `numericCode`. WebSocket errors like
@@ -237,8 +233,7 @@ clients/web/** text eol=lf
 
 ## Several services in one repository
 
-Give each service its own configuration and pass them together. The highest exit
-code wins. `--target` needs a single `--config`.
+Pass one config per service. The highest exit code wins. `--target` needs one config.
 
 ```console
 uv run fastapi-canon generate --check --config kernel/fastapi-canon.toml --config browser/fastapi-canon.toml --config browser/kernel.toml

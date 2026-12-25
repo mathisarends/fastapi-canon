@@ -9,7 +9,7 @@ from fastapi_canon.codegen.problems import problem_runtime
 from fastapi_canon.codegen.templating import template_environment
 from fastapi_canon.sse.codegen import Contract
 
-from .http import PythonHttp, python_string
+from .http import PythonHttp, problem_types, python_string
 from .namespaces import namespace_modules, package_exports
 from .websockets import render_transports
 
@@ -48,10 +48,7 @@ def python_files(
 
     env = template_environment("fastapi_canon.codegen", trim_blocks=True)
     env.filters["python_string"] = python_string
-    problems = [
-        (uri, model, model.removesuffix("Problem") + "Error")
-        for uri, model in sorted(http.problems.items())
-    ]
+    problems = problem_types(http, streams)
     files["client.py"] = env.get_template("app-client.py.j2").render(
         target=target,
         namespaces=modules.classes,
@@ -63,14 +60,15 @@ def python_files(
         files["http.py"] = env.get_template("app-http.py.j2").render(
             http_client=target.http_client,
             sse="sse" in transports.flags,
-            problems=problems,
         )
-    if "http" in transports.flags:
+        files["http_errors.py"] = env.get_template("app-http-errors.py.j2").render(
+            problems=problems
+        )
         files["formats.py"] = env.get_template("app-formats.py.j2").render()
     files["problem.py"] = problem_runtime("python")
     files["namespaces/__init__.py"] = ""
     files["py.typed"] = ""
-    error_names = [name for _, _, name in problems]
+    error_names = [problem.name for problem in problems]
     files["__init__.py"] = package_exports(
         target.client_name,
         models=models.declarations,

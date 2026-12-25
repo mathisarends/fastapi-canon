@@ -1,14 +1,9 @@
 import type { ClientConfig } from "./auth.js";
 import { queryString, scalar, type HttpPath } from "./url.js";
 import { decodeFields, encodeFields } from "./fields.js";
-import { HttpError } from "./http-errors.js";
+import { HttpError, httpFailure } from "./http-errors.js";
 export { HttpError } from "./http-errors.js";
-import {
-  ProblemError,
-  ProtocolError,
-  TransportError,
-  problemFrom,
-} from "./problem.js";
+import { ProtocolError, TransportError } from "./problem.js";
 
 export type HttpOptions = {
   headers?: HeadersInit;
@@ -112,12 +107,7 @@ export function createHttp(config: ClientConfig, lifetime: AbortSignal) {
           /* Preserve non-JSON error text. */
         }
       }
-      const error = new HttpError(response, details);
-      if (media === "application/problem+json") {
-        const problem = problemFrom(error);
-        if (problem) throw new ProblemError(problem);
-      }
-      throw error;
+      throw httpFailure(response, details);
     }
     const value = await decoded(method, response, { accept, signal });
     return decodeFields(

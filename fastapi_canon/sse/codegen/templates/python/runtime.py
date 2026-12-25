@@ -17,7 +17,8 @@ from pydantic import JsonValue, TypeAdapter, ValidationError
 from pydantic_core import ErrorDetails
 
 from fastapi_canon.codegen.templates.problem import (
-    ApiError,
+    PROBLEMS,
+    HttpError,
     ProblemError,
     ProtocolError,
     TransportError,
@@ -27,18 +28,6 @@ from fastapi_canon.codegen.templates.problem import (
 _JSON_ADAPTER = TypeAdapter[JsonValue](JsonValue)
 _LINE_END = re.compile(r"\r\n|\r|\n")
 DEFAULT_TIMEOUT = httpx.Timeout(None, connect=10.0)
-
-
-class HttpError(ApiError):
-    def __init__(self, response: httpx.Response, details: JsonValue) -> None:
-        status = response.status_code
-        self.response = response
-        self.details = details
-        super().__init__(
-            f"HTTP {status} {response.reason_phrase}",
-            status=status,
-            code=f"http_{status}",
-        )
 
 
 class EventStreamError(ProtocolError):
@@ -275,38 +264,11 @@ class Transport:
                         details = _JSON_ADAPTER.validate_json(text) if text else None
                     except ValidationError:
                         details = text
-                    if (
-                        response.headers.get("content-type", "")
-                        .split(";", 1)[0]
-                        .strip()
-                        .lower()
-                        == "application/problem+json"
-                    ):
-                        try:
-                            problem = parse_problem(details)
-                        except (ValidationError, ProtocolError) as exc:
-                            raise ProtocolError(
-                                "Invalid HTTP problem response"
-                            ) from exc
-                        if (
-                            problem.status is not None
-                            and problem.status != response.status_code
-                        ):
-                            raise ProtocolError(
-                                "Problem status differs from HTTP response"
-                            )
-                        if http_problem_adapters and (
-                            decoder := http_problem_adapters.get(problem.type)
-                        ):
-                            try:
-                                payload = decoder.validate_python(details)
-                            except ValidationError as exc:
-                                raise ProtocolError(
-                                    "Invalid declared HTTP problem"
-                                ) from exc
-                            raise ProblemError(payload) from failure
-                        raise ProblemError(problem) from failure
-                    raise HttpError(response, details) from failure
+                    if failure is not None:
+                        raise HttpError(response, details) from failure
+                    raise PROBLEMS.http(
+                        response, details, adapters=http_problem_adapters
+                    )
                 media = (
                     response.headers.get("content-type", "")
                     .split(";", 1)[0]
@@ -352,7 +314,7 @@ class Transport:
                                     raise EventStreamError(
                                         "Invalid declared event stream problem"
                                     ) from exc
-                                raise ProblemError(typed)
+                                raise PROBLEMS.embedded(problem.type, typed)
                             raise ProblemError(problem)
                         raise EventStreamError("Unknown Canon control event")
                     try:

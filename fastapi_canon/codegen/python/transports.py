@@ -46,7 +46,9 @@ def stream_transport(
     )
     transports.files["models.py"] = files.pop("models.py")
     files["models.py"] = exports("..models", tuple(sorted(models.declarations)))
-    files["problem.py"] = exports("..problem", PROBLEM_EXPORTS)
+    files["problem.py"] = exports("..http_errors", ("PROBLEMS",)) + exports(
+        "..problem", (*PROBLEM_EXPORTS, "HttpError")
+    )
     for name, text in files.items():
         transports.files[f"sse/{name}"] = text
     for operation in contract.operations:

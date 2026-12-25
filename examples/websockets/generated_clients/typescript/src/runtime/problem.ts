@@ -97,7 +97,11 @@ export class ProtocolError extends ApiError {
   }
 }
 
-export function parseProblem(value: unknown, embedded = false): Problem {
+export function parseProblem(
+  value: unknown,
+  embedded = false,
+  httpStatus?: number,
+): Problem {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new ProtocolError("Invalid problem object");
   }
@@ -115,6 +119,13 @@ export function parseProblem(value: unknown, embedded = false): Problem {
     (p.instance !== undefined && typeof p.instance !== "string")
   ) {
     throw new ProtocolError("Invalid problem members");
+  }
+  if (
+    httpStatus !== undefined &&
+    p.status !== undefined &&
+    p.status !== httpStatus
+  ) {
+    throw new ProtocolError("Problem status differs from HTTP response");
   }
   return decodeFields("problem", p.type, p) as Problem;
 }

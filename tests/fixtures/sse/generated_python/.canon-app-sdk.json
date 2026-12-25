@@ -6,6 +6,7 @@
     "tests/fixtures/sse/generated_python/client.py",
     "tests/fixtures/sse/generated_python/formats.py",
     "tests/fixtures/sse/generated_python/http.py",
+    "tests/fixtures/sse/generated_python/http_errors.py",
     "tests/fixtures/sse/generated_python/models.py",
     "tests/fixtures/sse/generated_python/namespaces/__init__.py",
     "tests/fixtures/sse/generated_python/namespaces/_root.py",

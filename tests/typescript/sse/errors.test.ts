@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ApiError, createClient, HttpError, isHttpError, ProblemError, problemFrom, TransportError } from "../../../examples/sse/agent_runs/generated/src/index.js";
+import { ApiError, createClient, HttpError, isHttpError, ProblemError, problemFrom, ProtocolError, TransportError } from "../../../examples/sse/agent_runs/generated/src/index.js";
 import { closeErrorCode } from "../../../examples/sse/agent_runs/generated/src/runtime/problem.js";
 import { consumeWithErrors, decodeValidationError } from "../../../examples/sse/agent_runs/errors.js";
 
@@ -115,7 +115,16 @@ test("consumer example handles validation problems and rethrows other failures",
     fetch: async () => new Response(JSON.stringify(body), { status: 422, headers: { "Content-Type": contentType } }),
   });
   await consumeWithErrors(makeClient(validation, "application/problem+json"), "demo");
-  const other = { ...validation, code: "other_problem", issues: undefined };
+  for (const invalid of [
+    { ...validation, code: "other_problem" },
+    { ...validation, issues: undefined },
+    { ...validation, issues: [{}] },
+    { ...validation, status: 400 },
+  ]) {
+    await assert.rejects(() => consumeWithErrors(makeClient(invalid, "application/problem+json"), "demo"),
+      error => error instanceof ProtocolError && error.status === 422);
+  }
+  const other = { ...validation, type: "urn:unknown", code: "other_problem", issues: undefined };
   await assert.rejects(() => consumeWithErrors(makeClient(other, "application/problem+json"), "demo"), ProblemError);
   for (const unexpected of [[], "<html>Bad gateway</html>", null, validation]) {
     await assert.rejects(() => consumeWithErrors(makeClient(unexpected, "application/json"), "demo"), HttpError);

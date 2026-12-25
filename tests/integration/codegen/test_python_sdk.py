@@ -672,7 +672,7 @@ async def test_one_python_feature_shares_http_sse_and_websocket(tmp_path: Path) 
         )
         assert remote.numeric_code == -32602
         assert remote.issues[0].path == ["params", "id"]
-        with pytest.raises(sdk.ProblemError) as stream:
+        with pytest.raises(sdk.ProjectMissingError) as stream:
             async for _ in api.projects.events(project_id=2):
                 pass
         assert stream.value.code == "project_missing"
@@ -1070,3 +1070,84 @@ def _import(root: Path, name: str) -> ModuleType:
         return importlib.import_module(name)
     finally:
         sys.path.pop(0)
+
+
+@pytest.mark.parametrize("transport", ["http", "sse", "both"])
+async def test_http_problem_class_and_response_status_are_shared(
+    tmp_path: Path, transport: str
+) -> None:
+    name = f"parity_{transport}"
+    settings = f'transports = ["{transport}"]' if transport != "both" else ""
+    config = _project(
+        tmp_path, "examples.canonical_errors.app:create_app", name, settings
+    )
+    generate(load_config(config))
+    sdk = _import(tmp_path, name)
+    problem = {
+        "type": "https://api.example.com/problems/project_missing",
+        "title": "Project missing",
+        "code": "project_missing",
+        "replacement": None,
+    }
+    replies: list[httpx2.Response] = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        return replies.pop()
+
+    async with (
+        httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as http,
+        sdk.Service("https://example.test", http_client=http) as api,
+    ):
+        for body, media, kind, code in [
+            (
+                problem,
+                "application/problem+json",
+                sdk.ProjectMissingError,
+                "project_missing",
+            ),
+            (
+                {**problem, "status": 404},
+                "application/problem+json",
+                sdk.ProjectMissingError,
+                "project_missing",
+            ),
+            (
+                {**problem, "type": "urn:unknown"},
+                "application/problem+json",
+                sdk.ProblemError,
+                "project_missing",
+            ),
+            (
+                {**problem, "code": "other"},
+                "application/problem+json",
+                sdk.ProtocolError,
+                "protocol_error",
+            ),
+            (
+                {**problem, "status": 410},
+                "application/problem+json",
+                sdk.ProtocolError,
+                "protocol_error",
+            ),
+            (
+                {"code": 42},
+                "application/problem+json",
+                sdk.ProtocolError,
+                "protocol_error",
+            ),
+            (problem, "application/json", sdk.HttpError, "http_404"),
+        ]:
+            for operation in ["http", "sse"] if transport == "both" else [transport]:
+                replies.append(
+                    httpx2.Response(404, json=body, headers={"content-type": media})
+                )
+                with pytest.raises(kind) as caught:
+                    if operation == "http":
+                        await api.projects.get(project_id=0)
+                    else:
+                        await anext(api.projects.events(project_id=0))
+                assert (caught.value.status, caught.value.code) == (404, code)
+                if isinstance(caught.value, sdk.ProblemError):
+                    assert caught.value.problem.status == 404
+    assert replies == []
+    assert issubclass(sdk.ProjectMissingError, sdk.ProblemError)
