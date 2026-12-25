@@ -15,6 +15,8 @@ from fastapi_canon import (
     RouteKwargs,
     Router,
     RouterKwargs,
+    SocketRouteKwargs,
+    StreamRouteKwargs,
     WebSocket,
     WebSocketKwargs,
     gate,
@@ -26,6 +28,7 @@ from fastapi_canon.routing.http import (
     NativeAPIRouteKwargs,
     NativeRouteKwargs,
 )
+from fastapi_canon.websockets import SocketProtocol
 
 
 def test_core_router_import_keeps_transports_lazy() -> None:
@@ -33,7 +36,7 @@ def test_core_router_import_keeps_transports_lazy() -> None:
         [
             sys.executable,
             "-c",
-            "import sys; from fastapi_canon import Router, APIRouteKwargs, WebSocketKwargs, IncludeRouterKwargs, RouteKwargs, RouterKwargs; "
+            "import sys; from fastapi_canon import Router, APIRouteKwargs, WebSocketKwargs, SocketRouteKwargs, StreamRouteKwargs, IncludeRouterKwargs, RouteKwargs, RouterKwargs; "
             "router = Router(); "
             "assert 'fastapi_canon.sse.streams' not in sys.modules; "
             "assert 'fastapi_canon.websockets' not in sys.modules; "
@@ -59,6 +62,8 @@ def test_router_rejects_a_websocket_of_another_type() -> None:
         (APIRouteKwargs, Router.api_route),
         (IncludeRouterKwargs, Router.include_router),
         (WebSocketKwargs, WebSocket.__init__),
+        (SocketRouteKwargs, Router.socket),
+        (StreamRouteKwargs, Router.stream),
         *(
             (RouteKwargs, getattr(Router, name))
             for name in (
@@ -81,6 +86,7 @@ def test_kwargs_cover_all_forwarded_keywords(
         callable_,
         localns={
             "WebSocket": WebSocket,
+            "SocketProtocol": SocketProtocol,
             "CanonResponse": CanonResponse,
             "AnyError": AnyError,
             **{p.__name__: p for p in getattr(callable_, "__type_params__", ())},
@@ -108,6 +114,12 @@ def test_typed_wrappers_forward_canon_and_native_settings() -> None:
     def connection(**options: Unpack[WebSocketKwargs]) -> WebSocket:
         return WebSocket("/session", **options)
 
+    def socket(router: Router, **options: Unpack[SocketRouteKwargs]) -> None:
+        router.socket("/events", **options)
+
+    def stream(router: Router, **options: Unpack[StreamRouteKwargs]) -> None:
+        router.stream("/download", **options)
+
     def build(**options: Unpack[RouterKwargs]) -> Router:
         return Router(**options)
 
@@ -119,6 +131,8 @@ def test_typed_wrappers_forward_canon_and_native_settings() -> None:
         websocket=connection(session=True, version=2),
         include=[Router()],
     )
+    socket(router, protocol=None, version=2)
+    stream(router, media_type="audio/wav", requires=[])
     route(
         router, raises=[], requires=[], response=CanonResponse.json(), summary="Profile"
     )

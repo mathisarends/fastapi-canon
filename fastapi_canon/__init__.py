@@ -32,7 +32,7 @@ if TYPE_CHECKING:
     )
     from .routing.websocket_router import RouterKwargs
     from .service import Service
-    from .websocket_kwargs import WebSocketKwargs
+    from .websocket_kwargs import SocketRouteKwargs, StreamRouteKwargs, WebSocketKwargs
     from .websockets.websocket import WebSocket
 else:
 
@@ -43,7 +43,7 @@ else:
             module = "websockets.websocket"
         elif name == "RouterKwargs":
             module = "routing.websocket_router"
-        elif name == "WebSocketKwargs":
+        elif name in {"SocketRouteKwargs", "StreamRouteKwargs", "WebSocketKwargs"}:
             module = "websocket_kwargs"
         elif name == "export_contracts":
             module = "contracts.export"
@@ -92,6 +92,8 @@ __all__ = [
     "Scoped",
     "Service",
     "ServiceScope",
+    "SocketRouteKwargs",
+    "StreamRouteKwargs",
     "WebSocket",
     "WebSocketKwargs",
     "__version__",

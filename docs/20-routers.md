@@ -284,7 +284,8 @@ native `@router.websocket` handlers on a separate router.
 
 ## Share WebSocket connection options
 
-Share transport settings between connections with `WebSocketKwargs`:
+Use `SocketRouteKwargs` for `router.socket` and `StreamRouteKwargs` for
+`router.stream`. Only `WebSocket` accepts `session=` via `WebSocketKwargs`.
 
 ```python
 from fastapi_canon import Router, WebSocket, WebSocketKwargs
