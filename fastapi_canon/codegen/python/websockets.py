@@ -67,6 +67,7 @@ def websocket_transport(
     from fastapi_canon.websockets.codegen.python import (
         python_path,
         render_files,
+        variable_annotation,
     )
 
     ir = websocket_ir(catalog.transport_document(document, websocket=True))
@@ -106,6 +107,13 @@ def websocket_transport(
         d.name: pascal_case(d.name) for d in ir.declarations if d.name not in shared
     }
     transports.websocket_exports.update(exported)
+    path_variables = {
+        connection.name: {
+            variable.name: variable_annotation(variable)
+            for variable in connection.call_variables
+        }
+        for connection in ir.connections
+    }
     for op in chain[RouteDecl | MessageStreamDecl | BinaryStreamDecl | SocketDecl](
         ir.operations, ir.message_streams, ir.binary_streams, ir.sockets
     ):
@@ -124,6 +132,7 @@ def websocket_transport(
                 + ".".join(path),
                 session=session,
                 connection=connection,
+                path_variables=path_variables.get(connection, {}),
                 url=_url_method(op, path) if isinstance(op, SocketDecl) else None,
             )
         )

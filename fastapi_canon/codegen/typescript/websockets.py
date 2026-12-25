@@ -44,6 +44,7 @@ def websocket_transport(
     from fastapi_canon.websockets.codegen.options import load_binding
     from fastapi_canon.websockets.codegen.typescript import (
         call_signature,
+        connection_variable_type,
         render_files,
     )
 
@@ -76,6 +77,13 @@ def websocket_transport(
         result.flags.add("sockets")
     if ir.binary_streams:
         result.flags.add("binary")
+    path_variables = {
+        item.name: {
+            variable.name: connection_variable_type(variable)
+            for variable in item.call_variables
+        }
+        for item in ir.connections
+    }
     for op in chain[RouteDecl | MessageStreamDecl | BinaryStreamDecl | SocketDecl](
         ir.operations, ir.message_streams, ir.binary_streams, ir.sockets
     ):
@@ -121,6 +129,7 @@ def websocket_transport(
                 if session is None
                 else tuple(map(typescript_identifier, session.split("."))),
                 connection=connection,
+                path_variables=path_variables.get(connection or "", {}),
                 arguments=arguments,
                 returns=returns,
                 body=(body,),

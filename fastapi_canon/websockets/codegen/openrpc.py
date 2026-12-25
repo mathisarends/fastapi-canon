@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping
+from dataclasses import replace
 from itertools import chain
 from typing import Any, NotRequired
 
@@ -16,6 +17,7 @@ from .declarations import (
 )
 from .endpoints import (
     connection_reference,
+    connection_sessions,
     parse_binary_streams,
     parse_connections,
     parse_sockets,
@@ -81,17 +83,21 @@ def build_ir(document: dict[str, Any]) -> ClientIr:
     methods: list[_MethodInput] = document.get("methods", [])
     discriminator_enums, discriminator_fields = discriminator_declarations(schemas)
     info = document.get("info", {})
-    routes = tuple(_route(method, schemas) for method in methods)
-    root_operations = tuple(route for route in routes if not route.path)
     connections = parse_connections(document)
-    connection_variables = {
-        variable.name
-        for variable in chain.from_iterable(
-            connection.variables for connection in connections
-        )
-    }
-    binary_streams = parse_binary_streams(document, connection_variables)
-    sockets = parse_sockets(document, connection_variables)
+    routes = tuple(_route(method, schemas) for method in methods)
+    message_streams = _message_streams(document, schemas)
+    sessions = connection_sessions((*routes, *message_streams), connections)
+    routes = tuple(
+        replace(route, session=sessions.get(route.wire_name, route.session))
+        for route in routes
+    )
+    message_streams = tuple(
+        replace(stream, session=sessions.get(stream.wire_name, stream.session))
+        for stream in message_streams
+    )
+    root_operations = tuple(route for route in routes if not route.path)
+    binary_streams = parse_binary_streams(document)
+    sockets = parse_sockets(document)
     duplicates = sorted(
         {stream.name for stream in binary_streams} & {socket.name for socket in sockets}
     )
@@ -104,7 +110,6 @@ def build_ir(document: dict[str, Any]) -> ClientIr:
         (stream for stream in binary_streams if stream.path),
         (socket for socket in sockets if socket.path),
     )
-    message_streams = _message_streams(document, schemas)
     validate_connection_references(routes, message_streams, connections)
     declarations = (
         *discriminator_enums,

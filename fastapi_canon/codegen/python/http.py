@@ -1,5 +1,5 @@
 import json
-from collections.abc import Mapping, Set
+from collections.abc import Iterator, Mapping, Set
 from dataclasses import dataclass, field
 from itertools import chain
 from typing import Any, NamedTuple, Self
@@ -43,12 +43,17 @@ NAMESPACE_IMPORTS = {
     ".http": (
         "DEFAULT",
         "UNSET",
-        "FormValue",
         "Response",
         "Timeout",
         "Unset",
         "parameter",
     ),
+}
+_FORM_TYPES = {
+    "string": "str",
+    "integer": "int",
+    "number": "float",
+    "boolean": "bool",
 }
 _NAMESPACE_IMPORTS = {
     "Context",
@@ -68,8 +73,10 @@ class PythonMethod:
     url: Self | None = None
     session: tuple[str, ...] = ()
     connection: str = ""
+    path_variables: Mapping[str, str] = field(default_factory=dict)
     imports: frozenset[str] = frozenset()
     models: frozenset[str] = frozenset()
+    form: str = ""
     annotations: Mapping[str, Set[str]] = field(default_factory=dict)
     signature: tuple[str, ...] = ()
     returns: str = ""
@@ -101,6 +108,7 @@ class PythonHttp:
         types = OpenApiTypes(document)
         shared = set(models.declarations)
         self.problems: dict[str, str] = {}
+        self.forms: dict[str, dict[str, str] | None] = {}
         self.methods = [
             self._method(endpoint, types, models)
             for endpoint in http_endpoints(document)
@@ -110,7 +118,7 @@ class PythonHttp:
     def _method(
         self, endpoint: HttpEndpoint, types: OpenApiTypes, models: PythonModels
     ) -> PythonMethod:
-        method = _HttpMethod(endpoint, types, models)
+        method = _HttpMethod(endpoint, types, models, forms=self.forms)
         try:
             rendered = method.render()
             method.collect_problems(self.problems)
@@ -172,11 +180,18 @@ def _merge_models(models: PythonModels, types: OpenApiTypes, shared: set[str]) -
 
 class _HttpMethod:
     def __init__(
-        self, endpoint: HttpEndpoint, types: OpenApiTypes, models: PythonModels
+        self,
+        endpoint: HttpEndpoint,
+        types: OpenApiTypes,
+        models: PythonModels,
+        *,
+        forms: dict[str, dict[str, str] | None],
     ) -> None:
         self._endpoint = endpoint
         self._types = types
         self._models = models
+        self._forms = forms
+        self._form = ""
         self._imports = {"Mapping", "Timeout", "DEFAULT"}
         self._model_names: set[str] = set()
         self._names = {"self", "headers", "timeout_seconds"}
@@ -247,6 +262,7 @@ class _HttpMethod:
             path=tuple(map(python_identifier, path)),
             imports=frozenset(self._imports),
             models=frozenset(self._model_names),
+            form=self._form,
             signature=tuple(signature),
             returns=response.annotation,
             verb="stream" if response.stream else endpoint.method,
@@ -283,8 +299,11 @@ class _HttpMethod:
             schema = resolve_ref(self._types.document, dict(content.schema))
             if not schema.get("properties"):
                 raise UnsupportedContractError("Multipart requests need named fields")
-            annotation = "Mapping[str, FormValue]"
-            self._imports.add("FormValue")
+            annotation = hint + "Form"
+            while annotation in self._forms:
+                annotation += "Value"
+            self._forms[annotation] = self._form_fields(schema)
+            self._form = annotation
         else:
             annotation = self._annotation(content.schema, hint + "Body")
             options.append(f"body_type={self._runtime_type(annotation)}")
@@ -294,6 +313,46 @@ class _HttpMethod:
             self._imports.update(("Unset", "UNSET"))
         default = "" if request.required else " | Unset = UNSET"
         signature.append(f"body: {annotation}{default}")
+
+    def _form_fields(self, schema: Mapping[str, Any]) -> dict[str, str] | None:
+        if schema.get("additionalProperties"):
+            return None
+        required = schema.get("required", [])
+        fields = {}
+        for name, value in schema["properties"].items():
+            annotation = self._form_type(value)
+            if name not in required:
+                annotation = f"NotRequired[{annotation} | None]"
+            fields[name] = annotation
+        return fields
+
+    def _form_type(self, schema: Any, *, repeated: bool = True) -> str:
+        types = self._form_types(schema, repeated=repeated)
+        return " | ".join(dict.fromkeys(types)) or "FormValue"
+
+    def _form_types(self, schema: Any, *, repeated: bool) -> Iterator[str]:
+        node = (
+            resolve_ref(self._types.document, schema)
+            if isinstance(schema, dict)
+            else {}
+        )
+        kind = node.get("type")
+        parts = [{"type": item} for item in kind] if isinstance(kind, list) else []
+        for key in ("anyOf", "oneOf", "allOf"):
+            parts.extend(node.get(key, []))
+        media = node.get("contentMediaType")
+        if node.get("format") == "binary" or media == "application/octet-stream":
+            yield "FormFile"
+        elif parts:
+            for part in parts:
+                yield from self._form_types(part, repeated=repeated)
+        elif kind == "array" and repeated:
+            item = self._form_type(node.get("items"), repeated=False)
+            yield f"Repeated[{item}]"
+        elif kind != "null":
+            yield _FORM_TYPES.get(str(kind), "FormValue")
+            if node.get("format") in STRING_FORMATS:
+                yield STRING_FORMATS[node["format"]]
 
     def _response(self, hint: str) -> _ResponseShape:
         annotations = []

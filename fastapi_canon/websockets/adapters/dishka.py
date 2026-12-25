@@ -6,7 +6,7 @@ from dishka import AsyncContainer, Scope
 from fastapi import WebSocket
 
 from fastapi_canon.errors import ContainerUnavailableError
-from fastapi_canon.integration import bind_service_session
+from fastapi_canon.integration import SessionLock, bind_service_session
 from fastapi_canon.routing import (
     GateScope,
     GateValues,
@@ -40,6 +40,7 @@ class DishkaResolver:
         supplied = {} if gate_values is None else {SessionGateValues: gate_values}
         async with self._container(
             context={**context, **supplied},
+            lock_factory=SessionLock,
             scope=Scope.SESSION,
         ) as session_container:
             with bind_service_session(self._container, session_container):

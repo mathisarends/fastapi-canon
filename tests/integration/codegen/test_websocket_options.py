@@ -69,6 +69,7 @@ def test_root_websocket_options_cover_public_connection_settings(
     settings = set(inspect.signature(method).parameters) - {
         "auth",
         "open_connections",
+        "path_variables",
         "lazy",
     }
     assert set(client.WebSocketOptions.__optional_keys__) == settings

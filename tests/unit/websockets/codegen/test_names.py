@@ -17,6 +17,7 @@ from tests.fixtures.websocket_runtime import (
     render_python_runtime,
     render_typescript_runtime,
     write_python_runtime,
+    write_typescript_runtime,
 )
 from tests.unit.websockets.codegen.helpers import imported_package
 
@@ -108,10 +109,8 @@ def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
     ]
     for route in (*deployed["methods"], *deployed["x-canon-streams"]):
         route["servers"] = [{"name": "primary"}]
-    files = render_typescript_runtime(deployed, TypeScriptClientOptions())
+    write_typescript_runtime(deployed, tmp_path / "sdk", TypeScriptClientOptions())
     render_python_runtime(deployed, PythonClientOptions(package="client"))
-    endpoint_source = tmp_path / "endpoints.ts"
-    endpoint_source.write_text(files["endpoints.ts"], encoding="utf-8")
     (tmp_path / "package.json").write_text('{"type":"commonjs"}', encoding="utf-8")
     node = shutil.which("node")
     compiler = Path(__file__).resolve().parents[4] / "node_modules/typescript/bin/tsc"
@@ -127,10 +126,10 @@ def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
             "--module",
             "commonjs",
             "--lib",
-            "ES2022,DOM",
+            "ES2022,DOM,ESNext.Disposable",
             "--outDir",
             str(tmp_path / "js"),
-            str(endpoint_source),
+            str(tmp_path / "sdk/endpoints.ts"),
         ],
         capture_output=True,
         text=True,
@@ -141,7 +140,7 @@ def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
     runner = tmp_path / "check.cjs"
     runner.write_text(
         "const {resolveEndpoints, connections, endpoints} = "
-        'require("./js/endpoints.js");\n'
+        'require("./js/sdk/endpoints.js");\n'
         "console.log(JSON.stringify({\n"
         "  resolved: Object.fromEntries(\n"
         '    resolveEndpoints({project_id: "42"}).map(e => [e.connection, e.url])),\n'

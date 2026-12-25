@@ -1,10 +1,14 @@
 import json
+import re
 from collections.abc import Sequence
+from copy import deepcopy
 from importlib.resources import files
 from typing import Any, NamedTuple, cast
 from urllib.parse import unquote
 
 from fastapi import FastAPI
+from pydantic_core import SchemaError as PatternError
+from pydantic_core import SchemaValidator, core_schema
 
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.openapi import export_openapi
@@ -45,6 +49,16 @@ def resolve_ref(document: Document, value: Document) -> Document:
     return value
 
 
+def problem_uri(schema: Document) -> str | None:
+    match schema.get("properties"):
+        case {"type": {"const": "about:blank"}, "code": {"const": str(code)}}:
+            return f"about:blank#{code}"
+        case {"type": {"const": str(uri)}} if uri != "about:blank":
+            return uri
+        case _:
+            return None
+
+
 def resolve_pointer(document: Document, ref: str) -> Any:
     if not ref.startswith("#/"):
         raise ContractError(f"Only local OpenAPI references are supported: {ref!r}")
@@ -83,6 +97,8 @@ def validate_contract(document: Document) -> None:
             f"Unsupported OpenAPI version {version!r}. Expected OpenAPI 3.0, 3.1 or 3.2"
         )
     validator = Draft4Validator if version == "3.0" else Draft202012Validator
+    formats = deepcopy(validator.FORMAT_CHECKER)
+    formats.checks("regex", raises=ContractError)(_is_regex)
     meta = json.loads(
         files(__package__).joinpath(f"schemas/openapi-{version}.json").read_text()
     )
@@ -104,7 +120,7 @@ def validate_contract(document: Document) -> None:
 
     def walk_schema(node: Any, path: str) -> None:
         try:
-            validator.check_schema(node)
+            validator.check_schema(node, format_checker=formats)
         except SchemaError as exc:
             raise ContractError(
                 f"Invalid JSON Schema at {path}: {exc.message}"
@@ -158,3 +174,21 @@ def validate_contract(document: Document) -> None:
                 pass
 
     walk(document, "$")
+
+
+def requires_python_regex(pattern: str) -> bool:
+    try:
+        SchemaValidator(core_schema.str_schema(pattern=pattern))
+    except PatternError:
+        try:
+            re.compile(pattern)
+        except re.error as exc:
+            raise ContractError(f"Unsupported string pattern: {exc}") from exc
+        return True
+    return False
+
+
+def _is_regex(value: object) -> bool:
+    if isinstance(value, str):
+        requires_python_regex(value)
+    return True

@@ -125,27 +125,29 @@ def resolve_url_template(
     variables: Mapping[str, WebSocketConnectionVariable],
     values: Mapping[str, str | None],
     *,
-    path_values: Mapping[str, str | None] | None = None,
     query: Mapping[str, object] | None = None,
 ) -> str:
-    """Fill one URL template, rejecting unknown values and invalid enums."""
+    """Fill one URL template, percent-encoding values after its origin."""
     supplied = {name: value for name, value in values.items() if value is not None}
     unknown = sorted(set(supplied) - set(variables))
     if unknown:
         raise ValueError(f"Unknown variables for {subject}: {', '.join(unknown)}")
+    origin = f"{template}/".index("/", template.find("//") + 2)
 
     def replace(match: re.Match[str]) -> str:
         name = match[1]
-        variable = variables[name]
-        value = supplied.get(name, variable.default)
-        if name not in supplied and value == match[0]:
-            raise ValueError(f"Missing URL variable {name!r} for {subject}")
-        if variable.enum and value not in variable.enum:
+        if name not in supplied:
+            if name not in variables or variables[name].default == match[0]:
+                raise ValueError(f"Missing URL variable {name!r} for {subject}")
+            return variables[name].default
+        value = supplied[name]
+        enum = variables[name].enum
+        if enum and value not in enum:
             raise ValueError(
                 f"Invalid value {value!r} for variable {name!r} of {subject}; "
-                f"expected one of {variable.enum!r}"
+                f"expected one of {enum!r}"
             )
-        if path_values is None or name not in path_values:
+        if match.start() < origin:
             return value
         if value in (".", ".."):
             raise ValueError(f"Invalid path segment for {name!r}")

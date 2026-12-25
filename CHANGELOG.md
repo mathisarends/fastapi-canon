@@ -240,6 +240,9 @@ streams and gates. After a graph failure, expect dependent checks to be `skipped
 - Use exported Python `StrEnum` members for string enums in HTTP models even without SSE.
   Pass `ProjectStatus.READY` and read `status.value` for the wire string.
   Handle invalid SSE arguments at the method call.
+- Regenerate Python SDKs to [send several files](docs/08-file-transfers.md#uploads) and
+  omit `None` in multipart forms. Fix the `body` fields type checkers now report and
+  annotate stored bodies with the generated form, e.g. `FilesUploadForm`.
 
 #### Credentials and lifecycle
 
@@ -265,6 +268,18 @@ streams and gates. After a graph failure, expect dependent checks to be `skipped
 
 #### WebSocket connections and streams
 
+- For a router whose WebSocket path has variables, such as
+  `WebSocket("/{project_id}/session")`, open a connection per value. Regenerate clients.
+
+  | Replace | With |
+  | --- | --- |
+  | `WebSocketOptions(project_id="42")` and `api.projects.rename(...)` | `async with api.projects.connect(project_id="42") as project:` and `project.rename(...)` |
+  | `websocket: { projectId: "42" }` and `api.projects.rename(...)` | `await using project = await api.projects.connect({ projectId: "42" })` and `project.rename(...)` |
+
+  Set `namespace=` on such routers and those they include. Pass `reconnect` to `connect()`.
+  Rename variables called `reconnect` or `on_state_change`. Pass sockets and binary
+  streams their own path variables on each call. Pass raw values, since clients
+  percent-encode them. Stop passing `.` and `..`.
 - In SDKs replace `ServerName`, `servers`, `server`, `open_servers`, `WebSocketServerInfo`,
   `WebSocketServerVariable` and `ServerVariables` with `ConnectionName`, `connections`,
   `connection`, `open_connections`, `WebSocketConnectionInfo`, `WebSocketConnectionVariable`
@@ -346,9 +361,12 @@ Import [SDK errors](docs/06-codegen.md#errors-in-clients) from the package root.
   streams to their subscribers and close clients with pending requests.
 - `fastapi-canon explain` uses current API names and working guide links, for
   example `fastapi-canon explain canon.providers.E004` for WebRTC sessions.
+- Regenerate SDKs that declare `http_statuses=`. Any number of statuses generates, and
+  undeclared ones raise `ProblemError` instead of `ProtocolError`.
 - Sockets, binary streams and router-owned connections without `version=` use the
   [contract version](docs/websockets/01-methods-and-namespaces.md#contract-version)
   of `Composition(websocket=WebSocket(version=2))`. Regenerate clients whose version changes.
+- Parallel calls on one WebSocket connection share their SESSION services.
 
 ## 0.46.0 - 2026-12-25
 
