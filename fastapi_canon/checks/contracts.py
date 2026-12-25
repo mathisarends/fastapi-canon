@@ -30,9 +30,20 @@ _API_ROUTERS = frozenset(
 _FASTAPI_ROUTERS = frozenset(
     {"fastapi.APIRouter", "fastapi.routing.APIRouter", "fastapi.FastAPI"}
 )
-_MCP_ROUTES = frozenset({"fastapi_canon.routing.mcp_routes.McpRoutes"})
+_MCP_ROUTES = frozenset(
+    {
+        "fastapi_canon.integrations.mcp.McpRoutes",
+        "fastapi_canon.routing.McpRoutes",
+        "fastapi_canon.routing.mcp_routes.McpRoutes",
+    }
+)
 _MCP_EXCEPTIONS = ("fastmcp.exceptions.FastMCPError", "mcp.MCPError")
-_SOCKET_OPERATIONS = frozenset({"fastapi_canon.websockets.operations.WebSocketRoutes"})
+_SOCKET_OPERATIONS = frozenset(
+    {
+        "fastapi_canon.websockets.WebSocketRoutes",
+        "fastapi_canon.websockets.operations.WebSocketRoutes",
+    }
+)
 _HANDLER_OWNERS = {
     WEBSOCKET_METHOD: _SOCKET_OPERATIONS,
     MESSAGE_STREAM: _SOCKET_OPERATIONS | _API_ROUTERS,
