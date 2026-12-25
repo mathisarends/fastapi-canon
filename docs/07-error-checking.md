@@ -101,10 +101,11 @@ first. Use `--format json` for tools.
 | `@tasks.ws.method` and `@tasks.ws.stream` on a `Router` | Failures against connection, router and operation `raises=`. |
 | `@router.stream(...)` and `@router.socket(...)` | Handler failures against router and handler `raises=`. Handshake failures also against gates and parent routers. |
 | `@webrtc(...)` | Gate and session failures against its `raises=`. |
+| `@jobs.mcp.tool`, `resource` and `prompt` on a `Router` | Gate and handler failures against router and operation `raises=`. |
 | `@server.tool`, `server.tool(f)` and `server.add_tool(f)` on an `McpServer` | Tool failures against server and tool `raises=`. |
 
-MCP resources and prompts take no `raises=` and report `CAN003`. Plain FastAPI
-routers and `FastMCP` servers are skipped.
+Resources and prompts of an `McpServer` take no `raises=` and report `CAN003`.
+Plain FastAPI routers and `FastMCP` servers are skipped.
 
 A single unconditional module-level mount passes the parent's `raises`,
 dependencies and `requires` to its HTTP children. Use `Router(include=[child])`

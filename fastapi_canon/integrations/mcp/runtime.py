@@ -1,12 +1,13 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Sequence
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from typing import TYPE_CHECKING, Any
 
 from dishka import AsyncContainer
-from fastapi import APIRouter, FastAPI
+from fastapi import APIRouter, FastAPI, Request
 from fastmcp import FastMCP
+from fastmcp.server.dependencies import get_http_request
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from starlette.routing import Match
 from starlette.types import Lifespan, Scope
@@ -14,10 +15,11 @@ from starlette.types import Lifespan, Scope
 from fastapi_canon.errors import FeatureConfigurationError
 
 from .component_validation import ComponentValidation
-from .dependencies import McpScope, application_container
+from .dependencies import application_container, operation_scope
 
 if TYPE_CHECKING:
     from .configuration import McpRuntime
+    from .operations import DeclaredMount
     from .options import McpOptions, MountOptions
 
 
@@ -25,6 +27,7 @@ def prepare_mcp_server(
     name: str,
     options: McpOptions,
     *,
+    app: FastAPI,
     container: AsyncContainer | None,
     configuration: McpRuntime,
 ) -> FastMCP:
@@ -49,8 +52,7 @@ def prepare_mcp_server(
             raise FeatureConfigurationError(
                 f"Could not configure MCP extension {type(extension).__name__}"
             ) from error
-    if container is not None:
-        server.add_middleware(_DishkaScope(container))
+    server.add_middleware(_OperationScope(container, app))
     server.add_middleware(ComponentValidation(server))
     for middleware in (*options.middleware, *configuration.middleware):
         server.add_middleware(middleware)
@@ -59,7 +61,7 @@ def prepare_mcp_server(
 
 def install_mcp(
     app: FastAPI,
-    mounts: Sequence[MountOptions],
+    mounts: Sequence[DeclaredMount],
     options: McpOptions,
     *,
     container: AsyncContainer | None,
@@ -128,24 +130,32 @@ def _with_application_container(
     return bound
 
 
-class _DishkaScope(Middleware):
-    def __init__(self, container: AsyncContainer) -> None:
+class _OperationScope(Middleware):
+    def __init__(self, container: AsyncContainer | None, app: FastAPI) -> None:
         self._container = container
+        self._app = app
 
     async def on_call_tool(
         self, context: MiddlewareContext[Any], call_next: Any
     ) -> Any:
-        async with McpScope(self._container)():
+        async with self._scope():
             return await call_next(context)
 
     async def on_read_resource(
         self, context: MiddlewareContext[Any], call_next: Any
     ) -> Any:
-        async with McpScope(self._container)():
+        async with self._scope():
             return await call_next(context)
 
     async def on_get_prompt(
         self, context: MiddlewareContext[Any], call_next: Any
     ) -> Any:
-        async with McpScope(self._container)():
+        async with self._scope():
             return await call_next(context)
+
+    def _scope(self) -> AbstractAsyncContextManager[None]:
+        try:
+            request: Request | None = get_http_request()
+        except RuntimeError:
+            request = None
+        return operation_scope(self._container, request, app=self._app)

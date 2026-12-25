@@ -25,6 +25,7 @@ class Mcp(McpOptions):
                 check_errors,
             )
             from .configuration import prepare_runtime
+            from .operations import declared_mounts, router_mounts
             from .runtime import (
                 install_mcp,
                 prepare_mcp_server,
@@ -61,7 +62,11 @@ class Mcp(McpOptions):
         name = self.name if self.name is not None else context.app.title
         try:
             server = prepare_mcp_server(
-                name, self, container=context.container, configuration=runtime
+                name,
+                self,
+                app=context.app,
+                container=context.container,
+                configuration=runtime,
             )
         except FeatureConfigurationError as error:
             raise IntegrationError(
@@ -69,14 +74,16 @@ class Mcp(McpOptions):
                 str(error),
                 "Use extensions with distinct identifiers that can produce an unbound clone.",
             ) from error
-        check_dependencies(context)
-        check_errors(context)
+        mounted = declared_mounts(context)
+        declared = (*mounted, *router_mounts(context, masked=self.mask_error_details))
+        check_dependencies(context, declared)
+        check_errors(context, declared)
         authenticated = runtime.auth is not None
-        if not authenticated:
+        if mounted and not authenticated:
             check_authentication(context, self.path)
         return Installer(
             lambda app, container: install_mcp(
-                app, mounts, self, container=container, server=server
+                app, declared, self, container=container, server=server
             ),
             mounts=(MountInfo("mcp", self.path, authenticated),),
         )

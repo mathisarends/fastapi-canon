@@ -35,6 +35,17 @@ All notable changes to `fastapi-canon` are documented in this file.
   `videoStats()` to any custom implementations of `ViewerSession`. See the
   [viewer guide](docs/11-webrtc.md#watch-from-typescript).
 
+### Added
+
+- Declare MCP tools, resources and prompts on a router with
+  [`@router.mcp.tool`, `resource` and `prompt`](docs/12-mcp.md#a-tool). They use
+  the router's namespace, [gates](docs/12-mcp.md#authentication) and errors.
+- `check errors` follows MCP operations declared on routers.
+
+### Changed
+
+- `canon.mcp.W001` is reported only when a feature mounts an MCP server.
+
 ## 0.45.0 - 2026-12-24
 
 ### Breaking changes

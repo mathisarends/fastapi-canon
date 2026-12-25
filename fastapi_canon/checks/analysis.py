@@ -332,7 +332,7 @@ class ContractAnalyzer:
             if (
                 _operation_decorator(decorator)
                 or self.source.origin(target, function.module) is not None
-                or self._message_stream(target, function.module)
+                or self._router_operation(target, function.module)
             ):
                 continue
             flow.add_unknown(
@@ -349,12 +349,15 @@ class ContractAnalyzer:
         flow.extend(body)
         return flow
 
-    def _message_stream(self, target: ast.expr, module: str) -> bool:
-        if not isinstance(target, ast.Attribute) or target.attr != MESSAGE_STREAM:
+    def _router_operation(self, target: ast.expr, module: str) -> bool:
+        if not isinstance(target, ast.Attribute):
+            return False
+        operations = _ROUTER_OPERATIONS.get(target.attr)
+        if operations is None:
             return False
         scope, owner = self.source.value(target.value, module)
         _, owner = self.source.aliased(owner, scope)
-        return isinstance(owner, ast.Attribute) and owner.attr == WEBSOCKET_OPERATIONS
+        return isinstance(owner, ast.Attribute) and owner.attr == operations
 
     def _statement(
         self,
@@ -2093,6 +2096,13 @@ HTTP_ROUTE_METHODS = frozenset(
 WEBSOCKET_METHOD = "method"
 MESSAGE_STREAM = "stream"
 WEBSOCKET_OPERATIONS = "ws"
+MCP_OPERATIONS = "mcp"
+_ROUTER_OPERATIONS = {
+    MESSAGE_STREAM: WEBSOCKET_OPERATIONS,
+    "tool": MCP_OPERATIONS,
+    "resource": MCP_OPERATIONS,
+    "prompt": MCP_OPERATIONS,
+}
 
 
 def _operation_decorator(decorator: ast.expr) -> bool:

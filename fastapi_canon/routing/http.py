@@ -13,17 +13,17 @@ from fastapi.types import IncEx
 from starlette.routing import BaseRoute, get_name
 from starlette.types import ASGIApp, Lifespan
 
-from fastapi_canon.error import AnyError, Error, ErrorConfigurationError, ErrorRegistry
+from fastapi_canon.error import AnyError, ErrorConfigurationError, ErrorRegistry
 from fastapi_canon.error.contracts import SUCCESS_EXTENSION
 from fastapi_canon.error.contributions import attach_error_registries, error_registries
 from fastapi_canon.error.openapi import InheritedContract
 from fastapi_canon.error.types import OpenAPIResponses
-from fastapi_canon.error.validation import unique_instances
 from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
 from fastapi_canon.response import CanonResponse
 
 from .declarations import normalize_raises
 from .gates import Requirements, gate_requirements, gate_steps
+from .mcp_routes import McpRoutes
 
 if TYPE_CHECKING:
     # smelt: ignore-next[architecture/forbidden-layer-dependency] -- TypeForm is only in typing from Python 3.15.
@@ -145,6 +145,7 @@ class HttpRouter(APIRouter):
         self.gate_errors = gates.raises
         self.error_registry: ErrorRegistry | None = None
         self._included_error_registries: list[ErrorRegistry] = []
+        self._mcp_routes = McpRoutes()
         self.raises = normalize_raises(raises, parameter="raises")
         self.http_statuses = _normalize_http_statuses(http_statuses)
         self.declared_dependencies = tuple(kwargs.get("dependencies") or ())
@@ -165,6 +166,10 @@ class HttpRouter(APIRouter):
                 *(self.callbacks or ()),
                 InheritedContract(self.raises, self.http_statuses),
             ]
+
+    @property
+    def mcp(self) -> McpRoutes:
+        return self._mcp_routes
 
     @property
     def error_registries(self) -> tuple[ErrorRegistry, ...]:
@@ -526,7 +531,7 @@ class HttpRouter(APIRouter):
 
 
 def distinct_errors(errors: Sequence[AnyError]) -> tuple[AnyError, ...]:
-    return tuple(unique_instances(errors, Error, parameter="raises"))
+    return normalize_raises(errors, parameter="raises")
 
 
 class _RouteMetadata(dict[str, Any]):

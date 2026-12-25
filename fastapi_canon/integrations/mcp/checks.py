@@ -1,4 +1,5 @@
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
+from typing import NamedTuple
 
 from dishka import DependencyKey, Scope
 from fastmcp import FastMCP
@@ -13,23 +14,27 @@ from fastapi_canon.integration import IntegrationContext
 from fastapi_canon.routing import gate_names
 
 from .dependencies import injected_types
+from .operations import DeclaredMount
 from .server import McpServer
 from .tool_errors import mapped_errors
 
 
-def check_dependencies(context: IntegrationContext) -> None:
-    for feature, mount in context.parts:
-        namespaces: dict[str, list[FastMCP]] = {}
-        for namespace, server in _servers(mount.server, mount.namespace):
-            namespaces.setdefault(namespace, []).append(server)
-        for namespace, servers in namespaces.items():
-            _check_namespace(context, servers, feature=feature, namespace=namespace)
+def check_dependencies(
+    context: IntegrationContext, mounts: Sequence[DeclaredMount]
+) -> None:
+    checked: dict[_Namespace, list[FastMCP]] = {}
+    for mount in mounts:
+        for namespace, server in _servers(mount.server, mount.namespace or ""):
+            checked.setdefault(_Namespace(mount.feature, namespace), []).append(server)
+    for owner, servers in checked.items():
+        _check_namespace(context, servers, feature=owner.feature, namespace=owner.name)
 
 
-def check_errors(context: IntegrationContext) -> None:
-    for feature, mount in context.parts:
+def check_errors(context: IntegrationContext, mounts: Sequence[DeclaredMount]) -> None:
+    for mount in mounts:
+        feature = mount.feature
         errors: dict[AnyError, None] = {}
-        for _, server in _servers(mount.server, mount.namespace):
+        for _, server in _servers(mount.server, mount.namespace or ""):
             if isinstance(server, McpServer):
                 errors.update(dict.fromkeys(server.raises))
                 for component in server.components:
@@ -60,12 +65,18 @@ def check_authentication(context: IntegrationContext, path: str) -> None:
         )
 
 
+class _Namespace(NamedTuple):
+    feature: str
+    name: str
+
+
 def _servers(server: FastMCP, namespace: str) -> Iterator[tuple[str, FastMCP]]:
     yield namespace, server
     if isinstance(server, McpServer):
         for name, child in server.mounted:
             yield from _servers(
-                child, namespace if name is None else f"{namespace}_{name}"
+                child,
+                namespace if name is None else f"{namespace}_{name}".lstrip("_"),
             )
 
 

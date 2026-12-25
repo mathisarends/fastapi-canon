@@ -15,6 +15,6 @@
 Use [short scopes](resources.md) for database work between messages.
 
 For WebRTC signaling, register an `@webrtc` peer generator in `Feature(webrtc=[...])`.
-For MCP tools, mount a feature's `McpServer` with `McpMount` and enable
-`Composition(mcp=Mcp())`. Use `Inject` from `fastapi_canon.integrations.mcp`
-in tools.
+For MCP tools, declare `@router.mcp.tool(requires=..., raises=...)` and enable
+`Composition(mcp=Mcp())`. Router gates and errors apply. Mount skills or a
+FastMCP server with `McpMount`.

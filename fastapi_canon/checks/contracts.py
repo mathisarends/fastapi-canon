@@ -10,6 +10,7 @@ from typing import Any, NamedTuple
 
 from .analysis import (
     HTTP_ROUTE_METHODS,
+    MCP_OPERATIONS,
     MESSAGE_STREAM,
     WEBSOCKET_METHOD,
     WEBSOCKET_OPERATIONS,
@@ -175,6 +176,14 @@ def _declared(node: ast.Call, name: str) -> ast.expr | None:
     return value
 
 
+def _router_operations(owners: frozenset[str]) -> str | None:
+    if owners >= _SOCKET_OPERATIONS:
+        return WEBSOCKET_OPERATIONS
+    if owners is _MCP_SERVERS:
+        return MCP_OPERATIONS
+    return None
+
+
 def _error_class(node: ast.Call) -> ast.expr | None:
     if node.args or keyword_value(node, "exception") is not None:
         return None
@@ -334,14 +343,15 @@ class CheckContracts:
         )
         if not nested:
             scope, owner = self.source.value(target.value, function.module)
-            router = (
-                self._operations_router(owner, scope)
-                if owners >= _SOCKET_OPERATIONS
-                else None
-            )
+            router = self._operations_router(owner, scope, _router_operations(owners))
             if router is not None:
                 self.source.record_usage(frozenset({scope, router[0]}))
-                self._websocket_operation(operation, function, decorator, router=router)
+                if mcp:
+                    self._mcp_operation(operation, function, decorator, router=router)
+                else:
+                    self._websocket_operation(
+                        operation, function, decorator, router=router
+                    )
                 return operation
             if (
                 isinstance(owner, ast.Call)
@@ -375,11 +385,8 @@ class CheckContracts:
         if definition is not None and definition.owner is None:
             return True
         subject = target.value
-        if (
-            owners >= _SOCKET_OPERATIONS
-            and isinstance(subject, ast.Attribute)
-            and subject.attr == WEBSOCKET_OPERATIONS
-        ):
+        operations = _router_operations(owners)
+        if isinstance(subject, ast.Attribute) and subject.attr == operations:
             subject, owners = subject.value, _API_ROUTERS
         receiver = self.source.receiver(subject, function.module, function.enclosing)
         order = self.source.mro(receiver) if receiver else None
@@ -433,6 +440,24 @@ class CheckContracts:
         else:
             self._unknown(operation, "MCP resources and prompts cannot declare raises=")
 
+    def _mcp_operation(
+        self,
+        operation: _CheckOperation,
+        function: SourceDefinition,
+        decorator: ast.expr,
+        *,
+        router: tuple[str, ast.Call],
+    ) -> None:
+        routers = [*self._router_ancestors(router[1], operation), router]
+        self._operation(
+            operation,
+            function,
+            decorator if isinstance(decorator, ast.Call) else None,
+            layers=routers,
+            admission=routers,
+            iterated=True,
+        )
+
     def _event_stream(self, decorator: ast.Call, module: str) -> bool:
         response_class = keyword_value(decorator, "response_class")
         return (
@@ -441,10 +466,10 @@ class CheckContracts:
         )
 
     def _operations_router(
-        self, owner: ast.expr, module: str
+        self, owner: ast.expr, module: str, operations: str | None
     ) -> tuple[str, ast.Call] | None:
         module, owner = self.source.aliased(owner, module)
-        if not isinstance(owner, ast.Attribute) or owner.attr != WEBSOCKET_OPERATIONS:
+        if not isinstance(owner, ast.Attribute) or owner.attr != operations:
             return None
         scope, router = self.source.value(owner.value, module)
         if (

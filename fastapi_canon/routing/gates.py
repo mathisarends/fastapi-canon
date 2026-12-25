@@ -275,6 +275,16 @@ def gate_steps(requires: Requirements) -> tuple[GateStep, ...]:
     return _distinct_steps(steps)
 
 
+def unbound_inputs(check: Callable[..., object], path: str) -> tuple[str, ...]:
+    _, path_format, _ = compile_path(path)
+    predicate = get_dependant(path=path_format, call=check)
+    declared = declared_queries(check)
+    return (
+        *(field.name for field in predicate.query_params if field.name not in declared),
+        *(field.name for field in predicate.body_params),
+    )
+
+
 def gate_errors(steps: Sequence[GateStep]) -> tuple[AnyError, ...]:
     errors: dict[AnyError, None] = {}
     for step in steps:
@@ -379,16 +389,10 @@ def _concrete_class(annotation: object) -> type | None:
 
 
 def _validate_inputs(check: Callable[..., object], path: str) -> None:
-    _, path_format, _ = compile_path(path)
-    predicate = get_dependant(path=path_format, call=check)
-    declared = declared_queries(check)
-    unbound = [
-        *(field for field in predicate.query_params if field.name not in declared),
-        *predicate.body_params,
-    ]
+    unbound = unbound_inputs(check, path)
     if unbound:
         raise ConfigurationError(
-            f"Gate {_name(check)!r} on {path!r} cannot bind {unbound[0].name!r}. "
+            f"Gate {_name(check)!r} on {path!r} cannot bind {unbound[0]!r}. "
             "Use a matching path parameter, Query(), Header(), Cookie() or an "
             "explicit dependency."
         )

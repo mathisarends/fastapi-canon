@@ -12,6 +12,7 @@ from fastapi_canon import (
     Router,
     authenticated,
     check_app,
+    gate,
     inspect_app,
 )
 from fastapi_canon.diagnostics import MountInfo
@@ -245,3 +246,59 @@ def test_mcp_authentication_factory_clears_the_warning() -> None:
 
 def test_root_router_without_gates_does_not_warn() -> None:
     assert gated(Mcp(), requires=()).check(FastAPI()).issues == ()
+
+
+@gate
+async def configured(config: Inject[Config]) -> bool:
+    return True
+
+
+def routed(*providers: type[Provider]) -> Composition:
+    router = Router(namespace="catalog", prefix="/catalog")
+    mcp = router.mcp
+
+    @mcp.tool
+    async def play(room: str, catalog: Inject[Catalog], user: Inject[User]) -> str:
+        return room
+
+    @mcp.resource("catalog://rooms", requires=configured)
+    async def rooms() -> str:
+        return "rooms"
+
+    feature = Feature(name="catalog", routers=[router], providers=providers)
+    return Composition(
+        features=[feature],
+        router_factory=lambda: Router(requires=signed_in),
+        mcp=Mcp(),
+    )
+
+
+def test_router_operations_name_missing_handler_and_gate_services() -> None:
+    composition = routed()
+
+    report = composition.check(FastAPI())
+
+    assert [(issue.code, issue.locations) for issue in report.issues] == [
+        (
+            "canon.providers.E008",
+            ("MCP catalog (tool 'play')", f"{__name__}.Catalog"),
+        ),
+        (
+            "canon.providers.E008",
+            ("MCP catalog (resource 'catalog://rooms')", f"{__name__}.Config"),
+        ),
+    ]
+    assert {issue.feature_names for issue in report.issues} == {("catalog",)}
+    with pytest.raises(FeatureConfigurationError, match=r"tool 'play'.*Catalog"):
+        composition.build(FastAPI())
+
+
+def test_gated_router_operations_need_no_mcp_authentication() -> None:
+    app = routed(CatalogProvider, ConfigProvider).build(FastAPI())
+
+    report = check_app(app)
+
+    assert report.issues == ()
+    assert {check.name: check.status for check in report.checks}[
+        "mcp.dependencies:catalog:catalog"
+    ] == "passed"
