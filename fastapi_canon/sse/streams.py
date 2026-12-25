@@ -32,7 +32,7 @@ from pydantic import TypeAdapter
 from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 from starlette.routing import Match
 
-from fastapi_canon.error import AnyError, ErrorConfigurationError, ErrorRegistry
+from fastapi_canon.error import AnyError, ErrorRegistry
 from fastapi_canon.error.catalog import app_registry, internal_problem, problem_for
 from fastapi_canon.error.openapi import inherited_contract
 from fastapi_canon.errors import ConfigurationError
@@ -60,7 +60,7 @@ def stream_operations(
     _check_options(options)
     extra = dict(options.get("openapi_extra") or {})
     if "x-canon-stream" in extra:
-        raise ErrorConfigurationError("x-canon-stream is reserved for Canon")
+        raise ConfigurationError("x-canon-stream is reserved for Canon")
     extra["x-canon-stream"] = {
         "version": 1,
         "errorIds": [str(id(error)) for error in errors],
@@ -227,16 +227,22 @@ async def stream_cleanup() -> AsyncGenerator[AsyncExitStack]:
         yield stack
 
 
-def _check_options(options: APIRouteOptions) -> None:
+def _check_options(options: Mapping[str, object]) -> None:
     if "response_model" in options:
-        raise TypeError("Event streams infer their response model from the event type")
+        raise ConfigurationError(
+            "Omit response_model for event streams, which infer it from the event type"
+        )
     changed = _changed_serialization(options)
     if changed is not None:
-        raise TypeError(f"{changed} would change the event stream's exported contract")
-    status = options.get("status_code")
-    if status is not None and (not 200 <= status < 300 or status in (204, 205)):
         raise ConfigurationError(
-            "An event stream must use a successful status code with a body"
+            f"{changed} would change the event stream's exported contract"
+        )
+    status = options.get("status_code")
+    if status is not None and (
+        not isinstance(status, int) or not 200 <= status < 300 or status in (204, 205)
+    ):
+        raise ConfigurationError(
+            "Event stream status_code must be a successful integer status with a body"
         )
 
 
@@ -248,10 +254,17 @@ def _changed_serialization(options: Mapping[str, object]) -> str | None:
     return next((name for name in _MODEL_FILTERS if options.get(name)), None)
 
 
-def _stream_methods(methods: Sequence[str] | None) -> list[str]:
-    selected = ["GET"] if methods is None else [method.upper() for method in methods]
-    if not selected or not set(selected) <= {"GET", "POST"}:
-        raise ConfigurationError("Event streams support GET and POST only")
+def _stream_methods(methods: object) -> list[str]:
+    if methods is None:
+        return ["GET"]
+    message = "Event stream methods must be a sequence of GET and POST strings"
+    if not isinstance(methods, Sequence) or not methods:
+        raise ConfigurationError(message)
+    selected: list[str] = []
+    for method in cast(Sequence[object], methods):
+        if not isinstance(method, str) or method.upper() not in {"GET", "POST"}:
+            raise ConfigurationError(message)
+        selected.append(method.upper())
     return list(dict.fromkeys(selected))
 
 
@@ -273,7 +286,7 @@ def _event_type(endpoint: Callable[..., Any]) -> Any:
     try:
         annotation = get_type_hints(endpoint, include_extras=True).get("return")
     except (NameError, TypeError) as exc:
-        raise TypeError(
+        raise ConfigurationError(
             f"Cannot resolve event stream annotation for {endpoint.__name__}"
         ) from exc
     if inspect.isasyncgenfunction(endpoint):
@@ -281,23 +294,27 @@ def _event_type(endpoint: Callable[..., Any]) -> Any:
     elif inspect.isgeneratorfunction(endpoint):
         origins = _SYNC
     else:
-        raise TypeError("An event stream must be a generator function using yield")
+        raise ConfigurationError(
+            "An event stream endpoint must be a generator function using yield"
+        )
     args = get_args(annotation)
     if get_origin(annotation) not in origins or not args:
-        raise TypeError(
+        raise ConfigurationError(
             "An event stream must declare AsyncIterator[Event] "
             "(or Iterable[Event] for def)"
         )
     item = _payload_type(args[0])
     if _has_any(item) or item is ServerSentEvent:
-        raise TypeError(
+        raise ConfigurationError(
             "Declare a concrete JSON event type, not Any or ServerSentEvent"
         )
-    adapter = TypeAdapter(item)
     try:
+        adapter = TypeAdapter(item)
         adapter.json_schema(mode="serialization")
     except Exception as exc:
-        raise TypeError(f"Unsupported event stream item type: {item!r}") from exc
+        raise ConfigurationError(
+            f"Unsupported event stream item type: {item!r}"
+        ) from exc
     return item
 
 

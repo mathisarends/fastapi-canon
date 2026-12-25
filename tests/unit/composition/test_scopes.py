@@ -5,6 +5,7 @@ import pytest
 from dishka import Provider, Scope, make_async_container
 
 from fastapi_canon import Scoped
+from fastapi_canon.errors import ConfigurationError
 
 
 class SyncUseCase:
@@ -20,7 +21,7 @@ class GeneratorUseCase:
 @pytest.mark.parametrize("use_case", [SyncUseCase, GeneratorUseCase, object])
 async def test_scoped_rejects_non_coroutine_use_cases(use_case: type[object]) -> None:
     async with make_async_container() as container:
-        with pytest.raises(TypeError, match="async __call__"):
+        with pytest.raises(ConfigurationError, match="async __call__"):
             Scoped(container, use_case)
 
 

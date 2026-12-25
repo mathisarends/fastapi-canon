@@ -95,7 +95,7 @@ class Background:
             or event_type is type(None)
             or event_type is Any
         ):
-            raise TypeError("Background.on() requires an event class")
+            raise ConfigurationError("Background.on() requires an event class")
 
         def register(handler: _Consumer[T, P]) -> _Consumer[T, P]:
             call = Invocation(handler, positional=True)
@@ -134,7 +134,7 @@ class Background:
     ) -> Callable[[_Consumer[T, P]], _Consumer[T, P]]:
         capacity = declared_option(concurrency, positive_concurrency)
         if key is not None and call_kind(key) != "sync":
-            raise TypeError("key must be a synchronous callable")
+            raise ConfigurationError("key must be a synchronous callable")
         claim = Invocation(source, positional=key is not None, role="source")
         delay = declared_option(poll_seconds, positive_delay)
         signal = wakeup_invocation(wakeup)

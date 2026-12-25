@@ -12,7 +12,7 @@ from fastapi_canon.error import ErrorRegistry, installed_catalog
 from fastapi_canon.error.broad import broad_error_issue
 from fastapi_canon.error.contracts import DEFAULT_TYPE_BASE, SUCCESS_EXTENSION
 from fastapi_canon.error.contributions import error_registries
-from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
+from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.routing import (
     HttpRouter,
     route_provenance,
@@ -141,7 +141,7 @@ def validate_error_installation(
                 include_http_exceptions=include_http_exceptions,
                 include_unhandled_error=include_unhandled_error,
             )
-        except ErrorConfigurationError as error:
+        except ConfigurationError as error:
             raise FeatureConfigurationError(str(error)) from error
     validation_app.exception_handlers.update(app.exception_handlers)
     for exception, handler in handlers:
@@ -154,7 +154,7 @@ def validate_error_installation(
             include_unhandled_error=include_unhandled_error,
         )
         document = validation_app.openapi()
-    except ErrorConfigurationError as error:
+    except ConfigurationError as error:
         raise FeatureConfigurationError(str(error)) from error
     return raw_get_response_issues(validation_app, document)
 

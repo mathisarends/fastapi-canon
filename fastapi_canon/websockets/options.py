@@ -85,6 +85,10 @@ def checked_version(version: object) -> int | None:
 
 
 def check_option_names(options: Mapping[str, object], known: Iterable[str]) -> None:
-    unknown = options.keys() - set(known)
+    accepted = set(known)
+    unknown = options.keys() - accepted
     if unknown:
-        raise TypeError(f"Unexpected WebSocket option {min(unknown)!r}")
+        raise ProtocolDefinitionError(
+            f"Unexpected WebSocket option {min(unknown)!r}, "
+            f"expected one of {', '.join(sorted(accepted))}"
+        )

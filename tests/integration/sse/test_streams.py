@@ -34,7 +34,7 @@ from fastapi_canon import (
     Feature,
     Router,
 )
-from fastapi_canon.error import ErrorConfigurationError
+from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 from starlette.types import Message, Receive, Send
 from starlette.types import Scope as ASGIScope
 from tests.fixtures.generation import run_generate
@@ -225,10 +225,10 @@ def test_feature_discovers_stream_and_rest_registries_together() -> None:
 @pytest.mark.parametrize(
     ("options", "exception"),
     [
-        ({"methods": [HTTPMethod.DELETE]}, ValueError),
-        ({"response_model": dict[str, str]}, TypeError),
-        ({"response_model_exclude_none": True}, TypeError),
-        ({"status_code": 204}, ValueError),
+        ({"methods": [HTTPMethod.DELETE]}, ConfigurationError),
+        ({"response_model": dict[str, str]}, ConfigurationError),
+        ({"response_model_exclude_none": True}, ConfigurationError),
+        ({"status_code": 204}, ConfigurationError),
     ],
 )
 def test_native_stream_contract_validation_is_preserved(
@@ -239,7 +239,7 @@ def test_native_stream_contract_validation_is_preserved(
 
 
 def test_native_stream_endpoint_must_be_a_typed_generator() -> None:
-    with pytest.raises(TypeError, match="generator"):
+    with pytest.raises(ConfigurationError, match="generator"):
 
         @Router().get("/events", response_class=EventSourceResponse)
         async def invalid() -> RunCompleted:

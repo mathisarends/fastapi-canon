@@ -25,6 +25,7 @@ from .errors import ProtocolDefinitionError
 from .options import (
     SocketDeclaration,
     SocketDeclarationOptions,
+    check_option_names,
     checked_version,
 )
 from .protocol import (
@@ -567,9 +568,7 @@ def _namespace_name(name: object, *, session: bool) -> str:
 def _validate_socket(path: str, options: SocketDeclarationOptions) -> None:
     if path != "":
         endpoint_path_variables(path)
-    unknown = options.keys() - SocketDeclarationOptions.__optional_keys__
-    if unknown:
-        raise TypeError(f"Unexpected WebSocket option {min(unknown)!r}")
+    check_option_names(options, SocketDeclarationOptions.__optional_keys__)
 
 
 def _validate_timeout(timeout_seconds: object) -> None:

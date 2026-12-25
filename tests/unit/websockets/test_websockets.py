@@ -2,6 +2,7 @@ import importlib.util
 
 import fastapi_canon.websockets
 import pytest
+from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.server import WebSocketServer
@@ -64,7 +65,8 @@ def test_observer_module_is_removed():
 @pytest.mark.parametrize("factory", ["service", "channel", "endpoint"])
 def test_observer_registration_is_removed(factory):
     channel = WebSocketNamespace("test")
-    with pytest.raises(TypeError, match="observer"):
+    expected = TypeError if factory == "channel" else ConfigurationError
+    with pytest.raises(expected, match="observer"):
         if factory == "service":
             ServiceDefinition(observer=object())
         elif factory == "channel":

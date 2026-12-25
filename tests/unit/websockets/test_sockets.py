@@ -474,7 +474,7 @@ def test_protocol_declarations_are_validated() -> None:
         SocketProtocol("cdp", version=" 1.3")
     with pytest.raises(ValueError, match="encodings"):
         SocketProtocol("cdp", encoding="JSON")
-    with pytest.raises(TypeError, match="sequence of strings"):
+    with pytest.raises(ProtocolDefinitionError, match="sequence of strings"):
         SocketProtocol("cdp", schemas="schema.json")  # type: ignore[arg-type]  # Invalid schemas under test.
     with pytest.raises(ValueError, match="without whitespace"):
         SocketProtocol("cdp", schemas=("a b.json",))

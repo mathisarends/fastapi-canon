@@ -601,7 +601,7 @@ async def _titles() -> AsyncIterator[str]:
 @pytest.mark.parametrize(
     ("endpoint", "options", "error", "message"),
     [
-        (_raw_events, {}, TypeError, "concrete JSON event type"),
+        (_raw_events, {}, ConfigurationError, "concrete JSON event type"),
         (
             _titles,
             {"response": CanonResponse.sse()},

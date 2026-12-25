@@ -170,7 +170,10 @@ def test_router_registry_collisions_are_rejected(scope: str) -> None:
     other = Error(error=Forbidden, status=403, code="other_forbidden", title="Other")
     app = FastAPI()
     original_routes = tuple(app.routes)
-    with pytest.raises(ErrorConfigurationError, match="exception"):
+    expected = (
+        ErrorConfigurationError if scope == "router" else FeatureConfigurationError
+    )
+    with pytest.raises(expected, match="exception"):
         if scope == "router":
             Router(raises=[FORBIDDEN, other])
         else:

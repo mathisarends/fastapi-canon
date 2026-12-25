@@ -91,7 +91,7 @@ def _inject_endpoint[EndpointT: Callable[..., Any]](
     if not dependencies:
         return endpoint
     if inspect.isclass(endpoint):
-        raise TypeError(
+        raise ConfigurationError(
             "Endpoint constructors with injection need a typed function or callable instance"
         )
     if inspect.iscoroutinefunction(endpoint) and not any(
@@ -132,7 +132,7 @@ def _endpoint_signature(
                 namespace.update(vars(base))
         hints = get_type_hints(source, localns=namespace or None, include_extras=True)
     except (TypeError, ValueError, NameError, AttributeError):
-        raise TypeError(
+        raise ConfigurationError(
             f"Cannot inspect endpoint {get_name(endpoint)!r}; use a typed function, bound method, callable instance or functools.partial"
         ) from None
     return _EndpointSignature(signature, hints, source)
@@ -164,7 +164,7 @@ def _adapt_endpoint(
         in (Parameter.POSITIONAL_ONLY, Parameter.VAR_POSITIONAL, Parameter.VAR_KEYWORD)
         for parameter in signature.parameters.values()
     ):
-        raise TypeError(
+        raise ConfigurationError(
             f"Endpoint {get_name(endpoint)!r} needs named parameters; bind positional-only arguments before registration"
         )
     if inspect.isasyncgenfunction(source):

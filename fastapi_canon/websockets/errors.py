@@ -9,7 +9,6 @@ from pydantic import BaseModel, ConfigDict, ValidationError
 from fastapi_canon.error import (
     AnyError,
     ErrorCatalog,
-    ErrorConfigurationError,
     Problem,
 )
 from fastapi_canon.error.catalog import (
@@ -18,7 +17,7 @@ from fastapi_canon.error.catalog import (
     resolved_registry,
 )
 from fastapi_canon.error.delivery import close_code
-from fastapi_canon.errors import CanonError
+from fastapi_canon.errors import CanonError, ConfigurationError
 
 from .connection import CLOSE_BY_CODE, ConnectionClose
 from .constants import LOGGER_NAME
@@ -36,7 +35,7 @@ class CallErrorCode(IntEnum):
     REQUEST_CANCELLED = -32800
 
 
-class ProtocolDefinitionError(ErrorConfigurationError):
+class ProtocolDefinitionError(ConfigurationError):
     pass
 
 

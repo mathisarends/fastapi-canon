@@ -363,8 +363,10 @@ def _async_url(url: str | URL) -> URL:
 
 
 def _require_session_class(session_class: type[AsyncSession]) -> None:
-    if not issubclass(session_class, AsyncSession):
-        raise TypeError("session_class must inherit SQLAlchemy AsyncSession")
+    if not isinstance(session_class, type) or not issubclass(
+        session_class, AsyncSession
+    ):
+        raise ConfigurationError("session_class must inherit SQLAlchemy AsyncSession")
 
 
 def _validate_engine_options(url: URL, options: Mapping[str, Any] | None) -> None:

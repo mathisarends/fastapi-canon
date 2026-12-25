@@ -22,7 +22,9 @@ def test_endpoint_rejects_invalid_paths_at_declaration(path: str) -> None:
 
 @pytest.mark.parametrize("option", ["namespace", "namespaces", "connection"])
 def test_websocket_rejects_unknown_options(option: str) -> None:
-    with pytest.raises(TypeError, match=f"Unexpected WebSocket option '{option}'"):
+    with pytest.raises(
+        ProtocolDefinitionError, match=f"Unexpected WebSocket option '{option}'"
+    ):
         WebSocket("/ws", **{option: "tasks"})
 
 

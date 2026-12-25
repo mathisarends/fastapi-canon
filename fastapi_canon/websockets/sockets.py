@@ -74,7 +74,9 @@ def _is_uri_reference(value: object) -> TypeGuard[str]:
 
 def _protocol_schemas(schemas: Iterable[object]) -> tuple[str, ...]:
     if isinstance(schemas, str) or not isinstance(schemas, Iterable):
-        raise TypeError("Socket protocol schemas must be a sequence of strings")
+        raise ProtocolDefinitionError(
+            "Socket protocol schemas must be a sequence of strings"
+        )
     values = tuple(schemas)
     uris = tuple(value for value in values if _is_uri_reference(value))
     if len(uris) != len(values):

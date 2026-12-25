@@ -105,7 +105,7 @@ def _validate_scoped(container: AsyncContainer, use_case: type) -> None:
     if container.scope is not Scope.APP:
         raise ConfigurationError("Scoped requires the application APP container")
     if not _is_async_use_case(use_case):
-        raise TypeError("Scoped requires a use case with async __call__")
+        raise ConfigurationError("Scoped requires a use case with async __call__")
 
 
 def _is_async_use_case(use_case: type) -> bool:
