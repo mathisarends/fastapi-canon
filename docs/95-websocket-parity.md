@@ -14,7 +14,7 @@ For the current names and upgrade steps, follow the
 ## Regression scope
 
 The suite covers methods, notifications, validation, typed errors, FastAPI
-mounting and admission, Dishka scopes, subscriptions, binary/typed sockets,
+mounting and admission, Dishka scopes, message streams, binary/typed sockets,
 deadlines, cancellation, recovery, shutdown, tracing and generated clients.
 Installed-wheel checks exercise independent imports, CLI/client generation and
 real routing. The composed stack also covers shared Dishka state and cleanup.
@@ -49,7 +49,7 @@ older isolated install of a rebuilt development wheel with the same filename.
    transports, sockets and removed server-to-client calls. Use the single Canon version and migrate feature imports as documented
    in the [package migration guide](24-upgrading.md).
 3. Regenerate committed SDKs and run the application's mounting, authentication,
-   Dishka, subscription and voice/media tests.
+   Dishka, message stream and voice/media tests.
 
 Full Cara application migration remains open. SDK compilation alone cannot prove
 runtime scope, authorization or media compatibility, and this repository does

@@ -35,6 +35,7 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Allow `mcp_operations` on features in the same snapshot. Extend tests that
   [list public operations](docs/23-checks-and-diagnostics.md#test-which-operations-are-public),
   because MCP operations were missing before.
+- Replace `WebSocket(path, connection="dedicated")` with `WebSocket(path, session=True)`.
 
 ### Added
 
@@ -618,7 +619,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
   `Feature(sockets=[socket], ...)` or `router.include_websocket(socket)` to inherit
   a router's prefix and gates. Move handshake `raises=` to `rejects=`.
   Remove unmatched braces from RPC paths, for example change `/{id}}` to
-  `/{id}`. See [WebSocket migration](docs/24-upgrading.md#websocket-endpoints).
+  `/{id}`. See [WebSocket migration](docs/24-upgrading.md#websocket-connections).
 
 - Update wrappers that mirror `Composition`, `Composition.for_test` or
   `ContractSelection` to accept `bundles=`. Keep passing `prefix=` and
@@ -853,7 +854,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0340).
 ### Added
 
 - Mark an RPC channel
-  [`connection="dedicated"`](docs/integrations/websockets/01-services.md#dedicated-connections)
+  [`connection="dedicated"`](docs/integrations/websockets/01-services.md#session-connections)
   when its server state lives as long as the connection, such as a terminal
   ([#304](https://github.com/mathisarends/fastapi-canon/issues/304)). OpenRPC
   names its namespace in `x-rpc-session`, and `app-sdk` offers its operations

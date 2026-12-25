@@ -168,7 +168,7 @@ class ServiceProtocol:
     ) -> None:
         self._version = version
         self._methods = _unique("method", methods)
-        self._subscriptions = _unique("subscription", subscriptions)
+        self._subscriptions = _unique("message stream", subscriptions)
         self._streams = _unique("stream", streams)
         self._sockets = _unique("socket", sockets)
         self._check_stream_controls()

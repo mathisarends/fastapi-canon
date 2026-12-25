@@ -131,9 +131,9 @@ requests and streams.
 
 ## WebSocket connections
 
-Shared WebSocket calls open a socket on first use. For a
-[dedicated connection](integrations/websockets/01-services.md#dedicated-connections),
-open a session first. Closing the client also closes its sessions.
+WebSocket calls open their connection on first use. For a
+[session connection](integrations/websockets/01-services.md#session-connections),
+call `connect()` first. Closing the client also closes its sessions.
 
 ```python
 async with api.terminal.connect() as terminal:
@@ -146,8 +146,8 @@ await terminal.write({ data: "ls\n" });
 ```
 
 TypeScript sessions expose `state`, `closed` and `close()`. Enable reconnection
-with `websocket: { reconnect: true }` for shared calls or `connect({ reconnect: true })`
-for a session.
+with `websocket: { reconnect: true }`, or with `connect({ reconnect: true })` for a
+session.
 
 To let another library open a [socket](integrations/websockets/05-sockets.md), ask for its URL:
 

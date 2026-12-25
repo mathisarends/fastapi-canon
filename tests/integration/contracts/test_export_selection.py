@@ -27,7 +27,7 @@ from fastapi_canon.websockets.errors import ProtocolDefinitionError
 @pytest.mark.parametrize(
     ("second_name", "second_version", "conflict"),
     [
-        ("control", 1, "Ambiguous WebSocket endpoint"),
+        ("control", 1, "Ambiguous WebSocket connection"),
         ("other", 2, "different contract versions"),
     ],
 )

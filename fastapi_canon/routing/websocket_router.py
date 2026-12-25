@@ -58,13 +58,9 @@ class WebSocketRouter(HttpRouter):
         if self._group is None:
             from fastapi_canon.websockets.namespace import WebSocketNamespace
 
-            dedicated = (
-                self.owned_websocket is not None
-                and self.owned_websocket.connection == "dedicated"
-            )
+            owned = self.owned_websocket
             self._group = WebSocketNamespace(
-                self.namespace or "",
-                connection="dedicated" if dedicated else "shared",
+                self.namespace or "", session=owned is not None and owned.session
             )
         return self._group
 
@@ -278,8 +274,8 @@ def _declared_websocket(
     raw: object = websocket
     if not isinstance(raw, WebSocket):
         raise ConfigurationError("websocket= expects a WebSocket")
-    if websocket.connection == "dedicated" and not namespace:
-        raise ConfigurationError("A router with a dedicated WebSocket needs namespace=")
+    if websocket.session and not namespace:
+        raise ConfigurationError("A router with a session connection needs namespace=")
     return websocket
 
 

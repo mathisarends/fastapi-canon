@@ -82,7 +82,7 @@ def test_method_names_collide_across_channels() -> None:
     service = ServiceDefinition()
     service.socket("/ws", namespaces=(first, second))
 
-    with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket name"):
+    with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket operation"):
         service.freeze()
 
 

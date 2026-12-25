@@ -4,7 +4,7 @@
   from `fastapi.sse` and annotate the generator with `AsyncIterator[T]`.
   Check access and existence with `@gate` before streaming. Declared
   errors in the generator end the stream with `canon.problem`.
-- **WebSocket** for calls and JSON subscriptions on one connection.
+- **WebSocket** for calls and message streams on one connection.
   Define `@tasks.ws.method()` and `@tasks.ws.stream()` on
   `tasks = Router(namespace="tasks")` and register it via `Feature(routers=[tasks])`.
   All routers share `/ws`. Pass `Router(websocket=WebSocket(path))` for a

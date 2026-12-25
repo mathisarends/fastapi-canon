@@ -13,7 +13,7 @@ class Chunk(BaseModel):
 tabs = Router(namespace="terminal.tabs")
 terminal = Router(
     namespace="terminal",
-    websocket=WebSocket("/terminal", connection="dedicated"),
+    websocket=WebSocket("/terminal", session=True),
     include=[tabs],
 )
 

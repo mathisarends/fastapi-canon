@@ -126,12 +126,12 @@ def test_application_websocket_configures_the_shared_connection() -> None:
     assert {"LoginRequiredProblem", "LockedProblem"} <= set(schemas)
 
 
-def test_application_websocket_cannot_be_dedicated() -> None:
+def test_application_websocket_cannot_be_a_session_connection() -> None:
     tasks, _ = _routers()
     feature = Feature(name="tasks", routers=[tasks])
 
-    with pytest.raises(FeatureConfigurationError, match="shared"):
-        Composition(features=[feature], websocket=WebSocket(connection="dedicated"))
+    with pytest.raises(FeatureConfigurationError, match="give one router its own"):
+        Composition(features=[feature], websocket=WebSocket(session=True))
 
 
 def test_router_gates_run_for_each_call_on_the_shared_connection() -> None:

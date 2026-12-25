@@ -68,7 +68,7 @@ def test_a_namespace_cannot_be_listed_twice() -> None:
     async def read() -> None:
         return None
 
-    with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket route"):
+    with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket operation"):
         _combined(source, source)
 
 

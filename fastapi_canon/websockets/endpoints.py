@@ -136,7 +136,7 @@ def contract_version(app: FastAPI, endpoints: Sequence[AnyEndpoint]) -> int:
             f"{version} at {path!r}" for version, path in sorted(paths.items())
         )
         raise ProtocolDefinitionError(
-            f"WebSocket endpoints use different contract versions: {used}"
+            f"WebSocket connections use different contract versions: {used}"
         )
     return next(iter(paths), 1)
 

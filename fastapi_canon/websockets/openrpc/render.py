@@ -256,7 +256,7 @@ def _validate_server_references(
         if method.server is not None
     ]
     references.extend(
-        ("subscription", item.name, item.server)
+        ("message stream", item.name, item.server)
         for item in protocol.subscriptions
         if item.server is not None
     )
@@ -266,7 +266,7 @@ def _validate_server_references(
             f"{kind} {name!r} -> {server!r}" for kind, name, server in missing
         )
         raise ProtocolDefinitionError(
-            f"WebSocket routes reference undeclared OpenRPC servers: {details}"
+            f"WebSocket operations reference undeclared OpenRPC servers: {details}"
         )
 
 

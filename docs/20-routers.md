@@ -201,7 +201,9 @@ accepting the connection. Other arguments follow the
 
 - An included router without `websocket=` joins its nearest parent's connection.
 - For a second path, declare `websocket=` on another router.
-- Pass `name=` for a stable endpoint name in contracts.
+- `name=` sets a stable connection name in contracts.
+- Add [`session=True`](integrations/websockets/01-services.md#session-connections)
+  for one connection per session.
 
 See [dependency lifetimes](integrations/websockets/06-dependencies.md).
 
@@ -267,12 +269,12 @@ async def changes(project_id: int) -> AsyncIterator[ProjectEvent]:
 | --- | --- | --- |
 | HTTP or SSE route | Before the handler | One request, including the SSE generator |
 | `WebSocket`, the router that declares it, its parents, `@router.socket` or `@router.stream` | Before accepting the WebSocket | One connection |
-| A router that joins a parent's or the application's connection | With each call and subscription | One call or subscription |
+| A router that joins a parent's or the application's connection | With each call or message stream | One call or message stream |
 | `ws.method` | On every call, after parameter validation | One call |
-| `ws.stream` | On each open, before issuing a stream ID | One subscription |
+| `ws.stream` | On each open, before issuing a stream ID | One message stream |
 
-Denying a call or subscription leaves the connection open. Long-running handlers
-must recheck permissions that can change.
+Denying either leaves the connection open. Long-running handlers must recheck
+permissions that can change.
 
 Canon rejects `dependencies=` on a router that joins such a connection. Use
 `requires=`.
@@ -296,8 +298,7 @@ native `@router.websocket` handlers on a separate router.
 
 ## Share WebSocket connection options
 
-Each connection has its own transport settings. Share them with a
-`WebSocketOptions` dictionary:
+Share transport settings between connections with `WebSocketOptions`:
 
 ```python
 from fastapi_canon import Router, WebSocket, WebSocketOptions
@@ -309,7 +310,7 @@ tasks = Router(namespace="tasks", websocket=WebSocket("/tasks/session", **shared
 ```
 
 A [gate on the connection](integrations/websockets/06-dependencies.md#dishka) prepares a typed
-value once per connection. See the [WebSocket guide](04-websockets.md) for limits and errors.
+value once per connection. The [WebSocket guide](04-websockets.md) covers limits and errors.
 
 ## Typed SSE in the same feature
 

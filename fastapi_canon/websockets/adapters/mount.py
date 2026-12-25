@@ -51,7 +51,7 @@ def mount_websocket(
         )
         for entry in operations
     ]
-    if endpoint.connection == "dedicated":
+    if endpoint.session:
         session, *members = snapshots
         adopt_snapshots(session, members)
         snapshots = [session]

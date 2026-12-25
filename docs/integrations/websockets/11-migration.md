@@ -6,11 +6,11 @@
 | --- | --- |
 | `tasks = WebSocketNamespace("tasks")`, `@tasks.method()` | `tasks = Router(namespace="tasks")`, `@tasks.ws.method()` |
 | `WebSocket("/ws", namespaces=[...])` in `Feature(sockets=[socket])` | Remove both. Routers share `/ws`. |
-| Settings or another path on that socket | [`Composition(websocket=WebSocket(...))`](../../04-websockets.md#one-connection-for-the-application) |
+| Settings or another path on that connection | [`Composition(websocket=WebSocket(...))`](../../04-websockets.md#one-connection-for-the-application) |
 | `router.include_websocket(socket)` | [`Router(websocket=WebSocket(path))`](../../20-routers.md#give-a-router-its-own-websocket) |
 | `tasks.namespace("admin")` | `Router(namespace="tasks.admin")`, included in `tasks` |
-| `connection="dedicated"` on the namespace | `connection="dedicated"` on the router's `WebSocket` |
-| Two sockets on one router | One router per connection |
+| `connection="dedicated"` | `session=True` on the router's `WebSocket` |
+| Two connections on one router | One router per connection |
 
 ## Replace RPC names
 
