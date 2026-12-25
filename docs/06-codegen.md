@@ -65,7 +65,8 @@ Use snake_case keywords and one request media type per endpoint. Pass a model
 or bytes as `body`. A 204 returns `None`. For downloads, iterate
 `response.aiter_bytes()` inside `async with api.files.download() as response`.
 
-OpenAPI `uuid` becomes `uuid.UUID`, and `date-time` becomes a timezone-aware `datetime.datetime`.
+Use `UUID` for `uuid`, timezone-aware `datetime` for `date-time` and the exported
+`StrEnum` for string enums on model fields.
 
 Outside a context manager, call `await api.aclose()` or `await terminal.aclose()`.
 HTTP and SSE share `headers` and a pool. Close any injected `http_client`

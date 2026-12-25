@@ -25,6 +25,8 @@ from fastapi_canon.codegen.openapi import (
     PythonModels,
     Reference,
     Scalar,
+    StringEnum,
+    enum_declarations,
     resolve_ref,
 )
 from fastapi_canon.errors import CanonError
@@ -154,11 +156,18 @@ def problem_types(http: PythonHttp, streams: Contract) -> list[ProblemType]:
 
 
 def _merge_models(models: PythonModels, types: OpenApiTypes, shared: set[str]) -> None:
-    for declaration in types.declarations():
+    declarations = {item.name: item.type for item in types.declarations()}
+    for declaration in enum_declarations(declarations):
         name = declaration.name
-        if name in models.declarations and name not in shared:
+        existing = models.declarations.get(name)
+        if existing is None:
+            models.declarations[name] = declaration.type
+            continue
+        enum = isinstance(existing, StringEnum) or isinstance(
+            declaration.type, StringEnum
+        )
+        if name not in shared or (enum and existing != declaration.type):
             raise ClientNameError(f"Python model name collision: {name}")
-        models.declarations.setdefault(name, declaration.type)
 
 
 class _HttpMethod:

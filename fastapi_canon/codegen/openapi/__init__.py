@@ -8,6 +8,7 @@ from .document import (
     resolve_ref,
     validate_contract,
 )
+from .enums import enum_declarations
 from .python import PYTHON_HEADER, STRING_FORMATS, PythonModels
 from .types import (
     Array,
@@ -49,6 +50,7 @@ __all__ = [
     "StringEnum",
     "Type",
     "Union",
+    "enum_declarations",
     "export_schema",
     "is_event_stream",
     "resolve_pointer",

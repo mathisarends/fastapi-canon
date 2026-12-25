@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 from datetime import datetime
+from enum import StrEnum
 from pathlib import Path
 from types import ModuleType
 from typing import Any, get_type_hints
@@ -1281,3 +1282,63 @@ async def test_cancelling_a_request_leaves_the_shared_refresh_alive(
         release.set()
         assert (await api.projects.get(project_id=2)).id == 2
     assert refreshed.is_set()
+
+
+@pytest.mark.parametrize("with_events", [False, True])
+def test_http_string_enums_have_the_same_type_with_and_without_sse(
+    tmp_path: Path, with_events: bool
+) -> None:
+    name = "project_enums_mixed" if with_events else "project_enums_http"
+    config = load_config(
+        _project(tmp_path, "examples.canonical_errors.app:create_app", name, "")
+    )
+    generate(config)
+    path = tmp_path / "contracts/openapi.json"
+    document = json.loads(path.read_bytes())
+    if not with_events:
+        del document["paths"]["/projects/{project_id}/events"]
+    schemas = document["components"]["schemas"]
+    schemas["ProjectStatus"] = {"type": "string", "enum": ["ready", "waiting"]}
+    properties = schemas["Project"]["properties"]
+    properties["status"] = {"$ref": "#/components/schemas/ProjectStatus"}
+    properties["visibility"] = {"type": "string", "enum": ["public", "private"]}
+    schemas["ProjectEvent"]["properties"]["project"] = {
+        "$ref": "#/components/schemas/Project"
+    }
+    path.write_text(json.dumps(document))
+    generate(config, offline=True)
+    sdk = _import(tmp_path, name)
+    body = {"id": 1, "status": "ready", "visibility": "public"}
+    project = (
+        sdk.ProjectEvent(sequence=2, project=body).project
+        if with_events
+        else sdk.Project.model_validate(body)
+    )
+    assert isinstance(project, sdk.Project)
+    assert isinstance(project.status, StrEnum)
+    assert project.status is sdk.ProjectStatus.READY
+    assert project.visibility is sdk.ProjectVisibility.PUBLIC
+    assert project.model_dump(mode="json") == body
+
+
+def test_http_field_enum_cannot_silently_adopt_a_different_stream_enum(
+    tmp_path: Path,
+) -> None:
+    config = load_config(
+        _project(tmp_path, "examples.canonical_errors.app:create_app", "enums", "")
+    )
+    generate(config)
+    path = tmp_path / "contracts/openapi.json"
+    document = json.loads(path.read_bytes())
+    schemas = document["components"]["schemas"]
+    schemas["Project"]["properties"]["status"] = {
+        "type": "string",
+        "enum": ["ready", "waiting"],
+    }
+    schemas["ProjectStatus"] = {"type": "string", "enum": ["sent", "received"]}
+    schemas["ProjectEvent"]["properties"]["status"] = {
+        "$ref": "#/components/schemas/ProjectStatus"
+    }
+    path.write_text(json.dumps(document))
+    with pytest.raises(CanonError, match=r"collision.*ProjectStatus"):
+        generate(config, offline=True)
