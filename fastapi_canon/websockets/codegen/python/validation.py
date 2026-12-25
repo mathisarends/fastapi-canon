@@ -229,7 +229,7 @@ def validate(
         )
     assert_unique_names("connect options", connect_options)
     assert_unique_names("root client", client_members)
-    _assert_unique_package_exports(ir, nodes, client_name=client_name)
+    _assert_unique_package_exports(ir, nodes, client_name=client_name, app_sdk=app_sdk)
     validate_namespace_names(nodes, identifier)
     for node in nodes:
         assert_unique_names(
@@ -272,9 +272,15 @@ def _assert_unique_package_exports(
     nodes: tuple[NamespaceViewNode, ...],
     *,
     client_name: str,
+    app_sdk: bool,
 ) -> None:
     exports: list[NameBinding] = [NameBinding("<client>", client_name)]
     exports.extend(NameBinding("<runtime>", name) for name in _PACKAGE_EXPORTS)
+    if app_sdk:
+        exports.extend(
+            NameBinding("<runtime>", name)
+            for name in ("WebSocketOptions", "WebSocketStateHandler")
+        )
     if ir.connections:
         exports.extend(
             NameBinding("<endpoints>", name) for name in ("Endpoint", "ConnectionName")
@@ -324,6 +330,8 @@ _RUNTIME_NAMES = frozenset(
         "TransportError",
         "AsyncIterator",
         "WebSocketClientCore",
+        "WebSocketOptions",
+        "WebSocketStateHandler",
         "WebSocketStream",
         "WebSocketConnectionState",
         "WebSocketStreamInfo",

@@ -222,6 +222,11 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   or return `False` to keep the original rejection. A socket or binary stream
   can now retry its opening handshake once after renewal.
   For `transports = ["websocket"]`, drop HTTP-only constructor arguments.
+- Import `WebSocketOptions` from the generated Python package. Configure
+  shared connections on `Client(base_url, websocket=WebSocketOptions(...))`
+  and opt into reconnecting a session with `connect(reconnect=True)`.
+  Rename models or namespaces that collide with the new WebSocket exports.
+  After a shared connection fails, a new call can open a fresh connection.
 
 ### Added
 

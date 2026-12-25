@@ -1,0 +1,210 @@
+from __future__ import annotations
+
+import asyncio
+import importlib
+import inspect
+import sys
+from pathlib import Path
+from types import ModuleType
+from typing import Any, get_type_hints
+
+import pytest
+from starlette.types import Receive, Scope, Send
+from starlette.websockets import WebSocket
+from websockets.asyncio.client import connect
+
+from fastapi_canon.codegen.config import load_config
+from fastapi_canon.codegen.generate import generate
+from tests.fixtures.app_sdk_sessions import app
+from tests.fixtures.server import serve
+
+
+def generate_client(root: Path, package: str, target: str) -> ModuleType:
+    config = root / "fastapi-canon.toml"
+    config.write_text(
+        f'''
+[codegen]
+version = 2
+app = "tests.fixtures.{target}"
+[codegen.targets.sdk]
+language = "python"
+output = "sdk"
+package = "{package}"
+transports = ["websocket"]
+''',
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    sys.path.insert(0, str(root / "sdk"))
+    try:
+        return importlib.import_module(package)
+    finally:
+        sys.path.pop(0)
+
+
+@pytest.fixture(scope="module")
+def sdk(tmp_path_factory: pytest.TempPathFactory) -> ModuleType:
+    return generate_client(
+        tmp_path_factory.mktemp("terminal"),
+        "terminal_options_sdk",
+        "app_sdk_sessions:app",
+    )
+
+
+@pytest.mark.parametrize(
+    ("fixture", "package"),
+    [
+        ("app_sdk_sessions:app", "multi_options"),
+        ("app_sdk_sockets:mixed", "direct_options"),
+    ],
+)
+def test_root_websocket_options_cover_public_connection_settings(
+    tmp_path: Path, fixture: str, package: str
+) -> None:
+    client = generate_client(tmp_path, package, fixture)
+    method = client.websocket.WebSocketClient.connect
+    settings = set(inspect.signature(method).parameters) - {
+        "auth",
+        "open_connections",
+        "lazy",
+    }
+    assert set(client.WebSocketOptions.__optional_keys__) == settings
+    assert not client.WebSocketOptions.__required_keys__
+    types = get_type_hints(method)
+    assert get_type_hints(client.WebSocketOptions) == {k: types[k] for k in settings}
+
+
+@pytest.mark.parametrize(
+    ("settings", "limit"),
+    [
+        ({}, 1),
+        ({"reconnect": True, "reconnect_max_attempts": 3}, 3),
+        ({"reconnect": True, "reconnect_max_attempts": 0}, 1),
+    ],
+)
+async def test_shared_socket_is_lazy_and_respects_the_attempt_limit(
+    sdk: ModuleType, settings: dict[str, Any], limit: int
+) -> None:
+    calls: list[str] = []
+
+    async def down(url: str, **kwargs: object) -> None:
+        calls.append(url)
+        raise sdk.WebSocketConnectError("offline")
+
+    options = sdk.WebSocketOptions(
+        **settings, socket_factory=down, reconnect_random=lambda: 0.0
+    )
+    async with (
+        asyncio.timeout(5),
+        sdk.ApiClient("https://example.test", websocket=options) as api,
+    ):
+        assert calls == []
+        with pytest.raises(sdk.WebSocketConnectError, match="offline"):
+            await api.ping()
+        assert calls == ["wss://example.test/ws"] * limit
+
+
+async def test_next_call_can_open_a_fresh_shared_connection_after_failure(
+    sdk: ModuleType,
+) -> None:
+    calls: list[str] = []
+
+    async def once(url: str, **kwargs: Any) -> Any:
+        calls.append(url)
+        if len(calls) == 1:
+            raise sdk.WebSocketConnectError("offline")
+        return await connect(url, **kwargs)
+
+    async with (
+        asyncio.timeout(8),
+        serve(app) as base,
+        sdk.ApiClient(
+            "http://unused",
+            websocket=sdk.WebSocketOptions(base_url=base, socket_factory=once),
+        ) as api,
+    ):
+        with pytest.raises(sdk.WebSocketConnectError, match="offline"):
+            await api.ping()
+        assert len(calls) == 1
+        assert await api.ping() == "pong"
+        assert await api.ping() == "pong"
+        assert calls == [f"{base}/ws"] * 2
+
+
+async def test_session_keeps_its_own_lifetime_and_callbacks(sdk: ModuleType) -> None:
+    shared: list[str] = []
+    private: list[str] = []
+    options = sdk.WebSocketOptions(
+        on_state_change=lambda name, state, error: shared.append(state)
+    )
+    async with (
+        asyncio.timeout(10),
+        serve(app) as base,
+        sdk.ApiClient(base, websocket=options) as api,
+    ):
+        assert await api.ping() == "pong"
+        async with api.terminal.connect(
+            reconnect=True,
+            on_state_change=lambda name, state, error: private.append(state),
+        ) as session:
+            assert await session.write(data="hello") == "hello"
+            assert session.state is sdk.WebSocketConnectionState.CONNECTED
+        assert private == ["connecting", "connected", "closed"]
+        assert shared == ["connecting", "connected"]
+    assert shared == ["connecting", "connected", "closed"]
+
+
+async def test_renewal_stops_after_immediate_expiry_without_replaying_messages(
+    sdk: ModuleType,
+) -> None:
+    messages: list[str] = []
+    refreshes: list[str] = []
+    ended = asyncio.Event()
+    connections = 0
+
+    async def expires(scope: Scope, receive: Receive, send: Send) -> None:
+        nonlocal connections
+        if scope["type"] != "websocket":
+            await app(scope, receive, send)
+            return
+        ws = WebSocket(scope, receive, send)
+        await ws.accept()
+        connections += 1
+        if connections > 2:
+            await ws.close(code=1008, reason="stop")
+            return
+        if connections == 1:
+            messages.append(await ws.receive_text())
+        await ws.close(code=1008, reason="credentials_expired")
+
+    async def renew(context: Any) -> None:
+        refreshes.append(context.url)
+
+    def state_change(name: str, state: str, error: Exception | None) -> None:
+        if state == "closed":
+            ended.set()
+
+    auth = sdk.ClientAuth(on_credentials_expired=renew)
+    options = sdk.WebSocketOptions(
+        reconnect=True, reconnect_max_attempts=3, on_state_change=state_change
+    )
+    async with (
+        asyncio.timeout(8),
+        serve(expires) as base,
+        sdk.ApiClient(base, auth=auth, websocket=options) as api,
+    ):
+        with pytest.raises(sdk.WebSocketConnectionLostError):
+            await api.ping()
+        await ended.wait()
+        assert len(messages) == 1
+        assert connections == 2
+        assert refreshes == [f"{base}/ws"]
+
+
+async def test_socket_urls_follow_the_same_explicit_base_as_live_connections(
+    tmp_path: Path,
+) -> None:
+    client = generate_client(tmp_path, "socket_url_options", "app_sdk_sockets:mixed")
+    options = client.WebSocketOptions(base_url="wss://channels.test")
+    async with client.ApiClient("https://api.test", websocket=options) as api:
+        assert api.sessions.chat_url(room="hi") == "wss://channels.test/sessions/hi"
