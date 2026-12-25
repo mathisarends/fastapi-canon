@@ -71,7 +71,7 @@ selection = ContractSelection(paths=("/api/projects/{project_id}/ws",))
 ```
 
 `paths` narrows the selection. Empty, duplicate or
-unmatched entries fail. You cannot select a single WebSocket method, because an endpoint
+unmatched entries fail. You cannot select a single WebSocket method, because a connection
 keeps all its methods.
 
 A mounted subapplication has its own OpenAPI document, so export it directly. Its

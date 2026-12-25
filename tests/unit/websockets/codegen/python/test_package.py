@@ -327,11 +327,11 @@ def test_servers_generate_resolvable_endpoint_helpers(
     files = render_python_client(deployed, options)
 
     assert "endpoints.py" in files
-    assert "class ServerName(StrEnum):" in files["endpoints.py"]
+    assert "class ConnectionName(StrEnum):" in files["endpoints.py"]
     assert "def greeting_api(" in files["endpoints.py"]
     assert "project_id: str" in files["endpoints.py"]
     assert 'type="websocket"' in files["endpoints.py"]
-    assert "ServerName" in files["__init__.py"]
+    assert "ConnectionName" in files["__init__.py"]
 
 
 def test_servers_without_variables_do_not_import_variable_metadata(
@@ -343,8 +343,8 @@ def test_servers_without_variables_do_not_import_variable_metadata(
 
     endpoints = render_python_client(deployed, options)["endpoints.py"]
 
-    assert "WebSocketServerInfo" in endpoints
-    assert "WebSocketServerVariable" not in endpoints
+    assert "WebSocketConnectionInfo" in endpoints
+    assert "WebSocketConnectionVariable" not in endpoints
 
 
 def test_binary_streams_generate_typed_media_clients(

@@ -8,13 +8,13 @@ from urllib.parse import urlsplit
 
 from .ir import (
     BinaryStreamDecl,
+    ConnectionDecl,
+    ConnectionVariableDecl,
     NotificationDecl,
     ParamDecl,
     Primitive,
     PrimitiveType,
     RouteDecl,
-    ServerDecl,
-    ServerVariableDecl,
     SocketDecl,
     SocketProtocolDecl,
     TransportDecl,
@@ -34,30 +34,32 @@ _PROTOCOL_TOKEN = re.compile(r"[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*")
 _MESSAGE_TYPES = ("text", "binary")
 
 
-def parse_servers(document: dict[str, Any]) -> tuple[ServerDecl, ...]:
+def parse_connections(document: dict[str, Any]) -> tuple[ConnectionDecl, ...]:
     return tuple(
-        ServerDecl(
-            name=server["name"],
-            url=server["url"],
-            summary=server.get("summary", ""),
-            description=server.get("description", ""),
+        ConnectionDecl(
+            name=connection["name"],
+            url=connection["url"],
+            summary=connection.get("summary", ""),
+            description=connection.get("description", ""),
             variables=tuple(
-                ServerVariableDecl(
+                ConnectionVariableDecl(
                     name=name,
                     default=variable["default"],
                     description=variable.get("description", ""),
                     enum=tuple(variable.get("enum", ())),
                 )
-                for name, variable in server.get("variables", {}).items()
+                for name, variable in connection.get("variables", {}).items()
             ),
-            transport=_transport(server.get("x-canon-transport"), server["name"]),
+            transport=_transport(
+                connection.get("x-canon-transport"), connection["name"]
+            ),
         )
-        for server in document.get("servers", ())
+        for connection in document.get("servers", ())
     )
 
 
 def parse_binary_streams(
-    document: dict[str, Any], server_variables: set[str]
+    document: dict[str, Any], connection_variables: set[str]
 ) -> tuple[BinaryStreamDecl, ...]:
     values = document.get("x-canon-binary-streams", ())
     if not isinstance(values, list | tuple):
@@ -135,7 +137,7 @@ def parse_binary_streams(
                 subprotocols=tuple(subprotocols),
                 direction=direction,
                 input_media_type=input_media_type,
-                call_variables=_call_variables(url, declared, server_variables),
+                call_variables=_call_variables(url, declared, connection_variables),
                 query=_query(value, f"Binary stream {name!r}", declared),
             )
         )
@@ -143,7 +145,7 @@ def parse_binary_streams(
 
 
 def parse_sockets(
-    document: dict[str, Any], server_variables: set[str]
+    document: dict[str, Any], connection_variables: set[str]
 ) -> tuple[SocketDecl, ...]:
     values = document.get("x-canon-sockets", ())
     if not isinstance(values, list | tuple):
@@ -204,68 +206,68 @@ def parse_sockets(
                 server_message=_socket_message_type(messages["server"], document)
                 if messages
                 else None,
-                call_variables=_call_variables(url, declared, server_variables),
+                call_variables=_call_variables(url, declared, connection_variables),
                 query=_query(value, f"Socket {name!r}", declared),
             )
         )
     return tuple(sockets)
 
 
-def validate_server_references(
+def validate_connection_references(
     routes: tuple[RouteDecl, ...],
     notifications: tuple[NotificationDecl, ...],
-    servers: tuple[ServerDecl, ...],
+    connections: tuple[ConnectionDecl, ...],
 ) -> None:
-    declared = {server.name for server in servers}
+    declared = {connection.name for connection in connections}
     missing = {
-        item.server
+        item.connection
         for item in chain[RouteDecl | NotificationDecl](routes, notifications)
-        if item.server is not None and item.server not in declared
+        if item.connection is not None and item.connection not in declared
     }
     if missing:
         missing_names = ", ".join(sorted(missing))
         raise UnsupportedSchemaError(
-            "Routes reference undeclared OpenRPC servers: " + missing_names
+            "Operations reference undeclared WebSocket connections: " + missing_names
         )
 
 
-def server_reference(document: Mapping[str, Any], *, owner: str) -> str | None:
-    servers = document.get("servers", ())
-    if len(servers) > 1:
+def connection_reference(document: Mapping[str, Any], *, owner: str) -> str | None:
+    connections = document.get("servers", ())
+    if len(connections) > 1:
         raise UnsupportedSchemaError(
-            f"{owner} references multiple servers; "
-            "fastapi_canon.websockets routes have one server"
+            f"{owner} references multiple connections; "
+            "a WebSocket operation uses one connection"
         )
-    return servers[0]["name"] if servers else None
+    return connections[0]["name"] if connections else None
 
 
-def _transport(value: Any, server_name: str) -> TransportDecl | None:
+def _transport(value: Any, connection_name: str) -> TransportDecl | None:
     if value is None:
         return None
     if not isinstance(value, dict):
         raise UnsupportedSchemaError(
-            f"Server {server_name!r} x-canon-transport must be an object"
+            f"Connection {connection_name!r} x-canon-transport must be an object"
         )
     transport_type = value.get("type")
     if not isinstance(transport_type, str) or not transport_type:
         raise UnsupportedSchemaError(
-            f"Server {server_name!r} transport needs a non-empty type"
+            f"Connection {connection_name!r} transport needs a non-empty type"
         )
     message_encoding = value.get("messageEncoding")
     if message_encoding is not None and not isinstance(message_encoding, str):
         raise UnsupportedSchemaError(
-            f"Server {server_name!r} transport messageEncoding must be a string"
+            f"Connection {connection_name!r} transport messageEncoding must be a string"
         )
     subprotocols = value.get("subprotocols", ())
     if not isinstance(subprotocols, list | tuple) or any(
         not isinstance(item, str) for item in subprotocols
     ):
         raise UnsupportedSchemaError(
-            f"Server {server_name!r} transport subprotocols must be strings"
+            f"Connection {connection_name!r} transport subprotocols must be strings"
         )
     if transport_type == "websocket" and message_encoding != "json":
         raise UnsupportedSchemaError(
-            f"Server {server_name!r} websocket transport must use JSON encoding"
+            f"Connection {connection_name!r} websocket transport must use JSON encoding"
         )
     known = {"type", "messageEncoding", "subprotocols"}
     return TransportDecl(
@@ -340,19 +342,21 @@ def _subprotocols(value: dict[str, Any], owner: str) -> tuple[str, ...]:
 
 
 def _call_variables(
-    url: str, variables: tuple[ServerVariableDecl, ...], server_variables: set[str]
-) -> tuple[ServerVariableDecl, ...]:
+    url: str,
+    variables: tuple[ConnectionVariableDecl, ...],
+    connection_variables: set[str],
+) -> tuple[ConnectionVariableDecl, ...]:
     authority = urlsplit(url).netloc or url.partition("/")[0]
     return tuple(
         variable
         for variable in variables
-        if variable.name not in server_variables
+        if variable.name not in connection_variables
         and f"{{{variable.name}}}" not in authority
     )
 
 
 def _query(
-    value: dict[str, Any], owner: str, variables: tuple[ServerVariableDecl, ...]
+    value: dict[str, Any], owner: str, variables: tuple[ConnectionVariableDecl, ...]
 ) -> tuple[ParamDecl, ...]:
     query = value.get("query", {})
     if not isinstance(query, dict) or any(
@@ -386,12 +390,14 @@ def _sendable(expression: TypeExpr) -> TypeExpr:
     return members[0] if len(members) == 1 else UnionType(members)
 
 
-def _url_variables(value: dict[str, Any], owner: str) -> tuple[ServerVariableDecl, ...]:
+def _url_variables(
+    value: dict[str, Any], owner: str
+) -> tuple[ConnectionVariableDecl, ...]:
     variables = value.get("variables", {})
     if not isinstance(variables, dict):
         raise UnsupportedSchemaError(f"{owner} variables must be an object")
     return tuple(
-        ServerVariableDecl(
+        ConnectionVariableDecl(
             name=variable_name,
             default=variable["default"],
             description=variable.get("description", ""),

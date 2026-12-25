@@ -158,6 +158,11 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   checks. Exit 2 indicates invalid input. Parse `schema_version` and
   `applications[].report` for JSON from either check, including direct roots
   and single configurations. See [check output](docs/23-checks-and-diagnostics.md#cli-and-json).
+- Regenerate WebSocket clients. Use `ConnectionName` for `ServerName`,
+  `connections` for address overrides and `connection` on endpoints, calls
+  and routes. Rename `open_servers` / `openServers` to `open_connections` /
+  `openConnections` and `WebSocketServerInfo`, `WebSocketServerVariable` and
+  `ServerVariables` to their `Connection` equivalents. Keep `servers` in OpenRPC.
 
 ### Added
 

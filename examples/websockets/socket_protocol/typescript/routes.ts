@@ -7,6 +7,6 @@ import { defineRoute } from "./core.js";
 export const routes = {
   calculatorOperations: defineRoute<undefined, string[]>({
     method: "calculator.operations",
-    server: "websocket",
+    connection: "websocket",
   }),
 } as const;

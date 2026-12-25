@@ -95,10 +95,10 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
             this.resolveClosed();
           }
         }
-        const route = defineNotification({ method: "update", server: "a" });
+        const route = defineNotification({ method: "update", connection: "a" });
         function pool(factory, options = {}) {
           return new WebSocketTransportPool({
-            endpoints: [{ server: "a", url: "ws://test" }],
+            endpoints: [{ connection: "a", url: "ws://test" }],
             open: factory,
             requestTimeoutMs: null,
             ...options,

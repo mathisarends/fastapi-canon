@@ -116,7 +116,7 @@ def test_client_middleware_outcomes_retry_abort_and_cleanup(compiled_typescript_
               middleware: [record("outer", events, calls),
                 record("inner", events, calls)],
             });
-            const route = defineRoute({method: "work", server: "primary",
+            const route = defineRoute({method: "work", connection: "primary",
               validateResult: value => {
                 if (mode === "validation") throw new Error("invalid");
                 return value;
@@ -127,7 +127,7 @@ def test_client_middleware_outcomes_retry_abort_and_cleanup(compiled_typescript_
               "inner:exit", "outer:exit"]);
             assert.equal(calls[0], calls[1]);
             assert.equal(calls[0].attempt, 1); assert(calls[0].callId);
-            assert.equal(calls[0].server, "primary");
+            assert.equal(calls[0].connection, "primary");
             assert(calls[0].duration >= 0);
             if (mode === "success") assert.equal(calls[0].outcome.result, "ok");
             else {

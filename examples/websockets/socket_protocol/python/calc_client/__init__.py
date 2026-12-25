@@ -3,7 +3,7 @@
 
 from . import endpoints, sockets
 from .client import CalculatorClient
-from .endpoints import Endpoint, ServerName
+from .endpoints import ConnectionName, Endpoint
 from .internal import (
     ApiError,
     ClientTransport,
@@ -50,11 +50,11 @@ __all__ = [
     "Calculator",
     "CalculatorClient",
     "ClientTransport",
+    "ConnectionName",
     "Endpoint",
     "Problem",
     "ProblemError",
     "ProtocolError",
-    "ServerName",
     "Socket",
     "SocketConnectionStream",
     "SocketEndpoint",

@@ -245,7 +245,7 @@ async def test_eager_failure_interrupts_other_openers(pool_runtime):
 
     source = pool_runtime.WebSocketTransportPool(
         endpoints=[
-            SimpleNamespace(server=name, url=name, subprotocols=())
+            SimpleNamespace(connection=name, url=name, subprotocols=())
             for name in ("a", "b")
         ],
         transport_factory=factory,
@@ -344,7 +344,7 @@ async def test_terminal_server_does_not_replace_other_server_transport(pool_runt
 
     source = pool_runtime.WebSocketTransportPool(
         endpoints=[
-            SimpleNamespace(server=name, url=name, subprotocols=())
+            SimpleNamespace(connection=name, url=name, subprotocols=())
             for name in transports
         ],
         transport_factory=factory,
@@ -387,13 +387,13 @@ async def test_request_deadline_bounds_shared_connection_wait_and_wire_work(
             return SlowTransport()
 
         source = pool_runtime.WebSocketTransportPool(
-            endpoints=[SimpleNamespace(server="a", url="a", subprotocols=())],
+            endpoints=[SimpleNamespace(connection="a", url="a", subprotocols=())],
             transport_factory=factory,
             request_timeout=5,
         )
         core = pool_runtime.WebSocketClientCore(source)
         route = pool_runtime.WebSocketRouteInfo(
-            method="work", server="a", result_adapter=TypeAdapter(str)
+            method="work", connection="a", result_adapter=TypeAdapter(str)
         )
         task = asyncio.create_task(core.request(route))
         await entered.wait()
@@ -490,7 +490,7 @@ async def test_proactive_recovery_refreshes_headers_or_surfaces_permanent_reject
             prepare(factory)
             await factory.sockets[0].client_disconnect(*close)
             server, state, error = await asyncio.wait_for(states.get(), 1)
-            assert server == client_module.ServerName.PRIMARY
+            assert server == client_module.ConnectionName.PRIMARY
             assert state == "reconnecting" and error.close_code == close[0]
             await settles(client_module, client, factory, states)
             assert factory.attempts == 2 and header_calls == 2

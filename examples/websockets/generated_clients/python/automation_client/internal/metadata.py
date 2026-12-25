@@ -37,7 +37,7 @@ class WebSocketContractInfo:
 class WebSocketRouteInfo[ParamsT: BaseModel | None, ResultT]:
     method: str
     result_adapter: TypeAdapter[ResultT]
-    server: str | None = None
+    connection: str | None = None
     idempotent: bool = False
     params_adapter: TypeAdapter[Any] | None = None
 
@@ -55,7 +55,7 @@ class WebSocketClientCall:
     params: "JsonValue"
     attempt: int
     call_id: str
-    server: str | None = None
+    connection: str | None = None
     transport: ClientTransport | None = None
     outcome: WebSocketClientCallOutcome | None = None
     metadata: dict[str, str] = field(default_factory=dict)
@@ -70,7 +70,7 @@ class WebSocketNotificationInfo[PayloadT]:
     method: str
     message_adapter: TypeAdapter[Any]
     payload_adapter: TypeAdapter[PayloadT]
-    server: str | None = None
+    connection: str | None = None
     error_mapper: (
         Callable[[int, str, str, Any, Any], WebSocketRemoteError | ProblemError[Any]]
         | None
@@ -78,7 +78,7 @@ class WebSocketNotificationInfo[PayloadT]:
 
 
 @dataclass(frozen=True, slots=True)
-class WebSocketServerVariable:
+class WebSocketConnectionVariable:
     default: str
     description: str = ""
     enum: tuple[str, ...] = ()
@@ -86,7 +86,7 @@ class WebSocketServerVariable:
     def __post_init__(self) -> None:
         if self.enum and self.default not in self.enum:
             raise ValueError(
-                "The server variable default must be one of its enum values"
+                "The connection variable default must be one of its enum values"
             )
 
 
@@ -102,12 +102,12 @@ class WebSocketTransportDescriptor:
 
 
 @dataclass(frozen=True, slots=True)
-class WebSocketServerInfo:
+class WebSocketConnectionInfo:
     name: str
     url: str
     summary: str = ""
     description: str = ""
-    variables: Mapping[str, WebSocketServerVariable] = field(default_factory=dict)
+    variables: Mapping[str, WebSocketConnectionVariable] = field(default_factory=dict)
     transport: WebSocketTransportDescriptor | None = None
 
     def __post_init__(self) -> None:
@@ -115,7 +115,7 @@ class WebSocketServerInfo:
 
     def resolve(self, values: Mapping[str, str] | None = None, /, **kwargs: str) -> str:
         return resolve_url_template(
-            f"server {self.name!r}",
+            f"connection {self.name!r}",
             self.url,
             self.variables,
             {**dict(values or {}), **kwargs},
@@ -125,7 +125,7 @@ class WebSocketServerInfo:
 def resolve_url_template(
     subject: str,
     template: str,
-    variables: Mapping[str, WebSocketServerVariable],
+    variables: Mapping[str, WebSocketConnectionVariable],
     values: Mapping[str, str | None],
     *,
     path_values: Mapping[str, str | None] | None = None,

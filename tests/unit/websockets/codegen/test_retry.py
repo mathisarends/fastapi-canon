@@ -34,7 +34,7 @@ def test_idempotency_round_trips_contract_and_both_generated_metadata(tmp_path):
         pass
 
     document = render_openrpc(
-        group_of(router).protocol, title="Reads", servers=(WEBSOCKET_SERVER,)
+        group_of(router).protocol, title="Reads", connections=(WEBSOCKET_SERVER,)
     )
     assert group_of(router).protocol.method("reads.value").idempotent
     assert document["methods"][0]["x-canon-idempotent"] is True
@@ -99,7 +99,7 @@ async def test_retry_after_execution_and_lost_response(
     ):
         route = pool_runtime.WebSocketRouteInfo(
             method="reads.value",
-            server="primary",
+            connection="primary",
             result_adapter=TypeAdapter(int),
             idempotent=idempotent,
         )

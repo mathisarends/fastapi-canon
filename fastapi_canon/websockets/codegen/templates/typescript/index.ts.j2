@@ -32,8 +32,8 @@ export type {
 } from "./core";
 export * from "./errors";
 {% if routes or notifications %}export {{ "{ routes, notifications }" if routes and notifications else "{ routes }" if routes else "{ notifications }" }} from "./routes";
-{% endif %}{% if servers %}export { endpoints, servers } from "./endpoints";
-export type { Endpoint, ServerName } from "./endpoints";
+{% endif %}{% if connections %}export { endpoints, connections } from "./endpoints";
+export type { Endpoint, ConnectionName } from "./endpoints";
 {% endif %}export { WebSocketTransport } from "./transport";
 export type {
   WebSocketCredentials,

@@ -132,9 +132,9 @@ def test_generated_client_connect_behavior_in_node(
               let mismatch: unknown;
               try {
                 await GreetingClient.connect({
-                  servers: {
+                  connections: {
                     primary: {
-                      server: "secondary",
+                      connection: "secondary",
                       url: "wss://secondary.example.com/ws",
                     },
                   },
@@ -188,8 +188,8 @@ def test_generated_client_connect_behavior_in_node(
                   sockets.push(socket);
                   return socket;
                 },
-                onStateChange: (_server, state) => {
-                  if (_server === "primary" && state === "closed") disconnected += 1;
+                onStateChange: (name, state) => {
+                  if (name === "primary" && state === "closed") disconnected += 1;
                 },
               });
               sockets[0].disconnect();
@@ -250,7 +250,7 @@ def test_generated_client_connect_behavior_in_node(
               const overridden = await GreetingClient.connect({
                 host: "stage.example.com",
                 lazy: true,
-                servers: { primary: "https://localhost:8000/ws" },
+                connections: { primary: "https://localhost:8000/ws" },
                 socketFactory: (url) => {
                   overrideUrls.push(String(url));
                   return new FakeSocket(String(url), { text: "Hello, Mathis!" });

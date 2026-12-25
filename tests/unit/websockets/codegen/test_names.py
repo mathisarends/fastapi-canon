@@ -46,7 +46,7 @@ def test_typescript_connection_signal_cannot_collide_with_a_url_variable(
         render_typescript_client(deployed, TypeScriptClientOptions())
 
 
-def test_typescript_resolves_wire_server_names_and_preserves_public_helpers(
+def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
     document: dict[str, Any],
     tmp_path: Path,
 ) -> None:
@@ -98,12 +98,13 @@ def test_typescript_resolves_wire_server_names_and_preserves_public_helpers(
     assert compiled.returncode == 0, compiled.stdout + compiled.stderr
     runner = tmp_path / "check.cjs"
     runner.write_text(
-        'const {resolveEndpoints, servers, endpoints} = require("./js/endpoints.js");\n'
+        "const {resolveEndpoints, connections, endpoints} = "
+        'require("./js/endpoints.js");\n'
         "console.log(JSON.stringify({\n"
         "  resolved: Object.fromEntries(\n"
-        '    resolveEndpoints({project_id: "42"}).map(e => [e.server, e.url])),\n'
-        "  publicName: servers.projectSession.name,\n"
-        '  helperName: endpoints.projectSession({project_id: "42"}).server,\n'
+        '    resolveEndpoints({project_id: "42"}).map(e => [e.connection, e.url])),\n'
+        "  publicName: connections.projectSession.name,\n"
+        '  helperName: endpoints.projectSession({project_id: "42"}).connection,\n'
         "}));\n",
         encoding="utf-8",
     )
@@ -174,7 +175,7 @@ def test_sdk_error_names_cannot_be_shadowed_by_models(document, language, name):
 
 
 @pytest.mark.parametrize(
-    "name", ["WebSocketOptions", "WebSocketTransport", "TasksClient", "ServerName"]
+    "name", ["WebSocketOptions", "WebSocketTransport", "TasksClient", "ConnectionName"]
 )
 def test_typescript_model_cannot_shadow_package_export(document, name):
     contract = json.loads(json.dumps(document).replace("GreetedResult", name))

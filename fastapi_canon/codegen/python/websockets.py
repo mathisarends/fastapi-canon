@@ -63,9 +63,9 @@ def websocket_transport(
     ir = websocket_ir(catalog.transport_document(document, websocket=True))
     if not (ir.operations or ir.notifications or ir.binary_streams or ir.sockets):
         return
-    if not ir.servers and not ir.dedicated_only:
+    if not ir.connections and not ir.dedicated_only:
         raise UnsupportedContractError(
-            "The app SDK needs a server in the OpenRPC contract"
+            "The app SDK needs a WebSocket connection in the OpenRPC contract"
         )
     transports.flags.add("websocket")
     if ir.dedicated_only:
@@ -100,10 +100,10 @@ def websocket_transport(
     ):
         path = python_path(op)
         session: tuple[str, ...] = ()
-        server = ""
+        connection = ""
         if isinstance(op, RouteDecl | NotificationDecl) and op.session:
             session = path[: len(op.session.split("."))]
-            server = op.server or ""
+            connection = op.connection or ""
             transports.flags.add("sessions")
         transports.methods.append(
             PythonMethod(
@@ -112,7 +112,7 @@ def websocket_transport(
                 binding=("websocket." if session else "ctx.websocket.")
                 + ".".join(path),
                 session=session,
-                server=server,
+                connection=connection,
                 url=_url_method(op, path) if isinstance(op, SocketDecl) else None,
             )
         )

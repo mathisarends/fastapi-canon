@@ -56,11 +56,11 @@ from .syntax import (
     TS_WIDTH,
     array,
     comment,
+    connection_subprotocols,
+    connection_variable_type,
     enum_type_alias,
     esm_imports,
     schema_array,
-    server_subprotocols,
-    server_variable_type,
     ts_literal,
     type_import,
     union_alias,
@@ -95,7 +95,7 @@ def render_files(
     if ir.operations or ir.notifications:
         files["routes.ts"] = renderer.routes()
     files["errors.ts"] = renderer.errors()
-    if ir.servers:
+    if ir.connections:
         files["endpoints.ts"] = renderer.endpoints()
     if ir.binary_streams:
         files["streams.ts"] = renderer.streams()
@@ -138,7 +138,7 @@ class _TemplateFilters:
     route_key: Callable[..., object]
     route_params: Callable[..., object]
     schema_name: Callable[..., object]
-    server_variable_type: Callable[..., object]
+    connection_variable_type: Callable[..., object]
     stream_endpoint: Callable[..., object]
     stream_signature: Callable[..., object]
     stream_connection: Callable[..., object]
@@ -378,8 +378,8 @@ class _Renderer:
         )
         if models:
             imports.append(type_import(models, "./models"))
-        if self._ir.servers:
-            endpoint_imports = ["type ServerName"]
+        if self._ir.connections:
+            endpoint_imports = ["type ConnectionName"]
             endpoint_imports = [
                 "resolveEndpoints",
                 "type EndpointOverrides",
@@ -408,7 +408,7 @@ class _Renderer:
             app_sdk=app_sdk,
             imports=imports,
             client_name=self._client_name,
-            servers=self._ir.servers,
+            connections=self._ir.connections,
             variables=connect_variables(self._ir),
             nodes=self._nodes,
             operations=self._root_operations,
@@ -423,7 +423,9 @@ class _Renderer:
         return self.module(body)
 
     def endpoints(self) -> str:
-        return self.module(self._template("endpoints", servers=self._ir.servers))
+        return self.module(
+            self._template("endpoints", connections=self._ir.connections)
+        )
 
     def errors(self) -> str:
         routes = chain[RouteDecl | NotificationDecl](
@@ -454,7 +456,7 @@ class _Renderer:
         body = self._template(
             "index",
             client_name=self._client_name,
-            servers=self._ir.servers,
+            connections=self._ir.connections,
             nodes=self._nodes,
             routes=bool(self._ir.operations),
             notifications=self._ir.notifications,
@@ -515,11 +517,11 @@ class _Renderer:
                 else schema_name(route.params_model)
             ),
             schema_name=schema_name,
-            server_variable_type=server_variable_type,
+            connection_variable_type=connection_variable_type,
             stream_endpoint=stream_endpoint,
             stream_signature=stream_signature,
             stream_connection=stream_connection,
-            subprotocols=server_subprotocols,
+            subprotocols=connection_subprotocols,
             type=ts_type,
             union_alias=union_alias,
         )

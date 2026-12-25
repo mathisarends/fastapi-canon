@@ -27,7 +27,7 @@ class BinaryStreamInfo:
     media_type: str | None = None
     direction: BinaryStreamDirection = "server-to-client"
     subprotocols: tuple[str, ...] = ()
-    variables: Mapping[str, WebSocketServerVariable] = field(default_factory=dict)
+    variables: Mapping[str, WebSocketConnectionVariable] = field(default_factory=dict)
     input_media_type: str | None = None
 
     def __post_init__(self) -> None:
@@ -363,7 +363,7 @@ BINARY_STREAMS: Mapping[BinaryStreamName, BinaryStreamInfo] = {
         input_media_type={{ stream.input_media_type | literal }},
 {% endif %}{% if stream.subprotocols %}        subprotocols={{ stream.subprotocols | tuple_literal }},
 {% endif %}{% if stream.variables %}        variables={
-{% for variable in stream.variables %}            {{ variable.name | literal }}: WebSocketServerVariable(
+{% for variable in stream.variables %}            {{ variable.name | literal }}: WebSocketConnectionVariable(
                 default={{ variable.default | literal }},
 {% if variable.description %}                description={{ variable.description | literal }},
 {% endif %}{% if variable.enum %}                enum={{ variable.enum | tuple_literal }},

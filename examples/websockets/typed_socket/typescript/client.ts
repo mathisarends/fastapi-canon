@@ -19,7 +19,7 @@ import {
 import {
   resolveEndpoints,
   type EndpointOverrides,
-  type ServerName,
+  type ConnectionName,
 } from "./endpoints.js";
 import {
   WebSocketTransport,
@@ -51,7 +51,7 @@ export class TypedSocketClient {
   constructor(
     transport:
       | ClientTransport
-      | Readonly<Record<ServerName, ClientTransport>>
+      | Readonly<Record<ConnectionName, ClientTransport>>
       | WebSocketTransportSource,
     options?: {
       readonly closeTransport?: boolean | undefined;
@@ -74,7 +74,8 @@ export class TypedSocketClient {
 
   /** Build a client on transports the caller owns, for tests and adapters. */
   static withTransports(
-    transports: ClientTransport | Readonly<Record<ServerName, ClientTransport>>,
+    transports:
+      ClientTransport | Readonly<Record<ConnectionName, ClientTransport>>,
     options?: {
       readonly closeTransport?: boolean | undefined;
 
@@ -90,12 +91,12 @@ export class TypedSocketClient {
     return new TypedSocketClient(transports, options);
   }
 
-  /** Connect to every declared server, opening each socket on first use. */
+  /** Open every declared connection unless lazy is true. */
   static async connect(
     options: {
       readonly baseUrl?: string | undefined;
       readonly url?: string | URL | undefined;
-      readonly servers?: EndpointOverrides | undefined;
+      readonly connections?: EndpointOverrides | undefined;
       readonly lazy?: boolean | undefined;
       /** Cancels eager connection establishment. */
       readonly signal?: AbortSignal | undefined;
@@ -119,7 +120,7 @@ export class TypedSocketClient {
       readonly reconnectRandom?: (() => number) | undefined;
       readonly onStateChange?:
         | ((
-            server: ServerName,
+            connection: ConnectionName,
             state: WebSocketConnectionState,
             error?: unknown,
           ) => void)
@@ -137,7 +138,7 @@ export class TypedSocketClient {
       baseUrl: options.baseUrl,
     };
 
-    const overrides: EndpointOverrides = { ...options.servers };
+    const overrides: EndpointOverrides = { ...options.connections };
     if (options.url !== undefined) {
       overrides["websocket"] ??= options.url;
     }
@@ -155,8 +156,8 @@ export class TypedSocketClient {
           : options.reconnectMaxAttempts,
       reconnectShouldRetry: options.reconnectShouldRetry,
       reconnectRandom: options.reconnectRandom,
-      onStateChange: (server, state, error) =>
-        options.onStateChange?.(server as ServerName, state, error),
+      onStateChange: (connection, state, error) =>
+        options.onStateChange?.(connection as ConnectionName, state, error),
       requestTimeoutMs: options.requestTimeoutMs,
       open: (endpoint, signal) =>
         WebSocketTransport.open(endpoint.url, {

@@ -15,10 +15,10 @@ from typing_extensions import TypeVar
 from ping_client.internal import (
     WebSocketClosedError,
     WebSocketConnectError,
+    WebSocketConnectionVariable,
     WebSocketFailedError,
     WebSocketOpenerError,
     WebSocketRefusedError,
-    WebSocketServerVariable,
     resolve_url_template,
 )
 from ping_client.models import Ping, Pong
@@ -60,7 +60,7 @@ class SocketInfo:
     url: str
     message_types: tuple[SocketMessageType, ...] = ("text", "binary")
     subprotocols: tuple[str, ...] = ()
-    variables: Mapping[str, WebSocketServerVariable] = field(default_factory=dict)
+    variables: Mapping[str, WebSocketConnectionVariable] = field(default_factory=dict)
     protocol: SocketProtocol | None = None
 
     def __post_init__(self) -> None:
@@ -312,7 +312,7 @@ SOCKETS: Mapping[SocketName, SocketInfo] = {
         url="{baseUrl}/messages/ping",
         message_types=("text",),
         variables={
-            "baseUrl": WebSocketServerVariable(
+            "baseUrl": WebSocketConnectionVariable(
                 default="{baseUrl}",
             ),
         },
@@ -322,7 +322,7 @@ SOCKETS: Mapping[SocketName, SocketInfo] = {
         url="{baseUrl}/messages/session",
         message_types=("text",),
         variables={
-            "baseUrl": WebSocketServerVariable(
+            "baseUrl": WebSocketConnectionVariable(
                 default="{baseUrl}",
             ),
         },

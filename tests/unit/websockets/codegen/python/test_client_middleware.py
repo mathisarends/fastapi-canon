@@ -31,7 +31,7 @@ def recorder(events, calls, name, *, cleanup=None):
 
 def route(runtime, **options):
     return runtime.WebSocketRouteInfo(
-        method="work", server="primary", result_adapter=TypeAdapter(str), **options
+        method="work", connection="primary", result_adapter=TypeAdapter(str), **options
     )
 
 
@@ -76,7 +76,7 @@ def assert_one_onion_call(onion, transport):
     assert onion.events == ONION_EVENTS
     assert onion.calls[0] is onion.calls[1]
     assert onion.calls[0].attempt == 1 and onion.calls[0].call_id
-    assert onion.calls[0].server == "primary"
+    assert onion.calls[0].connection == "primary"
     assert onion.calls[0].transport is transport
     assert onion.calls[0].duration >= 0
 
@@ -371,7 +371,9 @@ async def test_outcome_success_is_the_validated_result(pool_runtime):
         Adapter(), middleware=[recorder(events, calls, "results")]
     )
     result = await core.request(
-        pool_runtime.WebSocketRouteInfo("work", TypeAdapter(Result), server="primary")
+        pool_runtime.WebSocketRouteInfo(
+            "work", TypeAdapter(Result), connection="primary"
+        )
     )
     assert isinstance(result, Result)
     assert calls[0].outcome.result is result

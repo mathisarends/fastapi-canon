@@ -152,7 +152,7 @@ def test_camel_case_wire_fields_stay_camel_case_in_typescript(
     assert "projectId: string;" in models
 
 
-def test_servers_generate_endpoint_metadata(document: dict[str, Any]) -> None:
+def test_connections_generate_endpoint_metadata(document: dict[str, Any]) -> None:
     deployed = deepcopy(document)
     deployed["servers"] = [
         {
@@ -178,7 +178,7 @@ def test_servers_generate_endpoint_metadata(document: dict[str, Any]) -> None:
     assert 'from "./endpoints.js"' in files["index.ts"]
 
 
-def test_single_server_websocket_clients_accept_compact_url_overrides(
+def test_single_connection_websocket_clients_accept_compact_url_overrides(
     document: dict[str, Any],
 ) -> None:
     deployed = deepcopy(document)

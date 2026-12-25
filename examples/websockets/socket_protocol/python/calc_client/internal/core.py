@@ -112,41 +112,41 @@ class _NotificationHub:
 
 
 class WebSocketTransportSource(Protocol):
-    """Where the client gets the transport of one server from."""
+    """Resolves the transport for a named connection."""
 
-    async def get(self, server: str | None) -> ClientTransport: ...
+    async def get(self, connection: str | None) -> ClientTransport: ...
 
     async def close(self) -> None: ...
 
 
 class _StaticTransports:
-    """The transports a caller passed in, keyed by server."""
+    """The transports a caller passed in, keyed by connection."""
 
-    def __init__[ServerT: str](
+    def __init__[ConnectionT: str](
         self,
-        transports: ClientTransport | Mapping[ServerT, ClientTransport],
+        transports: ClientTransport | Mapping[ConnectionT, ClientTransport],
     ) -> None:
         self._single = None if isinstance(transports, Mapping) else transports
         self._transports = (
-            {str(server): transport for server, transport in transports.items()}
+            {str(connection): transport for connection, transport in transports.items()}
             if isinstance(transports, Mapping)
             else {}
         )
 
-    async def get(self, server: str | None) -> ClientTransport:
+    async def get(self, connection: str | None) -> ClientTransport:
         if self._single is not None:
             return self._single
-        if server is not None:
+        if connection is not None:
             try:
-                return self._transports[server]
+                return self._transports[connection]
             except KeyError as error:
                 raise WebSocketTransportError(
-                    f"No transport is configured for server {server!r}"
+                    f"No transport is configured for connection {connection!r}"
                 ) from error
         if len(self._transports) == 1:
             return next(iter(self._transports.values()))
         raise WebSocketTransportError(
-            "The route has no server and cannot be dispatched across "
+            "The operation has no connection and cannot be dispatched across "
             "multiple transports"
         )
 
@@ -266,10 +266,10 @@ class WebSocketStream[PayloadT]:
 
 
 class WebSocketClientCore:
-    def __init__[ServerT: str](
+    def __init__[ConnectionT: str](
         self,
         transports: ClientTransport
-        | Mapping[ServerT, ClientTransport]
+        | Mapping[ConnectionT, ClientTransport]
         | WebSocketTransportSource,
         *,
         close_transport: bool = True,
@@ -299,7 +299,7 @@ class WebSocketClientCore:
         self._retry_attempt_timeout = retry_attempt_timeout
         if isinstance(transports, Mapping) or hasattr(transports, "request"):
             static = cast(
-                ClientTransport | Mapping[ServerT, ClientTransport], transports
+                ClientTransport | Mapping[ConnectionT, ClientTransport], transports
             )
             self._source = _StaticTransports(static)
         else:
@@ -493,7 +493,7 @@ class WebSocketClientCore:
         try:
             async with waiting if waiting is not None else nullcontext():
                 live = transport or await self._transport_for(
-                    route.server if call is None else call.server
+                    route.connection if call is None else call.connection
                 )
                 if self._closed and not state.cleanup:
                     raise WebSocketConnectionLostError(
@@ -532,7 +532,7 @@ class WebSocketClientCore:
         state: _RequestState,
     ) -> Any:
         call = WebSocketClientCall(
-            route, deepcopy(payload), attempt, call_id, route.server, transport
+            route, deepcopy(payload), attempt, call_id, route.connection, transport
         )
         started = perf_counter()
         managers = []
@@ -591,9 +591,9 @@ class WebSocketClientCore:
         self,
         method: str | None = None,
         *,
-        server: str | None = None,
+        connection: str | None = None,
     ) -> AsyncIterator[dict[str, Any]]:
-        return self._notifications(method, server)
+        return self._notifications(method, connection)
 
     def subscribe[PayloadT](
         self,
@@ -631,7 +631,7 @@ class WebSocketClientCore:
         )
         opened = False
         while not self._closed:
-            transport = await self._notification_transport(notification.server)
+            transport = await self._notification_transport(notification.connection)
             if transport is None:
                 return
             hub = self._hubs.get(id(transport))
@@ -653,7 +653,7 @@ class WebSocketClientCore:
                 result = await self._request_attempt(
                     WebSocketRouteInfo(
                         method=f"{notification.method}.open",
-                        server=notification.server,
+                        connection=notification.connection,
                         result_adapter=TypeAdapter(_StreamAck),
                     ),
                     payload,
@@ -750,7 +750,7 @@ class WebSocketClientCore:
                         await self._request_attempt(
                             WebSocketRouteInfo(
                                 method=f"{notification.method}.cancel",
-                                server=notification.server,
+                                connection=notification.connection,
                                 result_adapter=TypeAdapter(Any),
                             ),
                             {"streamId": subscription_id},
@@ -764,7 +764,7 @@ class WebSocketClientCore:
         notification: WebSocketNotificationInfo[PayloadT],
     ) -> AsyncIterator[PayloadT]:
         async with aclosing(
-            self._notifications(notification.method, notification.server)
+            self._notifications(notification.method, notification.connection)
         ) as stream:
             async for message in stream:
                 try:
@@ -778,11 +778,11 @@ class WebSocketClientCore:
     async def _notifications(
         self,
         method: str | None,
-        server: str | None,
+        connection: str | None,
     ) -> AsyncGenerator[dict[str, Any], None]:
         subscriber = _Subscriber(method, self._notification_queue_size)
         while not self._closed:
-            transport = await self._notification_transport(server)
+            transport = await self._notification_transport(connection)
             if transport is None:
                 return
             hub = self._hubs.get(id(transport))
@@ -826,9 +826,9 @@ class WebSocketClientCore:
                     hub.subscribers.remove(subscriber)
 
     async def _notification_transport(
-        self, server: str | None
+        self, connection: str | None
     ) -> ClientTransport | None:
-        opening = asyncio.create_task(self._transport_for(server))
+        opening = asyncio.create_task(self._transport_for(connection))
         closing = asyncio.create_task(self._closing.wait())
         try:
             await asyncio.wait((opening, closing), return_when=asyncio.FIRST_COMPLETED)
@@ -933,12 +933,12 @@ class WebSocketClientCore:
             if self._source_closed is not None:
                 self._source_closed.remove_done_callback(self._source_finished)
 
-    async def _transport_for(self, server: str | None) -> ClientTransport:
+    async def _transport_for(self, connection: str | None) -> ClientTransport:
         if self._closed:
             raise WebSocketConnectionLostError(
                 sent=False, reason="The WebSocket client is closed"
             )
-        transport = await self._source.get(server)
+        transport = await self._source.get(connection)
         if self._closed:
             raise WebSocketConnectionLostError(
                 sent=False, reason="The WebSocket client is closed"

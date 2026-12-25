@@ -44,7 +44,7 @@ class Clock:
 
 def pool(runtime, factory, **options):
     return runtime.WebSocketTransportPool(
-        endpoints=[SimpleNamespace(server="a", url="ws://test", subprotocols=())],
+        endpoints=[SimpleNamespace(connection="a", url="ws://test", subprotocols=())],
         transport_factory=factory,
         request_timeout=None,
         **options,

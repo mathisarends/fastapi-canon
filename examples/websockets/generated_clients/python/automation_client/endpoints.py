@@ -6,13 +6,13 @@ from dataclasses import dataclass, replace
 from enum import StrEnum
 
 from automation_client.internal import (
-    WebSocketServerInfo,
-    WebSocketServerVariable,
+    WebSocketConnectionInfo,
+    WebSocketConnectionVariable,
     WebSocketTransportDescriptor,
 )
 
 
-class ServerName(StrEnum):
+class ConnectionName(StrEnum):
     BROWSER = "browser"
     PRODUCTION = "production"
     STREAMING = "streaming"
@@ -20,17 +20,17 @@ class ServerName(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Endpoint:
-    server: ServerName
+    connection: ConnectionName
     url: str
     subprotocols: tuple[str, ...] = ()
 
 
-_SERVERS = {
-    ServerName.BROWSER: WebSocketServerInfo(
+_CONNECTIONS = {
+    ConnectionName.BROWSER: WebSocketConnectionInfo(
         name="browser",
         url="{baseUrl}/browser/ws",
         variables={
-            "baseUrl": WebSocketServerVariable(
+            "baseUrl": WebSocketConnectionVariable(
                 default="{baseUrl}",
             ),
         },
@@ -40,11 +40,11 @@ _SERVERS = {
             options={"frameType": "text"},
         ),
     ),
-    ServerName.PRODUCTION: WebSocketServerInfo(
+    ConnectionName.PRODUCTION: WebSocketConnectionInfo(
         name="production",
         url="{baseUrl}/automation/ws",
         variables={
-            "baseUrl": WebSocketServerVariable(
+            "baseUrl": WebSocketConnectionVariable(
                 default="{baseUrl}",
             ),
         },
@@ -54,11 +54,11 @@ _SERVERS = {
             options={"frameType": "text"},
         ),
     ),
-    ServerName.STREAMING: WebSocketServerInfo(
+    ConnectionName.STREAMING: WebSocketConnectionInfo(
         name="streaming",
         url="{baseUrl}/browser/stream",
         variables={
-            "baseUrl": WebSocketServerVariable(
+            "baseUrl": WebSocketConnectionVariable(
                 default="{baseUrl}",
             ),
         },
@@ -73,17 +73,17 @@ _SERVERS = {
 
 
 def endpoint(
-    server: ServerName, values: Mapping[str, str | None] | None = None
+    connection: ConnectionName, values: Mapping[str, str | None] | None = None
 ) -> Endpoint:
-    """Resolve one declared server, ignoring variables it does not declare."""
-    info = _SERVERS[server]
+    """Resolve one declared connection, ignoring variables it does not declare."""
+    info = _CONNECTIONS[connection]
     supplied = {
         name: value
         for name, value in (values or {}).items()
         if name in info.variables and value is not None
     }
     return Endpoint(
-        server=server,
+        connection=connection,
         url=info.resolve(supplied),
         subprotocols=info.transport.subprotocols if info.transport else (),
     )
@@ -94,7 +94,7 @@ def browser(
     base_url: str = "{baseUrl}",
 ) -> Endpoint:
     return endpoint(
-        ServerName.BROWSER,
+        ConnectionName.BROWSER,
         {
             "baseUrl": base_url,
         },
@@ -106,7 +106,7 @@ def production(
     base_url: str = "{baseUrl}",
 ) -> Endpoint:
     return endpoint(
-        ServerName.PRODUCTION,
+        ConnectionName.PRODUCTION,
         {
             "baseUrl": base_url,
         },
@@ -118,7 +118,7 @@ def streaming(
     base_url: str = "{baseUrl}",
 ) -> Endpoint:
     return endpoint(
-        ServerName.STREAMING,
+        ConnectionName.STREAMING,
         {
             "baseUrl": base_url,
         },
@@ -127,21 +127,23 @@ def streaming(
 
 def resolve_endpoints(
     variables: Mapping[str, str | None] | None = None,
-    overrides: Mapping[ServerName, str | Endpoint] | None = None,
+    overrides: Mapping[ConnectionName, str | Endpoint] | None = None,
 ) -> tuple[Endpoint, ...]:
-    """Resolve every declared server, then apply the caller's overrides."""
-    resolved = {server: endpoint(server, variables) for server in _SERVERS}
-    for server, override in (overrides or {}).items():
-        if server not in resolved:
-            raise ValueError(f"Unknown server {server!r}")
-        if isinstance(override, Endpoint) and override.server != server:
+    """Resolve every declared connection, then apply the caller's overrides."""
+    resolved = {
+        connection: endpoint(connection, variables) for connection in _CONNECTIONS
+    }
+    for connection, override in (overrides or {}).items():
+        if connection not in resolved:
+            raise ValueError(f"Unknown connection {connection!r}")
+        if isinstance(override, Endpoint) and override.connection != connection:
             raise ValueError(
-                f"Endpoint override for {server!r} declares {override.server!r}"
+                f"Endpoint override for {connection!r} declares {override.connection!r}"
             )
-        resolved[server] = (
+        resolved[connection] = (
             override
             if isinstance(override, Endpoint)
-            else replace(resolved[server], url=_websocket_url(override))
+            else replace(resolved[connection], url=_websocket_url(override))
         )
     return tuple(resolved.values())
 

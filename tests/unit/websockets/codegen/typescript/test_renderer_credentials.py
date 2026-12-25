@@ -50,7 +50,7 @@ def test_async_credentials_refresh_rejection_budget_and_close(compiled_typescrip
               heartbeatIntervalMs: null, reconnectRandom: () => 0,
               onStateChange: (_, state, error) => states.push({state, error}),
               onCredentialsExpired: async ({endpoint, signal}) => {
-                assert(endpoint.url); assert(endpoint.server);
+                assert(endpoint.url); assert(endpoint.connection);
                 assert(signal instanceof AbortSignal);
                 renewals++;
                 await Promise.resolve();

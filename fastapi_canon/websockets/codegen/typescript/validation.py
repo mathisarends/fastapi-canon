@@ -28,7 +28,7 @@ _CONNECT_OPTIONS = (
     "eager",
     "notificationQueueSize",
     "requestTimeoutMs",
-    "servers",
+    "connections",
     "socketFactory",
     "reconnectMaxAttempts",
     "reconnectShouldRetry",
@@ -45,32 +45,32 @@ def validate(
     client_name: str,
 ) -> None:
     nodes = view.children
-    if not ir.servers and not ir.dedicated_only:
+    if not ir.connections and not ir.dedicated_only:
         raise UnsupportedSchemaError(
-            "A WebSocket client requires at least one OpenRPC server"
+            "A WebSocket client requires at least one WebSocket connection in OpenRPC"
         )
     invalid = [
-        server.name
-        for server in ir.servers
-        if server.transport is None or server.transport.type != "websocket"
+        connection.name
+        for connection in ir.connections
+        if connection.transport is None or connection.transport.type != "websocket"
     ]
     if invalid:
         raise UnsupportedSchemaError(
             "WebSocket generation requires websocket transport descriptors for: "
             + ", ".join(invalid)
         )
-    if len(ir.servers) > 1:
+    if len(ir.connections) > 1:
         unassigned = [
             item.wire_name
             for item in chain[RouteDecl | NotificationDecl](
                 ir.operations, ir.notifications
             )
-            if item.server is None
+            if item.connection is None
         ]
         if unassigned:
             raise UnsupportedSchemaError(
-                "Routes need a server when generating multiple WebSocket "
-                "connections: " + ", ".join(unassigned)
+                "Operations must select one of the declared connections: "
+                + ", ".join(unassigned)
             )
     if not VALID_IDENTIFIER.fullmatch(client_name):
         raise UnsupportedSchemaError(
@@ -122,7 +122,7 @@ def validate(
             for variable in connect_variables(ir)
         ),
     ]
-    if len(ir.servers) == 1:
+    if len(ir.connections) == 1:
         connect_options.append(NameBinding("<connect.url>", "url"))
     if ir.binary_streams:
         connect_options.extend(
@@ -152,10 +152,10 @@ def validate(
             ),
         )
     assert_unique_names(
-        "servers",
+        "connections",
         (
-            NameBinding(server.name, typescript_identifier(server.name))
-            for server in ir.servers
+            NameBinding(connection.name, typescript_identifier(connection.name))
+            for connection in ir.connections
         ),
     )
     assert_unique_names(
@@ -172,12 +172,12 @@ def validate(
             for socket in ir.sockets
         ),
     )
-    for server in ir.servers:
+    for connection in ir.connections:
         assert_unique_names(
-            f"server {server.name}",
+            f"connection {connection.name}",
             (
                 NameBinding(variable.name, typescript_identifier(variable.name))
-                for variable in server.variables
+                for variable in connection.variables
             ),
         )
 
@@ -260,8 +260,8 @@ def _validate_exports(
     ir: ClientIr, nodes: tuple[NamespaceViewNode, ...], client_name: str
 ) -> None:
     runtime = {*_RUNTIME_NAMES, "problemFrom", "errorFromResponse"}
-    if ir.servers:
-        runtime.update(("Endpoint", "ServerName", "endpoints", "servers"))
+    if ir.connections:
+        runtime.update(("Endpoint", "ConnectionName", "endpoints", "connections"))
     if ir.operations:
         runtime.add("routes")
     if ir.notifications:

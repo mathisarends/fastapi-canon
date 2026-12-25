@@ -36,8 +36,8 @@ export type {
 } from "./core.js";
 export * from "./errors.js";
 export { routes, notifications } from "./routes.js";
-export { endpoints, servers } from "./endpoints.js";
-export type { Endpoint, ServerName } from "./endpoints.js";
+export { endpoints, connections } from "./endpoints.js";
+export type { Endpoint, ConnectionName } from "./endpoints.js";
 export { WebSocketTransport } from "./transport.js";
 export type {
   WebSocketCredentials,

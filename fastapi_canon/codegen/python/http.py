@@ -62,7 +62,7 @@ class PythonMethod:
     socket: str = ""
     url: Self | None = None
     session: tuple[str, ...] = ()
-    server: str = ""
+    connection: str = ""
     imports: frozenset[str] = frozenset()
     models: frozenset[str] = frozenset()
     annotations: Mapping[str, Set[str]] = field(default_factory=dict)

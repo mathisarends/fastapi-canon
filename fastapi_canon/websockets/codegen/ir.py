@@ -134,7 +134,7 @@ class RouteDecl:
     description: str = ""
     tags: tuple[str, ...] = ()
     errors: tuple[ErrorDecl, ...] = ()
-    server: str | None = None
+    connection: str | None = None
     deprecated: bool = False
     idempotent: bool = False
     params_optional: bool = False
@@ -164,7 +164,7 @@ class ErrorDecl:
 
 
 @dataclass(frozen=True, slots=True)
-class ServerVariableDecl:
+class ConnectionVariableDecl:
     name: str
     default: str
     description: str = ""
@@ -184,12 +184,12 @@ class TransportDecl:
 
 
 @dataclass(frozen=True, slots=True)
-class ServerDecl:
+class ConnectionDecl:
     name: str
     url: str
     summary: str = ""
     description: str = ""
-    variables: tuple[ServerVariableDecl, ...] = ()
+    variables: tuple[ConnectionVariableDecl, ...] = ()
     transport: TransportDecl | None = None
 
 
@@ -203,11 +203,11 @@ class BinaryStreamDecl:
     summary: str = ""
     description: str = ""
     tags: tuple[str, ...] = ()
-    variables: tuple[ServerVariableDecl, ...] = ()
+    variables: tuple[ConnectionVariableDecl, ...] = ()
     subprotocols: tuple[str, ...] = ()
     direction: str = "server-to-client"
     input_media_type: str | None = None
-    call_variables: tuple[ServerVariableDecl, ...] = ()
+    call_variables: tuple[ConnectionVariableDecl, ...] = ()
     query: tuple[ParamDecl, ...] = ()
 
     @property
@@ -246,9 +246,9 @@ class SocketDecl:
     message_types: tuple[str, ...]
     summary: str = ""
     description: str = ""
-    variables: tuple[ServerVariableDecl, ...] = ()
+    variables: tuple[ConnectionVariableDecl, ...] = ()
     subprotocols: tuple[str, ...] = ()
-    call_variables: tuple[ServerVariableDecl, ...] = ()
+    call_variables: tuple[ConnectionVariableDecl, ...] = ()
     protocol: SocketProtocolDecl | None = None
     client_message: TypeExpr | None = None
     server_message: TypeExpr | None = None
@@ -277,7 +277,7 @@ class NotificationDecl:
     payload: TypeExpr
     message: TypeExpr
     summary: str = ""
-    server: str | None = None
+    connection: str | None = None
     subscription: bool = False
     params_model: str | None = None
     params_optional: bool = False
@@ -294,7 +294,7 @@ class ClientIr:
     protocol_version: int | None = None
     heartbeat: bool = False
     request_metadata: bool = False
-    servers: tuple[ServerDecl, ...] = ()
+    connections: tuple[ConnectionDecl, ...] = ()
     declarations: tuple[Declaration, ...] = ()
     root_operations: tuple[RouteDecl, ...] = ()
     api: tuple[ApiNode, ...] = ()
@@ -305,7 +305,7 @@ class ClientIr:
     @property
     def dedicated_only(self) -> bool:
         return bool(self.sockets or self.binary_streams) and not (
-            self.servers or self.operations or self.notifications
+            self.connections or self.operations or self.notifications
         )
 
     @property
@@ -368,14 +368,14 @@ def ref_name(schema: Mapping[str, Any]) -> str:
     return str(schema["$ref"].rsplit("/", 1)[-1])
 
 
-def connect_variables(ir: ClientIr) -> tuple[ServerVariableDecl, ...]:
-    merged: dict[str, ServerVariableDecl] = {}
-    for declaration in chain[ServerDecl | BinaryStreamDecl | SocketDecl](
-        ir.servers, ir.binary_streams, ir.sockets
+def connect_variables(ir: ClientIr) -> tuple[ConnectionVariableDecl, ...]:
+    merged: dict[str, ConnectionVariableDecl] = {}
+    for declaration in chain[ConnectionDecl | BinaryStreamDecl | SocketDecl](
+        ir.connections, ir.binary_streams, ir.sockets
     ):
         for variable in declaration.variables:
             if (
-                not isinstance(declaration, ServerDecl)
+                not isinstance(declaration, ConnectionDecl)
                 and variable in declaration.call_variables
             ):
                 continue

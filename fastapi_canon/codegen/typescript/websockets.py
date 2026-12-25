@@ -49,9 +49,9 @@ def websocket_transport(
     ir = build_ir(document)
     if not (ir.operations or ir.notifications or ir.binary_streams or ir.sockets):
         return
-    if not ir.servers and not ir.dedicated_only:
+    if not ir.connections and not ir.dedicated_only:
         raise UnsupportedContractError(
-            "The app SDK needs a server in the OpenRPC contract"
+            "The app SDK needs a WebSocket connection in the OpenRPC contract"
         )
     result.websocket_errors = tuple(
         schema_name(code) + "Error" for code in named_error_codes(ir)
@@ -118,9 +118,9 @@ def websocket_transport(
                 [f"() => this.websocket().then((c) => c.{member}())", SIGNAL],
                 BODY_INDENT,
             )
-        session = server = None
+        session = connection = None
         if isinstance(op, RouteDecl | NotificationDecl) and op.session:
-            session, server = op.session, op.server
+            session, connection = op.session, op.connection
         result.operations.append(
             SdkOperation(
                 path=path if len(path) > 1 else ("websocket", *path),
@@ -128,7 +128,7 @@ def websocket_transport(
                 session=None
                 if session is None
                 else tuple(map(typescript_identifier, session.split("."))),
-                server=server,
+                connection=connection,
                 arguments=arguments,
                 returns=returns,
                 body=(body,),
