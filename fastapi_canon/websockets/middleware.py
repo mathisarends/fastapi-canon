@@ -7,7 +7,7 @@ from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, nullcontext
 from contextvars import ContextVar
 from dataclasses import dataclass
-from typing import Protocol
+from typing import Protocol, Self
 
 from .activity import NotifyActivity, activity_for
 from .connection import (
@@ -161,6 +161,9 @@ class Middleware:
     async def stream_frame_received(self, connection: Connection, size: int) -> None:
         pass
 
+    def _with_defaults(self, installed: Middleware) -> Self:
+        return self
+
 
 @asynccontextmanager
 async def middleware_scope(
@@ -293,6 +296,15 @@ def record_error(error: BaseException) -> None:
         state.record_error(error)
 
 
+def _configured_middleware(
+    declared: Middleware, defaults: Sequence[Middleware]
+) -> Middleware:
+    for installed in defaults:
+        if isinstance(declared, type(installed)):
+            return declared._with_defaults(installed)
+    return declared
+
+
 @asynccontextmanager
 async def serving_scope(
     endpoint: ServedEndpoint,
@@ -306,7 +318,7 @@ async def serving_scope(
         for item in defaults
         if not any(isinstance(explicit, type(item)) for explicit in declared)
     )
-    chain = (*declared, *automatic)
+    chain = (*(_configured_middleware(item, defaults) for item in declared), *automatic)
     state = (
         ServingState(
             ConnectionScope(endpoint, socket.handshake),

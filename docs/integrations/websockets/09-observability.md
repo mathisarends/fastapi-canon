@@ -32,13 +32,14 @@ async def frames() -> AsyncIterator[bytes]:
     yield b"frame"
 ```
 
-`WebSocket(...)` takes the same option. It replaces the automatic
-instrumentation on that connection.
+`WebSocket(...)` takes the same option. The connection uses the app's
+tracer and meter, including providers from an SDK factory. Supply a provider
+on the connection to override that signal.
 
 ## Configure signals and providers
 
-Use global providers with `Telemetry()` or supply existing providers. An SDK
-factory opens at application startup. Use automatic instrumentation for it.
+Without app instrumentation, `Telemetry()` uses global providers.
+Pass SDK factories to the app's `Telemetry`.
 
 ```python
 from fastapi_canon.integrations.opentelemetry import SdkProviders

@@ -186,7 +186,8 @@ you register handlers after creating a `Feature`.
   with `Telemetry(...).websocket_middleware(...)`. Set `tracing=`, `metrics=`
   and `sdk=` on `Telemetry`. Pass booleans for `connection_spans=`,
   `propagate_baggage=` and `record_exceptions=` and a callable or `None` for
-  `exclude=` on the middleware.
+  `exclude=` on the middleware. Unspecified WebSocket providers follow the
+  app's tracer and meter. Supply a provider to override it for one connection.
 
 #### Commands and check reports
 
