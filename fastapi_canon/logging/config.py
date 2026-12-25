@@ -94,7 +94,7 @@ class RequestLogging:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Logging:
+class LoggingConfig:
     level: _Level = "INFO"
     format: Literal["json", "console"] = "json"
     stream: Literal["stdout", "stderr"] = "stdout"
@@ -163,7 +163,7 @@ def _validate_output(output: str, stream: str, *, exclusive: object) -> None:
         raise FeatureConfigurationError("logging.exclusive must be a bool")
 
 
-def _levels(config: Logging) -> Mapping[str, _LoggerLevel]:
+def _levels(config: LoggingConfig) -> Mapping[str, _LoggerLevel]:
     if not isinstance(config.overrides, Mapping):
         raise FeatureConfigurationError("logging.overrides expects logger names")
     _names(tuple(config.overrides), "logging.overrides")
