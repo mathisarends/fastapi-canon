@@ -96,10 +96,12 @@ def _main() -> None:
 
         (working / "fastapi-canon.toml").write_text(
             '[codegen]\nversion = 2\napp = "app:app"\n'
-            '[codegen.targets.typescript]\ngenerator = "sse"\noutput = "typescript"\n'
+            '[codegen.targets.typescript]\ntransports = ["sse"]\n'
+            'output = "typescript"\n'
             'diagnostics = "typescript-diagnostics.json"\n'
-            '[codegen.targets.python]\ngenerator = "sse"\nlanguage = "python"\n'
-            'output = "sdk"\ndiagnostics = "python-diagnostics.json"\nstrict = true\n'
+            '[codegen.targets.python]\ntransports = ["sse"]\nlanguage = "python"\n'
+            'output = "."\npackage = "sdk"\n'
+            'diagnostics = "python-diagnostics.json"\nstrict = true\n'
             f'python-http-client = "{args.http_client}"\n',
             encoding="utf-8",
         )
@@ -120,7 +122,7 @@ def _main() -> None:
         contract = json.loads((working / "contracts/openapi.json").read_text())
         assert contract["openapi"] == "3.2.0"
         for language, output, client_file in [
-            ("typescript", "typescript", "client.ts"),
+            ("typescript", "typescript", "src/client.ts"),
             ("python", "sdk", "client.py"),
         ]:
             report = json.loads((working / f"{language}-diagnostics.json").read_text())
@@ -132,10 +134,11 @@ def _main() -> None:
             )
             assert len(report["generation"]["schema_sha256"]) == 64
             manifest = json.loads(
-                (working / output / ".fastapi-canon-sse.json").read_text()
+                (working / output / ".canon-app-sdk.json").read_text()
             )
             assert manifest["generation"] == report["generation"]
-            assert client_file in manifest["files"]
+            relative = f"sdk/{client_file}" if language == "python" else client_file
+            assert relative in manifest["files"]
             assert report["validation"]["full_json_schema"] is False
             assert report["validation"]["events"] == {
                 "phase": "iteration",
@@ -155,7 +158,7 @@ def _main() -> None:
 import asyncio
 import httpx
 from pydantic import ValidationError
-from sdk import Client, RequestOptions, EventStreamParseError
+from sdk import ApiClient, RequestOptions, EventStreamParseError
 from sdk.models import Event
 async def main():
     for invalid in ('x', 'Bad', 'x' * 21):
@@ -172,7 +175,7 @@ async def main():
         return httpx.Response(200, headers={"Content-Type":"text/event-stream"},
             content=payload)
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-        async with Client("http://example.test", http_client=http) as client:
+        async with ApiClient("http://example.test", http_client=http) as client:
             for arguments in ({'run_id': 'bad'}, {'run_id': 'run_ok', 'limit': 0}):
                 try:
                     client.events(**arguments)
@@ -239,8 +242,10 @@ asyncio.run(main())
                 "--moduleResolution",
                 "Bundler",
                 "--skipLibCheck",
+                "--lib",
+                "ES2022,DOM,DOM.Iterable,ESNext.Disposable",
                 "--noEmit",
-                "typescript/index.ts",
+                "typescript/src/index.ts",
             ],
             cwd=working,
             check=True,

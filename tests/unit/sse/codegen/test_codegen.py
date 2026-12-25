@@ -14,7 +14,7 @@ from fastapi_canon.sse.codegen import (
     generate_typescript,
     write_files,
 )
-from tests.fixtures.generation import run_generate, save_contract
+from tests.fixtures.generation import run_generate, save_contract, stream_sdk
 
 
 @pytest.mark.parametrize(
@@ -26,29 +26,31 @@ def test_generation_adds_provenance_to_an_older_manifest(tmp_path, target, backe
     write_files(output, {"stale.txt": "old"})
     handwritten = output / "handwritten.txt"
     handwritten.write_text("keep", encoding="utf-8")
-    sdk = {"generator": "sse", "language": target, "output": "sdk"}
+    sdk = stream_sdk(target)
     if backend:
         sdk["python-http-client"] = backend
     older = (output / MANIFEST).read_bytes()
     assert run_generate(tmp_path, {"sdk": sdk}, "--check") == 1
     assert (output / MANIFEST).read_bytes() == older
     assert run_generate(tmp_path, {"sdk": sdk}) == 0
-    manifest = json.loads((output / MANIFEST).read_bytes())
+    assert not (output / MANIFEST).exists()
+    current = output / ".canon-app-sdk.json"
+    manifest = json.loads(current.read_bytes())
     assert manifest["generation"]["target"] == target
     assert manifest["generation"]["python_http_client"] == backend
     assert manifest["files"] == sorted(
-        path.relative_to(output).as_posix()
+        path.relative_to(tmp_path if backend else output).as_posix()
         for path in output.rglob("*")
-        if path.is_file() and path.name not in {MANIFEST, "handwritten.txt"}
+        if path.is_file() and path.name != "handwritten.txt"
     )
     assert not (output / "stale.txt").exists()
     assert handwritten.read_text() == "keep"
     assert run_generate(tmp_path, {"sdk": sdk}, "--check") == 0
     manifest["generation"]["generator_version"] = "0.0.1"
-    (output / MANIFEST).write_text(json.dumps(manifest), encoding="utf-8")
-    stale = (output / MANIFEST).read_bytes()
+    current.write_text(json.dumps(manifest), encoding="utf-8")
+    stale = current.read_bytes()
     assert run_generate(tmp_path, {"sdk": sdk}, "--check") == 1
-    assert (output / MANIFEST).read_bytes() == stale
+    assert current.read_bytes() == stale
 
 
 def test_ir_and_types_are_typed_and_streams_only():
@@ -78,10 +80,10 @@ def test_ir_and_types_are_typed_and_streams_only():
 
 def test_included_operations_limit_the_generated_streams(tmp_path):
     save_contract(tmp_path, "openapi", export_schema(app))
-    sdk = {"generator": "sse", "language": "python", "output": "sdk"}
+    sdk = stream_sdk("python")
     selected = {**sdk, "include-operations": ["stream_run_events"]}
     assert run_generate(tmp_path, {"sdk": selected}) == 0
-    client = (tmp_path / "sdk/_root/api.py").read_text()
+    client = (tmp_path / "sdk/sse/_root/api.py").read_text()
     assert "stream_run_events" in client and "stream_prompt" not in client
     assert run_generate(tmp_path, {"sdk": selected}, "--check") == 0
     unknown = {**sdk, "include-operations": ["missing"]}
@@ -181,10 +183,14 @@ def test_committed_contracts_and_clients_are_current(project):
 @pytest.mark.parametrize("language", ["typescript", "python"])
 def test_check_detects_contract_and_client_drift_without_writing(tmp_path, language):
     application = "examples.sse.agent_runs:app"
-    targets = {"sdk": {"generator": "sse", "language": language, "output": "sdk"}}
+    targets = {"sdk": stream_sdk(language)}
     assert run_generate(tmp_path, targets, app=application) == 0
     assert run_generate(tmp_path, targets, "--check", app=application) == 0
-    model = tmp_path / "sdk" / ("types.ts" if language == "typescript" else "models.py")
+    model = (
+        tmp_path
+        / "sdk"
+        / ("src/models.ts" if language == "typescript" else "models.py")
+    )
     model.write_text("stale")
     assert run_generate(tmp_path, targets, "--check", app=application) == 1
     assert model.read_text() == "stale"

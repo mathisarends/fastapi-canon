@@ -7,13 +7,6 @@ import sys
 import tempfile
 from pathlib import Path
 
-from fastapi_canon.websockets.codegen import (
-    PythonClientOptions,
-    TypeScriptClientOptions,
-    generate_python_client,
-    generate_typescript_client,
-)
-
 _ROOT = Path(__file__).resolve().parents[1]
 
 
@@ -27,15 +20,26 @@ def _main() -> None:
     with tempfile.TemporaryDirectory(prefix="canon-websocket-consumer-") as temporary:
         working = Path(temporary)
         python = working / "consumer_client"
-        typescript = working / "typescript"
-        python_options = PythonClientOptions(package="consumer_client")
-        typescript_options = TypeScriptClientOptions()
-        generate_python_client(document, python, python_options)
-        generate_typescript_client(document, typescript, typescript_options)
-        assert not generate_python_client(document, python, python_options, check=True)
-        assert not generate_typescript_client(
-            document, typescript, typescript_options, check=True
+        (working / "contracts").mkdir()
+        shutil.copyfile(args.schema, working / "contracts/openrpc.json")
+        (working / "fastapi-canon.toml").write_text(
+            """[codegen]
+version = 2
+[codegen.targets.python]
+transports = ["websocket"]
+language = "python"
+output = "."
+package = "consumer_client"
+[codegen.targets.typescript]
+transports = ["websocket"]
+language = "typescript"
+output = "typescript"
+""",
+            encoding="utf-8",
         )
+        command = [sys.executable, "-I", "-m", "fastapi_canon", "generate"]
+        subprocess.run(command, cwd=working, check=True, timeout=30)
+        subprocess.run([*command, "--check"], cwd=working, check=True, timeout=30)
         assert compileall.compile_dir(python, quiet=1)
         subprocess.run(
             [
@@ -50,13 +54,14 @@ def _main() -> None:
         )
         ruff = shutil.which("ruff")
         assert ruff, "Install Ruff in the consumer-check environment"
+        rules = str(_ROOT / "fastapi_canon/websockets/.ruff.toml")
         subprocess.run(
-            [ruff, "check", str(python)],
+            [ruff, "check", "--config", rules, str(python)],
             check=True,
             cwd=_ROOT,
         )
         subprocess.run(
-            [ruff, "format", "--check", str(python)],
+            [ruff, "format", "--config", rules, "--check", str(python)],
             check=True,
             cwd=_ROOT,
         )
@@ -77,10 +82,10 @@ def _main() -> None:
                 "--moduleResolution",
                 "Bundler",
                 "--lib",
-                "ES2022,DOM,ESNext.Disposable",
+                "ES2022,DOM,DOM.Iterable,ESNext.Disposable",
                 "--skipLibCheck",
                 "--noEmit",
-                "typescript/index.ts",
+                "typescript/src/index.ts",
             ],
             cwd=working,
             check=True,

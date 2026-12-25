@@ -1,5 +1,6 @@
 import re
 from collections.abc import Mapping
+from pathlib import Path
 from typing import Any
 
 from pydantic import JsonValue
@@ -22,13 +23,15 @@ class SdkOperations:
         self.entries: dict[str, dict[str, str]] = {}
 
     def select(
-        self, documents: dict[str, Any], target: TargetConfig
+        self, documents: dict[str, Any], target: TargetConfig, contracts: Path
     ) -> dict[str, dict[str, JsonValue]]:
         required = target.sdk_contracts if target.transports else {"openapi"}
         if missing := required - documents.keys():
             raise GenerationError(
                 f"Target {target.name} needs a registered or saved contract for "
-                + ", ".join(sorted(missing))
+                + ", ".join(
+                    f"{kind} ({contracts / kind}.json)" for kind in sorted(missing)
+                )
             )
         selected = {k: v for k, v in documents.items() if k in target.sdk_contracts}
         if target.bindings and not selected.get("openrpc", {}).get("x-canon-sockets"):

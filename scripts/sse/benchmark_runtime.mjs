@@ -8,7 +8,7 @@ const events = Number(eventArg);
 const iterations = Number(iterationArg);
 const rounds = Number(roundArg);
 const { createClient } = await import(pathToFileURL(resolve(sdk, "index.js")).href);
-const { parseSSE } = await import(pathToFileURL(resolve(sdk, "transport/sse.js")).href);
+const { parseSSE } = await import(pathToFileURL(resolve(sdk, "runtime/sse/transport/sse.js")).href);
 const payloads = JSON.parse(await readFile(payloadPath, "utf8"));
 const encoder = new TextEncoder();
 let activeChunks = [];
@@ -85,6 +85,7 @@ for (const name of ["small", "nested", "fragmented"]) {
   }, iterations, events);
 }
 
+await client.close();
 if (sink === undefined) throw new Error("Benchmark did not execute");
 process.stdout.write(JSON.stringify({
   version: process.version,

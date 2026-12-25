@@ -57,8 +57,6 @@ db = "fastapi_canon.cli.database:main"
 
 [project.entry-points."fastapi_canon.generators"]
 app-sdk = "fastapi_canon.codegen.app_sdk:GENERATOR"
-sse = "fastapi_canon.sse.codegen.generator:GENERATOR"
-websockets = "fastapi_canon.websockets.codegen.generator:GENERATOR"
 
 [project.entry-points."fastapi_canon.telemetry_resources"]
 httpx = "fastapi_canon.integrations.opentelemetry.httpx:HttpxClients"

@@ -385,10 +385,15 @@ def package_exports(
             raise ClientNameError(
                 f"Invalid or duplicate Python WebSocket export: {name}"
             )
+        seen.add(name)
         lines.append(("websocket.models", local, name))
-    return "".join(
+    imports = "".join(
         python_import(f".{module}", [f"{name} as {public}"]) + "\n"
         for module, name, public in sorted(
             lines, key=lambda row: (row[0], row[1].casefold())
         )
     )
+    exports = "".join(
+        f'    "{name}",\n' for name in sorted(seen, key=lambda n: (not n.isupper(), n))
+    )
+    return f"{imports}\n__all__ = [\n{exports}]\n"

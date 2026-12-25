@@ -37,7 +37,7 @@ from fastapi_canon import (
 from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 from starlette.types import Message, Receive, Send
 from starlette.types import Scope as ASGIScope
-from tests.fixtures.generation import run_generate
+from tests.fixtures.generation import run_generate, stream_sdk
 
 AUTH = {"Authorization": "Bearer demo"}
 
@@ -501,7 +501,10 @@ def export_and_generate(root: Path, language: str) -> str:
     document = export_schema(app)
     assert document["openapi"] == "3.2.0"
     assert app.openapi() == cached
-    targets = {"sdk": {"generator": "sse", "language": language, "output": "sdk"}}
+    sdk = stream_sdk(language)
+    if language == "python":
+        sdk["python-http-client"] = "httpx"
+    targets = {"sdk": sdk}
     application = "examples.streams.app:app"
     assert run_generate(root, targets, app=application) == 0
     assert json.loads((root / "contracts/openapi.json").read_text()) == document
@@ -544,7 +547,7 @@ def test_export_and_generate_python_client(sdk_root: Path) -> None:
         async with (
             application.router.lifespan_context(application),
             httpx.AsyncClient(transport=transport, base_url="http://test") as http,
-            sdk.Client("http://test", http_client=http) as client,
+            sdk.ApiClient("http://test", http_client=http) as client,
         ):
             received = [
                 event

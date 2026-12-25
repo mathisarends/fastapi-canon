@@ -11,6 +11,7 @@ import tempfile
 import time
 import tracemalloc
 from collections.abc import AsyncIterator
+from contextlib import redirect_stdout
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Literal
@@ -60,14 +61,9 @@ async def _benchmark(args, directory):
     from fastapi import APIRouter, FastAPI, Query
     from fastapi import Path as PathParameter
     from fastapi.sse import EventSourceResponse
-    from fastapi_canon.sse.codegen import (
-        build_ir,
-        export_schema,
-        generate_python,
-        generate_typescript,
-        write_files,
-    )
-    from pydantic import BaseModel, Field
+    from fastapi_canon.cli import main
+    from fastapi_canon.sse.codegen import export_schema
+    from pydantic import BaseModel, Field, TypeAdapter
 
     class Token(BaseModel):
         type: Literal[BenchmarkEventType.TOKEN]
@@ -94,12 +90,36 @@ async def _benchmark(args, directory):
     router.get(
         "/runs/{run_id}/events",
         response_class=EventSourceResponse,
-        operation_id="events",
+        operation_id="bench.events",
         tags=["bench"],
     )(events)
     app = FastAPI()
     app.include_router(router)
-    contract = build_ir(export_schema(app))
+    (directory / "contracts").mkdir()
+    (directory / "contracts/openapi.json").write_text(
+        json.dumps(export_schema(app)), encoding="utf-8"
+    )
+    config = directory / "fastapi-canon.toml"
+    config.write_text(
+        """[codegen]
+version = 2
+[codegen.targets.python]
+transports = ["sse"]
+language = "python"
+output = "."
+package = "python_sdk"
+python-http-client = "httpx"
+[codegen.targets.typescript]
+transports = ["sse"]
+language = "typescript"
+output = "typescript_sdk"
+""",
+        encoding="utf-8",
+    )
+    targets = [] if args.runtime == "all" else ["--target", args.runtime]
+    with redirect_stdout(sys.stderr):
+        if main(["generate", "--config", str(config), *targets]):
+            raise SystemExit("SDK generation failed")
     payloads = {
         "small": json.dumps(
             {"type": "token", "text": "Hello 世界 👋"}, ensure_ascii=False
@@ -131,12 +151,11 @@ async def _benchmark(args, directory):
         "runtimes": {},
     }
     if args.runtime in {"all", "python"}:
-        write_files(directory / "python_sdk", generate_python(contract))
         sys.path.insert(0, str(directory))
         # smelt: ignore-next[architecture/forbidden-layer-dependency] -- generated above
         sdk = importlib.import_module("python_sdk")
         # smelt: ignore-next[architecture/forbidden-layer-dependency] -- generated above
-        runtime = importlib.import_module("python_sdk.runtime")
+        runtime = importlib.import_module("python_sdk.sse.runtime")
 
         class Bytes(httpx.AsyncByteStream):
             def __init__(self, chunks):
@@ -158,9 +177,11 @@ async def _benchmark(args, directory):
         results = {}
         async with (
             httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http,
-            sdk.Client("http://benchmark.test", http_client=http) as client,
+            sdk.ApiClient("http://benchmark.test", http_client=http) as client,
         ):
-            adapter = client.bench._events_event_adapter
+            adapter = TypeAdapter(
+                Annotated[sdk.Token | sdk.Batch, Field(discriminator="type")]
+            )
 
             async def prepare():
                 stream = client.bench.events(run_id="run_abc", limit=100)
@@ -227,7 +248,6 @@ async def _benchmark(args, directory):
         }
     if args.runtime in {"all", "typescript"}:
         sdk_dir = directory / "typescript_sdk"
-        write_files(sdk_dir, generate_typescript(contract))
         (directory / "package.json").write_text('{"type":"module"}', encoding="utf-8")
         node = shutil.which("node")
         tsc = _ROOT / "node_modules/typescript/bin/tsc"
@@ -239,17 +259,8 @@ async def _benchmark(args, directory):
             [
                 node,
                 str(tsc),
-                "--target",
-                "ES2022",
-                "--module",
-                "NodeNext",
-                "--moduleResolution",
-                "NodeNext",
-                "--strict",
-                "--skipLibCheck",
-                "--lib",
-                "ES2022,DOM,DOM.Iterable",
-                str(sdk_dir / "index.ts"),
+                "--project",
+                str(sdk_dir / "tsconfig.json"),
             ],
             check=True,
         )
@@ -257,7 +268,7 @@ async def _benchmark(args, directory):
             [
                 node,
                 str(_ROOT / "scripts/sse/benchmark_runtime.mjs"),
-                str(sdk_dir),
+                str(sdk_dir / "dist"),
                 str(payload_path),
                 str(args.events),
                 str(args.iterations),

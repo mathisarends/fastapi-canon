@@ -13,7 +13,7 @@ from fastapi_canon.sse.codegen import (
     export_schema,
     resolve_pointer,
 )
-from tests.fixtures.generation import run_generate, save_contract
+from tests.fixtures.generation import run_generate, save_contract, stream_sdk
 from tests.unit.sse.codegen.helpers import event_document
 
 
@@ -126,13 +126,17 @@ def test_strict_reports_accepts_reviewed_limits_and_rejects_changed_constraints(
     tmp_path,
 ):
     document = diagnostic_document()
+    document["paths"]["/events"]["get"]["parameters"][0]["schema"]["format"] = (
+        "hostname"
+    )
+    document["components"]["schemas"]["Event"]["properties"]["a/b~c"]["format"] = (
+        "duration"
+    )
     report, allowances = tmp_path / "report.json", tmp_path / "allow.json"
     save_contract(tmp_path, "openapi", document)
     output = tmp_path / "sdk"
     sdk = {
-        "generator": "sse",
-        "language": "python",
-        "output": "sdk",
+        **stream_sdk("python"),
         "strict": True,
         "diagnostics": "report.json",
     }
@@ -206,9 +210,7 @@ def test_strict_generation_accepts_canon_problem_uris_without_allowances(
 ):
     save_contract(tmp_path, "openapi", canon_stream_document())
     sdk = {
-        "generator": "sse",
-        "language": language,
-        "output": "sdk",
+        **stream_sdk(language),
         "strict": True,
         "diagnostics": "report.json",
     }
@@ -275,9 +277,7 @@ def test_report_describes_actual_target_phases_and_stable_schema_content(
     report = tmp_path / "report.json"
     schema = save_contract(tmp_path, "openapi", document)
     sdk = {
-        "generator": "sse",
-        "language": target,
-        "output": "sdk",
+        **stream_sdk(target),
         "diagnostics": "report.json",
         "strict": True,
     }
@@ -287,7 +287,7 @@ def test_report_describes_actual_target_phases_and_stable_schema_content(
     original = report.read_bytes()
     result = json.loads(original)
     generation = result["generation"]
-    manifest_path = tmp_path / "sdk" / ".fastapi-canon-sse.json"
+    manifest_path = tmp_path / "sdk" / ".canon-app-sdk.json"
     manifest_bytes = manifest_path.read_bytes()
     assert json.loads(manifest_bytes)["generation"] == generation
     assert generation["generator"] == "fastapi-canon"

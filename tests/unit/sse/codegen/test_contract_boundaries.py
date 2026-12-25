@@ -7,7 +7,7 @@ from fastapi_canon.sse.codegen import (
     generate_python,
     generate_typescript,
 )
-from tests.fixtures.generation import run_generate, save_contract
+from tests.fixtures.generation import run_generate, save_contract, stream_sdk
 from tests.unit.sse.codegen.helpers import event_document, schema_contract
 
 
@@ -148,7 +148,7 @@ def test_ref_sibling_errors_do_not_write_partial_output(tmp_path, capsys, langua
         "enum": ["allowed"],
     }
     save_contract(tmp_path, "openapi", document)
-    sdk = {"generator": "sse", "language": language, "output": "sdk"}
+    sdk = stream_sdk(language)
     assert run_generate(tmp_path, {"sdk": sdk}) == 2
     assert "alongside $ref" in capsys.readouterr().err
     assert not (tmp_path / "sdk").exists()
@@ -170,7 +170,7 @@ def test_forbidden_required_undeclared_keys_fail_before_writing(
         schema
     )
     save_contract(tmp_path, "openapi", document)
-    sdk = {"generator": "sse", "language": language, "output": "sdk"}
+    sdk = stream_sdk(language)
     assert run_generate(tmp_path, {"sdk": sdk}) == 2
     assert "additionalProperties" in capsys.readouterr().err
     assert not (tmp_path / "sdk").exists()

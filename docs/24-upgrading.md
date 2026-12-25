@@ -184,7 +184,8 @@ Build every app with [`Composition`](05-composition.md) and apply the
 ### Move standalone clients to generate
 
 `fastapi-canon generate` replaces the `sse` and `websockets` commands. Move their
-settings to `fastapi-canon.toml` with one target per client. See the
+settings to `fastapi-canon.toml`. Replace a `generator` of `sse` or `websockets`
+with `transports = ["sse"]` or `["websocket"]`. See the
 [SSE](integrations/sse/02-codegen.md#export-and-generate) and
 [WebSocket](integrations/websockets/08-clients.md#generate) examples.
 
@@ -198,7 +199,7 @@ settings to `fastapi-canon.toml` with one target per client. See the
 | --- | --- |
 | `app` or `source` | `app` under `[codegen]`. Omit it to read saved contracts. |
 | `schema` or `[contract] output` | `contracts/openapi.json` and `contracts/openrpc.json` |
-| `[[clients]]` | `[codegen.targets.NAME]` with `transports = ["sse"]` or `["websocket"]` |
+| `[[clients]]` | `[codegen.targets.NAME]` |
 | `client_name` | `client-name` (defaults to Python `ApiClient` or TypeScript `Client`) |
 | `--include-operation` | `include-operations = [...]` |
 | `[contract]` keys `base_url`, `variables` and `servers` | Client base URL and `websocket.connections` |

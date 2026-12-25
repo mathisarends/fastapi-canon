@@ -123,6 +123,12 @@ def contract_kinds() -> frozenset[str]:
 def load_generator(name: str) -> Generator:
     registered = _registered()
     if name not in registered:
+        if name in {"sse", "websockets"}:
+            transport = "sse" if name == "sse" else "websocket"
+            raise ConfigurationError(
+                f'Replace generator = "{name}" with transports = ["{transport}"] '
+                "and review output, package (Python) or package-name (TypeScript)."
+            )
         available = ", ".join(sorted(registered)) or "none"
         raise ConfigurationError(
             f"Unknown generator {name!r}; installed generators: {available}. "
