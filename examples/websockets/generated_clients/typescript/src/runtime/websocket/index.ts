@@ -11,7 +11,7 @@ export {
 } from "./problem.js";
 export type { Problem, ValidationIssue } from "./problem.js";
 export { WebSocketClient } from "./client.js";
-export * from "./namespaces/index.js";
+export * from "./namespaces.js";
 export {
   WebSocketStream,
   WebSocketError,

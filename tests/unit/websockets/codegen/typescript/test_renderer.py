@@ -38,7 +38,7 @@ def test_the_generated_package_has_one_module_per_concern(
         "core.ts",
         "problem.ts",
         "namespaces/greeting.ts",
-        "namespaces/index.ts",
+        "namespaces.ts",
         "client.ts",
         "endpoints.ts",
         "errors.ts",
@@ -62,13 +62,13 @@ def test_renders_typed_api_groups_and_streams(document: dict[str, Any]) -> None:
     api = files["namespaces/greeting.ts"]
     client = files["client.ts"]
 
-    assert "export class Greeting {" in api
+    assert "export class GreetingNamespace {" in api
     assert "params: SayParams," in api
     assert "options?: WebSocketRequestOptions," in api
     assert "): Promise<SayResult>" in api
     assert "async forget(" in api and "params: ForgetParams," in api
     assert "greeted(options?: WebSocketRequestOptions): Promise<GreetedResult>" in api
-    assert "readonly greeting: Greeting;" in client
+    assert "readonly greeting: GreetingNamespace;" in client
     assert "Promise<WebSocketStream<GreetingUpdate>>" in api
     assert "events()" not in client
 
@@ -258,7 +258,7 @@ def test_the_index_exports_everything_a_caller_needs(
 
     assert 'export { GreetingClient } from "./client.js";' in index
     assert 'export type * from "./models.js";' in index
-    assert 'export * from "./namespaces/index.js";' in index
+    assert 'export * from "./namespaces.js";' in index
     assert 'export * from "./errors.js";' in index
     assert 'export { routes, messageStreams } from "./routes.js";' in index
     for name in (

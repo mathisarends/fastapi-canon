@@ -1001,3 +1001,67 @@ def test_recursive_union_work_and_forward_compatible_enums(tmp_path: Path) -> No
     _build(tmp_path)
     runtime = _node(tmp_path, "projection.mjs")
     assert runtime.returncode == 0, runtime.stdout + runtime.stderr
+
+
+def test_websocket_namespaces_can_match_typescript_builtins_and_index(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text().replace(
+            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.app_sdk_names:app",
+        )
+    )
+    generate(load_config(config))
+    manifest = json.loads((tmp_path / "sdk/.canon-app-sdk.json").read_bytes())
+    for name in ("index", "record", "promise"):
+        assert manifest["operations"][f"websocket:{name}.read"] == {
+            "client": f"{name}.read"
+        }
+    _build(tmp_path, "names-consumer.ts")
+
+
+@pytest.mark.parametrize(
+    "model", ["ViewerSession", "ViewerOptions", "ViewerVideoStats", "ViewerClose"]
+)
+def test_viewer_exports_cannot_shadow_models(tmp_path: Path, model: str) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text().replace(
+            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.app_sdk_webrtc:app",
+        )
+    )
+    generate(load_config(config))
+    path = tmp_path / "contracts/openapi.json"
+    contract = json.loads(path.read_bytes())
+    schemas = contract.setdefault("components", {}).setdefault("schemas", {})
+    schemas[model] = {"type": "object", "properties": {"model_id": _STRING}}
+    contract["paths"]["/viewer"] = {
+        "get": {
+            "operationId": "cameras.find",
+            "responses": {
+                "200": {
+                    "description": "OK",
+                    "content": {
+                        "application/json": {
+                            "schema": {"$ref": f"#/components/schemas/{model}"}
+                        }
+                    },
+                }
+            },
+        }
+    }
+    path.write_text(json.dumps(contract))
+    with pytest.raises(ClientNameError, match=rf"{model}.*model-names"):
+        generate(load_config(config), offline=True)
+    config.write_text(
+        config.read_text().replace(
+            "[codegen.targets.sdk.operation-names]",
+            f'model-names = {{ {model} = "ViewerRecord" }}',
+        )
+    )
+    generate(load_config(config), offline=True)
+    if model == "ViewerSession":
+        _build(tmp_path)

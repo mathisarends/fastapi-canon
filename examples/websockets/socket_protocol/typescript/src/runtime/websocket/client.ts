@@ -27,7 +27,7 @@ import {
   type WebSocketCredentialsProvider,
   resolveWebSocketCredentials,
 } from "./transport.js";
-import { Calculator } from "./namespaces/index.js";
+import { CalculatorNamespace } from "./namespaces.js";
 
 export function connectionVariables(
   options: NonNullable<Parameters<typeof WebSocketClient.connect>[0]>,
@@ -38,7 +38,7 @@ export function connectionVariables(
 }
 
 export class WebSocketClient {
-  readonly calculator: Calculator;
+  readonly calculator: CalculatorNamespace;
 
   readonly #core: WebSocketClientCore;
 
@@ -79,7 +79,7 @@ export class WebSocketClient {
       closeTransport: options?.closeTransport ?? false,
       supportsMetadata: true,
     });
-    this.calculator = new Calculator(this.#core);
+    this.calculator = new CalculatorNamespace(this.#core);
   }
 
   /** Build a client on transports the caller owns, for tests and adapters. */

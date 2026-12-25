@@ -46,18 +46,16 @@ def test_nested_apis_share_top_level_namespace_modules(
     assert "from .tasks import Tasks" in python_files["namespaces/__init__.py"]
     assert "from .namespaces import Tasks" in python_files["client.py"]
     assert "task_client.namespaces.tasks.status" not in "".join(python_files.values())
-    assert {name for name in typescript_files if name.startswith("namespaces/")} == {
-        "namespaces/index.ts",
+    assert {name for name in typescript_files if name.startswith("namespaces")} == {
+        "namespaces.ts",
         "namespaces/tasks.ts",
     }
-    assert "export class TasksStatus" in typescript_files["namespaces/tasks.ts"]
-    assert "export class Tasks" in typescript_files["namespaces/tasks.ts"]
-    assert (
-        "this.status = new TasksStatus(core);"
-        in typescript_files["namespaces/tasks.ts"]
-    )
-    assert 'from "../core.js"' in typescript_files["namespaces/tasks.ts"]
-    assert 'from "./status"' not in typescript_files["namespaces/tasks.ts"]
+    tasks = typescript_files["namespaces/tasks.ts"]
+    assert "export class TasksStatusNamespace" in tasks
+    assert "export class TasksNamespace" in tasks
+    assert "this.status = new TasksStatusNamespace(core);" in tasks
+    assert 'from "../core.js"' in tasks
+    assert 'from "./status"' not in tasks
 
 
 def _without_named_errors(document: dict[str, Any]) -> dict[str, Any]:

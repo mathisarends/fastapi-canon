@@ -7,7 +7,7 @@ import { Socket, sockets, resolveSocketEndpoint } from "../sockets.js";
 import { routes } from "../routes.js";
 import type { Ping, Pong } from "../models.js";
 
-export class Messages {
+export class MessagesNamespace {
   readonly #core: WebSocketClientCore;
   constructor(core: WebSocketClientCore) {
     this.#core = core;
