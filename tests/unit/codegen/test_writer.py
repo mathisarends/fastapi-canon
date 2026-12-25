@@ -127,7 +127,7 @@ def test_failed_atomic_replace_preserves_old_file_and_cleans_temporary(
 
     monkeypatch.setattr(Path, "replace", fail_replace)
     with pytest.raises(OSError, match="replace failed"):
-        _write(tmp_path, {"client.py": "new"})
+        _write(tmp_path, {"client.py": "new"}, protect_unowned=False)
     assert target.read_text(encoding="utf-8") == "old"
     assert tuple(tmp_path.iterdir()) == (target,)
 
@@ -208,3 +208,96 @@ def test_a_stale_link_never_removes_its_handwritten_target(
     assert custom.read_text(encoding="utf-8") == "handwritten"
     assert legacy.exists() and (stale.is_symlink() or stale.is_junction())
     assert not (tmp_path / "client.py").exists()
+
+
+@pytest.mark.parametrize("old_exists", [True, False])
+@pytest.mark.parametrize("content", ["first", "second"])
+def test_case_only_rename_keeps_the_new_module(
+    tmp_path: Path, old_exists: bool, content: str
+) -> None:
+    old, new = "webHooks.ts", "webhooks.ts"
+    _write(tmp_path, {old: "first", MANIFEST: _manifest(old)})
+    if not old_exists:
+        (tmp_path / old).unlink()
+    files = {new: content, MANIFEST: _manifest(new)}
+    assert _write(tmp_path, files, protect_unowned=True, check=True)
+    assert (tmp_path / old).exists() is old_exists
+    _write(tmp_path, files, protect_unowned=True)
+    assert {p.name for p in tmp_path.iterdir()} == {new, MANIFEST}
+    assert (tmp_path / new).read_text() == content
+    assert not _write(tmp_path, files, check=True)
+
+
+def test_portable_output_names_cannot_conflict(tmp_path: Path) -> None:
+    with pytest.raises(ValueError, match=r"webHooks.ts.*webhooks.ts"):
+        _write(tmp_path, {"webhooks.ts": "a", "webHooks.ts": "b"})
+    assert not list(tmp_path.iterdir())
+
+
+def test_unowned_files_are_protected_by_default(tmp_path: Path) -> None:
+    path = tmp_path / "custom.py"
+    path.write_text("custom")
+    with pytest.raises(ValueError, match="not owned"):
+        write_generated_files(tmp_path, {"custom.py": "overwritten"})
+    assert path.read_text() == "custom"
+
+
+@pytest.mark.parametrize("failure", ["write", "manifest"])
+def test_interrupted_run_can_be_retried_without_orphans(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    old = _manifest("stale.ts")
+    _write(tmp_path, {"stale.ts": "old", MANIFEST: old})
+    new = {"a.ts": "first", "b.ts": "second", MANIFEST: _manifest("a.ts", "b.ts")}
+    replace = Path.replace
+
+    def interrupt_write(source: Path, destination: Path) -> Path:
+        if (failure, destination.name) in {("write", "b.ts"), ("manifest", MANIFEST)}:
+            raise OSError("interrupted")
+        return replace(source, destination)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "replace", interrupt_write)
+        with pytest.raises(OSError, match="interrupted"):
+            _write(tmp_path, new, protect_unowned=True)
+    assert (tmp_path / MANIFEST).read_text() == old
+    snapshot = {p.name: p.read_bytes() for p in tmp_path.iterdir()}
+    assert _write(tmp_path, new, protect_unowned=True, check=True)
+    assert {p.name: p.read_bytes() for p in tmp_path.iterdir()} == snapshot
+    _write(tmp_path, new, protect_unowned=True)
+    assert {p.name: p.read_text() for p in tmp_path.iterdir()} == new
+
+
+def test_cleanup_failure_keeps_stale_ownership(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    old = _manifest("stale.ts")
+    _write(tmp_path, {"stale.ts": "old", MANIFEST: old})
+    new = {"a.ts": "new", MANIFEST: _manifest("a.ts")}
+    unlink = Path.unlink
+
+    def interrupt_cleanup(path: Path, *, missing_ok: bool = False) -> None:
+        if path.name == "stale.ts":
+            raise OSError("interrupted")
+        unlink(path, missing_ok=missing_ok)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "unlink", interrupt_cleanup)
+        with pytest.raises(OSError, match="interrupted"):
+            _write(tmp_path, new)
+    assert (tmp_path / MANIFEST).read_text() == old
+    (tmp_path / "a.ts").write_text("handwritten")
+    with pytest.raises(ValueError, match="not owned"):
+        _write(tmp_path, new)
+    _write(tmp_path, {MANIFEST: _manifest()})
+    assert (tmp_path / "a.ts").read_text() == "handwritten"
+    assert not (tmp_path / "stale.ts").exists()
+
+
+def test_alias_in_a_previous_manifest_cannot_remove_current_output(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / MANIFEST).write_text(_manifest("api.ts", "./api.ts"))
+    (tmp_path / "api.ts").write_text("current")
+    _write(tmp_path, {"api.ts": "updated", MANIFEST: _manifest("api.ts")})
+    assert (tmp_path / "api.ts").read_text() == "updated"
