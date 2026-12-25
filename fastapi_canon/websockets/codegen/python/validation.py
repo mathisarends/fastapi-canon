@@ -213,7 +213,7 @@ def validate(
     if app_sdk:
         connect_options.extend(
             NameBinding(f"<connect.{option}>", option)
-            for option in ("open_connections", "auth")
+            for option in ("open_connections", "auth", "transports")
         )
     if len(ir.connections) == 1:
         connect_options.append(NameBinding("<connect.url>", "url"))
@@ -279,7 +279,11 @@ def _assert_unique_package_exports(
     if app_sdk:
         exports.extend(
             NameBinding("<runtime>", name)
-            for name in ("WebSocketOptions", "WebSocketStateHandler")
+            for name in (
+                "WebSocketOptions",
+                "WebSocketAdapter",
+                "WebSocketStateHandler",
+            )
         )
     if ir.connections:
         exports.extend(
@@ -331,6 +335,7 @@ _RUNTIME_NAMES = frozenset(
         "AsyncIterator",
         "WebSocketClientCore",
         "WebSocketOptions",
+        "WebSocketAdapter",
         "WebSocketStateHandler",
         "WebSocketStream",
         "WebSocketConnectionState",

@@ -14,6 +14,7 @@ from .problems import DEDICATED_ERRORS, WEBSOCKET_ERRORS
 
 def websocket_types(*, dedicated_only: bool) -> tuple[str, ...]:
     return (
+        "ClientTransport",
         "WebSocketClientCall",
         "WebSocketClientCallOutcome",
         "WebSocketClientMiddleware",
@@ -115,7 +116,7 @@ class SdkModels:
         if "openrpc" in documents:
             exported = exported.union(
                 websocket_types(dedicated_only=not documents["openrpc"].get("servers")),
-                {"WebSocketOptions", "WebSocketRequestOptions"},
+                {"WebSocketOptions", "WebSocketAdapter", "WebSocketRequestOptions"},
             )
         self.names = _model_names(self.schemas, aliases, exported)
         self.reserved = set(exported).union(self.names.values())

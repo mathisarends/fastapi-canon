@@ -6,12 +6,17 @@ import { resolveSocketEndpoint, type SocketInfo, type SocketVariables } from "./
 
 export interface ClientOptions extends ClientConfig {
   auth?: ClientAuth;
-  websocket?: WebSocketOptions;
+  websocket?: WebSocketOptions | WebSocketAdapter;
 }
 
 type ConnectionOptions = NonNullable<Parameters<typeof WebSocketClient.connect>[0]>;
 
 export type WebSocketOptions = Omit<ConnectionOptions, "lazy" | "openConnections" | "signal" | "credentials" | "onCredentialsExpired" | "renewals">;
+
+type Injected = Parameters<typeof WebSocketClient.withTransports>;
+export type WebSocketAdapter = NonNullable<Injected[1]> & {
+  readonly transports: Injected[0];
+};
 
 /** Options for a session's dedicated WebSocket connection. */
 export interface WebSocketConnectOptions {
@@ -98,16 +103,32 @@ function resolveBaseUrl(value: string): string {
 }
 
 export function makeContext(options: ClientOptions): Context {
-  const config = { ...options, baseUrl: resolveBaseUrl(options.baseUrl) };
+  const adapter = options.websocket && "transports" in options.websocket
+    ? options.websocket : undefined;
+  const config = {
+    ...options,
+    baseUrl: resolveBaseUrl(options.baseUrl),
+    websocket: options.websocket && !("transports" in options.websocket)
+      ? options.websocket : undefined,
+  };
   const life = new AbortController();
   const auth = sessionAuth(config.auth, life.signal);
   const socketBase = { baseUrl: config.baseUrl.replace(/^http/i, "ws").replace(/\/$/, "") };
   function socketUrl(socket: SocketInfo, values?: SocketVariables, query?: Readonly<Record<string, unknown>>): string {
-    const connected = connectionVariables({ ...socketBase, ...config.websocket });
+    const connected = adapter
+      ? { ...socketBase, ...adapter.variables }
+      : connectionVariables({ ...socketBase, ...config.websocket });
     return String(resolveSocketEndpoint(socket, connected, values, query).url);
   }
   const renewals = new WebSocketRenewals();
   function openWebSocket(lifetime: AbortSignal, options: Pick<ConnectionOptions, "lazy" | "openConnections" | "reconnect" | "onStateChange">): Promise<WebSocketClient> {
+    if (adapter) {
+      return Promise.resolve(WebSocketClient.withTransports(adapter.transports, {
+        ...adapter,
+        closeTransport: options.lazy && adapter.closeTransport,
+        variables: { ...socketBase, ...adapter.variables },
+      }));
+    }
     const versions = new Map<string, number>();
     return WebSocketClient.connect({
       ...socketBase,
@@ -131,7 +152,7 @@ export function makeContext(options: ClientOptions): Context {
       }),
       socketConnectionFactory: (url, protocols) => {
         lifetime.throwIfAborted();
-        const socket: ReturnType<NonNullable<NonNullable<ClientOptions["websocket"]>["socketConnectionFactory"]>> = config.websocket?.socketConnectionFactory?.(url, protocols)
+        const socket: ReturnType<NonNullable<WebSocketOptions["socketConnectionFactory"]>> = config.websocket?.socketConnectionFactory?.(url, protocols)
           ?? browserSocket(url, protocols);
         const close = () => socket.close();
         lifetime.addEventListener("abort", close, {once:true});
@@ -140,7 +161,7 @@ export function makeContext(options: ClientOptions): Context {
       },
       streamSocketFactory: (url, protocols) => {
         lifetime.throwIfAborted();
-        const socket: ReturnType<NonNullable<NonNullable<ClientOptions["websocket"]>["streamSocketFactory"]>> = config.websocket?.streamSocketFactory?.(url, protocols)
+        const socket: ReturnType<NonNullable<WebSocketOptions["streamSocketFactory"]>> = config.websocket?.streamSocketFactory?.(url, protocols)
           ?? browserSocket(url, protocols);
         const close = () => socket.close();
         lifetime.addEventListener("abort", close, {once:true});
@@ -149,7 +170,9 @@ export function makeContext(options: ClientOptions): Context {
       },
     });
   }
-  let opening: Promise<WebSocketClient> | undefined;
+  let opening = adapter
+    ? openWebSocket(life.signal, { lazy: true })
+    : undefined;
   async function websocket(): Promise<WebSocketClient> {
     life.signal.throwIfAborted();
     if (!opening) {

@@ -2,12 +2,16 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Self
+from typing import Self, cast
 
 from .auth import AuthSession, ClientAuth
 from .namespaces.messages import MessagesApi
 from .websocket import ConnectionName, WebSocketClient
-from .websocket.client import WebSocketOptions, socket_variables
+from .websocket.client import (
+    WebSocketAdapter,
+    WebSocketOptions,
+    socket_variables,
+)
 from .websocket.internal import ClientConnection
 from .websocket.sockets import SOCKETS, SocketName, resolve_socket_endpoint
 
@@ -18,10 +22,18 @@ class Context:
         base_url: str,
         auth: ClientAuth | None,
         *,
-        websocket: WebSocketOptions | None,
+        websocket: WebSocketOptions | WebSocketAdapter | None,
     ) -> None:
         self.auth = AuthSession(auth)
-        self._websocket_options = websocket.copy() if websocket else WebSocketOptions()
+        self._adapter: WebSocketAdapter | None = None
+        self._websocket_options = WebSocketOptions()
+        if websocket is not None:
+            if "transports" in websocket:
+                self._adapter = cast(WebSocketAdapter, websocket).copy()
+                if "middleware" in self._adapter:
+                    self._adapter["middleware"] = tuple(self._adapter["middleware"])
+            else:
+                self._websocket_options = websocket.copy()
         if "middleware" in self._websocket_options:
             self._websocket_options["middleware"] = tuple(
                 self._websocket_options["middleware"]
@@ -33,7 +45,15 @@ class Context:
         )
         if self._websocket_options.get("base_url") is None:
             self._websocket_options["base_url"] = socket_url
-        self.websocket = self._connect(self._websocket_options, lazy=True).lazy_client()
+        if self._adapter is not None:
+            self._adapter["variables"] = {
+                "baseUrl": socket_url,
+                **(self._adapter.get("variables") or {}),
+            }
+            self.websocket = WebSocketClient.with_transports(**self._adapter)
+        else:
+            connection = self._connect(self._websocket_options, lazy=True)
+            self.websocket = connection.lazy_client()
 
     def _connect(
         self,
@@ -57,7 +77,9 @@ class Context:
     ) -> str:
         return resolve_socket_endpoint(
             SOCKETS[SocketName(name)],
-            socket_variables(self._websocket_options),
+            (self._adapter.get("variables") or {})
+            if self._adapter is not None
+            else socket_variables(self._websocket_options),
             values,
             query,
         ).url
@@ -75,7 +97,7 @@ class TypedSocketClient:
         base_url: str,
         *,
         auth: ClientAuth | None = None,
-        websocket: WebSocketOptions | None = None,
+        websocket: WebSocketOptions | WebSocketAdapter | None = None,
     ) -> None:
         self._ctx = Context(
             base_url,

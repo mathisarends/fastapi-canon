@@ -3,6 +3,23 @@
 ]
 
 
+class WebSocketAdapter(TypedDict, total=False):
+    """Reuse a client transport or a map of transports keyed by connection."""
+
+{% if connections %}    transports: Required[ClientTransport | Mapping[ConnectionName, ClientTransport]]
+{% else %}    transports: Required[ClientTransport]
+{% endif %}    close_transport: bool
+    middleware: Iterable[WebSocketClientMiddleware]
+    stream_queue_size: int
+    stream_overflow: Literal["error", "drop_oldest"]
+    on_stream_overflow: WebSocketStreamOverflowHandler | None
+    retry_attempts: int
+    retry_attempt_timeout_seconds: float | None
+{% if binary_streams %}    stream_opener: BinaryStreamOpener | None
+{% endif %}{% if sockets %}    socket_opener: SocketOpener | None
+{% endif %}{% if dedicated %}    variables: Mapping[str, str] | None
+{% endif %}
+
 class WebSocketOptions(TypedDict, total=False):
     """WebSocket settings shared by the client and its dedicated sessions."""
 

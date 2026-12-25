@@ -26,7 +26,11 @@ def index_module(
         *import_lines(
             [
                 "ClientOptions",
-                *(["WebSocketOptions", "WebSocketConnectOptions"] if websocket else []),
+                *(
+                    ["WebSocketOptions", "WebSocketAdapter", "WebSocketConnectOptions"]
+                    if websocket
+                    else []
+                ),
             ],
             "./context.js",
             "export type",

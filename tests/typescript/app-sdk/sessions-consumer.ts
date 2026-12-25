@@ -2,6 +2,8 @@ import {
   createClient,
   WebSocketError,
   type WebSocketConnectOptions,
+  type ClientTransport,
+  type WebSocketAdapter,
 } from "@example/api";
 
 export async function useTerminal(
@@ -26,4 +28,9 @@ export async function useTerminal(
   // @ts-expect-error Session operations run only on their own connection.
   void api.terminal.write;
   return { echoed, tabs, history, state, lost: WebSocketError };
+}
+
+export function injected(transport: ClientTransport) {
+  const websocket: WebSocketAdapter = { transports: transport };
+  return createClient({ baseUrl: "https://example.test", websocket });
 }

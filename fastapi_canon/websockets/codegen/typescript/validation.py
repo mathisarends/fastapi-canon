@@ -136,7 +136,7 @@ def validate(
     if app_sdk:
         connect_options.extend(
             NameBinding(f"<connect.{option}>", option)
-            for option in ("openConnections", "renewals")
+            for option in ("openConnections", "renewals", "transports")
         )
     if len(ir.connections) == 1:
         connect_options.append(NameBinding("<connect.url>", "url"))
