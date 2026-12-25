@@ -27,6 +27,7 @@ that changed.
 | Background | `Workers`, `@workers.worker()`, `Feature(workers=...)`, `run_workers()` | `Background`, `@background.task()`, `Feature(background=...)`, `run_background()` |
 | Background | `workers=True` | Remove it. Pass `background=False` to `build()` in API-only processes. |
 | MCP | `integrations=[McpMount(...)]`, `Inject` from `fastapi_canon.integrations.mcp` | `mcp=[McpMount(...)]` on `Feature`, `Inject` from `fastapi_canon` |
+| MCP | `McpServer`, `@server.tool` | [`@router.mcp.tool`](#move-mcp-tools-onto-routers) on a `Router`; `FastMCP` in `McpMount` |
 | Install | The `sse` and `websockets` extras | Remove them. The base install includes both. |
 | Clients | `sse` and `websockets` commands, `rpcgen.toml` | [`fastapi-canon generate`](#move-standalone-clients-to-generate) |
 | Clients | A short `package` on a Python target | The full import path, such as `acme.projects_client` |
@@ -60,6 +61,16 @@ Apply the [replacements](integrations/websockets/11-migration.md#move-operations
 - Keep paths and operation names to preserve generated clients.
 - Router `requires=` runs [for each call or at the handshake](20-routers.md#protect-websocket-operations),
   and operations inherit router `raises=`.
+
+## Move MCP tools onto routers
+
+Apply the [replacements](../CHANGELOG.md#0460---2026-12-25) for `McpServer`, then:
+
+- Keep only plain `FastMCP` servers in `McpMount`. Their tools cannot use
+  `Inject[T]` or `raises=`.
+- Connect tests that used `Client(server)` to
+  [the app's `/mcp`](12-mcp.md#test-a-tool) and call tools by their exposed
+  names, such as `portfolio_get_portfolio`.
 
 ## Upgrade to 0.46.0
 
@@ -297,8 +308,7 @@ to `build()` or `grace_seconds=0` to `run_background()` or `group.run()`.
 ## Upgrade to 0.39.0
 
 Refresh your lockfile to include structlog. If you wrap `Composition`, forward
-the new keyword-only `logging=` argument. Existing `request_logging=True` calls
-keep using your handlers.
+the new keyword-only `logging=` argument.
 
 ### Transports
 
@@ -363,13 +373,12 @@ If your factory only sets a prefix, you can simplify it to
 `Composition(features=features, prefix="/api/v1")`. For a custom policy, keep
 `router_factory` and set the prefix there. Wrappers should forward `prefix=` to
 `Composition`, `include=` to `Router` and `requires=` to routers and HTTP
-decorators. [Access gates](05-composition.md#access-gates) are optional.
+decorators.
 
 ### Regenerate application SDKs
 
 Run `uv run fastapi-canon generate` for Python and TypeScript. Commit the
-updated runtime and `.canon-app-sdk.json` together. Its new `operations` map
-links each operation to its generated method.
+updated runtime and `.canon-app-sdk.json` together.
 
 - If an exported model conflicts with `ClientAuth`, `AuthContext` or
   `TransportError`, set an alias on the affected target, for example
@@ -380,8 +389,7 @@ links each operation to its generated method.
   Inspect `__cause__` in Python or `cause` in TypeScript for the original error.
   Keep catching `ProblemError` for Canon problem responses.
 - If you call the TypeScript credential callback yourself, use
-  `await auth.getCredentials?.(context)`. An auth provider can now supply
-  only `onCredentialsExpired`.
+  `await auth.getCredentials?.(context)`.
 
 ## Upgrade to 0.37.0
 
@@ -395,8 +403,7 @@ The WebRTC sessions of 0.36.0 are gone. Declare
 
 ### WebSocket channels
 
-Rename `@router.binary_stream(path)` to `@router.stream(path)`. Binary endpoints
-keep their URLs, framing, content types and transfer directions. Events become
+Rename `@router.binary_stream(path)` to `@router.stream(path)`. Events become
 streams that the client opens explicitly.
 
 For former events:
@@ -431,11 +438,10 @@ Use these types in models and in HTTP and SSE calls.
 
 Remove manual parsing from response handlers. Use RFC 3339 timestamps with
 seconds and an offset or `Z` on the wire. Naive datetimes fail validation.
-Plain strings and TypeScript calls stay the same.
 
 ## Upgrade to 0.35.0
 
-Existing targets keep working. To add Python, copy the
+To add Python, copy the
 [Python target](06-codegen.md#configure), choose a new output directory and
 regenerate. Install the [client dependencies](06-codegen.md#one-python-package).
 If you set `include-tags`, update callers of omitted HTTP and SSE methods.
@@ -443,7 +449,7 @@ If you set `include-tags`, update callers of omitted HTTP and SSE methods.
 ## Upgrade to 0.34.1
 
 Regenerate your TypeScript client to see named RPC parameters and concrete
-return types. Existing calls keep working.
+return types.
 
 ## Upgrade to 0.34.0
 
@@ -463,7 +469,7 @@ Regenerate your TypeScript `app-sdk`. Call methods on their namespace, such as
 ## Upgrade to 0.32.0
 
 - If you install the `aiortc` extra, remove any `cryptography==51.0.0` pin and
-  refresh your lockfile. This version can cause WebRTC DTLS handshake timeouts.
+  refresh your lockfile.
 - Regenerate your TypeScript SSE and RPC clients to use
   [`problemFrom(error)`](06-codegen.md#errors-in-clients).
 
