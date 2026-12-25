@@ -42,7 +42,7 @@ class _TransportFactory(Protocol):
         request_timeout_seconds: float | None,
         stream_queue_size: int,
         stream_overflow: str,
-    ) -> Awaitable[ClientTransport]: ...
+    ) -> Awaitable[{{ "tuple[ClientTransport, int]" if app_sdk else "ClientTransport" }}]: ...
 
 
 class WebSocketTransportPool[ConnectionT: str]:
@@ -85,7 +85,7 @@ class WebSocketTransportPool[ConnectionT: str]:
         self._transport_factory = transport_factory
 {% if app_sdk %}        self._auth = auth if auth and auth.provider.on_credentials_expired else None
         self._versions: dict[ConnectionT, int] = {}
-        self._expired: set[ConnectionT] = set()
+        self._expired: dict[ConnectionT, WebSocketConnectionLostError] = {}
 {% endif %}        self._request_timeout_seconds = request_timeout_seconds
         self._stream_queue_size = stream_queue_size
         self._stream_overflow = stream_overflow
@@ -187,8 +187,10 @@ class WebSocketTransportPool[ConnectionT: str]:
             self._auth and isinstance(error, WebSocketConnectionLostError)
             and error.close_code == 1008 and error.reason == "credentials_expired"
         ):
-            self._expired.add(name)
+            self._expired[name] = error
             self._transition(name, WebSocketConnectionState.RECONNECTING, error)
+            if self.reconnect and self._max_attempts != 0:
+                self._start(name)
             return
 {% endif %}        if (
             error is None
@@ -265,22 +267,21 @@ class WebSocketTransportPool[ConnectionT: str]:
             waiting = asyncio.timeout(self._request_timeout_seconds)
             try:
                 async with waiting:
-{% if app_sdk %}                    if self._auth:
-                        if name in self._expired:
-                            self._expired.remove(name)
-                            await self._auth.renew(AuthContext("websocket", endpoint.url), self._versions[name])
-                        self._versions[name] = self._auth.version
-{% endif %}                    transport = await self._transport_factory(
-                        endpoint.url,
+{% if app_sdk %}                    if self._auth and (expired := self._expired.pop(name, None)):
+                        if not await self._auth.renew(AuthContext("websocket", endpoint.url), self._versions[name]):
+                            self._terminal(name, expired)
+                            raise expired
+                    transport, self._versions[name] = await self._transport_factory(
+{% else %}                    transport = await self._transport_factory(
+{% endif %}                        endpoint.url,
                         subprotocols=endpoint.subprotocols,
                         request_timeout_seconds=self._request_timeout_seconds,
                         stream_queue_size=self._stream_queue_size,
                         stream_overflow=self._stream_overflow,
                     )
             except Exception as error:
-{% if app_sdk %}                if self._auth and attempts == 1 and isinstance(error, WebSocketConnectError) and error.status == 401:
-                    self._expired.add(name)
-                    continue
+{% if app_sdk %}                if name in self._failures:
+                    raise
 {% endif %}                if isinstance(error, TimeoutError) and waiting.expired():
                     mapped = WebSocketConnectError(
                         "WebSocket connection attempt timed out"

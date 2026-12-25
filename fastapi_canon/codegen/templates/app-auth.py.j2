@@ -2,12 +2,9 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
-from contextlib import asynccontextmanager, suppress
+from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from typing import Any, Literal
-
-import {{ http_client }} as httpx
+from typing import Literal
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,17 +15,15 @@ class AuthContext:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ClientAuth:
-    get_headers: Callable[[AuthContext], Awaitable[Mapping[str, str]]] | None = None
-    on_credentials_expired: Callable[[AuthContext], Awaitable[None]] | None = None
+    get_credentials: Callable[[AuthContext], Awaitable[Mapping[str, str]]] | None = None
+    on_credentials_expired: Callable[[AuthContext], Awaitable[bool | None]] | None = None
 
 
 class AuthSession:
-    def __init__(self, client: httpx.AsyncClient, auth: ClientAuth | None) -> None:
-        self.client = client
+    def __init__(self, auth: ClientAuth | None) -> None:
         self.provider = auth or ClientAuth()
         self.version = 0
-        self._refreshing: asyncio.Task[None] | None = None
-        self._responses: set[httpx.Response] = set()
+        self._refreshing: asyncio.Task[bool] | None = None
         self.closed = False
 
     async def aclose(self) -> None:
@@ -36,65 +31,34 @@ class AuthSession:
         if pending := self._refreshing:
             pending.cancel()
             await asyncio.gather(pending, return_exceptions=True)
-        for response in tuple(self._responses):
-            await response.aclose()
-            self._responses.discard(response)
 
-    async def headers(
-        self, context: AuthContext, overrides: Mapping[str, str] | None
-    ) -> httpx.Headers:
+    async def credentials(self, context: AuthContext) -> tuple[Mapping[str, str], int]:
         if self._refreshing:
             await asyncio.shield(self._refreshing)
         if self.closed:
             raise RuntimeError("The client is closed")
-        get_headers = self.provider.get_headers
-        headers = httpx.Headers(await get_headers(context) if get_headers else None)
+        version = self.version
+        provider = self.provider.get_credentials
+        headers = await provider(context) if provider else {}
         if self.closed:
             raise RuntimeError("The client is closed")
-        if overrides:
-            headers.update(overrides)
-        return headers
+        return headers, version
 
-    async def renew(self, context: AuthContext, version: int) -> None:
+    async def renew(self, context: AuthContext, version: int) -> bool:
         callback = self.provider.on_credentials_expired
-        if callback is None or version != self.version or self.closed:
-            return
+        if callback is None or self.closed:
+            return False
+        if version != self.version:
+            return True
         if self._refreshing is None:
-            async def refresh() -> None:
+            async def refresh() -> bool:
                 try:
-                    await callback(context)
+                    if await callback(context) is False:
+                        return False
                     self.version += 1
+                    return True
                 finally:
                     self._refreshing = None
 
             self._refreshing = asyncio.create_task(refresh())
-        await asyncio.shield(self._refreshing)
-
-    @asynccontextmanager
-    async def stream(
-        self, method: str, url: str, *, headers: httpx.Headers,
-        transport: Literal["http", "sse"] = "http", **options: Any,
-    ) -> AsyncIterator[httpx.Response]:
-        context = AuthContext(transport, url)
-        for attempt in range(2):
-            version = self.version
-            request_headers = await self.headers(context, headers)
-            async with self.client.stream(method, url, headers=request_headers, **options) as response:
-                if self.closed:
-                    raise RuntimeError("The client is closed")
-                expired = not attempt and response.status_code == 401 and self.provider.on_credentials_expired
-                if expired and method.upper() in ("GET", "HEAD"):
-                    await response.aclose()
-                    await self.renew(context, version)
-                    continue
-                self._responses.add(response)
-                try:
-                    yield response
-                    return
-                finally:
-                    self._responses.discard(response)
-                    if expired:
-                        await response.aclose()
-                        # The write's original 401 takes precedence over a failed refresh.
-                        with suppress(Exception):
-                            await self.renew(context, version)
+        return await asyncio.shield(self._refreshing)

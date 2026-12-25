@@ -29,14 +29,11 @@ In generated clients, replace the `Rpc` prefix with `WebSocket`. For example,
 | `RpcTransport` | `ClientTransport` |
 | `error.rpc_code`, `rpcCode` | `error.numeric_code`, `numericCode` |
 | `rpc: { ... }` in `createClient()` | `websocket: { ... }` |
-| `rpc_headers=` | `websocket_headers=` |
-| `client.rpc.ping()` for methods without a namespace | `client.websocket.ping()` |
+| `rpc_headers=` or `websocket_headers=` | `auth=ClientAuth(get_credentials=read_headers)` |
+| `client.rpc.ping()` for methods without a namespace | `client.ping()` |
 | `"rpc"` in `AuthContext.transport` | `"websocket"` |
 | `my_sdk.rpc`, `runtime/rpc/` | `my_sdk.websocket`, `runtime/websocket/` |
 | `"rpc:tasks.rename"` in `operation-names` | `"websocket:tasks.rename"` |
-
-If generation now rejects a nested name `websocket`, rename the operation with
-`operation-names`.
 
 Update your tools:
 

@@ -340,9 +340,10 @@ def package_exports(
         "auth": tuple(sorted(AUTH_TYPES)),
         "client": (client,),
         "problem": _ROOT,
-        "http": ("HttpError", *errors),
         "models": tuple(sorted(models)),
     }
+    if "http" in flags:
+        groups["http"] = ("HttpError", *errors)
     if "sse" in flags:
         groups["sse"] = ("RequestOptions", "EventStreamError", "EventStreamParseError")
     if "websocket" in flags:

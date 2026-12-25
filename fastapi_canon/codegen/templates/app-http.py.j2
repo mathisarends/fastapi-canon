@@ -2,11 +2,11 @@
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncGenerator, Mapping
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, AsyncIterator, Mapping
+from contextlib import asynccontextmanager, suppress
 from enum import Enum
 from functools import cache, partialmethod
-from typing import Any
+from typing import Any, Literal
 from urllib.parse import quote
 
 import {{ http_client }}{{ " as httpx" if http_client != "httpx" else "" }}
@@ -15,7 +15,7 @@ from pydantic import TypeAdapter, ValidationError
 {% if problems %}
 from . import models
 {% endif %}
-from .auth import AuthSession, ClientAuth
+from .auth import AuthContext, AuthSession, ClientAuth
 {% if not sse %}
 from .problem import HttpError as HttpError
 {% endif %}
@@ -137,15 +137,51 @@ class Http:
         self.timeout_seconds = timeout_seconds
         self.headers = httpx.Headers(headers)
         self.client = client if client is not None else httpx.AsyncClient()
-        self.auth = AuthSession(self.client, auth)
+        self.auth = AuthSession(auth)
+        self._responses: set[httpx.Response] = set()
         self._owned = client is None
         self.closed = False
 
     async def aclose(self) -> None:
         self.closed = True
         await self.auth.aclose()
+        for response in tuple(self._responses):
+            await response.aclose()
+            self._responses.discard(response)
         if self._owned:
             await self.client.aclose()
+
+    @asynccontextmanager
+    async def open_stream(
+        self, method: str, url: str, *, headers: httpx.Headers,
+        transport: Literal["http", "sse"] = "http", **options: Any,
+    ) -> AsyncIterator[httpx.Response]:
+        context = AuthContext(transport, url)
+        for attempt in range(2):
+            credentials, version = await self.auth.credentials(context)
+            request_headers = httpx.Headers(credentials)
+            request_headers.update(headers)
+            async with self.client.stream(method, url, headers=request_headers, **options) as response:
+                if self.closed:
+                    raise RuntimeError("The client is closed")
+                expired = not attempt and response.status_code == 401 and self.auth.provider.on_credentials_expired
+                if expired and method.upper() in ("GET", "HEAD"):
+                    # Release the connection before the provider may reuse this pool.
+                    await response.aread()
+                    if await self.auth.renew(context, version):
+                        continue
+                    expired = False
+                self._responses.add(response)
+                try:
+                    yield response
+                    return
+                finally:
+                    self._responses.discard(response)
+                    if expired:
+                        await response.aclose()
+                        # The write's original 401 takes precedence over a failed refresh.
+                        with suppress(Exception):
+                            await self.auth.renew(context, version)
 
     async def _request(
         self, method: str, path: str, *, responses: dict[int, Any], **kwargs: Any
@@ -220,7 +256,7 @@ class Http:
             if "files" not in options:
                 request_headers["Content-Type"] = content_type
         try:
-            async with self.auth.stream(
+            async with self.open_stream(
                 method,
                 self.base_url + path,
                 params=_query(query),
