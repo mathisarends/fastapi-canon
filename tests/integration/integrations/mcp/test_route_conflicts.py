@@ -44,7 +44,7 @@ def test_conflicts_include_router_factory_prefixes() -> None:
     composition = Composition(
         features=[Feature(name="conflict", routers=[router])],
         router_factory=lambda: APIRouter(prefix="/api"),
-        mcp=Mcp(path="/api/v1/mcp"),
+        mcp=Mcp(path="/v1/mcp"),
     )
 
     with pytest.raises(FeatureConfigurationError, match=r"MCP path.*conflicts"):

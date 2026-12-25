@@ -433,6 +433,18 @@ def test_duplicate_operations_in_one_namespace_are_rejected() -> None:
         application(first, second, providers=())
 
 
+async def test_the_endpoint_is_served_below_the_composition_prefix() -> None:
+    app = application(projects_router(), prefix="/api/v1")
+
+    async with connected(app, "/api/v1/mcp", auth="ada") as client:
+        result = await client.call_tool("projects_whoami")
+    with TestClient(app) as http:
+        unprefixed = http.post("/mcp")
+
+    assert result.data == "ada"
+    assert unprefixed.status_code == 404
+
+
 def test_operations_need_the_integration() -> None:
     feature = Feature(name="projects", routers=[projects_router()])
 

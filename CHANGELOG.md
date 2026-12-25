@@ -15,6 +15,10 @@ All notable changes to `fastapi-canon` are documented in this file.
   `check composition` now reject them with `canon.mcp.E004`. For example, `count`
   on `Router(namespace="tasks.admin")` and `admin_count` on
   `Router(namespace="tasks")` both expose `tasks_admin_count`.
+- Add the composition prefix to MCP client URLs. With
+  `Composition(prefix="/api/v1", mcp=Mcp())` the endpoint moves from `/mcp` to
+  `/api/v1/mcp`. Remove the prefix from `Mcp(path=...)` if you repeated it there,
+  and add it to the `base_url` of an OAuth provider.
 
 ### Fixed
 

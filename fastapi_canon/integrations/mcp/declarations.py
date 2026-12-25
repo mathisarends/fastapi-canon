@@ -43,8 +43,10 @@ class Mcp(McpOptions):
         validate_mounts(mounts, masked=self.mask_error_details is True)
         if context.app.middleware_stack is not None:
             raise FeatureConfigurationError("install MCP before the app starts")
+        root = context.root_router
+        path = self.path if root is None else root.prefix + self.path
         try:
-            validate_routes(context.app, context.routers, self.path)
+            validate_routes(context.app, context.routers, path)
         except FeatureConfigurationError as error:
             raise IntegrationError(
                 "canon.mcp.E001",
@@ -82,12 +84,12 @@ class Mcp(McpOptions):
         check_errors(context, declared)
         authenticated = runtime.auth is not None
         if mounted and not authenticated:
-            check_authentication(context, self.path)
+            check_authentication(context, path)
         return Installer(
             lambda app, container: install_mcp(
-                app, declared, self, container=container, server=server
+                app, declared, self, path=path, container=container, server=server
             ),
-            mounts=(MountInfo("mcp", self.path, authenticated),),
+            mounts=(MountInfo("mcp", path, authenticated),),
         )
 
 

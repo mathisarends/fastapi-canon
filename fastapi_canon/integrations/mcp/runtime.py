@@ -65,13 +65,14 @@ def install_mcp(
     mounts: Sequence[DeclaredMount],
     options: McpOptions,
     *,
+    path: str,
     container: AsyncContainer | None,
     server: FastMCP,
 ) -> Lifespan[FastAPI]:
     for mount in mounts:
         server.mount(mount.server, namespace=mount.namespace)
     mcp_app = server.http_app(path="/", stateless_http=options.stateless_http)
-    app.mount(options.path, mcp_app)
+    app.mount(path, mcp_app)
     if container is None:
         return mcp_app.lifespan
     return _with_application_container(mcp_app.lifespan, container)
