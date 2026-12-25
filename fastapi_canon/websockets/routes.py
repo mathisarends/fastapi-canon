@@ -106,7 +106,7 @@ class RegisteredRoute(IntegrationRoute):
                 CheckIssue(
                     "canon.providers.E002",
                     f"Dependencies at {context.path!r} could not be inspected",
-                    "Check the mounted namespace declarations and handler signatures.",
+                    "Check the router operations and handler signatures.",
                     feature_names=(context.feature,),
                     locations=(f"WEBSOCKET {context.path}",),
                 )
