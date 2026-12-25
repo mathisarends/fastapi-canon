@@ -1,9 +1,13 @@
-import tomllib
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import product
 from pathlib import Path
 
+from fastapi_canon.configuration import (
+    DatabaseTargetKind,
+    configured_app,
+    read_configuration,
+)
 from fastapi_canon.errors import ConfigurationError
 
 from .contracts import Review
@@ -33,8 +37,12 @@ class ApplicationConfig:
     composition: CompositionCheckConfig | None
 
 
-def load_applications(paths: Sequence[Path]) -> tuple[ApplicationConfig, ...]:
-    applications = tuple(_load(path) for path in paths)
+def load_applications(
+    paths: Sequence[Path], *, app: str | None = None
+) -> tuple[ApplicationConfig, ...]:
+    if app is not None and len(paths) != 1:
+        raise ConfigurationError("--app needs a single --config")
+    applications = tuple(_load(path, app) for path in paths)
     names = [application.name for application in applications]
     for name in names:
         if names.count(name) > 1:
@@ -44,22 +52,28 @@ def load_applications(paths: Sequence[Path]) -> tuple[ApplicationConfig, ...]:
     return applications
 
 
-def load_database_target(path: Path) -> str:
+def load_database_target(path: Path) -> tuple[DatabaseTargetKind, str]:
     path = path.resolve()
-    database = _settings(path).database
-    _keys(database, {"target"}, owner="database", path=path)
+    raw = read_configuration(path)
+    database = raw.database
+    _keys(database, {"app", "database"}, owner="database", path=path)
     assert isinstance(database, dict)
-    target = database.get("target")
-    if not isinstance(target, str) or not target:
+    if "app" in database and "database" in database:
         raise ConfigurationError(
-            f"{path}: name the app or Database in [database] target, or pass --database"
+            f"{path}: select only one of [database] app or database"
         )
-    return target
+    kind: DatabaseTargetKind = "database" if "database" in database else "app"
+    target = database.get(kind, raw.app)
+    if not isinstance(target, str) or not target.strip():
+        raise ConfigurationError(
+            f"{path}: set [database] app or database, or pass --app or --database"
+        )
+    return kind, target
 
 
-def _load(path: Path) -> ApplicationConfig:
+def _load(path: Path, override: str | None) -> ApplicationConfig:
     path = path.resolve()
-    raw = _settings(path)
+    raw = read_configuration(path)
     name = raw.name
     if not isinstance(name, str) or not name:
         raise ConfigurationError(f"{path}: name must be a nonempty string")
@@ -74,9 +88,10 @@ def _load(path: Path) -> ApplicationConfig:
         owner="checks.composition",
         path=path,
     )
-    codegen = raw.codegen
-    app = composition.get(
-        "app", codegen.get("app") if isinstance(codegen, dict) else None
+    app = (
+        override
+        if override is not None
+        else composition.get("app", configured_app(raw))
     )
     if app is not None and (not isinstance(app, str) or not app):
         raise ConfigurationError(
@@ -98,35 +113,6 @@ def _load(path: Path) -> ApplicationConfig:
             require_complete=_flag(composition, "require-complete", path),
             fail_on_warning=threshold == "warning",
         ),
-    )
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class _Settings:
-    name: object
-    checks: object
-    codegen: object
-    database: object
-
-
-def _settings(path: Path) -> _Settings:
-    try:
-        document = tomllib.loads(path.read_text(encoding="utf-8"))
-    except tomllib.TOMLDecodeError as error:
-        raise ConfigurationError(f"{path}: {error}") from None
-    raw = document
-    if path.name == "pyproject.toml":
-        raw = document.get("tool", {})
-        if not isinstance(raw, dict):
-            raise ConfigurationError(f"{path}: tool must be a table")
-        raw = raw.get("fastapi-canon", {})
-        if not isinstance(raw, dict):
-            raise ConfigurationError(f"{path}: tool.fastapi-canon must be a table")
-    return _Settings(
-        name=raw.get("name", path.parent.name),
-        checks=raw.get("checks", {}),
-        codegen=raw.get("codegen", {}),
-        database=raw.get("database", {}),
     )
 
 

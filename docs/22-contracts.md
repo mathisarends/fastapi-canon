@@ -87,7 +87,11 @@ fastapi-canon contracts export --app backend.application:app --kind openapi --ou
 
 ### Application target rules
 
-`--app` takes a FastAPI instance or a synchronous factory without arguments.
+Set `app = "backend.application:create_app"` at the top of `fastapi-canon.toml`
+or in `[tool.fastapi-canon]`. Use `--config` to select a file.
+
+`--app` overrides the setting for one project. It takes a FastAPI instance
+or a synchronous factory without arguments.
 Dotted attributes such as `backend.application:bootstrap.app` work too. Loading
 imports your module but never starts the lifespan.
 

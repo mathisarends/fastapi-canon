@@ -116,7 +116,13 @@ Register your own `Integration` with
 
 | Command | Responsibility |
 | --- | --- |
-| `fastapi-canon contracts export` | Export registered application contracts |
+| `fastapi-canon inspect --app module:app` | Show the installed composition |
+| `fastapi-canon check composition --composition module:composition` | Preflight a composition. Use `--app` to check an installed app. |
+| `fastapi-canon check errors src` | Analyze declared errors without importing the app |
+| `fastapi-canon explain CAN003` | Explain a diagnostic |
+| `fastapi-canon contracts export --output-dir contracts` | Export registered application contracts |
+| `fastapi-canon db tables` | Inspect table ownership or manage migrations |
+| `fastapi-canon skill install` | Install the project skill |
 | `fastapi-canon generate` | Generate Python and TypeScript app SDKs, standalone clients or external targets |
 
 See [client generation](06-codegen.md) for configuration, drift checks and

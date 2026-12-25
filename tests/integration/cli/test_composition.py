@@ -41,6 +41,7 @@ def test_cli_inspect_uses_the_installed_snapshot_as_json(
             "-m",
             "fastapi_canon",
             "inspect",
+            "--app",
             "diagnostic_app:app",
             "--format",
             "json",
@@ -126,6 +127,7 @@ def test_cli_inspect_lists_every_websocket_path_and_late_methods(
             "-m",
             "fastapi_canon",
             "inspect",
+            "--app",
             "websocket_app:create_app",
             "--format",
             "json",
@@ -176,6 +178,7 @@ def test_cli_inspect_accepts_a_factory(application_module: Path) -> None:
             "-m",
             "fastapi_canon",
             "inspect",
+            "--app",
             "diagnostic_app:create_app",
         ],
         cwd=application_module,
@@ -226,7 +229,7 @@ def test_cli_inspect_lists_ports_without_loading_adapters_of_disabled_telemetry(
         encoding="utf-8",
     )
     result = subprocess.run(
-        [sys.executable, "-m", "fastapi_canon", "inspect", "traced_app:app"],
+        [sys.executable, "-m", "fastapi_canon", "inspect", "--app", "traced_app:app"],
         cwd=tmp_path,
         capture_output=True,
         text=True,
@@ -250,6 +253,7 @@ def test_cli_check_warning_exit_policy(
             "fastapi_canon",
             "check",
             "composition",
+            "--composition",
             "diagnostic_app:composition",
             "--format",
             "json",
@@ -290,6 +294,7 @@ def test_cli_check_reports_a_conflict_before_application_installation(
             "fastapi_canon",
             "check",
             "composition",
+            "--composition",
             "invalid_app:composition",
             "--format",
             "json",
@@ -311,7 +316,7 @@ def test_cli_check_reports_a_conflict_before_application_installation(
 
 @pytest.mark.parametrize(
     "target",
-    [["downloads:composition"], ["--app", "downloads:app"]],
+    [["--composition", "downloads:composition"], ["--app", "downloads:app"]],
     ids=["preflight", "installed"],
 )
 def test_cli_warns_about_a_raw_get_with_no_documented_content(
@@ -517,6 +522,7 @@ def test_cli_rejects_targets_without_an_installed_composition(
             "-m",
             "fastapi_canon",
             "inspect",
+            "--app",
             "diagnostic_app:composition",
             "--format",
             "json",
@@ -564,6 +570,7 @@ def _check_collisions(
             "fastapi_canon",
             "check",
             "composition",
+            "--composition",
             "collision:composition",
             "--format",
             output_format,
@@ -673,7 +680,7 @@ def test_cli_checks_configured_applications_in_separate_processes(
     assert reports[clean.name]["complete"] is True
 
 
-def test_cli_rejects_a_configuration_with_an_explicit_application(
+def test_cli_rejects_several_configurations_with_an_explicit_application(
     application_module: Path,
 ) -> None:
     (application_module / "fastapi-canon.toml").write_text(
@@ -689,6 +696,8 @@ def test_cli_rejects_a_configuration_with_an_explicit_application(
             "composition",
             "--config",
             "fastapi-canon.toml",
+            "--config",
+            "another.toml",
             "--app",
             "diagnostic_app:app",
         ],
@@ -700,7 +709,7 @@ def test_cli_rejects_a_configuration_with_an_explicit_application(
     )
 
     assert result.returncode == 2
-    assert "--config cannot be combined" in result.stderr
+    assert "--app needs a single --config" in result.stderr
 
 
 @pytest.mark.parametrize(
@@ -739,7 +748,7 @@ def test_invalid_pyproject_check_returns_a_json_diagnostic(
 @pytest.mark.parametrize(
     "target",
     [
-        pytest.param(["skipped_app:composition"], id="composition"),
+        pytest.param(["--composition", "skipped_app:composition"], id="composition"),
         pytest.param(["--app", "skipped_app:create_app"], id="app"),
     ],
 )
@@ -836,6 +845,7 @@ def _inspect_gated_app(tmp_path: Path, output: str) -> str:
             "-m",
             "fastapi_canon",
             "inspect",
+            "--app",
             "gated_app:app",
             "--format",
             output,
@@ -916,6 +926,7 @@ def _inspect_mcp_app(tmp_path: Path, output: str) -> str:
             "-m",
             "fastapi_canon",
             "inspect",
+            "--app",
             "mcp_app:app",
             "--format",
             output,
