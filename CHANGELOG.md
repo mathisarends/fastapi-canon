@@ -351,6 +351,9 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
 
 #### WebSocket connections and streams
 
+- On a closed client, catch `WebSocketConnectionLostError` when starting
+  a message stream. Iteration over an already closed stream still ends normally.
+
 - Wait for binary upload `end()` before closing. Handle `WebSocketClosedError`
   on local abort and `WebSocketFailedError` on a peer leaving with `1001`.
   Only server close `1000` confirms completion.

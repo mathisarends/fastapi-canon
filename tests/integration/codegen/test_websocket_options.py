@@ -414,3 +414,135 @@ async def test_ready_consumer_drains_a_burst_and_can_keep_using_the_connection(
         assert not overflows
         assert await api.ping() == "still connected"
     assert socket.closed
+
+
+class StreamAdapter(Adapter):
+    def __init__(self) -> None:
+        super().__init__()
+        self.opened: asyncio.Queue[str] = asyncio.Queue()
+        self.acknowledge: dict[str, asyncio.Event] = {}
+        self.messages: asyncio.Queue[dict[str, Any]] = asyncio.Queue()
+        self.delivered: asyncio.Queue[str] = asyncio.Queue()
+        self.cancellations: list[str] = []
+        self.readers = 0
+
+    async def request(self, method, params=None, *, metadata=None):
+        if method.endswith(".open"):
+            stream_id = str(len(self.acknowledge) + 1)
+            gate = asyncio.Event()
+            self.acknowledge[stream_id] = gate
+            self.opened.put_nowait(stream_id)
+            await gate.wait()
+            return {"streamId": stream_id}
+        if method.endswith(".cancel"):
+            self.cancellations.append(params["streamId"])
+            return None
+        return await super().request(method, params, metadata=metadata)
+
+    async def stream_messages(self):
+        self.readers += 1
+        try:
+            while True:
+                message = await self.messages.get()
+                yield message
+                self.delivered.put_nowait(message["params"]["streamId"])
+        finally:
+            self.readers -= 1
+
+    async def publish(
+        self, stream_id: str, data: str, method: str = "jobs.updates"
+    ) -> None:
+        self.messages.put_nowait(
+            {
+                "jsonrpc": "2.0",
+                "method": method,
+                "params": {"streamId": stream_id, "payload": {"data": data}},
+            }
+        )
+        assert await self.delivered.get() == stream_id
+
+
+@pytest.mark.parametrize("both_pending", [False, True])
+async def test_same_method_streams_route_early_messages_before_enforcing_limits(
+    sdk: ModuleType, both_pending: bool
+) -> None:
+    transport = StreamAdapter()
+    reports: list[str] = []
+    adapter = sdk.WebSocketAdapter(
+        transports=transport,
+        stream_queue_size=1,
+        on_stream_overflow=lambda method, dropped, queue: reports.append(queue),
+    )
+    async with (
+        asyncio.timeout(5),
+        sdk.ApiClient("https://unused.test", websocket=adapter) as api,
+    ):
+        left, right = api.jobs.updates(), api.jobs.updates()
+        a = asyncio.create_task(anext(left))
+        first = await transport.opened.get()
+        if not both_pending:
+            transport.acknowledge[first].set()
+            await transport.publish(first, "start")
+            await a
+            a = asyncio.create_task(anext(left))
+        b = asyncio.create_task(anext(right))
+        second = await transport.opened.get()
+        await transport.publish(first, "left")
+        await transport.publish(second, "right")
+        transport.acknowledge[second].set()
+        transport.acknowledge[first].set()
+        assert [(await task).data for task in (a, b)] == ["left", "right"]
+        assert not reports
+        assert transport.readers == 1
+    assert sorted(transport.cancellations) == ["1", "2"]
+
+
+@pytest.mark.parametrize("prefetch", [False, True])
+async def test_opening_a_stream_after_close_reports_connection_loss(
+    sdk: ModuleType, prefetch: bool
+) -> None:
+    async with sdk.ApiClient("https://unused.test") as api:
+        deferred = api.jobs.updates()
+    stream = deferred if prefetch else api.jobs.updates()
+    with pytest.raises(sdk.WebSocketConnectionLostError) as lost:
+        await anext(stream)
+    assert not lost.value.sent
+
+
+@pytest.mark.parametrize(
+    ("policy", "expected"), [("error", "stream_overflow"), ("drop_oldest", "left")]
+)
+async def test_pre_ack_overflow_is_scoped_to_the_confirmed_id(
+    sdk: ModuleType, policy: str, expected: str
+) -> None:
+    transport = StreamAdapter()
+    reports: list[str] = []
+    adapter = sdk.WebSocketAdapter(
+        transports=transport,
+        stream_queue_size=1,
+        stream_overflow=policy,
+        on_stream_overflow=lambda method, dropped, queue: reports.append(queue),
+    )
+    async with (
+        asyncio.timeout(5),
+        sdk.ApiClient("https://unused.test", websocket=adapter) as api,
+    ):
+        left, right = api.jobs.updates(), api.jobs.updates()
+        a = asyncio.create_task(anext(left))
+        first = await transport.opened.get()
+        b = asyncio.create_task(anext(right))
+        second = await transport.opened.get()
+        await transport.publish(first, "discard")
+        await transport.publish(second, "right")
+        await transport.publish(first, "left")
+        transport.acknowledge[first].set()
+        transport.acknowledge[second].set()
+        left_result, right_result = await asyncio.gather(a, b, return_exceptions=True)
+        assert right_result == sdk.Chunk(data="right")
+        assert reports == ["subscriber"]
+        observed = (
+            left_result.code
+            if isinstance(left_result, sdk.WebSocketTransportError)
+            else left_result.data
+        )
+        assert observed == expected

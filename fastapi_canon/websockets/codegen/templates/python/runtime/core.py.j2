@@ -1,6 +1,7 @@
 import asyncio
 import logging
 import random
+from collections import deque
 from collections.abc import (
     AsyncGenerator,
     Awaitable,
@@ -37,7 +38,6 @@ from .metadata import (
 )
 from .transport import (
     ClientTransport,
-    buffer_full,
     can_drop_payload,
     validate_request_metadata,
     validate_stream_options,
@@ -98,6 +98,22 @@ class _Subscriber:
         self.ready.set()
 
 
+class _EarlyMessages:
+    """Bound messages that raced their own open response."""
+
+    def __init__(self, capacity: int) -> None:
+        self.values: deque[dict[str, Any]] = deque(maxlen=capacity)
+        self.dropped = 0
+        self.lost_terminal = False
+
+    def append(self, message: dict[str, Any]) -> None:
+        if len(self.values) == self.values.maxlen:
+            self.dropped += 1
+            if not can_drop_payload(self.values[0]):
+                self.lost_terminal = True
+        self.values.append(message)
+
+
 class _StreamHub:
     """The active stream message pump and subscribers for one transport."""
 
@@ -105,6 +121,35 @@ class _StreamHub:
         self.transport = transport
         self.subscribers: list[_Subscriber] = []
         self.task: asyncio.Task[None] | None = None
+        self.early: dict[tuple[str, str], _EarlyMessages] = {}
+
+    def route(self, message: dict[str, Any], stream_id: str) -> _Subscriber | None:
+        method = message.get("method")
+        opening = []
+        for subscriber in self.subscribers:
+            if subscriber.method != method:
+                continue
+            if subscriber.stream_id == stream_id:
+                return subscriber
+            if subscriber.stream_id is None:
+                opening.append(subscriber)
+        if opening:
+            key = (opening[0].method, stream_id)
+            if key not in self.early:
+                if sum(name == method for name, _ in self.early) >= len(opening):
+                    return None
+                capacity = max(item.queue.maxsize for item in opening)
+                self.early[key] = _EarlyMessages(capacity)
+            self.early[key].append(message)
+        return None
+
+    def discard_unclaimed(self, method: str) -> None:
+        if self.early and not any(
+            sub.method == method and sub.stream_id is None for sub in self.subscribers
+        ):
+            for key in tuple(self.early):
+                if key[0] == method:
+                    del self.early[key]
 
 
 class WebSocketTransportSource(Protocol):
@@ -619,6 +664,10 @@ class WebSocketClientCore:
             if params is None
             else params.model_dump(mode="json", by_alias=True, exclude_unset=True)
         )
+        if self._closing.is_set():
+            raise WebSocketConnectionLostError(
+                sent=False, reason="The WebSocket client is closed"
+            )
         subscriber = _Subscriber(route.method, self._stream_queue_size)
         opened = False
         while not self._closing.is_set():
@@ -654,6 +703,16 @@ class WebSocketClientCore:
                 )
                 subscription_id = result.stream_id
                 subscriber.stream_id = subscription_id
+                early = hub.early.pop((route.method, subscription_id), None)
+                hub.discard_unclaimed(route.method)
+                if early is not None:
+                    for _ in range(early.dropped):
+                        if not self._allow_drop(subscriber, not early.lost_terminal):
+                            break
+                    else:
+                        for message in early.values:
+                            if not self._deliver(subscriber, message):
+                                break
                 if not opened:
                     opened = True
                     yield _STREAM_OPENED
@@ -735,6 +794,7 @@ class WebSocketClientCore:
             finally:
                 if subscriber in hub.subscribers:
                     hub.subscribers.remove(subscriber)
+                    hub.discard_unclaimed(route.method)
                 if subscription_id is not None and not (
                     self._closed and self._close_transport
                 ):
@@ -781,6 +841,29 @@ class WebSocketClientCore:
                     )
                     self._overflow_callback_failed = True
 
+    def _allow_drop(self, subscriber: _Subscriber, payload: bool) -> bool:
+        self._overflow(subscriber)
+        if self._stream_overflow == "drop_oldest" and payload:
+            return True
+        while not subscriber.queue.empty():
+            subscriber.queue.get_nowait()
+        subscriber.finish(
+            WebSocketTransportError(
+                "Message stream consumer queue overflowed",
+                code="stream_overflow",
+            )
+        )
+        return False
+
+    def _deliver(self, subscriber: _Subscriber, message: dict[str, Any]) -> bool:
+        if subscriber.queue.full():
+            oldest = subscriber.queue.get_nowait()
+            if not self._allow_drop(subscriber, can_drop_payload(oldest)):
+                return False
+        subscriber.queue.put_nowait(message)
+        subscriber.ready.set()
+        return True
+
     async def _pump_stream_messages(self, hub: _StreamHub) -> None:
         terminal: object = _STREAM_ENDED
         try:
@@ -790,30 +873,11 @@ class WebSocketClientCore:
                     values.get("streamId"), str
                 ):
                     continue
-                for subscriber in tuple(hub.subscribers):
-                    if (
-                        subscriber.terminal is not None
-                        or subscriber.method != message.get("method")
-                        or subscriber.stream_id not in (None, values["streamId"])
-                    ):
-                        continue
-                    if await buffer_full(subscriber.queue):
-                        oldest = subscriber.queue.get_nowait()
-                        self._overflow(subscriber)
-                        if self._stream_overflow == "error" or not can_drop_payload(
-                            oldest
-                        ):
-                            while not subscriber.queue.empty():
-                                subscriber.queue.get_nowait()
-                            subscriber.finish(
-                                WebSocketTransportError(
-                                    "Message stream consumer queue overflowed",
-                                    code="stream_overflow",
-                                )
-                            )
-                            continue
-                    subscriber.queue.put_nowait(message)
-                    subscriber.ready.set()
+                subscriber = hub.route(message, values["streamId"])
+                if subscriber is not None and subscriber.terminal is None:
+                    if subscriber.queue.full():
+                        await asyncio.sleep(0)
+                    self._deliver(subscriber, message)
                 await asyncio.sleep(0)
         except asyncio.CancelledError:
             raise

@@ -263,21 +263,70 @@ type Subscriber = {
   readonly method: string;
   streamId?: string | undefined;
   readonly queue: AsyncQueue<StreamMessage>;
+  readonly capacity: number;
 };
 
 
-/**
- * The single stream message pump of one transport and its subscribers.
- *
- * `ended` remembers how the pump finished so that a subscriber which arrives
- * afterwards ends or fails immediately instead of waiting forever.
- */
-type StreamHub = {
-  readonly subscribers: Set<Subscriber>;
-  pumping: boolean;
+type EarlyMessages = {
+  values: StreamMessage[];
+  dropped: number;
+  lostTerminal: boolean;
+};
+
+/** One reader per transport. Stage messages by ID while their opens are pending. */
+class StreamHub {
+  readonly subscribers = new Set<Subscriber>();
+  readonly early = new Map<string, Map<string, EarlyMessages>>();
+  pumping = false;
   ended?: { readonly error?: unknown } | undefined;
   task?: Promise<void> | undefined;
-};
+
+  dispatch(message: StreamMessage): void {
+    const {
+      method,
+      params: { streamId },
+    } = message;
+    let opening = 0;
+    let capacity = 0;
+    for (const subscriber of this.subscribers) {
+      if (subscriber.method !== method) continue;
+      if (subscriber.streamId === streamId) {
+        try {
+          subscriber.queue.push(message);
+        } catch (error) {
+          subscriber.queue.fail(error);
+        }
+        return;
+      }
+      if (subscriber.streamId === undefined) {
+        opening++;
+        capacity = Math.max(capacity, subscriber.capacity);
+      }
+    }
+    if (!opening) return;
+    let waiting = this.early.get(method);
+    if (!waiting) this.early.set(method, (waiting = new Map()));
+    let early = waiting.get(streamId);
+    if (!early) {
+      if (waiting.size >= opening) return;
+      early = { values: [], dropped: 0, lostTerminal: false };
+      waiting.set(streamId, early);
+    }
+    if (early.values.length >= capacity) {
+      early.dropped++;
+      if (!canDropPayload(early.values.shift())) early.lostTerminal = true;
+    }
+    early.values.push(message);
+  }
+
+  discardUnclaimed(method: string): void {
+    if (!this.early.has(method)) return;
+    for (const subscriber of this.subscribers)
+      if (subscriber.method === method && subscriber.streamId === undefined)
+        return;
+    this.early.delete(method);
+  }
+}
 
 /** Resolves the transport for a named connection. */
 export type WebSocketTransportSource = {
@@ -1524,6 +1573,12 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
     params?: object,
     options?: MessageStreamOptions,
   ): Promise<WebSocketStream<Payload>> {
+    if (this.#closed)
+      throw new WebSocketConnectionLostError(
+        false,
+        undefined,
+        "The WebSocket client is closed",
+      );
     const signal = options?.signal;
     const iterator = cancellableStream((closing) =>
       this.#remoteValues(
@@ -1571,28 +1626,26 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
     while (!this.#closed && !signal?.aborted) {
       const transport = await this.#streamTransport(route.connection, signal);
       if (transport === undefined) return;
+      const overflow = (payload: boolean) => {
+        this.#overflow(route.method, ++dropped);
+        if (this.#streamOverflow === "error" || !payload)
+          throw new WebSocketTransportError(
+            "Message stream consumer queue overflowed",
+            { code: "stream_overflow" },
+          );
+      };
       const subscriber: Subscriber = {
         method: route.method,
-        queue: new AsyncQueue<StreamMessage>(
-          this.#streamQueueSize,
-          (oldest) => {
-            this.#overflow(route.method, ++dropped);
-            if (this.#streamOverflow === "error" || !canDropPayload(oldest))
-              throw new WebSocketTransportError(
-                "Message stream consumer queue overflowed",
-                { code: "stream_overflow" },
-              );
-          },
+        capacity: this.#streamQueueSize,
+        queue: new AsyncQueue<StreamMessage>(this.#streamQueueSize, (oldest) =>
+          overflow(canDropPayload(oldest)),
         ),
       };
       let hub = this.#hubs.get(transport);
       if (hub === undefined) {
-        hub = { subscribers: new Set(), pumping: false };
+        hub = new StreamHub();
         this.#hubs.set(transport, hub);
         this.#activeHubs.add(hub);
-      }
-      if (hub.ended !== undefined) {
-        throw new WebSocketTransportError("The message stream is closed");
       }
       hub.subscribers.add(subscriber);
       if (!hub.pumping) {
@@ -1622,6 +1675,24 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
         }
         streamId = result.streamId;
         subscriber.streamId = streamId;
+        const waiting = hub.early.get(route.method);
+        const early = waiting?.get(streamId);
+        waiting?.delete(streamId);
+        hub.discardUnclaimed(route.method);
+        if (early) {
+          try {
+            for (let i = 0; i < early.dropped; i++)
+              overflow(!early.lostTerminal);
+            for (const message of early.values) subscriber.queue.push(message);
+          } catch (error) {
+            subscriber.queue.fail(error);
+          }
+        }
+        if (hub.ended) {
+          if (hub.ended.error !== undefined)
+            subscriber.queue.fail(hub.ended.error);
+          else subscriber.queue.end();
+        }
         if (!opened) {
           opened = true;
           yield streamOpened;
@@ -1692,7 +1763,11 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
           if (!("payload" in values)) {
             throw new WebSocketTransportError("Stream message has no payload");
           }
-{% if app_sdk %}          yield decodeFields("payload", route.method, values.payload) as Payload;
+{% if app_sdk %}          yield decodeFields(
+            "payload",
+            route.method,
+            values.payload,
+          ) as Payload;
 {% else %}          yield values.payload as Payload;
 {% endif %}        }
         if (!this.#closed && !signal?.aborted)
@@ -1711,6 +1786,7 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
           throw error;
       } finally {
         hub.subscribers.delete(subscriber);
+        hub.discardUnclaimed(route.method);
         if (streamId !== undefined) {
           try {
             await this.#controlRequest(
@@ -1810,22 +1886,11 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
         if (next.done) break;
         const message = next.value;
         if (!isStreamMessage(message)) continue;
-        for (const subscriber of hub.subscribers) {
-          if (
-            subscriber.method === message.method &&
-            (subscriber.streamId === undefined ||
-              message.params.streamId === subscriber.streamId)
-          ) {
-            try {
-              subscriber.queue.push(message);
-            } catch (error) {
-              subscriber.queue.fail(error);
-            }
-          }
-        }
+        hub.dispatch(message);
       }
       hub.ended = {};
-      for (const subscriber of hub.subscribers) subscriber.queue.end();
+      for (const subscriber of hub.subscribers)
+        if (subscriber.streamId !== undefined) subscriber.queue.end();
     } catch (error) {
       if (this.#closed) {
         hub.ended = {};
