@@ -36,7 +36,7 @@ class AuthSession:
 
     async def credentials(self, context: AuthContext) -> tuple[Mapping[str, str], int]:
         if self._refreshing:
-            await asyncio.shield(self._refreshing)
+            await self._wait_for_refresh(self._refreshing)
         if self.closed:
             raise RuntimeError("The client is closed")
         version = self.version
@@ -48,20 +48,49 @@ class AuthSession:
 
     async def renew(self, context: AuthContext, version: int) -> bool:
         callback = self.provider.on_credentials_expired
-        if callback is None or self.closed:
+        if callback is None:
             return False
-        if version != self.version:
-            return True
-        if self._refreshing is None:
+        while version == self.version:
+            if self.closed:
+                raise RuntimeError("The client is closed")
+            if self._refreshing is None:
+                self._refreshing = asyncio.create_task(self._refresh(context, callback))
+                self._refreshing.add_done_callback(self._finished)
+                return await self._wait_for_refresh(self._refreshing)
+            await self._wait_for_refresh(self._refreshing)
+        return True
 
-            async def refresh() -> bool:
-                try:
-                    if await callback(context) is False:
-                        return False
-                    self.version += 1
-                    return True
-                finally:
-                    self._refreshing = None
+    async def _refresh(
+        self,
+        context: AuthContext,
+        callback: Callable[[AuthContext], Awaitable[bool | None]],
+    ) -> bool:
+        if await callback(context) is False:
+            return False
+        self.version += 1
+        return True
 
-            self._refreshing = asyncio.create_task(refresh())
-        return await asyncio.shield(self._refreshing)
+    def _finished(self, pending: asyncio.Task[bool]) -> None:
+        if self._refreshing is pending:
+            self._refreshing = None
+        if not pending.cancelled():
+            pending.exception()
+
+    async def _wait_for_refresh(self, pending: asyncio.Task[bool]) -> bool:
+        try:
+            renewed = await asyncio.shield(pending)
+        except asyncio.CancelledError:
+            caller = asyncio.current_task()
+            if (
+                self.closed
+                and pending.cancelled()
+                and caller
+                and not caller.cancelling()
+            ):
+                raise RuntimeError("The client is closed") from None
+            raise
+        if self.closed:
+            raise RuntimeError("The client is closed")
+        if self._refreshing is pending:
+            self._refreshing = None
+        return renewed

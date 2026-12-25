@@ -1151,3 +1151,133 @@ async def test_http_problem_class_and_response_status_are_shared(
                     assert caught.value.problem.status == 404
     assert replies == []
     assert issubclass(sdk.ProjectMissingError, sdk.ProblemError)
+
+
+@pytest.fixture(scope="module")
+def auth_sdk(tmp_path_factory: pytest.TempPathFactory) -> ModuleType:
+    root = tmp_path_factory.mktemp("auth")
+    name = "auth_refresh_client"
+    config = _project(
+        root,
+        "examples.canonical_errors.app:create_app",
+        name,
+        'transports = ["http", "sse"]',
+    )
+    generate(load_config(config))
+    return _import(root, name)
+
+
+async def test_shutdown_during_refresh_reports_closed_to_requests(
+    auth_sdk: ModuleType,
+) -> None:
+    started = asyncio.Event()
+    finished = asyncio.Event()
+
+    async def renew(context: Any) -> None:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            finished.set()
+
+    auth = auth_sdk.ClientAuth(on_credentials_expired=renew)
+    async with (
+        asyncio.timeout(5),
+        httpx2.AsyncClient(
+            transport=httpx2.MockTransport(lambda req: httpx2.Response(401))
+        ) as http,
+        auth_sdk.Service("https://example.test", http_client=http, auth=auth) as api,
+    ):
+        request = asyncio.create_task(api.projects.get(project_id=1))
+        await started.wait()
+        waiting = asyncio.create_task(api.projects.get(project_id=2))
+        await asyncio.sleep(0)
+        await api.aclose()
+        results = await asyncio.gather(request, waiting, return_exceptions=True)
+    assert finished.is_set()
+    assert [type(result) for result in results] == [RuntimeError, RuntimeError]
+    assert all("closed" in str(result) for result in results)
+
+
+async def test_declined_refresh_only_decides_its_own_request(
+    auth_sdk: ModuleType,
+) -> None:
+    ready = asyncio.Event()
+    refreshing = asyncio.Event()
+    second_denial = asyncio.Event()
+    renewals: list[str] = []
+    attempts: list[str] = []
+
+    async def respond(request: httpx2.Request) -> httpx2.Response:
+        path = request.url.path
+        attempts.append(path)
+        if path == "/projects/1":
+            await ready.wait()
+        elif attempts.count(path) == 1:
+            ready.set()
+            await refreshing.wait()
+            second_denial.set()
+        else:
+            return httpx2.Response(200, json={"id": 2})
+        return httpx2.Response(401, text="Access denied")
+
+    async def renew(context: Any) -> bool:
+        renewals.append(context.url)
+        if context.url.endswith("/1"):
+            refreshing.set()
+            await second_denial.wait()
+            await asyncio.sleep(0)
+            return False
+        return True
+
+    auth = auth_sdk.ClientAuth(on_credentials_expired=renew)
+    async with (
+        asyncio.timeout(5),
+        httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as http,
+        auth_sdk.Service("https://example.test", http_client=http, auth=auth) as api,
+    ):
+        first, second = await asyncio.gather(
+            api.projects.get(project_id=1),
+            api.projects.get(project_id=2),
+            return_exceptions=True,
+        )
+    assert isinstance(first, auth_sdk.HttpError) and first.status == 401
+    assert isinstance(second, auth_sdk.Project) and second.id == 2
+    assert renewals == [
+        "https://example.test/projects/1",
+        "https://example.test/projects/2",
+    ]
+    assert attempts.count("/projects/1") == 1 and attempts.count("/projects/2") == 2
+
+
+async def test_cancelling_a_request_leaves_the_shared_refresh_alive(
+    auth_sdk: ModuleType,
+) -> None:
+    started = asyncio.Event()
+    release = asyncio.Event()
+    refreshed = asyncio.Event()
+
+    async def renew(context: Any) -> None:
+        started.set()
+        await release.wait()
+        refreshed.set()
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        if not refreshed.is_set():
+            return httpx2.Response(401)
+        return httpx2.Response(200, json={"id": 2})
+
+    auth = auth_sdk.ClientAuth(on_credentials_expired=renew)
+    async with (
+        asyncio.timeout(5),
+        httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as http,
+        auth_sdk.Service("https://example.test", http_client=http, auth=auth) as api,
+    ):
+        waiting = asyncio.create_task(api.projects.get(project_id=1))
+        await started.wait()
+        waiting.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await waiting
+        release.set()
+        assert (await api.projects.get(project_id=2)).id == 2
+    assert refreshed.is_set()
