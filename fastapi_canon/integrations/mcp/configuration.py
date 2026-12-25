@@ -4,6 +4,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from inspect import iscoroutine
 from typing import TYPE_CHECKING, Any
+from urllib.parse import urlsplit
 
 from dishka import AsyncContainer
 from fastmcp.server.auth import AuthProvider
@@ -27,7 +28,7 @@ class McpRuntime:
 
 
 def prepare_runtime(
-    options: McpOptions, container: AsyncContainer | None
+    options: McpOptions, container: AsyncContainer | None, *, mount_path: str
 ) -> McpRuntime:
     auth = options.auth
     middleware: tuple[Middleware, ...] = ()
@@ -49,10 +50,10 @@ def prepare_runtime(
             raise FeatureConfigurationError(
                 "MCP middleware_factory must return a sequence of Middleware instances"
             )
-    return McpRuntime(auth, middleware, _discovery_routes(auth))
+    return McpRuntime(auth, middleware, _discovery_routes(auth, mount_path))
 
 
-def _discovery_routes(auth: AuthProvider | None) -> tuple[Route, ...]:
+def _discovery_routes(auth: AuthProvider | None, mount_path: str) -> tuple[Route, ...]:
     if auth is None:
         return ()
     try:
@@ -68,7 +69,25 @@ def _discovery_routes(auth: AuthProvider | None) -> tuple[Route, ...]:
         raise FeatureConfigurationError(
             "MCP discovery routes must be under /.well-known/"
         )
+    for route in routes:
+        if route.path.startswith("/.well-known/oauth-authorization-server"):
+            _check_mount(auth.base_url, "base_url", mount_path)
+        elif route.path.startswith("/.well-known/oauth-protected-resource"):
+            if auth.resource_base_url is None:
+                _check_mount(auth.base_url, "base_url", mount_path)
+            else:
+                _check_mount(auth.resource_base_url, "resource_base_url", mount_path)
     return routes
+
+
+def _check_mount(base: object, parameter: str, mount_path: str) -> None:
+    if base is None:
+        return
+    url = urlsplit(str(base))
+    if url.path.rstrip("/") != mount_path or url.query or url.fragment:
+        raise FeatureConfigurationError(
+            f"MCP OAuth {parameter} must include the public mount path {mount_path!r}"
+        )
 
 
 def _build(

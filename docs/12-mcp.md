@@ -61,8 +61,6 @@ Exposed names must be unique:
 
 ## Ship a skill with your tools
 
-Mount a FastMCP skill provider with a packaged skill:
-
 ```python
 from fastmcp import FastMCP, Skill
 from fastmcp.skills.provider import SkillCatalogProvider
@@ -217,10 +215,11 @@ class PortfolioVerifier(TokenVerifier):
 options = Mcp(auth_factory=PortfolioVerifier)
 ```
 
-For OAuth, include the full mount path in the provider's `base_url`,
+Include the mount path in your OAuth `base_url` or remote `resource_base_url`,
 such as `https://example.org/api/mcp` for `Composition(prefix="/api")`.
-Reserve the provider's `/.well-known/` paths at the application root for
-[discovery](https://gofastmcp.com/docs/deployment/http).
+Keep the provider's [discovery](https://gofastmcp.com/docs/deployment/http)
+paths available. An existing `/.well-known/openid-configuration` route can
+coexist with the provider's scoped OAuth metadata.
 
 Mounted servers bypass router gates. Protect the endpoint to resolve
 [`canon.mcp.W001`](23-checks-and-diagnostics.md#findings-and-coverage).
@@ -283,14 +282,14 @@ the error's extensions. `detail` falls back to the title.
   an exception wins.
 - Resources and prompts report the same payload as their error message.
 - Catch `DeclaredMcpError` in middleware for all three and read `error` and `payload`.
+- For an HTTP 4xx denial, read `http_401` or the corresponding `http_` code.
+  MCP sends the status title without headers or custom HTTP details.
 - Read [built-in errors](02-errors.md#built-in-errors) for invalid inputs and
   undeclared failures. Raise `fastmcp.exceptions.ToolError` for a public message.
 - `Mcp(mask_error_details=True)` keeps internal exception text private. It
   refuses to start until every mounted server sets the option too.
 
 ## Test a tool
-
-Run the lifespan and connect in memory:
 
 ```python
 import httpx2
@@ -328,10 +327,8 @@ async def test_get_portfolio() -> None:
 - `Mcp(cache_ttl_seconds=60)` lets clients cache lists and resource reads for a minute.
   Keep the default private scope for caller-specific data. Use `cache_scope="public"`
   only for shared results.
-- `Mcp(extensions=(extension,))` registers FastMCP extensions for all tools.
-  Canon clones each extension. Override
-  `ServerExtension.clone()` if the extension holds objects that cannot be
-  deep-copied.
+- For `Mcp(extensions=(extension,))`, override `ServerExtension.clone()` for
+  objects that cannot be deep-copied.
 - `Mcp(session_state_store=store)` shares `UserSession` state between replicas.
 
 For longer work, open a fresh scope from the application container:

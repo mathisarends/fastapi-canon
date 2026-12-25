@@ -62,6 +62,11 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
 
 #### MCP permissions and endpoints
 
+- Set the OAuth provider's `base_url` (or a remote provider's explicit
+  `resource_base_url`) to the public mount URL including any prefix, such as
+  `https://example.org/api/mcp`. The composition check rejects mismatched paths.
+- Handle explicit HTTP 4xx denials as `http_401`, `http_403` or the corresponding
+  status code in MCP errors.
 - Replace `auth=` on MCP tools, resources and prompts with a `requires=` gate
   that checks the caller's permissions. Gates protect calls and leave operations
   visible in listings. Keep endpoint authentication on [`Mcp(auth=...)`](docs/12-mcp.md#authentication).

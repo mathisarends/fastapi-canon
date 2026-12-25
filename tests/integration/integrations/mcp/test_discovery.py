@@ -3,8 +3,9 @@ import re
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fastmcp.server.auth import RemoteAuthProvider
+from fastmcp.server.auth import OAuthProxy, RemoteAuthProvider
 from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
+from key_value.aio.stores.memory import MemoryStore
 from pydantic import AnyHttpUrl
 from starlette.routing import Route
 
@@ -15,6 +16,18 @@ from tests.fixtures.mcp import Services
 
 _ORIGIN = "https://portfolio.example.test"
 _ISSUER = "https://login.example.test/"
+
+
+def _proxy(url: str) -> OAuthProxy:
+    return OAuthProxy(
+        upstream_authorization_endpoint=_ISSUER + "authorize",
+        upstream_token_endpoint=_ISSUER + "token",
+        upstream_client_id="application",
+        upstream_client_secret="test-only-upstream-credential",
+        token_verifier=StaticTokenVerifier(tokens={}),
+        client_storage=MemoryStore(),
+        base_url=url,
+    )
 
 
 def _auth(endpoint: str) -> RemoteAuthProvider:
@@ -110,3 +123,68 @@ def test_only_discovery_paths_can_be_registered_at_the_application_root() -> Non
     with pytest.raises(FeatureConfigurationError, match="well-known"):
         composition.build(app)
     assert tuple(app.routes) == routes
+
+
+@pytest.mark.parametrize("prefix", ["", "/api"])
+def test_scoped_oauth_discovery_leaves_an_application_oidc_issuer_untouched(
+    prefix: str,
+) -> None:
+    path = prefix + "/mcp"
+    app = FastAPI()
+
+    @app.get("/.well-known/openid-configuration")
+    async def issuer() -> dict[str, str]:
+        return {"issuer": "https://existing.example.test"}
+
+    options = Mcp(auth=_proxy(_ORIGIN + path))
+    composition = Composition(mcp=options, prefix=prefix)
+    assert not composition.check(app).has_errors
+    with TestClient(composition.build(app), base_url=_ORIGIN) as client:
+        assert client.get("/.well-known/openid-configuration").json() == {
+            "issuer": "https://existing.example.test"
+        }
+        response = client.get("/.well-known/oauth-authorization-server" + path)
+        assert response.status_code == 200
+        assert response.json()["issuer"] == _ORIGIN + path
+        authorization = response.json()["authorization_endpoint"]
+        assert authorization == _ORIGIN + path + "/authorize"
+        assert client.get(authorization, follow_redirects=False).status_code == 400
+        protected = client.get("/.well-known/oauth-protected-resource" + path + "/")
+        assert protected.json()["authorization_servers"] == [_ORIGIN + path]
+
+
+@pytest.mark.parametrize("url", [_ORIGIN, _ORIGIN + "/mcp", _ORIGIN + "/wrong/mcp"])
+def test_oauth_discovery_requires_the_public_mount_path_in_base_url(url: str) -> None:
+    app = FastAPI()
+    routes = tuple(app.routes)
+    composition = Composition(prefix="/api", mcp=Mcp(auth=_proxy(url)))
+    issues = composition.check(app).issues
+    assert any(
+        issue.code == "canon.mcp.E002"
+        and "base_url" in issue.message
+        and "/api/mcp" in issue.message
+        for issue in issues
+    )
+    with pytest.raises(FeatureConfigurationError, match="base_url"):
+        composition.build(app)
+    assert tuple(app.routes) == routes
+
+
+@pytest.mark.parametrize("valid", [False, True])
+def test_remote_oauth_checks_the_resource_url_with_the_external_prefix(
+    valid: bool,
+) -> None:
+    auth = RemoteAuthProvider(
+        token_verifier=StaticTokenVerifier(tokens={}),
+        authorization_servers=[AnyHttpUrl(_ISSUER)],
+        base_url=_ORIGIN if valid else _ORIGIN + "/public/mcp",
+        resource_base_url=_ORIGIN + ("/public/mcp/" if valid else "/mcp"),
+    )
+    app = FastAPI()
+    composition = Composition(prefix="/public", mcp=Mcp(auth=auth))
+    result = composition.check(app)
+    assert result.has_errors is not valid
+    assert (
+        any("resource_base_url" in issue.message for issue in result.issues)
+        is not valid
+    )
