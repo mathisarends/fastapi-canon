@@ -174,7 +174,7 @@ class McpRoutes:
     ) -> Callable[[Handler], Handler]:
         gates = gate_steps(requires)
         errors = normalize_raises(raises, parameter="raises")
-        exceptions = {error.exception for error in errors}
+        exceptions = {error.error for error in errors}
         if len(exceptions) != len(errors):
             raise ErrorConfigurationError(
                 "raises must not declare two errors for one exception class"

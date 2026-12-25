@@ -86,7 +86,7 @@ def map_errors(
 ) -> Callable[..., Any]:
     if not errors and not gated:
         return function
-    exceptions = {error.exception: error for error in errors}
+    exceptions = {error.error: error for error in errors}
     wrapper = _wrapper(function, _Translation(kind, exceptions))
     sig = signature(function)
     annotations = {

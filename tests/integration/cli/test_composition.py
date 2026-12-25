@@ -169,17 +169,7 @@ def test_cli_inspect_lists_every_websocket_path_and_late_methods(
     ]
 
 
-@pytest.mark.parametrize(
-    "options",
-    [
-        pytest.param([], id="without-flag"),
-        pytest.param(["--factory"], id="factory-flag"),
-    ],
-)
-def test_cli_inspect_accepts_a_factory_and_its_compatibility_flag(
-    application_module: Path,
-    options: list[str],
-) -> None:
+def test_cli_inspect_accepts_a_factory(application_module: Path) -> None:
     result = subprocess.run(
         [
             sys.executable,
@@ -187,7 +177,6 @@ def test_cli_inspect_accepts_a_factory_and_its_compatibility_flag(
             "fastapi_canon",
             "inspect",
             "diagnostic_app:create_app",
-            *options,
         ],
         cwd=application_module,
         capture_output=True,

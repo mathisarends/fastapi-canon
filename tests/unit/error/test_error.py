@@ -34,7 +34,6 @@ def test_error_exposes_stable_identity_and_schema_name() -> None:
     error = make_error()
 
     assert error.error is SessionNotFound
-    assert error.exception is SessionNotFound
     assert error.effective_schema_name == "SessionNotFoundProblem"
 
 

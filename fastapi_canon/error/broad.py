@@ -19,9 +19,9 @@ _BROAD_EXCEPTIONS = frozenset(
 def broad_error_issue(
     error: AnyError, *, feature_names: tuple[str, ...]
 ) -> CheckIssue | None:
-    if error.exception not in _BROAD_EXCEPTIONS:
+    if error.error not in _BROAD_EXCEPTIONS:
         return None
-    name = error.exception.__name__
+    name = error.error.__name__
     exposure = (
         " Its detail callable exposes their messages." if callable(error.detail) else ""
     )

@@ -116,7 +116,7 @@ async def authorize(
             supply_values(resolver, supplied)
         elif result is not True:
             assert step.denied is not None
-            raise step.denied.exception()
+            raise step.denied.error()
     return supplied
 
 

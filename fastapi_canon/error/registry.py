@@ -123,14 +123,14 @@ class ErrorRegistry:
         return None
 
     def type_uri_for(self, error: AnyError) -> str | None:
-        entry = self._by_exception.get(error.exception)
+        entry = self._by_exception.get(error.error)
         if entry is None or entry.error is not error:
             msg = f"error {error.code!r} does not belong to this registry"
             raise ErrorConfigurationError(msg)
         return entry.type_uri
 
     def contains(self, error: AnyError) -> bool:
-        entry = self._by_exception.get(error.exception)
+        entry = self._by_exception.get(error.error)
         return entry is not None and entry.error is error
 
     def require_resolved(self) -> None:
@@ -246,7 +246,7 @@ def _validate_collisions(
 
     for entry in entries:
         keys: tuple[object | None, ...] = (
-            entry.error.exception,
+            entry.error.error,
             entry.error.code,
             entry.type_uri,
             entry.error.effective_schema_name,
@@ -258,7 +258,7 @@ def _validate_collisions(
             if previous is not None and previous.error is not entry.error:
                 raise _collision_error(dimension, key, previous, second=entry)
             seen[key] = entry
-        by_exception[entry.error.exception] = entry
+        by_exception[entry.error.error] = entry
 
     return by_exception
 
@@ -272,7 +272,7 @@ def _collision_error(
 ) -> ErrorConfigurationError:
     return ErrorConfigurationError(
         f"conflicting {dimension} {value!r}: error {first.error.code!r} "
-        f"({qualified_name(first.error.exception)}) from registry {first.source!r} "
+        f"({qualified_name(first.error.error)}) from registry {first.source!r} "
         f"conflicts with error {second.error.code!r} "
-        f"({qualified_name(second.error.exception)}) from registry {second.source!r}"
+        f"({qualified_name(second.error.error)}) from registry {second.source!r}"
     )
