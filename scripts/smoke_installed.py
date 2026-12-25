@@ -227,9 +227,12 @@ def _canon_check() -> None:
                 sys.executable,
                 "-I",
                 "-m",
-                "fastapi_canon.checks",
+                "fastapi_canon",
+                "check",
+                "errors",
                 str(root),
-                "--strict",
+                "--fail-on",
+                "warning",
                 "--format",
                 "json",
             ],
@@ -239,7 +242,7 @@ def _canon_check() -> None:
             timeout=30,
         )
         assert result.returncode == 1, result.stderr
-        report = json.loads(result.stdout)
+        report = json.loads(result.stdout)["applications"][0]["report"]
         assert report["contract_gaps"] == 1
         assert report["incomplete_operations"] == 0
         source.write_text(
@@ -253,9 +256,12 @@ def _canon_check() -> None:
                 sys.executable,
                 "-I",
                 "-m",
-                "fastapi_canon.checks",
+                "fastapi_canon",
+                "check",
+                "errors",
                 str(root),
-                "--strict",
+                "--fail-on",
+                "warning",
                 "--require-complete",
             ],
             check=True,

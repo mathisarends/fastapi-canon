@@ -232,18 +232,18 @@ fastapi-canon check composition --app app.main:create_app --require-complete --f
 fastapi-canon inspect --app app.main:app --format json
 ```
 
-Pass a composition, an app or an app factory. The
-[target rules](22-contracts.md#application-target-rules) are the same as for
-contract export.
+Follow the [application target rules](22-contracts.md#application-target-rules).
 
 | Option | Effect |
 | --- | --- |
 | `--fail-on warning` | Warnings also exit with 1. The default is `error`. |
-| `--require-complete` | Skipped or incomplete checks exit with 2. |
+| `--require-complete` | Skipped or incomplete checks exit with 1. |
 | `--config fastapi-canon.toml` | Checks the app in `[checks.composition] app`. Repeat it for [several applications](07-error-checking.md#several-applications). |
 
-Exit codes are 0 for success, 1 for findings and 2 for an invalid target or an
-incomplete report.
+Both checks exit with 0 for success, 1 for a policy failure and 2 for invalid
+inputs. Read `applications[].report` in the
+[JSON output](07-error-checking.md#several-applications), even for a single app.
+`inspect` returns the snapshot directly.
 
 ### Inspect WebSocket connections
 

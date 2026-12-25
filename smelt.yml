@@ -38,7 +38,6 @@ project:
 architecture:
   composition_root:
     - fastapi_canon.__main__
-    - fastapi_canon.checks.__main__
     - app.main
     - app.telemetry_demo
   layers:

@@ -17,7 +17,7 @@ from .contracts import Review
 class ErrorCheckConfig:
     roots: tuple[Path, ...]
     references: tuple[Path, ...]
-    strict: bool
+    fail_on_warning: bool
     require_complete: bool
     reviewed: tuple[Review, ...]
 
@@ -97,11 +97,7 @@ def _load(path: Path, override: str | None) -> ApplicationConfig:
         raise ConfigurationError(
             f"{path}: checks.composition.app must be a nonempty string"
         )
-    threshold = composition.get("fail-on", "error")
-    if threshold not in ("error", "warning"):
-        raise ConfigurationError(
-            f"{path}: checks.composition.fail-on must be error or warning"
-        )
+    fail_on_warning = _threshold(composition, "composition", path)
     return ApplicationConfig(
         name=name,
         path=path,
@@ -111,7 +107,7 @@ def _load(path: Path, override: str | None) -> ApplicationConfig:
         else CompositionCheckConfig(
             app=app,
             require_complete=_flag(composition, "require-complete", path),
-            fail_on_warning=threshold == "warning",
+            fail_on_warning=fail_on_warning,
         ),
     )
 
@@ -119,7 +115,7 @@ def _load(path: Path, override: str | None) -> ApplicationConfig:
 def _errors(value: object, path: Path) -> ErrorCheckConfig:
     _keys(
         value,
-        {"roots", "reference-roots", "strict", "require-complete", "reviewed"},
+        {"roots", "reference-roots", "fail-on", "require-complete", "reviewed"},
         owner="checks.errors",
         path=path,
     )
@@ -134,7 +130,7 @@ def _errors(value: object, path: Path) -> ErrorCheckConfig:
         references=_directories(
             value.get("reference-roots", []), "reference-roots", path
         ),
-        strict=_flag(value, "strict", path),
+        fail_on_warning=_threshold(value, "errors", path),
         require_complete=_flag(value, "require-complete", path),
         reviewed=_reviewed(value.get("reviewed", []), path),
     )
@@ -202,6 +198,15 @@ def _names(value: object, key: str, path: Path) -> list[str]:
             f"{path}: checks.errors.{key} must be unique nonempty strings"
         )
     return names
+
+
+def _threshold(table: dict[str, object], check: str, path: Path) -> bool:
+    threshold = table.get("fail-on", "error")
+    if threshold not in ("error", "warning"):
+        raise ConfigurationError(
+            f"{path}: checks.{check}.fail-on must be error or warning"
+        )
+    return threshold == "warning"
 
 
 def _flag(table: dict[str, object], key: str, path: Path) -> bool:

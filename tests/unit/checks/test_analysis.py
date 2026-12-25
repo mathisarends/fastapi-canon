@@ -8,7 +8,7 @@ from fastapi_canon.checks import (
     ContractReport,
     analyze_error_contracts,
 )
-from fastapi_canon.checks import main as check_errors_main
+from fastapi_canon.checks.cli import main as check_errors_main
 from fastapi_canon.checks.source import (
     SourceDefinition,
     SourceIndex,
@@ -426,7 +426,7 @@ def endpoint():
     assert not marker.exists()
 
 
-def test_cli_warning_strict_and_json_modes(
+def test_cli_warning_threshold_and_json_modes(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     analyze(
@@ -441,7 +441,7 @@ def endpoint():
     )
     assert check_errors_main([str(tmp_path)]) == 0
     assert "1 contract gaps; 1 incomplete operations" in capsys.readouterr().out
-    assert check_errors_main([str(tmp_path), "--strict"]) == 1
+    assert check_errors_main([str(tmp_path), "--fail-on", "warning"]) == 1
     assert (
         check_errors_main([str(tmp_path), "--require-complete", "--format", "json"])
         == 1
@@ -734,7 +734,10 @@ shared: list = {"[]" if initially_declared else "[missing]"}
         "reassigned module binding: shared"
         in report.operations[0].diagnostics[0].message
     )
-    assert check_errors_main([str(tmp_path), "--strict", "--require-complete"]) == 1
+    assert (
+        check_errors_main([str(tmp_path), "--fail-on", "warning", "--require-complete"])
+        == 1
+    )
 
 
 def test_cli_help_names_the_error_contract_check(
@@ -744,7 +747,7 @@ def test_cli_help_names_the_error_contract_check(
         check_errors_main(["--help"])
     assert result.value.code == 0
     output = capsys.readouterr().out
-    assert "python -m fastapi_canon.checks" in output
+    assert "fastapi-canon check errors" in output
     assert "raises declarations" in " ".join(output.split())
 
 

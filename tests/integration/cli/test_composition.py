@@ -3,6 +3,7 @@ import subprocess
 import sys
 from pathlib import Path
 from textwrap import dedent
+from typing import Any
 
 import pytest
 
@@ -30,6 +31,16 @@ def application_module(tmp_path: Path) -> Path:
         encoding="utf-8",
     )
     return tmp_path
+
+
+def _report(result: subprocess.CompletedProcess[str]) -> dict[str, Any]:
+    document = json.loads(result.stdout)
+    assert document["schema_version"] == 1
+    (application,) = document["applications"]
+    assert application["name"]
+    report = application["report"]
+    assert isinstance(report, dict)
+    return report
 
 
 def test_cli_inspect_uses_the_installed_snapshot_as_json(
@@ -266,7 +277,7 @@ def test_cli_check_warning_exit_policy(
         check=False,
     )
     assert result.returncode == expected, result.stderr
-    document = json.loads(result.stdout)
+    document = _report(result)
     assert document["complete"] is True
     assert document["has_errors"] is False
     assert document["issues"][0]["code"] == "projects.W001"
@@ -306,8 +317,8 @@ def test_cli_check_reports_a_conflict_before_application_installation(
         timeout=30,
         check=False,
     )
-    assert result.returncode == 2, result.stderr
-    report = json.loads(result.stdout)
+    assert result.returncode == 1, result.stderr
+    report = _report(result)
     assert report["has_errors"] is True
     assert report["complete"] is False
     assert report["issues"][0]["feature_names"] == ["first", "second"]
@@ -371,7 +382,7 @@ def test_cli_warns_about_a_raw_get_with_no_documented_content(
         check=False,
     )
     assert result.returncode == 1, result.stdout + result.stderr
-    report = json.loads(result.stdout)
+    report = _report(result)
     assert report["complete"] is True
     assert report["has_errors"] is False
     (issue,) = report["issues"]
@@ -477,7 +488,7 @@ def _check_owned_target(
     [
         pytest.param("create_app", 0, True, ["released", "finalized"], id="create_app"),
         pytest.param(
-            "conflicting_app", 2, False, ["released", "finalized"], id="conflicting_app"
+            "conflicting_app", 1, False, ["released", "finalized"], id="conflicting_app"
         ),
         pytest.param("app", 0, True, [], id="app"),
     ],
@@ -487,8 +498,7 @@ def test_cli_checks_installed_apps_and_releases_only_factory_resources(
 ) -> None:
     result, log = _check_owned_target(tmp_path, target)
     assert result.returncode == status, result.stdout + result.stderr
-    report = json.loads(result.stdout)
-    assert report["schema_version"] == 1
+    report = _report(result)
     assert report["complete"] is complete
     assert report["has_errors"] is not complete
     assert log.read_text().splitlines() == events
@@ -499,7 +509,7 @@ def test_cli_reports_factory_cleanup_failures_after_releasing_resources(
 ) -> None:
     result, log = _check_owned_target(tmp_path, "failing_app")
     assert result.returncode == 2, result.stdout + result.stderr
-    assert json.loads(result.stdout) == {
+    assert _report(result) == {
         "error": "Cannot close app from factory 'owned:failing_app' (RuntimeError)"
     }
     assert result.stderr == ""
@@ -509,7 +519,7 @@ def test_cli_reports_factory_cleanup_failures_after_releasing_resources(
 def test_cli_rejects_apps_without_a_composition(tmp_path: Path) -> None:
     result, log = _check_owned_target(tmp_path, "bare")
     assert result.returncode == 2, result.stdout + result.stderr
-    assert "Build a Composition" in json.loads(result.stdout)["error"]
+    assert "Build a Composition" in _report(result)["error"]
     assert log.read_text().splitlines() == []
 
 
@@ -596,7 +606,7 @@ def test_cli_reports_automatic_http_sse_id_collisions_as_json(
     tmp_path: Path, namespace: str | None, identity: str
 ) -> None:
     result = _check_collisions(tmp_path, namespace, "json")
-    report = json.loads(result.stdout)
+    report = _report(result)
     assert report["has_errors"] is True
     (issue,) = report["issues"]
     assert issue["code"] == "canon.routing.E002"
@@ -742,7 +752,7 @@ def test_invalid_pyproject_check_returns_a_json_diagnostic(
         timeout=20,
     )
     assert result.returncode == 2
-    assert str(config) in json.loads(result.stdout)["error"]
+    assert str(config) in _report(result)["error"]
 
 
 @pytest.mark.parametrize(
@@ -791,8 +801,8 @@ def test_cli_reports_the_same_coverage_for_a_composition_and_its_app(
         timeout=30,
         check=False,
     )
-    assert result.returncode == 2, result.stdout + result.stderr
-    report = json.loads(result.stdout)
+    assert result.returncode == 1, result.stdout + result.stderr
+    report = _report(result)
     assert report["complete"] is False
     assert {
         "name": "websocket.method_dependencies:projects:/projects/messages:messages",

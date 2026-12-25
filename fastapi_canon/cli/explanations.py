@@ -110,7 +110,7 @@ _EXPLANATIONS = {
     "CANON-029-COMPLETE-ERROR-CHECK": _Explanation(
         "The source checker follows more exception paths in Canon 0.29.",
         "A previously unresolved call now reports a missing raises= entry.",
-        "Run fastapi-canon check errors src --strict and review the new traces. Declare public failures, handle internal failures and use the reported root causes to resolve remaining CAN003 findings.",
+        "Run fastapi-canon check errors src --fail-on warning and review the new traces. Declare public failures, handle internal failures and use the reported root causes to resolve remaining CAN003 findings.",
         _UPGRADE_029,
     ),
     "CANON-030-SKILL-NAME": _Explanation(

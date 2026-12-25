@@ -3,7 +3,7 @@ import json
 import subprocess
 import sys
 from collections.abc import Sequence
-from contextlib import nullcontext
+from contextlib import nullcontext, redirect_stdout
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -11,6 +11,7 @@ from typing import Any
 from fastapi import FastAPI
 
 from fastapi_canon.checks import load_applications
+from fastapi_canon.checks.cli import print_reports
 from fastapi_canon.composition import Composition, check_app, inspect_app
 from fastapi_canon.configuration import config_path
 from fastapi_canon.diagnostics import CheckReport, CompositionInfo, ErrorInfo
@@ -34,7 +35,7 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
             + (
                 "Exit codes: 0 success; 2 invalid target or unavailable snapshot."
                 if inspect
-                else "Exit codes: 0 success; 1 findings at the selected threshold; 2 invalid target or incomplete report when required. "
+                else "Exit codes: 0 success; 1 findings at the selected threshold or incomplete report when required; 2 invalid target. "
                 "Preflight is bounded validation, not proof of runtime exception coverage."
             )
         ),
@@ -68,7 +69,7 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
         parser.add_argument(
             "--require-complete",
             action="store_true",
-            help="Exit 2 if a check is skipped or incomplete; does not execute unmodeled runtime behavior",
+            help="Exit 1 if a check is skipped or incomplete; does not execute unmodeled runtime behavior",
         )
         parser.add_argument(
             "--fail-on",
@@ -90,7 +91,7 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
         try:
             args.app, root = application_target(args.app, args.config)
         except (OSError, ValueError) as error:
-            return _fail(args.format, str(error))
+            return _fail(args.format, str(error), inspect=True)
         return _run(args, inspect=True, root=root)
     if not args.configs and args.composition is None and args.app is None:
         args.configs = [config_path()]
@@ -123,7 +124,7 @@ def _check_configured(args: argparse.Namespace) -> int:
             args, inspect=False, root=application.path.parent, name=application.name
         )
     status = 0
-    reports: list[dict[str, Any]] = []
+    reports: list[tuple[str, dict[str, Any]]] = []
     for application in applications:
         result = subprocess.run(
             [
@@ -144,59 +145,42 @@ def _check_configured(args: argparse.Namespace) -> int:
             text=True,
             check=False,
         )
-        status = max(status, result.returncode)
+        status = max(status, result.returncode if result.returncode in (0, 1) else 2)
         print(result.stderr, file=sys.stderr, end="")
         if args.format == "text":
             print(f"== {application.name} ({application.path})")
             print(result.stdout, end="")
             continue
         try:
-            report = json.loads(result.stdout)
-        except ValueError:
+            (entry,) = json.loads(result.stdout)["applications"]
+            report = entry["report"]
+            if not isinstance(report, dict):
+                raise TypeError
+        except (ValueError, KeyError, TypeError):
             status = 2
             report = {"error": "missing JSON report"}
-        report.pop("name", None)
-        report.pop("schema_version", None)
-        reports.append({"name": application.name, "report": report})
+        reports.append((application.name, report))
     if args.format == "json":
-        print(json.dumps({"schema_version": 1, "applications": reports}, indent=2))
+        print_reports(reports)
     return status
 
 
 def _run(
     args: argparse.Namespace, *, inspect: bool, root: Path, name: str | None = None
 ) -> int:
-    result: CompositionInfo | CheckReport
+    application = name if name is not None else Path.cwd().name
     try:
-        if inspect:
-            with installed_application(args.app, root=root) as app:
-                result = inspect_app(app)
-        elif args.composition is not None or args.app:
-            target = None
-            if args.composition is not None:
-                target = load_reference(args.composition, root=root)
-                if not isinstance(target, Composition):
-                    raise ConfigurationError("check target must be a Composition")
-            application = (
-                installed_application(args.app, root=root)
-                if args.app
-                else nullcontext(FastAPI())
-            )
-            with application as app:
-                result = check_app(app) if target is None else target.check(app)
-        else:
-            raise ConfigurationError(
-                "Supply --composition module:composition or --app module:app"
-            )
+        with redirect_stdout(sys.stderr) if args.format == "json" else nullcontext():
+            result = _analyze(args, inspect=inspect, root=root)
     except (ImportError, AttributeError, ValueError, TypeError) as error:
-        return _fail(args.format, str(error))
+        return _fail(args.format, str(error), inspect=inspect, name=application)
     if args.format == "json":
-        payload: dict[str, Any] = {} if name is None else {"name": name}
-        payload.update(asdict(result))
-        payload["schema_version"] = 3 if inspect else 1
+        payload = asdict(result)
         if isinstance(result, CheckReport):
             payload.update(has_errors=result.has_errors, complete=result.complete)
-        print(json.dumps(payload, indent=2))
+            print_reports([(application, payload)])
+        else:
+            print(json.dumps({"schema_version": 3, **payload}, indent=2))
     elif isinstance(result, CompositionInfo):
         for feature in result.features:
             print(f"Feature {feature.name}")
@@ -239,11 +223,36 @@ def _run(
             print(f"{check.name}: {check.status}")
     if isinstance(result, CheckReport):
         if args.require_complete and not result.complete:
-            return 2
+            return 1
         return int(
             result.has_errors or (args.fail_on == "warning" and bool(result.issues))
         )
     return 0
+
+
+def _analyze(
+    args: argparse.Namespace, *, inspect: bool, root: Path
+) -> CompositionInfo | CheckReport:
+    if inspect:
+        with installed_application(args.app, root=root) as app:
+            return inspect_app(app)
+    elif args.composition is not None or args.app:
+        target = None
+        if args.composition is not None:
+            target = load_reference(args.composition, root=root)
+            if not isinstance(target, Composition):
+                raise ConfigurationError("check target must be a Composition")
+        application = (
+            installed_application(args.app, root=root)
+            if args.app
+            else nullcontext(FastAPI())
+        )
+        with application as app:
+            return check_app(app) if target is None else target.check(app)
+    else:
+        raise ConfigurationError(
+            "Supply --composition module:composition or --app module:app"
+        )
 
 
 def _print_errors(errors: Sequence[ErrorInfo]) -> None:
@@ -251,9 +260,15 @@ def _print_errors(errors: Sequence[ErrorInfo]) -> None:
         print(f"    error: {error.code} {error.status} ({error.origin})")
 
 
-def _fail(output: str, message: str) -> int:
-    if output == "json":
-        print(json.dumps({"error": message}))
-    else:
+def _fail(
+    output: str, message: str, *, inspect: bool = False, name: str | None = None
+) -> int:
+    if output != "json":
         print(message, file=sys.stderr)
+    elif inspect:
+        print(json.dumps({"schema_version": 3, "error": message}))
+    else:
+        print_reports(
+            [(name if name is not None else Path.cwd().name, {"error": message})]
+        )
     return 2

@@ -26,7 +26,7 @@ def test_check_help_describes_the_selected_subcommand(
     assert exit_info.value.code == 0
     output = capsys.readouterr().out
     assert f"usage: fastapi-canon check {kind}" in output
-    assert ("--strict" if kind == "errors" else "--require-complete") in output
+    assert "--fail-on" in output and "--require-complete" in output
 
 
 def test_check_errors_missing_roots_uses_the_public_command_name(
@@ -35,7 +35,7 @@ def test_check_errors_missing_roots_uses_the_public_command_name(
     with pytest.raises(SystemExit) as exit_info:
         canon_cli.main(["check", "errors"])
     assert exit_info.value.code == 2
-    assert "usage: fastapi-canon check errors" in capsys.readouterr().err
+    assert "fastapi-canon check errors" in capsys.readouterr().err
 
 
 def test_check_help_lists_its_subcommands(capsys: pytest.CaptureFixture[str]) -> None:
@@ -118,7 +118,7 @@ def test_composition_help_explains_target_defaults_threshold_and_completeness(
     assert "synchronous factory called without arguments" in text
     assert "default: a fresh fastapi app" in text
     assert "error (default)" in text and "include warnings" in text
-    assert "exit 2 if a check is skipped or incomplete" in text
+    assert "exit 1 if a check is skipped or incomplete" in text
     assert "not proof of runtime exception coverage" in text
     assert "lifespan is never entered" in text
 
@@ -142,7 +142,7 @@ def test_error_check_help_distinguishes_independent_source_policies(
     assert "without importing application code" in text
     assert "can001/can002 missing mappings or declarations" in text
     assert "can003 incomplete analysis or no supported operations" in text
-    assert "independent of --strict" in text
+    assert "independent of --fail-on" in text
     assert "not proof of all runtime exception paths" in text
     assert "2 invalid roots, configuration, source or arguments" in text
 
