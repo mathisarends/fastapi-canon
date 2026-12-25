@@ -301,6 +301,10 @@ you register handlers after creating a `Feature`.
 
 #### SDK namespaces and fields
 
+- Use the exported Python `StrEnum` classes for string enums in HTTP models,
+  including clients without event streams. Pass `ProjectStatus.READY` and
+  use `status.value` for the wire string.
+
 - Regenerate clients and update references to previously truncated Unicode
   names. TypeScript uses `größe` and `maßEinheit` for `größe` and `maß_einheit`.
   Keep the original spelling in wire data.
