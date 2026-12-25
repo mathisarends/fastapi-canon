@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -310,6 +311,32 @@ class _ServiceSession:
 _active_session: ContextVar[_ServiceSession | None] = ContextVar(
     "canon.service_session", default=None
 )
+
+
+_session_resolutions: ContextVar[tuple[object, ...]] = ContextVar(
+    "canon.session_resolutions", default=()
+)
+
+
+class SessionLock:
+    def __init__(self) -> None:
+        self._active: set[object] = set()
+        self._released = asyncio.Event()
+
+    async def __aenter__(self) -> None:
+        enclosing = _session_resolutions.get()
+        while not self._active.issubset(enclosing):
+            await self._released.wait()
+        resolution = object()
+        self._active.add(resolution)
+        _session_resolutions.set((*enclosing, resolution))
+
+    async def __aexit__(self, *_: object) -> None:
+        *enclosing, resolution = _session_resolutions.get()
+        _session_resolutions.set(tuple(enclosing))
+        self._active.remove(resolution)
+        self._released.set()
+        self._released = asyncio.Event()
 
 
 @contextmanager

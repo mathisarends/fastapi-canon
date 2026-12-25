@@ -325,6 +325,7 @@ Import [SDK errors](docs/06-codegen.md#errors-in-clients) from the package root.
 - Sockets, binary streams and router-owned connections without `version=` use the
   [contract version](docs/websockets/01-methods-and-namespaces.md#contract-version)
   of `Composition(websocket=WebSocket(version=2))`. Regenerate clients whose version changes.
+- Parallel calls on one WebSocket connection share their SESSION services.
 
 ## 0.46.0 - 2026-12-25
 
