@@ -1,9 +1,10 @@
+import datetime as dt
 from typing import Annotated, Any
 
 import pytest
 from fastapi import Cookie, FastAPI, Header, Path, Query
 from fastapi.testclient import TestClient
-from pydantic import BaseModel
+from pydantic import AfterValidator, BaseModel, EmailStr, Field
 
 from fastapi_canon.error.registry import ErrorRegistry
 
@@ -123,3 +124,86 @@ def test_validation_location_is_stable_and_private_input_is_omitted(
     assert problem["code"] == "validation_error"
     assert problem["issues"] == [expected]
     assert "private input" not in response.text
+
+
+def check_internal_ledger(value: str) -> str:
+    raise ValueError(f"rejected: {value}")
+
+
+def test_validation_paths_hide_internal_union_labels_and_keep_wire_locations() -> None:
+    class PrivateOwner(BaseModel):
+        name: int
+
+    class PrivateTeam(BaseModel):
+        code: int
+
+    class Item(BaseModel):
+        owner: PrivateOwner | PrivateTeam
+        account: Annotated[str, AfterValidator(check_internal_ledger)] | int
+        history: (
+            list[Annotated[str, AfterValidator(check_internal_ledger)]] | dict[str, int]
+        )
+        external_id: int = Field(alias="list[id]")
+
+    app = FastAPI()
+
+    @app.post("/items")
+    def save(items: list[Item]) -> None:
+        pytest.fail("invalid inputs should not reach the handler")
+
+    ErrorRegistry(errors=[], type_base="https://example.test/problems").install(app)
+    with TestClient(app) as client:
+        rejected = client.post(
+            "/items",
+            json=[
+                {
+                    "account": "secret",
+                    "history": ["secret"],
+                    "list[id]": "secret",
+                    "owner": {"name": "secret"},
+                }
+            ],
+        )
+    assert rejected.status_code == 422
+    assert "secret" not in rejected.text
+    assert "check_internal_ledger" not in rejected.text
+    assert {tuple(i["path"]) for i in rejected.json()["issues"]} == {
+        ("body", 0, "account"),
+        ("body", 0, "history", 0),
+        ("body", 0, "history"),
+        ("body", 0, "list[id]"),
+        ("body", 0, "owner", "name"),
+        ("body", 0, "owner", "code"),
+    }
+
+
+def test_dates_times_and_email_have_specific_safe_issue_codes() -> None:
+    pytest.importorskip("email_validator")
+
+    class Event(BaseModel):
+        date: dt.date
+        stamp: dt.datetime
+        at: dt.time
+        recipient: EmailStr
+
+    app = FastAPI()
+
+    @app.post("/events")
+    def save_event(event: Event) -> None:
+        pytest.fail("invalid inputs should not reach the handler")
+
+    ErrorRegistry(errors=[], type_base="https://example.test/problems").install(app)
+    with TestClient(app) as client:
+        rejected = client.post(
+            "/events", json=dict.fromkeys(Event.model_fields, "private-input")
+        )
+    assert rejected.status_code == 422
+    assert "private-input" not in rejected.text
+    assert {
+        issue["path"][-1]: issue["code"] for issue in rejected.json()["issues"]
+    } == {
+        "date": "invalid_format",
+        "stamp": "invalid_format",
+        "at": "invalid_format",
+        "recipient": "invalid_email",
+    }
