@@ -10,6 +10,7 @@ from typing import cast, get_type_hints
 from pydantic import BaseModel, ValidationError
 
 from fastapi_canon.errors import ErrorConfigurationError
+from fastapi_canon.validation import is_single_line
 
 from .types import (
     CODE_PATTERN,
@@ -115,12 +116,7 @@ class Error[ExceptionT: Exception]:
         if title is None:
             title = code.replace("_", " ").capitalize()
             object.__setattr__(self, "title", title)
-        if (
-            not isinstance(title, str)
-            or not title.strip()
-            or "\r" in title
-            or "\n" in title
-        ):
+        if not is_single_line(title):
             msg = "title must be a non-empty, single-line string"
             raise ErrorConfigurationError(msg)
         if problem_type is not None and (

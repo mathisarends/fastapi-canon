@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Literal, get_args
 from pydantic import SecretBytes, SecretStr
 
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.validation import is_positive_number
 
 from .literals import SecretSource, checked_secrets
 
@@ -142,12 +143,7 @@ def _route_templates(routes: Sequence[str]) -> tuple[str, ...]:
 
 
 def _validate_slow_ms(slow_ms: float | None) -> None:
-    if slow_ms is not None and (
-        isinstance(slow_ms, bool)
-        or not isinstance(slow_ms, (int, float))
-        or not isfinite(slow_ms)
-        or slow_ms <= 0
-    ):
+    if slow_ms is not None and not is_positive_number(slow_ms):
         raise FeatureConfigurationError("slow_ms must be finite and positive")
 
 

@@ -123,18 +123,13 @@ class SdkModels:
         self.reserved = set(exported).union(self.names.values())
 
     def validate_typescript_client(self, name: str) -> None:
-        if (
-            not _ascii_identifier(name)
-            or not name[0].isupper()
-            or name in self.reserved - {"Client"}
-            or name
-            in {
-                "Root",
-                "Promise",
-                "AsyncDisposable",
-                *VIEWER_TYPES,
-            }
-        ):
+        reserved = self.reserved - {"Client"} | {
+            "Root",
+            "Promise",
+            "AsyncDisposable",
+            *VIEWER_TYPES,
+        }
+        if not _ascii_identifier(name) or not name[0].isupper() or name in reserved:
             raise ClientNameError(
                 f"Invalid or reserved TypeScript SDK client-name: {name}"
             )
@@ -224,17 +219,18 @@ def _model_names(
             raise ClientNameError(
                 f"SDK model collision at {name!r}: {owners[name]!r} and {raw!r}; set model-names"
             )
-        if (
-            not isinstance(name, str)
-            or not _ascii_identifier(name)
-            or (raw in aliases and not name[0].isupper())
-            or name in exported
-        ):
+        if not _valid_model_name(name, alias=raw in aliases) or name in exported:
             raise ClientNameError(
                 f"SDK model {raw!r} collides with an export or has an invalid name {name!r}; set model-names to a unique PascalCase name"
             )
         owners[name] = raw
     return names
+
+
+def _valid_model_name(name: object, *, alias: bool) -> bool:
+    if not isinstance(name, str) or not _ascii_identifier(name):
+        return False
+    return not alias or name[0].isupper()
 
 
 def _ascii_identifier(name: str) -> bool:

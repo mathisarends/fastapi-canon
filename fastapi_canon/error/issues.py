@@ -217,11 +217,9 @@ def _location(error: Mapping[str, object]) -> tuple[str | int, ...]:
 
 def _is_schema_label(part: str) -> bool:
     label, separator, _ = part.partition("[")
-    return (
-        bool(separator)
-        and part.endswith("]")
-        and (label in _SCHEMA_LABELS or "function-" in part)
-    )
+    if not separator or not part.endswith("]"):
+        return False
+    return label in _SCHEMA_LABELS or "function-" in part
 
 
 def _description(error: Mapping[str, object]) -> _IssueDescription:

@@ -266,6 +266,9 @@ class ServingState:
         connection = self.scope.connection
         finished = time.perf_counter()
         status, code = (None, None) if self.denial is None else self.denial
+        accepted_duration_seconds = (
+            None if self.accepted_at is None else finished - self.accepted_at
+        )
         self.scope.outcome = ConnectionOutcome(
             accepted=self.accepted_at is not None,
             status=status,
@@ -275,9 +278,7 @@ class ServingState:
             duration_seconds=finished - self._started_at,
             error=self.error,
             cancelled=self.cancelled,
-            accepted_duration_seconds=None
-            if self.accepted_at is None
-            else finished - self.accepted_at,
+            accepted_duration_seconds=accepted_duration_seconds,
         )
 
 

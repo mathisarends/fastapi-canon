@@ -25,12 +25,11 @@ def undeclared_ports(
     for feature, provider in providers:
         for factory in provider.factories:
             port = factory.provides.type_hint
-            if (
-                isinstance(port, type)
-                and (provider.component or "", port) not in covered
-                and _belongs_to_application(port, packages)
-                and _has_async_methods(port)
-            ):
+            if not isinstance(port, type):
+                continue
+            if (provider.component or "", port) in covered:
+                continue
+            if _belongs_to_application(port, packages) and _has_async_methods(port):
                 yield feature, port
 
 

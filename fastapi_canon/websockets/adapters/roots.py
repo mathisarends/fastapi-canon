@@ -17,15 +17,16 @@ type _Operation = MethodDefinition | SubscriptionDefinition
 
 
 def attach_dependency_roots(handler: Callable[..., Any], endpoint: AnyEndpoint) -> None:
+    operation_errors = (
+        {op.name: op.raises for op in _operations(endpoint)}
+        if isinstance(endpoint, MethodEndpoint)
+        else {route_name(endpoint): endpoint.raises}
+    )
     route = RegisteredRoute(
         lambda: _dependency_roots(endpoint),
         _operation_gates(endpoint) if isinstance(endpoint, MethodEndpoint) else {},
         streams=lambda: _stream_dependencies(endpoint),
-        operation_errors=(
-            {op.name: op.raises for op in _operations(endpoint)}
-            if isinstance(endpoint, MethodEndpoint)
-            else {route_name(endpoint): endpoint.raises}
-        ),
+        operation_errors=operation_errors,
     )
     attach_route(handler, route)
 

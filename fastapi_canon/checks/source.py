@@ -18,6 +18,8 @@ from .syntax import (
     assigned_names,
     bound_value,
     has_parameters,
+    has_two_arguments,
+    is_docstring,
     is_dotted,
     keyword_value,
     local_bindings,
@@ -808,13 +810,11 @@ class SourceIndex:
     def _index_route_factories(self) -> None:
         for factory in list(self._definitions.values()):
             node = factory.node
-            if (
-                factory.owner
-                or factory.module in self._references
-                or not isinstance(node, ast.FunctionDef)
-                or node.decorator_list
-                or has_parameters(node.args)
-            ):
+            if factory.owner or factory.module in self._references:
+                continue
+            if not isinstance(node, ast.FunctionDef):
+                continue
+            if node.decorator_list or has_parameters(node.args):
                 continue
             if (
                 not node.body
@@ -847,13 +847,9 @@ class SourceIndex:
                 ):
                     names.append(statement.target.id)
                     values.append(statement.value)
-                elif isinstance(statement, ast.Pass) or (
-                    isinstance(statement, ast.Expr)
-                    and isinstance(statement.value, ast.Constant)
-                    and isinstance(statement.value.value, str)
+                elif not isinstance(statement, ast.Pass) and not is_docstring(
+                    statement
                 ):
-                    continue
-                else:
                     supported = False
             returned = node.body[-1].value
             returns = (
@@ -861,12 +857,9 @@ class SourceIndex:
                 if isinstance(returned, ast.Tuple | ast.List)
                 else [returned]
             )
-            if (
-                not supported
-                or len(names) != len(set(names))
-                or not returns
-                or not all(isinstance(item, ast.Name) for item in returns)
-            ):
+            if not supported or len(names) != len(set(names)):
+                continue
+            if not returns or not all(isinstance(item, ast.Name) for item in returns):
                 continue
             scope = f"{factory.name}.<locals>"
             self._paths[scope] = self._paths[factory.module]
@@ -1061,12 +1054,8 @@ class SourceIndex:
         if binding is not None and isinstance(binding[1], ast.Name | ast.Attribute):
             return self.resolve(binding[1], binding[0], seen=seen | {name}) or name
         prefix, separator, member = name.rpartition(".")
-        if (
-            separator
-            and prefix not in self._paths
-            and prefix in self._bindings
-            and prefix not in seen
-        ):
+        followable = prefix in self._bindings and prefix not in self._paths
+        if separator and followable and prefix not in seen:
             resolved = self._canonical(prefix, seen | {name})
             if resolved != prefix:
                 return self._canonical(f"{resolved}.{member}", seen | {name})
@@ -1175,12 +1164,8 @@ class SourceIndex:
         return "starlette.exceptions.WebSocketException" in (self.mro(name) or [])
 
     def _opaque(self, name: str) -> bool:
-        return (
-            name not in self._definitions
-            and not name.startswith("builtins.")
-            and name not in _MARKER_BASES
-            and name not in _FRAMEWORK_EXCEPTIONS
-        )
+        known = name in _MARKER_BASES or name in _FRAMEWORK_EXCEPTIONS
+        return not (known or name in self._definitions or name.startswith("builtins."))
 
     def condition(
         self, node: ast.expr, module: str, env: SymbolEnvironment
@@ -1191,8 +1176,7 @@ class SourceIndex:
         if (
             isinstance(node, ast.Call)
             and self.resolve(node.func, module, env) == "builtins.isinstance"
-            and len(node.args) == 2
-            and not node.keywords
+            and has_two_arguments(node)
         ):
             value = self.infer(node.args[0], module, env)
             target = self.resolve(node.args[1], module, env)
@@ -1521,18 +1505,17 @@ class SourceIndex:
         return values
 
     def provider_method(self, definition: SourceDefinition) -> bool:
-        return (
-            definition.owner is not None
-            and self._provider(definition.owner)
-            and isinstance(definition.node, ast.FunctionDef | ast.AsyncFunctionDef)
-            and any(
-                self.resolve(
-                    item.func if isinstance(item, ast.Call) else item,
-                    definition.module,
-                )
-                in _PROVIDE
-                for item in definition.node.decorator_list
+        if definition.owner is None or not self._provider(definition.owner):
+            return False
+        return isinstance(
+            definition.node, ast.FunctionDef | ast.AsyncFunctionDef
+        ) and any(
+            self.resolve(
+                item.func if isinstance(item, ast.Call) else item,
+                definition.module,
             )
+            in _PROVIDE
+            for item in definition.node.decorator_list
         )
 
     def _index_provided(self, provider: SourceDefinition) -> None:
@@ -1614,13 +1597,12 @@ class SourceIndex:
             for member in definition.node.body
             if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef)
         ]
+        if not required:
+            return result
         for name, candidate in self._definitions.items():
-            if (
-                name == port
-                or name in result
-                or not isinstance(candidate.node, ast.ClassDef)
-                or not required
-            ):
+            if name == port or name in result:
+                continue
+            if not isinstance(candidate.node, ast.ClassDef):
                 continue
             methods = [self.method(name, item) for item in required]
             if all(
@@ -1755,15 +1737,18 @@ class SourceIndex:
                     keyword.arg is None for keyword in call.keywords
                 ):
                     return None
+                positional = (
+                    call.args[position]
+                    if position is not None and position < len(call.args)
+                    else None
+                )
                 value = next(
                     (
                         keyword.value
                         for keyword in call.keywords
                         if keyword.arg == argument
                     ),
-                    call.args[position]
-                    if position is not None and position < len(call.args)
-                    else None,
+                    positional,
                 )
                 if value is not None:
                     sources.append(ValueSource(site, site_module, value))
@@ -2019,9 +2004,9 @@ class SourceIndex:
                 target = self.infer(node.func, module, env, seen=seen)
                 if target.returns and not target.name:
                     return SymbolValue(target.returns, instance=True)
+                copies = target.name in _COPIES and not target.instance
                 if (
-                    target.name in _COPIES
-                    and not target.instance
+                    copies
                     and len(node.args) == 1
                     and not isinstance(node.args[0], ast.Starred)
                 ):
@@ -2118,14 +2103,15 @@ class SourceIndex:
                     isinstance(item, ast.Name) and item.id in targets
                     for item in ast.walk(node.elt)
                 )
+                element = (
+                    self._shared([node.elt], module, env, seen=seen)
+                    if independent
+                    else ""
+                )
                 return SymbolValue(
                     f"builtins.{type(node).__name__[:-4].lower()}",
                     instance=True,
-                    element=(
-                        self._shared([node.elt], module, env, seen=seen)
-                        if independent
-                        else ""
-                    ),
+                    element=element,
                 )
             case ast.DictComp():
                 return SymbolValue("builtins.dict", instance=True)
@@ -2532,11 +2518,8 @@ class SourceIndex:
     ) -> SymbolValue:
         values = [self.infer(item, module, env, seen=seen) for item in operands]
         names = {value.name for value in values}
-        if (
-            len(names) == 1
-            and all(value.instance for value in values)
-            and (either or self.library(values[0].name))
-        ):
+        shared = len(names) == 1 and all(value.instance for value in values)
+        if shared and (either or self.library(values[0].name)):
             return values[0]
         if all(value.instance and self.library(value.name) for value in values):
             return SymbolValue(LIBRARY_VALUE, instance=True)
@@ -2647,11 +2630,11 @@ class SourceIndex:
             return False
         for base in definition.node.bases:
             resolved = self.resolve(base, definition.module)
-            if resolved in _PROVIDERS or (
-                resolved is not None
-                and resolved not in seen
-                and self._provider(resolved, seen | {name})
-            ):
+            if resolved in _PROVIDERS:
+                return True
+            if resolved is None or resolved in seen:
+                continue
+            if self._provider(resolved, seen | {name}):
                 return True
         return False
 

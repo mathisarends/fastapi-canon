@@ -148,11 +148,12 @@ def generate_python(
         if any(python_identifier(param.name) == validator for param in params):
             validator = "_validate_parameter"
         if params:
-            functions.append(
+            imported = (
                 "validate_parameter as _validate_parameter"
                 if validator == "_validate_parameter"
                 else validator
             )
+            functions.append(imported)
         for location, function in (
             ("path", "encode_path"),
             ("query", "append_query"),

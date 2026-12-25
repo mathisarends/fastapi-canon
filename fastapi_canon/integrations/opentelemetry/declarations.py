@@ -226,7 +226,7 @@ class Telemetry(TelemetryIntegration):
         )
 
     def prepare(self, context: IntegrationContext) -> Installer | None:
-        if not (self.tracing or self.metrics or self.logs or self.port_metrics):
+        if not any((self.tracing, self.metrics, self.logs, self.port_metrics)):
             return None
         try:
             # smelt: ignore-next[architecture/import-cycle] -- factory cycle
@@ -316,9 +316,8 @@ def instrumentation_providers(
                 f"component {spec.component!r} by features {seen[key]!r} and {feature!r}"
             )
         seen[key] = feature
-    if not registrations or not (
-        (options.tracing and options.port_spans) or options.port_metrics
-    ):
+    port_spans = options.tracing and options.port_spans
+    if not registrations or not (port_spans or options.port_metrics):
         return ()
     from .ports import (
         create_instrumentation_providers,

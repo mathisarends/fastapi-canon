@@ -6,7 +6,6 @@ from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from enum import Enum
-from math import isfinite
 from types import FunctionType
 from typing import Any, Unpack
 
@@ -18,6 +17,7 @@ from fastapi_canon.routing import (
     gate_steps,
     normalize_raises,
 )
+from fastapi_canon.validation import is_positive_number
 
 from .access import call_gates
 from .errors import ProtocolDefinitionError
@@ -137,6 +137,9 @@ class OperationGroup:
         if has_timeout and timeout_seconds is not None:
             _validate_timeout(timeout_seconds)
         local_name = None if name is None else _name(name, "method name")
+        own_timeout = (
+            timeout_seconds if isinstance(timeout_seconds, (int, float)) else None
+        )
         gates = gate_steps(requires)
         raises = (*gate_errors(gates), *normalize_raises(raises, parameter="raises"))
 
@@ -151,9 +154,7 @@ class OperationGroup:
                     function,
                     summary or _docstring_summary(function),
                     merged_raises,
-                    timeout_seconds
-                    if isinstance(timeout_seconds, (int, float))
-                    else None,
+                    own_timeout,
                     has_timeout,
                     idempotent,
                     wire_name,
@@ -389,20 +390,14 @@ def adopt_snapshots(session: OperationGroup, members: Sequence[OperationGroup]) 
 
 
 def endpoint_path_variables(path: str) -> tuple[str, ...]:
-    if (
-        not isinstance(path, str)
-        or not path.startswith("/")
-        or (path != "/" and path.endswith("/"))
-        or any(token in path for token in ("?", "#", "//"))
-    ):
+    if not _is_endpoint_path(path):
         raise ProtocolDefinitionError(f"Invalid WebSocket path: {path!r}")
     variables = tuple(re.findall(r"{([^{}]+)}", path))
     literal = re.sub(r"{[^{}]+}", "", path)
     if (
         len(variables) != len(set(variables))
         or any(re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", v) is None for v in variables)
-        or "{" in literal
-        or "}" in literal
+        or re.search(r"[{}]", literal) is not None
     ):
         raise ProtocolDefinitionError(f"Invalid WebSocket path variables: {path!r}")
     return variables
@@ -483,6 +478,14 @@ def request_name(wire_name: str) -> str:
     return "".join(part.capitalize() for part in wire_name.split(".")) + "Request"
 
 
+def _is_endpoint_path(path: object) -> bool:
+    if path == "/":
+        return True
+    if not isinstance(path, str) or any(token in path for token in ("?", "#", "//")):
+        return False
+    return path.startswith("/") and not path.endswith("/")
+
+
 def _namespace_name(name: object, *, session: bool) -> str:
     if not isinstance(name, str):
         raise ProtocolDefinitionError("WebSocket namespace must be a string")
@@ -493,12 +496,7 @@ def _namespace_name(name: object, *, session: bool) -> str:
 
 
 def _validate_timeout(timeout_seconds: object) -> None:
-    if (
-        not isinstance(timeout_seconds, (int, float))
-        or isinstance(timeout_seconds, bool)
-        or not isfinite(timeout_seconds)
-        or timeout_seconds <= 0
-    ):
+    if not is_positive_number(timeout_seconds):
         raise ProtocolDefinitionError(
             "Method timeout must be finite and positive or None"
         )

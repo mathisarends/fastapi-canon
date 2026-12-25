@@ -33,12 +33,7 @@ def compose_inherited_responses(
     for status in dict.fromkeys((*(error.status for error in shared[0]), *shared[1])):
         key = str(status)
         existing = responses.get(key)
-        if (
-            existing is not None
-            and ERRORS_EXTENSION not in existing
-            and HTTP_STATUSES_EXTENSION not in existing
-            and not (status == 422 and is_default_validation_response(existing))
-        ):
+        if existing is not None and not _replaceable(existing, status):
             msg = (
                 f"route {path!r} inherits response status {status} from an "
                 "including router, which conflicts with a FastAPI responses "
@@ -277,6 +272,12 @@ def add_builtin_response(
         identity = components[component]["properties"][property_name]["const"]
         schema["oneOf"].append({"$ref": reference})
         mapping[identity] = reference
+
+
+def _replaceable(response: OpenAPIResponse, status: int) -> bool:
+    if ERRORS_EXTENSION in response or HTTP_STATUSES_EXTENSION in response:
+        return True
+    return status == 422 and is_default_validation_response(response)
 
 
 def _references(node: object, reference: str, ignored: object) -> bool:

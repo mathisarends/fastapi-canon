@@ -148,12 +148,10 @@ class _InstrumentPort:
                     if not expected:
                         outcome["error.type"] = error_type
                     if span is not None:
-                        span.add_event(
-                            "canon.port.expected_exception"
-                            if expected
-                            else "exception",
-                            {"exception.type": error_type},
+                        event = (
+                            "canon.port.expected_exception" if expected else "exception"
                         )
+                        span.add_event(event, {"exception.type": error_type})
                         if not expected:
                             span.set_attribute("error.type", error_type)
                             span.set_status(StatusCode.ERROR)

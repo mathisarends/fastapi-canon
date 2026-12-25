@@ -245,6 +245,11 @@ def method_definition(
     params_name = params_name if params_name is not None else name
     signature = _router_params_model(function, params_name, "method")
     params_parameter = signature.parameter
+    params_origin = (
+        get_type_hints(function, include_extras=True)[params_parameter]
+        if params_parameter is not None
+        else None
+    )
     return MethodDefinition(
         timeout_seconds=timeout_seconds,
         _has_timeout=has_timeout,
@@ -260,11 +265,7 @@ def method_definition(
         function=function,
         injected_parameters=signature.injected,
         params_parameter=params_parameter,
-        params_origin=(
-            get_type_hints(function, include_extras=True)[params_parameter]
-            if params_parameter is not None
-            else None
-        ),
+        params_origin=params_origin,
         params_fields=signature.fields,
         params_default=signature.default,
         path_parameters=signature.path_parameters,
@@ -559,6 +560,11 @@ def _router_params_model(function: Any, name: str, kind: str) -> _ParamsModel:
         if parameter.kind is inspect.Parameter.POSITIONAL_OR_KEYWORD and is_model_type(
             annotation
         ):
+            copy_default = (
+                None
+                if parameter.default is inspect.Parameter.empty
+                else partial(deepcopy, parameter.default)
+            )
             return _ParamsModel(
                 annotation,
                 parameter.name,
@@ -566,9 +572,7 @@ def _router_params_model(function: Any, name: str, kind: str) -> _ParamsModel:
                 injected,
                 path_names,
                 path_model,
-                None
-                if parameter.default is inspect.Parameter.empty
-                else partial(deepcopy, parameter.default),
+                copy_default,
             )
     fields: dict[str, Any] = {}
     for parameter in wire_parameters:

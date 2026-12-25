@@ -141,6 +141,8 @@ def describe_features(
     mcp_operations: tuple[McpOperationInfo, ...] = (),
     websocket_operations: tuple[OperationInfo, ...] = (),
 ) -> CompositionInfo:
+    shared = composition.shared_websocket
+    shared_router = None if shared is None else shared.router
     return describe_composition(
         tuple(
             FeatureSource(
@@ -160,11 +162,7 @@ def describe_features(
         mcp_endpoints=mcp_endpoints,
         mcp_operations=mcp_operations,
         websocket_operations=websocket_operations,
-        shared_websocket=(
-            None
-            if composition.shared_websocket is None
-            else composition.shared_websocket.router
-        ),
+        shared_websocket=shared_router,
     )
 
 
@@ -328,14 +326,8 @@ def run_feature_checks(
                 replace(issue, feature_names=issue.feature_names or (feature.name,))
                 for issue in findings
             )
-            checks.append(
-                CheckResult(
-                    name,
-                    "failed"
-                    if any(issue.severity == "error" for issue in findings)
-                    else "passed",
-                )
-            )
+            failed = any(issue.severity == "error" for issue in findings)
+            checks.append(CheckResult(name, "failed" if failed else "passed"))
 
 
 @dataclass(frozen=True, slots=True)

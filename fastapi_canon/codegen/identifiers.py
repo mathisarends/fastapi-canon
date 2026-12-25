@@ -84,11 +84,8 @@ def _words(value: str) -> tuple[str, ...]:
             start = index + 1
         elif index > start and character.isupper():
             previous = value[index - 1]
-            if (
-                previous.islower()
-                or previous.isdecimal()
-                or (previous.isupper() and value[index + 1 : index + 2].islower())
-            ):
+            ends_acronym = previous.isupper() and value[index + 1 : index + 2].islower()
+            if previous.islower() or previous.isdecimal() or ends_acronym:
                 words.append(value[start:index])
                 start = index
     if start < len(value):

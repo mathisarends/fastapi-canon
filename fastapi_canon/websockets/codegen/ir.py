@@ -302,8 +302,13 @@ class ClientIr:
 
     @property
     def dedicated_only(self) -> bool:
-        return bool(self.sockets or self.binary_streams) and not (
-            self.connections or self.operations or self.message_streams
+        shared = self.connections or self.operations or self.message_streams
+        return not shared and bool(self.sockets or self.binary_streams)
+
+    @property
+    def empty(self) -> bool:
+        return not any(
+            (self.operations, self.message_streams, self.binary_streams, self.sockets)
         )
 
     @property

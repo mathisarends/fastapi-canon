@@ -3,7 +3,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
-from typing import cast
+from typing import TypeGuard, cast
 
 from fastapi_canon.configuration import configured_app, read_configuration
 from fastapi_canon.errors import ConfigurationError
@@ -158,12 +158,7 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:
     package_name = app_settings.get("package-name", "app-client")
     if not isinstance(package_name, str):
         raise ConfigurationError(f"Invalid SDK package-name: {package_name!r}")
-    if (
-        not isinstance(package, str)
-        or not all(_valid_identifier(part) for part in package.split("."))
-        or not isinstance(client, str)
-        or not _valid_identifier(client)
-    ):
+    if not _valid_module(package) or not _valid_name(client):
         raise ConfigurationError(f"Invalid package or client-name for target {name}")
     output = _path(
         root,
@@ -265,16 +260,19 @@ def _selection(
     if key not in settings:
         return None
     values = settings[key]
-    if (
-        not isinstance(values, list)
-        or not values
-        or any(not isinstance(item, str) or not item.strip() for item in values)
-        or len(set(values)) != len(values)
-    ):
+    if not _unique_texts(values):
         raise ConfigurationError(
             f"Target {name} {key} must contain unique nonempty {label}"
         )
     return tuple(values)
+
+
+def _unique_texts(values: object) -> TypeGuard[list[str]]:
+    if not isinstance(values, list) or not values:
+        return False
+    if any(not isinstance(item, str) or not item.strip() for item in values):
+        return False
+    return len(set(values)) == len(values)
 
 
 def _aliases(settings: Mapping[str, object], key: str) -> Mapping[str, str]:
@@ -284,6 +282,14 @@ def _aliases(settings: Mapping[str, object], key: str) -> Mapping[str, str]:
     ):
         raise ConfigurationError(f"{key} must map contract names to SDK names")
     return MappingProxyType(aliases)
+
+
+def _valid_module(value: object) -> TypeGuard[str]:
+    return isinstance(value, str) and all(map(_valid_identifier, value.split(".")))
+
+
+def _valid_name(value: object) -> TypeGuard[str]:
+    return isinstance(value, str) and _valid_identifier(value)
 
 
 def _valid_identifier(value: str) -> bool:

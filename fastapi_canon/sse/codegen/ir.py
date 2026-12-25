@@ -113,11 +113,7 @@ def build_ir(
     component_names: dict[str, str] | None = None,
 ) -> Contract:
     validate_contract(document)
-    if include_operations is not None and (
-        not include_operations
-        or any(not name for name in include_operations)
-        or len(set(include_operations)) != len(include_operations)
-    ):
+    if include_operations is not None and not _distinct_names(include_operations):
         raise ContractError(
             "include_operations must contain unique nonempty operation IDs"
         )
@@ -177,20 +173,14 @@ def build_ir(
             profile = raw.get("x-canon-stream")
             if profile is not None and not isinstance(profile, dict):
                 raise ContractError("Invalid Canon event stream profile")
-            envelope = resolve_ref(
-                document,
+            item_schema = (
                 cast(Document, profile).get("businessItemSchema", {})
                 if profile is not None
-                else media.get("itemSchema", {}),
+                else media.get("itemSchema", {})
             )
+            envelope = resolve_ref(document, item_schema)
             data = resolve_ref(document, envelope.get("properties", {}).get("data", {}))
-            if (
-                data.get("contentMediaType") != "application/json"
-                or "contentSchema" not in data
-                or data.get("type") != "string"
-                or "data" not in envelope.get("required", [])
-                or envelope.get("type") != "object"
-            ):
+            if not _requires_data(envelope) or not _carries_json(data):
                 raise ContractError(
                     f"SSE data needs application/json contentSchema: {path}"
                 )
@@ -367,6 +357,20 @@ def build_ir(
     else:
         diagnostics.extend(found)
     return contract
+
+
+def _distinct_names(names: tuple[str, ...]) -> bool:
+    return bool(names) and all(names) and len(set(names)) == len(names)
+
+
+def _requires_data(envelope: Document) -> bool:
+    return envelope.get("type") == "object" and "data" in envelope.get("required", [])
+
+
+def _carries_json(data: Document) -> bool:
+    if data.get("type") != "string" or "contentSchema" not in data:
+        return False
+    return data.get("contentMediaType") == "application/json"
 
 
 def _parameter_type(

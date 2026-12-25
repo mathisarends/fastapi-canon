@@ -62,16 +62,13 @@ class Dispatcher:
             except ValidationError as error:
                 raise InvalidRequestError() from error
         method = self._protocol.method(request.method)
-        return CallInvocation(
-            request=request,
-            method=method,
-            params=(
-                method.params_default()
-                if method.params_default is not None
-                and "params" not in request.model_fields_set
-                else _validated_params(method, request.params)
-            ),
+        params = (
+            method.params_default()
+            if method.params_default is not None
+            and "params" not in request.model_fields_set
+            else _validated_params(method, request.params)
         )
+        return CallInvocation(request=request, method=method, params=params)
 
     async def execute(self, invocation: CallInvocation) -> Any:
         method = invocation.method

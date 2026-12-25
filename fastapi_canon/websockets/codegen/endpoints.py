@@ -165,12 +165,7 @@ def parse_sockets(
         if not isinstance(url, str) or not url:
             raise UnsupportedSchemaError(f"Socket {name!r} needs a non-empty URL")
         message_types = value.get("messageTypes", list(_MESSAGE_TYPES))
-        if (
-            not isinstance(message_types, list | tuple)
-            or not message_types
-            or any(item not in _MESSAGE_TYPES for item in message_types)
-            or len(set(message_types)) != len(message_types)
-        ):
+        if not _distinct_message_types(message_types):
             raise UnsupportedSchemaError(
                 f"Socket {name!r} messageTypes must list distinct values of "
                 + ", ".join(_MESSAGE_TYPES)
@@ -178,15 +173,18 @@ def parse_sockets(
         declared = _url_variables(value, f"Socket {name!r}")
         messages = value.get("messages")
         if messages is not None and (
-            not isinstance(messages, dict)
-            or set(messages) != {"client", "server"}
-            or any(not isinstance(schema, dict) for schema in messages.values())
-            or tuple(message_types) != ("text",)
+            tuple(message_types) != ("text",) or not _message_schemas(messages)
         ):
             raise UnsupportedSchemaError(
                 f"Socket {name!r} messages require client/server JSON schemas "
                 "and text frames"
             )
+        client_message = (
+            _socket_message_type(messages["client"], document) if messages else None
+        )
+        server_message = (
+            _socket_message_type(messages["server"], document) if messages else None
+        )
         *path, operation_name = name.split(".")
         sockets.append(
             SocketDecl(
@@ -200,12 +198,8 @@ def parse_sockets(
                 variables=declared,
                 subprotocols=_subprotocols(value, f"Socket {name!r}"),
                 protocol=_socket_protocol(value, f"Socket {name!r}"),
-                client_message=_socket_message_type(messages["client"], document)
-                if messages
-                else None,
-                server_message=_socket_message_type(messages["server"], document)
-                if messages
-                else None,
+                client_message=client_message,
+                server_message=server_message,
                 call_variables=_call_variables(url, declared, connection_variables),
                 query=_query(value, f"Socket {name!r}", declared),
             )
@@ -239,6 +233,20 @@ def connection_reference(document: Mapping[str, Any], *, owner: str) -> str | No
             "a WebSocket operation uses one connection"
         )
     return connections[0]["name"] if connections else None
+
+
+def _distinct_message_types(value: object) -> bool:
+    if not isinstance(value, list | tuple) or not value:
+        return False
+    if any(item not in _MESSAGE_TYPES for item in value):
+        return False
+    return len(set(value)) == len(value)
+
+
+def _message_schemas(value: object) -> bool:
+    if not isinstance(value, dict) or set(value) != {"client", "server"}:
+        return False
+    return all(isinstance(schema, dict) for schema in value.values())
 
 
 def _transport(value: Any, connection_name: str) -> TransportDecl | None:

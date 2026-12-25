@@ -54,14 +54,16 @@ def _check_protocol_names(name: object, version: object, encoding: object) -> No
         raise ProtocolDefinitionError(
             "Socket protocol names are lowercase tokens such as 'cdp' or 'graphql-ws'"
         )
-    if version is not None and (
-        not isinstance(version, str) or not version or version != version.strip()
-    ):
+    if version is not None and not _is_trimmed(version):
         raise ProtocolDefinitionError("Socket protocol versions are non-empty strings")
     if not _is_token(encoding):
         raise ProtocolDefinitionError(
             "Socket protocol encodings are lowercase tokens such as 'json'"
         )
+
+
+def _is_trimmed(value: object) -> bool:
+    return isinstance(value, str) and bool(value) and value == value.strip()
 
 
 def _is_token(value: object) -> bool:

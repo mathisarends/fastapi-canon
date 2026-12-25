@@ -465,13 +465,10 @@ class _CheckComposition:
             return False
         if any(feature.checks for feature in self.composition.all_features):
             return False
-        return (
-            type(self.app) is FastAPI
-            and type(self.app.router) is APIRouter
-            and "openapi" not in vars(self.app)
-            and "include_router" not in vars(self.app)
-            and "include_router" not in vars(self.app.router)
-        )
+        if type(self.app) is not FastAPI or type(self.app.router) is not APIRouter:
+            return False
+        replaced = vars(self.app).keys() & {"openapi", "include_router"}
+        return not replaced and "include_router" not in vars(self.app.router)
 
     def _describe(self) -> None:
         self.description = describe_features(

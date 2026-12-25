@@ -10,6 +10,7 @@ from .feature import (
     unique_instances,
     validate_unique_feature_names,
 )
+from .settings import single_line_name
 
 
 @dataclass(frozen=True, slots=True, init=False, eq=False)
@@ -18,8 +19,7 @@ class Bundle:
     features: tuple[Feature, ...]
 
     def __init__(self, *, name: str, features: Sequence[Feature]) -> None:
-        _validate_bundle_name(name)
-        object.__setattr__(self, "name", name)
+        object.__setattr__(self, "name", single_line_name(name, "bundle"))
         object.__setattr__(self, "features", _bundle_features(name, features))
 
 
@@ -138,13 +138,6 @@ def _selected_bundle(installed: Sequence[Bundle], item: Bundle | str) -> Bundle:
             raise FeatureConfigurationError(
                 "Select the exact Bundle instances passed to Composition"
             )
-
-
-def _validate_bundle_name(name: object) -> None:
-    if not isinstance(name, str) or not name.strip() or "\n" in name or "\r" in name:
-        raise FeatureConfigurationError(
-            "bundle name must be a non-empty, single-line string"
-        )
 
 
 def _bundle_features(name: str, features: Sequence[Feature]) -> tuple[Feature, ...]:

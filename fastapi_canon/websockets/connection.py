@@ -8,6 +8,7 @@ from types import MappingProxyType
 from typing import Protocol, Self
 
 from fastapi_canon.errors import CanonStateError, ConfigurationError
+from fastapi_canon.validation import is_positive_number
 
 
 class ConnectionClose(StrEnum):
@@ -103,12 +104,7 @@ class Limits:
 
 def _check_timeouts(limits: Limits) -> None:
     timeout = limits.request_timeout_seconds
-    if timeout is not None and (
-        not isinstance(timeout, (int, float))
-        or isinstance(timeout, bool)
-        or not isfinite(timeout)
-        or timeout <= 0
-    ):
+    if timeout is not None and not is_positive_number(timeout):
         raise ConfigurationError(
             "request_timeout_seconds must be finite and positive or None"
         )

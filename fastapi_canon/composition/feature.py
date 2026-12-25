@@ -35,7 +35,12 @@ from .errors import (
 from .inputs import Instrumentation, McpMount, WebSocket
 from .lifespans import DeclaredLifespan, lifespan_injection
 from .routers import prepare_connections, router_sessions, shared_socket
-from .settings import SharedWebSocket, feature_contributions, sequence_items
+from .settings import (
+    SharedWebSocket,
+    feature_contributions,
+    sequence_items,
+    single_line_name,
+)
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -75,7 +80,7 @@ class Feature:
         integrations: Sequence[IntegrationPart] = (),
     ) -> None:
         object.__setattr__(self, "checks", _normalize_checks(checks))
-        feature_name = _validate_feature_name(name)
+        feature_name = single_line_name(name, "feature")
         owner = f"feature {feature_name!r}"
         declared_routers = unique_instances(routers, APIRouter, f"{owner} routers")
         prepare_connections(declared_routers)
@@ -288,15 +293,3 @@ def _validate_optional_string(value: object, parameter: str) -> None:
     if value is not None and not isinstance(value, str):
         msg = f"{parameter} must be a string or None"
         raise FeatureConfigurationError(msg)
-
-
-def _validate_feature_name(value: object) -> str:
-    if (
-        not isinstance(value, str)
-        or not value.strip()
-        or "\r" in value
-        or "\n" in value
-    ):
-        msg = "feature name must be a non-empty, single-line string"
-        raise FeatureConfigurationError(msg)
-    return value

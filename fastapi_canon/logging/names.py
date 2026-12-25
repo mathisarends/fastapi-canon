@@ -88,12 +88,8 @@ class SecretNames:
 
     def query_param(self, name: str) -> bool:
         squashed = _squashed(name)
-        return (
-            squashed in self._exact
-            or squashed in self._params
-            or squashed.endswith("signature")
-            or _has_secret_ending(squashed)
-        )
+        named = squashed in self._exact or squashed in self._params
+        return named or squashed.endswith("signature") or _has_secret_ending(squashed)
 
 
 def is_authorization(name: str) -> bool:

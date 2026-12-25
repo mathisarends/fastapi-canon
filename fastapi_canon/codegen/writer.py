@@ -41,22 +41,15 @@ def write_generated_files(
     _check_names(files, paths, pending)
     owned = previous | recovery.keys()
     renamed = _renamed_files(paths, owned, files)
+    protected = protect_unowned and (not check or manifest)
     updates = []
     for name, content in sorted(files.items()):
         path = paths[name]
         if path.is_file():
-            if (
-                name not in renamed
-                and (not manifest or name in owned)
-                and path.read_bytes() == content.encode("utf-8")
-            ):
+            kept = name not in renamed and (not manifest or name in owned)
+            if kept and path.read_bytes() == content.encode("utf-8"):
                 continue
-            if (
-                protect_unowned
-                and (not check or manifest)
-                and name not in owned
-                and name not in renamed
-            ):
+            if protected and name not in owned and name not in renamed:
                 raise GeneratedOutputError(
                     f"Existing file is not owned by the generator: {path}"
                 )
@@ -133,12 +126,9 @@ def _renamed_files(
     renamed = {}
     for name in files.keys() - owned:
         old = candidates.get(name.casefold())
-        if (
-            old is not None
-            and paths[old].is_file()
-            and paths[name].is_file()
-            and paths[old].samefile(paths[name])
-        ):
+        if old is None or not paths[old].is_file() or not paths[name].is_file():
+            continue
+        if paths[old].samefile(paths[name]):
             renamed[name] = old
     return renamed
 
@@ -216,7 +206,8 @@ def require_regular_output(path: Path) -> None:
 
 def _owned_path(root: Path, relative: str) -> Path:
     path = PurePosixPath(relative)
-    if path.is_absolute() or ".." in path.parts or "\\" in relative or ":" in relative:
+    platform_specific = "\\" in relative or ":" in relative
+    if platform_specific or path.is_absolute() or ".." in path.parts:
         raise GeneratedOutputError(f"Unsafe generated path: {relative!r}")
     if not path.parts:
         raise GeneratedOutputError(f"Unsafe generated path: {relative!r}")

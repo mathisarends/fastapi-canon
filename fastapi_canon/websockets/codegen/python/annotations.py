@@ -41,12 +41,8 @@ def field_line(field: FieldDecl, imports: Imports, enums: set[str]) -> str:
         if not _allows_none(field.type):
             annotation = _union((annotation, "None"))
         default = "None"
-    if (
-        isinstance(field.type, NamedType)
-        and field.type.name in enums
-        and field.has_default
-        and field.default is not None
-    ):
+    has_value = field.has_default and field.default is not None
+    if has_value and isinstance(field.type, NamedType) and field.type.name in enums:
         imports.add("pydantic", "Field")
         alias = f", alias={literal(field.name)}" if name != field.name else ""
         default = f"Field(default_factory=lambda: {annotation}({default}){alias})"

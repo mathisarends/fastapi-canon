@@ -133,11 +133,12 @@ async def accepted(
         task.uncancel()
     except BaseException as error:
         if not connection.closed and connection.close_code is None:
-            connection.record_close(
+            code = (
                 ConnectionClose.SHUTDOWN
                 if isinstance(error, asyncio.CancelledError)
                 else ConnectionClose.INTERNAL_ERROR
             )
+            connection.record_close(code)
         raise
     finally:
         connection.track_startup(None)

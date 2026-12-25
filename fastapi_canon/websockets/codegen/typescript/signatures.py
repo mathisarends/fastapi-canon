@@ -61,9 +61,10 @@ def call_signature(
     op: RouteDecl | MessageStreamDecl, *, model_name: Callable[[str], str]
 ) -> MethodSignature:
     params = None
-    if op.params_model is not None and (
+    takes_params = (
         isinstance(op, MessageStreamDecl) or op.params or op.accepts_extra_params
-    ):
+    )
+    if op.params_model is not None and takes_params:
         model = model_name(op.params_model)
         if op.params_optional:
             params = f"params?: {model}"

@@ -218,11 +218,7 @@ def root_factory(
     if raw_router_factory is not None and not callable(raw_router_factory):
         msg = "router_factory must be callable or None"
         raise FeatureConfigurationError(msg)
-    if (
-        not isinstance(prefix, str)
-        or (prefix and not prefix.startswith("/"))
-        or prefix.endswith("/")
-    ):
+    if not _is_prefix(prefix):
         raise FeatureConfigurationError(
             "prefix must be empty or start with '/' without a trailing '/'"
         )
@@ -231,3 +227,9 @@ def root_factory(
             raise FeatureConfigurationError("Use either prefix or router_factory")
         return prefixed_router(prefix)
     return router_factory
+
+
+def _is_prefix(value: object) -> bool:
+    if not isinstance(value, str):
+        return False
+    return not value or (value.startswith("/") and not value.endswith("/"))

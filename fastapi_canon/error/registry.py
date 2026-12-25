@@ -11,6 +11,7 @@ from fastapi import FastAPI
 from fastapi_canon.diagnostics import qualified_name
 from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.response import CanonResponse
+from fastapi_canon.validation import is_single_line
 
 from .contracts import AnyError as AnyError
 from .error import Error
@@ -195,12 +196,7 @@ class ErrorRegistry:
 def _validate_name(value: object) -> str | None:
     if value is None:
         return None
-    if (
-        not isinstance(value, str)
-        or not value.strip()
-        or "\r" in value
-        or "\n" in value
-    ):
+    if not is_single_line(value):
         msg = "catalog name must be a non-empty, single-line string or None"
         raise ErrorConfigurationError(msg)
     return value

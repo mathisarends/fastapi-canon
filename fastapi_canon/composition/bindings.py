@@ -266,15 +266,18 @@ def _check_endpoints(
             for key in nested
             if key not in dependencies and not resolvable(key, Scope.REQUEST)
         ]
+        repair = (
+            "Use APP services or an APP-scoped ServiceScope factory for event stream work; HTTP REQUEST resources close before streaming."
+            if stream
+            else "Register this endpoint service and component in a feature provider at APP/SESSION/REQUEST scope."
+        )
         for key in missing:
             qualified = qualified_name(key.type_hint)
             log.report(
                 CheckIssue(
                     "canon.providers.E003",
                     f"{'SSE' if stream else 'HTTP'} endpoint {path!r} injects {qualified} without a binding available through {scope.name} scope (component {key.component!r})",
-                    "Use APP services or an APP-scoped ServiceScope factory for event stream work; HTTP REQUEST resources close before streaming."
-                    if stream
-                    else "Register this endpoint service and component in a feature provider at APP/SESSION/REQUEST scope.",
+                    repair,
                     feature_names=(owner,),
                     locations=(f"{'|'.join(route.methods)} {path}", qualified),
                 )
