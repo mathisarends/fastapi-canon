@@ -5,7 +5,7 @@ from pydantic import SecretBytes, SecretStr
 
 from fastapi_canon import Composition
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.logging import Logging, Redaction, RequestLogging
+from fastapi_canon.logging import Logging, Redaction, RequestLogging, register_secrets
 
 
 @pytest.mark.parametrize(
@@ -41,6 +41,7 @@ def test_invalid_logging_settings(options: dict[str, Any]) -> None:
         pytest.param({"query_params": [""]}, id="empty-query-name"),
         pytest.param({"patterns": ["not compiled"]}, id="string-pattern"),
         pytest.param({"secrets": SecretStr("long-enough")}, id="single-secret"),
+        pytest.param({"secret_source": 42}, id="invalid-secret-source"),
     ],
 )
 def test_invalid_redaction_settings(options: dict[str, Any]) -> None:
@@ -87,6 +88,12 @@ def test_secrets_stay_hidden_in_settings() -> None:
     logs = Logging(redaction=Redaction(secrets=[SecretStr("known-value")]))
     assert "known-value" not in repr(logs)
     assert logs != Logging(redaction=Redaction(secrets=[SecretStr("other-value")]))
+
+
+def test_registration_rejects_plain_text_without_echoing_it() -> None:
+    with pytest.raises(FeatureConfigurationError, match="register_secrets") as error:
+        register_secrets(cast(Any, "sensitive-input"))
+    assert "sensitive-input" not in str(error.value)
 
 
 def test_composition_snapshots_mutable_inputs() -> None:

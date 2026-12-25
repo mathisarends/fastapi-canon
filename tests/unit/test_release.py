@@ -265,7 +265,8 @@ def test_public_verify_plan(monkeypatch: pytest.MonkeyPatch) -> None:
     installs = [
         command for command in commands if command[:3] == ["uv", "pip", "install"]
     ]
-    assert len(installs) == 13
+    assert len(installs) == 14
+    assert any("fastapi-canon[settings]==0.6.0" in command for command in installs)
     assert any("fastapi-canon[uploads]==0.6.0" in command for command in installs)
     assert any(
         "fastapi-canon[uploads,codegen]==0.6.0" in command for command in installs
@@ -296,6 +297,7 @@ def test_public_verify_plan(monkeypatch: pytest.MonkeyPatch) -> None:
     smokes = [command for command in commands if "-I" in command]
     assert [command[3:] for command in smokes] == [
         ["fastapi-canon"],
+        ["fastapi-canon", "--settings"],
         ["fastapi-canon", "--uploads"],
         ["fastapi-canon", "--otel"],
         ["fastapi-canon", "--otel", "--httpx"],

@@ -10,8 +10,7 @@ from uuid import UUID
 import pytest
 from pydantic import BaseModel, Field, SecretBytes, SecretStr
 
-from fastapi_canon.logging import Redaction
-from fastapi_canon.logging.redaction import MaskSecrets
+from fastapi_canon.logging import Redaction, register_secrets
 
 SECRET = "s3cr3tValue99"
 MASK = "[REDACTED]"
@@ -22,7 +21,7 @@ PEM = f"-----BEGIN PRIVATE KEY-----\n{KEY_BODY}\n-----END PRIVATE KEY-----"
 
 def mask(value: object, redaction: Redaction | None = None) -> Any:
     event = {"value": value}
-    return MaskSecrets(redaction or Redaction())(None, "info", event)["value"]
+    return (redaction or Redaction()).processor()(None, "info", event)["value"]
 
 
 @pytest.mark.parametrize(
@@ -220,6 +219,99 @@ def test_unset_secrets_are_skipped() -> None:
     assert (
         mask("sent long-enough-secret and None", redaction) == f"sent {MASK} and None"
     )
+
+
+class ServiceSettings(BaseModel):
+    signing: SecretStr = Field(repr=False, exclude=True)
+    values: dict[str, list[SecretBytes | None]]
+    label: str
+
+
+class SharedSettings(BaseModel):
+    services: tuple[ServiceSettings, ...]
+    additional: frozenset[SecretStr]
+
+
+def test_processor_tracks_nested_settings_and_preserves_local_rules() -> None:
+    settings = ServiceSettings(
+        signing=SecretStr("nested/signing value"),
+        values={"service": [SecretBytes(b"binary-setting"), None]},
+        label="ordinary-setting",
+    )
+    register_secrets(settings)
+    redact = Redaction(
+        secrets=[SecretStr("local-prefix")], patterns=[re.compile(r"provider-\d+")]
+    ).processor()
+    event = {"event": "local-prefix-rotated provider-42", "detail": settings.label}
+    assert redact(None, "info", event)["event"] == f"{MASK}-rotated {MASK}"
+
+    register_secrets(
+        SharedSettings(
+            services=(settings,),
+            additional=frozenset(
+                {SecretStr("local-prefix-rotated"), SecretStr("ready")}
+            ),
+        )
+    )
+    event["ready"] = "nested%2Fsigning+value binary-setting"
+    assert redact(None, "info", event) == {
+        "event": f"{MASK} {MASK}",
+        "detail": "ordinary-setting",
+        "ready": f"{MASK} {MASK}",
+    }
+    assert mask("local-prefix provider-42") == "local-prefix provider-42"
+
+
+class CyclicSettings(BaseModel):
+    items: list[object]
+
+
+def test_registration_handles_cyclic_settings() -> None:
+    settings = CyclicSettings(items=[])
+    settings.items.extend([settings, SecretStr("cycle-setting")])
+    register_secrets(settings)
+    assert mask("loaded cycle-setting") == f"loaded {MASK}"
+
+
+def test_secret_source_is_read_once_per_event_and_stays_local() -> None:
+    first = frozenset({SecretStr("supplied-first")})
+    snapshots = iter([first, first | {SecretStr("supplied-second")}])
+    redact = Redaction(secret_source=lambda: next(snapshots)).processor()
+    event = {"event": "supplied-first", "detail": ["supplied-second"]}
+    assert redact(None, "info", event) == {"event": MASK, "detail": ["supplied-second"]}
+    assert redact(None, "info", event) == {"event": MASK, "detail": [MASK]}
+    assert mask(event) == event
+
+
+def test_failed_secret_source_hides_the_entire_event_and_recovers() -> None:
+    def load() -> frozenset[SecretBytes]:
+        if not available:
+            raise RuntimeError("sensitive source failure")
+        return frozenset({SecretBytes(b"supplied-binary")})
+
+    available = True
+    redact = Redaction(secret_source=load).processor()
+    event = {"event": "retry", "detail": "supplied-binary"}
+    assert redact(None, "warning", event) == {"event": "retry", "detail": MASK}
+    available = False
+    assert redact(None, "warning", event) == {"event": MASK}
+    available = True
+    assert redact(None, "warning", event) == {"event": "retry", "detail": MASK}
+
+
+@pytest.mark.parametrize(
+    "values",
+    [
+        pytest.param([SecretStr("mutable-value")], id="mutable"),
+        pytest.param(frozenset({"plain-text"}), id="unwrapped"),
+        pytest.param(frozenset({SecretStr("short")}), id="short"),
+    ],
+)
+def test_invalid_secret_source_never_passes_through_the_event(values: Any) -> None:
+    redact = Redaction(secret_source=lambda: values).processor()
+    assert redact(None, "info", {"event": "sensitive", "detail": SECRET}) == {
+        "event": MASK
+    }
 
 
 def test_known_secrets_are_masked_in_keys_numbers_and_binary_values() -> None:

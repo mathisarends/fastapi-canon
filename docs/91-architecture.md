@@ -15,7 +15,7 @@ fastapi_canon/          Library and public facades
   error/               Error values and HTTP/OpenAPI adapters
   sse/                 Typed HTTP event streams
   websockets/          JSON-RPC methods, message sockets and binary streams
-  integrations/        Optional database, MCP, WebRTC signaling and telemetry support
+  integrations/        Optional settings, database, MCP, WebRTC and telemetry support
   codegen/             Client generation workflow and shared emitters
   checks/              Static error-contract analysis
 tests/                 Unit, integration, contract and TypeScript suites
@@ -36,6 +36,7 @@ The dependency map and source policies are enforced by [Smelt](../smelt.yml).
 | HTTP/OpenAPI adapters | Consume values and the read-only `ErrorCatalog` protocol |
 | Routing | Builds on HTTP adapters |
 | Logging | Configures process-wide output, log contexts and access records; never imports composition |
+| Settings | Registers Pydantic settings secrets with logging. Core imports work without Pydantic Settings. |
 | Composition | Owns feature installation, routing, Dishka and lifecycle integration |
 | Contracts | Exports the installed application's contracts without starting its runtime |
 | SSE and WebSockets | Own their transport contracts and runtimes independently |

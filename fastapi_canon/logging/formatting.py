@@ -11,7 +11,6 @@ from structlog.typing import EventDict, Processor, WrappedLogger
 from fastapi_canon.service import Service
 
 from .config import Logging, Redaction
-from .redaction import MaskSecrets
 from .tracing import trace_fields
 
 APPLICATION_LOGGER = "fastapi_canon.app"
@@ -86,7 +85,7 @@ def _formatter(
         ProcessorFormatter.remove_processors_meta,
         structlog.processors.format_exc_info,
     ]
-    mask = MaskSecrets(redaction)
+    mask = redaction.processor()
     if output == "json":
         processors.extend(
             [

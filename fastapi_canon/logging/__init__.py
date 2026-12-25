@@ -2,6 +2,7 @@ from importlib import import_module
 from typing import TYPE_CHECKING
 
 from .config import Logging, Redaction, RequestLogging
+from .literals import register_secrets
 
 if TYPE_CHECKING:
     from .runtime import activate_logging
@@ -23,6 +24,7 @@ __all__ = [
     "RequestLogging",
     "UvicornConfig",
     "activate_logging",
+    "register_secrets",
     "uvicorn_config",
 ]
 
