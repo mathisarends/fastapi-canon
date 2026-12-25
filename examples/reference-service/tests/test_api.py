@@ -18,7 +18,7 @@ def test_checked_in_migrations_match_the_task_model(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{tmp_path / 'deployment.db'}")
-    command = ["db", "--database", "app.main:create_app"]
+    command = ["db", "--app", "app.main:create_app"]
     assert main([*command, "upgrade", "head"]) == 0
     assert main([*command, "check"]) == 0
 
