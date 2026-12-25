@@ -59,12 +59,10 @@ Apply the [replacements](integrations/websockets/11-migration.md#move-operations
 - Keep paths and operation names to preserve generated clients.
 - Router `requires=` runs [for each call or at the handshake](20-routers.md#protect-websocket-operations),
   and operations inherit router `raises=`.
-- Replace `dependencies=` with `requires=` on a router that joins a connection
-  declared above it.
 
-## Upgrade to 0.45.0
+## Upgrade to 0.46.0
 
-Review the [breaking changes](../CHANGELOG.md#0450---2026-12-24), then check
+Apply the [breaking changes](../CHANGELOG.md#0460---2026-12-25), then check
 your app and regenerate its clients.
 
 ```console
@@ -73,7 +71,10 @@ fastapi-canon check errors src --strict --require-complete
 fastapi-canon generate
 ```
 
-In generated clients, catch `HttpError` for HTTP error responses,
+## Upgrade to 0.45.0
+
+Apply the [breaking changes](../CHANGELOG.md#0450---2026-12-24) and run the
+commands above. In generated clients, catch `HttpError` for HTTP error responses,
 `TransportError` for connection failures and `ClientError` for both.
 
 ## Upgrade to 0.44.0
@@ -544,8 +545,8 @@ use. The base install includes SSE and WebSockets.
 Canon has no replacement for `fastapi-webrtc`.
 
 ```console
-uv add "fastapi-canon~=0.45.0"
-uv add --dev "fastapi-canon[codegen]~=0.45.0"
+uv add "fastapi-canon~=0.46.0"
+uv add --dev "fastapi-canon[codegen]~=0.46.0"
 ```
 
 Install the selected HTTP backend and `websockets` in Python projects that use

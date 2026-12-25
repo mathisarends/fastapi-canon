@@ -2,9 +2,11 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.46.0 - 2026-12-25
 
 ### Breaking changes
+
+Start with the [upgrade guide](docs/24-upgrading.md#upgrade-to-0460).
 
 - Declare MCP tools, resources and prompts on a router. `McpServer` is removed:
 

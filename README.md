@@ -138,8 +138,8 @@ the first request. [Composition guide →](https://github.com/mathisarends/fasta
 ## Get started
 
 ```console
-uv add "fastapi-canon~=0.45.0"
-uv add --dev "fastapi-canon[codegen]~=0.45.0"
+uv add "fastapi-canon~=0.46.0"
+uv add --dev "fastapi-canon[codegen]~=0.46.0"
 ```
 
 Python 3.12–3.15. Start with the [quickstart](https://github.com/mathisarends/fastapi-canon/blob/main/docs/01-quickstart.md). You can also

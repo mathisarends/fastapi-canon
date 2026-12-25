@@ -4,8 +4,8 @@ Build a small Projects API with one HTTP route, one SSE stream and one WebSocket
 method that share an error. Then generate typed clients for it.
 
 ```console
-uv add "fastapi-canon~=0.45.0"
-uv add --dev "fastapi-canon[codegen]~=0.45.0" uvicorn
+uv add "fastapi-canon~=0.46.0"
+uv add --dev "fastapi-canon[codegen]~=0.46.0" uvicorn
 ```
 
 The bound keeps a fresh install on the minor version you tested. Raise it
