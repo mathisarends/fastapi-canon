@@ -198,10 +198,10 @@ settings to `fastapi-canon.toml` with one target per client. See the
 | --- | --- |
 | `app` or `source` | `app` under `[codegen]`. Omit it to read saved contracts. |
 | `schema` or `[contract] output` | `contracts/openapi.json` and `contracts/openrpc.json` |
-| `[[clients]]` | `[codegen.targets.NAME]` with `generator = "sse"` or `"websockets"` |
-| `client_name` | `client-name`. Set it, because the default is `ApiClient`. |
+| `[[clients]]` | `[codegen.targets.NAME]` with `transports = ["sse"]` or `["websocket"]` |
+| `client_name` | `client-name` (defaults to Python `ApiClient` or TypeScript `Client`) |
 | `--include-operation` | `include-operations = [...]` |
-| `[contract]` keys `base_url`, `variables` and `servers` | `base_url` and `servers` on `connect()` |
+| `[contract]` keys `base_url`, `variables` and `servers` | Client base URL and `websocket.connections` |
 | `extra_files`, `extra_exports` | Your own module next to the client |
 | `with_transport`, `transport_module` | Remove. Every client includes the transport. |
 | `api_root`, `api_names` | Remove. Method names decide the namespaces. |
@@ -579,14 +579,14 @@ Regenerate clients to update their manifests.
 ## Codegen version 1 to 2
 
 1. Replace `sources`, `identities`, `names` and combined targets with the
-   [version-2 configuration](06-codegen.md#configure). Choose `app-sdk` per
-   language or keep separate transport clients and your own HTTP generator.
+   [version-2 configuration](06-codegen.md#configure). Use one target per language
+   and select `transports`.
 2. Use fresh output directories. Version 2 ignores `.canon-codegen.json`.
    Review the old generated files before deleting them.
 3. Update model imports, connection handling and error checks. Replace
    `.safe()` with [exception handling](06-codegen.md#errors-in-clients).
    The [migration example](../examples/canonical_errors/README.md#replace-a-version-1-sdk-consumer)
-   shows how to share a pool and handle errors across standalone clients.
+   shows shared connections and errors across transports.
 4. Update CI to read per-step JSON reports. Exported schemas no longer carry
    `x-canon-model-id` or `x-canon-model-name`. Application JSON Schema IDs
    and the wire protocol stay unchanged.

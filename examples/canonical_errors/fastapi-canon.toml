@@ -4,45 +4,13 @@ app = "app:create_app"
 contracts = "contracts"
 
 [codegen.targets.python]
-generator = "app-sdk"
 language = "python"
 output = "dist/python"
 package = "projects_client"
 client-name = "ProjectsClient"
 
 [codegen.targets.web]
-generator = "app-sdk"
 language = "typescript"
 output = "dist/web"
 package-name = "@example/projects"
-
-# Standalone clients used by the version-1 migration example.
-[codegen.targets.streams]
-generator = "sse"
-language = "typescript"
-output = "dist/streams/typescript"
-include-operations = ["projects.events"]
-diagnostics = "dist/reports/typescript-sse.json"
-strict = true
-
-[codegen.targets.websocket]
-generator = "websockets"
-language = "typescript"
-output = "dist/websocket/typescript"
 client-name = "ProjectsClient"
-
-[codegen.targets.python_streams]
-generator = "sse"
-language = "python"
-output = "dist/streams/python"
-python-http-client = "httpx2"
-include-operations = ["projects.events"]
-diagnostics = "dist/reports/python-sse.json"
-strict = true
-
-[codegen.targets.python_websocket]
-generator = "websockets"
-language = "python"
-output = "dist/websocket/python/projects_client"
-client-name = "ProjectsClient"
-package = "projects_client"

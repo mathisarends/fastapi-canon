@@ -74,7 +74,7 @@ async def test_migration_consumers_run_against_real_http_sse_and_websocket(
         """import asyncio, json, sys
 from httpx2 import AsyncClient
 from migration_example.consumer import read_events
-from migration_example.dist.streams.python import ProblemError
+from migration_example.dist.python.projects_client import ProblemError, ProjectsClient
 async def main():
     base = sys.argv[1]
     async with AsyncClient() as http:
@@ -87,7 +87,16 @@ async def main():
                 raise AssertionError("expected a problem")
             except ProblemError as error:
                 problems.append(error.problem.code)
-        assert (await http.get(base + "/projects/1")).status_code == 200
+        async with ProjectsClient(base, http_client=http) as api:
+            project = await api.projects.get(project_id=1)
+            assert project.id == 1
+            for method in (api.projects.get, api.projects.cancel):
+                try:
+                    await method(project_id=0)
+                    raise AssertionError("expected a problem")
+                except ProblemError as error:
+                    problems.append(error.code)
+            await api.projects.cancel(project_id=1)
         assert not http.is_closed
     assert http.is_closed
     print(json.dumps(problems))
@@ -98,35 +107,40 @@ asyncio.run(main())
     javascript = tmp_path / "consumer_check.cjs"
     javascript.write_text(
         """const assert = require("node:assert/strict");
-const { openProjectsWebSocket, readEvents, problemOf } = require("./migration_example/dist/consumer/consumer.js");
-const { ProblemError: StreamProblemError } = require("./migration_example/dist/consumer/dist/streams/typescript/index.js");
+const { projectsClient, readEvents } = require("./migration_example/dist/consumer/consumer.js");
+const { ApiError, ProblemError, problemFrom } = require("./migration_example/dist/consumer/dist/web/src/index.js");
 (async () => {
   const base = process.argv[2];
   const signal = AbortSignal.timeout(10000);
-  assert.deepEqual(await readEvents(base, 1, signal), [1]);
-  for (const id of [0, 2]) {
-    await assert.rejects(readEvents(base, id, signal), error => problemOf(error)?.code === "project_missing");
-  }
   let refreshes = 0;
-  const refreshSession = async () => {
+  const refreshSession = async signal => {
     refreshes++;
     const response = await fetch(base + "/refresh", { method: "POST", signal });
     assert.equal(response.status, 200);
   };
-  const first = await openProjectsWebSocket(base, { refreshSession, signal });
-  const second = await openProjectsWebSocket(base, { refreshSession, signal });
+  const first = projectsClient(base, refreshSession);
+  const second = projectsClient(base, refreshSession);
+  const missing = error => {
+    assert.ok(error instanceof ApiError);
+    assert.ok(error instanceof ProblemError);
+    assert.equal(error.code, "project_missing");
+    assert.equal(problemFrom(error, "project_missing")?.type, "https://api.example.com/problems/project_missing");
+    return true;
+  };
   try {
-    await assert.rejects(first.projects.cancel({ project_id: 0 }), error => {
-      assert.equal(error instanceof StreamProblemError, false);
-      assert.equal(problemOf(error)?.type, "https://api.example.com/problems/project_missing");
-      return true;
-    });
-    await first.close();
-    await second.projects.cancel({ project_id: 1 });
+    assert.equal((await first.projects.get({ projectId: 1 }, { signal })).id, 1);
+    await assert.rejects(first.projects.get({ projectId: 0 }, { signal }), missing);
+    assert.deepEqual(await readEvents(first, 1, signal), [1]);
+    for (const id of [0, 2]) {
+      await assert.rejects(readEvents(first, id, signal), missing);
+    }
+    await assert.rejects(first.projects.cancel({ projectId: 0 }, { signal }), missing);
     assert.equal(refreshes, 1);
+    await first.close();
+    await second.projects.cancel({ projectId: 1 }, { signal });
     const controller = new AbortController();
     controller.abort(new Error("cancelled"));
-    await assert.rejects(openProjectsWebSocket(base, { refreshSession, signal: controller.signal }), /cancelled/);
+    await assert.rejects(readEvents(second, 1, controller.signal), /cancelled/);
     assert.equal(refreshes, 1);
   } finally {
     await first.close();
@@ -149,20 +163,17 @@ const { ProblemError: StreamProblemError } = require("./migration_example/dist/c
 
     async with asyncio.timeout(45), serve(app) as base:
         base = base.replace("ws://", "http://")
-        python_result = await _run([sys.executable, str(python), base], tmp_path)
-        assert python_result.returncode == 0, (
-            python_result.stdout + python_result.stderr
-        )
-        assert json.loads(python_result.stdout) == [
-            "project_missing",
-            "project_missing",
-        ]
         result = await _run([node, str(javascript), base], tmp_path)
         assert result.returncode == 0, result.stdout + result.stderr
         assert json.loads(result.stdout) == {
             "refreshed": 1,
             "independentConnections": True,
         }
+        python_result = await _run([sys.executable, str(python), base], tmp_path)
+        assert python_result.returncode == 0, (
+            python_result.stdout + python_result.stderr
+        )
+        assert json.loads(python_result.stdout) == ["project_missing"] * 4
     assert session.refreshes == 1
 
 

@@ -4,7 +4,7 @@ from contextlib import aclosing
 
 from httpx2 import AsyncClient
 
-from .dist.streams.python import Client, ProblemError
+from .dist.python.projects_client import ProblemError, ProjectsClient
 
 
 async def read_events(
@@ -17,7 +17,7 @@ async def read_events(
     """Borrow the caller's pool; close the stream on completion or early exit."""
     values: list[int] = []
     async with (
-        Client(base_url, http_client=http_client) as client,
+        ProjectsClient(base_url, http_client=http_client) as client,
         aclosing(client.projects.events(project_id=project_id)) as events,
     ):
         async for event in events:
@@ -29,7 +29,7 @@ async def read_events(
 
 async def _main() -> None:
     parser = argparse.ArgumentParser(
-        description="Consume the separate Python SSE client"
+        description="Read project events with the Projects SDK"
     )
     parser.add_argument("--base-url", default="http://127.0.0.1:8000")
     parser.add_argument("--project-id", type=int, default=1)

@@ -22,18 +22,32 @@ Project 0 fails before streaming. Project 2 emits one event and then raises
 
 ## Replace a version-1 SDK consumer
 
-The same configuration also generates standalone SSE and WebSocket clients.
-From the repository root, run the Python consumer or compile the browser example.
+Use one SDK per language. From the repository root, run the Python consumer
+or compile the TypeScript example.
 
 ```console
 uv run --frozen python -m examples.canonical_errors.consumer --project-id 1
 pnpm exec tsc -p examples/canonical_errors/tsconfig.json
 ```
 
-[consumer.py](consumer.py) borrows an HTTPX2 pool and closes the event stream on early
-exit. [consumer.ts](consumer.ts) reads problems across clients with `problemOf`.
-Supply your own `refreshSession` and close each `openProjectsWebSocket` connection
-in `finally`. Enable `shared: true` only when reconnection is safe. Replace the
-connection when the signed-in user changes.
+[consumer.py](consumer.py) borrows an HTTPX2 pool and closes the event stream
+on early exit. [consumer.ts](consumer.ts) shares one client per signed-in user.
+Pass your session refresh function to `projectsClient` and close the client
+when the user signs out.
+
+```typescript
+const api = projectsClient(baseUrl, refreshSession);
+try {
+  const project = await api.projects.get({ projectId: 1 });
+  await readEvents(api, project.id);
+  await api.projects.cancel({ projectId: project.id });
+} finally {
+  await api.close();
+}
+```
+
+Catch `ProblemError` and check `error.code` for `project_missing` on all three
+transports. In TypeScript, use `problemFrom(error, "project_missing")` to
+read the typed `replacement` field.
 
 See [version-1 migration](../../docs/24-upgrading.md#codegen-version-1-to-2).
