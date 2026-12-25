@@ -18,13 +18,19 @@ def runtime_files(
         "src/context.ts": env.get_template("app-context.ts.j2").render(flags=flags),
         "src/problems.ts": problems_module(models),
         "src/runtime/auth.ts": env.get_template("app-auth.ts.j2").render(flags=flags),
-        "src/runtime/http-errors.ts": resource_files("fastapi_canon.sse.codegen")
-        .joinpath("templates/errors.ts")
-        .read_text(encoding="utf-8"),
         "src/runtime/fields.ts": fields_module(documents),
-        "src/runtime/http.ts": env.get_template("app-http.ts").render(),
         "src/runtime/problem.ts": problem_runtime("typescript", app_sdk=True),
     }
+    if "http" in flags:
+        files["src/runtime/http.ts"] = env.get_template("app-http.ts").render()
+    if "http" in flags or "webrtc" in flags:
+        files["src/runtime/url.ts"] = env.get_template("app-url.ts").render()
+    if "http" in flags or "sse" in flags:
+        files["src/runtime/http-errors.ts"] = (
+            resource_files("fastapi_canon.sse.codegen")
+            .joinpath("templates/errors.ts")
+            .read_text(encoding="utf-8")
+        )
     if "webrtc" in flags:
         files["src/runtime/webrtc.ts"] = env.get_template("app-webrtc.ts").render()
         files["src/runtime/video.ts"] = env.get_template("app-video.ts").render()

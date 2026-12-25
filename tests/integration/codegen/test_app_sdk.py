@@ -407,6 +407,30 @@ def test_session_operations_stay_in_their_namespace(tmp_path: Path) -> None:
     assert not (tmp_path / "sdk").exists()
 
 
+@pytest.mark.parametrize(
+    ("transport", "app"),
+    [
+        ("websocket", "examples.canonical_errors.app:create_app"),
+        ("webrtc", "tests.fixtures.app_sdk_webrtc:app"),
+        ("sse", "examples.canonical_errors.app:create_app"),
+    ],
+)
+def test_selected_transport_builds_without_unused_http_calls(
+    tmp_path: Path, transport: str, app: str
+) -> None:
+    config = _project(tmp_path, f'transports = ["{transport}"]')
+    config.write_text(
+        config.read_text().replace("examples.canonical_errors.app:create_app", app)
+    )
+    generate(load_config(config))
+    runtime = tmp_path / "sdk/src/runtime"
+    assert not (runtime / "http.ts").exists()
+    assert (runtime / "http-errors.ts").is_file() == (transport == "sse")
+    uses_fetch = "globalThis.fetch" in (runtime / "auth.ts").read_text()
+    assert uses_fetch == (transport == "sse")
+    _build(tmp_path, "websocket-consumer.ts" if transport == "websocket" else None)
+
+
 def test_discriminated_members_require_their_tag(tmp_path: Path) -> None:
     config = _project(tmp_path)
     config.write_text(

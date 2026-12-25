@@ -1,5 +1,5 @@
 import type { sessionAuth } from "./auth.js";
-import { queryString, type HttpPath } from "./http.js";
+import { queryString, type HttpPath } from "./url.js";
 import { ApiError, closeErrorCode } from "./problem.js";
 import { checkTimeout, videoReceiver, type VideoReceiver } from "./video.js";
 

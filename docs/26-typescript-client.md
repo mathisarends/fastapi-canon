@@ -70,12 +70,14 @@ are never replayed.
 
 ## Reconnect
 
+Use a target with `websocket` and import its connection types from the package
+root. Only targets with HTTP or SSE accept fetch options like `credentials`.
+
 ```ts
-const api = createClient({
-  baseUrl,
-  auth,
-  websocket: { reconnect: true, reconnectMaxAttempts: 20 },
-});
+import { createClient, type WebSocketOptions } from "@example/projects";
+
+const websocket: WebSocketOptions = { reconnect: true, reconnectMaxAttempts: 20 };
+const api = createClient({ baseUrl, auth, websocket });
 for await (const event of await api.home.watch({ signal })) apply(event);
 ```
 

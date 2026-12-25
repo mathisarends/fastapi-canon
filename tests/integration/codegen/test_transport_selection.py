@@ -187,6 +187,19 @@ def test_python_target_embeds_custom_socket_bindings(tmp_path: Path) -> None:
     assert generate(config, offline=True, check=True)[1].status == "current"
 
 
+def test_only_websocket_targets_reserve_connection_types(tmp_path: Path) -> None:
+    path = _project(
+        tmp_path,
+        "typescript",
+        'transports = ["http"]\nmodel-names = {Project = "Endpoint"}',
+    )
+    generate(load_config(path))
+    assert "export type Endpoint" in (tmp_path / "sdk/src/models.ts").read_text()
+    path.write_text(path.read_text().replace('["http"]', '["http", "websocket"]'))
+    with pytest.raises(ClientNameError, match="Endpoint"):
+        generate(load_config(path))
+
+
 def test_explicit_transport_needs_its_own_contract(tmp_path: Path) -> None:
     config = load_config(_project(tmp_path, "typescript", 'transports = ["websocket"]'))
     with pytest.raises(GenerationError, match="openrpc"):

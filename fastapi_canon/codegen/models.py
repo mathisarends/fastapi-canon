@@ -11,6 +11,19 @@ from .errors import ClientNameError, UnsupportedContractError
 from .identifiers import schema_name
 from .problems import DEDICATED_ERRORS, WEBSOCKET_ERRORS
 
+
+def websocket_types(*, dedicated_only: bool) -> tuple[str, ...]:
+    return (
+        "WebSocketClientCall",
+        "WebSocketClientCallOutcome",
+        "WebSocketClientMiddleware",
+        "WebSocketConnectionState",
+        "WebSocketStreamInfo",
+        "WebSocketStreamOverflowHandler",
+        *(("ConnectionName", "Endpoint") if not dedicated_only else ()),
+    )
+
+
 AUTH_TYPES = frozenset({"AuthContext", "ClientAuth"})
 _RESERVED = frozenset(
     {
@@ -98,8 +111,14 @@ class SdkModels:
         self.schemas: dict[str, Any] = dict(http)
         self.embedded: dict[str, str] = {}
         self._merge_websocket(http, websocket)
-        self.names = _model_names(self.schemas, aliases)
-        self.reserved = set(_RESERVED).union(self.names.values())
+        exported = _RESERVED
+        if "openrpc" in documents:
+            exported = exported.union(
+                websocket_types(dedicated_only=not documents["openrpc"].get("servers")),
+                {"WebSocketOptions", "WebSocketRequestOptions"},
+            )
+        self.names = _model_names(self.schemas, aliases, exported)
+        self.reserved = set(exported).union(self.names.values())
 
     def validate_typescript_client(self, name: str) -> None:
         if (
@@ -192,7 +211,7 @@ class SdkModels:
 
 
 def _model_names(
-    schemas: Mapping[str, Any], aliases: Mapping[str, str]
+    schemas: Mapping[str, Any], aliases: Mapping[str, str], exported: frozenset[str]
 ) -> dict[str, str]:
     if not isinstance(aliases, Mapping) or aliases.keys() - schemas.keys():
         raise ConfigurationError(
@@ -210,7 +229,7 @@ def _model_names(
             not isinstance(name, str)
             or not _ascii_identifier(name)
             or (raw in aliases and not name[0].isupper())
-            or name in _RESERVED
+            or name in exported
         ):
             raise ClientNameError(
                 f"SDK model {raw!r} collides with an export or has an invalid name {name!r}; set model-names to a unique PascalCase name"

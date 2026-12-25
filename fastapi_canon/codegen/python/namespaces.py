@@ -5,7 +5,7 @@ from typing import NamedTuple
 
 from fastapi_canon.codegen.errors import ClientNameError
 from fastapi_canon.codegen.identifiers import schema_name
-from fastapi_canon.codegen.models import AUTH_TYPES
+from fastapi_canon.codegen.models import AUTH_TYPES, websocket_types
 from fastapi_canon.codegen.operations import SdkOperations
 from fastapi_canon.codegen.problems import websocket_errors
 from fastapi_canon.codegen.templating import python_import
@@ -359,13 +359,7 @@ def package_exports(
     if "websocket" in flags:
         groups["websocket.client"] = ("WebSocketOptions", "WebSocketStateHandler")
         groups["websocket"] = (
-            "WebSocketClientMiddleware",
-            "WebSocketClientCall",
-            "WebSocketClientCallOutcome",
-            "WebSocketConnectionState",
-            "WebSocketStreamInfo",
-            "WebSocketStreamOverflowHandler",
-            *(("ConnectionName", "Endpoint") if "dedicated_only" not in flags else ()),
+            *websocket_types(dedicated_only="dedicated_only" in flags),
             *websocket_errors(flags),
             "WebSocketStreamValidationError",
         )

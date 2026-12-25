@@ -1,3 +1,5 @@
+import type { ClientConfig } from "./auth.js";
+import { queryString, scalar, type HttpPath } from "./url.js";
 import { decodeFields, encodeFields } from "./fields.js";
 import { HttpError } from "./http-errors.js";
 export { HttpError } from "./http-errors.js";
@@ -15,13 +17,6 @@ export type HttpOptions = {
   keepalive?: boolean;
   cache?: RequestCache;
 };
-export interface HttpConfig {
-  baseUrl: string;
-  headers?: HeadersInit;
-  credentials?: RequestCredentials;
-  fetch?: typeof globalThis.fetch;
-}
-
 /** The caller's options with what a generated method adds to them. */
 export interface HttpRequest extends HttpOptions {
   operation?: string;
@@ -38,28 +33,12 @@ export interface HttpRequest extends HttpOptions {
   redirect?: "manual";
 }
 
-/** A request path, or a template from `path` that encodes it when sent. */
-export type HttpPath = string | (() => string);
-
 export type Http = ReturnType<typeof createHttp>;
 
 const JSON_MEDIA = "application/json";
 const REDIRECTS = [301, 302, 303, 307, 308];
 
-/** Encode each template value as one path segment. */
-export function path(
-  strings: TemplateStringsArray,
-  ...values: unknown[]
-): HttpPath {
-  return () =>
-    strings.reduce((result, part, index) => {
-      const value = values[index - 1];
-      if (value == null) throw new TypeError("Missing path parameter");
-      return result + encoded(value) + part;
-    });
-}
-
-export function createHttp(config: HttpConfig, lifetime: AbortSignal) {
+export function createHttp(config: ClientConfig, lifetime: AbortSignal) {
   const base = new URL(config.baseUrl);
   if (
     !["http:", "https:"].includes(base.protocol) ||
@@ -211,16 +190,6 @@ async function received<T>(body: Promise<T>, signal: AbortSignal): Promise<T> {
   }
 }
 
-export function queryString(query: Record<string, unknown>): string {
-  const pairs: string[] = [];
-  for (const [name, value] of Object.entries(query)) {
-    if (value == null) continue;
-    for (const item of Array.isArray(value) ? value : [value])
-      pairs.push(encoded(name) + "=" + encoded(item));
-  }
-  return pairs.join("&");
-}
-
 function requestBody(
   request: HttpRequest,
   headers: Headers,
@@ -288,21 +257,6 @@ function* formFields(value: unknown): Generator<[string, unknown]> {
   }
 }
 
-function scalar(value: unknown): string {
-  if (
-    typeof value === "string" ||
-    typeof value === "boolean" ||
-    (typeof value === "number" && Number.isFinite(value))
-  )
-    return String(value);
-  throw new TypeError("Expected a finite number, boolean or string");
-}
-function encoded(value: unknown): string {
-  return encodeURIComponent(scalar(value)).replace(
-    /[!'()*]/g,
-    (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase(),
-  );
-}
 function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }

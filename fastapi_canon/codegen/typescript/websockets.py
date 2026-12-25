@@ -71,6 +71,8 @@ def websocket_transport(
     include_runtime(result, "websocket", files)
     if any(v.name == "baseUrl" for v in connect_variables(ir)):
         result.flags.add("websocketBase")
+    if ir.dedicated_only:
+        result.flags.add("dedicated_only")
     if ir.sockets:
         result.flags.add("sockets")
     if ir.binary_streams:

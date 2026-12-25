@@ -243,6 +243,10 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   selected contracts. Keep existing SSE or WebSocket manifests in the package
   through the first run so Canon can replace only files it owns. Give Python
   targets distinct packages when sharing an output directory.
+- Remove fetch options from WebSocket-only and WebRTC-only TypeScript clients.
+  Import `WebSocketOptions` and connection types from the SDK root. Rename
+  conflicting models with `model-names`. For HTTP helpers include `http` in
+  `transports` and regenerate.
 
 ### Added
 

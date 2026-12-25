@@ -3,6 +3,7 @@ from typing import Any
 
 from fastapi_canon.codegen.errors import ClientNameError
 from fastapi_canon.codegen.identifiers import typescript_identifier as identifier
+from fastapi_canon.codegen.models import websocket_types
 from fastapi_canon.codegen.problems import websocket_errors
 from fastapi_canon.codegen.writer import json_file
 from fastapi_canon.errors import ConfigurationError
@@ -23,7 +24,10 @@ def index_module(
     lines = [
         *import_lines(["createClient", f"type {client_name}"], "./client.js", "export"),
         *import_lines(
-            ["ClientOptions", *(["WebSocketConnectOptions"] if websocket else [])],
+            [
+                "ClientOptions",
+                *(["WebSocketOptions", "WebSocketConnectOptions"] if websocket else []),
+            ],
             "./context.js",
             "export type",
         ),
@@ -33,7 +37,6 @@ def index_module(
             "export type",
         ),
         'export type * from "./models.js";',
-        'export { HttpError, type HttpOptions } from "./runtime/http.js";',
         'export { problemFrom, type ProblemByCode } from "./problems.js";',
         *import_lines(
             [
@@ -48,6 +51,10 @@ def index_module(
             "export",
         ),
     ]
+    if "http" in transports.flags:
+        lines.append('export { HttpError, type HttpOptions } from "./runtime/http.js";')
+    elif "sse" in transports.flags:
+        lines.append('export { HttpError } from "./runtime/http-errors.js";')
     if "sse" in transports.flags:
         lines += import_lines(
             ["EventStreamError", "EventStreamParseError"],
@@ -55,6 +62,14 @@ def index_module(
             "export",
         )
     if websocket:
+        lines += import_lines(
+            [
+                *websocket_types(dedicated_only="dedicated_only" in transports.flags),
+                "WebSocketRequestOptions",
+            ],
+            "./runtime/websocket/index.js",
+            "export type",
+        )
         lines += import_lines(
             [
                 *websocket_errors(transports.flags),
