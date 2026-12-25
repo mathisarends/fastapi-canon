@@ -139,7 +139,7 @@ limits = Limits(
 | `max_queue_size` | 128 | Queued messages |
 | `max_message_bytes` | 1 MiB | Size of an incoming message. `None` disables it. |
 | `send_timeout_seconds` | 10 | Time to send a message to a slow client |
-| `request_timeout_seconds` | None | [Duration of a call](01-services.md#request-deadlines) |
+| `request_timeout_seconds` | None | [Duration of a call](01-methods-and-namespaces.md#request-deadlines) |
 
 ## Draining connections
 
@@ -152,7 +152,7 @@ running calls finish, inject its `Drain` with `Inject[Drain]` and call
 3. The rest is cancelled, and connections close with 1012. Clients with reconnect
    enabled then connect to another instance.
 
-See [how to trigger it](13-transports.md#drain-before-stopping-an-asgi-server).
+See [how to trigger it](13-deployment-and-testing.md#drain-before-stopping-an-asgi-server).
 
 ## Authentication and credential expiry
 

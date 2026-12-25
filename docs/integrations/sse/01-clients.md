@@ -66,8 +66,17 @@ Neither client retries an event stream.
 
 ## Python HTTP library
 
-Clients use HTTPX by default. Generate with `--python-http-client httpx2` to use
-HTTPX2, and inject a client from the same library:
+To use HTTPX2, set `python-http-client` on your target:
+
+```toml
+[codegen.targets.python]
+generator = "sse"
+language = "python"
+output = "myapp/generated"
+python-http-client = "httpx2"
+```
+
+Inject a client from the same library:
 
 ```python
 import httpx2

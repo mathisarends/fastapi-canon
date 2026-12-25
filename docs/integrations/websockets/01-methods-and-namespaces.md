@@ -11,7 +11,7 @@ Methods are async free functions. As in FastAPI, the signature is the contract:
   unknown names are rejected.
 - A single Pydantic model parameter is the whole `params` object.
 - `Annotated[T, Path()]` reads a path variable; see [connections](#connections).
-- `Inject[T]` parameters are dependencies; see [dependency injection](06-dependencies.md).
+- `Inject[T]` parameters are dependencies; see [dependency injection](06-dependency-injection.md).
 
 The return annotation describes the result.
 
@@ -95,7 +95,7 @@ parent's gates and [errors](07-errors.md#share-errors):
 admin = Router(namespace="tasks.admin")
 
 
-@admin.ws.method
+@admin.ws.method()
 async def count() -> int:
     return 3
 
@@ -125,7 +125,7 @@ if a method is missing.
 | `Router(websocket=WebSocket(..., session=True))` | Its own, opened anew for [each client session](#session-connections) |
 
 A router's path continues its prefix. Set the connection name, subprotocol
-and summary on the `WebSocket`. A [gate](06-dependencies.md#dishka) in `requires=`
+and summary on the `WebSocket`. A [gate](06-dependency-injection.md#dishka) in `requires=`
 can supply a value once per connection.
 
 ```python

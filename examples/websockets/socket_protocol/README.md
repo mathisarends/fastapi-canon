@@ -1,7 +1,7 @@
 # Socket protocol bindings
 
 A socket forwards an application protocol unchanged. This example declares a
-small one and plugs typed clients for it into both generators. It stands in for
+small one and generates typed clients for Python and TypeScript. It stands in for
 larger protocols such as the Chrome DevTools Protocol (CDP), which work the same
 way.
 
@@ -37,8 +37,8 @@ await using calc = await client.calculator.session();
 const [total, product] = await Promise.all([calc.add(2, 3), calc.multiply(4, 5)]);
 ```
 
-Without the binding, both generators emit the same method returning the generic
-`Socket`, with the declaration available as `endpoint.protocol`.
+Without the binding, both clients return a generic `Socket` with the declaration
+available as `endpoint.protocol`.
 
 ## Applying it to CDP
 

@@ -22,6 +22,8 @@ scope.
 | `database` | Async SQLAlchemy engine and session ownership, without a driver |
 | `sqlite`, `postgres` | Database integration with aiosqlite or asyncpg |
 | `sqlmodel` | SQLModel sessions on the same database integration |
+| `mcp` | Expose tools, resources and prompts through FastMCP |
+| `mcp-tasks` | Run MCP tools as background tasks |
 | `migrations` | Alembic revision generation, upgrades and schema checks |
 
 ## Public namespaces
@@ -35,21 +37,21 @@ scope.
 | Background handlers and shutdown | `fastapi_canon.Background`, `BackgroundOptions` | [Background](13-background.md) |
 | Service identity and structured logging | `fastapi_canon.Service`, `fastapi_canon.logging.Logging`, `Logging.activate()`, `RequestLogging`, `Redaction`, `register_secrets`, `uvicorn_config` | [Observability](10-observability.md#structured-logging) |
 | Service settings | `fastapi_canon.integrations.settings.Settings` | [Protect application events](10-observability.md#protect-application-events) |
-| Injected services and gate values | `fastapi_canon.Inject` | [Dependency injection](integrations/websockets/06-dependencies.md) |
+| Injected services and gate values | `fastapi_canon.Inject` | [Dependency injection](integrations/websockets/06-dependency-injection.md) |
 | Composition checks and installed descriptions | `Composition.check(app)`, `fastapi_canon.check_app(app)`, `fastapi_canon.inspect_app(app)`; values `fastapi_canon.diagnostics.CheckReport`, `CheckIssue`, `CheckContext`, `CompositionInfo`, `FeatureInfo`, `OperationInfo`, `McpOperationInfo`, `WebSocketInfo`, `McpEndpointInfo` | [System checks](23-checks-and-diagnostics.md) |
 | Database ownership, feature tables, migrations and locks | `fastapi_canon.integrations.database.Database`, `AlembicMigrations`, `AcquireTransactionLock`, `installed_database`, `InstalledDatabase`, `run_migrations` | [Databases](09-database.md) |
 | Short service scopes | `fastapi_canon.Scoped`, `ServiceScope` | [Databases](09-database.md) |
 | Access gates and authentication | `fastapi_canon.authenticated`, `gate`, `Gate` | [Access gates](05-composition.md#access-gates) |
-| HTTP routes and contracts | `fastapi_canon.Router`, `Error`, `ErrorOptions`, `CanonResponse` | [HTTP contracts](02-errors.md) |
+| HTTP routes and contracts | `fastapi_canon.Router`, `Error`, `ErrorOptions`, `CanonResponse` | [Errors](02-errors.md) |
 | Streaming HTTP request bodies | `fastapi_canon.BinaryBody` | [File uploads](08-file-transfers.md#streaming-uploads) |
-| Typed SSE | `Router.get(..., response_class=EventSourceResponse)` | [SSE contracts](03-streaming.md) |
+| Typed SSE | `Router.get(..., response_class=EventSourceResponse)` | [Streaming](03-streaming.md) |
 | WebSocket methods and message streams | `@router.ws.method()`, `@router.ws.stream()`; `fastapi_canon.websockets.WebSocketRoutes` for annotations | [WebSockets](04-websockets.md) |
 | WebSocket connections | `Router(websocket=WebSocket(...))`, `Composition(websocket=WebSocket(...))` with `fastapi_canon.WebSocket` | [Connections](04-websockets.md#a-connection-for-one-router) |
-| Typed or raw WebSocket messages and binary streams | `@router.socket(path)`, `@router.stream(path)`; `Socket` | [Sockets](integrations/websockets/05-sockets.md), [binary streams](integrations/websockets/04-streams.md) |
+| Typed or raw WebSocket messages and binary streams | `@router.socket(path)`, `@router.stream(path)`; `Socket` | [Sockets](integrations/websockets/05-sockets.md), [binary streams](integrations/websockets/04-binary-streams.md) |
 | Shared connection settings | `fastapi_canon.WebSocketOptions` | [Connection options](20-routers.md#share-websocket-connection-options) |
 | WebRTC signaling | `@webrtc`, `Peer`, `WebRTC`, `IceServer` and `signaling_peer` from `fastapi_canon.integrations.webrtc` | [WebRTC](11-webrtc.md) |
 | Contract export | `fastapi_canon.export_contracts`; `fastapi_canon.contracts.Contracts`, `ContractSelection`; `fastapi-canon contracts export` | [Application export](22-contracts.md) |
-| Canon errors | `fastapi_canon.errors.CanonError`; `ConfigurationError` for startup failures | [Problems](02-errors.md) |
+| Canon errors | `fastapi_canon.errors.CanonError`; `ConfigurationError` for startup failures | [Checks and diagnostics](23-checks-and-diagnostics.md) |
 | Telemetry declarations | `fastapi_canon.integrations.opentelemetry.Telemetry`, `Instrumentation`, `ResourceInstrumentation`, `SdkProviders`, `SdkFactory`, `console`, `service_resource` | [Telemetry](10-observability.md) |
 | HTTP client and engine instrumentation | `HttpxClients`, `instrument_httpx` in `.opentelemetry.httpx`; `SqlAlchemyEngines`, `instrument_sqlalchemy` in `.opentelemetry.sqlalchemy` | [Resources](10-observability.md#useful-options) |
 | MCP operations and mounted servers | `router.mcp`, `fastapi_canon.integrations.mcp.McpRoutes` for annotations, `Mcp`, `McpMount`, `McpScope`, `DeclaredMcpError` | [MCP](12-mcp.md) |

@@ -6,16 +6,16 @@ Most protections are optional. Decide on each one before you deploy.
 
 | Protection | Default | Change it with |
 | --- | --- | --- |
-| [Request deadline](01-services.md#request-deadlines) | Unlimited | `Limits(request_timeout_seconds=...)` or `timeout_seconds=` on a method |
-| [Parallel calls per connection](03-connections-and-events.md#runtime-limits) | 32 | `Limits(max_concurrency=...)` |
-| [Pending calls per connection](01-services.md#pending-work-per-connection) | 1024 | `Limits(max_pending_requests=...)` |
-| [Message size](13-transports.md#message-size-and-transport-buffering) | 1 MiB | `Limits(max_message_bytes=...)` and your ASGI server |
-| [Credential expiry](03-connections-and-events.md#authentication-and-credential-expiry) | None | `expires_at=` on `@authenticated` |
-| [Graceful shutdown](13-transports.md#drain-before-stopping-an-asgi-server) | Closes at shutdown | `Inject[Drain]` before the server stops |
+| [Request deadline](01-methods-and-namespaces.md#request-deadlines) | Unlimited | `Limits(request_timeout_seconds=...)` or `timeout_seconds=` on a method |
+| [Parallel calls per connection](03-connections-and-lifecycle.md#runtime-limits) | 32 | `Limits(max_concurrency=...)` |
+| [Pending calls per connection](01-methods-and-namespaces.md#pending-work-per-connection) | 1024 | `Limits(max_pending_requests=...)` |
+| [Message size](13-deployment-and-testing.md#message-size-and-transport-buffering) | 1 MiB | `Limits(max_message_bytes=...)` and your ASGI server |
+| [Credential expiry](03-connections-and-lifecycle.md#authentication-and-credential-expiry) | None | `expires_at=` on `@authenticated` |
+| [Graceful shutdown](13-deployment-and-testing.md#drain-before-stopping-an-asgi-server) | Closes at shutdown | `Inject[Drain]` before the server stops |
 | [Remote baggage](09-observability.md#baggage) | Off | `OpenTelemetry(propagate_baggage=True)` |
 
 Limits apply to one connection. See
-[capacity across connections](01-services.md#capacity-across-connections) for a
+[capacity across connections](01-methods-and-namespaces.md#capacity-across-connections) for a
 limit per worker.
 
 ## Generated clients
@@ -39,6 +39,6 @@ uv run fastapi-canon generate
 
 `SocketFaults` and `InMemorySocketFactory` simulate lost connections, slow peers
 and rejected handshakes. See
-[in-memory testing](13-transports.md#in-memory-testing-and-directional-faults).
+[in-memory testing](13-deployment-and-testing.md#in-memory-testing-and-directional-faults).
 
 [Back to documentation](../../04-websockets.md)

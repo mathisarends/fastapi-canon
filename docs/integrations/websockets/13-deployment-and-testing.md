@@ -25,7 +25,7 @@ messages multiply the memory use: four queued 1 MiB text messages can take about
 ## Drain before stopping an ASGI server
 
 Uvicorn closes connections before it runs the lifespan shutdown. Trigger the
-[drain](03-connections-and-events.md#draining-connections) earlier, for example with
+[drain](03-connections-and-lifecycle.md#draining-connections) earlier, for example with
 a pre-stop request from your deployment:
 
 ```python

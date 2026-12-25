@@ -33,7 +33,7 @@ that changed.
 | Clients | A short `package` on a Python target | The full import path, such as `acme.projects_client` |
 | WebSockets | `RpcChannel`, `WebSocketChannel`, `include_channel()`, `CanonWebSocketRouter` | [`Router` and `WebSocket`](#update-websocket-applications) |
 | WebSockets | `WebSocketNamespace`, `Feature(sockets=...)`, `router.include_websocket()` | [`@router.ws.method()` and `Router(websocket=...)`](#move-websocket-operations-onto-routers) |
-| WebSockets | `WebSocket(path, connection="dedicated")` | [`WebSocket(path, session=True)`](integrations/websockets/01-services.md#session-connections) |
+| WebSockets | `WebSocket(path, connection="dedicated")` | [`WebSocket(path, session=True)`](integrations/websockets/01-methods-and-namespaces.md#session-connections) |
 
 Then regenerate contracts and clients and
 [replace the RPC names](integrations/websockets/11-migration.md#replace-rpc-names).
@@ -128,21 +128,21 @@ Then replace:
 | `WebSocket(path, default_namespace="tasks")`, `socket.namespace("tasks")` | `tasks = Router(namespace="tasks")` |
 | `@socket.method()`, `@socket.stream()` | `@tasks.ws.method()`, `@tasks.ws.stream()`. Omit `namespace=` for names without a prefix. |
 | `group.include_namespace(tasks)` | `Router(namespace="group.tasks")`, included in the `group` router |
-| `router.stream(...)` and `router.socket(...)` on it | [`@router.stream`](integrations/websockets/04-streams.md) and [`@router.socket`](integrations/websockets/05-sockets.md) on a Canon `Router` |
+| `router.stream(...)` and `router.socket(...)` on it | [`@router.stream`](integrations/websockets/04-binary-streams.md) and [`@router.socket`](integrations/websockets/05-sockets.md) on a Canon `Router` |
 | `RpcError` subclass, `RpcErrorBinding` | [`Error`](integrations/websockets/07-errors.md) with `extensions=` for typed fields |
-| `rejects=`, `closes=`, `rejections=`, `error_mapper=` | [`raises=`](integrations/websockets/03-connections-and-events.md#report-connection-failures) |
+| `rejects=`, `closes=`, `rejections=`, `error_mapper=` | [`raises=`](integrations/websockets/03-connections-and-lifecycle.md#report-connection-failures) |
 | `raise RpcReject(...)` | Raise a domain exception that `raises=` declares |
-| `before_accept=` | A [gate](05-composition.md#access-gates) in `requires=`, or a `yield` dependency in [`Router(dependencies=...)`](integrations/websockets/01-services.md#capacity-across-connections) |
-| `dependencies=` on `WebSocket`, `@router.socket` and `@router.stream` | `requires=` for checks. [`Router(dependencies=...)`](integrations/websockets/01-services.md#capacity-across-connections) for setup and cleanup, with the connection's gates moved to `Router(requires=...)`. |
-| `context=` | [A gate that returns the value](integrations/websockets/06-dependencies.md#dishka), in `requires=` |
-| `ConnectionExpiry` | [`@authenticated(expires_at=...)`](integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry), or `connection.expire_at(timestamp)` in a handler |
+| `before_accept=` | A [gate](05-composition.md#access-gates) in `requires=`, or a `yield` dependency in [`Router(dependencies=...)`](integrations/websockets/01-methods-and-namespaces.md#capacity-across-connections) |
+| `dependencies=` on `WebSocket`, `@router.socket` and `@router.stream` | `requires=` for checks. [`Router(dependencies=...)`](integrations/websockets/01-methods-and-namespaces.md#capacity-across-connections) for setup and cleanup, with the connection's gates moved to `Router(requires=...)`. |
+| `context=` | [A gate that returns the value](integrations/websockets/06-dependency-injection.md#dishka), in `requires=` |
+| `ConnectionExpiry` | [`@authenticated(expires_at=...)`](integrations/websockets/03-connections-and-lifecycle.md#authentication-and-credential-expiry), or `connection.expire_at(timestamp)` in a handler |
 | `hooks=` | `Depends` in a [gate](05-composition.md#access-gates) |
 | `resolver=`, `Dishka()`, `serve_websocket()` | `Feature(providers=...)` and `Composition` |
 | `serve=` | `@router.socket` with `Inject[Socket]` |
-| `drain=` | [`Inject[Drain]`](integrations/websockets/03-connections-and-events.md#draining-connections). Remove your shutdown drain. |
+| `drain=` | [`Inject[Drain]`](integrations/websockets/03-connections-and-lifecycle.md#draining-connections). Remove your shutdown drain. |
 | `app.include_router(router)` with WebSockets | `Composition(features=[Feature(name="tasks", routers=[router])]).build(app)` |
 | `router.contract(...)` | [`export_contracts(app)`](22-contracts.md) |
-| `namespace.create_server(...)` | [`WebSocketTestClient(app, path)`](integrations/websockets/13-transports.md#test-the-application) |
+| `namespace.create_server(...)` | [`WebSocketTestClient(app, path)`](integrations/websockets/13-deployment-and-testing.md#test-the-application) |
 
 Then check clients, dashboards and tests:
 
@@ -331,7 +331,7 @@ Native `@router.websocket` remains available on routers without gates.
 | Previous setting | Replacement |
 | --- | --- |
 | Authentication, permissions, Origin checks | [`requires=`](20-routers.md#protect-websocket-operations) on the router or connection |
-| Credential expiry via a context | [`@authenticated(error=..., expires_at=lambda login: login.expires_at)`](integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry) |
+| Credential expiry via a context | [`@authenticated(error=..., expires_at=lambda login: login.expires_at)`](integrations/websockets/03-connections-and-lifecycle.md#authentication-and-credential-expiry) |
 | Shared connection settings | Pass [`middleware=` or `limits=`](20-routers.md#share-websocket-connection-options) to each connection. Included routers inherit gates only for access control. |
 | `strict_errors=` | Remove the flag. Declare errors with `raises=` on methods and streams. |
 | `hooks=`, `resolver=`, `before_accept=`, `error_mapper=` | See the [current replacements](#update-websocket-applications) |

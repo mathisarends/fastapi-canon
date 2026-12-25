@@ -5,11 +5,11 @@ Use `@router.socket(path)` for message-based WebSockets.
 | Handler | Use it for |
 | --- | --- |
 | `async def ping(message: Ping) -> Pong` | [One typed reply per message](#typed-json-messages) |
-| `socket: Inject[Socket[Ping, Pong]]` | [A typed connection](#typed-connections) that sends at any time |
+| `socket: Inject[Socket[Ping, Pong]]` | [A typed socket](#typed-sockets) that sends at any time |
 | `socket: Inject[Socket]` | [Untouched text and binary](#declare-and-mount-an-untyped-socket), for example to proxy CDP |
 | `socket: Inject[TextSocket]` or `Inject[BinarySocket]` | [Untouched messages of one type](#accept-one-message-type) |
 
-For media and uploads, use a [binary stream](04-streams.md). `@router.socket` accepts
+For media and uploads, use a [binary stream](04-binary-streams.md). `@router.socket` accepts
 the connection options of `WebSocket`.
 
 ## Typed JSON messages
@@ -70,7 +70,7 @@ Python clients validate messages. TypeScript clients only type them. The
 [typed socket example](../../../examples/websockets/typed_socket/README.md) includes
 both.
 
-## Typed connections
+## Typed sockets
 
 The handler owns the loop. Declare `Socket[Incoming, Outgoing]`.
 
@@ -133,8 +133,8 @@ async def cdp(socket: Inject[Socket], browsers: Inject[BrowserService]) -> None:
 ```
 
 Parameters without `Inject[...]` are
-[path variables](04-streams.md#path-variables). Read
-[query inputs](04-streams.md#query-inputs) in a gate.
+[path variables](04-binary-streams.md#path-variables). Read
+[query inputs](04-binary-streams.md#query-inputs) in a gate.
 
 ## Accept one message type
 
@@ -201,7 +201,7 @@ Failures before the handler runs reject the handshake. Later failures close the 
 |---|---|
 | The handler returns | 1000 |
 | `await socket.close(code, reason=...)` | the given code and reason |
-| An error in `raises=` | [the code for its status](03-connections-and-events.md#report-connection-failures), with `code` as the reason |
+| An error in `raises=` | [the code for its status](03-connections-and-lifecycle.md#report-connection-failures), with `code` as the reason |
 | Any other exception | 1011 `Internal error` |
 
 Canon also unwraps exceptions from an `asyncio.TaskGroup`. Clients never see the text
@@ -212,12 +212,12 @@ upstream connections.
 
 ## Test a socket
 
-Use [`WebSocketTestClient`](13-transports.md#test-the-application) with
+Use [`WebSocketTestClient`](13-deployment-and-testing.md#test-the-application) with
 `send_message()` and `next_message()`.
 
 ## Contract and generated clients
 
-Sockets and binary streams work without a method namespace. Set the base URL once on
+Sockets and binary streams work without a router namespace. Set the base URL once on
 `connect()` or on the app SDK. Pass required path arguments unescaped to each method.
 
 ```python
@@ -240,7 +240,7 @@ for await (const message of socket) {
 ```
 
 Leaving the block closes the socket. The loop ends when the server closes normally.
-Other closes raise the [same errors as binary streams](04-streams.md#binary-stream-errors):
+Other closes raise the [same errors as binary streams](04-binary-streams.md#binary-stream-errors):
 `WebSocketStreamRefused` (1008) or `WebSocketStreamFailed` with `code` and `reason`.
 Sockets do not reconnect.
 
@@ -278,12 +278,15 @@ The generator writes `source` to `bindings/<module>` of the client and imports
 `context.schemas()` reads the protocol's schemas, so a binding can generate typed
 commands. Install the packages that your binding imports yourself.
 
-Select bindings per client in the generator config, or with `--binding`:
+Select bindings on the target in `fastapi-canon.toml`:
 
 ```toml
-[[clients]]
+[codegen.targets.python]
+generator = "websockets"
 language = "python"
 output = "python/calc_client"
+package = "calc_client"
+client-name = "CalculatorClient"
 bindings = ["calc_binding:BINDING"]
 ```
 

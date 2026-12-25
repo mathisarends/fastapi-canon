@@ -2,7 +2,7 @@
 
 A message stream keeps sending typed JSON messages until it ends or the client
 cancels it. Each open starts its own generator. For bytes or binary input and
-output ports, use [`@router.stream(path)`](04-streams.md).
+output ports, use [`@router.stream(path)`](04-binary-streams.md).
 
 ```python
 from collections.abc import AsyncIterator

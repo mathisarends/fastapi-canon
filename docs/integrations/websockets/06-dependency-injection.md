@@ -81,14 +81,14 @@ share them.
 Return plain data from it, not a session or another open resource.
 
 To run code around the whole connection, pass a `yield` dependency to
-[`Router(dependencies=...)`](01-services.md#capacity-across-connections) on the
+[`Router(dependencies=...)`](01-methods-and-namespaces.md#capacity-across-connections) on the
 router that owns it.
 
 ## Authenticated connections
 
 The [authenticated example](../../../examples/websockets/authenticated.py) checks
 the Origin and a session cookie before acceptance and
-[expires the connection](03-connections-and-events.md#authentication-and-credential-expiry)
+[expires the connection](03-connections-and-lifecycle.md#authentication-and-credential-expiry)
 with the session:
 
 ```console

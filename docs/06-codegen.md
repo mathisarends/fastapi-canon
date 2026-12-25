@@ -132,7 +132,7 @@ requests and event streams.
 ## WebSocket connections
 
 WebSocket calls open their connection on first use. For a
-[session connection](integrations/websockets/01-services.md#session-connections),
+[session connection](integrations/websockets/01-methods-and-namespaces.md#session-connections),
 call `connect()` first. Closing the client also closes its sessions.
 
 ```python

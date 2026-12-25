@@ -74,7 +74,7 @@ async with TasksClient.connect(headers=auth_headers) as client:
 ```
 
 Browsers cannot send headers. Use
-[connection tickets](03-connections-and-events.md#authentication-and-credential-expiry).
+[connection tickets](03-connections-and-lifecycle.md#authentication-and-credential-expiry).
 
 ## Connection options
 
@@ -159,7 +159,7 @@ Reconnecting never repeats a call. Enable that separately with `retry_attempts=2
 | Failure | Retried |
 | --- | --- |
 | The call was never sent | Yes |
-| Timeout or lost connection after sending | Only methods declared [`idempotent=True`](01-services.md#idempotent-methods) |
+| Timeout or lost connection after sending | Only methods declared [`idempotent=True`](01-methods-and-namespaces.md#idempotent-methods) |
 | Server error, invalid response or cancellation | No |
 | Message streams | No |
 
