@@ -1,6 +1,7 @@
 # 12. MCP
 
-Install `fastapi-canon[mcp]` to expose services with your existing gates and errors.
+Expose services to AI agents with your existing gates and errors. Install
+`fastapi-canon[mcp]`.
 
 ## A tool
 
@@ -45,19 +46,87 @@ app = Composition(
 ).build(FastAPI(title="Maximus"))
 ```
 
-Each call to `portfolio_get_portfolio` at `/mcp` opens a request scope.
-Injected parameters stay out of the schema. Set `Composition(prefix="/api/v1")`
-to serve `/api/v1/mcp`.
-
-`@router.mcp.resource("portfolio://{portfolio_id}")` and `@router.mcp.prompt()` declare resources
-and prompts. The router namespace becomes part of each name, with `_` for dots.
-Exposed names must be unique:
+Agents call `portfolio_get_portfolio` at `/mcp`. Each call has its own request scope.
 
 | On `Router(namespace="tasks.admin")` | Agents see |
 | --- | --- |
 | `@router.mcp.tool(name="count")` | `tasks_admin_count` |
 | `@router.mcp.prompt(name="review")` | `tasks_admin_review` |
 | `@router.mcp.resource("tasks://{task_id}")` | `tasks://tasks_admin/{task_id}` |
+
+## Authentication
+
+`requires=` runs before every tool call, resource read and prompt:
+
+```python
+router = Router(namespace="portfolio", prefix="/portfolios", requires=signed_in)
+
+
+@router.mcp.tool(requires=accessible_portfolio)
+async def rename_portfolio(
+    portfolio_id: str, name: str, portfolio: Inject[Portfolio]
+) -> str:
+    return portfolio.rename(name)
+```
+
+[Gates](15-authentication.md) read tool arguments by name and the request through `Header()` or
+`HTTPConnection`. Clients can still list operations that a gate denies.
+
+To reject callers at the endpoint, pass a FastMCP provider with `Mcp(auth=...)` or build one
+from your services:
+
+```python
+from abc import ABC, abstractmethod
+
+from dishka import AsyncContainer
+from fastmcp.server.auth import AccessToken, TokenVerifier
+
+
+class TokenAuthentication(ABC):
+    @abstractmethod
+    async def user_for_token(self, token: str) -> str | None: ...
+
+
+class PortfolioVerifier(TokenVerifier):
+    def __init__(self, container: AsyncContainer) -> None:
+        super().__init__()
+        self.container = container
+
+    async def verify_token(self, token: str) -> AccessToken | None:
+        authentication = await self.container.get(TokenAuthentication)
+        user_id = await authentication.user_for_token(token)
+        if user_id is None:
+            return None
+        return AccessToken(token=token, client_id=user_id, scopes=[])
+
+
+options = Mcp(auth_factory=PortfolioVerifier)
+```
+
+Include the mount path in the OAuth `base_url`, such as `https://example.org/api/mcp`. Mounted
+servers bypass router gates, so protect their endpoint (`canon.mcp.W001`).
+
+## Errors
+
+```python
+from fastapi_canon import Error
+
+
+class PortfolioMissing(Exception): ...
+
+
+portfolio_missing = Error(error=PortfolioMissing, status=404, code="portfolio_missing")
+
+
+@router.mcp.tool(raises=[portfolio_missing])
+async def archive_portfolio(
+    portfolio_id: str, service: Inject[PortfolioService]
+) -> None: ...
+```
+
+The agent reads `{"code": "portfolio_missing", "detail": "Portfolio missing"}` and the request
+scope rolls back. Raise FastMCP's `ToolError` for a one-off public message. In middleware,
+catch `DeclaredMcpError`.
 
 ## Ship a skill with your tools
 
@@ -78,19 +147,12 @@ portfolio_feature = Feature(
 )
 ```
 
-A skills-aware client discovers `skill://portfolio/portfolio-review/SKILL.md` at
-`/mcp`. Use the exposed tool name (`portfolio_get_portfolio`) in the
-instructions. For an on-disk skill, use `Skill.from_directory(...)`. For a
-caller-specific catalog, override `SkillCatalogProvider.load_skills()`. See
-[Skills over MCP](https://gofastmcp.com/docs/servers/skills).
-
-`McpMount` mounts any `FastMCP` server the same way. Its tools use FastMCP's own
-dependencies, without router gates, errors or `Inject[T]`.
+Clients discover `skill://portfolio/portfolio-review/SKILL.md`. `McpMount` mounts any `FastMCP`
+server this way, without gates, `raises=` or `Inject[T]`.
 
 ## Ask the user
 
-Return an `InputRequiredResult` to ask a question. The client repeats the call
-with the answer.
+The client repeats the call with the answer, so change state only after it arrives:
 
 ```python
 from fastmcp import Context
@@ -125,9 +187,7 @@ async def export_portfolio(
     return await service.get(portfolio_id)
 ```
 
-Every round runs the tool from the top in a fresh request scope, so change
-state only after the answer arrives. Carry small values between rounds in
-`request_state`. Replicas need the same server name and a shared key:
+Replicas need a shared key:
 
 ```python
 from mcp.server.request_state import RequestStateSecurity
@@ -137,8 +197,7 @@ options = Mcp(request_state_security=RequestStateSecurity(keys=[state_key]))
 
 ## Run long work in the background
 
-Install `fastapi-canon[mcp-tasks]`, mark the tool and register FastMCP's tasks
-extension.
+Install `fastapi-canon[mcp-tasks]`. A background tool cannot have gates.
 
 ```python
 from fastmcp_tasks import TasksExtension
@@ -154,82 +213,9 @@ async def build_report(
 options = Mcp(extensions=(TasksExtension(),))
 ```
 
-Clients poll the task handle. Each run has its own request scope. Serialization failures roll back transactions.
-
-The worker runs inside your application. Use `TasksExtension(url="redis://...")`
-to share the queue between replicas. A separate worker process cannot resolve
-`Inject[T]`. A background tool cannot have gates, so declare it on a router
-without `requires=`.
-
-## Authentication
-
-`requires=` on a router or an operation runs before every tool call, resource
-read and prompt. Reuse [the gates](05-composition.md#access-gates) of your HTTP
-and WebSocket routes. A shared gate can read the caller from `HTTPConnection`.
-
-```python
-router = Router(namespace="portfolio", prefix="/portfolios", requires=signed_in)
-
-
-@router.mcp.tool(requires=accessible_portfolio)
-async def rename_portfolio(
-    portfolio_id: str, name: str, portfolio: Inject[Portfolio]
-) -> str:
-    return portfolio.rename(name)
-```
-
-- A gate reads tool arguments by name, the MCP request through `Header()`,
-  `Cookie()`, `Depends(...)` or `HTTPConnection`, and services with `Inject[T]`.
-- A failing gate returns its [declared error](#errors) on the call.
-  Clients can list operations even when a gate denies access.
-- Canon rejects router `dependencies=` above MCP operations. Use `requires=`.
-
-To reject callers at the endpoint, pass a FastMCP auth provider with
-`Mcp(auth=...)`, or build one from your services:
-
-```python
-from abc import ABC, abstractmethod
-
-from dishka import AsyncContainer
-from fastmcp.server.auth import AccessToken, TokenVerifier
-
-
-class TokenAuthentication(ABC):
-    @abstractmethod
-    async def user_for_token(self, token: str) -> str | None: ...
-
-
-class PortfolioVerifier(TokenVerifier):
-    def __init__(self, container: AsyncContainer) -> None:
-        super().__init__()
-        self.container = container
-
-    async def verify_token(self, token: str) -> AccessToken | None:
-        authentication = await self.container.get(TokenAuthentication)
-        user_id = await authentication.user_for_token(token)
-        if user_id is None:
-            return None
-        return AccessToken(token=token, client_id=user_id, scopes=[])
-
-
-options = Mcp(auth_factory=PortfolioVerifier)
-```
-
-Include the mount path in your OAuth `base_url` or remote `resource_base_url`,
-such as `https://example.org/api/mcp` for `Composition(prefix="/api")`.
-Keep the provider's [discovery](https://gofastmcp.com/docs/deployment/http)
-paths available. An existing `/.well-known/openid-configuration` route can
-coexist with the provider's scoped OAuth metadata.
-
-Mounted servers bypass router gates. Protect the endpoint to resolve
-[`canon.mcp.W001`](23-checks-and-diagnostics.md#findings-and-coverage).
-Use FastAPI for protected HTTP routes. FastMCP `@server.custom_route`
-routes are public.
+Use `TasksExtension(url="redis://...")` to share the queue between replicas.
 
 ## Middleware
-
-Run the same FastMCP middleware for every operation. It sees the names
-clients use, such as `portfolio_get_portfolio`:
 
 ```python
 from fastmcp.server.middleware import Middleware
@@ -247,47 +233,6 @@ class ToolPolicy(Middleware):
 
 options = Mcp(middleware_factory=lambda container: [ToolPolicy(container)])
 ```
-
-`PortfolioPolicy` is your own APP-scoped service; raise FastMCP's `ToolError` to
-reject a call. The factory is synchronous. Use `Mcp(middleware=...)` for
-middleware without Dishka services.
-
-## Errors
-
-Declare the errors an operation may raise:
-
-```python
-from fastapi_canon import Error
-
-
-class PortfolioMissing(Exception): ...
-
-
-portfolio_missing = Error(error=PortfolioMissing, status=404, code="portfolio_missing")
-
-
-@router.mcp.tool(raises=[portfolio_missing])
-async def archive_portfolio(
-    portfolio_id: str, service: Inject[PortfolioService]
-) -> None: ...
-```
-
-When the tool raises `PortfolioMissing`, its request scope rolls back and the
-agent reads `{"code": "portfolio_missing", "detail": "Portfolio missing"}` plus
-the error's extensions. `detail` falls back to the title.
-
-- [`check errors`](07-error-checking.md#transports) reports failures missing
-  from `raises=`.
-- Operations inherit `raises=` from their routers. The nearest declaration for
-  an exception wins.
-- Resources and prompts report the same payload as their error message.
-- Catch `DeclaredMcpError` in middleware for all three and read `error` and `payload`.
-- For an HTTP 4xx denial, read `http_401` or the corresponding `http_` code.
-  MCP sends the status title without headers or custom HTTP details.
-- Read [built-in errors](02-errors.md#built-in-errors) for invalid inputs and
-  undeclared failures. Raise `fastmcp.exceptions.ToolError` for a public message.
-- `Mcp(mask_error_details=True)` keeps internal exception text private. It
-  refuses to start until every mounted server sets the option too.
 
 ## Test a tool
 
@@ -318,20 +263,19 @@ async def test_get_portfolio() -> None:
     assert result.data == {"id": "p1"}
 ```
 
-## Good to know
+## Options
 
-- `Mcp(name="Agent API", path="/agent")` changes the endpoint's name and path.
-- `Mcp(instructions=..., version=..., icons=..., website_url=...)` describes
-  the endpoint to clients. Instructions of a mounted server are not sent.
-- `Mcp(stateless_http=True)` for deployments without session affinity.
-- `Mcp(cache_ttl_seconds=60)` lets clients cache lists and resource reads for a minute.
-  Keep the default private scope for caller-specific data. Use `cache_scope="public"`
-  only for shared results.
-- For `Mcp(extensions=(extension,))`, override `ServerExtension.clone()` for
-  objects that cannot be deep-copied.
-- `Mcp(session_state_store=store)` shares `UserSession` state between replicas.
+| Option on `Mcp` | Effect |
+| --- | --- |
+| `name=`, `path="/agent"` | Endpoint name and path |
+| `instructions=`, `version=`, `icons=`, `website_url=` | Describe the endpoint |
+| `stateless_http=True` | Deploy without session affinity |
+| `cache_ttl_seconds=60` | Clients cache lists and reads |
+| `cache_scope="public"` | Share cached results. Never for caller-specific data. |
+| `mask_error_details=True` | Hide internal exception text. Mounted servers need it too. |
+| `session_state_store=store` | Share `UserSession` between replicas |
 
-For longer work, open a fresh scope from the application container:
+For work outside a call, open a scope from the container:
 
 ```python
 from fastapi_canon.integrations.mcp import McpScope
@@ -345,4 +289,4 @@ async def refresh(container: AsyncContainer) -> None:
 
 ---
 
-Previous: [11. WebRTC](11-webrtc.md) · [Learning path](README.md) · Next: [13. Background](13-background.md)
+Previous: [11. WebRTC](11-webrtc.md) · [Docs](README.md) · Next: [13. Background](13-background.md)

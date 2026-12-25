@@ -9,8 +9,7 @@ message. Set the same limit on the server, so that it rejects large messages ear
 uvicorn my_api:web --ws websockets --ws-max-size 1048576 --ws-max-queue 4
 ```
 
-Choose the backend explicitly instead of `--ws auto`, because backends support
-different options. In Uvicorn 0.35.0:
+Choose the backend explicitly instead of `--ws auto`:
 
 | Backend | `--ws-max-size` | `--ws-max-queue` |
 | --- | --- | --- |
@@ -18,9 +17,7 @@ different options. In Uvicorn 0.35.0:
 | `websockets-sansio` | Yes | No |
 | `wsproto` | No | No |
 
-Check the [Uvicorn settings](https://uvicorn.dev/settings/) for your version. Queued
-messages multiply the memory use: four queued 1 MiB text messages can take about
-16 MiB.
+Check the [Uvicorn settings](https://uvicorn.dev/settings/) for your version.
 
 ## Drain before stopping an ASGI server
 
@@ -39,9 +36,6 @@ router = Router(prefix="/internal")
 async def prepare_stop(drain: Inject[Drain]) -> None:
     await drain.drain(timeout_seconds=30)
 ```
-
-Add the router to a `Feature`. The drain covers every WebSocket, `@router.socket(path)`
-and `@router.stream(path)` in the `Composition`.
 
 Wait for the response before you send the termination signal.
 `--timeout-graceful-shutdown` does not replace this step.
@@ -183,7 +177,6 @@ uv run --locked python scripts/websockets/bench_calls.py
 uv run --locked python scripts/websockets/bench_sockets.py
 ```
 
-Both run in memory, without an ASGI server or network. Compare results only on the
-same idle machine. Add `--profile` to the first one to see the slowest functions.
+Compare results only on the same idle machine.
 
-[Back to documentation](../../04-websockets.md)
+[Back to documentation](../04-websockets.md)

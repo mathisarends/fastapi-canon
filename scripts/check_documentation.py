@@ -6,6 +6,12 @@ from typing import NamedTuple
 
 _ROOT = Path(__file__).resolve().parents[1]
 _MAX_PARAGRAPH_WORDS = 50
+_MAX_PROSE_WORDS = 250
+_MAX_CELL_WORDS = 20
+_HISTORY = re.compile(
+    r"/(?:commit|actions/runs)/"
+    r"|\b(?=[0-9a-f]*[a-f])(?=[0-9a-f]*[0-9])[0-9a-f]{7,40}\b"
+)
 
 
 class _LongParagraph(NamedTuple):
@@ -52,7 +58,43 @@ def _check_documentation(root: Path = _ROOT) -> list[str]:
                     "cut it or use a list, table or example"
                     for paragraph in _long_paragraphs(text)
                 )
+                errors.extend(
+                    f"{path.relative_to(root).as_posix()}{finding}"
+                    for finding in _verbose_parts(text)
+                )
     return errors
+
+
+def _verbose_parts(text: str) -> list[str]:
+    found: list[str] = []
+    prose = 0
+    in_code = False
+    for number, line in enumerate(text.splitlines(), start=1):
+        content = line.strip()
+        fence = content.startswith(("```", "~~~"))
+        in_code ^= fence
+        if fence or in_code:
+            continue
+        if _HISTORY.search(content):
+            found.append(
+                f":{number}: links a commit or CI run; describe the current checkout"
+            )
+        visible = re.sub(r"\]\([^)]*\)", "]", content)
+        if content.startswith("|"):
+            longest = max(len(cell.split()) for cell in visible.split("|"))
+            if longest > _MAX_CELL_WORDS:
+                found.append(
+                    f":{number}: table cell has {longest} words "
+                    f"(limit {_MAX_CELL_WORDS}); show code or cut it"
+                )
+        elif not content.startswith(("#", "<")):
+            prose += len(visible.split())
+    if prose > _MAX_PROSE_WORDS:
+        found.append(
+            f": page has {prose} words of prose (limit {_MAX_PROSE_WORDS}); "
+            "replace text with code"
+        )
+    return found
 
 
 def _long_paragraphs(text: str) -> list[_LongParagraph]:

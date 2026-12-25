@@ -8,9 +8,6 @@ uv add "fastapi-canon~=0.47.0"
 uv add --dev "fastapi-canon[codegen]~=0.47.0" uvicorn
 ```
 
-The bound keeps a fresh install on the minor version you tested. Raise it
-with the [upgrade guide](24-upgrading.md).
-
 Put everything below in `src/app.py` (and an empty `src/__init__.py`). The
 finished version is the [Projects example](../examples/canonical_errors/README.md).
 
@@ -61,12 +58,9 @@ async def get(project: Inject[Project]) -> Project:
     return project
 ```
 
-The [gate](05-composition.md#access-gates) runs first and hands the project to the handler.
+The [gate](15-authentication.md) runs first and hands the project to the handler.
 
-`GET /projects/0` returns a 404 `application/problem+json` response, and
-OpenAPI documents it. The exception stays plain Python.
-The namespace and function name form the operation ID `projects.get`.
-Use an explicit `operation_id="projects.get"` to keep that ID when renaming it.
+`GET /projects/0` returns a documented 404 problem. The operation ID is `projects.get`.
 
 ## Step 2: a typed event stream
 
@@ -105,9 +99,8 @@ async def cancel(project_id: int, project: Inject[Project]) -> None:
     print(f"Cancelled project {project.id}")
 ```
 
-Clients call `projects.cancel` on the WebSocket at `/ws`.
-
-The same gate and `project_missing` error now cover HTTP, SSE and WebSockets.
+Clients call `projects.cancel` at `/ws`. One gate and one error now cover all three
+transports.
 
 ## Step 4: compose and run
 
@@ -121,9 +114,6 @@ app = Composition(
 ```console
 uv run uvicorn src.app:app --reload
 ```
-
-`build` checks composition before the app starts. Use the source check below
-to find exceptions missing from operation declarations.
 
 ## Step 5: generate a client
 
@@ -176,4 +166,4 @@ uv run fastapi-canon check errors src --fail-on warning --require-complete
 
 ---
 
-[Learning path](README.md) · Next: [2. Errors](02-errors.md)
+[Docs](README.md) · Next: [2. Errors](02-errors.md)

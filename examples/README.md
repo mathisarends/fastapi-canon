@@ -1,7 +1,7 @@
 # Runnable examples
 
 Choose one starting point. Run repository examples after the setup in
-[contributing](../docs/90-contributing.md).
+[development](../docs/contributing/development.md).
 
 | Start here | What it teaches |
 | --- | --- |

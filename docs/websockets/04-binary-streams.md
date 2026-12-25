@@ -1,16 +1,6 @@
 # Binary streams
 
-Binary streams carry raw bytes on their own WebSocket, for example audio, video
-frames or uploads.
-
-The handler's signature determines the direction:
-
-| Handler | Direction |
-|---|---|
-| async generator returning `AsyncIterator[bytes]` | `server-to-client` |
-| async function injecting `BinaryOutput` | `server-to-client`, push-based |
-| async function injecting `BinaryInput` | `client-to-server` |
-| async function injecting both | `bidirectional` |
+Send audio, video frames or uploads as raw bytes on their own WebSocket.
 
 ## Define and mount a binary stream
 
@@ -36,12 +26,16 @@ async def preview(source: Inject[FrameSource]) -> AsyncIterator[bytes]:
         yield frame
 ```
 
-The binary stream is named `media.preview`. `@router.stream(path)` accepts the connection options of
-`WebSocket`, such as `requires=` and `limits=`.
+The signature sets the direction:
+
+| Handler | Direction |
+|---|---|
+| async generator returning `AsyncIterator[bytes]` | `server-to-client` |
+| async function injecting `BinaryOutput` | `server-to-client`, push-based |
+| async function injecting `BinaryInput` | `client-to-server` |
+| async function injecting both | `bidirectional` |
 
 ## Receive and send frames
-
-Inject `BinaryInput` to receive frames and `BinaryOutput` to send them at any time:
 
 ```python
 import asyncio
@@ -74,16 +68,11 @@ async def talk(
             await output.send(chunk)
 ```
 
-- These handlers are regular async functions. Use `await output.send(frame)`
-  instead of `yield`.
-- The loop over `BinaryInput` ends when the client finishes its input. You can keep
-  sending until the handler returns.
-- `output.send()` waits for slow clients. You decide whether to drop frames.
-- Each message is one frame. Canon adds no framing, so put metadata such as
-  sequence numbers in your own header.
+- The loop over `BinaryInput` ends when the client finishes its input.
+- `output.send()` waits for slow clients.
+- Each message is one frame, without added framing.
 
-For a single read, catch `InputEnded` when the client finishes without a
-further frame. The output side can still send a reply.
+Read a single frame:
 
 ```python
 from fastapi_canon.websockets import BinaryInput, InputEnded
@@ -98,8 +87,7 @@ async def first_frame(frames: BinaryInput) -> bytes | None:
 
 ## Path variables
 
-Other handler parameters are path variables. Canon validates them before accepting
-the WebSocket:
+Canon validates them before accepting the WebSocket. An invalid value answers 404.
 
 ```python
 @router.stream(
@@ -114,12 +102,9 @@ async def media(
 ) -> None: ...
 ```
 
-Use scalar types such as `str`, `int`, `UUID` or an `Enum`. An invalid value rejects
-the handshake with 404.
-
 ## Query inputs
 
-Read query parameters in a [gate](../../05-composition.md#access-gates):
+Read them in a [gate](../15-authentication.md):
 
 ```python
 @gate()
@@ -133,14 +118,9 @@ def preview_options(
 async def preview(options: Inject[PreviewOptions]) -> AsyncIterator[bytes]: ...
 ```
 
-Generated clients accept them with the path variables, such as
-`client.media.preview(quality="high")`. Set `include_in_schema=False` on `Query()` to
-leave one out.
+Clients call `client.media.preview(quality="high")`.
 
 ## Lifecycle
-
-The socket closes when the handler finishes. If the client disconnects, Canon
-cancels the handler and runs its `finally` blocks.
 
 | Situation | Close code |
 | --- | --- |
@@ -150,16 +130,11 @@ cancels the handler and runs its `finally` blocks.
 | Frame over `Limits.max_message_bytes` | 1009 |
 | Any other exception | 1011 |
 
-A client finishes an upload with the text message `{"type":"end"}`. A disconnect
-before that means that the upload was aborted.
-
-When your handler is slow, Canon stops reading after `Limits.max_queue_size` frames.
-Memory stays bounded and the client slows down.
+On disconnect, Canon cancels the handler and runs its `finally` blocks.
 
 ## Exclusive ownership
 
-To allow only one connection per resource, claim it with `async with` inside the
-handler:
+Allow one connection per resource. Provide `MediaOwners` in APP scope:
 
 ```python
 from collections.abc import AsyncGenerator
@@ -200,13 +175,7 @@ async def media(
         ...
 ```
 
-Provide `MediaOwners` in APP scope. This refusal happens after the handshake, and
-generated clients raise `WebSocketRefusedError`. To reject the handshake itself, use a
-[gate](../../20-routers.md#protect-websocket-operations).
-
 ## Contract and generated clients
-
-Generated clients offer each binary stream next to the methods:
 
 ```python
 async with MediaClient("https://api.example.com") as client:
@@ -214,11 +183,6 @@ async with MediaClient("https://api.example.com") as client:
         async for frame in frames:
             render(frame)
 ```
-
-Leaving the block closes the binary stream. To keep it open across calls, enter it on an
-`AsyncExitStack`.
-
-In TypeScript:
 
 ```ts
 await using client = createClient({ baseUrl: "https://api.example.com" });
@@ -229,13 +193,7 @@ for await (const frame of frames) {
 }
 ```
 
-Pass path variables to the method, such as
-`client.voice.media(voice_session_id=...)`.
-
 ### Upload
-
-Leaving the block normally finishes the upload. Leaving it with an exception aborts
-it:
 
 ```python
 async with client.uploads.audio() as upload:
@@ -243,16 +201,10 @@ async with client.uploads.audio() as upload:
         await upload.send(pcm)
 ```
 
-In TypeScript, await `upload.end()` before disposal. Both clients wait up to
-30 seconds. To wait without a limit, use `await upload.end(timeout_seconds=None)`
-in Python or `await upload.end({ timeoutMs: null })` in TypeScript.
-
-Only a normal server close (`1000`) confirms the upload. A local abort raises
-`WebSocketClosedError`. A peer going away (`1001`) raises `WebSocketFailedError`.
+Leaving the block finishes the upload, and an exception aborts it. In TypeScript, call
+`await upload.end()` first. Only a server close with 1000 confirms the upload.
 
 ### Send and receive
-
-A bidirectional binary stream can do both. End your input with `end_input()`:
 
 ```python
 async with client.voice.media(voice_session_id=session_id) as media:
@@ -278,4 +230,4 @@ async def pump_microphone(media: BinaryChannel) -> None:
 | `BinaryStreamTimeoutError` | `end()` took too long |
 | `WebSocketOpenerError` | A custom transport has no usable `stream_opener` / `streamOpener` |
 
-[Back to documentation](../../04-websockets.md)
+[Back to documentation](../04-websockets.md)

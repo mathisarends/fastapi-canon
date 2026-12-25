@@ -1,8 +1,5 @@
 # 14. Testing
 
-Run your app in a test, act as a signed-in user and replace what the test should
-not reach.
-
 Export `composition` next to `app`, so tests can derive their own app from it:
 
 ```python
@@ -51,7 +48,7 @@ async def test_lists_orders(app: FastAPI, services: Services) -> None:
 Use `running(app)` with an async client and `with TestClient(app)` in synchronous
 tests. Never combine them on one app, because both run its startup and shutdown.
 
-Test WebSockets with [`WebSocketTestClient`](integrations/websockets/13-deployment-and-testing.md#test-the-application).
+Test WebSockets with [`WebSocketTestClient`](websockets/13-deployment-and-testing.md#test-the-application).
 
 ## Replace a gate's result
 
@@ -100,17 +97,14 @@ app = composition.for_test(
 ).build(FastAPI())
 ```
 
-Named features contribute their routes, lifespans, checks and parts for enabled
-integrations. Every feature contributes its providers, errors and exception
-handlers.
+Only named features contribute routes, lifespans and checks. All features contribute
+providers and errors.
 
 Integrations you omit keep their settings, including the production database.
 Pass a value to replace one or `None` to disable it. Use `[]` for your own.
 
-Unknown names fail immediately and missing providers fail at build.
-Combine it with `.override(...)` in any order; the original composition stays
-unchanged.
+Combine it with `.override(...)` in any order. The original composition stays unchanged.
 
 ---
 
-Previous: [13. Background](13-background.md) · [Learning path](README.md) · Next: [20. Routers](20-routers.md)
+Previous: [13. Background](13-background.md) · [Docs](README.md) · Next: [15. Authentication](15-authentication.md)

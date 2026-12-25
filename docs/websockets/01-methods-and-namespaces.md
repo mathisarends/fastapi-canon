@@ -1,19 +1,8 @@
 # WebSocket methods and namespaces
 
-Declare methods and message streams on a `Router`. Its `namespace=` prefixes their names,
-and a `Feature` serves them.
-
 ## Define a method
 
-Methods are async free functions. As in FastAPI, the signature is the contract:
-
-- Named parameters form the `params` object. Defaults make them optional, and
-  unknown names are rejected.
-- A single Pydantic model parameter is the whole `params` object.
-- `Annotated[T, Path()]` reads a path variable; see [connections](#connections).
-- `Inject[T]` parameters are dependencies; see [dependency injection](06-dependency-injection.md).
-
-The return annotation describes the result.
+The signature is the contract:
 
 ```python
 from fastapi import FastAPI
@@ -47,8 +36,14 @@ contract = export_contracts(
 ).openrpc
 ```
 
-The methods are exposed as `tasks.create` and `tasks.health` on `/ws`. Use an
-explicit decorator name when the Python and wire names should differ:
+| Parameter | Meaning |
+| --- | --- |
+| `title: str, done: bool = False` | Named `params`. Unknown names are rejected. |
+| `params: ArchiveTask` | One Pydantic model is the whole `params` object |
+| `Annotated[int, Path()]` | A path variable of the connection |
+| `Inject[T]` | [A service](06-dependency-injection.md), hidden from clients |
+
+Choose another wire name with `name=`:
 
 ```python
 @tasks.ws.method(name="list", summary="List the current tasks.")
@@ -56,13 +51,9 @@ async def list_tasks() -> list[Task]:
     return []
 ```
 
-If `summary` is omitted, the first line of the function docstring becomes the
-contract summary.
-
 ## Namespaces
 
-`Router(namespace=...)` prefixes the names of the router's operations. Routers
-without `websocket=` share one connection:
+Clients call `tasks.count` and `internal.admin.health` on the same connection:
 
 ```python
 tasks = Router(namespace="tasks")
@@ -82,14 +73,9 @@ async def health() -> None:
 feature = Feature(name="tasks", routers=[tasks, admin])
 ```
 
-The client can call `tasks.count` and `internal.admin.health` on `/ws`.
-Names must be unique within a connection. An operation cannot also be the
-prefix of another one. A router without `namespace=` declares unprefixed operations.
-
 ### Nested namespaces
 
-Give a child router the full name and include it in its parent. It inherits the
-parent's gates and [errors](07-errors.md#share-errors):
+A child carries the full name and inherits gates and errors:
 
 ```python
 admin = Router(namespace="tasks.admin")
@@ -103,19 +89,7 @@ async def count() -> int:
 tasks = Router(namespace="tasks", include=[admin])
 ```
 
-Clients call `tasks.admin.count`. Register only the parent with the feature. For a
-single nested operation, put the dot in its name:
-
-```python
-@tasks.ws.method(name="settings.update")
-async def update_settings() -> None: ...  # tasks.settings.update
-```
-
 ## Connections
-
-Declare every operation before you create the `Feature`.
-[Inspect the connections](../../23-checks-and-diagnostics.md#inspect-websocket-connections)
-if a method is missing.
 
 | Declaration | Connection |
 | --- | --- |
@@ -123,10 +97,6 @@ if a method is missing.
 | `Composition(websocket=WebSocket(...))` | The same one, with your path and settings |
 | `Router(websocket=WebSocket(...))` | Its own, for this router and the routers it includes |
 | `Router(websocket=WebSocket(..., session=True))` | Its own, opened anew for [each client session](#session-connections) |
-
-A router's path continues its prefix. Set the connection name, subprotocol
-and summary on the `WebSocket`. A [gate](06-dependency-injection.md#dishka) in `requires=`
-can supply a value once per connection.
 
 ```python
 tasks = Router(namespace="tasks")
@@ -142,8 +112,7 @@ project = Router(
 )
 ```
 
-Read path variables with `Path()`. Canon validates them before accepting the
-connection. Use `Path(alias="projectId")` when the names differ.
+Canon validates path variables before accepting the connection:
 
 ```python
 from typing import Annotated
@@ -157,8 +126,8 @@ async def archive(task_id: int, project_id: Annotated[int, Path()]) -> None: ...
 
 ## Session connections
 
-Add `session=True` to a router's own connection when the server state lives as long
-as the connection, such as a terminal. The client then opens one connection per session:
+Open one connection per [client session](../06-codegen.md#websocket-connections), for example for
+a terminal:
 
 ```python
 terminal = Router(
@@ -167,15 +136,7 @@ terminal = Router(
 )
 ```
 
-The router needs a namespace. Name the routers it includes `terminal.<name>`.
-
-Access these operations on the [session](../../06-codegen.md#websocket-connections)
-returned by `api.terminal.connect()`.
-
 ## Contract version
-
-Set the version once on the composition when you change the wire contract. Sockets,
-binary streams and router-owned connections use it and it appears as `2.0.0` in OpenRPC:
 
 ```python
 composition = Composition(
@@ -185,9 +146,6 @@ composition = Composition(
 ```
 
 ## Request deadlines
-
-Requests run without a limit by default. Set one for the connection and override
-it per method. `None` disables it:
 
 ```python
 from fastapi_canon.websockets import Limits
@@ -211,17 +169,11 @@ composition = Composition(
 )
 ```
 
-The deadline includes waiting for a free slot, middleware and dependencies. On
-expiry, Canon cancels the method and answers with `request_timeout` (`-32000`).
-
-- Let `asyncio.CancelledError` propagate. Blocking CPU work cannot be interrupted.
-- For message streams, the deadline covers only opening and cancelling.
-- Clients can also [cancel a request](12-protocol.md#request-cancellation).
+An expired call answers with `request_timeout`. The deadline includes waiting for a free slot.
 
 ## Pending work per connection
 
-`Limits(max_pending_requests=...)` bounds the requests that run or wait on one
-connection. The default is 1024. Each item of a batch counts.
+`Limits(max_pending_requests=...)` defaults to 1024.
 
 | Over the limit | Result |
 | --- | --- |
@@ -231,8 +183,8 @@ connection. The default is 1024. Each item of a batch counts.
 
 ## Capacity across connections
 
-`Limits` applies to one connection. To bound a whole worker, count its connections
-in a dependency with `yield` and its requests in one shared middleware instance:
+`Limits` applies to one connection. To bound a whole worker, count in a dependency and a shared
+middleware:
 
 ```python
 import asyncio
@@ -276,8 +228,6 @@ class SharedCapacity(Middleware):
                 self.active_requests -= 1
 ```
 
-Take the slot on the router that owns the connection and declare its error there:
-
 ```python
 from fastapi import Depends
 from fastapi_canon import Router, WebSocket
@@ -293,29 +243,16 @@ tasks = Router(
 )
 ```
 
-The slot stays taken until the connection ends. Above the limit, Canon answers the
-handshake with status 503. Each worker process counts separately. The request limit
-only counts method calls.
-
-- Put the [authentication gate](../../20-routers.md#protect-websocket-operations) in
-  `requires=` on the same router. Refused clients then take no slot.
-- Keep HTTP routes on another router, because every route on this one takes a slot.
+Above the limit, the handshake gets a 503. Put the authentication gate in `requires=` so refused
+clients take no slot, and keep HTTP routes on another router.
 
 ## Idempotent methods
 
-Declare `@tasks.ws.method(idempotent=True)` when running a method twice has the same
-effect as running it once. Clients may then [retry](08-clients.md#retry-calls) it
-after an uncertain delivery. Canon does not deduplicate requests.
-
-## Pydantic models
-
-The TypeScript SDK exposes `projectId` for `project_id`. To change the JSON
-field on the wire too, set `alias_generator=to_camel` on your Pydantic model,
-take it as a single parameter and [regenerate](../../06-codegen.md).
-
 ```python
-@tasks.ws.method()
-async def archive(params: ArchiveTask) -> None: ...
+@tasks.ws.method(idempotent=True)
+async def rename(task_id: int, title: str) -> None: ...
 ```
 
-[Back to documentation](../../04-websockets.md)
+Clients may [retry](08-clients.md#retry-calls) it after an uncertain delivery.
+
+[Back to documentation](../04-websockets.md)

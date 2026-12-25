@@ -102,10 +102,10 @@ streams on `router.ws`. Use sequences for `include=` and `raises=`.
 
 #### Logging and telemetry
 
-- Replace `activate_logging(logs, service=service)` with [`logs.activate(service)`](docs/10-observability.md#workers-and-commands)
+- Replace `activate_logging(logs, service=service)` with [`logs.activate(service)`](docs/16-logging.md#workers-and-commands)
   in context managers. Pass a name or a `Service`. Replace `MaskSecrets` with `fastapi_canon.logging.Redaction(...).processor()`
   after `format_exc_info` and before rendering.
-- Query `operation` and `outcome` in [access logs](docs/10-observability.md#request-logging).
+- Query `operation` and `outcome` in [access logs](docs/16-logging.md#request-logging).
   WebSocket `method` is `WEBSOCKET`. Only HTTP carries `status`. Rename custom
   `operation`, `outcome`, `job_id` and `job_name` fields, including `include_extra`.
 - Import `Telemetry` and `SdkProviders` from `fastapi_canon.integrations.opentelemetry`.
@@ -305,10 +305,10 @@ Import [SDK errors](docs/06-codegen.md#errors-in-clients) from the package root.
   another provider. Use `async with services() as service:` to share one
   request scope across calls. Explicit scope providers still take precedence.
 - Install `fastapi-canon[settings]` and inherit from
-  [`fastapi_canon.integrations.settings.Settings`](docs/10-observability.md#protect-application-events)
+  [`fastapi_canon.integrations.settings.Settings`](docs/16-logging.md#protect-application-events)
   to register `SecretStr` and `SecretBytes` values automatically. Validation
   messages hide inputs by default.
-- [Register settings secrets](docs/10-observability.md#protect-application-events)
+- [Register settings secrets](docs/16-logging.md#protect-application-events)
   with `register_secrets(settings)` or pass an existing source to
   `Redaction(secret_source=loaded_secrets)`. Running loggers pick up new values.
 - `McpRoutes` in `fastapi_canon.integrations.mcp` annotates `router.mcp`.
@@ -323,14 +323,14 @@ Import [SDK errors](docs/06-codegen.md#errors-in-clients) from the package root.
 - `fastapi-canon explain` uses current API names and working guide links, for
   example `fastapi-canon explain canon.providers.E004` for WebRTC sessions.
 - Sockets, binary streams and router-owned connections without `version=` use the
-  [contract version](docs/integrations/websockets/01-methods-and-namespaces.md#contract-version)
+  [contract version](docs/websockets/01-methods-and-namespaces.md#contract-version)
   of `Composition(websocket=WebSocket(version=2))`. Regenerate clients whose version changes.
 
 ## 0.46.0 - 2026-12-25
 
 ### Breaking changes
 
-Start with the [upgrade guide](docs/24-upgrading.md#upgrade-to-0460).
+Start with the [upgrade guide](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.46.0/docs/24-upgrading.md#upgrade-to-0460).
 
 - Declare MCP tools, resources and prompts on a router. `McpServer` is removed:
 
@@ -353,7 +353,7 @@ Start with the [upgrade guide](docs/24-upgrading.md#upgrade-to-0460).
 - Declare WebSocket methods and streams with `@router.ws.method()` and
   `@router.ws.stream()`. `WebSocketNamespace`, `WebSocket(namespaces=...)`,
   `Feature(sockets=...)` and `router.include_websocket()` are removed. Apply the
-  [replacement table](docs/24-upgrading.md#move-websocket-operations-onto-routers).
+  [replacement table](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.46.0/docs/24-upgrading.md#move-websocket-operations-onto-routers).
 - Routers share one connection at `/ws`. Move its settings to
   `Composition(websocket=WebSocket(...))`, or pass `websocket=WebSocket(path)` to
   a router to keep its own path.
@@ -377,13 +377,13 @@ Start with the [upgrade guide](docs/24-upgrading.md#upgrade-to-0460).
   A disconnect can now cancel an in-flight call and discard queued signals.
 - Regenerate the TypeScript app SDK and add `waitForFirstFrame()` and
   `videoStats()` to any custom implementations of `ViewerSession`. See the
-  [viewer guide](docs/11-webrtc.md#watch-from-typescript).
+  [viewer guide](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.46.0/docs/11-webrtc.md#watch-from-typescript).
 
 ### Added
 
 - Declare MCP tools, resources and prompts on a router with
-  [`@router.mcp.tool`, `resource` and `prompt`](docs/12-mcp.md#a-tool). They use
-  the router's namespace, [gates](docs/12-mcp.md#authentication) and errors.
+  [`@router.mcp.tool`, `resource` and `prompt`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.46.0/docs/12-mcp.md#a-tool). They use
+  the router's namespace, [gates](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.46.0/docs/12-mcp.md#authentication) and errors.
 - `Mcp(session_state_store=...)` shares `UserSession` state between replicas.
 - `check composition` no longer reports mounted `FastMCP` servers as `skipped`.
 
@@ -395,7 +395,7 @@ Start with the [upgrade guide](docs/24-upgrading.md#upgrade-to-0460).
 
 ### Breaking changes
 
-Start with the [upgrade guide](docs/24-upgrading.md#upgrade-to-0450).
+Start with the [upgrade guide](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.45.0/docs/24-upgrading.md#upgrade-to-0450).
 
 - In tests, omit `headers=`, `query_params=` and `params` of `InMemorySocket` and
   `WebSocketTestClient` instead of passing `None`. They now default to an empty mapping.
@@ -406,7 +406,7 @@ Start with the [upgrade guide](docs/24-upgrading.md#upgrade-to-0450).
   `wakeup=asyncio.Event` and other classes with such a subclass. Canon rejects them
   when you declare the handler.
 - Rerun `fastapi-canon check errors src --strict --require-complete`. It now
-  [checks](docs/07-error-checking.md#transports) message streams, binary streams,
+  [checks](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.45.0/docs/07-error-checking.md#transports) message streams, binary streams,
   sockets, WebRTC sessions and MCP tools. Declare the reported errors in `raises=`.
   MCP resources and prompts report `CAN003`.
 - In tools that read the JSON report, skip `CAN004` diagnostics. They are notes,
@@ -521,21 +521,21 @@ Start with the [upgrade guide](docs/24-upgrading.md#upgrade-to-0450).
 
 - `seconds=`, `poll_seconds=` and `concurrency=` of `Background` accept a function
   with injected APP services. Return `None` to
-  [leave the handler off](docs/13-background.md#read-options-from-settings).
+  [leave the handler off](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.45.0/docs/13-background.md#read-options-from-settings).
 - `check composition --app` warns with `canon.logging.W001` when an `exclude_success`
   entry matches no route of the built app.
 - `check errors` notes an operation's own `raises=` entries that no analyzed path
   raises as `CAN004`.
 - Record a reviewed `check errors` finding under
-  [`[[checks.errors.reviewed]]`](docs/07-error-checking.md#reviewed-findings).
+  [`[[checks.errors.reviewed]]`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.45.0/docs/07-error-checking.md#reviewed-findings).
   An entry that matches no finding of a complete operation fails the run.
 - `inspect_app(app)` and `fastapi-canon inspect` list the
-  [gates of each operation](docs/23-checks-and-diagnostics.md#test-which-operations-are-public),
+  [gates of each operation](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.45.0/docs/23-checks-and-diagnostics.md#test-which-operations-are-public),
   WebSocket operations and MCP mounts with their authentication state.
 - Composition checks warn when an `Error` maps a broad built-in exception, when root
   gates do not cover the MCP mount and when a message stream keeps a database session open.
 - Pass optional secrets to `Redaction(secrets=[...])` directly. `None` is skipped.
-- Let a [custom SDK factory](docs/10-observability.md#tracing) take the composition's
+- Let a [custom SDK factory](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.45.0/docs/10-observability.md#tracing) take the composition's
   `Service` and pass `service_resource(service)` to its providers, so spans and logs
   share one identity.
 - Read `uninstrumented_ports` of each feature in `inspect_app(app)` or
@@ -543,23 +543,23 @@ Start with the [upgrade guide](docs/24-upgrading.md#upgrade-to-0450).
   no instrumentation. It is `None` without `telemetry=`.
 - Replace what a gate returns with `composition.override(signed_in.returning(user))`.
 - Read a message stream in tests with
-  [`WebSocketTestClient.stream()`](docs/integrations/websockets/13-deployment-and-testing.md#test-the-application).
+  [`WebSocketTestClient.stream()`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.45.0/docs/integrations/websockets/13-transports.md#test-the-application).
 - Wrap a test in `async with running(app) as services:` from `fastapi_canon.testing`
-  to [run the app and resolve its services](docs/14-testing.md).
+  to [run the app and resolve its services](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.45.0/docs/14-testing.md).
   `services.request(identity)` opens a REQUEST scope with the values of your gates.
 - `fastapi-canon db revision --rev-id` and `AlembicMigrations.revision(rev_id=...)`
   set the revision id.
 - `AlembicMigrations(metadata=...)` works together with feature tables as the full
   migration schema, so columns the models no longer declare
-  [stay in place](docs/09-database.md#keep-retired-columns). It may only add to them.
+  [stay in place](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.45.0/docs/09-database.md#keep-retired-columns). It may only add to them.
 - `installed_database(app)`, its `InstalledDatabase` type and `run_migrations()` in
   `fastapi_canon.integrations.database`
-  [test and run migrations](docs/09-database.md#migrations) from Python.
+  [test and run migrations](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.45.0/docs/09-database.md#migrations) from Python.
 - Declare `Header()`, `Cookie()` and `Query()` parameters directly on gates.
 - Pass `raises=` to `@authenticated` to document and map failures besides the 401.
 - Pass query inputs to binary streams and sockets in generated clients.
 - `TextSocket` and `BinarySocket` type the messages of an
-  [untyped socket](docs/integrations/websockets/05-sockets.md#accept-one-message-type)
+  [untyped socket](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.45.0/docs/integrations/websockets/05-sockets.md#accept-one-message-type)
   as `str` or `bytes`.
 - Pass `onReopen` or `on_reopen` when you open a message stream to refresh your state
   after a reconnect. Regenerate your clients.
@@ -576,10 +576,10 @@ Regenerate your clients to use these additions.
 - `ClientError` as the base of all error classes in generated clients, including
   `ViewerError` and `WebSocketStreamTimeout`.
 - `fastapi-canon generate` accepts `--config` several times for
-  [several services](docs/06-codegen.md#several-services-in-one-repository). Python
+  [several services](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.45.0/docs/06-codegen.md#several-services-in-one-repository). Python
   app SDKs of different configurations can share an output directory.
 - `signaling_peer` drives a `@webrtc` endpoint from Python, for
-  [relays and tests](docs/11-webrtc.md#relay-and-test-from-python).
+  [relays and tests](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.45.0/docs/11-webrtc.md#relay-and-test-from-python).
 
 ### Changed
 
@@ -610,7 +610,7 @@ Regenerate your clients to use these additions.
 
 ### Breaking changes
 
-See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0440).
+See the [upgrade guide](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.44.0/docs/24-upgrading.md#upgrade-to-0440).
 
 - Pass integration settings directly. Replace
   `Feature(integrations=FeatureIntegrations(tables=[OrderRow]))` with
@@ -633,7 +633,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0440).
 - Read Pydantic models and dataclasses in log fields as JSON objects instead of
   their `repr` string. Pass `repr(value)` to keep a string.
 - Re-export contracts and regenerate Python and TypeScript clients, then
-  [replace the RPC names](docs/integrations/websockets/11-migration.md#replace-rpc-names). Generated
+  [replace the RPC names](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.44.0/docs/integrations/websockets/11-migration.md#replace-rpc-names). Generated
   `Rpc*` types are now `WebSocket*`, `rpc` options and packages are `websocket`
   and OpenRPC extensions use `x-canon-*` instead of `x-rpc-*`. Generation rejects
   contracts with `x-rpc-*`, including request metadata.
@@ -642,7 +642,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0440).
   set `model-names` to rename a schema without changing the contract.
 - Update tools that use `inspect --rpc`, the `rpc.request` log event or the
   `canon.websocket.rpc.*` metrics to the
-  [new names](docs/integrations/websockets/11-migration.md#replace-rpc-names).
+  [new names](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.44.0/docs/integrations/websockets/11-migration.md#replace-rpc-names).
 - Read message streams from `namespace.streams` instead of `.subscriptions`.
   Move binary handlers and content types to `@router.stream(path)`. Namespace
   decorators now reject them at declaration time.
@@ -653,7 +653,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0440).
 ### Added
 
 - Pass your application's secrets to `Redaction(secrets=[...])` to
-  [mask them everywhere in the logs](docs/10-observability.md#protect-application-events),
+  [mask them everywhere in the logs](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.44.0/docs/10-observability.md#protect-application-events),
   including escaped forms.
 
 ### Changed
@@ -669,7 +669,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0440).
 
 ### Breaking changes
 
-See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0430).
+See the [upgrade guide](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.43.0/docs/24-upgrading.md#upgrade-to-0430).
 
 - Regenerate the TypeScript app SDK for receive-only WebRTC viewers. Replace
   custom signaling clients with the generated feature method. In exhaustive
@@ -691,13 +691,13 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0430).
   `WebSocket(namespaces=[...])`. This replaces `default_namespace=`,
   `@socket.method()`, `@socket.stream()`, `socket.namespace()`, `.include_channel()` and
   `connection=` on the socket. Method names and clients stay the same. Follow the
-  [replacements](docs/24-upgrading.md#update-websocket-applications).
+  [replacements](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.43.0/docs/24-upgrading.md#update-websocket-applications).
 - Re-export OpenRPC documents and regenerate Python and TypeScript clients.
   Update consumers of `x-rpckit-*` to `x-canon-*` for `sockets`, `binary-streams`,
   `transport`, `protocol` and `code`. Read `x-canon-problem-schema` in place of
   `x-rpckit-details-schema`. Commit the new `.canon-websockets-sdk.json` in place of
   `.rpcgen/manifest.json`.
-  See the [WebSocket migration guide](docs/integrations/websockets/11-migration.md).
+  See the [WebSocket migration guide](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.43.0/docs/integrations/websockets/11-migration.md).
 - Update metric and attribute filters from `rpckit.*` to `canon.websocket.*`.
   Select `fastapi_canon.websockets` instead of `rpckit` for tracer and meter scopes.
 - Regenerate Python and TypeScript clients for sockets and binary streams.
@@ -710,7 +710,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0430).
   `SocketBinding` and accept the optional second argument in the opener.
   Pass per-call cancellation in the options after the path inputs. An abort
   also closes a live built-in socket or stream.
-- Declare WebSocket failures as [`Error`](docs/integrations/websockets/07-errors.md) in
+- Declare WebSocket failures as [`Error`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.43.0/docs/integrations/websockets/07-errors.md) in
   `raises=`. Replace `RpcError` subclasses and `RpcErrorBinding`, and move
   `rejects=`, `closes=`, `rejections=` and `error_mapper=` to `raises=`. Every status is
   allowed. In clients, read `error.data.problem` in place of `error.data.code` and
@@ -721,28 +721,28 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0430).
 - Replace `CanonWebSocketRouter` with `WebSocket`, `@router.socket` and `@router.stream`
   in a `Composition`. Move `before_accept=`, `hooks=`, `resolver=`, `serve=`,
   `contract()` and `create_server()` to their
-  [replacements](docs/24-upgrading.md#update-websocket-applications). Serving RPC
+  [replacements](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.43.0/docs/24-upgrading.md#update-websocket-applications). Serving RPC
   without FastAPI is no longer supported.
 - Replace `context=` on `WebSocket`, `@router.socket`, `@router.stream` and in
   `WebSocketOptions` with a gate that returns the value. Replace `ConnectionExpiry` with
   `@authenticated(expires_at=...)` or `connection.expire_at(timestamp)`. Follow the
-  [replacements](docs/24-upgrading.md#update-websocket-applications).
+  [replacements](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.43.0/docs/24-upgrading.md#update-websocket-applications).
 - Remove `dependencies=` from `WebSocket`, `@router.socket` and `@router.stream`. Use
   `requires=` for checks and
-  [`Router(dependencies=...)`](docs/integrations/websockets/01-methods-and-namespaces.md#capacity-across-connections)
+  [`Router(dependencies=...)`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.43.0/docs/integrations/websockets/01-services.md#capacity-across-connections)
   for setup and cleanup. Router dependencies run before the gates of a mount, so move
   those gates to `requires=` on the router.
 - Namespaces passed in `namespaces=` now inherit the
-  [errors](docs/integrations/websockets/07-errors.md#share-errors) in the socket's
+  [errors](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.43.0/docs/integrations/websockets/07-errors.md#share-errors) in the socket's
   `raises=`. Regenerate contracts and clients, and handle the added error codes.
 - Remove `drain=` from sockets and mounts. Inject the application's drain with
-  [`Inject[Drain]`](docs/integrations/websockets/03-connections-and-lifecycle.md#draining-connections)
+  [`Inject[Drain]`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.43.0/docs/integrations/websockets/03-connections-and-events.md#draining-connections)
   and remove your own `RpcDrain` provider and shutdown code. A `Composition` now closes
   open WebSockets when the app shuts down. WebSocket routes need a `Composition`.
 - `fastapi_canon.websockets` exports only what handlers, settings and middleware use.
   Import `WebSocket` and `WebSocketNamespace` from `fastapi_canon`, drop the `Rpc` prefix
   from the remaining names and read `scope.outcome.code` in place of `.error_code`.
-  Apply the [rename list](docs/24-upgrading.md#update-websocket-applications).
+  Apply the [rename list](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.43.0/docs/24-upgrading.md#update-websocket-applications).
 - In tests, replace `RpcTestClient` and `RpcTestStream` with `WebSocketTestClient`. Pass
   the composed app to it and to `InMemorySocketFactory`, and drop their other server
   options. Entering a client whose handshake is refused raises `HandshakeRejected`.
@@ -751,11 +751,11 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0430).
 - Generate every client with `fastapi-canon generate` and export contracts with
   `contracts export`. The `sse` and `websockets` commands are gone, together with
   `rpcgen.toml` and `[tool.fastapi-canon.sse]`. Move their settings to
-  [targets](docs/24-upgrading.md#move-standalone-clients-to-generate), pass
+  [targets](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.43.0/docs/24-upgrading.md#move-standalone-clients-to-generate), pass
   `base_url` to `connect()` in place of `host` and regenerate the clients.
 - Build every app with `Composition`. `ErrorRegistry` and `install_openapi_contracts`
   are internal. Declare errors with `Feature(errors=...)` or
-  [`Router(include=..., raises=...)`](docs/24-upgrading.md#assemble-with-composition).
+  [`Router(include=..., raises=...)`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.43.0/docs/24-upgrading.md#assemble-with-composition).
 - Import `Inject` from `fastapi_canon` in MCP tools instead of
   `fastapi_canon.integrations.mcp`.
 - Annotate every `@gate` function with `-> bool` or the class it returns. Other
@@ -772,18 +772,18 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0430).
   an empty structlog context. Move values bound before startup to
   `Logging(fields=...)`. Allow `job_name` and `job_id` in background records and
   plain UUID strings in place of `UUID('...')`.
-  See the [upgrade guide](docs/24-upgrading.md#update-log-context).
+  See the [upgrade guide](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.43.0/docs/24-upgrading.md#update-log-context).
 - Replace `logs.activate(service=...)` with `activate_logging(logs, service=...)`
   and `logs.uvicorn_config(service=...)` with `uvicorn_config(logs, service=...)`.
   Import both from `fastapi_canon.logging`.
 
 ### Added
 
-- Return a class from [`@gate`](docs/05-composition.md#access-gates) to supply the
+- Return a class from [`@gate`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.43.0/docs/05-composition.md#access-gates) to supply the
   checked value through `Inject[T]` on every transport. RPC gates supply a new value
   for each call.
 - Catch `fastapi_canon.errors.CanonError` for any Canon failure, or a
-  [narrower type](docs/24-upgrading.md#update-exception-handling) such as
+  [narrower type](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.43.0/docs/24-upgrading.md#update-exception-handling) such as
   `MigrationError`.
 - Background records carry `job_name` and `job_id` when `Logging` is active,
   including Canon's failure records.
@@ -810,12 +810,12 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0430).
 
 ### Breaking changes
 
-See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0420).
+See the [upgrade guide](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.42.0/docs/24-upgrading.md#upgrade-to-0420).
 
 - Replace `from fastapi_canon import APIRouter` with
   `from fastapi_canon import Router`. Rename Canon constructor calls and type
   annotations to `Router`. Keep `fastapi.APIRouter` unchanged.
-- Replace integration lists with [named settings](docs/05-composition.md#integrations).
+- Replace integration lists with [named settings](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.42.0/docs/05-composition.md#integrations).
   Import `FeatureIntegrations` and `AppIntegrations` from `fastapi_canon.integrations`.
   Pass `integrations=FeatureIntegrations(tables=[OrderRow])` to `Feature` instead
   of `[Tables(OrderRow)]`. Move MCP mounts to `mcp=[...]`, WebRTC sessions to
@@ -847,7 +847,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0420).
 
 ### Breaking changes
 
-See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
+See the [upgrade guide](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.41.0/docs/24-upgrading.md#upgrade-to-0410).
 
 - Move the service name to `Composition(service="tasks", logging=Logging())`.
   Replace `Telemetry(sdk=console(service_name="tasks"))` with
@@ -861,28 +861,28 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
 - Allow `service_instance_id` in JSON logs. Canon masks common credentials
   and formatted exception text in its own output. Use `include_extra` for
   Python log fields you want to retain and avoid reserved field names.
-  See [observability](docs/10-observability.md).
+  See [observability](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.41.0/docs/10-observability.md).
 
 ### Added
 
-- [`Composition.run()`](docs/05-composition.md#outside-the-app) runs a registered
+- [`Composition.run()`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.41.0/docs/05-composition.md#outside-the-app) runs a registered
   async use case in a fresh request scope from a script or CLI command.
 
 - Register an async callable use case `T` once and use `Inject[Scoped[T]]` for a
-  [fresh request scope per call](docs/09-database.md#short-scopes-for-workers-and-streams).
+  [fresh request scope per call](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.41.0/docs/09-database.md#short-scopes-for-workers-and-streams).
   `Composition` supplies the wrapper unless you provide it explicitly.
 
 ### Fixed
 
 - `fastapi-canon generate --diff` now names files that differ only in line
-  endings and reports the expected LF format. [Keep LF on checkout](docs/06-codegen.md#run)
+  endings and reports the expected LF format. [Keep LF on checkout](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.41.0/docs/06-codegen.md#run)
   to avoid repeated drift in CI.
 
 ## 0.40.0 - 2026-12-20
 
 ### Breaking changes
 
-- Regenerate the [Python app SDK](docs/06-codegen.md#one-python-package)
+- Regenerate the [Python app SDK](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.40.0/docs/06-codegen.md#one-python-package)
   with `uv run fastapi-canon generate`. Update the whole package together.
   Set `package` to the full Python import path, such as `acme.projects_client`,
   before generating. Existing calls through the client stay the same.
@@ -896,7 +896,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
   `Feature(sockets=[socket], ...)` or `router.include_websocket(socket)` to inherit
   a router's prefix and gates. Move handshake `raises=` to `rejects=`.
   Remove unmatched braces from RPC paths, for example change `/{id}}` to
-  `/{id}`. See [WebSocket migration](docs/24-upgrading.md#websocket-connections).
+  `/{id}`. See [WebSocket migration](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.40.0/docs/24-upgrading.md).
 
 - Update wrappers that mirror `Composition`, `Composition.for_test` or
   `ContractSelection` to accept `bundles=`. Keep passing `prefix=` and
@@ -904,7 +904,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
   options through typed `**routing`. Call `for_test` with at least one feature
   or bundle.
 
-- [Database](docs/09-database.md) validates feature tables without Alembic.
+- [Database](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.40.0/docs/09-database.md) validates feature tables without Alembic.
   Remove duplicate owners, align naming conventions and include all foreign
   key targets. Set `Database(schema_features=...)` for partial runtimes.
   For autogenerated upgrades, repeat `--allow-drop-table NAME` for each
@@ -915,10 +915,10 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
   before teardown to avoid a timeout when dropping the test schema.
 - Update wrappers around `Database.for_test()` to accept the keyword-only
   `flatten_schemas=False` parameter. Pass `True` for named schemas in
-  [SQLite tests](docs/09-database.md#isolated-tests). Give each table a unique
+  [SQLite tests](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.40.0/docs/09-database.md#isolated-tests). Give each table a unique
   name across the selected schemas.
 
-- [Background shutdown](docs/13-background.md#failures-and-shutdown) now gives
+- [Background shutdown](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.40.0/docs/13-background.md#failures-and-shutdown) now gives
   all groups a shared five seconds to finish deliveries and periodic passes.
   For immediate cancellation, pass `background=BackgroundOptions(grace_seconds=0)`
   to `build()` or `grace_seconds=0` to `run_background()` or `group.run()`.
@@ -928,7 +928,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
 - Replace `Workers` with `Background`, `.worker()` with `.task()`,
   `Feature(workers=...)` with `Feature(background=...)` and `run_workers()` with
   `run_background()`. Handlers start with FastAPI by default. Remove
-  `workers=True` and [set `background=False` in API-only processes](docs/24-upgrading.md#upgrade-to-0400).
+  `workers=True` and [set `background=False` in API-only processes](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.40.0/docs/24-upgrading.md#upgrade-to-0400).
 - Unexpected RPC failures always return `-32603` with `internal_error`.
   Catch `RpcRemoteError` for these failures, including on methods with Canon
   error declarations. Remove checks for `ProblemError` with `internal_server_error`
@@ -940,9 +940,9 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
 ### Added
 
 - Route events from an application source to typed
-  [background handlers](docs/13-background.md) with `@background.on(EventType)`.
+  [background handlers](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.40.0/docs/13-background.md) with `@background.on(EventType)`.
 
-- Group related features with [`Bundle`](docs/05-composition.md#bundles).
+- Group related features with [`Bundle`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.40.0/docs/05-composition.md#bundles).
   Select bundles for tests, contract export and Python or TypeScript
   `app-sdk` targets using `include-bundles`.
 
@@ -950,10 +950,10 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
   Use `Database.for_test()` for isolated SQLite or PostgreSQL tests. Pass
   `sqlite_advisory_locks="ignore"` to run SQLite tests without advisory locks.
 
-- Register [`@webrtc` endpoints](docs/11-webrtc.md) on features to signal an
+- Register [`@webrtc` endpoints](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.40.0/docs/11-webrtc.md) on features to signal an
   application-owned peer. Use `WebRTC` to customize ICE servers and timeouts.
   Endpoints inherit the composition's shared prefix and root router gates.
-- Custom [integrations](docs/05-composition.md#integrations) can set
+- Custom [integrations](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.40.0/docs/05-composition.md#integrations) can set
   `auto_enable = True` to supply defaults when a feature contributes a part
   and read the shared root router from `IntegrationContext.root_router`.
   Route checks can read `RouteContext.dependencies` and `RouteContext.integration`.
@@ -969,12 +969,12 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
   Import `WebSocketChannel` from `fastapi_canon`.
   Move `fastapi_canon.integrations.websockets` and `fastapi_canon.integrations.sse`
   imports to `fastapi_canon.websockets` and `fastapi_canon.sse`. Update
-  [logger filters and socket binding entry points](docs/24-upgrading.md#transports).
+  [logger filters and socket binding entry points](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.39.0/docs/24-upgrading.md#transports).
 - Remove `WebSocketPolicy`, the interim `WebSocketOptions` and their router
   arguments. Share access checks through `requires=` and pass transport settings
-  [at each mount](docs/20-routers.md#share-websocket-connection-options).
+  [at each mount](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.39.0/docs/20-routers.md#share-websocket-connection-options).
   Drop the `Rpc` prefix from
-  [twelve transport types](docs/24-upgrading.md#websocket-imports-and-router-options).
+  [twelve transport types](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.39.0/docs/24-upgrading.md#websocket-imports-and-router-options).
 - Remove `strict_errors=`. Declare public application errors with `raises=`.
   Undeclared RPC errors now become `internal_error`. For custom `resolver=`,
   `hooks=`, `before_accept=` or `error_mapper=`, use `CanonWebSocketRouter`.
@@ -982,12 +982,12 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
   WebSockets automatically. Remove redundant telemetry middleware from mounts.
 - `Error` requires keyword arguments. Replace the first positional argument or
   `exception=` with `error=`, as in `Error(error=Missing, status=404, code="missing")`.
-  Update [wrappers and class patterns](docs/24-upgrading.md#error-mappings).
+  Update [wrappers and class patterns](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.39.0/docs/24-upgrading.md#error-mappings).
 - Regenerate Python SSE clients. Handle declared HTTP problems with
   `isinstance(error.problem, YourProblem)` and catch `ProtocolError` for
-  [invalid declared responses](docs/integrations/sse/01-clients.md#http-error-contracts).
+  [invalid declared responses](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.39.0/docs/integrations/sse/01-clients.md#http-error-contracts).
 - Replace `authenticated(User, error=login_required)` with a typed
-  [`@authenticated(error=login_required)`](docs/05-composition.md#access-gates)
+  [`@authenticated(error=login_required)`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.39.0/docs/05-composition.md#access-gates)
   function returning `User`. Move credential extraction into this function and
   remove the Dishka provider for `User`. Reuse the result with `Inject[User]`.
 - Replace `APIRouter(policy=RouterPolicy(...))` with `requires=` for access
@@ -997,7 +997,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
 - Forward `requires=` and `raises=` in wrappers around Canon WebSocket routes
   and channel mounts. Forward `requires=` on RPC methods and message streams,
   and `raises=` on gate decorators. Keep native WebSockets on a separate router.
-  [Shared gates](docs/20-routers.md#protect-websocket-operations) check connections,
+  [Shared gates](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.39.0/docs/20-routers.md#protect-websocket-operations) check connections,
   calls and subscription opens. Move HTTP-only errors with unsupported handshake
   statuses off mixed routers.
 - Register missing Dishka bindings for message streams and RPC gates before
@@ -1007,14 +1007,14 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
 
 ### Added
 
-- Set `expires_at=` on [`@authenticated`](docs/integrations/websockets/03-connections-and-lifecycle.md#authentication-and-credential-expiry)
+- Set `expires_at=` on [`@authenticated`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.39.0/docs/integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry)
   to close WebSockets when credentials expire.
-- Enable [structured logging](docs/10-observability.md#structured-logging)
+- Enable [structured logging](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.39.0/docs/10-observability.md#structured-logging)
   with `logging=Logging(service="tasks")`. Application events and HTTP access
   records share a request ID returned in `X-Request-ID`.
-- Declare [workers](https://github.com/mathisarends/fastapi-canon/blob/8b389bcde2ebbb998c4fcdae971927c633c3e9f5/docs/13-workers.md) on features and opt into FastAPI
+- Declare [workers](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.39.0/docs/13-workers.md) on features and opt into FastAPI
   lifespan execution or run them in a separate process.
-- [Short scopes](docs/09-database.md#authenticated-streams) opened with
+- [Short scopes](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.39.0/docs/09-database.md#authenticated-streams) opened with
   `Inject[ServiceScope[T]]` or `Inject[Scoped[T]]` in HTTP, SSE and WebSocket
   handlers carry the verified actor into each fresh REQUEST scope.
 
@@ -1035,7 +1035,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
   scope or longer. If you wrap Canon, forward `prefix=` to `Composition`,
   `include=` to `APIRouter` and `requires=` to routers and HTTP decorators.
   Choose either a nonempty prefix or a custom router factory.
-- [Regenerate Python and TypeScript app SDKs](docs/24-upgrading.md#upgrade-to-0380).
+- [Regenerate Python and TypeScript app SDKs](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.38.0/docs/24-upgrading.md#upgrade-to-0380).
   Catch the SDK's `TransportError` for HTTP connection failures. Resolve model
   name conflicts with `model-names` and rename Python clients called
   `ClientAuth` or `AuthContext` with `client-name`. TypeScript code that calls
@@ -1043,13 +1043,13 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
 
 ### Added
 
-- Protect HTTP routes and SSE admission with [access gates](docs/05-composition.md#access-gates).
+- Protect HTTP routes and SSE admission with [access gates](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.38.0/docs/05-composition.md#access-gates).
   Share a Dishka identity with `authenticated()` and combine `@gate` checks
   with `requires=` on routers and operations.
 - Set a shared path prefix on `Composition` and mount several
-  [routers or WebSocket channels](docs/20-routers.md) in one call.
+  [routers or WebSocket channels](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.38.0/docs/20-routers.md) in one call.
 - Share credential renewal across HTTP, SSE and RPC in
-  [application SDKs](docs/06-codegen.md). Browser clients accept same-origin
+  [application SDKs](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.38.0/docs/06-codegen.md). Browser clients accept same-origin
   relative base URLs.
 - Filter HTTP and SSE methods by operation ID in both SDKs and look up generated
   methods in the manifest. Python reuses identical nested schema declarations
@@ -1068,7 +1068,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
   for single results and `router.include_channel(...)` for mounting.
 - Replace `@channel.event()` with `@channel.stream()` and explicitly open it
   in each client. Regenerate the SDK and deploy both sides together. The
-  [migration guide](docs/24-upgrading.md#websocket-channels)
+  [migration guide](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.37.0/docs/24-upgrading.md#websocket-channels)
   covers stream IDs, cancellation, delivery and shared readers.
 - Rename `@router.binary_stream(path)` to `@router.stream(path)`. Binary
   framing, upload and duplex options, and `@router.socket(path)` are unchanged.
@@ -1076,7 +1076,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
   `webrtc` and `aiortc` extras, the `fastapi-canon webrtc` command and generator,
   the `webrtc` contract kind and WebRTC sessions in the TypeScript `app-sdk`.
   Stay on 0.36.0 or use a dedicated media library; see the
-  [upgrade guide](docs/24-upgrading.md#upgrade-to-0370).
+  [upgrade guide](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.37.0/docs/24-upgrading.md#upgrade-to-0370).
 
 ### Fixed
 
@@ -1088,7 +1088,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
 
 ### Breaking changes
 
-- [Regenerate the Python app SDK](docs/24-upgrading.md#upgrade-to-0360).
+- [Regenerate the Python app SDK](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.36.0/docs/24-upgrading.md#upgrade-to-0360).
   Pass `uuid.UUID` and timezone-aware `datetime.datetime` for OpenAPI `uuid`
   and `date-time` fields. Remove manual response parsing. Invalid values and
   timestamps without an offset now fail validation. The wire format is unchanged
@@ -1103,7 +1103,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
   methods under the same feature names as TypeScript
   ([#315](https://github.com/mathisarends/fastapi-canon/issues/315)).
 - Select HTTP and SSE operations with `include-tags` in either language.
-  See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0350).
+  See the [upgrade guide](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.35.0/docs/24-upgrading.md#upgrade-to-0350).
 
 ## 0.34.1 - 2026-12-09
 
@@ -1118,7 +1118,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0410).
 
 ### Breaking changes
 
-See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0340).
+See the [upgrade guide](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.34.0/docs/24-upgrading.md#upgrade-to-0340).
 
 - `app-sdk` models require the tag of each discriminated union member, as the
   standalone `websockets` client does, so `Extract<Event, { type: "opened" }>`
@@ -1131,7 +1131,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0340).
 ### Added
 
 - Mark an RPC channel
-  [`connection="dedicated"`](docs/integrations/websockets/01-methods-and-namespaces.md#session-connections)
+  [`connection="dedicated"`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.34.0/docs/integrations/websockets/01-services.md)
   when its server state lives as long as the connection, such as a terminal
   ([#304](https://github.com/mathisarends/fastapi-canon/issues/304)). OpenRPC
   names its namespace in `x-rpc-session`, and `app-sdk` offers its operations
@@ -1148,7 +1148,7 @@ See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0340).
 
 ### Breaking changes
 
-See the [upgrade guide](docs/24-upgrading.md#upgrade-to-0330).
+See the [upgrade guide](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.33.0/docs/24-upgrading.md#upgrade-to-0330).
 
 - `app-sdk` generates one class per namespace, such as `ChannelsApi` in
   `src/features/channels.ts`, whose methods read like their requests

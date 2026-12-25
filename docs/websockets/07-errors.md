@@ -1,7 +1,7 @@
 # Typed errors
 
 Declare the failures that clients should handle. Canon answers a failed call with a
-JSON-RPC error that carries the [`Error`](../../02-errors.md) as a problem.
+JSON-RPC error that carries the [`Error`](../02-errors.md) as a problem.
 
 ```python
 from fastapi_canon import Error, Inject, Router
@@ -107,7 +107,7 @@ the problem's `code`:
 }
 ```
 
-Read [built-in errors](../../02-errors.md#built-in-errors) from `error.data.code`.
+Read [built-in errors](../02-errors.md#built-in-errors) from `error.data.code`.
 JSON-RPC reports `-32602` for invalid parameters and `-32603` for internal errors.
 
-[Back to documentation](../../04-websockets.md)
+[Back to documentation](../04-websockets.md)

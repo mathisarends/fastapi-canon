@@ -1,12 +1,10 @@
 # 26. TypeScript client
 
-[Generate the package](06-codegen.md#one-typescript-package) and import
-`createClient` from its root.
+[Generate the package](06-codegen.md#one-typescript-package) and import `createClient`.
 
 ## Authentication
 
-Browser clients can use a same-origin path and renew cookies without a
-`getCredentials` callback.
+With cookies in a browser:
 
 ```ts
 const api = createClient({
@@ -16,12 +14,7 @@ const api = createClient({
 });
 ```
 
-HTTP, SSE and WebSockets resolve paths against the page URL. Outside a browser,
-pass an absolute URL. Supply `fetch` to reuse an existing HTTP client for HTTP
-and SSE. Use a separate request for renewal.
-
-Pass `headers` for static HTTP and SSE credentials. For rotating credentials,
-use `auth`. Browser WebSockets accept query parameters or subprotocols.
+With tokens. Browser WebSockets cannot send headers, so use a query ticket:
 
 ```ts
 const api = createClient({
@@ -38,40 +31,24 @@ const api = createClient({
 });
 ```
 
-When credentials expire:
-
-| Transport | What happens |
+| When credentials expire | What happens |
 | --- | --- |
-| HTTP and SSE after a 401 | Concurrent requests share one refresh. GET and HEAD then retry once. |
-| Other HTTP methods | Return the original 401 unless `auth.allowWriteRetry({ transport, method, url })` allows the retry. |
-| WebSocket closed with 1008 `credentials_expired` | The next call renews and reconnects, or at once with automatic reconnect. |
-| Shared or session WebSocket refused with 401, or without a visible status | Renews once and retries the handshake once. |
+| HTTP and SSE | Concurrent requests share one refresh. GET and HEAD retry once. |
+| Other HTTP methods | The original 401, unless `auth.allowWriteRetry(...)` returns `true` |
+| WebSocket closed with `credentials_expired` | The next call renews and reconnects |
+| WebSocket handshake refused | Renews and retries once |
 
-Browsers and Node's built-in `WebSocket` hide why a handshake failed. The callback
-then runs with `confirmed: false`, also when the server is down or answers 403. Renew,
-but do not sign the user out on that alone.
-
-WebSockets renew again only after a connection stayed open for `reconnectMaxDelayMs`,
-five seconds by default, or after a minute. If a new connection closes with
-`credentials_expired` before that, the client stops reconnecting.
-
-Return `false` from `onCredentialsExpired` to keep the original 401, for example
-for the login request:
+Return `false` to keep the original 401, for example for the login request:
 
 ```ts
 onCredentialsExpired: ({ url, signal }) =>
   url.pathname.endsWith("/auth/login") ? false : renew(signal),
 ```
 
-Declining applies to the HTTP or SSE request that asked. WebSockets ignore it.
-
-Allow write retries only for operations that can safely run twice. Sent WebSocket calls
-are never replayed.
+Browsers hide why a handshake failed. The callback then gets `confirmed: false`, even when the
+server is down, so do not sign the user out on that alone.
 
 ## Reconnect
-
-Use a target with `websocket` and import its connection types from the package
-root. Only targets with HTTP or SSE accept fetch options like `credentials`.
 
 ```ts
 import { createClient, type WebSocketOptions } from "@example/projects";
@@ -81,19 +58,9 @@ const api = createClient({ baseUrl, auth, websocket });
 for await (const event of await api.home.watch({ signal })) apply(event);
 ```
 
-Shared calls open their socket on first use, so reconnecting covers the first
-connection too. A call waits for the server up to its `requestTimeoutMs`, or without
-a limit if you pass `null`. An event stream waits until you abort its `signal` or
-`reconnectMaxAttempts` is used up.
-
-With `auth`, the limit defaults to three attempts and the retry after a renewal uses
-one. Raise it to wait for a server that restarts. Without `auth`, or with `null`,
-there is no limit.
-
-A policy close or a visible 401, 403 or 404 fails at once. Browsers and Node's
-built-in `WebSocket` hide the status, so there a server that always refuses is retried
-until the limit. The first connection of a session from `connect({ reconnect: true })`
-is not retried.
+- With `auth`, the client stops after three attempts by default.
+- Set a limit for browsers. They also retry a server that always refuses.
+- Sent calls are never repeated.
 
 ## HTTP
 
@@ -114,32 +81,18 @@ Pass `headers`, `signal`, `keepalive` or `cache` for one request:
 await api.sessions.end({ sessionId: id }, { keepalive: true });
 ```
 
-For several request media types, pass `body: { contentType, value }`.
-Multipart uploads accept `File` or `Blob`. Optional scalar parameters set
-to `null` are omitted. Required parameters and array elements must be non-null.
-
-Declare explicit success status codes. Generation rejects `default` responses,
-success ranges, custom parameter styles and form encodings, structured URL
-parameters and external references.
-
-To feed another generator with Canon's method names, read `operations` in
-`.canon-app-sdk.json`. It maps each operation to its route and client method.
+For several request media types, pass `body: { contentType, value }`. Uploads accept `File` or
+`Blob`.
 
 ## Field names
 
-Pass `api.projects.get({ projectId: 42, includeMembers: true })` for
-`project_id` and `include_members`. Read declared fields like `project.ownerId`
-in responses, events and error extensions. Keep dictionary keys as supplied,
-for example `project.labels["external_id"]`. Validation paths use wire names.
+```ts
+const project = await api.projects.get({ projectId: 42 }); // project_id on the wire
+project.ownerId;
+project.labels["external_id"]; // dictionary keys stay unchanged
+```
 
 ## Problems
-
-Import `ApiError` from the SDK root. When `error instanceof ApiError`, branch on
-`error.code`. For `validation_error`, each entry in `error.issues` gives a `path`,
-`message` and `code`.
-
-`problemFrom(error)` reads a problem received over HTTP, SSE or a WebSocket and
-returns `null` for other failures. Compare its `code` to get the declared extensions:
 
 ```ts
 const problem = problemFrom(error);
@@ -151,9 +104,5 @@ switch (problem?.code) {
 }
 ```
 
-For a single code, use `problemFrom(error, "home_rejected")?.reason`. Annotate the
-result as `Problem | null` to compare a code that your contract does not declare.
-
-`HttpProblem` always has a `status`. A problem inside an event stream or WebSocket has none.
-See the [error tree](06-codegen.md#errors-in-clients) for the other classes.
-
+`problemFrom(error)` works for HTTP, SSE and WebSockets. It returns `null` for other failures.
+See the [error classes](06-codegen.md#errors-in-clients).

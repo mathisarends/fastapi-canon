@@ -1,7 +1,7 @@
 # TypeScript and Python clients
 
 [Generate an SDK with SSE](02-codegen.md) and import from its package root.
-Use the same methods in an [SDK with several transports](../../06-codegen.md).
+Use the same methods in an [SDK with several transports](../06-codegen.md).
 
 ## Iterate over events
 
@@ -166,8 +166,8 @@ def decode_validation_error(error: HttpError) -> StreamRunEventsErrorBody | None
 
 Your TypeScript guard must check every field. A type assertion checks nothing.
 
-See the complete [TypeScript](../../../examples/sse/agent_runs/errors.ts) and
-[Python](../../../examples/sse/agent_runs/errors.py) examples.
+See the complete [TypeScript](../../examples/sse/agent_runs/errors.ts) and
+[Python](../../examples/sse/agent_runs/errors.py) examples.
 
 ## Python model fields
 
@@ -177,4 +177,4 @@ field from an explicit null. Requests leave out unset fields.
 Models with `additionalProperties: false` reject unknown fields. Declared extra
 fields are kept and validated.
 
-[Back to streaming](../../03-streaming.md)
+[Back to streaming](../03-streaming.md)

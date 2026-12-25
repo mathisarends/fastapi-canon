@@ -1,90 +1,292 @@
 # 21. Public API
 
-Canon is one `fastapi-canon` distribution and one `fastapi_canon` import package.
-Integrations share its version; extras select optional dependencies.
-The base install includes HTTP,
-SSE, WebSockets and structlog. Core imports and CLI help work
-without codegen dependencies or telemetry runtimes.
+Import from these paths only. Every other module is internal.
 
-These docs follow the checkout. See [releases](93-releases.md#current-versions) for
-published and prepared versions and [compatibility](25-compatibility.md) for tested
-scope.
+## Import paths
+
+### Application
+
+[Features](05-composition.md#features) · [gates](15-authentication.md) ·
+[test gates](14-testing.md)
+
+```python
+from fastapi_canon import Bundle, Composition, Feature
+from fastapi_canon import Gate, Inject, authenticated, gate
+```
+
+[Routers](20-routers.md)
+
+```python
+from fastapi_canon import (
+    APIRouteKwargs,
+    IncludeRouterKwargs,
+    RouteKwargs,
+    Router,
+    RouterKwargs,
+    SocketRouteKwargs,
+    StreamRouteKwargs,
+    WebSocket,
+    WebSocketKwargs,
+)
+```
+
+[Errors](02-errors.md) · [streaming](03-streaming.md) · [uploads](08-file-transfers.md)
+
+```python
+from fastapi_canon import (
+    BinaryBody,
+    CanonResponse,
+    Error,
+    ErrorOptions,
+    ResponseHeaders,
+)
+from fastapi_canon.error import AnyError, ErrorCatalog, Problem, installed_catalog
+```
+
+[Scopes](09-database.md) · [jobs](13-background.md) · [service name](16-logging.md)
+
+```python
+from fastapi_canon import Background, BackgroundOptions, Scoped, Service, ServiceScope
+```
+
+[Tests](14-testing.md)
+
+```python
+from fastapi_canon.testing import Services, running
+```
+
+[Exceptions](#canon-exceptions)
+
+```python
+from fastapi_canon.errors import (
+    CanonError,
+    CanonStateError,
+    ConfigurationError,
+    ContainerUnavailableError,
+    ErrorConfigurationError,
+    FeatureConfigurationError,
+    MissingDependencyError,
+    ResponseConfigurationError,
+)
+```
+
+### Contracts and checks
+
+[Contract export](22-contracts.md) · [compatibility](25-compatibility.md)
+
+```python
+from fastapi_canon import __version__, export_contracts
+from fastapi_canon.codegen.generators import Generator, Rendering, TargetConfig
+from fastapi_canon.contracts import ContractSelection, Contracts
+```
+
+[Checks and inspection](23-checks-and-diagnostics.md)
+
+```python
+from fastapi_canon import check_app, inspect_app
+from fastapi_canon.diagnostics import (
+    CheckContext,
+    CheckIssue,
+    CheckReport,
+    CheckResult,
+    CompositionInfo,
+    DependencyInfo,
+    ErrorInfo,
+    FeatureCheck,
+    FeatureInfo,
+    McpEndpointInfo,
+    McpKind,
+    McpOperationInfo,
+    OperationInfo,
+    OperationLookupError,
+    WebSocketInfo,
+    qualified_name,
+)
+```
+
+### WebSockets
+
+[Raw messages](04-websockets.md) ·
+[connections](websockets/03-connections-and-lifecycle.md) ·
+[binary streams](websockets/04-binary-streams.md) ·
+[sockets](websockets/05-sockets.md) ·
+[middleware](websockets/09-observability.md) ·
+[route helpers](07-error-checking.md#transports)
+
+```python
+from fastapi_canon.websockets import (
+    BinaryInput,
+    BinaryOutput,
+    BinarySocket,
+    Connection,
+    ConnectionClose,
+    ConnectionOutcome,
+    ConnectionScope,
+    Disconnect,
+    Drain,
+    InputEnded,
+    Limits,
+    Middleware,
+    RequestOutcome,
+    RequestScope,
+    Socket,
+    SocketMessage,
+    SocketProtocol,
+    StreamOutcome,
+    StreamScope,
+    TextSocket,
+    WebSocketRoutes,
+)
+```
+
+[WebSocket tests](websockets/13-deployment-and-testing.md)
+
+```python
+from fastapi_canon.websockets.testing import (
+    CallFailed,
+    HandshakeRejected,
+    InMemoryClientSocket,
+    InMemorySocket,
+    InMemorySocketFactory,
+    MessageStream,
+    SocketClosed,
+    SocketFaults,
+    StreamCompleted,
+    WebSocketTestClient,
+)
+```
+
+[Protocol bindings](websockets/05-sockets.md#typed-protocol-clients)
+
+```python
+from fastapi_canon.websockets.codegen.bindings import (
+    BindingContext,
+    ProtocolBinding,
+    SocketBinding,
+)
+```
+
+### Integrations
+
+[Database](09-database.md) · [migrations](17-database-migrations.md)
+
+```python
+from fastapi_canon.integrations.database import (
+    AcquireTransactionLock,
+    AlembicMigrations,
+    Database,
+    DatabaseStateError,
+    InstalledDatabase,
+    MigrationError,
+    SchemaCleanupError,
+    installed_database,
+    run_alembic_environment,
+    run_migrations,
+)
+```
+
+[Logging and settings](16-logging.md)
+
+```python
+from fastapi_canon.integrations.settings import Settings
+from fastapi_canon.logging import (
+    Logging,
+    Redaction,
+    RequestLogging,
+    UvicornConfig,
+    register_secrets,
+    uvicorn_config,
+)
+```
+
+[Tracing](10-observability.md)
+
+```python
+from fastapi_canon.integrations.opentelemetry import (
+    Instrumentation,
+    ResourceInstrumentation,
+    SdkFactory,
+    SdkProviders,
+    Telemetry,
+    console,
+    service_resource,
+)
+from fastapi_canon.integrations.opentelemetry.httpx import (
+    HttpxClients,
+    instrument_httpx,
+)
+from fastapi_canon.integrations.opentelemetry.sqlalchemy import (
+    SqlAlchemyEngines,
+    instrument_sqlalchemy,
+)
+```
+
+[MCP](12-mcp.md) · [route helpers](07-error-checking.md#transports)
+
+```python
+from fastapi_canon.integrations.mcp import (
+    DeclaredMcpError,
+    Mcp,
+    McpMount,
+    McpRoutes,
+    McpScope,
+)
+```
+
+[WebRTC](11-webrtc.md)
+
+```python
+from fastapi_canon.integrations.webrtc import (
+    Answer,
+    ConnectionState,
+    IceCandidate,
+    IceComplete,
+    IceServer,
+    Offer,
+    Peer,
+    PeerEvent,
+    SignalingPeer,
+    WebRTC,
+    signaling_peer,
+)
+```
+
+[Your own](#custom-integrations)
+
+```python
+from fastapi_canon.integration import (
+    ContractExporter,
+    Installer,
+    Integration,
+    IntegrationContext,
+    IntegrationError,
+    IntegrationPart,
+    IntegrationRoute,
+    ProviderContext,
+    RouteContext,
+    attach_route,
+)
+```
 
 ## Package and dependencies
 
-| Extra | Purpose |
-| --- | --- |
-| `settings` | Load Pydantic settings and register secrets for log redaction |
-| `uploads` | Multipart parser for single/multiple HTTP file uploads and form fields |
-| `otel` | Native FastAPI telemetry, observed Dishka ports and WebSocket middleware |
-| `otel-httpx`, `otel-sqlalchemy` | Automatic Dishka resource telemetry and explicit per-client/per-engine adapters |
-| `codegen` | Jinja2 templates and JSON Schema validation for generators |
-| `database` | Async SQLAlchemy engine and session ownership, without a driver |
-| `sqlite`, `postgres` | Database integration with aiosqlite or asyncpg |
-| `sqlmodel` | SQLModel sessions on the same database integration |
-| `mcp` | Expose tools, resources and prompts through FastMCP |
-| `mcp-tasks` | Run MCP tools as background tasks |
-| `migrations` | Alembic revision generation, upgrades and schema checks |
-
-## Public namespaces
-
-Use these import paths in applications. Other implementation modules are internal,
-even when their names have no leading underscore.
-
-```python
-from fastapi_canon import Composition, Feature, Inject, Router, WebSocket
-from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
-from fastapi_canon.websockets import Socket
+```console
+uv add "fastapi-canon[postgres,migrations,otel]~=0.47.0"
 ```
 
-| Import from | Public names | Guide |
-| --- | --- | --- |
-| `fastapi_canon` | `Composition`, `Feature`, `Bundle` | [Assemble features](05-composition.md#features) |
-| `fastapi_canon` | `Router`, `WebSocket`, `RouterKwargs`, `RouteKwargs`, `APIRouteKwargs`, `IncludeRouterKwargs`, `SocketRouteKwargs`, `StreamRouteKwargs`, `WebSocketKwargs` | [Declare routes and type wrappers](20-routers.md) |
-| `fastapi_canon` | `Inject`, `authenticated`, `gate`, `Gate` | [Require access](05-composition.md#access-gates), [Test a gate](14-testing.md) |
-| `fastapi_canon` | `Error`, `ErrorOptions` | [Declare failures](02-errors.md) |
-| `fastapi_canon` | `CanonResponse`, `ResponseHeaders` | [Stream a response](03-streaming.md) |
-| `fastapi_canon` | `BinaryBody` | [Read an upload](08-file-transfers.md#streaming-uploads) |
-| `fastapi_canon` | `Scoped`, `ServiceScope` | [Open short scopes](09-database.md#short-scopes-for-workers-and-streams) |
-| `fastapi_canon` | `Background`, `BackgroundOptions` | [Run jobs](13-background.md) |
-| `fastapi_canon` | `Service` | [Identify a deployment](10-observability.md#identify-a-deployment) |
-| `fastapi_canon` | `check_app`, `inspect_app` | [Inspect the app](23-checks-and-diagnostics.md) |
-| `fastapi_canon` | `export_contracts` | [Export contracts](22-contracts.md) |
-| `fastapi_canon` | `__version__` | [Check the installed version](25-compatibility.md#package-versions) |
-| `fastapi_canon.error` | `AnyError`, `ErrorCatalog`, `Problem`, `installed_catalog` | [Inspect a mapping](02-errors.md#inspect-a-mapping) |
-| `fastapi_canon.errors` | `CanonError`, `ConfigurationError`, `ErrorConfigurationError`, `FeatureConfigurationError`, `ResponseConfigurationError`, `MissingDependencyError`, `CanonStateError`, `ContainerUnavailableError` | [Catch exceptions](#canon-exceptions) |
-| `fastapi_canon.contracts` | `Contracts`, `ContractSelection` | [Select contracts](22-contracts.md) |
-| `fastapi_canon.diagnostics` | `CheckReport`, `CheckResult`, `CheckIssue`, `CheckContext`, `FeatureCheck`, `qualified_name` | [Check features](23-checks-and-diagnostics.md#add-a-feature-check) |
-| `fastapi_canon.diagnostics` | `CompositionInfo`, `FeatureInfo`, `OperationInfo`, `DependencyInfo`, `ErrorInfo`, `OperationLookupError`, `McpOperationInfo`, `McpKind`, `McpEndpointInfo`, `WebSocketInfo` | [Inspect operations](23-checks-and-diagnostics.md#inspect-the-installed-composition) |
-| `fastapi_canon.testing` | `running`, `Services` | [Test an app](14-testing.md) |
-| `fastapi_canon.logging` | `Logging`, `RequestLogging`, `Redaction`, `register_secrets`, `UvicornConfig`, `uvicorn_config` | [Log requests and redact secrets](10-observability.md) |
-| `fastapi_canon.websockets` | `Connection`, `ConnectionClose`, `Limits`, `Drain` | [Configure connections](integrations/websockets/03-connections-and-lifecycle.md) |
-| `fastapi_canon.websockets` | `Socket`, `SocketMessage`, `Disconnect` | [Receive messages](04-websockets.md) |
-| `fastapi_canon.websockets` | `TextSocket`, `BinarySocket`, `SocketProtocol` | [Handle socket frames](integrations/websockets/05-sockets.md) |
-| `fastapi_canon.websockets` | `BinaryInput`, `BinaryOutput`, `InputEnded` | [Stream bytes](integrations/websockets/04-binary-streams.md) |
-| `fastapi_canon.websockets` | `Middleware`, `ConnectionScope`, `ConnectionOutcome`, `RequestScope`, `RequestOutcome`, `StreamScope`, `StreamOutcome` | [Observe WebSockets](integrations/websockets/09-observability.md) |
-| `fastapi_canon.websockets` | `WebSocketRoutes` | [Type route helpers](07-error-checking.md#transports) |
-| `fastapi_canon.websockets.testing` | `WebSocketTestClient`, `InMemorySocket`, `InMemoryClientSocket`, `InMemorySocketFactory`, `SocketFaults`, `MessageStream`, `CallFailed`, `HandshakeRejected`, `SocketClosed`, `StreamCompleted` | [Test WebSockets](integrations/websockets/13-deployment-and-testing.md) |
-| `fastapi_canon.websockets.codegen.bindings` | `BindingContext`, `SocketBinding`, `ProtocolBinding` | [Bind a protocol](integrations/websockets/05-sockets.md) |
-| `fastapi_canon.integrations.mcp` | `Mcp`, `McpMount`, `McpScope`, `DeclaredMcpError`, `McpRoutes` | [Expose MCP operations](12-mcp.md), [Type helpers](07-error-checking.md#transports) |
-| `fastapi_canon.integrations.webrtc` | `WebRTC`, `IceServer`, `Peer`, `PeerEvent`, `SignalingPeer`, `signaling_peer`, `Offer`, `Answer`, `IceCandidate`, `IceComplete`, `ConnectionState` | [Set up signaling](11-webrtc.md) |
-| `fastapi_canon.integrations.settings` | `Settings` | [Load secrets](10-observability.md#protect-application-events) |
-| `fastapi_canon.integrations.database` | `Database`, `InstalledDatabase`, `installed_database`, `AcquireTransactionLock`, `AlembicMigrations`, `run_migrations`, `run_alembic_environment`, `DatabaseStateError`, `MigrationError`, `SchemaCleanupError` | [Manage transactions and migrations](09-database.md) |
-| `fastapi_canon.integrations.opentelemetry` | `Telemetry`, `Instrumentation`, `ResourceInstrumentation`, `SdkProviders`, `SdkFactory`, `console`, `service_resource` | [Trace requests](10-observability.md#tracing) |
-| `fastapi_canon.integrations.opentelemetry.httpx` | `HttpxClients`, `instrument_httpx` | [Trace clients](10-observability.md#trace-outbound-requests-and-queries) |
-| `fastapi_canon.integrations.opentelemetry.sqlalchemy` | `SqlAlchemyEngines`, `instrument_sqlalchemy` | [Trace engines](10-observability.md#trace-outbound-requests-and-queries) |
-| `fastapi_canon.integration` | `Integration`, `IntegrationPart`, `ProviderContext`, `IntegrationContext`, `Installer`, `IntegrationError`, `IntegrationRoute`, `RouteContext`, `ContractExporter`, `attach_route` | [Add an integration](#custom-integrations) |
-| `fastapi_canon.codegen.generators` | `Generator`, `TargetConfig`, `Rendering` | [Register a generator](22-contracts.md#client-generation) |
-
-Use [`Composition.run()` or `Composition.container()`](05-composition.md#outside-the-app)
-for commands and [`Logging.activate()`](10-observability.md#workers-and-commands)
-for standalone logging. Only `None` selects a default. Explicit empty values such
-as `message=""` keep their meaning.
+| Extra | Adds |
+| --- | --- |
+| none | HTTP, SSE, WebSockets and structlog |
+| `codegen` | Client generation |
+| `uploads` | Multipart forms |
+| `settings` | Pydantic settings with log redaction |
+| `sqlite`, `postgres`, `sqlmodel` | Database drivers and SQLModel sessions |
+| `database` | SQLAlchemy without a driver |
+| `migrations` | Alembic |
+| `otel`, `otel-httpx`, `otel-sqlalchemy` | OpenTelemetry |
+| `mcp`, `mcp-tasks` | MCP and background tools |
 
 ## Canon exceptions
-
-Import `CanonError` from `fastapi_canon.errors` to catch Canon failures.
-Catch `ConfigurationError` for invalid declarations and startup settings.
 
 ```python
 from fastapi_canon.errors import ConfigurationError, MissingDependencyError
@@ -97,19 +299,18 @@ except ConfigurationError as exc:
     raise SystemExit(f"Check application settings. {exc}") from exc
 ```
 
-For a narrower check, catch `ErrorConfigurationError` for an `Error` or its
-catalog, `ResponseConfigurationError` for a response, or
-`FeatureConfigurationError` for feature assembly. Protocol definitions and
-integration settings also raise subclasses of `ConfigurationError`.
-`MissingDependencyError` also inherits from `ModuleNotFoundError`.
-Catch `CanonStateError` for runtime state failures or `ContainerUnavailableError`
-when injected services lack a container.
+| Exception | Raised for |
+| --- | --- |
+| `CanonError` | Any Canon failure |
+| `ConfigurationError` | Invalid declarations and settings. Base of the next three. |
+| `ErrorConfigurationError` | An `Error` or its catalog |
+| `ResponseConfigurationError` | A `CanonResponse` |
+| `FeatureConfigurationError` | Feature assembly |
+| `MissingDependencyError` | A missing extra. Also a `ModuleNotFoundError`. |
+| `CanonStateError` | Runtime state |
+| `ContainerUnavailableError` | `Inject[T]` without a container |
 
 ## Custom integrations
-
-Register an `Integration` on `Composition`. Pass each `IntegrationPart` on
-`Feature` through [`integrations=`](05-composition.md#integrations).
-Use `ProviderContext` to read contributed parts and bind services.
 
 ```python
 from dataclasses import dataclass
@@ -135,27 +336,24 @@ class Audit(Integration):
 composition = Composition(service="tasks", integrations=[Audit()])
 ```
 
-- Set `auto_enable: ClassVar[bool] = True` for a no-argument integration
-  that should start when a feature contributes a part.
-- In `prepare()`, read `IntegrationContext` and return an `Installer`.
-  Raise `IntegrationError` with a code, message and hint for invalid settings.
-- For routes, inherit `context.root_router` prefixes and dependencies.
-  Call `attach_route(endpoint, route)` with an `IntegrationRoute`, check it
-  with `check_route(route, context)` using `RouteContext` and supply a
-  `ContractExporter` through `route.contract` for contract export.
+- Features contribute each `IntegrationPart` through `Feature(integrations=[part])`.
+  Read them from the `ProviderContext`.
+- Set `auto_enable: ClassVar[bool] = True` to start when a feature contributes a part.
+- Return an `Installer` from `prepare()`, which takes an `IntegrationContext`. Raise
+  `IntegrationError` for invalid settings.
+- For routes, call `attach_route(endpoint, route)` with an `IntegrationRoute`. Implement
+  `check_route(route, context)` with a `RouteContext` and set a `ContractExporter` as
+  `route.contract`.
 
 ## Commands and generated artifacts
 
-| Command | Responsibility |
-| --- | --- |
-| `fastapi-canon inspect --app module:app` | Show the installed composition |
-| `fastapi-canon check composition --composition module:composition` | Check a composition. Use `--app` for an installed app. |
-| `fastapi-canon check errors src` | Analyze declared errors without importing the app |
-| `fastapi-canon explain CAN003` | Explain a diagnostic |
-| `fastapi-canon contracts export --output-dir contracts` | Export registered application contracts |
-| `fastapi-canon db tables` | Inspect table ownership or manage migrations |
-| `fastapi-canon skill install` | Install the project skill |
-| `fastapi-canon generate` | Generate Python and TypeScript SDKs or run external targets |
-
-See [client generation](06-codegen.md) for configuration, drift checks and
-offline generation.
+```console
+fastapi-canon inspect --app module:app
+fastapi-canon check composition --composition module:composition
+fastapi-canon check errors src
+fastapi-canon explain CAN003
+fastapi-canon contracts export --output-dir contracts
+fastapi-canon generate
+fastapi-canon db tables
+fastapi-canon skill install
+```

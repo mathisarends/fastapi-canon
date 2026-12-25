@@ -27,8 +27,8 @@ Clients only send `title`.
 | Value | Declare it with | When it runs |
 | --- | --- | --- |
 | A service, such as a repository | A Dishka provider | When a handler asks for it |
-| The signed-in user | [`requires=`](../../20-routers.md#protect-websocket-operations) on the router that owns the connection | Before acceptance |
-| A value for the connection, such as a project | [A gate that returns it](../../05-composition.md#access-gates), on the `WebSocket` | Once per WebSocket, before acceptance |
+| The signed-in user | [`requires=`](../20-routers.md#protect-websocket-operations) on the router that owns the connection | Before acceptance |
+| A value for the connection, such as a project | [A gate that returns it](../15-authentication.md), on the `WebSocket` | Once per WebSocket, before acceptance |
 | A value for one call | The same gate on the method, or on a router that joins a connection | Before each call |
 
 ## Dishka
@@ -70,7 +70,7 @@ events = Router(
 Add `Resources` to the feature's `providers`. Here `signed_in` supplies the
 `Account`. Handlers can inject `Project` or `Feed`, and all calls on the connection
 share them. For short work in a long-lived handler, inject
-[`ServiceScope[T]` or `Scoped[T]`](../../09-database.md#short-scopes-for-workers-and-streams).
+[`ServiceScope[T]` or `Scoped[T]`](../09-database.md#short-scopes-for-workers-and-streams).
 Each use opens a fresh REQUEST under the connection's SESSION.
 
 | Scope | Lives for |
@@ -88,7 +88,7 @@ router that owns it.
 
 ## Authenticated connections
 
-The [authenticated example](../../../examples/websockets/authenticated.py) checks
+The [authenticated example](../../examples/websockets/authenticated.py) checks
 the Origin and a session cookie before acceptance and
 [expires the connection](03-connections-and-lifecycle.md#authentication-and-credential-expiry)
 with the session:
@@ -99,4 +99,4 @@ uv run --frozen uvicorn examples.websockets.authenticated:app
 
 Replace its in-memory sessions with your own service.
 
-[Back to documentation](../../04-websockets.md)
+[Back to documentation](../04-websockets.md)

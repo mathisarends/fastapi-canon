@@ -1018,8 +1018,7 @@ def test_reservation_release_is_idempotent_and_never_negative():
 async def test_documented_shared_capacity_releases_worker_permits(end):
     async with asyncio.timeout(10):
         guide = (
-            Path(__file__).parents[3]
-            / "docs/integrations/websockets/01-methods-and-namespaces.md"
+            Path(__file__).parents[3] / "docs/websockets/01-methods-and-namespaces.md"
         ).read_text(encoding="utf-8")
         snippet = guide.split("## Capacity across connections", 1)[1].split(
             "```python", 1

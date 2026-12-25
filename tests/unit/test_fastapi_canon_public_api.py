@@ -1,15 +1,34 @@
 import ast
 import re
+from collections.abc import Iterator
 from importlib import import_module
 from pathlib import Path
+from typing import NamedTuple
 
 import pytest
 
 _DOCS = Path(__file__).resolve().parents[2] / "docs"
 _API = (_DOCS / "21-public-api.md").read_text(encoding="utf-8")
-_IMPORTS = re.findall(
-    r"^\| `(fastapi_canon[.\w]*)` \| ([^|]+) \| ([^|]+) \|$", _API, re.MULTILINE
-)
+
+
+class _Import(NamedTuple):
+    namespace: str
+    names: tuple[str, ...]
+    guides: str
+
+
+def _documented_imports() -> Iterator[_Import]:
+    section = _API.split("\n## Import paths\n", 1)[1].split("\n## ", 1)[0]
+    for guides, code in re.findall(
+        r"((?:^\[[^\n]*\n)+)\n```python\n(.*?)^```", section, re.MULTILINE | re.DOTALL
+    ):
+        for node in ast.parse(code).body:
+            assert isinstance(node, ast.ImportFrom) and node.module
+            names = tuple(alias.name for alias in node.names)
+            yield _Import(node.module, names, guides)
+
+
+_IMPORTS = tuple(_documented_imports())
 
 
 @pytest.mark.parametrize(
@@ -31,20 +50,16 @@ _IMPORTS = re.findall(
 )
 def test_public_facade_matches_import_guide(namespace: str) -> None:
     documented = [
-        name
-        for path, imports, _ in _IMPORTS
-        if path == namespace
-        for name in re.findall(r"`(\w+)`", imports)
+        name for path, names, _ in _IMPORTS if path == namespace for name in names
     ]
     assert sorted(documented) == sorted(import_module(namespace).__all__)
 
 
 def test_public_imports_resolve_and_appear_in_the_linked_guides() -> None:
     assert _IMPORTS
-    for namespace, imports, guides in _IMPORTS:
+    for namespace, imported, guides in _IMPORTS:
         module = import_module(namespace)
-        names = set(re.findall(r"`(\w+)`", imports))
-        assert names
+        names = set(imported)
         for name in names:
             assert hasattr(module, name), f"{namespace}.{name}"
 
@@ -61,14 +76,10 @@ def test_public_imports_resolve_and_appear_in_the_linked_guides() -> None:
 
 
 def test_guide_examples_use_public_imports() -> None:
-    public = {
-        (namespace, name)
-        for namespace, imports, _ in _IMPORTS
-        for name in re.findall(r"`(\w+)`", imports)
-    }
+    public = {(namespace, name) for namespace, names, _ in _IMPORTS for name in names}
     examples: dict[tuple[str, str], Path] = {}
     for path in _DOCS.rglob("*.md"):
-        if path.name.startswith(("24-", "9")):
+        if path.name.startswith("24-") or path.parent.name == "contributing":
             continue
         for statement in re.findall(
             r"^ *from fastapi_canon[.\w]* import (?:\([^)]+\)|[^\n]+)",
