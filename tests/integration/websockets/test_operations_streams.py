@@ -120,7 +120,7 @@ async def test_client_close_cancels_stream_without_closing_borrowed_transport(
             stopped.set()
 
     async with asyncio.timeout(5), _client(tmp_path, router):
-        sdk = importlib.import_module("stream_integration_client")
+        sdk = importlib.import_module("stream_integration_client.websocket")
         document = json.loads((tmp_path / "openrpc.json").read_text("utf-8"))
         transport = await sdk.WebSocketTransport.open(document["servers"][0]["url"])
         borrowed = sdk.StreamsClient.with_transports(transport)
@@ -161,7 +161,7 @@ async def test_stream_overflow_reports_failure_and_keeps_diagnostics(
         asyncio.timeout(5),
         _client(tmp_path, router, options=options) as client,
     ):
-        sdk = importlib.import_module("stream_integration_client")
+        sdk = importlib.import_module("stream_integration_client.websocket")
         with pytest.raises(sdk.WebSocketTransportError, match="overflow") as error:
             async with client.jobs.progress() as stream:
                 await overflow.wait()
@@ -288,7 +288,7 @@ async def _client(
             sys.path.insert(0, str(tmp_path))
             importlib.invalidate_caches()
             try:
-                module = importlib.import_module(package)
+                module = importlib.import_module(f"{package}.websocket")
                 connection = module.StreamsClient.connect(**options or {})
                 async with connection as client:
                     yield client

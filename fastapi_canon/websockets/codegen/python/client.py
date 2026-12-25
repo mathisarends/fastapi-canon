@@ -68,7 +68,6 @@ def render_client(
     ir: ClientIr,
     view: NamespaceViewNode,
     *,
-    app_sdk: bool,
     options: PythonClientOptions,
     client_name: str,
     bound: Mapping[SocketProtocolName, SocketBinding],
@@ -122,10 +121,9 @@ def render_client(
         )
     if ir.connections:
         imports.add(f"{options.package}.endpoints", "ConnectionName")
-    if app_sdk:
-        imports.add("typing", "Required", "TypedDict")
-        imports.add(runtime_module(options), "WebSocketConnectError")
-        imports.add("..auth", "AuthContext", "AuthSession")
+    imports.add("typing", "Required", "TypedDict")
+    imports.add(runtime_module(options), "WebSocketConnectError")
+    imports.add("..auth", "AuthContext", "AuthSession")
     imports.add("collections.abc", "Awaitable", "Callable")
     imports.add(runtime_module(options), "ClientConnection", "WebSocketTransportPool")
     if ir.connections:
@@ -147,7 +145,6 @@ def render_client(
         _add_message_stream_imports(event, imports, options)
     body = render_template(
         "python/client.py.j2",
-        app_sdk=app_sdk,
         filters=template_filters(imports, options, bound).mapping(),
         client_name=client_name,
         connections=ir.connections,

@@ -1,4 +1,4 @@
-{% from "python/macros.py.j2" import operation, message_stream, stream, socket_method with context %}{% set dedicated = binary_streams or sockets %}{% if app_sdk %}type WebSocketStateHandler = Callable[
+{% from "python/macros.py.j2" import operation, message_stream, stream, socket_method with context %}{% set dedicated = binary_streams or sockets %}type WebSocketStateHandler = Callable[
     [{{ "ConnectionName" if connections else "str" }}, WebSocketConnectionState, BaseException | None], None
 ]
 
@@ -52,7 +52,7 @@ def socket_variables(options: WebSocketOptions) -> dict[str, str]:
 {% endfor %}    return connected
 {% endif %}
 
-{% endif %}class {{ client_name }}:
+class {{ client_name }}:
     def __init__(
         self,
 {% if connections %}        transport: (
@@ -150,31 +150,21 @@ def socket_variables(options: WebSocketOptions) -> dict[str, str]:
         on_stream_overflow: WebSocketStreamOverflowHandler | None = None,
         retry_attempts: int = 0,
         retry_attempt_timeout_seconds: float | None = None,
-{% if app_sdk %}        auth: AuthSession | None = None,
-{% else %}        headers: (
-            Mapping[str, str] | Callable[[], Awaitable[Mapping[str, str]]] | None
-        ) = None,
-{% endif %}        socket_factory: WebSocketFactory | None = None,
+        auth: AuthSession | None = None,
+        socket_factory: WebSocketFactory | None = None,
 {% if binary_streams %}        stream_socket_factory: BinaryWebSocketFactory | None = None,
 {% endif %}{% if sockets %}        socket_connection_factory: SocketConnectionFactory | None = None,
 {% endif %}        middleware: Iterable[WebSocketClientMiddleware] = (),
         lazy: bool = False,
-{% if app_sdk %}        open_connections: Iterable[{{ "ConnectionName" if connections else "str" }}] | None = None,
-{% endif %}        reconnect: bool = False,
+        open_connections: Iterable[{{ "ConnectionName" if connections else "str" }}] | None = None,
+        reconnect: bool = False,
         reconnect_initial_delay_seconds: float = 0.25,
         reconnect_max_delay_seconds: float = 5.0,
         reconnect_max_attempts: int | None = None,
         reconnect_should_retry: Callable[[Exception], bool] | None = None,
         reconnect_random: Callable[[], float] | None = None,
-{% if app_sdk %}        on_state_change: WebSocketStateHandler | None = None,
-{% else %}        on_state_change: (
-            {% if connections %}Callable[
-                [ConnectionName, WebSocketConnectionState, BaseException | None], None
-            ]
-            | None
-{% else %}Callable[[str, WebSocketConnectionState, BaseException | None], None] | None
-{% endif %}        ) = None,
-{% endif %}    ) -> ClientConnection[Self, {{ "ConnectionName" if connections else "str" }}]:
+        on_state_change: WebSocketStateHandler | None = None,
+    ) -> ClientConnection[Self, {{ "ConnectionName" if connections else "str" }}]:
         """Open every declared connection unless ``lazy=True`` is set."""
 
 {% if variables %}        variables: dict[str, str | None] = {
@@ -185,7 +175,7 @@ def socket_variables(options: WebSocketOptions) -> dict[str, str]:
         if url is not None:
             overrides.setdefault(ConnectionName.{{ connections[0].name | constant }}, url)
 {% endif %}
-{% if app_sdk %}        async def handshake[T](
+        async def handshake[T](
             url: str, connect: Callable[[Mapping[str, str] | None], Awaitable[T]]
         ) -> tuple[T, int]:
             if auth is None:
@@ -199,11 +189,7 @@ def socket_variables(options: WebSocketOptions) -> dict[str, str]:
                     raise
             headers, version = await auth.credentials(context)
             return await connect(headers), version
-{% else %}        async def resolve_headers() -> Mapping[str, str] | None:
-            if headers is None or isinstance(headers, Mapping):
-                return headers
-            return await headers()
-{% endif %}
+
         async def open_transport(
             endpoint_url: str,
             *,
@@ -211,8 +197,8 @@ def socket_variables(options: WebSocketOptions) -> dict[str, str]:
             request_timeout_seconds: float | None,
             stream_queue_size: int,
             stream_overflow: str,
-        ) -> {{ "tuple[ClientTransport, int]" if app_sdk else "ClientTransport" }}:
-{% if app_sdk %}            return await handshake(
+        ) -> tuple[ClientTransport, int]:
+            return await handshake(
                 endpoint_url,
                 lambda headers: WebSocketTransport.open(
                     endpoint_url,
@@ -225,19 +211,9 @@ def socket_variables(options: WebSocketOptions) -> dict[str, str]:
                     on_stream_overflow=on_stream_overflow,
                 ),
             )
-{% else %}            return await WebSocketTransport.open(
-                endpoint_url,
-                subprotocols=subprotocols,
-                request_timeout_seconds=request_timeout_seconds,
-                stream_queue_size=stream_queue_size,
-                stream_overflow=stream_overflow,
-                headers=await resolve_headers(),
-                socket_factory=socket_factory,
-                on_stream_overflow=on_stream_overflow,
-            )
-{% endif %}{% if binary_streams %}
+{% if binary_streams %}
         async def open_stream(endpoint: BinaryStreamEndpoint) -> BinaryStreamTransport:
-{% if app_sdk %}            opened, _ = await handshake(
+            opened, _ = await handshake(
                 endpoint.url,
                 lambda headers: BinaryWebSocketStream.open(
                     endpoint,
@@ -246,14 +222,9 @@ def socket_variables(options: WebSocketOptions) -> dict[str, str]:
                 ),
             )
             return opened
-{% else %}            return await BinaryWebSocketStream.open(
-                endpoint,
-                headers=await resolve_headers(),
-                socket_factory=stream_socket_factory,
-            )
-{% endif %}{% endif %}{% if sockets %}
+{% endif %}{% if sockets %}
         async def open_socket_transport(endpoint: SocketEndpoint) -> SocketTransport:
-{% if app_sdk %}            opened, _ = await handshake(
+            opened, _ = await handshake(
                 endpoint.url,
                 lambda headers: SocketConnectionStream.open(
                     endpoint,
@@ -262,18 +233,13 @@ def socket_variables(options: WebSocketOptions) -> dict[str, str]:
                 ),
             )
             return opened
-{% else %}            return await SocketConnectionStream.open(
-                endpoint,
-                headers=await resolve_headers(),
-                socket_factory=socket_connection_factory,
-            )
-{% endif %}{% endif %}
+{% endif %}
         pool = WebSocketTransportPool(
 {% if connections | length == 1 %}            endpoints=resolve_endpoints(variables, overrides),
 {% elif connections %}            endpoints=resolve_endpoints(variables, connections),
 {% else %}            endpoints=(),
-{% endif %}{% if app_sdk %}            auth=auth,
-{% endif %}            transport_factory=open_transport,
+{% endif %}            auth=auth,
+            transport_factory=open_transport,
             request_timeout_seconds=request_timeout_seconds,
             stream_queue_size=stream_queue_size,
             stream_overflow=stream_overflow,
@@ -306,8 +272,8 @@ def socket_variables(options: WebSocketOptions) -> dict[str, str]:
 {% endif %}            ),
             pool=pool,
             eager=not lazy,
-{% if app_sdk %}            connections=open_connections,
-{% endif %}        )
+            connections=open_connections,
+        )
 {% for route in operations %}
 {{ operation(route) }}{% endfor %}{% for event in message_streams %}
 {{ message_stream(event) }}{% endfor %}{% for item in streams %}

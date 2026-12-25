@@ -11,6 +11,7 @@ from fastapi_canon.websockets.codegen import (
 )
 
 from tests.fixtures.websocket_runtime import (
+    render_python_package,
     render_python_runtime,
     render_typescript_runtime,
 )
@@ -104,7 +105,7 @@ def test_generated_python_modules_only_import_generated_modules(
 ) -> None:
     plain = _without_named_errors(document)
 
-    files = render_python_runtime(
+    files = render_python_package(
         plain,
         PythonClientOptions(package="plain_client"),
     )

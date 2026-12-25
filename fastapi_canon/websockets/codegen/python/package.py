@@ -22,11 +22,11 @@ def render_files(
     ir: ClientIr,
     options: PythonClientOptions,
     *,
-    shared_models: frozenset[str] | None = None,
+    shared_models: frozenset[str] = frozenset(),
 ) -> dict[str, str]:
     view = client_view(ir)
     client_name = options.client_name or default_client_name(ir.title)
-    validate(ir, view, client_name=client_name, app_sdk=shared_models is not None)
+    validate(ir, view, client_name=client_name)
     bound = bind_sockets(
         ir.sockets, options.bindings, "python", contract=options.contract
     )
@@ -34,20 +34,17 @@ def render_files(
         "__init__.py": render_package_init(
             ir, options, client_name, nodes=view.children
         ),
-        **render_runtime(ir, options, app_sdk=shared_models is not None),
+        **render_runtime(ir, options),
         "client.py": render_client(
             ir,
             view,
-            app_sdk=shared_models is not None,
             options=options,
             client_name=client_name,
             bound=bound,
         ),
     }
     if ir.declarations:
-        files["models.py"] = render_models(
-            ir, options, shared_models if shared_models is not None else frozenset()
-        )
+        files["models.py"] = render_models(ir, options, shared_models)
     if ir.operations or ir.message_streams:
         files["routes.py"] = render_routes(ir, options)
     files["errors.py"] = render_errors(ir, options)

@@ -7,8 +7,8 @@ from math import isfinite
 from types import MappingProxyType
 from typing import Any, Protocol
 
-{% if app_sdk %}from ...auth import AuthContext, AuthSession
-{% endif %}from .errors import (
+from ...auth import AuthContext, AuthSession
+from .errors import (
     WebSocketConnectError,
     WebSocketConnectionLostError,
     WebSocketTransportError,
@@ -42,7 +42,7 @@ class _TransportFactory(Protocol):
         request_timeout_seconds: float | None,
         stream_queue_size: int,
         stream_overflow: str,
-    ) -> Awaitable[{{ "tuple[ClientTransport, int]" if app_sdk else "ClientTransport" }}]: ...
+    ) -> Awaitable[tuple[ClientTransport, int]]: ...
 
 
 class WebSocketTransportPool[ConnectionT: str]:
@@ -53,8 +53,8 @@ class WebSocketTransportPool[ConnectionT: str]:
         *,
         endpoints: Iterable[_ConnectionEndpoint[ConnectionT]],
         transport_factory: _TransportFactory,
-{% if app_sdk %}        auth: AuthSession | None = None,
-{% endif %}        request_timeout_seconds: float | None = 30.0,
+        auth: AuthSession | None = None,
+        request_timeout_seconds: float | None = 30.0,
         stream_queue_size: int = 100,
         stream_overflow: str = "error",
         reconnect: bool = False,
@@ -83,12 +83,12 @@ class WebSocketTransportPool[ConnectionT: str]:
         validate_stream_options(stream_queue_size, stream_overflow)
         self._endpoints = {endpoint.connection: endpoint for endpoint in endpoints}
         self._transport_factory = transport_factory
-{% if app_sdk %}        self._auth = auth if auth and auth.provider.on_credentials_expired else None
+        self._auth = auth if auth and auth.provider.on_credentials_expired else None
         self._versions: dict[ConnectionT, int] = {}
         self._expired: dict[ConnectionT, WebSocketConnectionLostError] = {}
         self._opened_at: dict[ConnectionT, float] = {}
         self._renewed: dict[ConnectionT, tuple[int, float]] = {}
-{% endif %}        self._request_timeout_seconds = request_timeout_seconds
+        self._request_timeout_seconds = request_timeout_seconds
         self._stream_queue_size = stream_queue_size
         self._stream_overflow = stream_overflow
         self.reconnect = reconnect
@@ -197,7 +197,7 @@ class WebSocketTransportPool[ConnectionT: str]:
             return
         self._transports.pop(name, None)
         error = result.result()
-{% if app_sdk %}        if (
+        if (
             self._auth
             and isinstance(error, WebSocketConnectionLostError)
             and error.close_code == 1008
@@ -222,7 +222,7 @@ class WebSocketTransportPool[ConnectionT: str]:
             if self.reconnect:
                 self._start(name)
             return
-{% endif %}        if (
+        if (
             error is None
             or not self.reconnect
             or not self._retryable(error)
@@ -260,12 +260,12 @@ class WebSocketTransportPool[ConnectionT: str]:
                 sent=False, reason="The WebSocket client is closed"
             )
         name = self._connection_name(connection)
-{% if app_sdk %}        if self._lazy and name in self._failures:
+        if self._lazy and name in self._failures:
             # Only a new call can start another attempt after a terminal failure.
             del self._failures[name]
             self._ever_connected.discard(name)
             self._closed_future = None
-{% endif %}        if name in self._failures:
+        if name in self._failures:
             raise self._failures[name] or WebSocketConnectionLostError(
                 sent=False, reason="The WebSocket connection is closed"
             )
@@ -302,7 +302,7 @@ class WebSocketTransportPool[ConnectionT: str]:
             waiting = asyncio.timeout(self._request_timeout_seconds)
             try:
                 async with waiting:
-{% if app_sdk %}                    if self._auth and (expired := self._expired.pop(name, None)):
+                    if self._auth and (expired := self._expired.pop(name, None)):
                         if not await self._auth.renew(
                             AuthContext("websocket", endpoint.url), self._versions[name]
                         ):
@@ -313,17 +313,16 @@ class WebSocketTransportPool[ConnectionT: str]:
                             asyncio.get_running_loop().time(),
                         )
                     transport, self._versions[name] = await self._transport_factory(
-{% else %}                    transport = await self._transport_factory(
-{% endif %}                        endpoint.url,
+                        endpoint.url,
                         subprotocols=endpoint.subprotocols,
                         request_timeout_seconds=self._request_timeout_seconds,
                         stream_queue_size=self._stream_queue_size,
                         stream_overflow=self._stream_overflow,
                     )
             except Exception as error:
-{% if app_sdk %}                if name in self._failures:
+                if name in self._failures:
                     raise
-{% endif %}                if isinstance(error, TimeoutError) and waiting.expired():
+                if isinstance(error, TimeoutError) and waiting.expired():
                     mapped = WebSocketConnectError(
                         "WebSocket connection attempt timed out"
                     )
@@ -358,8 +357,8 @@ class WebSocketTransportPool[ConnectionT: str]:
                 )
             self._transports[name] = transport
             self._ever_connected.add(name)
-{% if app_sdk %}            self._opened_at[name] = asyncio.get_running_loop().time()
-{% endif %}            self._transition(name, WebSocketConnectionState.CONNECTED)
+            self._opened_at[name] = asyncio.get_running_loop().time()
+            self._transition(name, WebSocketConnectionState.CONNECTED)
             closed = getattr(transport, "closed", None)
             if isinstance(closed, asyncio.Future):
                 closed.add_done_callback(
@@ -390,9 +389,9 @@ class WebSocketTransportPool[ConnectionT: str]:
         if not self.closed.done():
             self.closed.set_result(None)
         for name in self._endpoints:
-{% if app_sdk %}            if name not in self._ever_connected and name not in self._connecting:
+            if name not in self._ever_connected and name not in self._connecting:
                 continue
-{% endif %}            self._transition(name, WebSocketConnectionState.CLOSED)
+            self._transition(name, WebSocketConnectionState.CLOSED)
         tasks = tuple(self._connecting.values())
         for task in tasks:
             task.cancel()
@@ -441,14 +440,14 @@ class ClientConnection[ClientT: _Closable, ConnectionT: str]:
         self._connections = connections
         self._client: ClientT | None = None
 
-{% if app_sdk %}    def lazy_client(self) -> ClientT:
+    def lazy_client(self) -> ClientT:
         """Bind typed methods before the first call opens the connection."""
         if self._client is not None or self._eager:
             raise RuntimeError("Expected an unused lazy connection")
         self._client = self._client_factory(self._pool)
         return self._client
 
-{% endif %}    async def open(self) -> ClientT:
+    async def open(self) -> ClientT:
         if self._client is not None:
             raise RuntimeError("A client connection cannot be opened more than once")
         if self._eager:

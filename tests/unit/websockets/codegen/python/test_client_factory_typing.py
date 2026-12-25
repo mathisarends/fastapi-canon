@@ -26,9 +26,9 @@ def test_generated_backends_and_differently_named_custom_factories_are_typed(
 from collections.abc import Mapping
 from websockets.asyncio.client import ClientConnection, connect
 from websockets.typing import Subprotocol
-from factory_client.transport import WebSocketFactory
-from factory_client.sockets import SocketConnectionFactory
-from factory_client.streams import BinaryWebSocketFactory
+from factory_client.websocket.transport import WebSocketFactory
+from factory_client.websocket.sockets import SocketConnectionFactory
+from factory_client.websocket.streams import BinaryWebSocketFactory
 
 async def custom(
     endpoint: str, *, subprotocols: list[str] | None,
@@ -54,9 +54,9 @@ custom_binary: BinaryWebSocketFactory = custom
             "--pythonversion",
             "3.12",
             str(consumer),
-            str(tmp_path / "factory_client/transport.py"),
-            str(tmp_path / "factory_client/sockets.py"),
-            str(tmp_path / "factory_client/streams.py"),
+            str(tmp_path / "factory_client/websocket/transport.py"),
+            str(tmp_path / "factory_client/websocket/sockets.py"),
+            str(tmp_path / "factory_client/websocket/streams.py"),
         ],
         cwd=tmp_path,
         capture_output=True,
