@@ -1,4 +1,4 @@
-from typing import Any, cast
+from typing import Any, cast, get_type_hints
 
 import pytest
 from pydantic import SecretBytes, SecretStr
@@ -6,6 +6,12 @@ from pydantic import SecretBytes, SecretStr
 from fastapi_canon import Composition
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.logging import Logging, Redaction, RequestLogging, register_secrets
+
+
+def test_logging_constructor_annotations_resolve() -> None:
+    hints = get_type_hints(Logging.__init__)
+    assert hints["redaction"] is Redaction
+    assert hints["requests"] is RequestLogging
 
 
 @pytest.mark.parametrize(

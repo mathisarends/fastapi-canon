@@ -6,6 +6,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Remove the `activate_logging` import and replace
+  `with activate_logging(logs, service=service):` with
+  [`with logs.activate(service):`](docs/10-observability.md#workers-and-commands).
+  Pass a service name or a `Service` instance.
 - Replace direct imports of the internal `MaskSecrets` processor with
   `Redaction(...).processor()` from `fastapi_canon.logging`. For a custom
   structlog pipeline, place it after `format_exc_info` and before the renderer.
