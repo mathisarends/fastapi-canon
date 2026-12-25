@@ -6,6 +6,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Move registrations on `McpRoutes` and `WebSocketRoutes` parameters to module
+  level for [complete analysis](docs/07-error-checking.md#transports). The checker
+  now reports `CAN003` for these helpers and fails with `--require-complete`.
 - Move MCP and WebSocket operations from the router returned by
   `Composition(router_factory=...)` to a router in `Feature(routers=[...])`.
   Keep only shared settings on the root router. See [composition](docs/05-composition.md).

@@ -7,14 +7,11 @@ Run the source checker to find application exceptions missing from the
 fastapi-canon check errors src --strict --require-complete
 ```
 
-Pass Python import roots: for `src/app/features/...`, use `src`, not `src/app`.
-The checker parses source without importing the application, so it needs no
-annotations or running services. Run it in the application's environment so that
-installed dependencies are found.
+Run in the application's environment. Pass the Python import root (`src`
+for `src/app/features`). The checker parses source without importing your app.
 
-Pass code shared with another application, such as its `Error` definitions, with
-`--reference-root`. The checker follows its calls but ignores its routes,
-`raises=` lists and Dishka providers.
+Use `--reference-root` to follow calls into shared code without including its
+routes, `raises=` lists or Dishka providers.
 
 With `Composition`, declaring an [error](02-errors.md) in `raises=` registers
 its mapping and documents it on the affected operations.
@@ -110,8 +107,9 @@ jobs.mcp.tool(load)  # also mcp.prompt, ws.method and ws.stream
 jobs.mcp.resource("jobs://all")(read)  # any decorator above
 ```
 
-Nested calls, unresolved functions and stored decorators
-(`register = jobs.ws.method()`) report `CAN003`.
+Nested registrations, unresolved functions and stored decorators report
+`CAN003`. Move declarations on `McpRoutes` or `WebSocketRoutes` parameters
+to module level, for example `@router.mcp.tool()` or `@router.ws.method()`.
 
 Plain FastAPI routers and `FastMCP` servers are skipped.
 

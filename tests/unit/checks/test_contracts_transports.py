@@ -409,6 +409,47 @@ def register(owner: Router, other: Registry) -> None:
     assert [item["complete"] for item in report["operations"]] == [True, False, False]
 
 
+@pytest.mark.parametrize(
+    ("annotation", "decorator", "transport"),
+    [
+        ("McpRoutes", "tool", "mcp"),
+        ("WebSocketRoutes", "method", "websocket"),
+    ],
+)
+def test_typed_route_parameters_report_incomplete_coverage(
+    analyze: Callable[..., dict[str, Any]],
+    annotation: str,
+    decorator: str,
+    transport: str,
+) -> None:
+    report = analyze(f"""
+from fastapi_canon.integrations.mcp import McpRoutes
+from fastapi_canon.websockets import WebSocketRoutes
+
+@jobs.get("/health")
+async def health() -> str:
+    return "ok"
+
+async def called() -> None:
+    raise Missing()
+
+def register(routes: {annotation}) -> None:
+    @routes.{decorator}()
+    async def decorated() -> None:
+        raise Missing()
+
+    routes.{decorator}()(called)
+""")
+
+    assert [op["transport"] for op in report["operations"]] == [
+        "http",
+        transport,
+        transport,
+    ]
+    assert report["incomplete_operations"] == 2
+    assert [code for _, code, _ in gaps(report)] == ["CAN003", "CAN003"]
+
+
 def test_registered_tools_are_compared_like_decorated_tools(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:
