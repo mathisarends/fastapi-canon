@@ -168,13 +168,13 @@ _EXPLANATIONS = {
         _DOCS + "09-database.md#configuration-and-ownership",
     ),
     "canon.mcp.E001": _Explanation(
-        "An application or feature HTTP route shadows the configured MCP endpoint.",
+        "An application or feature HTTP route shadows the configured MCP endpoint or an OAuth discovery route.",
         "An HTTP /mcp route overlaps the endpoint configured by Mcp(path='/mcp').",
         "Move the conflicting HTTP route or choose a distinct MCP path, then rerun the composition check.",
         _CHECKS,
     ),
     "canon.mcp.E002": _Explanation(
-        "An MCP authentication or middleware factory cannot be constructed during the composition check.",
+        "MCP authentication, discovery routes or middleware cannot be prepared.",
         "A synchronous auth_factory raises while constructing the configured MCP authentication adapter.",
         "Use a synchronous factory that borrows the APP container without starting resources, and verify its returned adapter and optional MCP dependencies.",
         _CHECKS,

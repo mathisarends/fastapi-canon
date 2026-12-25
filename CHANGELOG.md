@@ -316,6 +316,10 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   `exclude=` on the middleware.
 - Rename `Mcp(cache_ttl=60)` to `Mcp(cache_ttl_seconds=60)`. Keep the
   same value and `cache_scope=`. Clients still receive milliseconds.
+- For OAuth-protected MCP endpoints, include the full public mount path
+  in the provider's `base_url`. Remove any duplicate `/.well-known/`
+  routes supplied by that provider from the parent app. Canon now serves
+  them at the application root and rejects conflicts before installation.
 
 ### Added
 

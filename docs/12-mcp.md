@@ -1,7 +1,6 @@
 # 12. MCP
 
-Expose application services as tools for AI agents, with the Dishka services,
-gates and errors your routes use. Install `fastapi-canon[mcp]`.
+Install `fastapi-canon[mcp]` to expose services with your existing gates and errors.
 
 ## A tool
 
@@ -218,11 +217,15 @@ class PortfolioVerifier(TokenVerifier):
 options = Mcp(auth_factory=PortfolioVerifier)
 ```
 
-Gates do not cover mounted servers. Canon warns with
-[`canon.mcp.W001`](23-checks-and-diagnostics.md#findings-and-coverage) when the
-root router has gates, a feature mounts a server and the endpoint has no
-authentication. Routes added with FastMCP's `@server.custom_route` are always
-public. Use a FastAPI route instead.
+For OAuth, include the full mount path in the provider's `base_url`,
+such as `https://example.org/api/mcp` for `Composition(prefix="/api")`.
+Reserve the provider's `/.well-known/` paths at the application root for
+[discovery](https://gofastmcp.com/docs/deployment/http).
+
+Mounted servers bypass router gates. Protect the endpoint to resolve
+[`canon.mcp.W001`](23-checks-and-diagnostics.md#findings-and-coverage).
+Use FastAPI for protected HTTP routes. FastMCP `@server.custom_route`
+routes are public.
 
 ## Middleware
 

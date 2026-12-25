@@ -66,8 +66,8 @@ check was skipped or incomplete.
 | `canon.routing.E002` | Duplicate HTTP operation IDs. |
 | `canon.routing.E003` | Two HTTP routes share a method and path. |
 | `canon.routing.E004` | Two WebSocket routes share a path. |
-| `canon.mcp.E001` | An HTTP route shadows the MCP endpoint. |
-| `canon.mcp.E002` | An MCP auth or middleware factory failed. |
+| `canon.mcp.E001` | An HTTP route shadows the MCP endpoint or an OAuth discovery route. |
+| `canon.mcp.E002` | MCP authentication, discovery routes or middleware failed to initialize. |
 | `canon.mcp.E003` | An MCP extension cannot be configured. |
 | `canon.mcp.E004` | Two MCP tools, prompts or resources share [an exposed name](12-mcp.md#a-tool). |
 | `canon.mcp.W001` | The root router has gates and a feature mounts a server, but the MCP endpoint has [no authentication](12-mcp.md#authentication). |

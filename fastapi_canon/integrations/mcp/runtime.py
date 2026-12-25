@@ -15,9 +15,12 @@ from starlette.types import Lifespan, Scope
 from fastapi_canon.errors import FeatureConfigurationError
 
 from .component_validation import ComponentValidation
+from .configuration import MOUNTED_ENDPOINT_PATH
 from .dependencies import application_container, operation_scope
 
 if TYPE_CHECKING:
+    from starlette.routing import Route
+
     from .configuration import McpRuntime
     from .operations import OperationSource
     from .options import McpOptions, MountOptions
@@ -68,10 +71,14 @@ def install_mcp(
     path: str,
     container: AsyncContainer | None,
     server: FastMCP,
+    discovery: Sequence[Route],
 ) -> Lifespan[FastAPI]:
     for source in sources:
         server.mount(source.server, namespace=source.namespace)
-    mcp_app = server.http_app(path="/", stateless_http=options.stateless_http)
+    mcp_app = server.http_app(
+        path=MOUNTED_ENDPOINT_PATH, stateless_http=options.stateless_http
+    )
+    app.router.routes.extend(discovery)
     app.mount(path, mcp_app)
     if container is None:
         return mcp_app.lifespan
@@ -99,11 +106,23 @@ def validate_mounts(mounts: Sequence[MountOptions], *, masked: bool) -> None:
         servers.add(id(mount.server))
 
 
-def validate_routes(app: FastAPI, routers: tuple[APIRouter, ...], path: str) -> None:
+def validate_routes(
+    app: FastAPI,
+    routers: tuple[APIRouter, ...],
+    path: str,
+    *,
+    discovery: Sequence[Route],
+) -> None:
+    methods: tuple[str, ...] = ("GET", "POST", "DELETE")
+    endpoints = [
+        (path, methods),
+        (path + "/", methods),
+        *((item.path, tuple(sorted(item.methods or {"GET"}))) for item in discovery),
+    ]
     for router in (app.router, *routers):
         for route in router.routes:
-            for endpoint in (path, path + "/"):
-                for method in ("GET", "POST", "DELETE"):
+            for endpoint, verbs in endpoints:
+                for method in verbs:
                     scope: Scope = {
                         "type": "http",
                         "path": endpoint,

@@ -47,21 +47,23 @@ class Mcp(McpOptions):
         root = context.root_router
         path = self.path if root is None else root.prefix + self.path
         try:
-            validate_routes(context.app, context.routers, path)
-        except FeatureConfigurationError as error:
-            raise IntegrationError(
-                "canon.mcp.E001",
-                str(error),
-                "Move the conflicting HTTP route or choose a different MCP path.",
-            ) from error
-        try:
             runtime = prepare_runtime(self, context.container)
         except FeatureConfigurationError as error:
             raise IntegrationError(
                 "canon.mcp.E002",
                 str(error),
-                "Use synchronous factories that borrow the APP container without "
-                "starting resources.",
+                "Check the auth provider and use synchronous factories that "
+                "borrow the APP container without starting resources.",
+            ) from error
+        try:
+            validate_routes(
+                context.app, context.routers, path, discovery=runtime.discovery
+            )
+        except FeatureConfigurationError as error:
+            raise IntegrationError(
+                "canon.mcp.E001",
+                str(error),
+                "Move the conflicting HTTP route or choose a different MCP path.",
             ) from error
         name = self.name if self.name is not None else context.app.title
         try:
@@ -89,7 +91,13 @@ class Mcp(McpOptions):
             check_authentication(context, path)
         return Installer(
             lambda app, container: install_mcp(
-                app, sources, self, path=path, container=container, server=server
+                app,
+                sources,
+                self,
+                path=path,
+                container=container,
+                server=server,
+                discovery=runtime.discovery,
             ),
             mcp_endpoints=(McpEndpointInfo(path, authenticated),),
             mcp_operations=tuple(
