@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+- Replace `auth=` on MCP tools, resources and prompts with a `requires=` gate
+  that checks the caller's permissions. Gates protect calls and leave operations
+  visible in listings. Keep endpoint authentication on [`Mcp(auth=...)`](docs/12-mcp.md#authentication).
+- In MCP middleware, catch `DeclaredMcpError` instead of `DeclaredToolError`.
+  It covers tools, resources and prompts.
 - Move registrations on `McpRoutes` and `WebSocketRoutes` parameters to module
   level for [complete analysis](docs/07-error-checking.md#transports). The checker
   now reports `CAN003` for these helpers and fails with `--require-complete`.

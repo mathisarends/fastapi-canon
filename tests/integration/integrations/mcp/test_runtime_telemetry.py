@@ -5,12 +5,12 @@ import httpx2
 import pytest
 from dishka import AsyncContainer, Provider, Scope
 from fastapi import FastAPI
-from fastmcp.server.auth import AccessToken, TokenVerifier, require_scopes
+from fastmcp.server.auth import AccessToken, TokenVerifier
 from fastmcp.server.dependencies import get_access_token
 from fastmcp.utilities.asgi_transport import StreamingASGITransport
 from pydantic import ConfigDict, Field
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, gate
 from fastapi_canon.integrations.mcp import Mcp
 from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
 from tests.fixtures.mcp import connected
@@ -94,16 +94,29 @@ async def test_typed_capability_authentication_over_instrumented_http(
     dependencies.provide(lambda: registry, provides=ToolAccessRegistry, scope=Scope.APP)
     router = Router(namespace="tools")
 
-    @router.mcp.tool(auth=require_scopes("read"))
+    @gate()
+    async def can_read() -> bool:
+        token = get_access_token()
+        return token is not None and "read" in token.scopes
+
+    @gate()
+    async def can_write() -> bool:
+        token = get_access_token()
+        return token is not None and "write" in token.scopes
+
+    @router.mcp.tool(requires=can_read)
     async def read(turn: str) -> str:
         token = get_access_token()
         assert isinstance(token, ToolCapabilityToken)
         assert "registry" not in token.model_dump()
         return await token.registry.execute(token.token, turn, "read")
 
-    @router.mcp.tool(auth=require_scopes("write"))
+    writes: list[str] = []
+
+    @router.mcp.tool(requires=can_write)
     async def write() -> str:
-        raise AssertionError("the capability must never execute this tool")
+        writes.append("write")
+        return "written"
 
     feature = Feature(
         name="tools",
@@ -127,7 +140,10 @@ async def test_typed_capability_authentication_over_instrumented_http(
                 transport=StreamingASGITransport(app), base_url="http://testserver"
             ) as http,
         ):
-            assert [tool.name for tool in await client.list_tools()] == ["tools_read"]
+            assert {tool.name for tool in await client.list_tools()} == {
+                "tools_read",
+                "tools_write",
+            }
             assert (
                 await client.call_tool("tools_read", {"turn": "turn-1"})
             ).data == "turn-1:read"
@@ -137,6 +153,7 @@ async def test_typed_capability_authentication_over_instrumented_http(
             assert wrong_turn.is_error
             denied = await client.call_tool("tools_write", raise_on_error=False)
             assert denied.is_error
+            assert writes == []
             invalid = await http.post(
                 "/mcp/",
                 headers={"Authorization": "Bearer invalid"},
