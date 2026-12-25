@@ -253,8 +253,8 @@ Telemetry(sdk=sdk)
 
 For existing providers, use `Telemetry(sdk=SdkProviders(tracer_provider=tracer))`.
 Include `meter_provider=` and `logger_provider=` as needed. Supply `shutdown=`
-on `Telemetry` for cleanup at exit or on failed builds. Factories handle their
-own cleanup.
+on `Telemetry` to clean up after the app, `container()`, `run()` or
+`run_background()` exits, including failed builds. Factories handle their own cleanup.
 
 - Skip probes with `exclude=lambda scope: scope["path"] == "/health"`.
 - Record port durations with `port_metrics=True`.

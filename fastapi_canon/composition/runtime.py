@@ -26,6 +26,7 @@ from .installation import (
     INSTALLATION_STATE_KEY,
     Installation,
     installed_description,
+    integration_finalizers,
     pending_finalizers,
     validate_applied_composition,
 )
@@ -87,11 +88,13 @@ async def standalone_container(
     composition: CompositionConfig,
 ) -> AsyncGenerator[AsyncContainer, None]:
     with logging_context(composition.logging, composition.service):
-        container = prepare_standalone_container(composition)
+        finalizers = integration_finalizers(composition)
+        container = None
         try:
+            container = prepare_standalone_container(composition)
             yield container
         finally:
-            await container.close()
+            await finalizers.close(container)
 
 
 def check_composition(app: FastAPI, composition: CompositionConfig) -> CheckReport:
