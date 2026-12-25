@@ -98,7 +98,7 @@ def contracts_from_responses(
                 if error is None:
                     msg = (
                         f"route {path!r} declares an error whose exact "
-                        "definition is missing from the installed registry"
+                        "definition is missing from the installed catalog"
                     )
                     raise ErrorConfigurationError(msg)
                 if id(error) not in seen:

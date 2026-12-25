@@ -254,7 +254,7 @@ def test_install_rejects_different_registry() -> None:
     app = FastAPI()
     make_registry().install(app)
 
-    with pytest.raises(ErrorConfigurationError, match="different ErrorRegistry"):
+    with pytest.raises(ErrorConfigurationError, match="different error catalog"):
         make_registry().install(app)
 
 

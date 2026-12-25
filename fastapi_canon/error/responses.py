@@ -58,7 +58,7 @@ def compile_responses(
     grouped: dict[int, list[AnyError]] = {}
     for error in errors:
         if not registry.contains(error):
-            msg = f"error {error.code!r} does not belong to this registry"
+            msg = f"error {error.code!r} does not belong to this catalog"
             raise ErrorConfigurationError(msg)
         grouped.setdefault(error.status, []).append(error)
 

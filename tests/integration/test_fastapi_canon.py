@@ -202,7 +202,7 @@ def test_registry_reinstallation_requires_matching_options() -> None:
 
 @pytest.mark.parametrize(
     "parameter, value",
-    [("type_base", ""), ("type_base", "/relative"), ("registry_name", "")],
+    [("type_base", ""), ("type_base", "/relative"), ("catalog_name", "")],
 )
 def test_application_error_options_validate_at_declaration(
     parameter: str, value: str

@@ -180,7 +180,7 @@ def _compile_document(
         if stream is not None:
             if stream.get("version") != 1:
                 raise ErrorConfigurationError(
-                    "Canon streams require an installed error registry"
+                    "Canon streams require an installed error catalog"
                 )
             identities = stream.pop("errorIds", [])
             if inherited is not None and path in inherited:

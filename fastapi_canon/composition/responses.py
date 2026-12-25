@@ -48,7 +48,7 @@ def prepare_registry(
             registries = (("router_factory", root.error_registry), *registries)
     registry = merge_errors(
         registries,
-        name=composition.errors.registry_name,
+        name=composition.errors.catalog_name,
         type_base=composition.errors.type_base,
     )
     installed_registry = installed_catalog(app)
@@ -56,7 +56,7 @@ def prepare_registry(
         return installed_registry
     return ErrorRegistry.merge(
         *((registry,) if registry is not None else ()),
-        name=composition.errors.registry_name,
+        name=composition.errors.catalog_name,
         type_base=(
             composition.errors.type_base
             or (registry.type_base if registry is not None else None)

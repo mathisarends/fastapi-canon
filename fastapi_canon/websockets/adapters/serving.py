@@ -9,7 +9,7 @@ from fastapi.websockets import WebSocketState
 from starlette.exceptions import HTTPException
 from starlette.types import Scope
 
-from fastapi_canon.error import installed_catalog, registry_scope
+from fastapi_canon.error.catalog import installed_catalog, registry_scope
 from fastapi_canon.routing import (
     ADMISSION,
     admission_scope,

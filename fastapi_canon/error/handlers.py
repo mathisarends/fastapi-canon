@@ -65,17 +65,17 @@ def install_handlers(
     if installed is registry:
         if getattr(app.state, INSTALLED_HANDLERS_STATE_KEY, None) != options:
             raise ErrorConfigurationError(
-                "ErrorRegistry is already installed with different normalization options"
+                "the error catalog is already installed with different normalization options"
             )
         return
     if installed is not None:
-        msg = "a different ErrorRegistry is already installed on this application"
+        msg = "a different error catalog is already installed on this application"
         raise ErrorConfigurationError(msg)
     if app.openapi_schema is not None:
-        msg = "install ErrorRegistry before generating or caching OpenAPI"
+        msg = "install the error catalog before generating or caching OpenAPI"
         raise ErrorConfigurationError(msg)
     if app.middleware_stack is not None:
-        raise ErrorConfigurationError("install ErrorRegistry before the app starts")
+        raise ErrorConfigurationError("install the error catalog before the app starts")
 
     registry.require_resolved()
     if (
