@@ -605,3 +605,35 @@ async def test_dedicated_session_rejects_connection_options_for_shared_transport
                     "The supplied transport cannot implement connection options"
                 )
         assert await api.ping() == "from adapter"
+
+
+async def test_cancelling_a_stream_cannot_displace_the_next_streams_first_message(
+    sdk: ModuleType,
+) -> None:
+    class ClosingAdapter(StreamAdapter):
+        async def request(self, method, params=None, *, metadata=None):
+            if method.endswith(".cancel") and params["streamId"] == first:
+                await self.publish(first, "late")
+                await self.publish(second, "first message")
+            return await super().request(method, params, metadata=metadata)
+
+    transport = ClosingAdapter()
+    async with (
+        asyncio.timeout(5),
+        sdk.ApiClient(
+            "https://unused.test", websocket=sdk.WebSocketAdapter(transports=transport)
+        ) as api,
+    ):
+        left, right = api.jobs.updates(), api.jobs.updates()
+        a = asyncio.create_task(left.__aenter__())
+        first = await transport.opened.get()
+        transport.acknowledge[first].set()
+        await a
+        b = asyncio.create_task(right.__aenter__())
+        second = await transport.opened.get()
+        await left.aclose()
+        transport.acknowledge[second].set()
+        await b
+        await transport.publish(second, "next message")
+        assert (await anext(right)).data == "first message"
+        assert (await anext(right)).data == "next message"

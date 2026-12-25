@@ -814,27 +814,39 @@ class WebSocketClientCore:
                 ):
                     raise
             finally:
-                if subscriber in hub.subscribers:
+                subscriber.finish(_STREAM_ENDED)
+                try:
+                    if subscription_id is not None:
+                        await self._cancel_subscription(
+                            route, subscription_id, transport
+                        )
+                finally:
                     hub.subscribers.remove(subscriber)
                     hub.discard_unclaimed(route.method)
-                closing = self._closing.is_set()
-                if subscription_id is not None and not (
-                    closing and self._close_transport
-                ):
-                    timeout = _CLOSE_CANCEL_TIMEOUT_SECONDS if closing else None
-                    with suppress(Exception):
-                        async with asyncio.timeout(timeout):
-                            await self._request_attempt(
-                                WebSocketRouteInfo(
-                                    method=f"{route.method}.cancel",
-                                    connection=route.connection,
-                                    result_adapter=TypeAdapter(Any),
-                                ),
-                                {"streamId": subscription_id},
-                                1,
-                                str(uuid4()),
-                                transport,
-                            )
+
+    async def _cancel_subscription(
+        self,
+        route: WebSocketStreamInfo[Any],
+        subscription_id: str,
+        transport: ClientTransport,
+    ) -> None:
+        closing = self._closing.is_set()
+        if closing and self._close_transport:
+            return
+        timeout = _CLOSE_CANCEL_TIMEOUT_SECONDS if closing else None
+        with suppress(Exception):
+            async with asyncio.timeout(timeout):
+                await self._request_attempt(
+                    WebSocketRouteInfo(
+                        method=f"{route.method}.cancel",
+                        connection=route.connection,
+                        result_adapter=TypeAdapter(Any),
+                    ),
+                    {"streamId": subscription_id},
+                    1,
+                    str(uuid4()),
+                    transport,
+                )
 
     async def _stream_transport(self, connection: str | None) -> ClientTransport | None:
         opening = asyncio.create_task(self._transport_for(connection))

@@ -375,3 +375,32 @@ for (const options of [{ reconnect: true }, { onStateChange() {} }]) {
     /WebSocketAdapter/,
   );
 }
+
+{
+  const transport = streamAdapter();
+  const client = createClient({
+    baseUrl: "https://unused.test",
+    websocket: { transports: transport },
+  });
+  const a = client.jobs.updates();
+  const left = await transport.opening();
+  left.acknowledge();
+  const first = await a;
+  const b = client.jobs.updates();
+  const right = await transport.opening();
+  const request = transport.request.bind(transport);
+  transport.request = async (method, params) => {
+    if (method.endsWith(".cancel") && params.streamId === left.streamId) {
+      await transport.publish(left.streamId, "late");
+      await transport.publish(right.streamId, "first message");
+    }
+    return request(method, params);
+  };
+  await first.close();
+  right.acknowledge();
+  const second = await b;
+  await transport.publish(right.streamId, "next message");
+  assert.equal((await second.next()).value.data, "first message");
+  assert.equal((await second.next()).value.data, "next message");
+  await client.close();
+}

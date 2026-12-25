@@ -1792,8 +1792,7 @@ export class WebSocketClientCore {
         )
           throw error;
       } finally {
-        hub.subscribers.delete(subscriber);
-        hub.discardUnclaimed(route.method);
+        subscriber.queue.end();
         if (streamId !== undefined && !(this.#closed && this.#closeTransport)) {
           try {
             await this.#controlRequest(
@@ -1809,6 +1808,8 @@ export class WebSocketClientCore {
             /* the connection may already be closed */
           }
         }
+        hub.subscribers.delete(subscriber);
+        hub.discardUnclaimed(route.method);
       }
     }
   }
