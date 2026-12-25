@@ -65,7 +65,7 @@ if (process.argv[3] === "True") {
     room: "lobby",
     mode: "png",
     frameTag: ["a&b", "c"],
-    "max-width": 80,
+    maxWidth: 80,
     class: "old",
   });
   await tagged.receive();

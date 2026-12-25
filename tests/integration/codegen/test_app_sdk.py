@@ -111,6 +111,9 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
     contract["paths"]["/projects/{project_id}/events"]["get"]["parameters"].append(
         {"name": "X-Stream-Tag", "in": "header", "required": True, "schema": _STRING}
     )
+    contract["paths"]["/projects/{project_id}"]["get"]["parameters"].append(
+        {"name": "include_members", "in": "query", "schema": {"type": "boolean"}}
+    )
     stream = contract["paths"]["/projects/{project_id}/events"]["get"]
     content = stream["responses"]["200"]["content"]
     content["text/event-stream; charset=utf-8"] = content.pop("text/event-stream")
@@ -366,6 +369,8 @@ def test_websocket_model_alias_cannot_overwrite_internal_envelope(
         ("required-nullable", "Unsupported wire shape"),
         ("nullable-items", "Unsupported wire shape"),
         ("shared-input", "names both a path parameter and a query parameter"),
+        ("camel-input", r"item_id.*itemId"),
+        ("camel-body", r"body"),
         ("2XX", "Unsupported response status"),
         ("default", "Unsupported response status.*default"),
     ],
@@ -405,6 +410,14 @@ def test_invalid_http_contract_leaves_prior_output_intact(
     elif change == "deepObject":
         params = paths["/path/{item_id}"]["get"]["parameters"]
         next(p for p in params if p["in"] == "query")["style"] = change
+    elif change == "camel-input":
+        paths["/path/{item_id}"]["get"]["parameters"].append(
+            {"name": "itemId", "in": "query", "schema": _STRING}
+        )
+    elif change == "camel-body":
+        paths["/body"]["post"]["parameters"] = [
+            {"name": "Body", "in": "query", "schema": _STRING}
+        ]
     elif change == "shared-input":
         paths["/path/{item_id}"]["get"]["parameters"].append(
             {"name": "item_id", "in": "query", "schema": _STRING}
@@ -510,6 +523,25 @@ def test_an_operation_cannot_replace_a_socket_url_method(
     )
     with pytest.raises(ClientNameError, match=f"collision at {member}"):
         generate(load_config(config))
+
+
+def test_viewer_rejects_duplicate_typescript_parameters(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.app_sdk_webrtc:app",
+        ),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    path = tmp_path / "contracts/webrtc.json"
+    contract = json.loads(path.read_bytes())
+    viewer = next(s for s in contract["sessions"] if s["name"] == "cameras.watch")
+    viewer["query"]["cameraId"] = viewer["query"]["quality"]
+    path.write_text(json.dumps(contract))
+    with pytest.raises(ClientNameError, match=r"camera_id.*cameraId"):
+        generate(load_config(config), offline=True)
 
 
 def test_generated_viewer_paths_options_and_cancellation(tmp_path: Path) -> None:

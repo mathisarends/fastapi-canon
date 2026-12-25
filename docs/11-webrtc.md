@@ -67,7 +67,7 @@ an expiry.
 For the tracker above, give an autoplaying video element the session stream.
 
 ```ts
-const session = await api.trackers.video({ tracker_id: 42 });
+const session = await api.trackers.video({ trackerId: 42 });
 video.srcObject = session.stream;
 stop.onclick = () => void session.close();
 await session.waitForFirstFrame({ timeoutMs: 5000 });

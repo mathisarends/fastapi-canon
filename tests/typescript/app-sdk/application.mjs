@@ -41,6 +41,9 @@ const api = createClient({
     async getCredentials({ transport, url, signal }) {
       assert.equal(signal.aborted, false);
       assert.equal(url.host, new URL(baseUrl).host);
+      if (transport === "http" && url.pathname === "/projects/1") {
+        assert.equal(url.search, "?include_members=true");
+      }
       const current = token;
       seen.push(transport);
       if (seen.length === 2) ready.resolve();
@@ -86,13 +89,13 @@ const writer = createClient({
 });
 async function events(id) {
   return Array.fromAsync(
-    api.projects.events({ project_id: id, "X-Stream-Tag": "test" }),
+    api.projects.events({ projectId: id, xStreamTag: "test" }),
   );
 }
 try {
   await assert.rejects(
     Array.fromAsync(
-      writer.projects.start({ project_id: 1, "X-Stream-Tag": "test" }),
+      writer.projects.start({ projectId: 1, xStreamTag: "test" }),
     ),
     (error) => error instanceof HttpError && error.status === 401,
   );
@@ -100,7 +103,7 @@ try {
   assert.deepEqual(seen, []);
   // Both requests start with the expired token and repeat after one shared refresh.
   const renewed = await Promise.all([
-    api.projects.get({ project_id: 1 }),
+    api.projects.get({ projectId: 1, includeMembers: true }),
     events(1),
   ]);
   assert.deepEqual(renewed, [{ id: 1 }, [{ sequence: 1 }]]);
@@ -121,7 +124,7 @@ try {
   await session.projects.cancel({ project_id: 1 });
   assert.equal(renewals, 1);
   for (const [run, status] of [
-    [() => api.projects.get({ project_id: 0 }), 404],
+    [() => api.projects.get({ projectId: 0 }), 404],
     [() => events(0), 404],
     [() => events(2), undefined],
     [() => api.projects.cancel({ project_id: 0 }), undefined],
@@ -144,14 +147,14 @@ try {
   }
   await api.close();
   await api.close();
-  await assert.rejects(api.projects.get({ project_id: 1 }), {
+  await assert.rejects(api.projects.get({ projectId: 1 }), {
     name: "AbortError",
   });
   await assert.rejects(api.projects.cancel({ project_id: 1 }), {
     name: "AbortError",
   });
   await assert.rejects(events(1));
-  assert.deepEqual(await other.projects.get({ project_id: 1 }), { id: 1 });
+  assert.deepEqual(await other.projects.get({ projectId: 1 }), { id: 1 });
 } finally {
   await Promise.all([api.close(), other.close(), writer.close(), session.close()]);
 }

@@ -227,6 +227,11 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   and opt into reconnecting a session with `connect(reconnect=True)`.
   Rename models or namespaces that collide with the new WebSocket exports.
   After a shared connection fails, a new call can open a fresh connection.
+- Regenerate TypeScript clients and pass path, query and header parameters
+  in camelCase across HTTP, SSE, socket URLs, binary streams and WebRTC.
+  For example, use `get({ projectId: 42, includeMembers: true })` and
+  `xRequestId` for `X-Request-ID`. Resolve conflicting aliases in the contract.
+  URLs and header names sent to the service stay unchanged.
 
 ### Added
 

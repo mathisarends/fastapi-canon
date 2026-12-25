@@ -14,9 +14,8 @@ from fastapi_canon.codegen.http_contract import (
     HttpRequest,
     http_endpoints,
 )
-from fastapi_canon.codegen.identifiers import operation_path
+from fastapi_canon.codegen.identifiers import operation_path, typescript_fields
 from fastapi_canon.codegen.identifiers import typescript_identifier as identifier
-from fastapi_canon.codegen.schema_emitter import property_name
 from fastapi_canon.errors import CanonError
 
 from .layout import BODY_INDENT, Code, call
@@ -67,12 +66,15 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
         raise UnsupportedContractError("Fetch does not support TRACE")
     referenced = types.references
     result_types, responses = _response_types(types, endpoint.responses)
+    fields = typescript_fields(
+        [*(p.name for p in parameters), *(["body"] if request else [])], owner=source
+    )
     inputs = []
     required = False
     for p in parameters:
         required |= p.required
         inputs.append(
-            f"{property_name(p.name)}{'' if p.required else '?'}: {types.expression(p.schema, use='input')}"
+            f"{fields[p.name]}{'' if p.required else '?'}: {types.expression(p.schema, use='input')}"
         )
     if request and method in {"get", "head"}:
         raise UnsupportedContractError("Fetch cannot send a body with GET or HEAD")
@@ -147,9 +149,7 @@ def path_expression(path: str) -> str:
 
 
 def input_expression(wire: str) -> str:
-    if re.fullmatch(r"[A-Za-z_$][A-Za-z0-9_$]*", wire):
-        return "input." + wire
-    return f"input[{json.dumps(wire)}]"
+    return "input." + identifier(wire)
 
 
 def _template_part(index: int, part: str) -> str:

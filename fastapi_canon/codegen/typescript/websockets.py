@@ -141,12 +141,12 @@ def _socket_url(op: SocketDecl, path: tuple[str, ...]) -> SdkOperation:
     required = any(variable.required for variable in op.call_variables)
     required = required or any(item.required for item in op.query)
     optional = "" if required else "?"
-    values: list[str | dict[str, Code]] = ["input"] if inputs else []
-    if op.query:
-        values = [
-            {item.name: Code(text=input_value(item.name)) for item in group}
-            for group in (op.call_variables, op.query)
-        ]
+    values = [
+        {item.name: Code(text=input_value(item.name)) for item in group}
+        for group in (op.call_variables, op.query)
+    ]
+    while values and not values[-1]:
+        values.pop()
     socket = f"sockets.{typescript_identifier(op.wire_name)}"
     return SdkOperation(
         path=path,

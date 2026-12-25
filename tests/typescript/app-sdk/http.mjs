@@ -148,10 +148,10 @@ const api = createClient({
 });
 try {
   const input = {
-    item_id: "a/b ?#%!",
-    "X-ID": "a,b",
+    itemId: "a/b ?#%!",
+    xId: "a,b",
     ids: ["x&y", "\u00fc"],
-    page_size: 2,
+    pageSize: 2,
     empty: "",
     body: "search",
   };
@@ -165,11 +165,11 @@ try {
   assert.equal(echo.base, "local");
   assert.equal((await api.wire.shared()).base, "shared");
   await assert.rejects(
-    api.wire.encode({ ...input, item_id: ".." }),
+    api.wire.encode({ ...input, itemId: ".." }),
     /Dot segments/,
   );
   await assert.rejects(
-    api.wire.encode({ ...input, item_id: undefined }),
+    api.wire.encode({ ...input, itemId: undefined }),
     /Missing path/,
   );
   for (const [status, type, run] of [

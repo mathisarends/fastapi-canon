@@ -120,8 +120,8 @@ import { createClient } from "@example/projects";
 
 const api = createClient({ baseUrl: "http://127.0.0.1:8000" });
 try {
-  const project = await api.projects.get({ project_id: 1 });
-  for await (const event of api.projects.events({ project_id: project.id })) {
+  const project = await api.projects.get({ projectId: 1 });
+  for await (const event of api.projects.events({ projectId: project.id })) {
     console.log(event.sequence);
   }
   await api.projects.cancel({ project_id: project.id });
@@ -130,7 +130,7 @@ try {
 }
 ```
 
-Use wire names and put request data in `body`. `api.close()` cancels active
+Use camelCase for path, query and header parameters. Put request data in `body`. `api.close()` cancels active
 requests and event streams.
 
 ## WebSocket connections
@@ -161,7 +161,7 @@ url = api.browser.rfb_url(browser_id="one")
 ```
 
 ```ts
-const url = api.browser.rfbUrl({ browser_id: "one" });
+const url = api.browser.rfbUrl({ browserId: "one" });
 ```
 
 You own that connection. The client's auth, reconnection and `close()` do not cover it.

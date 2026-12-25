@@ -112,12 +112,13 @@ def socket_signature(
 ) -> str:
     name = typescript_identifier(stream.operation_name)
     fields = [
-        f"readonly {property_key(variable.name)}{'' if variable.required else '?'}: "
+        f"readonly {typescript_identifier(variable.name)}"
+        f"{'' if variable.required else '?'}: "
         f"{connection_variable_type(variable)}"
         for variable in stream.call_variables
     ]
     fields.extend(
-        f"readonly {property_key(item.name)}{'' if item.required else '?'}: "
+        f"readonly {typescript_identifier(item.name)}{'' if item.required else '?'}: "
         f"{ts_type(item.type)}"
         for item in stream.query
     )
@@ -278,8 +279,7 @@ def is_discriminator(name: str, expression: TypeExpr) -> bool:
 
 
 def input_value(name: str) -> str:
-    key = property_key(name)
-    return f"input?.{name}" if key == name else f"input?.[{key}]"
+    return "input?." + typescript_identifier(name)
 
 
 _UNTYPED_SOCKETS: dict[tuple[str, ...], str] = {

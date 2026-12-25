@@ -1,7 +1,7 @@
 from typing import Any
 
+from fastapi_canon.codegen.identifiers import typescript_fields
 from fastapi_canon.codegen.identifiers import typescript_identifier as identifier
-from fastapi_canon.codegen.schema_emitter import property_name
 
 from .layout import BODY_INDENT, Code, call
 from .operations import (
@@ -30,8 +30,9 @@ def webrtc_transport(
 
 def _viewer(session: dict[str, Any], types: SchemaTypes) -> SdkOperation:
     name, path = session["name"], session["path"]
+    fields = typescript_fields([*session["parameters"], *session["query"]], owner=name)
     inputs = [
-        f"{property_name(key)}: {types.expression(schema, use='input')}"
+        f"{fields[key]}: {types.expression(schema, use='input')}"
         for key, schema in session["parameters"].items()
     ]
     required = bool(inputs)
@@ -40,7 +41,7 @@ def _viewer(session: dict[str, Any], types: SchemaTypes) -> SdkOperation:
         required |= field["required"]
         marker = "" if field["required"] else "?"
         annotation = types.expression(field["schema"], use="input")
-        inputs.append(f"{property_name(key)}{marker}: {annotation}")
+        inputs.append(f"{fields[key]}{marker}: {annotation}")
     arguments = (input_argument(inputs, required=required),) if inputs else ()
     target: dict[str, Any] = {
         "path": Code(text=path_expression(path)),
