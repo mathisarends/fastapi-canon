@@ -68,6 +68,7 @@ class PythonMethod:
     url: Self | None = None
     session: tuple[str, ...] = ()
     connection: str = ""
+    path_variables: Mapping[str, str] = field(default_factory=dict)
     imports: frozenset[str] = frozenset()
     models: frozenset[str] = frozenset()
     annotations: Mapping[str, Set[str]] = field(default_factory=dict)

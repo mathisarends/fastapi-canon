@@ -1,16 +1,16 @@
 import keyword
-from collections.abc import Iterable, Mapping, Set
+from collections.abc import Iterable, Iterator, Mapping, Set
 from dataclasses import dataclass
 from typing import NamedTuple
 
 from fastapi_canon.codegen.errors import ClientNameError
-from fastapi_canon.codegen.identifiers import schema_name
+from fastapi_canon.codegen.identifiers import python_identifier, schema_name
 from fastapi_canon.codegen.models import AUTH_TYPES, websocket_types
 from fastapi_canon.codegen.operations import SdkOperations
 from fastapi_canon.codegen.problems import websocket_errors
 from fastapi_canon.codegen.templating import python_import
 
-from .http import NAMESPACE_IMPORTS, PythonMethod, python_string
+from .http import NAMESPACE_IMPORTS, PythonMethod, mapping, python_string
 
 type _Namespace = dict[str, PythonMethod | _Namespace]
 _ROOT = (
@@ -22,6 +22,7 @@ _ROOT = (
     "TransportError",
 )
 _SESSION = frozenset({"state", "closed", "aclose"})
+_CONNECT_PARAMETERS = frozenset({"self", "reconnect", "on_state_change"})
 _RESERVED = frozenset(
     {
         "Context",
@@ -244,20 +245,9 @@ def _class(
                     ("sessions", "AsyncIterator", "asynccontextmanager")
                 )
                 lines.append("        self._ctx = ctx")
-                methods.extend(
-                    [
-                        "",
-                        "    @asynccontextmanager",
-                        "    async def connect(",
-                        "        self, *, reconnect: bool = False,",
-                        "        on_state_change: WebSocketStateHandler | None = None,",
-                        f"    ) -> AsyncIterator[{child}]:",
-                        "        async with self._ctx.session(",
-                        f"            {_connections(entry)}, reconnect=reconnect, on_state_change=on_state_change,",
-                        "        ) as websocket:",
-                        f"            yield {child}(websocket)",
-                    ]
-                )
+                if any("Literal[" in item for item in _path_variables(entry).values()):
+                    imports.used.add("Literal")
+                methods.extend(_connect_method(".".join(path), entry, session=child))
             else:
                 lines.append(f"        self.{key} = {child}({arg})")
         elif entry.socket:
@@ -288,19 +278,52 @@ def _class(
     return name
 
 
-def _connections(members: _Namespace) -> str:
-    names = sorted(_session_connections(members))
-    return "(" + "".join(python_string(name) + ", " for name in names) + ")"
+def _connect_method(namespace: str, members: _Namespace, *, session: str) -> list[str]:
+    names = {method.connection for method in _session_methods(members)}
+    connections = "".join(
+        python_string(name) + ", " for name in sorted(filter(None, names))
+    )
+    variables = _path_variables(members)
+    parameters = [*_CONNECT_PARAMETERS, *map(python_identifier, variables)]
+    if len(set(parameters)) < len(parameters):
+        raise ClientNameError(
+            f"URL variables of {namespace}.connect() collide with each other or with "
+            f"its options: {', '.join(variables)}"
+        )
+    values = [f"{python_string(name)}: {python_identifier(name)}" for name in variables]
+    return [
+        "",
+        "    @asynccontextmanager",
+        "    async def connect(",
+        "        self, *,",
+        *(
+            f"        {python_identifier(name)}: {annotation},"
+            for name, annotation in variables.items()
+        ),
+        "        reconnect: bool = False,",
+        "        on_state_change: WebSocketStateHandler | None = None,",
+        f"    ) -> AsyncIterator[{session}]:",
+        "        async with self._ctx.session(",
+        f"            ({connections}), {mapping('', values)},",
+        "            reconnect=reconnect, on_state_change=on_state_change,",
+        "        ) as websocket:",
+        f"            yield {session}(websocket)",
+    ]
 
 
-def _session_connections(members: _Namespace) -> set[str]:
-    connections: set[str] = set()
+def _path_variables(members: _Namespace) -> dict[str, str]:
+    variables: dict[str, str] = {}
+    for method in _session_methods(members):
+        variables.update(method.path_variables)
+    return variables
+
+
+def _session_methods(members: _Namespace) -> Iterator[PythonMethod]:
     for entry in members.values():
         if isinstance(entry, dict):
-            connections |= _session_connections(entry)
-        elif entry.connection:
-            connections.add(entry.connection)
-    return connections
+            yield from _session_methods(entry)
+        else:
+            yield entry
 
 
 def _url_method(name: str, method: PythonMethod) -> list[str]:

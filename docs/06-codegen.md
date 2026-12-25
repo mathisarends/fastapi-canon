@@ -115,6 +115,19 @@ await using terminal = await api.terminal.connect({ signal, reconnect: true });
 await terminal.write({ data: "ls\n" });
 ```
 
+Pass path variables of a [router's WebSocket](20-routers.md#give-a-router-its-own-websocket)
+to `connect()`. Such a router needs a `namespace`:
+
+```python
+async with api.projects.connect(project_id="42", reconnect=True) as project:
+    await project.rename(title="Updated")
+```
+
+```ts
+await using project = await api.projects.connect({ projectId: "42" }, { reconnect: true });
+await project.rename({ title: "Updated" });
+```
+
 Shared connections reconnect with `websocket=WebSocketOptions(reconnect=True)` or
 `websocket: { reconnect: true }`.
 

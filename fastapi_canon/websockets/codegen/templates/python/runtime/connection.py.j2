@@ -236,7 +236,7 @@ class WebSocketTransportPool[ConnectionT: str]:
     def _start(self, name: ConnectionT) -> asyncio.Task[ClientTransport]:
         task = self._connecting.get(name)
         if task is None or task.done():
-            task = asyncio.create_task(self._connect(name))
+            task = asyncio.create_task(self._connect(name, self._endpoints[name].url))
             self._connecting[name] = task
 
             def done(result: asyncio.Task[ClientTransport]) -> None:
@@ -290,13 +290,12 @@ class WebSocketTransportPool[ConnectionT: str]:
                 ) from None
             raise
 
-    async def _connect(self, name: ConnectionT) -> ClientTransport:
+    async def _connect(self, name: ConnectionT, url: str) -> ClientTransport:
         recovering = name in self._ever_connected
         if not recovering:
             self._transition(name, WebSocketConnectionState.CONNECTING, first=True)
         delay = self._reconnect_initial_delay_seconds
         attempts = 0
-        endpoint = self._endpoints[name]
         while not self._closing.is_set():
             attempts += 1
             waiting = asyncio.timeout(self._request_timeout_seconds)
@@ -304,7 +303,7 @@ class WebSocketTransportPool[ConnectionT: str]:
                 async with waiting:
                     if self._auth and (expired := self._expired.pop(name, None)):
                         if not await self._auth.renew(
-                            AuthContext("websocket", endpoint.url), self._versions[name]
+                            AuthContext("websocket", url), self._versions[name]
                         ):
                             self._terminal(name, expired)
                             raise expired
@@ -313,8 +312,8 @@ class WebSocketTransportPool[ConnectionT: str]:
                             asyncio.get_running_loop().time(),
                         )
                     transport, self._versions[name] = await self._transport_factory(
-                        endpoint.url,
-                        subprotocols=endpoint.subprotocols,
+                        url,
+                        subprotocols=self._endpoints[name].subprotocols,
                         request_timeout_seconds=self._request_timeout_seconds,
                         stream_queue_size=self._stream_queue_size,
                         stream_overflow=self._stream_overflow,

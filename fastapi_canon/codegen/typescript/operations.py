@@ -1,7 +1,7 @@
 import json
 import re
 from collections.abc import Iterator, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import chain
 from typing import Any, Self
 
@@ -39,6 +39,7 @@ class SdkOperation:
     doc: str = ""
     session: tuple[str, ...] | None = None
     connection: str | None = None
+    path_variables: Mapping[str, str] = field(default_factory=dict)
     url: Self | None = None
 
 

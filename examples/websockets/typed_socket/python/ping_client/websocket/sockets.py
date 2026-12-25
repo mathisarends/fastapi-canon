@@ -89,7 +89,6 @@ def resolve_socket_endpoint(
             socket.url,
             socket.variables,
             supplied,
-            path_values=values,
             query=query,
         ),
         message_types=socket.message_types,

@@ -157,6 +157,7 @@ class {{ client_name }}:
 {% endif %}        middleware: Iterable[WebSocketClientMiddleware] = (),
         lazy: bool = False,
         open_connections: Iterable[{{ "ConnectionName" if connections else "str" }}] | None = None,
+        path_variables: Mapping[str, str] | None = None,
         reconnect: bool = False,
         reconnect_initial_delay_seconds: float = 0.25,
         reconnect_max_delay_seconds: float = 5.0,
@@ -235,8 +236,12 @@ class {{ client_name }}:
             return opened
 {% endif %}
         pool = WebSocketTransportPool(
-{% if connections | length == 1 %}            endpoints=resolve_endpoints(variables, overrides),
-{% elif connections %}            endpoints=resolve_endpoints(variables, connections),
+{% if connections | length == 1 %}            endpoints=resolve_endpoints(
+                {**variables, **(path_variables or {})}, overrides
+            ),
+{% elif connections %}            endpoints=resolve_endpoints(
+                {**variables, **(path_variables or {})}, connections
+            ),
 {% else %}            endpoints=(),
 {% endif %}            auth=auth,
             transport_factory=open_transport,
