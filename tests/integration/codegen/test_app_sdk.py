@@ -554,6 +554,7 @@ def test_websocket_model_alias_cannot_overwrite_internal_envelope(
         ("camel-intersection", r"alias-id.*alias_id"),
         ("camel-model", r"screen-name.*screen_name"),
         ("camel-input", r"item_id.*itemId"),
+        ("unicode-normalization", "field collision.*größe"),
         ("camel-body", r"body"),
         ("2XX", "Unsupported response status"),
         ("default", "Unsupported response status.*default"),
@@ -604,6 +605,10 @@ def test_invalid_http_contract_leaves_prior_output_intact(
     elif change == "camel-model":
         document["components"]["schemas"]["Echo"]["properties"].update(
             {"screen-name": _STRING, "screen_name": _STRING}
+        )
+    elif change == "unicode-normalization":
+        document["components"]["schemas"]["Echo"]["properties"].update(
+            {"gro\u0308ße": _STRING, "größe": _STRING}
         )
     elif change == "camel-input":
         paths["/path/{item_id}"]["get"]["parameters"].append(
@@ -1065,3 +1070,23 @@ def test_viewer_exports_cannot_shadow_models(tmp_path: Path, model: str) -> None
     generate(load_config(config), offline=True)
     if model == "ViewerSession":
         _build(tmp_path)
+
+
+def test_typescript_keeps_unicode_operation_and_parameter_names(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    document = _http_contract()
+    operation = document["paths"]["/shared"]["get"]
+    operation["operationId"] = "maße.höhe_ändern"
+    operation["parameters"] = [
+        {"in": "query", "name": "höhe_in_cm", "required": True, "schema": _STRING}
+    ]
+    contract = tmp_path / "contracts/openapi.json"
+    contract.write_text(json.dumps(document))
+    generate(load_config(config), offline=True)
+    manifest = json.loads((tmp_path / "sdk/.canon-app-sdk.json").read_bytes())
+    assert (
+        manifest["operations"]["http:maße.höhe_ändern"]["client"] == "maße.höheÄndern"
+    )
+    _build(tmp_path, "unicode-consumer.ts")

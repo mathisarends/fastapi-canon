@@ -14,6 +14,9 @@ class Member(BaseModel):
 
 class ProjectInfo(BaseModel):
     project_id: int
+    size: int = Field(alias="größe")
+    unit: str = Field(alias="maß_einheit")
+    length: int = Field(alias="la\u0308nge_in_cm")
     member_list: list[Member]
     by_name: dict[str, Member]
     extra_labels: dict[str, str]
