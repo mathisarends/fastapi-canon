@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from itertools import chain
 from typing import Any
 from urllib.parse import urlsplit
@@ -35,32 +35,63 @@ _MESSAGE_TYPES = ("text", "binary")
 
 
 def parse_connections(document: dict[str, Any]) -> tuple[ConnectionDecl, ...]:
-    return tuple(
-        ConnectionDecl(
-            name=connection["name"],
-            url=connection["url"],
-            summary=connection.get("summary", ""),
-            description=connection.get("description", ""),
-            variables=tuple(
-                ConnectionVariableDecl(
-                    name=name,
-                    default=variable["default"],
-                    description=variable.get("description", ""),
-                    enum=tuple(variable.get("enum", ())),
-                )
-                for name, variable in connection.get("variables", {}).items()
-            ),
-            transport=_transport(
-                connection.get("x-canon-transport"), connection["name"]
-            ),
+    connections: list[ConnectionDecl] = []
+    for connection in document.get("servers", ()):
+        name, url = connection["name"], connection["url"]
+        variables = _url_variables(connection, f"Connection {name!r}")
+        connections.append(
+            ConnectionDecl(
+                name=name,
+                url=url,
+                summary=connection.get("summary", ""),
+                description=connection.get("description", ""),
+                variables=variables,
+                transport=_transport(connection.get("x-canon-transport"), name),
+                call_variables=tuple(
+                    variable
+                    for variable in _call_variables(url, variables)
+                    if variable.required
+                ),
+            )
         )
-        for connection in document.get("servers", ())
-    )
+    return tuple(connections)
 
 
-def parse_binary_streams(
-    document: dict[str, Any], connection_variables: set[str]
-) -> tuple[BinaryStreamDecl, ...]:
+def connection_sessions(
+    operations: Iterable[RouteDecl | MessageStreamDecl],
+    connections: tuple[ConnectionDecl, ...],
+) -> dict[str, str]:
+    variables = {
+        connection.name: ", ".join(item.name for item in connection.call_variables)
+        for connection in connections
+        if connection.call_variables
+    }
+    dedicated = [
+        item
+        for item in operations
+        if item.session is None and item.connection in variables
+    ]
+    for item in dedicated:
+        if not item.path:
+            raise UnsupportedSchemaError(
+                f"Operation {item.wire_name!r} needs a namespace to connect with "
+                f"{variables[str(item.connection)]}. Set namespace= on its router."
+            )
+    return {
+        item.wire_name: min(
+            (
+                ".".join(other.path)
+                for other in dedicated
+                if other.connection == item.connection
+                and item.path[: len(other.path)] == other.path
+            ),
+            key=len,
+        )
+        for item in dedicated
+    }
+
+
+def parse_binary_streams(document: dict[str, Any]) -> tuple[BinaryStreamDecl, ...]:
     values = document.get("x-canon-binary-streams", ())
     if not isinstance(values, list | tuple):
         raise UnsupportedSchemaError("x-canon-binary-streams must be an array")
@@ -137,16 +168,14 @@ def parse_binary_streams(
                 subprotocols=tuple(subprotocols),
                 direction=direction,
                 input_media_type=input_media_type,
-                call_variables=_call_variables(url, declared, connection_variables),
+                call_variables=_call_variables(url, declared),
                 query=_query(value, f"Binary stream {name!r}", declared),
             )
         )
     return tuple(streams)
 
 
-def parse_sockets(
-    document: dict[str, Any], connection_variables: set[str]
-) -> tuple[SocketDecl, ...]:
+def parse_sockets(document: dict[str, Any]) -> tuple[SocketDecl, ...]:
     values = document.get("x-canon-sockets", ())
     if not isinstance(values, list | tuple):
         raise UnsupportedSchemaError("x-canon-sockets must be an array")
@@ -206,7 +235,7 @@ def parse_sockets(
                 server_message=_socket_message_type(messages["server"], document)
                 if messages
                 else None,
-                call_variables=_call_variables(url, declared, connection_variables),
+                call_variables=_call_variables(url, declared),
                 query=_query(value, f"Socket {name!r}", declared),
             )
         )
@@ -342,16 +371,11 @@ def _subprotocols(value: dict[str, Any], owner: str) -> tuple[str, ...]:
 
 
 def _call_variables(
-    url: str,
-    variables: tuple[ConnectionVariableDecl, ...],
-    connection_variables: set[str],
+    url: str, variables: tuple[ConnectionVariableDecl, ...]
 ) -> tuple[ConnectionVariableDecl, ...]:
     authority = urlsplit(url).netloc or url.partition("/")[0]
     return tuple(
-        variable
-        for variable in variables
-        if variable.name not in connection_variables
-        and f"{{{variable.name}}}" not in authority
+        variable for variable in variables if f"{{{variable.name}}}" not in authority
     )
 
 

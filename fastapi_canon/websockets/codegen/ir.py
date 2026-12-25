@@ -191,6 +191,7 @@ class ConnectionDecl:
     description: str = ""
     variables: tuple[ConnectionVariableDecl, ...] = ()
     transport: TransportDecl | None = None
+    call_variables: tuple[ConnectionVariableDecl, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -372,10 +373,7 @@ def connect_variables(ir: ClientIr) -> tuple[ConnectionVariableDecl, ...]:
         ir.connections, ir.binary_streams, ir.sockets
     ):
         for variable in declaration.variables:
-            if (
-                not isinstance(declaration, ConnectionDecl)
-                and variable in declaration.call_variables
-            ):
+            if variable in declaration.call_variables:
                 continue
             previous = merged.get(variable.name)
             if previous is None:

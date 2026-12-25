@@ -111,6 +111,8 @@ export class WebSocketClient {
       readonly lazy?: boolean | undefined;
       /** Connections to open up front instead of all of them. */
       readonly openConnections?: readonly ConnectionName[] | undefined;
+      /** Values for the URL paths of the connections to open. */
+      readonly pathVariables?: Readonly<Record<string, string>> | undefined;
       /** Cancels eager connection establishment. */
       readonly signal?: AbortSignal | undefined;
       readonly requestTimeoutMs?: number | null | undefined;
@@ -157,7 +159,10 @@ export class WebSocketClient {
       overrides["websocket"] ??= options.url;
     }
     const pool = new WebSocketTransportPool({
-      endpoints: [...resolveEndpoints(variables, overrides)],
+      endpoints: resolveEndpoints(
+        { ...variables, ...options.pathVariables },
+        overrides,
+      ),
       reconnect: options.reconnect,
       lazy: options.lazy,
       onCredentialsExpired: options.onCredentialsExpired,

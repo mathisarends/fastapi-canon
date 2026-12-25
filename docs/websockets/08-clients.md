@@ -145,6 +145,8 @@ const client = createClient({
 });
 ```
 
+Keep path variables in the URL, for example `wss://media.stage.example.com/{project_id}/ws`.
+
 ## Keepalive
 
 TypeScript pings an idle connection every 30 seconds. Change it with `heartbeatIntervalMs` and

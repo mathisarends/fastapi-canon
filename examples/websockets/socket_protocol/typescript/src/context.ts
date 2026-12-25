@@ -11,7 +11,7 @@ export interface ClientOptions extends ClientConfig {
 
 type ConnectionOptions = NonNullable<Parameters<typeof WebSocketClient.connect>[0]>;
 
-export type WebSocketOptions = Omit<ConnectionOptions, "lazy" | "openConnections" | "signal" | "credentials" | "onCredentialsExpired" | "renewals">;
+export type WebSocketOptions = Omit<ConnectionOptions, "lazy" | "openConnections" | "pathVariables" | "signal" | "credentials" | "onCredentialsExpired" | "renewals">;
 
 type Injected = Parameters<typeof WebSocketClient.withTransports>;
 export type WebSocketAdapter = NonNullable<Injected[1]> & {
@@ -37,7 +37,7 @@ export interface Context {
   signal(signal?: AbortSignal): AbortSignal;
   close(): Promise<void>;
   websocket(): Promise<WebSocketClient>;
-  connect(connections: ConnectionOptions["openConnections"], options?: WebSocketConnectOptions): Promise<Connection>;
+  connect(connections: ConnectionOptions["openConnections"], options?: WebSocketConnectOptions, pathVariables?: ConnectionOptions["pathVariables"]): Promise<Connection>;
   socketUrl(socket: SocketInfo, values?: SocketVariables, query?: Readonly<Record<string, unknown>>): string;
 }
 
@@ -54,8 +54,8 @@ export abstract class Resource {
   }
 
   /** Open a dedicated WebSocket connection for a session class. */
-  protected static connection(resource: Resource, connections: ConnectionOptions["openConnections"], options?: WebSocketConnectOptions): Promise<Connection> {
-    return resource.#context.connect(connections, options);
+  protected static connection(resource: Resource, connections: ConnectionOptions["openConnections"], options?: WebSocketConnectOptions, pathVariables?: ConnectionOptions["pathVariables"]): Promise<Connection> {
+    return resource.#context.connect(connections, options, pathVariables);
   }
 
   protected static socketUrl(resource: Resource, socket: SocketInfo, values?: SocketVariables, query?: Readonly<Record<string, unknown>>): string {
@@ -121,7 +121,7 @@ export function makeContext(options: ClientOptions): Context {
     return String(resolveSocketEndpoint(socket, connected, values, query).url);
   }
   const renewals = new WebSocketRenewals();
-  function openWebSocket(lifetime: AbortSignal, options: Pick<ConnectionOptions, "lazy" | "openConnections" | "reconnect" | "onStateChange">): Promise<WebSocketClient> {
+  function openWebSocket(lifetime: AbortSignal, options: Pick<ConnectionOptions, "lazy" | "openConnections" | "pathVariables" | "reconnect" | "onStateChange">): Promise<WebSocketClient> {
     if (adapter) {
       if (
         options.reconnect ||
@@ -195,12 +195,12 @@ export function makeContext(options: ClientOptions): Context {
     return client;
   }
   const connections = new Set<WebSocketClient>();
-  async function connect(names: ConnectionOptions["openConnections"], options: WebSocketConnectOptions = {}): Promise<Connection> {
+  async function connect(names: ConnectionOptions["openConnections"], options: WebSocketConnectOptions = {}, pathVariables?: ConnectionOptions["pathVariables"]): Promise<Connection> {
     life.signal.throwIfAborted();
     const ended = new AbortController();
     const lifetime = AbortSignal.any([life.signal, ended.signal, ...(options.signal ? [options.signal] : [])]);
     const client = await openWebSocket(lifetime, {
-      lazy: false, openConnections: names, reconnect: options.reconnect ?? false, onStateChange: options.onStateChange,
+      lazy: false, openConnections: names, pathVariables, reconnect: options.reconnect ?? false, onStateChange: options.onStateChange,
     });
     if (lifetime.aborted) {
       await client.close();
