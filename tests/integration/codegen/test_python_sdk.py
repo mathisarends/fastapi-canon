@@ -30,6 +30,7 @@ from tests.fixtures.app_sdk_enums import app as enums
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets
 from tests.fixtures.app_sdk_sockets import mixed
+from tests.fixtures.http_statuses import app as reports
 from tests.fixtures.python_sdk import app
 from tests.fixtures.server import serve
 
@@ -1154,6 +1155,41 @@ async def test_http_problem_class_and_response_status_are_shared(
                     assert caught.value.problem.status == 404
     assert replies == []
     assert issubclass(sdk.ProjectMissingError, sdk.ProblemError)
+
+
+async def test_http_statuses_share_the_blank_problem_type(tmp_path: Path) -> None:
+    name = "statuses_client"
+    config = _project(tmp_path, "tests.fixtures.http_statuses:app", name, "")
+    generate(load_config(config))
+    sdk = _import(tmp_path, name)
+    problem = {"type": "about:blank", "title": "Forbidden", "code": "http_401"}
+    malformed = httpx2.MockTransport(
+        lambda _: httpx2.Response(
+            403, json=problem, headers={"content-type": "application/problem+json"}
+        )
+    )
+    async with (
+        httpx2.AsyncClient(transport=httpx2.ASGITransport(app=reports)) as http,
+        httpx2.AsyncClient(transport=malformed) as broken,
+        sdk.Service("https://example.test", http_client=http) as api,
+        sdk.Service("https://example.test", http_client=broken) as other,
+    ):
+        for client, status, kind, code in [
+            (api, 401, sdk.Http401Error, "http_401"),
+            (api, 403, sdk.Http403Error, "http_403"),
+            (api, 404, sdk.ReportMissingError, "report_missing"),
+            (api, 409, sdk.ProblemError, "http_409"),
+            (api, 413, sdk.Http413Error, "http_413"),
+            (other, 403, sdk.ProtocolError, "protocol_error"),
+        ]:
+            for call in (
+                client.reports.get(status=status),
+                anext(client.reports.events(status=status)),
+            ):
+                with pytest.raises(sdk.ApiError) as caught:
+                    await call
+                assert type(caught.value) is kind
+                assert (caught.value.status, caught.value.code) == (status, code)
 
 
 @pytest.fixture(scope="module")

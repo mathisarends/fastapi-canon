@@ -23,6 +23,7 @@ from .problem import (
     ProtocolError,
     TransportError,
     parse_problem,
+    problem_uri,
 )
 
 _JSON_ADAPTER = TypeAdapter[JsonValue](JsonValue)
@@ -300,10 +301,9 @@ class Transport:
                                 raise EventStreamError(
                                     "Invalid canon.problem event"
                                 ) from exc
+                            uri = problem_uri(problem)
                             selected = (
-                                problem_adapters.get(problem.type)
-                                if problem_adapters
-                                else None
+                                problem_adapters.get(uri) if problem_adapters else None
                             )
                             if selected is not None:
                                 try:
@@ -314,7 +314,7 @@ class Transport:
                                     raise EventStreamError(
                                         "Invalid declared event stream problem"
                                     ) from exc
-                                raise PROBLEMS.embedded(problem.type, typed)
+                                raise PROBLEMS.embedded(uri, typed)
                             raise ProblemError(problem)
                         raise EventStreamError("Unknown Canon control event")
                     try:

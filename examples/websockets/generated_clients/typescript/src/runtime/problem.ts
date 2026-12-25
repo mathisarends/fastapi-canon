@@ -127,7 +127,8 @@ export function parseProblem(
   ) {
     throw new ProtocolError("Problem status differs from HTTP response");
   }
-  return decodeFields("problem", p.type, p) as Problem;
+  const uri = p.type === "about:blank" ? `about:blank#${p.code}` : p.type;
+  return decodeFields("problem", uri, p) as Problem;
 }
 
 /** Return the Problem carried by an error from any generated Canon client.

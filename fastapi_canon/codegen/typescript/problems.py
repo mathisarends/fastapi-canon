@@ -1,6 +1,7 @@
 from typing import NamedTuple
 
 from fastapi_canon.codegen.models import SdkModels
+from fastapi_canon.codegen.openapi import problem_uri
 from fastapi_canon.codegen.schema_emitter import property_name
 from fastapi_canon.codegen.templating import template_environment
 
@@ -35,7 +36,7 @@ def http_problem_types(models: SdkModels) -> dict[str, HttpProblem]:
             isinstance(properties.get(key), dict) for key in ("type", "code", "status")
         ):
             continue
-        uri = properties.get("type", {}).get("const")
+        uri = problem_uri(schema)
         code = properties.get("code", {}).get("const")
         status = properties.get("status", {}).get("const")
         if isinstance(uri, str) and isinstance(code, str) and isinstance(status, int):

@@ -322,6 +322,8 @@ Import [SDK errors](docs/06-codegen.md#errors-in-clients) from the package root.
   streams to their subscribers and close clients with pending requests.
 - `fastapi-canon explain` uses current API names and working guide links, for
   example `fastapi-canon explain canon.providers.E004` for WebRTC sessions.
+- Regenerate SDKs that declare `http_statuses=`. Any number of statuses generates, and
+  undeclared ones raise `ProblemError` instead of `ProtocolError`.
 - Sockets, binary streams and router-owned connections without `version=` use the
   [contract version](docs/websockets/01-methods-and-namespaces.md#contract-version)
   of `Composition(websocket=WebSocket(version=2))`. Regenerate clients whose version changes.

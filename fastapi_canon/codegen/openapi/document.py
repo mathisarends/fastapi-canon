@@ -49,6 +49,16 @@ def resolve_ref(document: Document, value: Document) -> Document:
     return value
 
 
+def problem_uri(schema: Document) -> str | None:
+    match schema.get("properties"):
+        case {"type": {"const": "about:blank"}, "code": {"const": str(code)}}:
+            return f"about:blank#{code}"
+        case {"type": {"const": str(uri)}} if uri != "about:blank":
+            return uri
+        case _:
+            return None
+
+
 def resolve_pointer(document: Document, ref: str) -> Any:
     if not ref.startswith("#/"):
         raise ContractError(f"Only local OpenAPI references are supported: {ref!r}")
