@@ -50,13 +50,13 @@ scope.
 | Typed or raw WebSocket messages and binary streams | `@router.socket(path)`, `@router.stream(path)`; `Socket` | [Sockets](integrations/websockets/05-sockets.md), [binary streams](integrations/websockets/04-binary-streams.md) |
 | Router wrappers | `RouterKwargs`, `RouteKwargs`, `APIRouteKwargs`, `IncludeRouterKwargs` from `fastapi_canon` | [Typed HTTP options](20-routers.md#typed-http-options) |
 | Shared connection settings | `fastapi_canon.WebSocketKwargs` | [Connection options](20-routers.md#share-websocket-connection-options) |
-| WebRTC signaling | `@webrtc`, `Peer`, `WebRTC`, `IceServer` and `signaling_peer` from `fastapi_canon.integrations.webrtc` | [WebRTC](11-webrtc.md) |
+| WebRTC signaling | `@router.webrtc(path)` with `Peer`, `WebRTC`, `IceServer`, `PeerEvent`, `Offer`, `Answer`, `IceCandidate`, `IceComplete`, `ConnectionState`, `SignalingPeer` and `signaling_peer` from `fastapi_canon.integrations.webrtc` | [WebRTC](11-webrtc.md) |
 | Contract export | `fastapi_canon.export_contracts`; `fastapi_canon.contracts.Contracts`, `ContractSelection`; `fastapi-canon contracts export` | [Application export](22-contracts.md) |
 | Canon errors | `fastapi_canon.errors.CanonError` | [Canon exceptions](#canon-exceptions) |
 | Telemetry declarations | `fastapi_canon.integrations.opentelemetry.Telemetry`, `Instrumentation`, `ResourceInstrumentation`, `SdkProviders`, `SdkFactory`, `console`, `service_resource` | [Telemetry](10-observability.md) |
 | HTTP client and engine instrumentation | `HttpxClients`, `instrument_httpx` in `.opentelemetry.httpx`; `SqlAlchemyEngines`, `instrument_sqlalchemy` in `.opentelemetry.sqlalchemy` | [Resources](10-observability.md#useful-options) |
 | MCP operations and mounted servers | `router.mcp`, `fastapi_canon.integrations.mcp.McpRoutes` for annotations, `Mcp`, `McpMount`, `McpScope`, `DeclaredMcpError` | [MCP](12-mcp.md) |
-| Integration settings | `tables=`, `instrumentation=`, `mcp=`, `webrtc=` on `Feature`; `database=`, `telemetry=`, `mcp=`, `webrtc=` on `Composition` | [Integrations](05-composition.md#integrations) |
+| Integration settings | `tables=`, `instrumentation=`, `mcp=` on `Feature`; `database=`, `telemetry=`, `mcp=`, `webrtc=` on `Composition` | [Integrations](05-composition.md#integrations) |
 | Custom integrations | `fastapi_canon.integration.Integration`, `IntegrationPart`, `IntegrationContext`, `Installer`, `IntegrationError`, `IntegrationRoute`, `RouteContext`, `ContractExporter`, `attach_route` | [Custom integrations](#custom-integrations) |
 | Generator extensions | `fastapi_canon.codegen.generators.Generator`, `TargetConfig`, `Rendering` | [Generator registration](22-contracts.md#client-generation) |
 

@@ -9,6 +9,7 @@ Group routes with `Router` and `WebSocket` from `fastapi_canon`.
 | `@router.ws.method()`, `@router.ws.stream()` | JSON-RPC methods and message streams over one WebSocket |
 | `@router.stream(path)` | A binary stream on its own WebSocket; the signature sets the direction |
 | `@router.socket(path)` | A typed or raw message socket on its own WebSocket |
+| `@router.webrtc(path)` | [WebRTC session](11-webrtc.md) |
 | `@router.websocket(...)` | Native FastAPI WebSocket handler and application protocol |
 | `@router.mcp.tool()`, `@router.mcp.resource(uri)`, `@router.mcp.prompt()` | [MCP](12-mcp.md) operations |
 
@@ -125,6 +126,7 @@ async def finish() -> None: ...
 | --- | --- |
 | HTTP above | `projects.get` |
 | WebSocket above | `projects.complete` |
+| `@projects.webrtc("/live", name="video")` | `projects.video` |
 | `@projects.socket("/chat", name="talk")` | `projects.talk` |
 | `@projects.stream("/preview", name="frames")` | `projects.frames` |
 | `@router.mcp.tool()` on `get_portfolio` in `portfolio` | `portfolio_get_portfolio` |

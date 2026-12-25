@@ -49,7 +49,7 @@ _DYNAMIC = frozenset(
     )
 )
 _HANDLER_DECLARATIONS = frozenset(
-    {"method", "stream", "tool", "prompt", "resource", "socket"}
+    {"method", "stream", "tool", "prompt", "resource", "socket", "webrtc"}
 )
 LIBRARY_VALUE = "builtins.object"
 _OPAQUE_ANNOTATIONS = frozenset(

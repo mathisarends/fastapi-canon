@@ -48,16 +48,11 @@ _HANDLER_OWNERS = {
     WEBSOCKET_METHOD: _SOCKET_OPERATIONS,
     MESSAGE_STREAM: _SOCKET_OPERATIONS | _API_ROUTERS,
     "socket": _API_ROUTERS,
+    "webrtc": _API_ROUTERS,
     "tool": _MCP_ROUTES,
     "resource": _MCP_ROUTES,
     "prompt": _MCP_ROUTES,
 }
-_WEBRTC_SESSIONS = frozenset(
-    {
-        "fastapi_canon.integrations.webrtc.webrtc",
-        "fastapi_canon.integrations.webrtc.declarations.webrtc",
-    }
-)
 _GAPS = frozenset({"CAN001", "CAN002"})
 _EVENT_STREAM_RESPONSES = frozenset({"fastapi.sse.EventSourceResponse"})
 _ERROR = "fastapi_canon.Error"
@@ -181,6 +176,12 @@ def _declared(node: ast.Call, name: str) -> ast.expr | None:
     return value
 
 
+def _handler_transport(attribute: str) -> str:
+    if attribute == "webrtc":
+        return "webrtc"
+    return "mcp" if _HANDLER_OWNERS[attribute] is _MCP_ROUTES else "websocket"
+
+
 def _router_operations(owners: frozenset[str]) -> str | None:
     if owners >= _SOCKET_OPERATIONS:
         return WEBSOCKET_OPERATIONS
@@ -294,13 +295,11 @@ class CheckContracts:
         self, registration: CallRegistration, target: ast.expr
     ) -> str | None:
         module, declaration, handler, enclosing = registration
-        if self.source.resolve(target, module) in _WEBRTC_SESSIONS:
-            return "webrtc"
         if not isinstance(target, ast.Attribute):
             return None
         if target.attr in _HANDLER_OWNERS:
             owners = _HANDLER_OWNERS[target.attr]
-            transport = "mcp" if owners is _MCP_ROUTES else "websocket"
+            transport = _handler_transport(target.attr)
         elif target.attr in HTTP_ROUTE_METHODS and isinstance(declaration, ast.Call):
             owners = _API_ROUTERS
             transport = "sse" if self._event_stream(declaration, module) else "http"
@@ -326,17 +325,7 @@ class CheckContracts:
     def _registered_contract(
         self, operation: _CheckOperation, declaration: _Declaration
     ) -> bool:
-        call, target = declaration.call, declaration.target
-        if operation.transport == "webrtc":
-            self._operation(
-                operation,
-                declaration.function,
-                call,
-                layers=[],
-                module=declaration.module,
-                iterated=True,
-            )
-            return True
+        target = declaration.target
         if not isinstance(target, ast.Attribute):
             return False
         if target.attr in _HANDLER_OWNERS:
@@ -360,11 +349,6 @@ class CheckContracts:
                 return self._route(function, call, target.value, nested=nested)
             if target.attr in _HANDLER_OWNERS:
                 return self._handler(function, decorator, target, nested=nested)
-        if (
-            call is not None
-            and self.source.resolve(target, function.module) in _WEBRTC_SESSIONS
-        ):
-            return self._webrtc_session(function, call, nested=nested)
         return None
 
     def _route(
@@ -432,9 +416,8 @@ class CheckContracts:
     ) -> _CheckOperation | None:
         self.source.reset_usage({function.module})
         owners = _HANDLER_OWNERS[target.attr]
-        mcp = owners is _MCP_ROUTES
         operation = self._new_operation(
-            function, decorator, "mcp" if mcp else "websocket"
+            function, decorator, _handler_transport(target.attr)
         )
         if not nested and self._handler_contract(
             operation, _Declaration(function, decorator, function.module)
@@ -522,26 +505,14 @@ class CheckContracts:
             operation,
             declaration.function,
             declaration.call,
-            layers=[router],
+            layers=[*ancestors, router]
+            if operation.transport == "webrtc"
+            else [router],
             module=declaration.module,
             admission=[*ancestors, router],
             handshake=True,
             iterated=True,
         )
-
-    def _webrtc_session(
-        self, function: SourceDefinition, decorator: ast.Call, *, nested: bool
-    ) -> _CheckOperation:
-        self.source.reset_usage({function.module})
-        operation = self._new_operation(function, decorator, "webrtc")
-        if nested:
-            self._unknown(
-                operation,
-                "nested WebRTC declarations require runtime factory execution",
-            )
-        else:
-            self._operation(operation, function, decorator, layers=[], iterated=True)
-        return operation
 
     def _mcp_operation(
         self,

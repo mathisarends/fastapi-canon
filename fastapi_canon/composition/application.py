@@ -14,7 +14,7 @@ from fastapi_canon.integration import (
     Integration,
     McpIntegration,
     TelemetryIntegration,
-    WebRtcIntegration,
+    WebRTCIntegration,
     WebSocketSettings,
 )
 from fastapi_canon.logging import Logging
@@ -78,7 +78,7 @@ class Composition(CompositionConfig):
         database: DatabaseIntegration | None = None,
         telemetry: TelemetryIntegration | None = None,
         mcp: McpIntegration | None = None,
-        webrtc: WebRtcIntegration | None = None,
+        webrtc: WebRTCIntegration | None = None,
         integrations: Sequence[Integration] = (),
     ) -> None:
         object.__setattr__(self, "service", composition_service(service, logging))
@@ -162,7 +162,7 @@ class Composition(CompositionConfig):
         database: DatabaseIntegration | Inherit | None = Inherit.DEFAULT,
         telemetry: TelemetryIntegration | Inherit | None = Inherit.DEFAULT,
         mcp: McpIntegration | Inherit | None = Inherit.DEFAULT,
-        webrtc: WebRtcIntegration | Inherit | None = Inherit.DEFAULT,
+        webrtc: WebRTCIntegration | Inherit | None = Inherit.DEFAULT,
         integrations: Sequence[Integration] | Inherit = Inherit.DEFAULT,
     ) -> Composition:
         groups = select_bundles(self.bundles, bundles)

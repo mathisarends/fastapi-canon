@@ -477,6 +477,11 @@ class _CheckComposition:
                     installer.mcp_endpoints for installer in self.installers
                 )
             ),
+            websocket_operations=tuple(
+                chain.from_iterable(
+                    installer.websocket_operations for installer in self.installers
+                )
+            ),
             mcp_operations=tuple(
                 chain.from_iterable(
                     installer.mcp_operations for installer in self.installers

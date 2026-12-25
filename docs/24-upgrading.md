@@ -1,11 +1,13 @@
 # 24. Upgrading
 
-Apply newer changes in chronological order.
+Apply changes in order.
 
 ## From 0.31 or later
 
 | Area | Before | Now |
 | --- | --- | --- |
+| WebRTC | `@webrtc(path)`, `Feature(webrtc=[video])` | [`@router.webrtc(path)`](11-webrtc.md), `Feature(routers=[router])` |
+| Viewer | `Feature.name` | Set `Router(namespace=...)` and regenerate |
 | Decorators | Bare decorators, positional names | [Call decorators and use `name=`](20-routers.md#operation-names) |
 | Wrappers | `*Options` TypedDicts | [`*Kwargs`](20-routers.md#typed-http-options) |
 | HTTP | `router.include_routers(a, b, tags=["shared"])` | `Router(include=[a, b], tags=["shared"])` |
@@ -112,9 +114,7 @@ regenerate your clients.
 fastapi-canon generate --config fastapi-canon.toml
 ```
 
-For [WebRTC viewers](11-webrtc.md#watch-from-typescript), include
-`contracts/webrtc.json` in offline builds and pass both path and query inputs
-to the generated TypeScript method.
+Include `contracts/webrtc.json` in offline [viewer builds](11-webrtc.md#watch-from-typescript). Pass path and query inputs together.
 
 ### Update WebSocket applications
 
@@ -392,9 +392,6 @@ updated runtime and `.canon-app-sdk.json` together.
   `await auth.getCredentials?.(context)`.
 
 ## Upgrade to 0.37.0
-
-The WebRTC sessions of 0.36.0 are gone. Declare
-[`@webrtc` endpoints](11-webrtc.md) on features with an application-owned peer.
 
 - Remove the `webrtc` and `aiortc` extras and `fastapi-canon webrtc` commands.
 - Delete `generator = "webrtc"` targets and `rtc:` operation names, then

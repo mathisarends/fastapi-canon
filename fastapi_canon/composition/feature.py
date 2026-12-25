@@ -24,8 +24,7 @@ from fastapi_canon.integration import (
     SqlTable,
     TelemetryIntegration,
     TelemetryPart,
-    WebRtcIntegration,
-    WebRtcPart,
+    WebRTCIntegration,
     WebSocketSettings,
     integration_kind,
 )
@@ -37,7 +36,7 @@ from .errors import (
     feature_error_registry,
 )
 from .lifespans import DeclaredLifespan, lifespan_injection
-from .routers import mount_websockets, shared_socket
+from .routers import router_contributions, shared_socket
 from .settings import SharedWebSocket, feature_contributions
 
 
@@ -50,7 +49,6 @@ class Feature:
     tables: tuple[type | SqlTable, ...]
     instrumentation: tuple[type | TelemetryPart, ...]
     mcp: tuple[McpPart, ...]
-    webrtc: tuple[WebRtcPart, ...]
     integrations: tuple[IntegrationPart, ...]
     all_integrations: tuple[IntegrationPart, ...] = field(
         init=False, repr=False, compare=False
@@ -75,14 +73,13 @@ class Feature:
         tables: Sequence[type | SqlTable] = (),
         instrumentation: Sequence[type | TelemetryPart] = (),
         mcp: Sequence[McpPart] = (),
-        webrtc: Sequence[WebRtcPart] = (),
         integrations: Sequence[IntegrationPart] = (),
     ) -> None:
         object.__setattr__(self, "checks", _normalize_checks(checks))
         feature_name = _validate_feature_name(name)
         owner = f"feature {feature_name!r}"
         declared_routers = unique_instances(routers, APIRouter, f"{owner} routers")
-        mount_websockets(declared_routers)
+        sessions = router_contributions(declared_routers)
         declared = declared_errors(errors, owner=owner)
         object.__setattr__(self, "name", feature_name)
         object.__setattr__(self, "routers", declared_routers)
@@ -101,7 +98,7 @@ class Feature:
             tables=tables,
             instrumentation=instrumentation,
             mcp=mcp,
-            webrtc=webrtc,
+            sessions=sessions,
             integrations=integrations,
         )
         for item in fields(contributions):
@@ -180,16 +177,23 @@ def feature_for_test(
         integrations = tuple(
             part for part in feature.integrations if part.integration in enabled
         )
-        return replace(
+        projected = replace(
             feature,
             tables=feature.tables if DatabaseIntegration in enabled else (),
             instrumentation=(
                 feature.instrumentation if TelemetryIntegration in enabled else ()
             ),
             mcp=feature.mcp if McpIntegration in enabled else (),
-            webrtc=feature.webrtc if WebRtcIntegration in enabled else (),
             integrations=integrations,
         )
+        if WebRTCIntegration not in enabled:
+            active = tuple(
+                part
+                for part in projected.all_integrations
+                if integration_kind(part.integration) in enabled
+            )
+            object.__setattr__(projected, "all_integrations", active)
+        return projected
     registry = feature.error_registry
     return Feature(
         name=feature.name,

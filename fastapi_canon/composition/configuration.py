@@ -15,7 +15,7 @@ from fastapi_canon.integration import (
     IntegrationError,
     McpIntegration,
     TelemetryIntegration,
-    WebRtcIntegration,
+    WebRTCIntegration,
     WebSocketSettings,
     integration_kind,
 )
@@ -51,7 +51,7 @@ class CompositionConfig:
     database: DatabaseIntegration | None
     telemetry: TelemetryIntegration | None
     mcp: McpIntegration | None
-    webrtc: WebRtcIntegration | None
+    webrtc: WebRTCIntegration | None
     integrations: tuple[Integration, ...]
     all_integrations: tuple[Integration, ...] = field(init=False, repr=False)
     service: Service | None

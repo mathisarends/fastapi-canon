@@ -190,12 +190,12 @@ def test_only_these_operations_are_public() -> None:
     assert public_mcp == {"catalog_search"}
 ```
 
-`websocket_operations` holds methods, message streams, sockets and binary streams.
+`websocket_operations` holds methods, message streams, sockets, binary streams and WebRTC sessions.
 `mcp_operations` holds router tools, resources and prompts with the exposed `name`,
 `kind`, `gates` and `errors`. `inspect_app(app).mcp_endpoints` lists `path` and
 `authenticated`.
 
-Plain `Depends` checks, WebRTC sessions, mounted `FastMCP` servers and routes
+Plain `Depends` checks, mounted `FastMCP` servers and routes
 outside your features are not covered.
 
 ## Add a feature check

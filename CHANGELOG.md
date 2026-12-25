@@ -101,6 +101,14 @@ All notable changes to `fastapi-canon` are documented in this file.
   Dedicated connection names follow their paths. Check the exported contracts
   and regenerate clients. HTTP and SSE `operation_id=` remain absolute.
 
+Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer clients.
+
+| Before | Replacement |
+| --- | --- |
+| `@webrtc(path)` | `@router.webrtc(path)` on an async generator that yields one peer |
+| `Feature(webrtc=[video])` | `Feature(routers=[router])`. Remove duplicate prefixes, gates and errors. |
+| Viewer group from `Feature.name` | Set `Router(namespace=...)` to retain that group. Read the full ID from `webrtc.json` session `name`. |
+
 ### Added
 
 - Install `fastapi-canon[settings]` and inherit from
