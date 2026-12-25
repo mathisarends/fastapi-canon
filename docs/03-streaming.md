@@ -97,8 +97,8 @@ RunEvent = Annotated[TokenDelta | ToolCall | RunCompleted, Field(discriminator="
 
 Request-scoped services close before the event stream starts. Use
 [`Inject[Scoped[T]]`](09-database.md#short-scopes-for-workers-and-streams)
-for one transaction per call. For several calls in one transaction, close
-the `ServiceScope` before yielding. Both keep the verified actor on protected
+for one transaction per call. For several calls in one transaction, inject
+`ServiceScope[T]` and close the scope before yielding. Both keep the verified actor on protected
 event streams.
 
 ## Describe an existing raw SSE response

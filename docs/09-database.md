@@ -154,22 +154,23 @@ cannot undo it.
 
 Use `Inject[T]` when the operation should share the handler's transaction.
 In a provider or service constructor, annotate the dependency as `Scoped[T]`.
-An explicit provider for `Scoped[T]` takes precedence in its Dishka component.
+Canon supplies `ServiceScope[T]` for registered service classes and `Scoped[T]`
+for async callable services. Each uses the service's Dishka component.
+Explicit scope providers and overrides take precedence.
 
 ### Authenticated streams
 
 On a router with [`requires=signed_in`](05-composition.md#access-gates),
 inject `Scoped[T]` directly into the SSE or WebSocket handler to keep the verified
 actor across calls. To share one transaction across several service methods,
-register a `ServiceScope[T]` factory and use `async with`.
+inject `ServiceScope[T]` and use `async with`.
 
 ```python
+from fastapi_canon import ServiceScope
+
+
 class TaskProvider(Provider):
     service = provide(TaskService, scope=Scope.REQUEST)
-
-    @provide(scope=Scope.APP)
-    def tasks(self, container: AsyncContainer) -> ServiceScope[TaskService]:
-        return ServiceScope(container, TaskService)
 
 
 tasks = Router(namespace="tasks")
