@@ -216,6 +216,9 @@ streams and gates. After a graph failure, expect dependent checks to be `skipped
 - Use exported Python `StrEnum` members for string enums in HTTP models even without SSE.
   Pass `ProjectStatus.READY` and read `status.value` for the wire string.
   Handle invalid SSE arguments at the method call.
+- Regenerate Python SDKs to [send several files](docs/08-file-transfers.md#uploads) and
+  omit `None` in multipart forms. Fix the `body` fields type checkers now report and
+  annotate stored bodies with the generated form, e.g. `FilesUploadForm`.
 
 #### Credentials and lifecycle
 

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import AsyncGenerator, Mapping
+from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import asynccontextmanager, suppress
 from enum import Enum
 from functools import cache, partialmethod
@@ -18,7 +18,6 @@ from .problem import HttpError, ProtocolError, TransportError
 from .sse.runtime import DEFAULT_TIMEOUT
 
 Response = httpx.Response
-type FormValue = str | int | float | bool | bytes | tuple[str, bytes, str]
 
 
 class Unset(Enum):
@@ -73,17 +72,33 @@ def _query(values: Mapping[str, object] | None) -> list[tuple[str, str]]:
     return pairs
 
 
+def _is_file(value: Any) -> bool:
+    match value:
+        case bytes():
+            return True
+        case (str() | None, content, *_) if isinstance(value, tuple):
+            return isinstance(content, bytes) or hasattr(content, "read")
+        case _:
+            return False
+
+
+def _parts(form: Mapping[str, Any]) -> list[tuple[str, Any]]:
+    parts: list[tuple[str, Any]] = []
+    for name, value in form.items():
+        single = isinstance(value, str) or _is_file(value)
+        repeated = isinstance(value, Sequence) and not single
+        for item in cast(Sequence[Any], value if repeated else (value,)):
+            if _is_file(item):
+                parts.append((name, item))
+            elif item is not None:
+                parts.append((name, (None, _scalar(parameter(Any, item)))))
+    return parts
+
+
 def _body(body: Any, body_type: Any, content_type: str) -> dict[str, Any]:
     media = content_type.partition(";")[0].strip().lower()
     if media == "multipart/form-data":
-        return {
-            "files": {
-                key: value
-                if isinstance(value, (bytes, tuple))
-                else (None, _scalar(value))
-                for key, value in body.items()
-            }
-        }
+        return {"files": _parts(body)}
     if body_type is UNSET:
         return {"content": body}
     encoder = _adapter(body_type)

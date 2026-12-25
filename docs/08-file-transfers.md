@@ -25,6 +25,20 @@ async def upload(
 
 This is plain FastAPI. Invalid forms answer with a problem.
 
+Send one file or several with the generated [Python client](06-codegen.md#one-python-package):
+
+```python
+await api.files.upload(
+    project_id="apollo",
+    body={
+        "files": [b"raw bytes", ("plan.pdf", pdf, "application/pdf")],
+        "title": "Plans",
+    },
+)
+```
+
+`None` omits a field. Import `FilesUploadForm` from the client to annotate a body.
+
 ## Limits
 
 ```python

@@ -3,16 +3,17 @@ import importlib
 import json
 import subprocess
 import sys
-from datetime import datetime
-from enum import StrEnum
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from enum import Enum, StrEnum
 from pathlib import Path
 from types import ModuleType
-from typing import Any, get_type_hints
+from typing import Annotated, Any, get_type_hints
 from uuid import UUID
 
 import httpx2
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Form, UploadFile
 from pydantic import BaseModel, ValidationError
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
@@ -293,6 +294,131 @@ async def test_python_sdk_distinguishes_json_strings_from_plain_text(
     ):
         for mode in ("json", "text"):
             assert await api.documents.read(str="{mode}", mode=mode) == "{mode}"
+
+
+class Shade(Enum):
+    DARK = "dark"
+
+
+def _upload_server() -> FastAPI:
+    server = FastAPI()
+
+    @server.post("/files", operation_id="files.upload")
+    async def upload(
+        files: list[UploadFile],
+        title: Annotated[str, Form()],
+        tags: Annotated[list[str] | None, Form()] = None,
+        cover: UploadFile | None = None,
+    ) -> list[str | None]:
+        parts = [
+            f"{file.filename}:{file.content_type}:{(await file.read()).decode()}"
+            for file in files
+        ]
+        return [*parts, title, ",".join(tags or ()), cover and cover.filename]
+
+    @server.post("/values", operation_id="files.values")
+    async def values(
+        file: UploadFile,
+        public: Annotated[bool, Form()],
+        ratio: Annotated[float, Form()],
+        shade: Annotated[Shade, Form()],
+        days: Annotated[list[date], Form()],
+        at: Annotated[datetime, Form()],
+        price: Annotated[Decimal, Form()],
+        owner: Annotated[UUID, Form(alias="owner-id")],
+    ) -> list[str]:
+        scalars = (public, ratio, shade.value, *days, at.isoformat(), price, owner)
+        return [str(value) for value in scalars]
+
+    return server
+
+
+@pytest.mark.parametrize("http_client", ["httpx2", "httpx"])
+async def test_python_sdk_repeats_listed_form_fields_and_omits_none(
+    tmp_path: Path, http_client: str
+) -> None:
+    server = _upload_server()
+    sdk = _http_sdk(
+        tmp_path,
+        server,
+        f"uploads_{http_client}",
+        settings=f'python-http-client = "{http_client}"',
+    )
+    named = ("a.txt", b"a", "text/plain")
+    first, second = "a.txt:text/plain:a", "upload:application/octet-stream:b"
+    async with (
+        serve(server) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        for files, sent in [
+            (b"b", [second]),
+            (named, [first]),
+            ([named, b"b"], [first, second]),
+            ((b"b", named), [second, first]),
+        ]:
+            body = {"files": files, "title": "t", "tags": None, "cover": None}
+            assert await api.files.upload(body=body) == [*sent, "t", "", None]
+        body = {"files": b"b", "title": "t", "tags": ("x", "y"), "cover": named}
+        assert await api.files.upload(body=body) == [second, "t", "x,y", "a.txt"]
+
+
+async def test_python_sdk_sends_native_values_in_forms(tmp_path: Path) -> None:
+    server = _upload_server()
+    sdk = _http_sdk(tmp_path, server, "values_client")
+    body = {
+        "file": b"",
+        "public": False,
+        "ratio": 1e-7,
+        "shade": Shade.DARK,
+        "days": [date(2026, 1, 2), date(2026, 1, 3)],
+        "at": datetime(2026, 1, 2, 3, 4, tzinfo=UTC),
+        "price": Decimal("1.10"),
+        "owner-id": UUID(int=1),
+    }
+    async with (
+        serve(server) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        assert await api.files.values(body=body) == [
+            "False",
+            "1e-07",
+            "dark",
+            "2026-01-02",
+            "2026-01-03",
+            "2026-01-02T03:04:00+00:00",
+            "1.10",
+            str(UUID(int=1)),
+        ]
+
+
+def test_python_consumer_sees_the_fields_of_a_form(tmp_path: Path) -> None:
+    _http_sdk(tmp_path, _upload_server(), "typed_uploads")
+    calls = """from uuid import UUID
+from typed_uploads import FilesUploadForm, Service
+
+async def use(api: Service, contents: list[bytes], key: UUID) -> None:
+    form: FilesUploadForm = {"files": contents, "title": "t"}
+    await api.files.upload(body=form)
+    await api.files.upload(body={"files": b"a", "title": "t", "tags": None})
+    await api.files.upload(
+        body={"files": [("a.txt", b"a", "text/plain"), b"b"], "title": "t"}
+    )
+    await api.files.values(
+        body={"file": b"", "public": True, "ratio": 1, "shade": "dark",
+              "days": ["2026-01-02"], "at": "2026-01-02T03:04:00Z",
+              "price": "1.10", "owner-id": key}
+    )
+"""
+    checked = _type_check(tmp_path / "clients", calls)
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    wrong = """    await api.files.upload(body={"files": b"a"})
+    await api.files.upload(body={"files": b"a", "title": "t", "tag": "x"})
+    await api.files.upload(body={"files": "a.txt", "title": "t"})
+"""
+    checked = _type_check(tmp_path / "clients", calls + wrong)
+    assert "Missing required key 'title'" in checked.stdout, checked.stdout
+    assert 'Unknown key "tag"' in checked.stdout, checked.stdout
+    assert 'value of type `Literal["a.txt"]`' in checked.stdout, checked.stdout
 
 
 async def test_python_sdk_separates_answers_from_connection_failures(
@@ -1034,8 +1160,10 @@ def _type_check(root: Path, source: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _http_sdk(root: Path, server: FastAPI, package: str) -> ModuleType:
-    config = _project(root, package=package, settings="")
+def _http_sdk(
+    root: Path, server: FastAPI, package: str, settings: str = ""
+) -> ModuleType:
+    config = _project(root, package=package, settings=settings)
     contracts = root / "contracts"
     contracts.mkdir()
     (contracts / "openapi.json").write_text(json.dumps(server.openapi()), "utf-8")
