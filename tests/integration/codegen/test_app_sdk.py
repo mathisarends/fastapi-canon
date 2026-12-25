@@ -1042,6 +1042,21 @@ def test_recursive_union_work_and_forward_compatible_enums(tmp_path: Path) -> No
     assert runtime.returncode == 0, runtime.stdout + runtime.stderr
 
 
+def test_untagged_unions_select_the_variant_that_fits(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.app_sdk_unions:app",
+        ),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    _build(tmp_path)
+    runtime = _node(tmp_path, "unions.mjs")
+    assert runtime.returncode == 0, runtime.stdout + runtime.stderr
+
+
 def test_websocket_namespaces_can_match_typescript_builtins_and_index(
     tmp_path: Path,
 ) -> None:

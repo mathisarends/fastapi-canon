@@ -44,9 +44,19 @@ export function decodeFields<T>(
   return translate(channel, name, value, variant, false);
 }
 
+// Compared in order: matching literals only break ties between fitting variants.
+type Rank = [
+  missing: number,
+  covered: number,
+  mismatched: number,
+  nestedMismatched: number,
+  literals: number,
+  declared: number,
+];
+
 interface Projection {
   encode: boolean;
-  scores: WeakMap<object, Map<number, number>>;
+  ranks: Map<unknown, Map<number, Rank>>;
 }
 
 function translate<T>(
@@ -59,7 +69,7 @@ function translate<T>(
   const shape = roots.get(JSON.stringify([channel, name, variant]));
   return shape === undefined
     ? value
-    : (convert([shape], value, { encode, scores: new WeakMap() }) as T);
+    : (convert([shape], value, { encode, ranks: new Map() }) as T);
 }
 
 function convert(
@@ -116,20 +126,7 @@ function select(
     if (!node) return;
     result.push(node);
     node.all?.forEach(visit);
-    if (!node.one?.length) return;
-    const matches = candidates(node, value, projection.encode);
-    let selected = matches[0];
-    if (matches.length > 1) {
-      let best = -Infinity;
-      for (const candidate of matches) {
-        const rank = score(candidate, value, projection);
-        if (rank > best) {
-          best = rank;
-          selected = candidate;
-        }
-      }
-    }
-    if (selected !== undefined) visit(selected);
+    choose(node, value, projection).forEach(visit);
   }
   indices.forEach(visit);
   return result;
@@ -142,143 +139,116 @@ function compatible(node: Shape, value: unknown, encode: boolean): boolean {
       ? "null"
       : typeof value;
   return (
-    !node.kind ||
-    node.kind === kind ||
-    (node.kind === "integer" && kind === "number") ||
-    (node.kind === "string" &&
-      encode &&
-      typeof Blob !== "undefined" &&
-      value instanceof Blob)
+    (!node.values || node.values.includes(value)) &&
+    (!node.kind ||
+      node.kind === kind ||
+      (node.kind === "integer" && kind === "number") ||
+      (node.kind === "string" &&
+        encode &&
+        typeof Blob !== "undefined" &&
+        value instanceof Blob))
   );
 }
 
-// Compare literal fields across all variants before inspecting any nested member.
-function candidates(
+function choose(
   union: Shape,
-  value: object,
-  encode: boolean,
+  value: unknown,
+  projection: Projection,
 ): number[] {
-  const record = value as Record<string, unknown>;
-  if (union.tag) {
+  if (union.tag && typeof value === "object" && value !== null) {
     const [wire, name, choices] = union.tag;
-    const tag = record[encode ? name : wire];
+    const tag = (value as Record<string, unknown>)[
+      projection.encode ? name : wire
+    ];
     const selected = choices.find(([key]) => key === tag);
     if (selected) return [selected[1]];
   }
-  function literalMatches(index: number, seen: Set<number>): number {
-    const node = shapes[index];
-    if (!node || seen.has(index)) return 0;
-    seen.add(index);
-    if (!compatible(node, value, encode)) return -Infinity;
-    let rank = 0;
-    for (const [wire, name, child] of node.fields ?? []) {
-      const literals = shapes[child]?.values;
-      const key = encode ? name : wire;
-      if (!literals || !Object.prototype.hasOwnProperty.call(record, key))
-        continue;
-      if (!literals.includes(record[key])) return -1;
-      rank++;
-    }
-    for (const part of node.all ?? []) {
-      const child = literalMatches(part, seen);
-      if (child < 0) return child;
-      rank += child;
-    }
-    return rank;
-  }
-  let best = -Infinity;
-  const matches: number[] = [];
-  for (const index of union.one ?? []) {
-    const rank = literalMatches(index, new Set());
-    if (rank > best) {
-      best = rank;
-      matches.length = 0;
-    }
-    if (rank === best) matches.push(index);
-  }
-  return matches;
+  if (!union.one?.length) return [];
+  return [
+    union.one.reduce((best, candidate) =>
+      outranks(
+        score(candidate, value, projection),
+        score(best, value, projection),
+      )
+        ? candidate
+        : best,
+    ),
+  ];
 }
 
-function score(
-  index: number,
-  value: unknown,
-  projection: Projection,
-  existing?: Map<number, number>,
-): number {
-  const node = shapes[index];
-  if (!node) return 0;
-  let cache = existing;
-  if (value !== null && typeof value === "object") {
-    cache = projection.scores.get(value);
-    if (!cache) {
-      cache = new Map();
-      projection.scores.set(value, cache);
-    }
-  }
-  cache ??= new Map();
-  const known = cache.get(index);
-  if (known !== undefined) return known;
+function outranks(left: Rank, right: Rank): boolean {
+  const slot = left.findIndex((points, index) => points !== right[index]);
+  return slot >= 0 && left[slot]! > right[slot]!;
+}
+
+function score(index: number, value: unknown, projection: Projection): Rank {
+  let ranks = projection.ranks.get(value);
+  if (!ranks) projection.ranks.set(value, (ranks = new Map()));
+  const known = ranks.get(index);
+  if (known) return known;
   // A reference cycle contributes no additional evidence.
-  cache.set(index, 0);
-  const rank = evaluate(node, value, projection, cache);
-  cache.set(index, rank);
+  ranks.set(index, [0, 0, 0, 0, 0, 0]);
+  const rank = evaluate(shapes[index] ?? {}, value, projection);
+  ranks.set(index, rank);
   return rank;
 }
 
-function evaluate(
-  node: Shape,
-  value: unknown,
-  projection: Projection,
-  cache: Map<number, number>,
-): number {
-  if (!compatible(node, value, projection.encode)) return -Infinity;
-  const nested = (child: number, member: unknown) =>
-    score(child, member, projection);
-  let rank = node.values?.includes(value) ? 1000 : 0;
-  for (const child of node.all ?? [])
-    rank += score(child, value, projection, cache);
-  if (node.one?.length) {
-    const variants =
-      value !== null && typeof value === "object"
-        ? candidates(node, value, projection.encode)
-        : node.one;
-    let best = -Infinity;
-    for (const child of variants)
-      best = Math.max(best, score(child, value, projection, cache));
-    rank += best;
+function evaluate(node: Shape, value: unknown, projection: Projection): Rank {
+  const { encode } = projection;
+  if (!compatible(node, value, encode)) return [-Infinity, 0, 0, 0, 0, 0];
+  const rank: Rank = [0, 0, 0, 0, node.values ? 1 : 0, 0];
+  for (const part of [
+    ...(node.all ?? []),
+    ...choose(node, value, projection),
+  ]) {
+    score(part, value, projection).forEach((points, index) => {
+      rank[index] = (rank[index] ?? 0) + points;
+    });
   }
-  if (rank === -Infinity || value === null || typeof value !== "object")
-    return rank;
-  if (Array.isArray(value)) {
-    if (!node.prefix && !node.items) return rank;
-    for (const [position, member] of value.entries()) {
-      const child = node.prefix?.[position] ?? node.items;
-      if (child) rank += nested(child, member);
-      if (rank === -Infinity) break;
+  function inspect(child: number, member: unknown) {
+    const [missing, , mismatched, nested, literals, fields] = score(
+      child,
+      member,
+      projection,
+    );
+    if (missing === -Infinity) {
+      rank[2]--;
+      return;
     }
-    return rank;
+    rank[0] += missing;
+    rank[3] += mismatched + nested;
+    if (typeof member !== "object") rank[4] += literals;
+    rank[5] += fields;
   }
 
-  if (!node.fields && !node.dictionary) return rank;
+  if (Array.isArray(value)) {
+    value.forEach((member, position) =>
+      inspect(node.prefix?.[position] ?? node.items ?? 0, member),
+    );
+    return rank;
+  }
+  if (value === null || typeof value !== "object") return rank;
   const record = value as Record<string, unknown>;
   const declared = new Set<string>();
   for (const [wire, name, child, required] of node.fields ?? []) {
-    const key = projection.encode ? name : wire;
+    const key = encode ? name : wire;
     declared.add(key);
-    if (
-      !Object.prototype.hasOwnProperty.call(record, key) ||
-      record[key] === undefined
-    ) {
-      if (required) rank--;
+    const member = Object.prototype.hasOwnProperty.call(record, key)
+      ? record[key]
+      : undefined;
+    if (member === undefined) {
+      if (required) rank[0]--;
       continue;
     }
-    rank += 1 + nested(child, record[key]);
-    if (rank === -Infinity) return rank;
+    rank[1]++;
+    rank[5]++;
+    inspect(child, member);
   }
   if (node.dictionary) {
     for (const [key, member] of Object.entries(record)) {
-      if (!declared.has(key)) rank += nested(node.dictionary, member);
-      if (rank === -Infinity) break;
+      if (declared.has(key)) continue;
+      rank[1]++;
+      inspect(node.dictionary, member);
     }
   }
   return rank;
