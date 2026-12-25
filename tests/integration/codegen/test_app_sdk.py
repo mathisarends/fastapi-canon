@@ -437,7 +437,11 @@ def test_models_shared_by_http_and_websocket_may_differ_in_annotations(
         "properties": {"project_id": project_id},
     }
     openapi.write_text(json.dumps(document), encoding="utf-8")
-    assert generate(load_config(config), offline=True)[1].status == "current"
+    result = generate(load_config(config), offline=True)[1]
+    assert result.changes == (str(tmp_path / "sdk/.canon-app-sdk.json"),)
+    assert (
+        generate(load_config(config), offline=True, check=True)[1].status == "current"
+    )
 
     project_id["type"] = "string"
     openapi.write_text(json.dumps(document), encoding="utf-8")

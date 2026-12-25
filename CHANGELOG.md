@@ -238,6 +238,11 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   `api.projects.cancel({ projectId: 1 })` and `result.owner_id` with
   `result.ownerId`. Regenerate the SDK after resolving any field collisions.
   Keep dictionary keys, validation paths and raw JSON messages unchanged.
+- Regenerate clients and commit `.canon-app-sdk.json` in each SDK package.
+  Read `generation.generator_version` and `generation.schema_sha256` for the
+  selected contracts. Keep existing SSE or WebSocket manifests in the package
+  through the first run so Canon can replace only files it owns. Give Python
+  targets distinct packages when sharing an output directory.
 
 ### Added
 

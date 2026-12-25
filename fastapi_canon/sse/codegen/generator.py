@@ -1,10 +1,9 @@
-import json
 from collections.abc import Mapping
 from functools import partial
 from pathlib import Path
 from typing import Any
 
-from fastapi_canon.codegen import Rendering, TargetConfig
+from fastapi_canon.codegen import GenerationMetadata, Rendering, TargetConfig
 
 _DIAGNOSTICS = frozenset(
     {"strict", "diagnostics", "allow-diagnostics", "include-operations"}
@@ -24,20 +23,13 @@ class SseGenerator:
         document: dict[str, Any],
         contracts: Path,  # pylint: disable=unused-argument  # ClientGenerator signature
     ) -> Rendering:
-        from .diagnostics import (
-            GenerationDiagnostic,
-            accepted_diagnostics,
-            emit_diagnostics,
-            write_diagnostics,
-        )
+        from .diagnostics import GenerationDiagnostic, review_diagnostics
         from .ir import build_ir
-        from .openapi import ContractError
         from .python import generate_python
         from .typescript import (
             generate_typescript,
         )
         from .writer import (
-            GenerationMetadata,
             planned_files,
             write_files,
         )
@@ -54,29 +46,7 @@ class SseGenerator:
         generation = GenerationMetadata.of(
             document, target=language, http_client=target.http_client
         )
-        if target.diagnostics is not None:
-            write_diagnostics(
-                target.diagnostics, diagnostics, set(), generation=generation
-            )
-        accepted: set[str] = (
-            accepted_diagnostics(
-                diagnostics,
-                json.loads(target.allow_diagnostics.read_text(encoding="utf-8")),
-            )
-            if target.allow_diagnostics
-            else set()
-        )
-        if target.diagnostics is not None:
-            write_diagnostics(
-                target.diagnostics, diagnostics, accepted, generation=generation
-            )
-        pending = [item for item in diagnostics if item.id not in accepted]
-        emit_diagnostics(pending)
-        if target.strict and pending:
-            raise ContractError(
-                f"{len(pending)} unaccepted SSE generation diagnostics for "
-                f"{target.name}; review diagnostics and explicit allowances"
-            )
+        review_diagnostics(target, diagnostics, generation)
         generated = (
             generate_python(contract, http_client=target.http_client)
             if language == "python"

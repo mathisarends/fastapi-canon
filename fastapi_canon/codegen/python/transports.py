@@ -1,15 +1,8 @@
-from typing import Any
-
 from fastapi_canon.codegen.generators import TargetConfig
-from fastapi_canon.codegen.http_contract import streams_events
 from fastapi_canon.codegen.identifiers import python_identifier
 from fastapi_canon.sse.codegen import (
-    STRING_FORMATS,
     Contract,
-    GenerationDiagnostic,
     PythonModels,
-    build_ir,
-    emit_diagnostics,
     generate_python,
 )
 
@@ -25,16 +18,6 @@ PROBLEM_EXPORTS = (
     "TransportError",
     "parse_problem",
 )
-
-
-def stream_contract(document: dict[str, Any]) -> Contract:
-    if streams_events(document):
-        diagnostics: list[GenerationDiagnostic] = []
-        contract = build_ir(document, diagnostics=diagnostics)
-        reported = [item for item in diagnostics if _reported(item)]
-        emit_diagnostics(reported)
-        return contract
-    return Contract((), (), ())
 
 
 class PythonTransports:
@@ -83,7 +66,3 @@ def stream_transport(
 
 def exports(module: str, names: tuple[str, ...]) -> str:
     return "".join(f"from {module} import {name} as {name}\n" for name in names)
-
-
-def _reported(item: GenerationDiagnostic) -> bool:
-    return item.keyword != "format" or item.value not in STRING_FORMATS

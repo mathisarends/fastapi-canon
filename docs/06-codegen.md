@@ -1,7 +1,6 @@
 # 6. Client generation
 
-Install `fastapi-canon[codegen]` for development. The default generator
-`app-sdk` groups operations by namespace.
+Install `fastapi-canon[codegen]`. The default generator groups operations by namespace.
 
 ## Configure
 
@@ -172,7 +171,7 @@ You own that connection. The client's auth, reconnection and `close()` do not co
 Use `api.projects.delete()` in both languages and `api.projects.getById()`
 or Python's `api.projects.get_by_id()`. An operation without a namespace lives
 on the client, for example `api.health()`. Tags only filter operations.
-Find method names and override keys under `operations` in `.canon-app-sdk.json`.
+Find names and overrides under `operations` in `.canon-app-sdk.json`.
 
 ```toml
 [codegen.targets.web.operation-names]
@@ -216,10 +215,10 @@ uv run fastapi-canon generate --offline
 uv run fastapi-canon generate --check --diff
 ```
 
-Commit clients with their contracts. `--offline` uses saved contracts, and so does a
-configuration without `app`.
-`--check --diff` writes nothing and exits with `0` for clean, `1` for drift
-or `2` for errors. Regeneration removes stale owned files and keeps handwritten files.
+Commit clients, manifests and contracts. Use `--offline` or omit `app` for saved contracts.
+`--check --diff` leaves clients unchanged and exits with `0` for clean, `1` for drift
+or `2` for errors. Regeneration preserves handwritten files.
+Configure [SSE diagnostics](integrations/sse/02-codegen.md#source-diagnostics-and-ci-policy) separately.
 
 If `--diff` reports that only line endings differ, run `uv run fastapi-canon generate`.
 To keep Git from converting LF to CRLF on checkout, add the generated paths
@@ -256,8 +255,8 @@ package = "browser_client.kernel"
 client-name = "KernelClient"
 ```
 
-Python targets of different configurations may share an `output` when their packages
-differ, side by side or nested like `browser_client` and `browser_client.kernel`.
+Python targets may share `output`, including `"."`, for sibling packages.
+Use separate configurations for nested packages.
 
 Two apps in one package keep their configuration files side by side, each with its
 own `name`, `contracts` and `output`. `check composition` and

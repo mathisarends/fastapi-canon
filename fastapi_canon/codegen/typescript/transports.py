@@ -2,10 +2,10 @@ from urllib.parse import unquote
 
 from fastapi_canon.codegen.identifiers import typescript_identifier as identifier
 from fastapi_canon.codegen.schema_emitter import SharedModels
+from fastapi_canon.codegen.streams import SdkStreams
 
 from .layout import BODY_INDENT, Code, call
 from .operations import Argument, SdkOperation, operation_doc
-from .schema import SchemaTypes
 
 MODELS = "../../models.js"
 SIGNAL = "Resource.context(this).signal(options?.signal)"
@@ -19,19 +19,13 @@ class Transports:
         self.websocket_errors: tuple[str, ...] = ()
 
 
-def sse_transport(result: Transports, types: SchemaTypes) -> None:
-    from fastapi_canon.sse.codegen import (
-        build_ir,
-        generate_typescript,
-        input_name,
-    )
+def sse_transport(result: Transports, streams: SdkStreams) -> None:
+    from fastapi_canon.sse.codegen import generate_typescript, input_name
 
-    names: dict[str, str] = {}
-    document = types.models.transport_document(types.document)
-    ir = build_ir(document, target="typescript", component_names=names)
+    ir = streams.contract
     exports = {
         local: unquote(ref.split("/", 3)[-1]).replace("~1", "/").replace("~0", "~")
-        for ref, local in names.items()
+        for ref, local in streams.component_names.items()
         if len(unquote(ref).split("/")) == 4
     }
     files = generate_typescript(

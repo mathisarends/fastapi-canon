@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import Any, cast
 from urllib.parse import unquote
 
-from fastapi_canon.codegen import ClientLanguage
+from fastapi_canon.codegen import ClientLanguage, GenerationMetadata, TargetConfig
 
 # smelt: ignore-next[architecture/import-cycle] -- factory cycle
 from .ir import (
@@ -22,7 +22,6 @@ from .openapi import (
     is_event_stream,
     resolve_pointer,
 )
-from .writer import GenerationMetadata
 
 _UNSUPPORTED = {
     "format",
@@ -133,6 +132,34 @@ def collect_diagnostics(
                     event=is_event_stream(media) and status.startswith("2"),
                 )
     return sorted(result.values(), key=lambda item: (item.pointer, item.id))
+
+
+def review_diagnostics(
+    target: TargetConfig,
+    diagnostics: list[GenerationDiagnostic],
+    generation: GenerationMetadata,
+) -> None:
+    if target.diagnostics is not None:
+        write_diagnostics(target.diagnostics, diagnostics, set(), generation=generation)
+    accepted: set[str] = (
+        accepted_diagnostics(
+            diagnostics,
+            json.loads(target.allow_diagnostics.read_text(encoding="utf-8")),
+        )
+        if target.allow_diagnostics
+        else set()
+    )
+    if target.diagnostics is not None:
+        write_diagnostics(
+            target.diagnostics, diagnostics, accepted, generation=generation
+        )
+    pending = [item for item in diagnostics if item.id not in accepted]
+    emit_diagnostics(pending)
+    if target.strict and pending:
+        raise ContractError(
+            f"{len(pending)} unaccepted SSE generation diagnostics for "
+            f"{target.name}; review diagnostics and explicit allowances"
+        )
 
 
 def write_diagnostics(

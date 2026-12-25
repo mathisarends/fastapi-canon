@@ -4,11 +4,11 @@ from typing import Any
 from fastapi_canon.codegen.generators import TargetConfig
 from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.codegen.operations import SdkOperations
+from fastapi_canon.codegen.streams import SdkStreams
 
 from .contracts import render_transports
 from .namespace import namespace
 from .namespaces import namespaces
-from .operations import http_operations
 from .package import index_module, package_files
 from .runtime import runtime_files
 from .schema import SchemaTypes
@@ -19,6 +19,7 @@ def typescript_files(
     documents: dict[str, Any],
     *,
     contract: Path,
+    streams: SdkStreams,
     models: SdkModels,
     names: SdkOperations,
 ) -> dict[str, str]:
@@ -27,14 +28,16 @@ def typescript_files(
     transports = render_transports(
         documents,
         types,
+        streams=streams,
         bindings=target.bindings,
         contract=contract,
     )
-    operations = [*http_operations(types), *transports.operations]
     return {
         **transports.files,
         **package_files(target.package_name),
-        **namespaces(namespace(operations, names), client_name=target.client_name),
+        **namespaces(
+            namespace(transports.operations, names), client_name=target.client_name
+        ),
         **runtime_files(transports.flags, models, documents),
         "src/models.ts": types.definitions(),
         "src/index.ts": index_module(
