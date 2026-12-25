@@ -10,7 +10,6 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from fastapi_canon.error import AnyError
-from fastapi_canon.integration import WebSocketSettings
 
 from .connection import Limits
 from .errors import ProtocolDefinitionError
@@ -131,9 +130,8 @@ def route_name(endpoint: AnyEndpoint) -> str:
             return endpoint.name
 
 
-def install_contract_version(app: FastAPI, settings: WebSocketSettings) -> None:
-    if isinstance(settings, WebSocket):
-        setattr(app.state, _CONTRACT_VERSION_STATE_KEY, settings.version)
+def install_contract_version(app: FastAPI, settings: WebSocket) -> None:
+    setattr(app.state, _CONTRACT_VERSION_STATE_KEY, settings.version)
 
 
 def contract_version(app: FastAPI, endpoints: Sequence[AnyEndpoint]) -> int:

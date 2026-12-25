@@ -9,15 +9,7 @@ from fastapi import APIRouter, FastAPI
 from starlette.middleware import Middleware
 
 from fastapi_canon.diagnostics import CheckReport
-from fastapi_canon.integration import (
-    DatabaseIntegration,
-    Integration,
-    McpIntegration,
-    TelemetryIntegration,
-    WebRTCIntegration,
-    WebSocketSettings,
-)
-from fastapi_canon.logging import Logging
+from fastapi_canon.integration import Integration
 from fastapi_canon.service import Service
 
 from .background import DEFAULT_GRACE_SECONDS, BackgroundOptions
@@ -46,6 +38,7 @@ from .feature import (
     unique_instances,
     validate_bool,
 )
+from .inputs import Database, Logging, Mcp, Telemetry, WebRTC, WebSocket
 from .runtime import (
     UseCase,
     build_app,
@@ -74,11 +67,11 @@ class Composition(CompositionConfig):
         outer_middleware: Sequence[Middleware] = (),
         prefix: str = "",
         router_factory: Callable[[], APIRouter] | None = None,
-        websocket: WebSocketSettings | None = None,
-        database: DatabaseIntegration | None = None,
-        telemetry: TelemetryIntegration | None = None,
-        mcp: McpIntegration | None = None,
-        webrtc: WebRTCIntegration | None = None,
+        websocket: WebSocket | None = None,
+        database: Database | None = None,
+        telemetry: Telemetry | None = None,
+        mcp: Mcp | None = None,
+        webrtc: WebRTC | None = None,
         integrations: Sequence[Integration] = (),
     ) -> None:
         object.__setattr__(self, "service", composition_service(service, logging))
@@ -159,10 +152,10 @@ class Composition(CompositionConfig):
         *,
         bundles: Sequence[Bundle | str] = (),
         features: Sequence[Feature | str] = (),
-        database: DatabaseIntegration | Inherit | None = Inherit.DEFAULT,
-        telemetry: TelemetryIntegration | Inherit | None = Inherit.DEFAULT,
-        mcp: McpIntegration | Inherit | None = Inherit.DEFAULT,
-        webrtc: WebRTCIntegration | Inherit | None = Inherit.DEFAULT,
+        database: Database | Inherit | None = Inherit.DEFAULT,
+        telemetry: Telemetry | Inherit | None = Inherit.DEFAULT,
+        mcp: Mcp | Inherit | None = Inherit.DEFAULT,
+        webrtc: WebRTC | Inherit | None = Inherit.DEFAULT,
         integrations: Sequence[Integration] | Inherit = Inherit.DEFAULT,
     ) -> Composition:
         groups = select_bundles(self.bundles, bundles)

@@ -9,9 +9,9 @@ from fastapi import APIRouter, FastAPI
 from starlette.routing import BaseRoute
 
 from fastapi_canon.diagnostics import WebSocketInfo
-from fastapi_canon.integration import WebSocketSettings
 from fastapi_canon.traversal import iter_contract_routes
 
+from .inputs import WebSocket
 from .lifespans import ApplicationLifespan
 
 
@@ -39,7 +39,7 @@ def websockets_imported() -> bool:
     return "fastapi_canon.websockets" in sys.modules
 
 
-def install_websocket_version(app: FastAPI, settings: WebSocketSettings | None) -> None:
+def install_websocket_version(app: FastAPI, settings: WebSocket | None) -> None:
     if settings is None:
         return
     from fastapi_canon.websockets.endpoints import install_contract_version

@@ -10,22 +10,18 @@ from starlette.middleware import Middleware
 
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
-    DatabaseIntegration,
     Integration,
     IntegrationError,
     McpIntegration,
-    TelemetryIntegration,
-    WebRTCIntegration,
-    WebSocketSettings,
     integration_kind,
 )
-from fastapi_canon.logging import Logging
 from fastapi_canon.routing import Gate, GateResult, declares_mcp
 from fastapi_canon.service import Service, as_service
 
 from .background import Background, BackgroundPlan
 from .bundle import Bundle
 from .feature import ErrorOptions, Feature, unique_provider_sources
+from .inputs import Database, Logging, Mcp, Telemetry, WebRTC, WebSocket
 from .routers import has_operations, prefixed_router
 from .settings import (
     SharedWebSocket,
@@ -44,14 +40,14 @@ class CompositionConfig:
     all_features: tuple[Feature, ...] = field(init=False, repr=False)
     errors: ErrorOptions
     router_factory: Callable[[], APIRouter] | None
-    websocket: WebSocketSettings | None
+    websocket: WebSocket | None
     shared_websocket: SharedWebSocket | None = field(
         init=False, repr=False, compare=False
     )
-    database: DatabaseIntegration | None
-    telemetry: TelemetryIntegration | None
-    mcp: McpIntegration | None
-    webrtc: WebRTCIntegration | None
+    database: Database | None
+    telemetry: Telemetry | None
+    mcp: Mcp | None
+    webrtc: WebRTC | None
     integrations: tuple[Integration, ...]
     all_integrations: tuple[Integration, ...] = field(init=False, repr=False)
     service: Service | None

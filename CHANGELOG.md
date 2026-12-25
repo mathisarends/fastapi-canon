@@ -294,6 +294,10 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   `Composition(errors=ErrorOptions(...))`. Inspect the result with
   `installed_catalog(app)`. Replace `contracts.OPENAPI` and `route_exporters`
   with `export_contracts(app).openapi` and `export_contracts(app).documents`.
+- Annotate composition settings with `WebSocket`, `Database`, `Telemetry`, `Mcp`
+  and `WebRTC`. Use `Instrumentation` and `McpMount` for feature contributions.
+  Replace imports of `WebSocketSettings` with `from fastapi_canon import WebSocket`.
+  Runtime signatures use forward references for optional integrations.
 
 ### Added
 

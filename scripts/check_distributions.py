@@ -45,6 +45,7 @@ def _main() -> None:
         (wheel,) = output.glob(f"{name.replace('-', '_')}-{project['version']}-*.whl")
         with zipfile.ZipFile(wheel) as artifact:
             assert f"{module}/py.typed" in artifact.namelist()
+            assert f"{module}/composition/inputs.pyi" in artifact.namelist()
             assert not any(path.endswith("uv.lock") for path in artifact.namelist())
         (sdist,) = output.glob(f"{name.replace('-', '_')}-{project['version']}.tar.gz")
         _run(sys.executable, "-m", "twine", "check", "--strict", str(wheel), str(sdist))

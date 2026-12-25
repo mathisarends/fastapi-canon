@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from typing import TypedDict, cast
+from typing import TYPE_CHECKING, TypedDict, cast
 
 from fastapi import APIRouter
 
@@ -23,6 +23,9 @@ from fastapi_canon.integration import (
     WebRTCIntegration,
     integration_kind,
 )
+
+if TYPE_CHECKING:
+    from .inputs import Database, Mcp, Telemetry, WebRTC
 
 
 class Inherit(Enum):
@@ -53,10 +56,10 @@ class SharedWebSocket:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AppServices:
-    database: DatabaseIntegration | None
-    telemetry: TelemetryIntegration | None
-    mcp: McpIntegration | None
-    webrtc: WebRTCIntegration | None
+    database: Database | None
+    telemetry: Telemetry | None
+    mcp: Mcp | None
+    webrtc: WebRTC | None
     integrations: tuple[Integration, ...]
     all_integrations: tuple[Integration, ...]
 
@@ -134,10 +137,10 @@ def app_services(
             custom.append(kind())
     ordered = [configured[name] for name in _APP_OPTIONS.values() if name in configured]
     return AppServices(
-        database=cast(DatabaseIntegration | None, configured.get("database")),
-        telemetry=cast(TelemetryIntegration | None, configured.get("telemetry")),
-        mcp=cast(McpIntegration | None, configured.get("mcp")),
-        webrtc=cast(WebRTCIntegration | None, configured.get("webrtc")),
+        database=cast("Database | None", configured.get("database")),
+        telemetry=cast("Telemetry | None", configured.get("telemetry")),
+        mcp=cast("Mcp | None", configured.get("mcp")),
+        webrtc=cast("WebRTC | None", configured.get("webrtc")),
         integrations=tuple(custom),
         all_integrations=(*ordered, *custom),
     )

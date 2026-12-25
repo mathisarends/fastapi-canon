@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 from inspect import Parameter, signature
 from typing import assert_type
@@ -49,6 +50,87 @@ def test_integration_settings_are_discoverable(
     assert all(parameters[name].kind is Parameter.KEYWORD_ONLY for name in names)
     assert all(parameters[name].annotation is not Parameter.empty for name in names)
     assert all(item.kind is not Parameter.VAR_KEYWORD for item in parameters.values())
+
+
+@pytest.mark.parametrize(
+    ("target", "types"),
+    [
+        (
+            Composition,
+            {
+                "websocket": "WebSocket",
+                "database": "Database",
+                "mcp": "Mcp",
+                "webrtc": "WebRTC",
+                "telemetry": "Telemetry",
+            },
+        ),
+        (
+            Composition.for_test,
+            {
+                "database": "Database",
+                "mcp": "Mcp",
+                "webrtc": "WebRTC",
+                "telemetry": "Telemetry",
+            },
+        ),
+        (Feature, {"mcp_mounts": "McpMount", "instrumentation": "Instrumentation"}),
+    ],
+)
+def test_integration_parameters_name_the_public_types(
+    target: Callable[..., object], types: dict[str, str]
+) -> None:
+    parameters = signature(target).parameters
+    assert types.keys() <= parameters.keys()
+    for name, public in types.items():
+        assert public in re.findall(r"\w+", str(parameters[name].annotation))
+
+
+def test_override_extends_a_test_fixture_without_mutating_it() -> None:
+    initial = Provider()
+    extra = Provider()
+    feature = Feature(name="accounts")
+    base = Composition(features=[feature], overrides=[initial])
+    selected = base.override(extra).for_test(features=[feature])
+    assert (
+        selected.overrides
+        == base.for_test(features=[feature]).override(extra).overrides
+        == (initial, extra)
+    )
+    assert base.overrides == (initial,)
+
+
+def test_composition_keeps_concrete_integration_types() -> None:
+    from fastapi_canon import WebSocket
+    from fastapi_canon.composition import inputs
+    from fastapi_canon.integrations.database import Database
+    from fastapi_canon.integrations.mcp import Mcp, McpMount
+    from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
+    from fastapi_canon.integrations.webrtc import WebRTC
+
+    for declaration in (
+        WebSocket,
+        Database,
+        Telemetry,
+        Mcp,
+        McpMount,
+        Instrumentation,
+        WebRTC,
+    ):
+        reference = getattr(inputs, declaration.__name__)
+        assert reference.__forward_module__ == declaration.__module__
+        assert reference.__forward_arg__ == declaration.__name__
+
+    options = Composition(websocket=WebSocket())
+    feature = Feature(name="orders")
+    assert_type(options.websocket, WebSocket | None)
+    assert_type(options.mcp, Mcp | None)
+    assert_type(options.database, Database | None)
+    assert_type(options.telemetry, Telemetry | None)
+    assert_type(options.webrtc, WebRTC | None)
+    assert_type(feature.mcp_mounts, tuple[McpMount, ...])
+    assert_type(feature.instrumentation, tuple[type | Instrumentation, ...])
+    assert isinstance(options.websocket, WebSocket)
 
 
 def test_settings_distinguish_inherited_and_explicit_defaults() -> None:

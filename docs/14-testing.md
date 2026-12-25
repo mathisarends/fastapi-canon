@@ -56,16 +56,28 @@ Test WebSockets with [`WebSocketTestClient`](integrations/websockets/13-deployme
 ## Replace a gate's result
 
 ```python
-app = composition.override(signed_in.returning(ada)).build(FastAPI())
+from fastapi_canon import Gate
+
+
+def app_as(login: Gate, user: CurrentUser) -> FastAPI:
+    return composition.override(login.returning(user)).build(FastAPI())
+
+
+app = app_as(signed_in, ada)
 ```
 
-This applies to HTTP routes, WebSockets and WebRTC. The gates it requires still run:
-with `is_admin.returning(True)` alone, a request without a login still gets a 401.
-Replace `signed_in` too.
+This applies to HTTP routes, WebSockets, WebRTC and MCP operations. Earlier
+gates still run. With `is_admin.returning(True)` alone, a request without a
+login still gets a 401. Replace `signed_in` too.
 
 `app.dependency_overrides.clear()` also removes gate results.
 
 ## Replace a provider
+
+To assemble a test fixture from scratch, pass
+`Composition(features=[projects], overrides=[FakeClockProvider])`. To extend
+an existing fixture, call `.override(...)`. It returns a copy and keeps the
+fixture's other replacements.
 
 ```python
 def test_lists_projects() -> None:
