@@ -231,9 +231,10 @@ async with client.uploads.audio() as upload:
         await upload.send(pcm)
 ```
 
-`await upload.end()` finishes explicitly and waits up to 30 seconds for the server.
-Change that with `timeout=`. In TypeScript, always call `await upload.end()`.
-Disposing the upload without it aborts.
+Both clients wait up to 30 seconds for the server to accept an upload.
+In TypeScript, call `await upload.end()` before disposal to finish the upload.
+To wait without a limit, use `await upload.end(timeout_seconds=None)`
+in Python or `await upload.end({ timeoutMs: null })` in TypeScript.
 
 ### Send and receive
 

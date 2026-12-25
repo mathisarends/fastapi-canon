@@ -130,8 +130,8 @@ async def test_full_jitter_caps_delay_and_exhaustion_preserves_last_error(
         factory,
         reconnect=True,
         reconnect_max_attempts=4,
-        reconnect_initial_delay=0.25,
-        reconnect_max_delay=0.5,
+        reconnect_initial_delay_seconds=0.25,
+        reconnect_max_delay_seconds=0.5,
         reconnect_random=lambda: 0.5,
         on_state_change=lambda *event: states.append(event),
     )
@@ -249,7 +249,7 @@ async def test_eager_failure_interrupts_other_openers(pool_runtime):
             for name in ("a", "b")
         ],
         transport_factory=factory,
-        request_timeout=None,
+        request_timeout_seconds=None,
     )
     with pytest.raises(pool_runtime.WebSocketConnectError) as raised:
         await asyncio.wait_for(source.open_all(), 1)
@@ -349,7 +349,7 @@ async def test_terminal_server_does_not_replace_other_server_transport(pool_runt
         ],
         transport_factory=factory,
         reconnect=True,
-        request_timeout=None,
+        request_timeout_seconds=None,
     )
     await source.open_all()
     error = pool_runtime.WebSocketConnectionLostError(
@@ -389,7 +389,7 @@ async def test_request_deadline_bounds_shared_connection_wait_and_wire_work(
         source = pool_runtime.WebSocketTransportPool(
             endpoints=[SimpleNamespace(connection="a", url="a", subprotocols=())],
             transport_factory=factory,
-            request_timeout=5,
+            request_timeout_seconds=5,
         )
         core = pool_runtime.WebSocketClientCore(source)
         route = pool_runtime.WebSocketRouteInfo(
@@ -479,7 +479,7 @@ async def test_proactive_recovery_refreshes_headers_or_surfaces_permanent_reject
             socket_factory=factory,
             lazy=True,
             reconnect=True,
-            request_timeout=None,
+            request_timeout_seconds=None,
             headers=headers,
             on_state_change=lambda *event: states.put_nowait(event),
         )

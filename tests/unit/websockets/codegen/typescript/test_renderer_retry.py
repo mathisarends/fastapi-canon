@@ -30,7 +30,7 @@ def test_retry_delivery_deadlines_cancellation_and_ids(compiled_typescript_sdk):
           return {
             get: async () => ({request, async *streamMessages() {},
               async close() {}}), async close() {},
-            retryDelay: () => 0, requestTimeoutMs: budget,
+            retryDelayMs: () => 0, requestTimeoutMs: budget,
           };
         }
         async function main() {
@@ -107,7 +107,7 @@ def test_retry_delivery_deadlines_cancellation_and_ids(compiled_typescript_sdk):
             socketFactory: () => socket, requestTimeoutMs: null,
           });
           const core = new WebSocketClientCore({get: async () => transport,
-            close: () => transport.close(), retryDelay: () => 0,
+            close: () => transport.close(), retryDelayMs: () => 0,
             requestTimeoutMs: 100}, {retryAttempts: 1, retryAttemptTimeoutMs: 10});
           const task = core.request(defineRoute({method: "read", idempotent: true}));
           await settle(); fire(10); await settle(); fire(0);

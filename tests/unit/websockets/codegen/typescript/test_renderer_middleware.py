@@ -26,7 +26,7 @@ def test_middleware_public_types_are_strictly_checked(compiled_typescript_sdk):
             call.params = {name: id + attempt};
             try {await next();} finally {
               const outcome: WebSocketClientCallOutcome | undefined = call.outcome;
-              const duration: number | undefined = call.duration;
+              const duration: number | undefined = call.durationMs;
               if (outcome && "error" in outcome) void outcome.error;
               void duration;
             }
@@ -99,9 +99,13 @@ def test_client_middleware_outcomes_retry_abort_and_cleanup(compiled_typescript_
           return {get: async () => {
             if (acquireError !== undefined) throw acquireError;
             return transport;
-          }, async close() {}, retryDelay: () => 0};
+          }, async close() {}, retryDelayMs: () => 0};
         }
         async function main() {
+          let elapsed = 0;
+          Object.defineProperty(globalThis, "performance", {
+            value: { now: () => elapsed }, configurable: true,
+          });
           for (const mode of ["success", "remote", "transport", "validation",
             "acquisition", "serialization"]) {
             const calls = [], events = [];
@@ -110,6 +114,7 @@ def test_client_middleware_outcomes_retry_abort_and_cleanup(compiled_typescript_
               : mode === "acquisition" ? new WebSocketConnectError("Denied", true)
               : new WebSocketConnectionLostError(true);
             const core = new WebSocketClientCore(source(async () => {
+              elapsed += 125;
               if (mode === "remote" || mode === "transport") throw failure;
               return "ok";
             }, mode === "acquisition" ? failure : undefined), {
@@ -128,7 +133,9 @@ def test_client_middleware_outcomes_retry_abort_and_cleanup(compiled_typescript_
             assert.equal(calls[0], calls[1]);
             assert.equal(calls[0].attempt, 1); assert(calls[0].callId);
             assert.equal(calls[0].connection, "primary");
-            assert(calls[0].duration >= 0);
+            assert(calls[0].durationMs >= 0);
+            assert.equal(calls[0].durationMs, calls[0].outcome.durationMs);
+            if (mode === "success") assert.equal(calls[0].durationMs, 125);
             if (mode === "success") assert.equal(calls[0].outcome.result, "ok");
             else {
               assert.equal(calls[0].outcome.error, result);

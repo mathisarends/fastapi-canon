@@ -131,10 +131,10 @@ class Http:
         headers: Mapping[str, str] | None,
         client: httpx.AsyncClient | None,
         auth: ClientAuth | None,
-        timeout: Timeout = DEFAULT,
+        timeout_seconds: Timeout = DEFAULT,
     ) -> None:
         self.base_url = base_url.rstrip("/")
-        self.timeout = timeout
+        self.timeout_seconds = timeout_seconds
         self.headers = httpx.Headers(headers)
         self.client = client if client is not None else httpx.AsyncClient()
         self.auth = AuthSession(self.client, auth)
@@ -190,7 +190,7 @@ class Http:
         query: Mapping[str, object] | None = None,
         header_params: Mapping[str, object] | None = None,
         headers: Mapping[str, str] | None,
-        timeout: Timeout,
+        timeout_seconds: Timeout,
         body: Any = UNSET,
         body_type: Any = UNSET,
         content_type: str = "application/json",
@@ -211,10 +211,10 @@ class Http:
             if value is not None:
                 request_headers[name] = _scalar(value)
         options: dict[str, Any] = {}
-        if timeout is DEFAULT:
-            timeout = self.timeout
-        if timeout is not DEFAULT:
-            options["timeout"] = timeout
+        if timeout_seconds is DEFAULT:
+            timeout_seconds = self.timeout_seconds
+        if timeout_seconds is not DEFAULT:
+            options["timeout"] = timeout_seconds
         if body is not UNSET:
             options.update(_body(body, body_type, content_type))
             if "files" not in options:

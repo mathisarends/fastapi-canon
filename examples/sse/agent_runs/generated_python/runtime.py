@@ -72,7 +72,7 @@ class _Default(Enum):
 @dataclass(frozen=True)
 class RequestOptions:
     headers: Mapping[str, str] | None = None
-    timeout: float | _Default | None = _Default.TIMEOUT
+    timeout_seconds: float | _Default | None = _Default.TIMEOUT
     unknown_events: Literal["error", "ignore"] = "error"
 
 
@@ -256,8 +256,8 @@ class Transport:
                 params=tuple(query),
                 headers=request_headers,
                 content=body,
-                timeout=options.timeout
-                if options and not isinstance(options.timeout, _Default)
+                timeout=options.timeout_seconds
+                if options and not isinstance(options.timeout_seconds, _Default)
                 else httpx.USE_CLIENT_DEFAULT,
             ) as response:
                 if not response.is_success:

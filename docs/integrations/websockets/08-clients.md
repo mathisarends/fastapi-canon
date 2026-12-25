@@ -80,12 +80,12 @@ Browsers cannot send headers. Use
 
 | Python | TypeScript | Default | Effect |
 | --- | --- | --- | --- |
-| `request_timeout` | `requestTimeoutMs` | 30 seconds | Covers the whole call, including connecting and retries. |
+| `request_timeout_seconds` | `requestTimeoutMs` | 30 seconds | Covers the whole call, including connecting and retries. |
 | `lazy` | `lazy` | Off | Open a socket on the first call. |
 | `reconnect` | `reconnect` | Off | Recover from a dropped connection. |
 | `reconnect_max_attempts` | `reconnectMaxAttempts` | Unlimited | Attempts per outage. |
 | `retry_attempts` | `retryAttempts` | 0 | Extra attempts per call. |
-| `retry_attempt_timeout` | `retryAttemptTimeoutMs` | None | Limit for each attempt. |
+| `retry_attempt_timeout_seconds` | `retryAttemptTimeoutMs` | None | Limit for each attempt. |
 | `stream_queue_size` | `streamQueueSize` | 100 | Pending messages per connection and per consumer. |
 | `stream_overflow` | `streamOverflow` | `error` | [Handle slow consumers](02-message-streams.md#resilience-and-slow-consumers). |
 | `on_stream_overflow` | `onStreamOverflow` | None | Receive the method, cumulative drop count and queue name. |

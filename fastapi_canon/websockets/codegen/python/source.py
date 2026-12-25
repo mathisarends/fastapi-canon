@@ -144,6 +144,7 @@ def _import_group(module: str) -> int:
         "dataclasses",
         "datetime",
         "enum",
+        "math",
         "types",
         "typing",
         "uuid",

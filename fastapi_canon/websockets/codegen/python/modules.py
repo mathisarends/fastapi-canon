@@ -129,6 +129,7 @@ def render_streams(ir: ClientIr, options: PythonClientOptions) -> str:
     imports.add("contextlib", "asynccontextmanager")
     imports.add("dataclasses", "dataclass", "field")
     imports.add("enum", "StrEnum")
+    imports.add("math", "isfinite")
     imports.add("types", "MappingProxyType")
     imports.add("typing", "Any", "Literal", "Protocol", "Self")
     imports.add("pydantic", "BaseModel", "ConfigDict")

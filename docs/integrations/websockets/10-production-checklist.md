@@ -22,7 +22,7 @@ limit per worker.
 
 | Protection | Default | Change it with |
 | --- | --- | --- |
-| Call timeout | 30 seconds | `request_timeout` / `requestTimeoutMs` |
+| Call timeout | 30 seconds | `request_timeout_seconds` / `requestTimeoutMs` |
 | [Reconnect](08-clients.md#reconnect) | Off | `reconnect` |
 | [Retry](08-clients.md#retry-calls) | Off | `retry_attempts` / `retryAttempts` |
 | [Heartbeat](08-clients.md#keepalive) | 30 seconds, TypeScript only | `heartbeatIntervalMs` |

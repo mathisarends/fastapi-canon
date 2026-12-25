@@ -32,11 +32,11 @@ from .naming import (
 _CONNECT_OPTIONS = (
     "middleware",
     "retry_attempts",
-    "retry_attempt_timeout",
+    "retry_attempt_timeout_seconds",
     "eager",
     "stream_queue_size",
     "stream_overflow",
-    "request_timeout",
+    "request_timeout_seconds",
     "connections",
     "socket_factory",
     "reconnect_max_attempts",

@@ -78,7 +78,7 @@ def assert_one_onion_call(onion, transport):
     assert onion.calls[0].attempt == 1 and onion.calls[0].call_id
     assert onion.calls[0].connection == "primary"
     assert onion.calls[0].transport is transport
-    assert onion.calls[0].duration >= 0
+    assert onion.calls[0].duration_seconds >= 0
 
 
 async def test_onion_records_a_successful_outcome(pool_runtime):
@@ -133,7 +133,7 @@ async def test_retry_attempt_ids_share_one_logical_call(pool_runtime):
         return transport
 
     source = SimpleNamespace(
-        get=acquire, close=transport.close, retry_delay=lambda _: 0
+        get=acquire, close=transport.close, retry_delay_seconds=lambda _: 0
     )
     core = pool_runtime.WebSocketClientCore(
         source,
@@ -217,7 +217,7 @@ async def test_cancel_and_overall_timeout_finalize_pending_acquisition(
         async def close():
             pass
 
-        source = SimpleNamespace(get=acquire, close=close, request_timeout=5)
+        source = SimpleNamespace(get=acquire, close=close, request_timeout_seconds=5)
         core = pool_runtime.WebSocketClientCore(
             source, middleware=[recorder(events, calls, "metrics")]
         )
@@ -512,7 +512,7 @@ async def test_attempts_validate_params_and_isolate_transport_mutations(
     source = SimpleNamespace(
         get=lambda server: asyncio.sleep(0, result=transport),
         close=transport.close,
-        retry_delay=lambda _: 0,
+        retry_delay_seconds=lambda _: 0,
     )
     core = pool_runtime.WebSocketClientCore(
         source,

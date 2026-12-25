@@ -94,7 +94,7 @@ async def test_streams_resume_against_a_real_served_endpoint(generated_client):
             socket_factory=factory,
             lazy=True,
             reconnect=True,
-            request_timeout=None,
+            request_timeout_seconds=None,
         ) as client,
         client.greeting.changed(on_reopen=resumed.set) as changes,
     ):

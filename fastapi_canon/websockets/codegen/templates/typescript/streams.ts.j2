@@ -117,6 +117,7 @@ export class BinaryChannel extends BinaryReceiver {
 export class BinarySender {
   readonly #transport: BinaryInputTransport;
   #inputEnded = false;
+  #completion?: Promise<void>;
 
   constructor(transport: BinaryInputTransport) {
     this.#transport = transport;
@@ -129,15 +130,24 @@ export class BinarySender {
   }
 
   /**
-   * End the input and wait until the server accepted it by closing. Rejects
-   * with `BinaryStreamTimeoutError` after `timeoutMs` (default 30 s); pass `Infinity`
-   * to wait without a limit.
+   * Wait up to 30 seconds for the server to accept the upload.
+   * Set `timeoutMs` to `null` to wait without a limit.
    */
-  async end(options: { readonly timeoutMs?: number } = {}): Promise<void> {
-    const timeoutMs = options.timeoutMs ?? 30_000;
-    const completion = this.#complete();
-    if (!Number.isFinite(timeoutMs)) return completion;
-    completion.catch(() => undefined);
+  async end(
+    options: { readonly timeoutMs?: number | null } = {},
+  ): Promise<void> {
+    const { timeoutMs = 30_000 } = options;
+    if (
+      timeoutMs !== null &&
+      (!Number.isFinite(timeoutMs) ||
+        timeoutMs < 0 ||
+        timeoutMs > 2_147_483_647)
+    )
+      throw new RangeError(
+        "timeoutMs must be a nonnegative timer duration or null",
+      );
+    const completion = (this.#completion ??= this.#complete());
+    if (timeoutMs === null) return completion;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const timeout = new Promise<never>((_, reject) => {
       timer = setTimeout(
@@ -153,10 +163,8 @@ export class BinarySender {
   }
 
   async #complete(): Promise<void> {
-    if (!this.#inputEnded) {
-      this.#inputEnded = true;
-      await this.#transport.endInput();
-    }
+    this.#inputEnded = true;
+    await this.#transport.endInput();
     try {
       await this.#transport.receive();
     } catch (error) {

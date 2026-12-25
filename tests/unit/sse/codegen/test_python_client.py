@@ -322,8 +322,8 @@ async def test_python_generated_requests_models_errors_and_client_ownership():
         (None, 0.25),
         (RequestOptions(), 0.25),
         (RequestOptions(headers={"X-Test": "yes"}), 0.25),
-        (RequestOptions(timeout=None), None),
-        (RequestOptions(timeout=0.5), 0.5),
+        (RequestOptions(timeout_seconds=None), None),
+        (RequestOptions(timeout_seconds=0.5), 0.5),
     ],
 )
 async def test_request_timeouts_inherit_override_or_disable(options, expected):

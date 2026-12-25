@@ -145,7 +145,7 @@ async def test_reconnect_opens_a_fresh_socket_after_disconnect(
     client = await client_module.GreetingClient.connect(
         socket_factory=network,
         reconnect=True,
-        reconnect_initial_delay=0.001,
+        reconnect_initial_delay_seconds=0.001,
         on_state_change=changed,
     )
     async with closed_on_exit(client):
@@ -159,7 +159,7 @@ async def test_reconnect_opens_a_fresh_socket_after_disconnect(
         assert not client.closed.done()
 
 
-async def test_reconnecting_call_fails_after_the_request_timeout(
+async def test_reconnecting_call_fails_after_the_request_timeout_seconds(
     client_module: ModuleType,
 ) -> None:
     network = FakeNetwork({"text": "ok"})
@@ -180,8 +180,8 @@ async def test_reconnecting_call_fails_after_the_request_timeout(
     client = await client_module.GreetingClient.connect(
         socket_factory=unreachable_later,
         reconnect=True,
-        reconnect_initial_delay=0.001,
-        request_timeout=0.05,
+        reconnect_initial_delay_seconds=0.001,
+        request_timeout_seconds=0.05,
     )
     async with closed_on_exit(client):
         reachable = False
