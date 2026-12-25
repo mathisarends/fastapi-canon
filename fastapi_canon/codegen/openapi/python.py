@@ -6,7 +6,7 @@ from dataclasses import replace
 
 from fastapi_canon.codegen.identifiers import python_identifier, schema_name
 
-from .document import ContractError
+from .document import ContractError, requires_python_regex
 from .types import (
     Array,
     Declaration,
@@ -277,26 +277,12 @@ class PythonModels:
                 if self.native_formats and type_.format in STRING_FORMATS:
                     native = "_formats." + STRING_FORMATS[type_.format]
                 if constraints:
-                    from pydantic import Field as PydanticField
-                    from pydantic import TypeAdapter
-                    from pydantic_core import SchemaError
-
                     if name == "string" and any(
                         key == "pattern" for key, _ in constraints
                     ):
-                        from typing import Annotated
-
                         pattern = dict(constraints)["pattern"]
                         assert isinstance(pattern, str)
-                        try:
-                            TypeAdapter(Annotated[str, PydanticField(pattern=pattern)])
-                        except SchemaError:
-                            try:
-                                re.compile(pattern)
-                            except re.error as exc:
-                                raise ContractError(
-                                    f"Unsupported string pattern: {exc}"
-                                ) from exc
+                        if requires_python_regex(pattern):
                             self._python_patterns.add(pattern)
                     arguments = ", ".join(
                         self._constraint(key, value) for key, value in constraints
