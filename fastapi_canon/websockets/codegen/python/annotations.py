@@ -3,6 +3,8 @@ from __future__ import annotations
 from collections.abc import Iterable
 from typing import Any
 
+from fastapi_canon.codegen import python_identifier as identifier
+from fastapi_canon.codegen import schema_name
 from fastapi_canon.websockets.codegen.ir import (
     AliasDecl,
     EnumLiteralType,
@@ -19,7 +21,7 @@ from fastapi_canon.websockets.codegen.ir import (
 )
 from fastapi_canon.websockets.codegen.options import PythonClientOptions
 
-from .naming import discriminator_field, identifier, model_field_name, schema_name
+from .naming import discriminator_field, model_field_name
 from .source import Imports, literal, runtime_module
 
 

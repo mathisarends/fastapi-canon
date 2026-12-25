@@ -36,7 +36,7 @@ export class Tasks {
   }
 
   /** Delete a task. */
-  delete_(
+  delete(
     params: TasksDeleteParams,
     options?: WebSocketRequestOptions,
   ): Promise<boolean> {

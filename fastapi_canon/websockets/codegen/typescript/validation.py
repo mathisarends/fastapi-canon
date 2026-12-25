@@ -1,5 +1,6 @@
 from itertools import chain
 
+from fastapi_canon.codegen import schema_name, typescript_identifier
 from fastapi_canon.websockets.codegen.ir import (
     ClientIr,
     MessageStreamDecl,
@@ -15,7 +16,7 @@ from fastapi_canon.websockets.codegen.names import (
     walk_namespaces,
 )
 
-from .naming import VALID_IDENTIFIER, api_class_name, schema_name, typescript_identifier
+from .naming import VALID_IDENTIFIER, api_class_name
 
 _CONNECT_OPTIONS = (
     "middleware",
@@ -25,7 +26,11 @@ _CONNECT_OPTIONS = (
     "heartbeatIntervalMs",
     "heartbeatTimeoutMs",
     "consecutiveTimeoutLimit",
-    "eager",
+    "lazy",
+    "reconnect",
+    "onCredentialsExpired",
+    "reconnectInitialDelayMs",
+    "reconnectMaxDelayMs",
     "streamQueueSize",
     "streamOverflow",
     "requestTimeoutMs",
@@ -44,6 +49,7 @@ def validate(
     view: NamespaceViewNode,
     *,
     client_name: str,
+    app_sdk: bool,
 ) -> None:
     nodes = view.children
     if not ir.connections and not ir.dedicated_only:
@@ -117,12 +123,17 @@ def validate(
     client_members.append(NameBinding("<client.connect>", "connect"))
     connect_options = [
         NameBinding("<connect.signal>", "signal"),
-        *(NameBinding(option, option) for option in _CONNECT_OPTIONS),
+        *(NameBinding(f"<connect.{option}>", option) for option in _CONNECT_OPTIONS),
         *(
             NameBinding(variable.name, typescript_identifier(variable.name))
             for variable in connect_variables(ir)
         ),
     ]
+    if app_sdk:
+        connect_options.extend(
+            NameBinding(f"<connect.{option}>", option)
+            for option in ("openConnections", "renewals")
+        )
     if len(ir.connections) == 1:
         connect_options.append(NameBinding("<connect.url>", "url"))
     if ir.binary_streams:

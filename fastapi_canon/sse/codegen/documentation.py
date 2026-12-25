@@ -1,7 +1,6 @@
-from fastapi_canon.codegen import ClientLanguage
+from fastapi_canon.codegen import ClientLanguage, schema_name
 
 from .ir import Operation
-from .names import identifier
 
 
 def operation_doc(operation: Operation, language: ClientLanguage) -> str:
@@ -18,7 +17,7 @@ def operation_doc(operation: Operation, language: ClientLanguage) -> str:
         ]
     )
     if operation.errors:
-        name = identifier(operation.operation_id, upper=True) + "ErrorBody"
+        name = schema_name(operation.operation_id) + "ErrorBody"
         response_types = {
             f"{error.status} {error.media_type}" for error in operation.errors
         }

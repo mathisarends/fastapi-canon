@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+from fastapi_canon.codegen import pascal_case, snake_case, typescript_identifier
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
@@ -14,11 +15,6 @@ from fastapi_canon.websockets.codegen import (
     render_python_client,
     render_typescript_client,
 )
-from fastapi_canon.websockets.codegen.names import (
-    camel_case,
-    pascal_case,
-    snake_case,
-)
 
 from tests.unit.websockets.codegen.helpers import imported_package
 
@@ -26,24 +22,47 @@ from tests.unit.websockets.codegen.helpers import imported_package
 def test_identifier_styles_handle_acronyms_stably() -> None:
     assert snake_case("parseURL") == "parse_url"
     assert snake_case("HTTPStatus") == "http_status"
-    assert camel_case("parseURL") == "parseUrl"
+    assert typescript_identifier("parseURL") == "parseUrl"
     assert pascal_case("browser-nav") == "BrowserNav"
 
 
-def test_typescript_connection_signal_cannot_collide_with_a_url_variable(
-    document: dict[str, Any],
+@pytest.mark.parametrize(
+    ("language", "variable"),
+    [
+        ("typescript", "signal"),
+        ("typescript", "lazy"),
+        ("typescript", "reconnect"),
+        ("typescript", "onCredentialsExpired"),
+        ("typescript", "reconnectInitialDelayMs"),
+        ("typescript", "reconnect_max_delay_ms"),
+        ("typescript", "requestTimeoutMs"),
+        ("typescript", "url"),
+        ("python", "url"),
+        ("python", "lazy"),
+        ("python", "reconnect"),
+        ("python", "reconnect_initial_delay_seconds"),
+        ("python", "reconnect_max_delay_seconds"),
+        ("python", "headers"),
+        ("python", "cls"),
+    ],
+)
+def test_connection_options_cannot_collide_with_url_variables(
+    document: dict[str, Any], language: str, variable: str
 ) -> None:
     deployed = deepcopy(document)
     deployed["servers"] = [
         {
             "name": "primary",
-            "url": "wss://example.test/{signal}",
-            "variables": {"signal": {"default": "project"}},
+            "url": f"wss://example.test/{{{variable}}}",
+            "variables": {variable: {"default": "project"}},
             "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
     with pytest.raises(UnsupportedSchemaError, match="connect options"):
-        render_typescript_client(deployed, TypeScriptClientOptions())
+        if language == "python":
+            render_python_client(deployed, PythonClientOptions(package="client"))
+        else:
+            render_typescript_client(deployed, TypeScriptClientOptions())
 
 
 def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
@@ -54,20 +73,25 @@ def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
     deployed["servers"] = [
         {
             "name": name,
-            "url": f"wss://example.test/{{project_id}}/{name}",
-            "variables": {"project_id": {"default": "42"}},
+            "url": f"wss://example.test/{{eager}}/{{project_id}}/{name}",
+            "variables": {
+                "project_id": {"default": "42"},
+                "eager": {"default": "ws"},
+            },
             "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
         for name in (
             "primary",
             "project_session",
             "task-session",
+            "delete",
             "websocket_projects_project_id_session",
         )
     ]
     for route in (*deployed["methods"], *deployed["x-canon-streams"]):
         route["servers"] = [{"name": "primary"}]
     files = render_typescript_client(deployed, TypeScriptClientOptions())
+    render_python_client(deployed, PythonClientOptions(package="client"))
     endpoint_source = tmp_path / "endpoints.ts"
     endpoint_source.write_text(files["endpoints.ts"], encoding="utf-8")
     (tmp_path / "package.json").write_text('{"type":"commonjs"}', encoding="utf-8")
@@ -103,8 +127,9 @@ def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
         "console.log(JSON.stringify({\n"
         "  resolved: Object.fromEntries(\n"
         '    resolveEndpoints({project_id: "42"}).map(e => [e.connection, e.url])),\n'
+        '  keyword: endpoints.delete({projectId: "7"}).url,\n'
         "  publicName: connections.projectSession.name,\n"
-        '  helperName: endpoints.projectSession({project_id: "42"}).connection,\n'
+        '  helperName: endpoints.projectSession({projectId: "42"}).connection,\n'
         "}));\n",
         encoding="utf-8",
     )
@@ -118,11 +143,13 @@ def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(result.stdout) == {
         "resolved": {
-            "primary": "wss://example.test/42/primary",
-            "project_session": "wss://example.test/42/project_session",
-            "task-session": "wss://example.test/42/task-session",
-            "websocket_projects_project_id_session": "wss://example.test/42/websocket_projects_project_id_session",
+            "primary": "wss://example.test/ws/42/primary",
+            "project_session": "wss://example.test/ws/42/project_session",
+            "task-session": "wss://example.test/ws/42/task-session",
+            "delete": "wss://example.test/ws/42/delete",
+            "websocket_projects_project_id_session": "wss://example.test/ws/42/websocket_projects_project_id_session",
         },
+        "keyword": "wss://example.test/ws/7/delete",
         "publicName": "project_session",
         "helperName": "project_session",
     }

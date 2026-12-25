@@ -6,7 +6,13 @@ from dataclasses import replace
 from importlib.resources import files
 from itertools import chain
 
-from fastapi_canon.codegen import HttpClient, problem_runtime, python_import
+from fastapi_canon.codegen import (
+    HttpClient,
+    problem_runtime,
+    python_identifier,
+    python_import,
+    schema_name,
+)
 
 from .documentation import operation_doc
 from .ir import (
@@ -27,7 +33,6 @@ from .ir import (
     Type,
     Union,
 )
-from .names import identifier, python_identifier
 from .openapi import ContractError
 from .templating import add_filters, environment
 
@@ -77,7 +82,7 @@ def generate_python(
         models = PythonModels(contract.declarations)
     grouped: dict[tuple[str, ...], list[Operation]] = {}
     for operation in contract.operations:
-        name = identifier(operation.operation_id, upper=True)
+        name = schema_name(operation.operation_id)
         seen = {"self", "options", "_query", "_headers", "_content", "_adapter"}
         parameters: list[Parameter] = []
         for parameter in operation.parameters:
@@ -91,7 +96,7 @@ def generate_python(
             if not isinstance(type_, Scalar | Reference) or (
                 isinstance(type_, Scalar) and type_.constraints
             ):
-                type_ = models.add(name + identifier(parameter.name, upper=True), type_)
+                type_ = models.add(name + schema_name(parameter.name), type_)
             parameters.append(replace(parameter, type=type_))
         body = operation.body
         if body:
@@ -140,8 +145,7 @@ def generate_python(
     groups: list[dict[str, str]] = []
     output: dict[str, str] = {}
     classes = {
-        keys: "".join(identifier(key, upper=True) for key in keys) + "Api"
-        for keys in grouped
+        keys: "".join(schema_name(key) for key in keys) + "Api" for keys in grouped
     }
     if len(set(classes.values())) != len(classes):
         raise ContractError("Python client group class name collision")
@@ -343,7 +347,7 @@ class PythonModels:
                             field_names.add(field_name)
                             annotation = self.render_type(
                                 field.type,
-                                hint=name + identifier(field.name, upper=True),
+                                hint=name + schema_name(field.name),
                             )
                             literals = (
                                 field.type.members
@@ -650,7 +654,7 @@ class PythonModels:
 
 def _field_name(value: str) -> str:
     name = python_identifier(value)
-    return name + "_" if name in _MODEL_SYMBOLS else name
+    return name + "_" if name in _MODEL_SYMBOLS or name.startswith("model_") else name
 
 
 def _path(operation: Operation) -> str:

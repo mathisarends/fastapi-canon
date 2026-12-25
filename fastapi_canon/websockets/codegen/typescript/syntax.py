@@ -3,9 +3,8 @@ import posixpath
 import re
 from collections.abc import Iterable, Mapping
 
+from fastapi_canon.codegen import schema_name
 from fastapi_canon.websockets.codegen.ir import ConnectionDecl, ConnectionVariableDecl
-
-from .naming import schema_name
 
 
 def esm_imports(content: str, path: str, files: Mapping[str, str]) -> str:

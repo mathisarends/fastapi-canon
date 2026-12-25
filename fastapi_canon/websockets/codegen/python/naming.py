@@ -1,35 +1,19 @@
 from __future__ import annotations
 
-import keyword
-
+from fastapi_canon.codegen import pascal_case, schema_name
+from fastapi_canon.codegen import python_identifier as identifier
 from fastapi_canon.websockets.codegen.ir import (
     BinaryStreamDecl,
     MessageStreamDecl,
     RouteDecl,
     SocketDecl,
     TypeExpr,
-    UnsupportedSchemaError,
     named_types,
 )
-from fastapi_canon.websockets.codegen.names import (
-    NamespaceViewNode,
-    pascal_case,
-    snake_case,
-)
+from fastapi_canon.websockets.codegen.names import NamespaceViewNode
 from fastapi_canon.websockets.codegen.options import PythonClientOptions
 
 from .source import literal
-
-
-def schema_name(value: str) -> str:
-    name = pascal_case(value)
-    if not name:
-        raise UnsupportedSchemaError(
-            f"Cannot derive a Python class name from {value!r}"
-        )
-    if name[0].isdigit():
-        name = f"_{name}"
-    return name
 
 
 def model_names(expression: TypeExpr) -> set[str]:
@@ -38,6 +22,10 @@ def model_names(expression: TypeExpr) -> set[str]:
 
 def constant(value: str) -> str:
     return identifier(value).upper()
+
+
+def default_client_name(title: str) -> str:
+    return f"{pascal_case(title)}Client"
 
 
 def api_class_name(path: tuple[str, ...]) -> str:
@@ -63,19 +51,6 @@ def model_field_name(wire_name: str) -> str:
     if name in {"model_config", "model_validate", "model_dump", "model_rebuild"}:
         return f"{name}_"
     return name
-
-
-def identifier(value: str) -> str:
-    identifier = snake_case(value)
-    if not identifier:
-        raise UnsupportedSchemaError(
-            f"Cannot derive a Python identifier from {value!r}"
-        )
-    if identifier[0].isdigit():
-        identifier = f"_{identifier}"
-    if keyword.iskeyword(identifier):
-        identifier = f"{identifier}_"
-    return identifier
 
 
 def python_path(

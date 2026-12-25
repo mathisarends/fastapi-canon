@@ -80,7 +80,9 @@ async def test_python_client_groups_follow_operation_namespaces(tmp_path):
 
 
 def test_typescript_client_groups_follow_operation_namespaces(tmp_path):
-    files = generate_typescript(build_ir(export_schema(_app())))
+    document = export_schema(_app())
+    document["paths"]["/agent/follow"]["get"]["operationId"] = "default.delete"
+    files = generate_typescript(build_ir(document))
     result = compile_typescript(
         tmp_path,
         files,
@@ -89,7 +91,7 @@ def test_typescript_client_groups_follow_operation_namespaces(tmp_path):
         "export const streams = [\n"
         "  client.projects.events({ projectId: 1 }),\n"
         "  client.projects.members.updates({ projectId: 2 }),\n"
-        "  client.agent.follow(),\n"
+        "  client.default.delete(),\n"
         "];\n"
         "// @ts-expect-error: the namespace is a group, not a method prefix\n"
         "client.projects.projectsEvents({ projectId: 1 });\n",

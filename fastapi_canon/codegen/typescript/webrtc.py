@@ -1,7 +1,7 @@
 from typing import Any
 
+from fastapi_canon.codegen.identifiers import typescript_identifier as identifier
 from fastapi_canon.codegen.schema_emitter import property_name
-from fastapi_canon.sse.codegen import identifier
 
 from .layout import BODY_INDENT, Code, call
 from .operations import (

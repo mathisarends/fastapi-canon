@@ -2,6 +2,7 @@ from typing import Any
 
 from fastapi_canon.codegen.generators import TargetConfig
 from fastapi_canon.codegen.http_contract import streams_events
+from fastapi_canon.codegen.identifiers import python_identifier
 from fastapi_canon.sse.codegen import (
     STRING_FORMATS,
     Contract,
@@ -10,7 +11,6 @@ from fastapi_canon.sse.codegen import (
     build_ir,
     emit_diagnostics,
     generate_python,
-    python_identifier,
 )
 
 from .http import PythonMethod

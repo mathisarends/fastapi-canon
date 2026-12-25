@@ -9,7 +9,7 @@ export interface NestedEventsParams {
   labels?: Array<string> | null;
 }
 /** Declared HTTP response bodies; caught errors still require validation. */
-export type NestedEventsErrorBody = Types.HTTPValidationError;
+export type NestedEventsErrorBody = Types.HttpValidationError;
 /** @deprecated Use NestedEventsErrorBody for response bodies. */
 export type NestedEventsError = NestedEventsErrorBody;
 

@@ -174,7 +174,7 @@ def test_connections_generate_endpoint_metadata(document: dict[str, Any]) -> Non
 
     assert "endpoints.ts" in files
     assert "greetingApi: {" in files["endpoints.ts"]
-    assert "function greetingApi(" in files["endpoints.ts"]
+    assert "export const endpoints = {\n  greetingApi(" in files["endpoints.ts"]
     assert 'type: "websocket"' in files["endpoints.ts"]
     assert 'from "./endpoints.js"' in files["index.ts"]
 

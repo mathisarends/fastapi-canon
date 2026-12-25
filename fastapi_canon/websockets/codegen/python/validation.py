@@ -3,6 +3,8 @@ from __future__ import annotations
 import keyword
 from itertools import chain
 
+from fastapi_canon.codegen import pascal_case, schema_name
+from fastapi_canon.codegen import python_identifier as identifier
 from fastapi_canon.websockets.codegen.ir import (
     BinaryStreamDecl,
     ClientIr,
@@ -17,23 +19,22 @@ from fastapi_canon.websockets.codegen.names import (
     NameBinding,
     NamespaceViewNode,
     assert_unique_names,
-    pascal_case,
     validate_namespace_names,
     walk_namespaces,
 )
 
-from .naming import (
-    api_class_name,
-    identifier,
-    model_field_name,
-    schema_name,
-)
+from .naming import api_class_name, model_field_name
 
 _CONNECT_OPTIONS = (
     "middleware",
     "retry_attempts",
     "retry_attempt_timeout_seconds",
-    "eager",
+    "cls",
+    "headers",
+    "lazy",
+    "reconnect",
+    "reconnect_initial_delay_seconds",
+    "reconnect_max_delay_seconds",
     "stream_queue_size",
     "stream_overflow",
     "request_timeout_seconds",
@@ -103,6 +104,7 @@ def validate(
     view: NamespaceViewNode,
     *,
     client_name: str,
+    app_sdk: bool,
 ) -> None:
     nodes = view.children
     if not ir.connections and not ir.dedicated_only:
@@ -202,12 +204,17 @@ def validate(
     ]
     client_members.append(NameBinding("<client.connect>", "connect"))
     connect_options = [
-        *(NameBinding(option, option) for option in _CONNECT_OPTIONS),
+        *(NameBinding(f"<connect.{option}>", option) for option in _CONNECT_OPTIONS),
         *(
             NameBinding(variable.name, identifier(variable.name))
             for variable in connect_variables(ir)
         ),
     ]
+    if app_sdk:
+        connect_options.extend(
+            NameBinding(f"<connect.{option}>", option)
+            for option in ("open_connections", "auth")
+        )
     if len(ir.connections) == 1:
         connect_options.append(NameBinding("<connect.url>", "url"))
     if ir.binary_streams:

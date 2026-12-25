@@ -6,9 +6,9 @@ from urllib.parse import unquote
 from pydantic import JsonValue
 
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.sse.codegen import identifier
 
 from .errors import ClientNameError, UnsupportedContractError
+from .identifiers import schema_name
 from .problems import DEDICATED_ERRORS, WEBSOCKET_ERRORS
 
 AUTH_TYPES = frozenset({"AuthContext", "ClientAuth"})
@@ -294,4 +294,4 @@ def _require(schema: Any, field: str) -> None:
 def _type_name(raw: str, aliases: Mapping[str, str]) -> str:
     if raw in aliases:
         return aliases[raw]
-    return identifier(raw, upper=True)
+    return schema_name(raw)

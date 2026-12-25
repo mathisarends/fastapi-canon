@@ -5,9 +5,10 @@ from urllib.parse import unquote
 from pydantic import JsonValue
 
 from fastapi_canon.codegen.errors import ClientNameError, UnsupportedContractError
+from fastapi_canon.codegen.identifiers import schema_name
 from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.codegen.schema_emitter import SchemaEmitter
-from fastapi_canon.sse.codegen import identifier, resolve_pointer, resolve_ref
+from fastapi_canon.sse.codegen import resolve_pointer, resolve_ref
 
 _SCHEMA_SUFFIX = {"form": "Form", "input": "Input", "output": ""}
 
@@ -113,11 +114,8 @@ class SchemaTypes:
             ):
                 return base
         else:
-            base = identifier(
-                " ".join(
-                    parts[2:] if parts[:2] == ["components", "schemas"] else parts
-                ),
-                upper=True,
+            base = schema_name(
+                " ".join(parts[2:] if parts[:2] == ["components", "schemas"] else parts)
             )
         name = base + _SCHEMA_SUFFIX[use]
         if name in self.models.reserved or self._extra.setdefault(name, (ref, use)) != (

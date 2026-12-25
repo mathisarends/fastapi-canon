@@ -1,6 +1,6 @@
 from fastapi_canon.websockets.codegen.bindings import bind_sockets
 from fastapi_canon.websockets.codegen.ir import ClientIr
-from fastapi_canon.websockets.codegen.names import client_view, pascal_case
+from fastapi_canon.websockets.codegen.names import client_view
 from fastapi_canon.websockets.codegen.options import PythonClientOptions
 
 from .client import render_api, render_client
@@ -14,7 +14,7 @@ from .modules import (
     render_sockets,
     render_streams,
 )
-from .naming import api_file
+from .naming import api_file, default_client_name
 from .runtime import render_runtime, render_websocket_transport
 from .validation import validate
 
@@ -26,8 +26,8 @@ def render_files(
     shared_models: frozenset[str] | None = None,
 ) -> dict[str, str]:
     view = client_view(ir)
-    client_name = _client_name(ir, options)
-    validate(ir, view, client_name=client_name)
+    client_name = options.client_name or default_client_name(ir.title)
+    validate(ir, view, client_name=client_name, app_sdk=shared_models is not None)
     bound = bind_sockets(
         ir.sockets, options.bindings, "python", contract=options.contract
     )
@@ -66,7 +66,3 @@ def render_files(
         for node in view.children:
             files[api_file(node)] = render_api(node, ir, options, bound=bound)
     return files
-
-
-def _client_name(ir: ClientIr, options: PythonClientOptions) -> str:
-    return options.client_name or f"{pascal_case(ir.title)}Client"

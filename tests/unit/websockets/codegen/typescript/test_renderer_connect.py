@@ -28,8 +28,8 @@ def test_generated_client_connect_behavior_in_node(
     deployed["servers"] = [
         {
             "name": "primary",
-            "url": "wss://{host}/ws",
-            "variables": {"host": {"default": "api.example.com"}},
+            "url": "wss://{api_host}/ws",
+            "variables": {"api_host": {"default": "api.example.com"}},
             "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
@@ -37,8 +37,8 @@ def test_generated_client_connect_behavior_in_node(
         },
         {
             "name": "secondary",
-            "url": "wss://{host}/second",
-            "variables": {"host": {"default": "api.example.com"}},
+            "url": "wss://{api_host}/second",
+            "variables": {"api_host": {"default": "api.example.com"}},
             "x-canon-transport": {
                 "type": "websocket",
                 "messageEncoding": "json",
@@ -48,11 +48,11 @@ def test_generated_client_connect_behavior_in_node(
     deployed["x-canon-binary-streams"] = [
         {
             "name": "greeting.frames",
-            "url": "wss://{host}/frames",
+            "url": "wss://{api_host}/frames",
             "direction": "server-to-client",
             "mediaType": "image/jpeg",
             "frameType": "binary",
-            "variables": {"host": {"default": "api.example.com"}},
+            "variables": {"api_host": {"default": "api.example.com"}},
         }
     ]
 
@@ -166,7 +166,7 @@ def test_generated_client_connect_behavior_in_node(
 
               const lazyUrls: string[] = [];
               const lazy = await GreetingClient.connect({
-                host: "stage.example.com",
+                apiHost: "stage.example.com",
                 lazy: true,
                 socketFactory: (url) => {
                   lazyUrls.push(String(url));
@@ -183,7 +183,7 @@ def test_generated_client_connect_behavior_in_node(
 
               const eagerUrls: string[] = [];
               const eager = await GreetingClient.connect({
-                host: "stage.example.com",
+                apiHost: "stage.example.com",
                 socketFactory: (url) => {
                   eagerUrls.push(String(url));
                   return new FakeSocket(String(url));
@@ -264,7 +264,7 @@ def test_generated_client_connect_behavior_in_node(
 
               const overrideUrls: string[] = [];
               const overridden = await GreetingClient.connect({
-                host: "stage.example.com",
+                apiHost: "stage.example.com",
                 lazy: true,
                 connections: { primary: "https://localhost:8000/ws" },
                 socketFactory: (url) => {
@@ -281,7 +281,7 @@ def test_generated_client_connect_behavior_in_node(
 
               const streamUrls: string[] = [];
               const streams = await GreetingClient.connect({
-                host: "stage.example.com",
+                apiHost: "stage.example.com",
                 socketFactory: (url) => new FakeSocket(String(url)),
                 streamSocketFactory: (url) => {
                   streamUrls.push(String(url));

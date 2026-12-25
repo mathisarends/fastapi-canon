@@ -3,7 +3,13 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, fields
 from itertools import chain
 
-from fastapi_canon.codegen import SharedModels, problem_runtime
+from fastapi_canon.codegen import (
+    SharedModels,
+    pascal_case,
+    problem_runtime,
+    schema_name,
+    typescript_identifier,
+)
 from fastapi_canon.websockets.codegen.bindings import (
     SocketBinding,
     SocketProtocolName,
@@ -21,7 +27,6 @@ from fastapi_canon.websockets.codegen.ir import (
 from fastapi_canon.websockets.codegen.names import (
     NamespaceViewNode,
     client_view,
-    pascal_case,
     walk_namespaces,
     walk_namespaces_postorder,
 )
@@ -35,8 +40,6 @@ from .naming import (
     referenced_models,
     route_key,
     route_models,
-    schema_name,
-    typescript_identifier,
 )
 from .signatures import (
     bound_socket,
@@ -77,7 +80,7 @@ def render_files(
 ) -> dict[str, str]:
     view = client_view(ir)
     client_name = _client_name(ir, options)
-    validate(ir, view, client_name=client_name)
+    validate(ir, view, client_name=client_name, app_sdk=shared_models is not None)
     bound = bind_sockets(
         ir.sockets, options.bindings, "typescript", contract=options.contract
     )
