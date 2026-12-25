@@ -5,7 +5,7 @@ import shutil
 import subprocess
 from collections.abc import Callable, Mapping
 from contextlib import nullcontext, redirect_stderr, redirect_stdout
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -111,8 +111,13 @@ def generate(
         if target.generator != "external":
             source = filtered.get(target.name)
             inputs = dict(source.documents) if source is not None else documents
+            render_target = (
+                replace(target, diagnostics=None)
+                if check and target.diagnostics is not None
+                else target
+            )
             with application_path(root) if target.bindings else nullcontext():
-                expected, writer = _render(target, inputs, config.contracts)
+                expected, writer = _render(render_target, inputs, config.contracts)
             assert target.output is not None
             for name in expected:
                 require_regular_output(target.output / name)

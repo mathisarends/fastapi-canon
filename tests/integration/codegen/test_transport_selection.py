@@ -363,3 +363,39 @@ def create() -> FastAPI:
     assert ("TASK_LIST_ITEMS" if language == "python" else "taskListItems") in error
     assert not (tmp_path / "sdk").exists()
     assert not (tmp_path / "contracts").exists()
+
+
+@pytest.mark.parametrize(
+    "selection",
+    ['include-tags = ["projects"]', 'include-operations = ["projects.get"]'],
+)
+@pytest.mark.parametrize("language", ["typescript", "python"])
+def test_filtered_models_do_not_depend_on_an_explicit_transport_list(
+    tmp_path: Path, language: str, selection: str
+) -> None:
+    config = load_config(_project(tmp_path, language, selection))
+    generate(config)
+    path = tmp_path / "contracts/openapi.json"
+    contract = json.loads(path.read_bytes())
+    contract["components"]["schemas"]["PrivateLedger"] = {
+        "type": "object",
+        "properties": {"balance": {"type": "number"}},
+    }
+    contract["paths"]["/ledger"] = {
+        "get": {
+            "tags": ["ledger"],
+            "operationId": "ledger.get",
+            "responses": {
+                "200": {
+                    "description": "Ledger",
+                    "content": {
+                        "application/json": {
+                            "schema": {"$ref": "#/components/schemas/PrivateLedger"}
+                        }
+                    },
+                }
+            },
+        }
+    }
+    path.write_text(json.dumps(contract))
+    assert generate(config, offline=True, check=True)[1].status == "current"
