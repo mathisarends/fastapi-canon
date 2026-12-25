@@ -186,6 +186,24 @@ def test_root_gates_without_mcp_authentication_warn() -> None:
     assert inspect_app(app).mounts == (MountInfo("mcp", "/mcp", authenticated=False),)
 
 
+def test_the_warning_and_the_mount_show_the_composition_prefix() -> None:
+    composition = Composition(
+        features=[mounted()],
+        router_factory=lambda: Router(prefix="/api/v1", requires=signed_in),
+        mcp=Mcp(path="/agent"),
+    )
+    app = composition.build(FastAPI())
+
+    [issue] = check_app(app).issues
+
+    assert issue.code == "canon.mcp.W001"
+    assert "the MCP mount at /api/v1/agent has no authentication" in issue.message
+    assert issue.locations == ("MCP /api/v1/agent",)
+    assert inspect_app(app).mounts == (
+        MountInfo("mcp", "/api/v1/agent", authenticated=False),
+    )
+
+
 def test_mcp_authentication_clears_the_warning() -> None:
     verifier = StaticTokenVerifier(tokens={"secret": {"client_id": "agent"}})
     app = gated(Mcp(auth=verifier, path="/agent")).build(FastAPI())
