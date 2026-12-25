@@ -47,6 +47,11 @@ class FakeMessageSocket {
     sockets.push(this);
   }
 
+  finish(code: number) {
+    for (const data of ["one", "two", "three"]) this.#emit(data);
+    this.#close(code, "finished");
+  }
+
   deny() {
     this.readyState = 0;
     setTimeout(() => this.#close(1008, "browser_not_found"));
@@ -133,6 +138,40 @@ async function main(): Promise<void> {
     const closed = await rejection(cdp.receive());
     assert(closed instanceof WebSocketClosedError, "receive() after close");
   }
+
+  for (const code of [1000, 1001, 1008, 1011]) {
+    const buffered = await client.browser.cdp();
+    const first = buffered.receive();
+    sockets.at(-1)!.finish(code);
+    const received = [await first];
+    let failure: unknown;
+    try {
+      for await (const message of buffered) received.push(message);
+    } catch (error) {
+      failure = error;
+    }
+    assert(received.join() === "one,two,three", "drain frames before close");
+    if (code === 1000 || code === 1001) {
+      assert(!failure, "only a normal close ends iteration");
+      const end = await rejection(buffered.receive());
+      assert(end instanceof WebSocketClosedError, "no more frames");
+    } else {
+      const expected = code === 1008 ? WebSocketRefusedError : WebSocketFailedError;
+      assert(failure instanceof expected, "propagate a buffered failure");
+      assert(failure.closeCode === code && failure.reason === "finished",
+        "retain the original close information");
+      const again = await rejection(buffered.receive());
+      assert(again === failure, "preserve failure after draining");
+    }
+  }
+
+  const local = await client.browser.cdp();
+  await local.send("one");
+  await local.send("two");
+  await new Promise(resolve => setTimeout(resolve, 0));
+  await local.close();
+  assert((await rejection(local.receive())) instanceof WebSocketClosedError,
+    "local close releases buffered input");
 
   const missing = await client.browser.cdp();
   await missing.send("missing");
