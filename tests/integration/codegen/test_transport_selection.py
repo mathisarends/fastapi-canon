@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+import fastapi_canon.cli as canon_cli
 from fastapi_canon.codegen import ClientNameError, GenerationError
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
@@ -324,3 +325,41 @@ def _project(
         encoding="utf-8",
     )
     return config
+
+
+@pytest.mark.parametrize("language", ["python", "typescript"])
+def test_generate_rejects_flattened_route_key_collisions(
+    tmp_path: Path,
+    language: str,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / "colliding_routes.py").write_text(
+        """from fastapi import FastAPI
+from fastapi_canon import Composition, Feature, Router
+
+task = Router(namespace="task")
+task_list = Router(namespace="task_list")
+
+@task.ws.method()
+async def list_items() -> str:
+    return "one"
+
+@task_list.ws.method()
+async def items() -> str:
+    return "two"
+
+def create() -> FastAPI:
+    return Composition(features=[Feature(name="catalog", routers=[task, task_list])]).build(FastAPI())
+""",
+        encoding="utf-8",
+    )
+    path = _project(
+        tmp_path, language, 'transports = ["websocket"]', app="colliding_routes:create"
+    )
+    result = canon_cli.main(["generate", "--config", str(path)])
+    error = capsys.readouterr().err
+    assert result == 2, error
+    assert "task.list_items" in error and "task_list.items" in error
+    assert ("TASK_LIST_ITEMS" if language == "python" else "taskListItems") in error
+    assert not (tmp_path / "sdk").exists()
+    assert not (tmp_path / "contracts").exists()
