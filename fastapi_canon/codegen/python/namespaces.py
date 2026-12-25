@@ -370,17 +370,22 @@ def package_exports(
             if name in seen:
                 raise ClientNameError(f"Duplicate Python SDK export: {name}")
             seen.add(name)
-            lines.append(f"from .{module} import {name} as {name}")
+            lines.append((module, name, name))
     for error in websocket_problems:
         public = f"WebSocket{error}"
         if public in seen:
             raise ClientNameError(f"Duplicate Python SDK export: {public}")
         seen.add(public)
-        lines.append(f"from .websocket import {error} as {public}")
+        lines.append(("websocket", error, public))
     for name, local in sorted(websocket_exports.items()):
         if not name.isidentifier() or keyword.iskeyword(name) or name in seen:
             raise ClientNameError(
                 f"Invalid or duplicate Python WebSocket export: {name}"
             )
-        lines.append(f"from .websocket.models import {local} as {name}")
-    return "\n".join(lines) + "\n"
+        lines.append(("websocket.models", local, name))
+    return "".join(
+        python_import(f".{module}", [f"{name} as {public}"]) + "\n"
+        for module, name, public in sorted(
+            lines, key=lambda row: (row[0], row[1].casefold())
+        )
+    )

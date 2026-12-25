@@ -1,0 +1,73 @@
+{
+  "files": [
+    "automation_client/.canon-app-sdk.json",
+    "automation_client/__init__.py",
+    "automation_client/auth.py",
+    "automation_client/client.py",
+    "automation_client/namespaces/__init__.py",
+    "automation_client/namespaces/browser.py",
+    "automation_client/namespaces/tasks.py",
+    "automation_client/problem.py",
+    "automation_client/py.typed",
+    "automation_client/websocket/__init__.py",
+    "automation_client/websocket/client.py",
+    "automation_client/websocket/endpoints.py",
+    "automation_client/websocket/errors.py",
+    "automation_client/websocket/internal/__init__.py",
+    "automation_client/websocket/internal/connection.py",
+    "automation_client/websocket/internal/core.py",
+    "automation_client/websocket/internal/errors.py",
+    "automation_client/websocket/internal/metadata.py",
+    "automation_client/websocket/internal/problem.py",
+    "automation_client/websocket/internal/transport.py",
+    "automation_client/websocket/internal/unset.py",
+    "automation_client/websocket/models.py",
+    "automation_client/websocket/namespaces/__init__.py",
+    "automation_client/websocket/namespaces/browser.py",
+    "automation_client/websocket/namespaces/tasks.py",
+    "automation_client/websocket/routes.py",
+    "automation_client/websocket/sockets.py",
+    "automation_client/websocket/streams.py",
+    "automation_client/websocket/transport.py"
+  ],
+  "generation": {
+    "generator": "fastapi-canon",
+    "generator_version": "0.46.0",
+    "schema_sha256": "b4ccf9e55dff1285fb4a01e0fadf0961208c0c9245d15dad34f631f0e17da905",
+    "schema_hash_encoding": "canonical-json-v1",
+    "target": "python",
+    "python_http_client": "httpx2"
+  },
+  "operations": {
+    "websocket:browser.tabs.open": {
+      "client": "browser.tabs.open"
+    },
+    "websocket:browser.screencast.start": {
+      "client": "browser.screencast.start"
+    },
+    "websocket:tasks.list": {
+      "client": "tasks.list"
+    },
+    "websocket:tasks.create": {
+      "client": "tasks.create"
+    },
+    "websocket:tasks.delete": {
+      "client": "tasks.delete"
+    },
+    "websocket:tasks.updated": {
+      "client": "tasks.updated"
+    },
+    "websocket:browser.screencast.frames": {
+      "client": "browser.screencast.frames"
+    },
+    "websocket:browser.screencast.control": {
+      "client": "browser.screencast.control"
+    },
+    "websocket:browser.screencast.upload": {
+      "client": "browser.screencast.upload"
+    },
+    "websocket:browser.cdp": {
+      "client": "browser.cdp"
+    }
+  }
+}

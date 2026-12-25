@@ -33,8 +33,8 @@ Each file is standalone and executable.
   methods, a message stream, binary streams and a raw socket. Its contract is
   [`contracts/openrpc.json`](generated_clients/contracts/openrpc.json). The
   binary streams generate
-  [`streams.py`](generated_clients/python/automation_client/streams.py) and
-  [`streams.ts`](generated_clients/typescript/streams.ts). Regenerate the
+  [`streams.py`](generated_clients/python/automation_client/websocket/streams.py) and
+  [`streams.ts`](generated_clients/typescript/src/runtime/websocket/streams.ts). Regenerate the
   contract and both clients from this directory's
   [`fastapi-canon.toml`](generated_clients/fastapi-canon.toml):
 
@@ -44,7 +44,7 @@ Each file is standalone and executable.
   ```
 - [`socket_protocol`](socket_protocol/README.md) declares a small CDP-shaped
   protocol on a socket and plugs typed Python and TypeScript clients for it
-  into the generators.
+  into the SDK generator.
 - [`typed_socket`](typed_socket/README.md) declares an annotated message handler,
   validates incoming and outgoing JSON with Pydantic, and includes generated
   Python and TypeScript clients exercised against a live FastAPI server.

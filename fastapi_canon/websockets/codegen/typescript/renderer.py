@@ -183,7 +183,8 @@ class _Renderer:
             if isinstance(decl, EnumDecl):
                 members = {member.name: member.value for member in decl.members}
                 lines.append(f"export const {name} = {json.dumps(members)} as const;")
-        lines.append(self._template("models", declarations=local))
+        if local:
+            lines.append(self._template("models", declarations=local))
         return self.module("\n".join(lines))
 
     def namespaces_index(self) -> str:

@@ -1,5 +1,6 @@
 from fastapi_canon.codegen.generators import TargetConfig
 from fastapi_canon.codegen.identifiers import python_identifier
+from fastapi_canon.codegen.templating import python_import
 from fastapi_canon.sse.codegen import (
     Contract,
     PythonModels,
@@ -37,7 +38,8 @@ def stream_transport(
     models: PythonModels,
 ) -> None:
     if not contract.operations:
-        transports.files["models.py"] = models.render()
+        if "openapi" in target.sdk_contracts:
+            transports.files["models.py"] = models.render()
         return
     transports.flags.add("sse")
     files = generate_python(
@@ -65,4 +67,6 @@ def stream_transport(
 
 
 def exports(module: str, names: tuple[str, ...]) -> str:
-    return "".join(f"from {module} import {name} as {name}\n" for name in names)
+    return "".join(
+        python_import(module, [f"{name} as {name}"]) + "\n" for name in sorted(names)
+    )

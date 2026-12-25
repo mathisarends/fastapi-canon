@@ -117,13 +117,16 @@ def index_module(
     return "\n".join(lines) + "\n"
 
 
-def package_files(name: object) -> dict[str, str]:
+def package_files(name: object, *, bindings: bool) -> dict[str, str]:
     if (
         not isinstance(name, str)
         or not re.fullmatch(r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*", name)
         or len(name) > 214
     ):
         raise ConfigurationError(f"Invalid SDK package-name: {name!r}")
+    exports = {".": "./dist/index.js", "./models": "./dist/models.js"}
+    if bindings:
+        exports["./bindings/*"] = "./dist/runtime/websocket/bindings/*.js"
     return {
         "package.json": json_file(
             {
@@ -131,7 +134,7 @@ def package_files(name: object) -> dict[str, str]:
                 "version": "0.0.0",
                 "private": True,
                 "type": "module",
-                "exports": {".": "./dist/index.js", "./models": "./dist/models.js"},
+                "exports": exports,
                 "scripts": {"build": "tsc -p tsconfig.json"},
                 "devDependencies": {"typescript": "~6.0.3"},
             }

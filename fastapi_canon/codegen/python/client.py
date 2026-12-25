@@ -65,7 +65,8 @@ def python_files(
             sse="sse" in transports.flags,
             problems=problems,
         )
-    files["formats.py"] = env.get_template("app-formats.py.j2").render()
+    if "http" in transports.flags:
+        files["formats.py"] = env.get_template("app-formats.py.j2").render()
     files["problem.py"] = problem_runtime("python")
     files["namespaces/__init__.py"] = ""
     files["py.typed"] = ""

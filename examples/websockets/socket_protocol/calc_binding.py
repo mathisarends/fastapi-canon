@@ -1,12 +1,6 @@
-"""Typed ``calc`` clients plugged into Canon's WebSocket generators.
+"""Provide the calc protocol binding to the Python and TypeScript SDKs.
 
-``fastapi-canon.toml`` lists ``calc_binding:BINDING``. The generators then emit each
-source below as ``bindings/calc`` of the client, and ``calculator.session()``
-returns a ``CalcSession`` instead of a generic socket.
-
-A CDP binding has the same shape: its Python source would wrap an existing CDP
-client such as cdpify around the socket, and its TypeScript source would type
-commands with the devtools-protocol package.
+Select ``calc_binding:BINDING`` to open a typed session with ``calculator.session()``.
 """
 
 from fastapi_canon.websockets.codegen.bindings import (

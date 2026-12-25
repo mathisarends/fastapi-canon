@@ -195,7 +195,7 @@ generated clients raise `WebSocketRefusedError`. To reject the handshake itself,
 Generated clients offer each binary stream next to the methods:
 
 ```python
-async with MediaClient.connect(base_url="wss://api.example.com") as client:
+async with MediaClient("https://api.example.com") as client:
     async with client.media.preview() as frames:
         async for frame in frames:
             render(frame)
@@ -207,9 +207,7 @@ Leaving the block closes the binary stream. To keep it open across calls, enter 
 In TypeScript:
 
 ```ts
-await using client = await MediaClient.connect({
-  baseUrl: "wss://api.example.com",
-});
+await using client = createClient({ baseUrl: "https://api.example.com" });
 await using frames = await client.media.preview();
 
 for await (const frame of frames) {

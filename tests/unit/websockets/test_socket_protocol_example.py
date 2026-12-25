@@ -1,8 +1,6 @@
 import asyncio
 import importlib
-import shutil
 import socket as sockets
-import subprocess
 import sys
 from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
@@ -12,18 +10,20 @@ import pytest
 import uvicorn
 from examples.websockets.socket_protocol.calculator import app
 
+from .sdk import run_typescript_example
+
 EXAMPLE = Path(__file__).parents[3] / "examples/websockets" / "socket_protocol"
 
 _RUNNER = """
-import { CalculatorClient } from "./generated";
-import { CalcError, CalcSession } from "./generated/bindings/calc";
+import { createClient } from "@example/socket-protocol";
+import { CalcError, CalcSession } from "@example/socket-protocol/bindings/calc";
 
 function assert(condition: unknown, message: string): asserts condition {
   if (!condition) throw new Error(message);
 }
 
 async function main(baseUrl: string): Promise<void> {
-  await using client = await CalculatorClient.connect({ baseUrl });
+  await using client = createClient({ baseUrl });
   const operations = await client.calculator.operations();
   assert(operations.join() === "add,multiply", `operations ${operations}`);
 
@@ -37,6 +37,7 @@ async function main(baseUrl: string): Promise<void> {
   } catch (error) {
     assert(error instanceof CalcError, `error ${String(error)}`);
   }
+  console.log([sum, product].join(","));
 }
 
 void main("__BASE_URL__");
@@ -80,9 +81,9 @@ def calc_client() -> Iterator[ModuleType]:
 async def test_the_python_binding_speaks_calc_over_a_real_socket(
     base_url: str, calc_client: ModuleType
 ) -> None:
-    bound = importlib.import_module("calc_client.bindings.calc")
+    bound = importlib.import_module("calc_client.websocket.bindings.calc")
 
-    async with calc_client.CalculatorClient.connect(base_url=base_url) as client:
+    async with calc_client.CalculatorClient(base_url) as client:
         assert await client.calculator.operations() == ["add", "multiply"]
         async with client.calculator.session() as calc:
             assert isinstance(calc, bound.CalcSession)
@@ -94,47 +95,7 @@ async def test_the_python_binding_speaks_calc_over_a_real_socket(
 async def test_the_typescript_binding_speaks_calc_over_a_real_socket(
     base_url: str, tmp_path: Path
 ) -> None:
-    pnpm = shutil.which("pnpm.cmd") or shutil.which("pnpm")
-    node = shutil.which("node.exe") or shutil.which("node")
-    if pnpm is None or node is None:
-        pytest.skip("Node.js and pnpm are required")
-    shutil.copytree(EXAMPLE / "typescript", tmp_path / "generated")
-    runner = tmp_path / "calc.test.ts"
-    runner.write_text(
-        _RUNNER.replace("__BASE_URL__", base_url), encoding="utf-8", newline="\n"
+    result = await run_typescript_example(
+        EXAMPLE, tmp_path, _RUNNER.replace("__BASE_URL__", base_url)
     )
-    compiled = tmp_path / "compiled"
-    type_check = subprocess.run(
-        [
-            pnpm,
-            "exec",
-            "tsc",
-            "--strict",
-            "--target",
-            "ES2022",
-            "--module",
-            "Node16",
-            "--moduleResolution",
-            "Node16",
-            "--lib",
-            "ES2022,DOM,ESNext.Disposable",
-            "--skipLibCheck",
-            "--outDir",
-            str(compiled),
-            str(runner),
-        ],
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=120,
-    )
-    assert type_check.returncode == 0, type_check.stdout + type_check.stderr
-
-    behavior = await asyncio.create_subprocess_exec(
-        node,
-        str(compiled / "calc.test.js"),
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.STDOUT,
-    )
-    output, _ = await asyncio.wait_for(behavior.communicate(), 60)
-    assert behavior.returncode == 0, output.decode()
+    assert result == "5,20"

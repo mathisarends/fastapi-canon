@@ -1,9 +1,7 @@
 # Socket protocol bindings
 
 A socket forwards an application protocol unchanged. This example declares a
-small one and generates typed clients for Python and TypeScript. It stands in for
-larger protocols such as the Chrome DevTools Protocol (CDP), which work the same
-way.
+calculator protocol and generates Python and TypeScript SDKs with typed sessions.
 
 `calc` is shaped like CDP: each command carries an `id`, and its reply repeats
 that id, so several commands can be in flight at once.
@@ -19,20 +17,28 @@ that id, so several commands can be in flight at once.
 | [`calc_binding.py`](calc_binding.py) | The binding: Python and TypeScript sources of `CalcSession`, selected by the protocol name |
 | [`fastapi-canon.toml`](fastapi-canon.toml) | Exports the contract and generates both clients with `bindings = ["calc_binding:BINDING"]` |
 | [`contracts/openrpc.json`](contracts/openrpc.json) | The contract; the socket carries `x-canon-protocol` |
-| [`python/calc_client`](python/calc_client) and [`typescript`](typescript) | Generated clients; `bindings/calc` holds the session |
+| [`python/calc_client`](python/calc_client) and [`typescript`](typescript) | Generated clients; each contains the session binding |
 
-`calculator.session()` returns a `CalcSession` rather than a generic socket:
+Add `python` to `PYTHONPATH` to open a `CalcSession` and handle command errors
+from `calc_client.websocket.bindings.calc`.
 
 ```python
-async with CalculatorClient.connect(base_url="ws://localhost:8000") as client:
+import asyncio
+
+from calc_client import CalculatorClient
+
+async with CalculatorClient("http://localhost:8000") as client:
     async with client.calculator.session() as calc:
         total, product = await asyncio.gather(calc.add(2, 3), calc.multiply(4, 5))
 ```
 
+Build with `pnpm exec tsc -p typescript` and install the package locally.
+Import `CalcError` from `@example/socket-protocol/bindings/calc`.
+
 ```ts
-await using client = await CalculatorClient.connect({
-  baseUrl: "ws://localhost:8000",
-});
+import { createClient } from "@example/socket-protocol";
+
+await using client = createClient({ baseUrl: "http://localhost:8000" });
 await using calc = await client.calculator.session();
 const [total, product] = await Promise.all([calc.add(2, 3), calc.multiply(4, 5)]);
 ```

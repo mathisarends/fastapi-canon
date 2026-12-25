@@ -217,11 +217,11 @@ Use [`WebSocketTestClient`](13-deployment-and-testing.md#test-the-application) w
 
 ## Contract and generated clients
 
-Sockets and binary streams work without a router namespace. Set the base URL once on
-`connect()` or on the app SDK. Pass required path arguments unescaped to each method.
+Set the base URL on the [SDK](08-clients.md). Pass path arguments unescaped.
+Sockets and binary streams work without a router namespace.
 
 ```python
-async with AutomationClient.connect(base_url="wss://api.example.com") as client:
+async with AutomationClient("https://api.example.com") as client:
     async with client.browser.cdp() as socket:
         await socket.send('{"id": 1, "method": "Page.enable"}')
         async for message in socket:
@@ -229,9 +229,7 @@ async with AutomationClient.connect(base_url="wss://api.example.com") as client:
 ```
 
 ```ts
-await using client = await AutomationClient.connect({
-  baseUrl: "wss://api.example.com",
-});
+await using client = createClient({ baseUrl: "https://api.example.com" });
 await using socket = await client.browser.cdp();
 await socket.send(JSON.stringify({ id: 1, method: "Page.enable" }));
 for await (const message of socket) {
@@ -268,8 +266,9 @@ class CalcBinding:
 BINDING = CalcBinding()
 ```
 
-The generator writes `source` to `bindings/<module>` of the client and imports
-`open` and `session` from it. The socket method then returns the session:
+Import binding types from `<package>.websocket.bindings.<module>` in Python
+or `<package-name>/bindings/<module>` in TypeScript. The socket method uses
+the binding's `open` function to return a session.
 
 | Language | `open` receives | The socket method returns |
 |---|---|---|
@@ -283,9 +282,9 @@ Select bindings on the target in `fastapi-canon.toml`:
 
 ```toml
 [codegen.targets.python]
-generator = "websockets"
+transports = ["websocket"]
 language = "python"
-output = "python/calc_client"
+output = "python"
 package = "calc_client"
 client-name = "CalculatorClient"
 bindings = ["calc_binding:BINDING"]

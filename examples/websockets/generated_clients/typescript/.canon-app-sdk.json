@@ -1,0 +1,71 @@
+{
+  "files": [
+    ".canon-app-sdk.json",
+    "package.json",
+    "src/client.ts",
+    "src/context.ts",
+    "src/index.ts",
+    "src/models.ts",
+    "src/namespaces/browser.ts",
+    "src/namespaces/tasks.ts",
+    "src/problems.ts",
+    "src/runtime/auth.ts",
+    "src/runtime/fields.ts",
+    "src/runtime/problem.ts",
+    "src/runtime/websocket/client.ts",
+    "src/runtime/websocket/core.ts",
+    "src/runtime/websocket/endpoints.ts",
+    "src/runtime/websocket/errors.ts",
+    "src/runtime/websocket/index.ts",
+    "src/runtime/websocket/models.ts",
+    "src/runtime/websocket/namespaces/browser.ts",
+    "src/runtime/websocket/namespaces/index.ts",
+    "src/runtime/websocket/namespaces/tasks.ts",
+    "src/runtime/websocket/problem.ts",
+    "src/runtime/websocket/routes.ts",
+    "src/runtime/websocket/sockets.ts",
+    "src/runtime/websocket/streams.ts",
+    "src/runtime/websocket/transport.ts",
+    "tsconfig.json"
+  ],
+  "generation": {
+    "generator": "fastapi-canon",
+    "generator_version": "0.46.0",
+    "schema_sha256": "b4ccf9e55dff1285fb4a01e0fadf0961208c0c9245d15dad34f631f0e17da905",
+    "schema_hash_encoding": "canonical-json-v1",
+    "target": "typescript",
+    "python_http_client": null
+  },
+  "operations": {
+    "websocket:browser.tabs.open": {
+      "client": "browser.tabs.open"
+    },
+    "websocket:browser.screencast.start": {
+      "client": "browser.screencast.start"
+    },
+    "websocket:tasks.list": {
+      "client": "tasks.list"
+    },
+    "websocket:tasks.create": {
+      "client": "tasks.create"
+    },
+    "websocket:tasks.delete": {
+      "client": "tasks.delete"
+    },
+    "websocket:tasks.updated": {
+      "client": "tasks.updated"
+    },
+    "websocket:browser.screencast.frames": {
+      "client": "browser.screencast.frames"
+    },
+    "websocket:browser.screencast.control": {
+      "client": "browser.screencast.control"
+    },
+    "websocket:browser.screencast.upload": {
+      "client": "browser.screencast.upload"
+    },
+    "websocket:browser.cdp": {
+      "client": "browser.cdp"
+    }
+  }
+}
