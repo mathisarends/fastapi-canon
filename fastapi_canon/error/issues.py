@@ -18,6 +18,31 @@ class _IssueDescription(NamedTuple):
 
 
 _INVALID = _IssueDescription("invalid_value", "Invalid value")
+_EMAIL = _IssueDescription("invalid_email", "Invalid email address")
+_SCHEMA_LABELS = frozenset(
+    {
+        "dict",
+        "list",
+        "tuple",
+        "set",
+        "frozenset",
+        "literal",
+        "enum",
+        "union",
+        "tagged-union",
+        "chain",
+        "lax-or-strict",
+        "json-or-python",
+        "is-instance",
+        "is-subclass",
+        "nullable",
+        "constrained-str",
+        "function-after",
+        "function-before",
+        "function-plain",
+        "function-wrap",
+    }
+)
 
 
 def _safe_messages() -> dict[str, _IssueDescription]:
@@ -58,7 +83,7 @@ def _safe_messages() -> dict[str, _IssueDescription]:
         (
             "invalid_string",
             "Expected a string",
-            ("string_type", "string_sub_type", "string_unicode"),
+            ("string_type", "string_not_ascii", "string_unicode"),
         ),
         ("invalid_array", "Expected an array", ("list_type", "tuple_type", "set_type")),
         (
@@ -84,7 +109,6 @@ def _safe_messages() -> dict[str, _IssueDescription]:
             "Value too long",
             ("string_too_long", "bytes_too_long", "too_long"),
         ),
-        ("invalid_email", "Invalid email address", ("invalid_email", "email_parsing")),
         (
             "invalid_format",
             "Invalid format",
@@ -92,8 +116,17 @@ def _safe_messages() -> dict[str, _IssueDescription]:
                 "string_pattern_mismatch",
                 "url_parsing",
                 "uuid_parsing",
+                "url_scheme",
+                "url_syntax_violation",
+                "uuid_version",
                 "date_parsing",
+                "date_from_datetime_parsing",
+                "date_from_datetime_inexact",
                 "datetime_parsing",
+                "datetime_from_date_parsing",
+                "datetime_object_invalid",
+                "time_parsing",
+                "time_delta_parsing",
             ),
         ),
     ):
@@ -105,17 +138,69 @@ _ISSUES = _safe_messages()
 
 
 def validation_issues(
-    errors: Iterable[Mapping[str, object]], *, source: str | None = None
+    errors: Iterable[Mapping[str, object]],
+    *,
+    source: str | None = None,
+    body: object = None,
 ) -> list[ValidationIssue]:
+    entries = [(error, _location(error)) for error in errors]
+    union_prefixes: set[tuple[str | int, ...]] = set()
+    for _, location in entries:
+        for position, part in enumerate(location):
+            if isinstance(part, str) and _is_schema_label(part):
+                union_prefixes.add(location[:position])
     issues: list[ValidationIssue] = []
-    for error in errors:
-        kind = error.get("type")
-        code, message = (
-            _ISSUES.get(kind, _INVALID) if isinstance(kind, str) else _INVALID
-        )
+    for error, location in entries:
+        code, message = _description(error)
         path: list[str | int] = [source] if source is not None else []
-        location = error.get("loc")
-        if isinstance(location, tuple | list):
-            path.extend(part for part in location if type(part) in (str, int))
+        if location[:1] == ("body",) and isinstance(body, dict | list):
+            path.extend(_body_location(location, body, missing=code == "required"))
+        else:
+            for position, part in enumerate(location):
+                if location[:position] not in union_prefixes:
+                    path.append(part)
         issues.append(ValidationIssue(path=path, code=code, message=message))
     return issues
+
+
+def _body_location(
+    location: tuple[str | int, ...], body: object, *, missing: bool
+) -> list[str | int]:
+    path: list[str | int] = ["body"]
+    for index, key in enumerate(location[1:], start=1):
+        if isinstance(body, dict) and key in body:
+            body = body.get(key)
+        elif isinstance(body, list) and isinstance(key, int) and 0 <= key < len(body):
+            body = body[key]
+        elif not (missing and index == len(location) - 1):
+            continue
+        path.append(key)
+    return path
+
+
+def _location(error: Mapping[str, object]) -> tuple[str | int, ...]:
+    raw = error.get("loc")
+    if not isinstance(raw, tuple | list):
+        return ()
+    return tuple(part for part in raw if type(part) in (str, int))
+
+
+def _is_schema_label(part: str) -> bool:
+    label, separator, _ = part.partition("[")
+    return (
+        bool(separator)
+        and part.endswith("]")
+        and (label in _SCHEMA_LABELS or "function-" in part)
+    )
+
+
+def _description(error: Mapping[str, object]) -> _IssueDescription:
+    kind = error.get("type")
+    message = error.get("msg")
+    if (
+        kind == "value_error"
+        and isinstance(message, str)
+        and message.startswith("value is not a valid email address:")
+    ):
+        return _EMAIL
+    return _ISSUES.get(kind, _INVALID) if isinstance(kind, str) else _INVALID

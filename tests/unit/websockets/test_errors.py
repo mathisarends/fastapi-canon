@@ -1,5 +1,6 @@
 import logging
 from collections.abc import AsyncIterator
+from typing import Annotated
 
 import pytest
 from fastapi_canon import Error
@@ -18,7 +19,7 @@ from fastapi_canon.websockets.errors import (
     ServerShuttingDownError,
 )
 from fastapi_canon.websockets.groups import OperationGroup, combine_snapshots
-from pydantic import BaseModel, ValidationError
+from pydantic import AfterValidator, BaseModel, ValidationError
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import server_for
@@ -401,3 +402,17 @@ def test_error_mappings_beside_raises_are_removed(owner, removed) -> None:
     expected = TypeError if owner is OperationGroup else ConfigurationError
     with pytest.raises(expected, match=removed):
         owner(**{removed: ()})
+
+
+def test_invalid_params_hide_union_validation_labels() -> None:
+    def private_validator(value: str) -> str:
+        raise ValueError(value)
+
+    class Params(BaseModel):
+        identifier: Annotated[str, AfterValidator(private_validator)] | int
+
+    with pytest.raises(ValidationError) as invalid:
+        Params.model_validate({"identifier": "private"})
+    failure = InvalidParamsError(invalid.value)
+    assert {tuple(i.path) for i in failure.details.issues} == {("params", "identifier")}
+    assert "private" not in failure.message

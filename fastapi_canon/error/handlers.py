@@ -301,7 +301,12 @@ def _request_validation_handler(registry: ErrorCatalog) -> ExceptionHandler:
             exception, RequestValidationError | WebSocketRequestValidationError
         ):
             raise exception
-        issues = validation_issues(exception.errors())
+        issues = validation_issues(
+            exception.errors(),
+            body=exception.body
+            if isinstance(exception, RequestValidationError)
+            else None,
+        )
         payload: dict[str, JsonValue] = {
             "type": builtin_type(registry, "validation_error"),
             "title": "Request validation failed",

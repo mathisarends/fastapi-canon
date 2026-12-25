@@ -120,6 +120,10 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
 
 #### Error codes and validation
 
+- Treat invalid dates and times as `invalid_format` and email failures as
+  `invalid_email`. Read `issues[].path` as wire fields and indices without
+  Pydantic validator labels.
+
 - Treat invalid WebSocket handshake inputs as 422 problems where HTTP denials
   are supported. Handle `1008` with reason `validation_error` on the close path.
   To keep a custom `WebSocketRequestValidationError` handler, disable

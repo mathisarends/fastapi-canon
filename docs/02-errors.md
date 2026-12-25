@@ -180,6 +180,9 @@ segment identifies the source, such as `body`, `query`, `header`, `path`, `cooki
 `params` for JSON-RPC or `arguments` for MCP. Custom validator text and rejected
 values stay out of the issue.
 
+Check for `invalid_format` on date and time
+inputs, and `invalid_email` on email addresses.
+
 JSON-RPC keeps its numeric `error.code`. Read `error.data.code` and
 `error.data.details.issues` for invalid parameters. MCP returns `code` and `issues`
 in the JSON error message.
