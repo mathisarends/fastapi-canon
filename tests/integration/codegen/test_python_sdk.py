@@ -975,6 +975,7 @@ def test_nested_schema_reuses_only_an_identical_declaration(tmp_path: Path) -> N
     }
     document = {
         "openapi": "3.1.0",
+        "info": {"title": "SDK test", "version": "1"},
         "paths": {"/conflict": {"get": operation}},
         "components": {
             "schemas": {

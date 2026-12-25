@@ -70,19 +70,24 @@ def export_schema(app: FastAPI) -> Document:
 
 def validate_contract(document: Document) -> None:
     try:
-        from jsonschema import Draft202012Validator
+        from jsonschema import Draft4Validator, Draft202012Validator
         from jsonschema.exceptions import SchemaError
     except ImportError as exc:
         raise ContractError(
             "Install fastapi-canon[codegen] to validate contracts"
         ) from exc
 
-    version = "3.1" if str(document.get("openapi", "")).startswith("3.1.") else "3.2"
+    version = ".".join(str(document.get("openapi", "")).split(".")[:2])
+    if version not in {"3.0", "3.1", "3.2"}:
+        raise ContractError(
+            f"Unsupported OpenAPI version {version!r}. Expected OpenAPI 3.0, 3.1 or 3.2"
+        )
+    validator = Draft4Validator if version == "3.0" else Draft202012Validator
     meta = json.loads(
         files(__package__).joinpath(f"schemas/openapi-{version}.json").read_text()
     )
     errors = sorted(
-        Draft202012Validator(meta).iter_errors(document),  # pyright: ignore[reportUnknownMemberType]  # jsonschema exposes an untyped validator factory.
+        validator(meta).iter_errors(document),  # pyright: ignore[reportUnknownMemberType]  # jsonschema exposes an untyped validator factory.
         key=lambda e: str(e.json_path),
     )
     if errors:
@@ -92,14 +97,14 @@ def validate_contract(document: Document) -> None:
         )
     dialect = document.get("jsonSchemaDialect", "")
     if dialect and dialect not in {
-        _DIALECTS[version],
+        _DIALECTS.get(version),
         "https://json-schema.org/draft/2020-12/schema",
     }:
         raise ContractError(f"Unsupported JSON Schema dialect: {dialect}")
 
     def walk_schema(node: Any, path: str) -> None:
         try:
-            Draft202012Validator.check_schema(node)
+            validator.check_schema(node)
         except SchemaError as exc:
             raise ContractError(
                 f"Invalid JSON Schema at {path}: {exc.message}"

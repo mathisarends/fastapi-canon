@@ -26,9 +26,11 @@ package-name = "@example/projects"
 ```
 
 Run `uv run fastapi-canon generate`. Select `transports = ["http", "sse"]`
-or omit it for all supported transports. For `--offline` save `openapi.json`
-(HTTP, SSE), `openrpc.json` (WebSocket) and `webrtc.json` (TypeScript WebRTC)
-as needed. `client-name` names the Python class or TypeScript interface.
+or omit it for all transports. `client-name` names the Python class or TypeScript interface.
+
+For `--offline` save `openapi.json` (HTTP, SSE), `openrpc.json` (WebSocket)
+and `webrtc.json` (TypeScript WebRTC) as needed. Supply a complete OpenAPI
+3.0, 3.1 or 3.2 document with local references.
 
 Both targets accept `include-tags = ["projects"]`
 and `include-operations = ["projects.get", "projects.events"]` for HTTP and SSE.

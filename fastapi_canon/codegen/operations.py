@@ -1,4 +1,3 @@
-import re
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
@@ -11,7 +10,7 @@ from fastapi_canon.openapi import retain_referenced_schemas
 from .errors import ClientNameError, GenerationError, UnsupportedContractError
 from .generators import TargetConfig
 from .http_contract import HTTP_METHODS, success_media
-from .openapi import is_event_stream, resolve_ref
+from .openapi import ContractError, is_event_stream, resolve_ref, validate_contract
 
 
 class SdkOperations:
@@ -37,7 +36,10 @@ class SdkOperations:
         if target.bindings and not selected.get("openrpc", {}).get("x-canon-sockets"):
             raise ConfigurationError("Cannot configure bindings without sockets")
         if "openapi" in selected:
-            selected["openapi"] = self._select_openapi(selected["openapi"], target)
+            source = selected["openapi"]
+            if not isinstance(source, dict):
+                raise UnsupportedContractError("Expected an OpenAPI document object")
+            selected["openapi"] = self._select_openapi(source, target)
         else:
             selected["openapi"] = {"openapi": "3.1.0", "paths": {}}
         return selected
@@ -45,12 +47,10 @@ class SdkOperations:
     def _select_openapi(
         self, document: dict[str, Any], target: TargetConfig
     ) -> dict[str, JsonValue]:
-        if not re.fullmatch(
-            r"3\.[012]\.\d+(?:[-+].+)?", str(document.get("openapi", ""))
-        ):
-            raise UnsupportedContractError(
-                "The app SDK requires OpenAPI 3.0, 3.1 or 3.2"
-            )
+        try:
+            validate_contract(document)
+        except ContractError as error:
+            raise UnsupportedContractError(str(error)) from error
         wanted = set(target.include_tags or ())
         selected = set(target.include_operations or ())
         remaining = selected.copy()
