@@ -19,7 +19,7 @@ from .generate import generate
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
         prog="fastapi-canon generate",
-        description="Export contracts once and run specialized or external client generators.",
+        description="Export contracts once and generate clients for the selected targets.",
         epilog="Live sources import application code; lifespan is never entered. Without codegen.app, saved contracts are read. Exit codes: 0 success; 1 drift; 2 invalid configuration or generator error. With several --config files, the highest status of any configuration. Check/diff never writes Canon-owned files. External check commands must be read-only.",
     )
     parser.add_argument(
@@ -42,11 +42,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Select a target; repeat for several targets (default: all targets); needs a single --config",
     )
     parser.add_argument(
-        "--native",
-        action="store_true",
-        help="Select every target whose generator is not external",
-    )
-    parser.add_argument(
         "--offline",
         action="store_true",
         help="Read saved contracts without importing application code",
@@ -59,7 +54,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument(
         "--diff",
         action="store_true",
-        help="Show native artifact differences; implies --check",
+        help="Show contract and SDK differences (implies --check)",
     )
     parser.add_argument(
         "--format",
@@ -88,7 +83,6 @@ def main(argv: Sequence[str] | None = None) -> int:
             results = generate(
                 config,
                 targets=tuple(args.target),
-                native=args.native,
                 offline=offline,
                 check=args.check,
                 diff=args.diff,
@@ -96,9 +90,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     except Exception as error:  # noqa: BLE001 -- exports and generator plugins may fail; keep the CLI error envelope
         match error:
             case ImportError():
-                message = (
-                    "Install fastapi-canon[codegen] to generate specialized clients"
-                )
+                message = "Install fastapi-canon[codegen] to generate SDKs"
             case CanonError() | ValueError() | TypeError() | OSError():
                 message = str(error)
             case _:
@@ -149,7 +141,6 @@ def _generate_each(args: argparse.Namespace) -> int:
     flags = [
         flag
         for flag, enabled in (
-            ("--native", args.native),
             ("--offline", args.offline),
             ("--check", args.check),
             ("--diff", args.diff),

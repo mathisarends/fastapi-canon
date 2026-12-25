@@ -119,7 +119,7 @@ def test_installed_generate_uses_configuration_root(local_export_app: Path) -> N
     config = local_export_app / "pyproject.toml"
     config.write_text(
         '[tool.fastapi-canon.codegen]\nversion = 2\napp = "app:app"\n'
-        '[tool.fastapi-canon.codegen.targets.streams]\ngenerator = "sse"\n'
+        '[tool.fastapi-canon.codegen.targets.streams]\ntransports = ["sse"]\n'
         'language = "python"\noutput = "sdk"\n',
         encoding="utf-8",
     )
@@ -230,7 +230,7 @@ def test_generate_loads_instances_or_one_factory_without_runtime_execution(
     application_module: Path, attribute: str
 ) -> None:
     _run_loaded_target(application_module, "generate", attribute)
-    assert (application_module / "sdk/.fastapi-canon-sse.json").is_file()
+    assert (application_module / "sdk/api_client/.canon-app-sdk.json").is_file()
 
 
 @pytest.mark.parametrize(
@@ -362,7 +362,7 @@ def _run(
     else:
         (directory / "fastapi-canon.toml").write_text(
             f'[codegen]\nversion = 2\napp = "{reference}"\n'
-            '[codegen.targets.streams]\ngenerator = "sse"\n'
+            '[codegen.targets.streams]\ntransports = ["sse"]\n'
             'language = "python"\noutput = "sdk"\n',
             encoding="utf-8",
         )

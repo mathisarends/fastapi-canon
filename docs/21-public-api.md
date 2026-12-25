@@ -123,7 +123,7 @@ Register your own `Integration` with
 | `fastapi-canon contracts export --output-dir contracts` | Export registered application contracts |
 | `fastapi-canon db tables` | Inspect table ownership or manage migrations |
 | `fastapi-canon skill install` | Install the project skill |
-| `fastapi-canon generate` | Generate Python and TypeScript app SDKs, standalone clients or external targets |
+| `fastapi-canon generate` | Generate Python and TypeScript SDKs or run external targets |
 
 See [client generation](06-codegen.md) for configuration, drift checks and
 offline generation.

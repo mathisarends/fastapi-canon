@@ -62,7 +62,7 @@ def load_config(path: Path) -> Configuration:
                 or other.is_relative_to(output)
             ):
                 raise ConfigurationError(
-                    "Contract and native client output directories must not overlap"
+                    "Contract and client output directories must not overlap"
                 )
     reports = [
         target.diagnostics for target in targets if target.diagnostics is not None

@@ -26,7 +26,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ("check", "Check source contracts or an imported application composition"),
         ("inspect", "Describe an installed application composition"),
         ("explain", "Explain a built-in source, composition or generation diagnostic"),
-        ("generate", "Export contracts and run specialized or external generators"),
+        ("generate", "Export contracts and generate clients for selected targets"),
         ("skill", "Install the bundled fastapi-canon agent skill in your project"),
     )
     extensions = {

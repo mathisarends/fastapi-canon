@@ -170,5 +170,5 @@ check-command = ["pnpm", "--dir", "frontend", "run", "api:check"]
 ```
 
 Commands run without a shell. The external tool owns its output.
-For a native extension, register a `fastapi_canon.codegen.generators.Generator`
+For a Python generator plugin, register a `fastapi_canon.codegen.generators.Generator`
 under the `fastapi_canon.generators` entry-point group.
