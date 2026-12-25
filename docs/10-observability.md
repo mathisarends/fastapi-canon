@@ -159,16 +159,19 @@ private data out of logs.
 
 ## Workers and commands
 
-Reuse your settings without building an app.
+Call `logs.activate()` with a service name or `Service` to log from a standalone
+worker or command.
 
 ```python
-from fastapi_canon.logging import activate_logging
+from fastapi_canon.logging import Logging
 
-with activate_logging(logs, service="market-data"):
+logs = Logging(exclusive=True)
+
+with logs.activate("market-data"):
     run_worker()
 ```
 
-The context restores the previous settings on exit. A composition already
+The context restores the previous settings even if the worker raises. A composition
 activates logging in its app lifespan and in `composition.container()`.
 
 ## Uvicorn
