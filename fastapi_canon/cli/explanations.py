@@ -185,6 +185,12 @@ _EXPLANATIONS = {
         "Use extensions with distinct identifiers that can produce an unbound clone, then rerun the composition check.",
         _CHECKS,
     ),
+    "canon.mcp.E004": _Explanation(
+        "Two MCP tools, prompts or resources have the same name after their namespaces are applied.",
+        "@router.mcp.tool('count') on Router(namespace='tasks.admin') and @router.mcp.tool('admin_count') on Router(namespace='tasks') both expose tasks_admin_count.",
+        "Set a distinct operation name, Router(namespace=) or McpMount(namespace=).",
+        _DOCS + "12-mcp.md#a-tool",
+    ),
     "canon.mcp.W001": _Explanation(
         "The root router declares gates, but a feature mounts an MCP server that they do not protect and MCP has no authentication.",
         "Composition(router_factory=lambda: Router(requires=signed_in), mcp=Mcp()) serves the tools of Feature(mcp=[McpMount(...)]) without a login.",

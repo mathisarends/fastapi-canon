@@ -1,16 +1,27 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Any, NamedTuple
+from typing import Any
 
 from fastmcp import FastMCP
 
 from fastapi_canon.error import AnyError
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import IntegrationContext
-from fastapi_canon.routing import McpGroup, McpOperation, gate_errors, mcp_groups
+from fastapi_canon.integration import IntegrationContext, IntegrationError
+from fastapi_canon.routing import (
+    McpGroup,
+    McpKind,
+    McpOperation,
+    gate_errors,
+    mcp_groups,
+)
 
 from .options import McpOptions
 from .server import OperationServer, operation_handler
+
+DUPLICATE_NAME = "canon.mcp.E004"
+DUPLICATE_NAME_HINT = (
+    "Set a distinct operation name, Router(namespace=) or McpMount(namespace=)."
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -18,11 +29,17 @@ class DeclaredMount:
     feature: str
     server: FastMCP
     namespace: str | None
+    declaration: str
 
 
 def declared_mounts(context: IntegrationContext) -> tuple[DeclaredMount, ...]:
     return tuple(
-        DeclaredMount(feature, mount.server, mount.namespace)
+        DeclaredMount(
+            feature,
+            mount.server,
+            mount.namespace,
+            f"McpMount(namespace={mount.namespace!r})",
+        )
         for feature, mount in context.parts
     )
 
@@ -32,7 +49,6 @@ def router_mounts(
 ) -> tuple[DeclaredMount, ...]:
     owners = {id(router): feature for feature, router in context.feature_routers}
     mounts: list[DeclaredMount] = []
-    declared: set[_Declared] = set()
     for group in mcp_groups(context.routers):
         feature = next(
             (owners[id(router)] for router in group.ancestors if id(router) in owners),
@@ -47,22 +63,20 @@ def router_mounts(
             session_state_store=options.session_state_store,
             on_duplicate="error",
         )
+        declaration = f"Router(namespace={group.namespace!r})"
+        declared: set[tuple[McpKind, str]] = set()
         for operation in group.operations:
-            key = _Declared(operation.kind, namespace, operation.name)
+            key = (operation.kind, operation.name)
             if key in declared:
-                raise FeatureConfigurationError(
-                    f"Duplicate {operation.label} in MCP namespace {namespace!r}"
+                raise IntegrationError(
+                    DUPLICATE_NAME,
+                    f"Duplicate {operation.label} on {declaration}",
+                    DUPLICATE_NAME_HINT,
                 )
             declared.add(key)
             _register(server, group, operation)
-        mounts.append(DeclaredMount(feature, server, namespace))
+        mounts.append(DeclaredMount(feature, server, namespace, declaration))
     return tuple(mounts)
-
-
-class _Declared(NamedTuple):
-    kind: str
-    namespace: str | None
-    name: str
 
 
 def _register(

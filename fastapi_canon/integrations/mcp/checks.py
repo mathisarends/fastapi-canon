@@ -13,8 +13,8 @@ from fastapi_canon.integration import IntegrationContext
 from fastapi_canon.routing import gate_names
 
 from .dependencies import injected_types
-from .operations import DeclaredMount
-from .server import OperationServer
+from .operations import DUPLICATE_NAME, DUPLICATE_NAME_HINT, DeclaredMount
+from .server import OperationServer, local_components
 from .tool_errors import mapped_errors
 
 
@@ -28,6 +28,37 @@ def check_dependencies(
             checked.setdefault(owner, []).append(mount.server)
     for owner, servers in checked.items():
         _check_namespace(context, servers, feature=owner.feature, namespace=owner.name)
+
+
+def check_names(context: IntegrationContext, mounts: Sequence[DeclaredMount]) -> None:
+    owners: dict[_ExposedName, _Owner] = {}
+    failed = False
+    for mount in mounts:
+        if mount.server.transforms or mount.server.local_provider.transforms:
+            continue
+        for component in local_components(mount.server):
+            kind, name = _identity(component)
+            exposed = _ExposedName(
+                kind, _exposed_name(component, mount.namespace), component.version
+            )
+            owner = _Owner(mount.feature, f"{name!r} on {mount.declaration}")
+            previous = owners.setdefault(exposed, owner)
+            if previous is owner:
+                continue
+            failed = True
+            locations = (previous.location, owner.location)
+            context.report(
+                CheckIssue(
+                    DUPLICATE_NAME,
+                    f"Duplicate MCP {kind} {exposed.name!r}: {' and '.join(locations)}",
+                    DUPLICATE_NAME_HINT,
+                    feature_names=tuple(
+                        dict.fromkeys((previous.feature, owner.feature))
+                    ),
+                    locations=locations,
+                )
+            )
+    context.record(CheckResult("mcp.names", "failed" if failed else "passed"))
 
 
 def check_errors(context: IntegrationContext, mounts: Sequence[DeclaredMount]) -> None:
@@ -61,6 +92,22 @@ def check_authentication(context: IntegrationContext, path: str) -> None:
                 locations=(f"MCP {path}",),
             )
         )
+
+
+class _Identity(NamedTuple):
+    kind: str
+    name: str
+
+
+class _ExposedName(NamedTuple):
+    kind: str
+    name: str
+    version: str | None
+
+
+class _Owner(NamedTuple):
+    feature: str
+    location: str
 
 
 class _Namespace(NamedTuple):
@@ -98,13 +145,28 @@ def _check_namespace(
     context.record(CheckResult(name, "failed" if failed else "passed"))
 
 
+def _exposed_name(component: FastMCPComponent, namespace: str | None) -> str:
+    name = _identity(component).name
+    if namespace is None:
+        return name
+    if not isinstance(component, Resource | ResourceTemplate):
+        return f"{namespace}_{name}"
+    scheme, separator, path = name.partition("://")
+    return f"{scheme}{separator}{namespace}/{path}" if separator else name
+
+
 def _label(component: FastMCPComponent) -> str:
+    kind, name = _identity(component)
+    return f"{kind} {name!r}"
+
+
+def _identity(component: FastMCPComponent) -> _Identity:
     match component:
         case Tool():
-            return f"tool {component.name!r}"
+            return _Identity("tool", component.name)
         case Resource():
-            return f"resource {str(component.uri)!r}"
+            return _Identity("resource", str(component.uri))
         case ResourceTemplate():
-            return f"resource {component.uri_template!r}"
+            return _Identity("resource", component.uri_template)
         case _:
-            return f"prompt {component.name!r}"
+            return _Identity("prompt", component.name)

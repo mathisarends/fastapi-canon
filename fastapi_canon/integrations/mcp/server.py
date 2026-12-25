@@ -49,4 +49,8 @@ def operation_handler(
 class OperationServer(FastMCP):
     @property
     def components(self) -> tuple[FastMCPComponent, ...]:
-        return tuple(self.local_provider._components.values())
+        return local_components(self)
+
+
+def local_components(server: FastMCP) -> tuple[FastMCPComponent, ...]:
+    return tuple(server.local_provider._components.values())

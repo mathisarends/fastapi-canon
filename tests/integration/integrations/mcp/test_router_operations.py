@@ -427,7 +427,9 @@ def test_duplicate_operations_in_one_namespace_are_rejected() -> None:
     async def other() -> str:
         return "second"
 
-    with pytest.raises(FeatureConfigurationError, match="Duplicate MCP tool 'report'"):
+    with pytest.raises(
+        FeatureConfigurationError, match="Duplicate MCP tool 'projects_report'"
+    ):
         application(first, second, providers=())
 
 

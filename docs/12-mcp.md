@@ -52,8 +52,14 @@ injected parameters are hidden from the input schema. Each call gets its own
 request scope. The endpoint opens only when the composition enables `Mcp()`.
 
 `@mcp.resource("portfolio://{portfolio_id}")` and `@mcp.prompt` declare resources
-and prompts. The router namespace prefixes tool and prompt names and leads
-resource paths: `portfolio://portfolio/{portfolio_id}`.
+and prompts. The router namespace becomes part of each name, with `_` for dots.
+Exposed names must be unique:
+
+| On `Router(namespace="tasks.admin")` | Agents see |
+| --- | --- |
+| `@mcp.tool("count")` | `tasks_admin_count` |
+| `@mcp.prompt("review")` | `tasks_admin_review` |
+| `@mcp.resource("tasks://{task_id}")` | `tasks://tasks_admin/{task_id}` |
 
 ## Ship a skill with your tools
 

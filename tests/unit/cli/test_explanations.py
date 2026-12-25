@@ -69,6 +69,7 @@ def test_every_guide_link_resolves_to_a_heading(
         "canon.mcp.E001",
         "canon.mcp.E002",
         "canon.mcp.E003",
+        "canon.mcp.E004",
         "canon.mcp.W001",
         "canon.database.W001",
         "canon.handlers.E001",

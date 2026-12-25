@@ -122,7 +122,9 @@ def test_mounted_server_needs_no_dependency_check() -> None:
 
     assert report.issues == ()
     assert report.complete
-    assert [check.name for check in report.checks if "mcp" in check.name] == []
+    assert [
+        check.name for check in report.checks if "mcp.dependencies" in check.name
+    ] == []
 
 
 def test_broad_exceptions_in_mcp_errors_warn_once() -> None:
