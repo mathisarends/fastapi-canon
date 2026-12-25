@@ -250,7 +250,7 @@ Follow the [application target rules](22-contracts.md#application-target-rules).
 | --- | --- |
 | `--fail-on warning` | Warnings also exit with 1. The default is `error`. |
 | `--require-complete` | Skipped or incomplete checks exit with 1. |
-| `--config fastapi-canon.toml` | Reads `checks.composition.app`, then `app`, then `codegen.app`. Pass `--app` to override one config. Repeat `--config` for [several applications](07-error-checking.md#several-applications). |
+| `--config fastapi-canon.toml` | Reads `checks.composition.app`, then `app`, then `codegen.app`. `--app` overrides the target and keeps the configured check policy, including when the file is discovered automatically. Repeat `--config` for [several applications](07-error-checking.md#several-applications). |
 
 Both checks exit with 0 for success, 1 for a policy failure and 2 for invalid
 inputs. Read `applications[].report` in the

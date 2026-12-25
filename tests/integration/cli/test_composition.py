@@ -976,3 +976,100 @@ def test_cli_inspect_exports_mcp_operations_as_json(tmp_path: Path) -> None:
         "forbidden",
     ]
     assert document["mcp_endpoints"] == [{"path": "/mcp", "authenticated": False}]
+
+
+def _check_json(directory: Path, target: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "fastapi_canon",
+            "check",
+            "composition",
+            "--app",
+            target,
+            "--format",
+            "json",
+        ],
+        cwd=directory,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+
+
+def test_app_override_keeps_configured_warning_policy(application_module: Path) -> None:
+    (application_module / "fastapi-canon.toml").write_text(
+        'name = "warned"\napp = "missing:app"\n'
+        '[checks.composition]\nfail-on = "warning"\n',
+        encoding="utf-8",
+    )
+    result = _check_json(application_module, "diagnostic_app:app")
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert _report(result)["issues"][0]["code"] == "projects.W001"
+    assert json.loads(result.stdout)["applications"][0]["name"] == "warned"
+
+
+def test_app_override_keeps_configured_completion_policy(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        "[tool.fastapi-canon.checks.composition]\n"
+        'app = "missing:app"\nrequire-complete = true\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "socket_app.py").write_text(
+        dedent("""
+        from fastapi import FastAPI
+        from fastapi_canon import Composition, Feature, Router
+
+        router = Router(prefix="/projects")
+
+        @router.socket("/messages", name="messages")
+        async def messages(message: str) -> str:
+            return message
+
+        app = Composition(features=[Feature(name="projects", routers=[router])]).build(FastAPI())
+        """),
+        encoding="utf-8",
+    )
+    result = _check_json(tmp_path, "socket_app:app")
+    assert result.returncode == 1, result.stdout + result.stderr
+    assert not _report(result)["complete"]
+
+
+def test_runtime_failure_during_app_analysis_has_a_safe_json_report(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "broken_state.py").write_text(
+        dedent("""
+        from fastapi import FastAPI
+        from fastapi_canon import Composition
+
+        class State:
+            def __getattr__(self, name):
+                raise RuntimeError("private-runtime-value")
+
+        app = Composition().build(FastAPI())
+        app.state = State()
+        """),
+        encoding="utf-8",
+    )
+    result = _check_json(tmp_path, "broken_state:app")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "RuntimeError" in _report(result)["error"]
+    assert "Traceback" not in result.stderr
+    assert "private-runtime-value" not in result.stdout + result.stderr
+
+
+def test_unserializable_finding_returns_a_json_error(application_module: Path) -> None:
+    module = application_module / "diagnostic_app.py"
+    module.write_text(
+        module.read_text().replace(
+            'severity="warning"', 'severity="warning", locations=(object(),)'
+        ),
+        encoding="utf-8",
+    )
+    result = _check_json(application_module, "diagnostic_app:app")
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert "TypeError" in _report(result)["error"]
+    assert "Traceback" not in result.stderr

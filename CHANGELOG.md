@@ -188,6 +188,9 @@ you register handlers after creating a `Feature`.
 
 #### Commands and check reports
 
+- `check composition --app` now honors `fail-on` and `require-complete` from
+  the local project. Adjust `[checks.composition]` if CI starts returning 1.
+
 - If both `app` and `codegen.app` are set, keep the desired target in `app`.
   Generation now uses the same fallback order as inspection and export.
 
