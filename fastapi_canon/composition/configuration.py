@@ -33,6 +33,12 @@ from .settings import (
 type OverrideSource = Provider | Callable[[], Provider] | GateResult
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TestSettings:
+    overrides: tuple[OverrideSource, ...] = ()
+    declared: CompositionConfig | None = field(default=None, repr=False, compare=False)
+
+
 @dataclass(frozen=True, slots=True, init=False)
 class CompositionConfig:
     bundles: tuple[Bundle, ...]
@@ -53,10 +59,17 @@ class CompositionConfig:
     service: Service | None
     logging: Logging | None
     request_logging: bool
-    overrides: tuple[OverrideSource, ...] = field(init=False)
     middleware: tuple[Middleware, ...]
     outer_middleware: tuple[Middleware, ...]
-    declared: CompositionConfig | None = field(init=False, repr=False, compare=False)
+    _testing: TestSettings
+
+    @property
+    def overrides(self) -> tuple[OverrideSource, ...]:
+        return self._testing.overrides
+
+    @property
+    def declared(self) -> CompositionConfig | None:
+        return self._testing.declared
 
 
 def composition_routers(composition: CompositionConfig) -> tuple[APIRouter, ...]:
