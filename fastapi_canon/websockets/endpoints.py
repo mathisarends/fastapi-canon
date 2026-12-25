@@ -2,20 +2,28 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Protocol
 from urllib.parse import unquote
 
 from fastapi import FastAPI
+from fastapi.params import Depends
 from pydantic import BaseModel
 
 from fastapi_canon.error import AnyError
+from fastapi_canon.routing import AdmissionDependency
 
 from .connection import Limits
 from .errors import ProtocolDefinitionError
 from .groups import OperationGroup
 from .middleware import Middleware
-from .protocol import ServiceProtocol, SocketDefinition, StreamDefinition
+from .protocol import (
+    MethodDefinition,
+    ServiceProtocol,
+    SocketDefinition,
+    StreamDefinition,
+    SubscriptionDefinition,
+)
 from .websocket import WebSocket
 
 ENDPOINT_ATTRIBUTE = "__canon_endpoint__"
@@ -53,6 +61,7 @@ class MethodEndpoint:
     path_variables: tuple[str, ...]
     path_model: type[BaseModel] | None = None
     middleware: tuple[Middleware, ...] = ()
+    raises: tuple[AnyError, ...] = ()
     _protocol: ServiceProtocol | None = field(default=None, init=False, repr=False)
 
     @property
@@ -62,12 +71,12 @@ class MethodEndpoint:
         self.service.freeze()
         service_protocol = self.service.protocol
         methods = tuple(
-            method
+            self._inherit(method)
             for method in service_protocol.methods
             if method.connection == self.name
         )
         subscriptions = tuple(
-            subscription
+            self._inherit(subscription)
             for subscription in service_protocol.subscriptions
             if subscription.connection == self.name
         )
@@ -78,6 +87,16 @@ class MethodEndpoint:
         )
         object.__setattr__(self, "_protocol", protocol)
         return protocol
+
+    def _inherit[T: (MethodDefinition, SubscriptionDefinition)](
+        self, operation: T
+    ) -> T:
+        if not self.raises:
+            return operation
+        return replace(operation, raises=self.errors_for(operation.raises))
+
+    def errors_for(self, local: tuple[AnyError, ...]) -> tuple[AnyError, ...]:
+        return tuple(dict.fromkeys((*self.raises, *local)))
 
     def match(self, path: str) -> dict[str, str] | None:
         return match_path(self.path, path)
@@ -118,6 +137,16 @@ class SocketEndpoint:
 
 
 type AnyEndpoint = MethodEndpoint | StreamEndpoint | SocketEndpoint
+
+
+def mounted_errors(
+    endpoint: AnyEndpoint, dependencies: Sequence[Depends]
+) -> tuple[AnyError, ...]:
+    inherited: list[AnyError] = []
+    for dependency in dependencies:
+        if isinstance(dependency, AdmissionDependency):
+            inherited.extend(dependency.operation_errors)
+    return tuple(dict.fromkeys((*inherited, *endpoint.raises)))
 
 
 def route_name(endpoint: AnyEndpoint) -> str:

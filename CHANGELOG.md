@@ -131,6 +131,10 @@ you register handlers after creating a `Feature`.
 
 #### Error codes and validation
 
+- Regenerate OpenRPC and clients for WebSocket operations under a router with
+  `raises=`. Check inherited error codes and socket close reasons. Move errors
+  that apply to only one operation to its decorator.
+
 - Treat invalid dates and times as `invalid_format` and email failures as
   `invalid_email`. Read `issues[].path` as wire fields and indices without
   Pydantic validator labels.

@@ -9,16 +9,16 @@ from fastapi.websockets import WebSocketState
 from starlette.exceptions import HTTPException
 from starlette.types import Scope
 
+from fastapi_canon.error import AnyError
 from fastapi_canon.error.catalog import installed_catalog, registry_scope
 from fastapi_canon.routing import (
     ADMISSION,
     admission_scope,
     finish_admission,
 )
-from fastapi_canon.websockets import Disconnect
 from fastapi_canon.websockets.closing import CLOSE_CODES, close_reason
-from fastapi_canon.websockets.connection import ConnectionClose, Handshake
-from fastapi_canon.websockets.endpoints import AnyEndpoint
+from fastapi_canon.websockets.connection import ConnectionClose, Disconnect, Handshake
+from fastapi_canon.websockets.endpoints import AnyEndpoint, mounted_errors
 from fastapi_canon.websockets.middleware import (
     Middleware,
     ServingState,
@@ -92,18 +92,20 @@ def add_websocket_middleware(scope: Scope, middleware: Middleware) -> None:
 class LocateEndpoint:
     def __init__(self, endpoint: AnyEndpoint) -> None:
         self._declared = endpoint
-        self._mounted: dict[str, AnyEndpoint] = {}
+        self._mounted: dict[tuple[str, tuple[AnyError, ...]], AnyEndpoint] = {}
 
     def __call__(self, scope: Scope) -> AnyEndpoint:
         context = scope.get("fastapi", {}).get("effective_route_context")
-        template = getattr(context, "path_format", None) or getattr(
-            scope.get("route"), "path_format", None
-        )
-        if not isinstance(template, str) or template == self._declared.path:
+        if not getattr(context, "path_format", None):
+            context = scope.get("route")
+        template = getattr(context, "path_format", None) or self._declared.path
+        errors = mounted_errors(self._declared, getattr(context, "dependencies", ()))
+        if template == self._declared.path and errors == self._declared.raises:
             return self._declared
-        if template not in self._mounted:
-            self._mounted[template] = replace(self._declared, path=template)
-        return self._mounted[template]
+        key = (template, errors)
+        if key not in self._mounted:
+            self._mounted[key] = replace(self._declared, path=template, raises=errors)
+        return self._mounted[key]
 
 
 def observed_admission(

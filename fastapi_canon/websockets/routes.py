@@ -14,6 +14,7 @@ from fastapi_canon.diagnostics import (
     WebSocketInfo,
     qualified_name,
 )
+from fastapi_canon.error import AnyError
 from fastapi_canon.integration import (
     IntegrationRoute,
     RouteContext,
@@ -72,18 +73,26 @@ OPENRPC = OpenRpcExporter()
 
 
 class RegisteredRoute(IntegrationRoute):
-    __slots__ = ("_roots", "_streams", "operation_gates", "operation_owners")
+    __slots__ = (
+        "_roots",
+        "_streams",
+        "operation_errors",
+        "operation_gates",
+        "operation_owners",
+    )
 
     def __init__(
         self,
         roots: Callable[[], DependencyRoots],
         operation_gates: Mapping[str, Sequence[Depends]],
         *,
+        operation_errors: Mapping[str, tuple[AnyError, ...]],
         streams: Callable[[], StreamDependencies],
     ) -> None:
         self._roots = roots
         self._streams = streams
         self.operation_gates = operation_gates
+        self.operation_errors = operation_errors
         self.operation_owners: Mapping[str, str] = {}
 
     @property

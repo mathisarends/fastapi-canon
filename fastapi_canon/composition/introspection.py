@@ -19,6 +19,7 @@ from fastapi_canon.diagnostics import (
     OperationInfo,
     qualified_name,
 )
+from fastapi_canon.error import AnyError
 from fastapi_canon.error.contracts import (
     ErrorCatalog,
     contracts_from_responses,
@@ -28,6 +29,7 @@ from fastapi_canon.error.openapi import inherited_contract
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import attached_route
 from fastapi_canon.routing import (
+    AdmissionDependency,
     HttpRouter,
     RouteDependency,
     gate_names,
@@ -227,6 +229,8 @@ def _websocket_operations(
             route.name,
         )
         own = getattr(declared, "operation_gates", {})
+        errors = getattr(declared, "operation_errors", {})
+        dependencies = getattr(route, "dependencies", ())
         features_by_operation = getattr(declared, "operation_owners", {})
         operations.extend(
             OperationInfo(
@@ -234,13 +238,25 @@ def _websocket_operations(
                 name,
                 path,
                 ("WEBSOCKET",),
-                gates=gate_names(
-                    (*getattr(route, "dependencies", ()), *own.get(name, ()))
-                ),
+                gates=gate_names((*dependencies, *own.get(name, ()))),
+                errors=_websocket_errors(dependencies, errors.get(name, ())),
             )
             for name in names
         )
     return tuple(operations)
+
+
+def _websocket_errors(
+    dependencies: Sequence[RouteDependency], local: tuple[AnyError, ...]
+) -> tuple[ErrorInfo, ...]:
+    admitted: list[AnyError] = []
+    for dependency in dependencies:
+        if isinstance(dependency, AdmissionDependency):
+            admitted.extend(dependency.errors)
+    errors = dict.fromkeys((*admitted, *local))
+    return tuple(
+        ErrorInfo(e.code, e.type, e.status, "websocket", e.title) for e in errors
+    )
 
 
 def _websocket_routes(router: APIRouter) -> Iterator[tuple[str, Any]]:
@@ -279,6 +295,11 @@ def _dependencies(
     origins.update(declared)
     for application_dependency in application_dependencies:
         origins[id(application_dependency)] = "application"
+    admission = tuple(
+        dependency.dependency
+        for dependency in route.dependencies
+        if isinstance(dependency, AdmissionDependency)
+    )
     pending = list(route.dependant.dependencies) if route.dependant is not None else []
     result = [
         DependencyInfo(
@@ -286,10 +307,14 @@ def _dependencies(
             origins.get(id(dep), "composition.router_factory"),
         )
         for dep, resolved in zip(route.dependencies, pending, strict=False)
+        if not isinstance(dep, AdmissionDependency)
     ]
     while pending:
         parameter_dependency = pending.pop(0)
-        if injected_resolver_dependency(parameter_dependency.call) is not None:
+        if (
+            parameter_dependency.call in admission
+            or injected_resolver_dependency(parameter_dependency.call) is not None
+        ):
             continue
         name = qualified_name(parameter_dependency.call)
         if not any(item.name == name for item in result):
