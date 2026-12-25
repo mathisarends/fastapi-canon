@@ -12,7 +12,7 @@ uv add "fastapi-canon[otel]~=0.46.0"
 [Add `Telemetry`](../../10-observability.md) to `Composition`, and Canon instruments
 all WebSockets with it.
 
-To configure a single mount yourself, pass `middleware=`:
+To configure a single connection yourself, pass `middleware=`:
 
 ```python
 from collections.abc import AsyncIterator
@@ -32,8 +32,8 @@ async def frames() -> AsyncIterator[bytes]:
     yield b"frame"
 ```
 
-WebSocket endpoints take the same option. It replaces the automatic
-instrumentation on that mount.
+`WebSocket(...)` takes the same option. It replaces the automatic
+instrumentation on that connection.
 
 ## Configure signals and providers
 

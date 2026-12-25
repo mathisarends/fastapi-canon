@@ -32,12 +32,13 @@ that changed.
 | Clients | A short `package` on a Python target | The full import path, such as `acme.projects_client` |
 | WebSockets | `RpcChannel`, `WebSocketChannel`, `include_channel()`, `CanonWebSocketRouter` | [`Router` and `WebSocket`](#update-websocket-applications) |
 | WebSockets | `WebSocketNamespace`, `Feature(sockets=...)`, `router.include_websocket()` | [`@router.ws.method()` and `Router(websocket=...)`](#move-websocket-operations-onto-routers) |
+| WebSockets | `WebSocket(path, connection="dedicated")` | [`WebSocket(path, session=True)`](integrations/websockets/01-services.md#session-connections) |
 
 Then regenerate contracts and clients and
 [replace the RPC names](integrations/websockets/11-migration.md#replace-rpc-names).
 
-Update your Smelt rules too. A rule that matches `fastapi_canon.APIRouter` stops
-matching after the rename, without an error.
+Update your Smelt rules too. Rules that match `fastapi_canon.APIRouter` silently stop
+matching.
 
 ## From 0.28 or earlier
 
@@ -93,7 +94,7 @@ Pass `integrations=[]` to disable your own.
 
 Apply the [breaking changes](../CHANGELOG.md#0430---2026-12-22) for the transports
 you use. After updating the server and [client targets](#move-standalone-clients-to-generate),
-regenerate your clients from the application root.
+regenerate your clients.
 
 ```console
 fastapi-canon generate --config fastapi-canon.toml
@@ -121,7 +122,7 @@ Then replace:
 | `rejects=`, `closes=`, `rejections=`, `error_mapper=` | [`raises=`](integrations/websockets/03-connections-and-events.md#report-connection-failures) |
 | `raise RpcReject(...)` | Raise a domain exception that `raises=` declares |
 | `before_accept=` | A [gate](05-composition.md#access-gates) in `requires=`, or a `yield` dependency in [`Router(dependencies=...)`](integrations/websockets/01-services.md#capacity-across-connections) |
-| `dependencies=` on `WebSocket`, `@router.socket` and `@router.stream` | `requires=` for checks. [`Router(dependencies=...)`](integrations/websockets/01-services.md#capacity-across-connections) for setup and cleanup, with the mount's gates moved to `Router(requires=...)`. |
+| `dependencies=` on `WebSocket`, `@router.socket` and `@router.stream` | `requires=` for checks. [`Router(dependencies=...)`](integrations/websockets/01-services.md#capacity-across-connections) for setup and cleanup, with the connection's gates moved to `Router(requires=...)`. |
 | `context=` | [A gate that returns the value](integrations/websockets/06-dependencies.md#dishka), in `requires=` |
 | `ConnectionExpiry` | [`@authenticated(expires_at=...)`](integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry), or `connection.expire_at(timestamp)` in a handler |
 | `hooks=` | `Depends` in a [gate](05-composition.md#access-gates) |
@@ -256,7 +257,7 @@ Allow temporary file writes for SQLite tests. To use named schemas, pass
 `Database.for_test(flatten_schemas=True)` and choose unique table names.
 Close PostgreSQL transactions before [test teardown](09-database.md#isolated-tests).
 
-### WebSocket endpoints
+### WebSocket connections
 
 Move the path from `router.include_channel` to `Router(websocket=WebSocket(path))`
 and declare the handlers on that router, as in
@@ -268,7 +269,7 @@ and declare the handlers on that router, as in
   `Router(namespace="tasks.projects")` if the existing name is
   `tasks.projects.rename`.
 - Replace `include_channels` with one router that includes every group.
-- Keep the same path, namespace and endpoint name to preserve generated clients.
+- Keep the same path, namespace and connection name to preserve generated clients.
 - If you also use FastAPI's connection type, import it as
   `from fastapi import WebSocket as FastAPIWebSocket`.
 
@@ -319,14 +320,14 @@ Native `@router.websocket` remains available on routers without gates.
 
 | Previous setting | Replacement |
 | --- | --- |
-| Authentication, permissions, Origin checks | [`requires=`](20-routers.md#protect-websocket-operations) on the router or mount |
+| Authentication, permissions, Origin checks | [`requires=`](20-routers.md#protect-websocket-operations) on the router or connection |
 | Credential expiry via a context | [`@authenticated(error=..., expires_at=lambda login: login.expires_at)`](integrations/websockets/03-connections-and-events.md#authentication-and-credential-expiry) |
-| Shared connection settings | Pass [`middleware=` or `limits=`](20-routers.md#share-websocket-connection-options) to each mount. Included routers inherit gates only for access control. |
+| Shared connection settings | Pass [`middleware=` or `limits=`](20-routers.md#share-websocket-connection-options) to each connection. Included routers inherit gates only for access control. |
 | `strict_errors=` | Remove the flag. Declare errors with `raises=` on methods and streams. |
 | `hooks=`, `resolver=`, `before_accept=`, `error_mapper=` | See the [current replacements](#update-websocket-applications) |
 
 With structured access logging or OpenTelemetry enabled, Canon instruments
-WebSockets automatically. Remove duplicate telemetry setup on mounts.
+WebSockets automatically. Remove duplicate telemetry setup on connections.
 An explicit WebSocket telemetry middleware takes precedence.
 
 Drop the `Rpc` prefix from `RpcSocket`, `RpcSocketMessage`, `RpcSocketProtocol`,
@@ -348,7 +349,7 @@ Catch `ProtocolError` when a declared response fails schema validation.
   [`@authenticated`](05-composition.md#access-gates) function. Remove the
   binding for its return type. Keep injecting that type with `Inject[T]`.
 - Use `router_factory` for application defaults that `RouterPolicy` set.
-- Replace `WebSocketPolicy.rejects` and `.rejections` with `raises=` on each mount and
+- Replace `WebSocketPolicy.rejects` and `.rejections` with `raises=` on each connection and
   `requires=` for shared [access checks](20-routers.md#protect-websocket-operations).
 
 ## Upgrade to 0.38.0

@@ -40,7 +40,7 @@ task = await client.tasks.complete(task_id=1)
 ## Streams
 
 Use `ws.stream()` for a finite sequence or live updates. Each call starts a separate
-generator. Leaving the block cancels that stream and leaves the socket open.
+generator. Leaving the block cancels that stream and leaves the connection open.
 
 ```python
 async with client.tasks.history(task_id=1) as updates:
@@ -96,11 +96,26 @@ session = Router(
 `/projects/42/session` serves the `session` and `tasks` operations. See
 [routers](20-routers.md#give-a-router-its-own-websocket) for path parameters.
 
+## One connection per session
+
+Clients reuse the connections above for all calls. Add `session=True` to a router's
+own connection when its server state belongs to one session, such as a terminal:
+
+```python
+terminal = Router(
+    namespace="terminal",
+    websocket=WebSocket("/terminal", session=True),
+)
+```
+
+Each `api.terminal.connect()` then opens a new connection. See
+[session connections](integrations/websockets/01-services.md#session-connections).
+
 ## Protect operations
 
 Use [`requires=`](20-routers.md#protect-websocket-operations) on the router that
 owns the connection for the handshake, and on a child router, method or stream
-for each call or subscription. Router `dependencies=` only run at the handshake,
+for each call or message stream. Router `dependencies=` only run at the handshake,
 so a router that joins a connection opened above it must use `requires=`.
 
 In a stream or a socket that owns its receive loop, use

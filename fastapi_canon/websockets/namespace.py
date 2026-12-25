@@ -23,7 +23,6 @@ from fastapi_canon.routing import (
 from .access import call_gates
 from .errors import ProtocolDefinitionError
 from .options import (
-    NamespaceConnection,
     SocketDeclaration,
     SocketDeclarationOptions,
     checked_version,
@@ -76,10 +75,10 @@ class WebSocketNamespace:
         name: str = "",
         *,
         raises: Sequence[AnyError] = (),
-        connection: NamespaceConnection = "shared",
+        session: bool = False,
     ) -> None:
-        self._name = _namespace_name(name, connection)
-        self._connection = connection
+        self._name = _namespace_name(name, session=session)
+        self._session = session
         self.error_registry: ErrorRegistry | None = None
         self._raises: tuple[AnyError, ...] = ()
         self._raises = self.merge_raises(raises)
@@ -96,8 +95,8 @@ class WebSocketNamespace:
         return self._name
 
     @property
-    def connection(self) -> NamespaceConnection:
-        return self._connection
+    def session(self) -> bool:
+        return self._session
 
     @property
     def raises(self) -> tuple[AnyError, ...]:
@@ -263,13 +262,13 @@ class WebSocketNamespace:
         /,
         *,
         raises: Sequence[AnyError] = (),
-        connection: NamespaceConnection = "shared",
+        session: bool = False,
     ) -> WebSocketNamespace:
         self.ensure_mutable()
         local = _name(name, "child namespace name")
         child = WebSocketNamespace(
             join_wire_name(self.name, local),
-            connection=connection,
+            session=session,
         )
         child.error_registry = self.error_registry
         child._raises = self.raises
@@ -318,7 +317,7 @@ class WebSocketNamespace:
                 )
                 for d in definitions
             ]
-            if self.connection == "dedicated":
+            if self.session:
                 session = self.name
                 definitions = [replace(d, session=session) for d in definitions]
                 subscriptions = [replace(s, session=session) for s in subscriptions]
@@ -344,15 +343,13 @@ class WebSocketNamespace:
         for child in self.children:
             included_controls |= _namespace_controls(child)
         if name in _namespace_names(self) or name in included_controls:
-            raise ProtocolDefinitionError(f"Duplicate WebSocket route: {name}")
+            raise ProtocolDefinitionError(f"Duplicate WebSocket operation: {name}")
         self._names.add(name)
 
     def snapshot(
         self, *, raises: Sequence[AnyError], gates: tuple[GateStep, ...] = ()
     ) -> WebSocketNamespace:
-        snapshot = WebSocketNamespace(
-            self.name, raises=raises, connection=self.connection
-        )
+        snapshot = WebSocketNamespace(self.name, raises=raises, session=self.session)
         snapshot._raises = snapshot.merge_raises(self.raises)
         snapshot._routes = [
             replace(
@@ -407,19 +404,17 @@ class WebSocket(WebSocketSettings):
         name: str | None = None,
         summary: str | None = None,
         subprotocol: str | None = None,
-        connection: NamespaceConnection = "shared",
+        session: bool = False,
         **options: Unpack[SocketDeclarationOptions],
     ) -> None:
         _validate_socket(path, options)
-        if connection not in ("shared", "dedicated"):
-            raise ProtocolDefinitionError(
-                'WebSocket connection must be "shared" or "dedicated"'
-            )
+        if not isinstance(session, bool):
+            raise ProtocolDefinitionError("WebSocket session must be a bool")
         self._path = path
         self.name = name
         self.summary = summary
         self.subprotocol = subprotocol
-        self.connection = connection
+        self.session = session
         self.raises = WebSocketNamespace(raises=options.get("raises", ())).raises
         self.requires = options.get("requires", ())
         self.version = checked_version(options.get("version"))
@@ -440,7 +435,7 @@ def combine_snapshots(
         included = _namespace_names(snapshot)
         if duplicates := names.intersection(included):
             raise ProtocolDefinitionError(
-                f"Duplicate WebSocket route: {', '.join(sorted(duplicates))}"
+                f"Duplicate WebSocket operation: {', '.join(sorted(duplicates))}"
             )
         names |= included
         combined._children.append(snapshot)
@@ -448,7 +443,7 @@ def combine_snapshots(
         segments = name.split(".")
         if any(".".join(segments[:i]) in names for i in range(1, len(segments))):
             raise ProtocolDefinitionError(
-                f"WebSocket name {name!r} conflicts with an operation namespace"
+                f"WebSocket operation {name!r} conflicts with an operation namespace"
             )
     return combined
 
@@ -459,7 +454,7 @@ def adopt_snapshots(
     for member in members:
         if not member.name.startswith(f"{session.name}."):
             raise ProtocolDefinitionError(
-                f"WebSocket namespace {member.name!r} shares the dedicated connection "
+                f"WebSocket namespace {member.name!r} joins the session connection "
                 f"of {session.name!r}; name it {session.name}.<name>"
             )
         session._children.append(member)
@@ -472,7 +467,7 @@ def endpoint_path_variables(path: str) -> tuple[str, ...]:
         or (path != "/" and path.endswith("/"))
         or any(token in path for token in ("?", "#", "//"))
     ):
-        raise ProtocolDefinitionError(f"Invalid WebSocket endpoint path: {path!r}")
+        raise ProtocolDefinitionError(f"Invalid WebSocket path: {path!r}")
     variables = tuple(re.findall(r"{([^{}]+)}", path))
     literal = re.sub(r"{[^{}]+}", "", path)
     if (
@@ -564,16 +559,12 @@ def request_name(wire_name: str) -> str:
     return "".join(part.capitalize() for part in wire_name.split(".")) + "Request"
 
 
-def _namespace_name(name: object, connection: object) -> str:
+def _namespace_name(name: object, *, session: bool) -> str:
     if not isinstance(name, str):
         raise ProtocolDefinitionError("WebSocket namespace must be a string")
-    if connection not in ("shared", "dedicated"):
-        raise ProtocolDefinitionError(
-            'WebSocket namespace connection must be "shared" or "dedicated"'
-        )
     normalized = normalize_namespace(name)
-    if connection == "dedicated" and not normalized:
-        raise ProtocolDefinitionError("A dedicated connection needs a namespace")
+    if session and not normalized:
+        raise ProtocolDefinitionError("A session connection needs a namespace")
     return normalized
 
 

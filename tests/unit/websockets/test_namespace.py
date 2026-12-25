@@ -20,15 +20,15 @@ def test_endpoint_rejects_invalid_paths_at_declaration(path: str) -> None:
         WebSocket(path)
 
 
-@pytest.mark.parametrize("option", ["namespace", "default_namespace", "namespaces"])
-def test_websocket_takes_no_operation_groups(option: str) -> None:
+@pytest.mark.parametrize("option", ["namespace", "namespaces", "connection"])
+def test_websocket_rejects_unknown_options(option: str) -> None:
     with pytest.raises(TypeError, match=f"Unexpected WebSocket option '{option}'"):
         WebSocket("/ws", **{option: "tasks"})
 
 
-def test_websocket_connection_is_shared_or_dedicated() -> None:
-    with pytest.raises(ProtocolDefinitionError, match=r"shared.*dedicated"):
-        WebSocket("/ws", connection="tasks")
+def test_websocket_session_is_a_bool() -> None:
+    with pytest.raises(ProtocolDefinitionError, match="session must be a bool"):
+        WebSocket("/ws", session="tasks")
 
 
 SHARED_ERROR = Error(error=LookupError, status=404, code="shared")
@@ -213,7 +213,7 @@ def test_dotted_name_cannot_turn_an_operation_into_a_namespace() -> None:
 
     service = ServiceDefinition()
     service.socket("/ws", namespaces=(group,))
-    with pytest.raises(ProtocolDefinitionError, match="both an operation"):
+    with pytest.raises(ProtocolDefinitionError, match="also a namespace"):
         service.freeze()
 
 
@@ -261,7 +261,7 @@ def test_group_rejects_duplicate_route_names() -> None:
     @group.method
     async def join() -> None: ...
 
-    with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket route"):
+    with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket operation"):
 
         @group.method("join")
         async def join_again() -> None: ...
@@ -341,8 +341,8 @@ def test_stream_control_names_cannot_be_shadowed(suffix: str) -> None:
         group.freeze()
 
 
-def test_dedicated_groups_name_the_session_of_each_operation() -> None:
-    terminal = WebSocketNamespace("terminal", connection="dedicated")
+def test_session_groups_name_the_session_of_each_operation() -> None:
+    terminal = WebSocketNamespace("terminal", session=True)
     tabs = terminal.namespace("tabs")
 
     @terminal.method()
@@ -362,7 +362,7 @@ def test_dedicated_groups_name_the_session_of_each_operation() -> None:
         return 1
 
     app = WebSocketNamespace("app")
-    voice = app.namespace("voice", connection="dedicated")
+    voice = app.namespace("voice", session=True)
 
     @voice.method()
     async def speak() -> None: ...
@@ -387,15 +387,6 @@ def test_dedicated_groups_name_the_session_of_each_operation() -> None:
     }
 
 
-@pytest.mark.parametrize(
-    ("options", "message"),
-    [
-        ({"connection": "dedicated"}, "needs a namespace"),
-        ({"name": "terminal", "connection": "own"}, "shared.*dedicated"),
-    ],
-)
-def test_dedicated_connection_needs_a_known_mode_and_name(
-    options: dict[str, Any], message: str
-) -> None:
-    with pytest.raises(ProtocolDefinitionError, match=message):
-        WebSocketNamespace(**options)
+def test_session_connection_needs_a_namespace() -> None:
+    with pytest.raises(ProtocolDefinitionError, match="needs a namespace"):
+        WebSocketNamespace(session=True)

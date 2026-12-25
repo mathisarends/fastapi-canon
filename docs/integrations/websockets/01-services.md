@@ -119,11 +119,12 @@ if a method is missing.
 
 | Declaration | Connection |
 | --- | --- |
-| No `websocket=` | One for the application, at `/ws` below `Composition(prefix=...)` |
+| No `websocket=` | One that all routers share, at `/ws` below `Composition(prefix=...)` |
 | `Composition(websocket=WebSocket(...))` | The same one, with your path and settings |
-| `Router(websocket=WebSocket(...))` | One for this router and the routers it includes |
+| `Router(websocket=WebSocket(...))` | Its own, for this router and the routers it includes |
+| `Router(websocket=WebSocket(..., session=True))` | Its own, opened anew for [each client session](#session-connections) |
 
-A router's path continues its prefix. Set the endpoint name, subprotocol
+A router's path continues its prefix. Set the connection name, subprotocol
 and summary on the `WebSocket`. A [gate](06-dependencies.md#dishka) in `requires=`
 can supply a value once per connection.
 
@@ -154,15 +155,15 @@ from fastapi import Path
 async def archive(task_id: int, project_id: Annotated[int, Path()]) -> None: ...
 ```
 
-## Dedicated connections
+## Session connections
 
-Use `connection="dedicated"` when the server state lives as long as the connection,
-such as a terminal. The client then opens one connection per session:
+Add `session=True` to a router's own connection when the server state lives as long
+as the connection, such as a terminal. The client then opens one connection per session:
 
 ```python
 terminal = Router(
     namespace="terminal",
-    websocket=WebSocket("/terminal", connection="dedicated"),
+    websocket=WebSocket("/terminal", session=True),
 )
 ```
 

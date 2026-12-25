@@ -54,10 +54,11 @@ def _shared_endpoint(settings: WebSocketSettings | None) -> WebSocket:
         return WebSocket()
     if not isinstance(settings, WebSocket):
         raise FeatureConfigurationError("websocket must be a WebSocket or None")
-    if settings.connection == "dedicated":
+    if settings.session:
         raise FeatureConfigurationError(
-            "The application WebSocket is shared; declare a dedicated WebSocket on "
-            "the router that owns its operations"
+            "All routers share the application connection. To use session=True, give "
+            "one router its own connection with "
+            "Router(namespace=..., websocket=WebSocket(path, session=True))"
         )
     return settings
 
@@ -75,7 +76,7 @@ def _mount(owner: WebSocketRouter, inherited: tuple[AnyError, ...]) -> None:
     if socket is None or owner.websocket_mounted:
         return
     operations: list[RouterOperations] = []
-    if socket.connection == "dedicated" or owner.declares_operations:
+    if socket.session or owner.declares_operations:
         operations.append(RouterOperations(owner.websocket_group, (), inherited))
     for child, guarded in owner.websocket_children:
         operations.extend(_operations(child, guarded, gates=(), raises=inherited))

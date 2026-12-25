@@ -393,7 +393,7 @@ def test_socket_names_share_the_operation_namespace() -> None:
     @channel.method("cdp")
     async def method() -> None: ...
 
-    with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket route"):
+    with pytest.raises(ProtocolDefinitionError, match="Duplicate WebSocket operation"):
 
         @socket_of(channel, "cdp")
         async def socket(socket: Inject[Socket]) -> None: ...

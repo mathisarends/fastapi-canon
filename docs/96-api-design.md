@@ -47,6 +47,8 @@ Import `WebSocket` from `fastapi_canon` only. JSON-RPC stays
 the wire format, but server code no longer names it.
 
 `CanonResponse` keeps its prefix, because `Response` would hide FastAPI's class.
+`WebSocket` is the exception: it hides a FastAPI class that only native
+`@router.websocket` handlers need.
 
 ## One client generator
 

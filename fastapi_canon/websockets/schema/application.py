@@ -99,8 +99,8 @@ def application_websocket_contract(
             name = endpoint_name_for_path(path)
         if name in paths:
             raise ProtocolDefinitionError(
-                f"Ambiguous WebSocket endpoint {name!r}: "
-                f"{paths[name]!r} and {path!r}; use unique endpoint names"
+                f"Ambiguous WebSocket connection {name!r}: "
+                f"{paths[name]!r} and {path!r}; use unique connection names"
             )
         paths[name] = path
         endpoints.append(
@@ -144,7 +144,7 @@ def application_websocket_contract(
     ](methods, subscriptions, streams, sockets):
         if operation.name in names:
             raise ProtocolDefinitionError(
-                f"Duplicate mounted WebSocket operation {operation.name!r}"
+                f"Duplicate WebSocket operation {operation.name!r}"
             )
         names.add(operation.name)
     for name in names:

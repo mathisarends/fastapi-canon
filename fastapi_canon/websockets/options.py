@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, TypedDict
 
 from .drain import Drain
 from .errors import ProtocolDefinitionError
@@ -19,8 +19,6 @@ if TYPE_CHECKING:
     from .dependencies import DependencyResolver
     from .middleware import Middleware
     from .sockets import SocketProtocol
-
-type NamespaceConnection = Literal["shared", "dedicated"]
 
 
 @dataclass(frozen=True, slots=True)

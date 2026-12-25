@@ -122,8 +122,8 @@ app = Composition(
 The export contains the complete paths, including nested prefixes. `projectId` and
 `sessionId` stay variables that clients pass when they connect.
 
-WebSocket endpoint and operation names must be unique within an export. To mount one
-endpoint under two paths, give each its own names or select one path. Native
+WebSocket connection and operation names must be unique within an export. To serve one
+connection under two paths, give each its own names or select one path. Native
 `@router.websocket` routes are not exported.
 
 ## Export without runtime secrets

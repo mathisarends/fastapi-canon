@@ -337,7 +337,7 @@ def _validate_endpoint(
     endpoint_name = name or _endpoint_name(path)
     if re.fullmatch(r"[A-Za-z][A-Za-z0-9_-]*", endpoint_name) is None:
         raise ProtocolDefinitionError(
-            f"Invalid WebSocket endpoint name: {endpoint_name!r}"
+            f"Invalid WebSocket connection name: {endpoint_name!r}"
         )
     if subprotocol is not None and (
         not isinstance(subprotocol, str) or not subprotocol
@@ -348,10 +348,10 @@ def _validate_endpoint(
     normalized = re.sub(r"{[^{}]+}", "{}", path)
     if any(e.name == endpoint_name for e in endpoints):
         raise ProtocolDefinitionError(
-            f"Duplicate WebSocket endpoint name: {endpoint_name}"
+            f"Duplicate WebSocket connection name: {endpoint_name}"
         )
     if any(re.sub(r"{[^{}]+}", "{}", e.path) == normalized for e in endpoints):
-        raise ProtocolDefinitionError(f"Duplicate WebSocket endpoint path: {path}")
+        raise ProtocolDefinitionError(f"Duplicate WebSocket path: {path}")
     return variables
 
 
@@ -359,7 +359,7 @@ def _endpoint_name(path: str) -> str:
     for segment in reversed(path.split("/")):
         if segment and "{" not in segment:
             return segment
-    raise ProtocolDefinitionError("Cannot derive endpoint name; pass name=...")
+    raise ProtocolDefinitionError("Cannot derive connection name; pass name=...")
 
 
 def _check_namespaces(names: set[str]) -> None:
@@ -369,14 +369,14 @@ def _check_namespaces(names: set[str]) -> None:
             prefix = ".".join(parts[:index])
             if prefix in names:
                 raise ProtocolDefinitionError(
-                    f"WebSocket name {prefix!r} is both an operation and a namespace"
+                    f"WebSocket operation {prefix!r} is also a namespace"
                 )
 
 
 def _unique_name(owners: dict[str, str], name: str, namespace: str) -> None:
     if name in owners:
         raise ProtocolDefinitionError(
-            f"Duplicate WebSocket name: {name} "
+            f"Duplicate WebSocket operation: {name} "
             f"(namespaces {owners[name]!r} and {namespace!r})"
         )
     owners[name] = namespace
