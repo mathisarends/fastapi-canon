@@ -7,7 +7,7 @@ from typing import Any, NamedTuple
 from pydantic import BaseModel, JsonValue
 
 from fastapi_canon.codegen.http_contract import HTTP_METHODS
-from fastapi_canon.codegen.identifiers import typescript_fields
+from fastapi_canon.codegen.identifiers import typescript_fields, typescript_identifier
 from fastapi_canon.codegen.openapi import (
     Document,
     is_event_stream,
@@ -24,6 +24,12 @@ class _Field(NamedTuple):
     required: bool
 
 
+class _Tag(NamedTuple):
+    wire: str
+    name: str
+    choices: list[tuple[str, int]]
+
+
 class _Shape(BaseModel):
     fields: list[_Field] | None = None
     dictionary: int | None = None
@@ -31,6 +37,7 @@ class _Shape(BaseModel):
     prefix: list[int] | None = None
     all: list[int] | None = None
     one: list[int] | None = None
+    tag: _Tag | None = None
     values: list[JsonValue] | None = None
     kind: str | None = None
 
@@ -212,6 +219,19 @@ class _Fields:
             node.prefix = [self._shape(item) for item in prefix]
         if members := schema.get("oneOf") or schema.get("anyOf"):
             node.one = [self._shape(member) for member in members]
+            if discriminator := schema.get("discriminator"):
+                wire = discriminator["propertyName"]
+                refs = {
+                    member["$ref"]: child
+                    for member, child in zip(members, node.one, strict=True)
+                    if isinstance(member, dict) and "$ref" in member
+                }
+                choices = [
+                    (value, refs[ref])
+                    for value, ref in discriminator.get("mapping", {}).items()
+                    if ref in refs
+                ]
+                node.tag = _Tag(wire, typescript_identifier(wire), choices)
         parts = [self._shape(member) for member in schema.get("allOf", ())]
         if ref := schema.get("$ref"):
             parts.append(self._shape(resolve_pointer(self.document, ref)))

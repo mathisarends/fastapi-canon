@@ -210,6 +210,8 @@ streams and gates. After a graph failure, expect dependent checks to be `skipped
 - Access `project_id`, `owner_id`, `run_id` and `X-Request-ID` as `projectId`, `ownerId`,
   `runId` and `xRequestId`. Use `größe` and `maßEinheit` for `größe` and `maß_einheit`.
   Preserve wire names, dictionary keys, validation paths and raw JSON.
+- Regenerate TypeScript clients for tagged unions. Pass the declared tag value
+  and the matching variant's camelCase fields, even when other literals overlap.
 - Use exported Python `StrEnum` members for string enums in HTTP models even without SSE.
   Pass `ProjectStatus.READY` and read `status.value` for the wire string.
   Handle invalid SSE arguments at the method call.

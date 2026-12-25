@@ -25,6 +25,16 @@ test("unrecognized enum values do not change nullable model keys", async () => {
   assert.deepEqual(sent.author, expected);
 });
 
+test("a union tag takes precedence over unrelated matching literals", async () => {
+  const bank = { paymentKind: "bank", country: "DE", currency: "EUR", bankId: "42" };
+  const wire = { payment_kind: "bank", country: "DE", currency: "EUR", bank_id: "42" };
+  const input = { payment: bank, receipt: bank };
+  const expected = { payment: wire, receipt: wire };
+  const { sent, result } = await roundtrip(input, expected);
+  assert.deepEqual(sent, expected);
+  assert.deepEqual(result, input);
+});
+
 for (const tagged of [true, false]) {
   test(`bounded subtree visits with tagged=${tagged}`, async () => {
     let reads = 0;
