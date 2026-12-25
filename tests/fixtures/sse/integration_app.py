@@ -5,7 +5,7 @@ from typing import Annotated
 from examples.sse.agent_runs import router as runs_router
 from fastapi import APIRouter, Depends, FastAPI, Header, Query
 from fastapi.sse import EventSourceResponse
-from fastapi_canon.error import ErrorRegistry
+from fastapi_canon import Composition, ErrorOptions
 from pydantic import BaseModel
 
 from tests.fixtures.sse.models_app import router as models_router
@@ -87,7 +87,7 @@ app = FastAPI()
 app.include_router(parent)
 app.include_router(runs_router)
 app.include_router(models_router)
-ErrorRegistry(errors=[], type_base="urn:test:problems").install(app)
+Composition(errors=ErrorOptions(type_base="urn:test:problems")).build(app)
 
 
 @app.get("/health")

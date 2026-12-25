@@ -15,8 +15,12 @@ from fastapi_canon import (
     Error,
     Feature,
 )
-from fastapi_canon.error import ErrorConfigurationError, ErrorRegistry
-from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
+from fastapi_canon.error.registry import ErrorRegistry
+from fastapi_canon.errors import (
+    ConfigurationError,
+    ErrorConfigurationError,
+    ResponseConfigurationError,
+)
 from fastapi_canon.routing import HttpRouter
 
 

@@ -18,7 +18,7 @@ from fastapi_canon.diagnostics import (
     CompositionInfo,
     qualified_name,
 )
-from fastapi_canon.error import ErrorRegistry
+from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import (
     CanonStateError,
     ConfigurationError,

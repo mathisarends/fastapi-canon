@@ -14,8 +14,8 @@ from starlette.background import BackgroundTask
 from starlette.responses import Response
 from starlette.types import Message, Scope
 
-from fastapi_canon import Composition, Feature, Router
-from fastapi_canon.error import Error, ErrorRegistry
+from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
 from tests.fixtures.lifetimes import uvicorn_running
 

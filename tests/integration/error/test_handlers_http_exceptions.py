@@ -4,7 +4,8 @@ from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.responses import PlainTextResponse
 from fastapi.testclient import TestClient
 
-from fastapi_canon.error import Error, ErrorRegistry
+from fastapi_canon import Error
+from fastapi_canon.error.registry import ErrorRegistry
 
 
 class Missing(Exception):

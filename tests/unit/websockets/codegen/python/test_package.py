@@ -9,7 +9,7 @@ from typing import Any
 import pytest
 from fastapi_canon import Error, Inject, Router
 from fastapi_canon.codegen import write_generated_files
-from fastapi_canon.error import ErrorRegistry
+from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.websockets import BinaryInput, BinaryOutput
 from fastapi_canon.websockets.codegen import PythonClientOptions, UnsupportedSchemaError
 from fastapi_canon.websockets.definition import ServiceDefinition

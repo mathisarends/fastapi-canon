@@ -17,8 +17,8 @@ if TYPE_CHECKING:
         check_app,
         inspect_app,
     )
-    from .contracts import export_contracts
-    from .error import Error
+    from .contracts.export import export_contracts
+    from .error.error import Error
     from .response import CanonResponse, ResponseHeaders
     from .routing import (
         APIRouteKwargs,
@@ -46,11 +46,11 @@ else:
         elif name == "WebSocketKwargs":
             module = "websocket_kwargs"
         elif name == "export_contracts":
-            module = "contracts"
+            module = "contracts.export"
         elif name == "Service":
             module = "service"
         elif name == "Error":
-            module = "error"
+            module = "error.error"
         elif name in {"CanonResponse", "ResponseHeaders"}:
             module = "response"
         elif name in {

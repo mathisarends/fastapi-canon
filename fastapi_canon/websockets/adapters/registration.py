@@ -5,11 +5,11 @@ from typing import Self, Unpack
 from fastapi import APIRouter
 from fastapi.params import Depends
 
-from fastapi_canon.error import AnyError, ErrorRegistry
 from fastapi_canon.error.contributions import (
     RegistryContributions,
     attach_error_registries,
 )
+from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.routing import (
     AdmissionDependency,
     HttpRouter,

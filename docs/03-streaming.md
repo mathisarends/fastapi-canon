@@ -101,6 +101,28 @@ for one transaction per call. For several calls in one transaction, close
 the `ServiceScope` before yielding. Both keep the verified actor on protected
 event streams.
 
+## Describe an existing raw SSE response
+
+For a handler that already writes SSE frames, document the media type and headers
+with `CanonResponse.sse()`. Set the actual headers on the response.
+
+```python
+from fastapi.responses import StreamingResponse
+from fastapi_canon import CanonResponse, ResponseHeaders
+
+headers: ResponseHeaders = ("Cache-Control",)
+
+
+@router.get("/feed", response=CanonResponse.sse(headers=headers))
+async def feed() -> StreamingResponse:
+    return StreamingResponse(
+        frames(), media_type="text/event-stream", headers={"Cache-Control": "no-cache"}
+    )
+```
+
+For typed event streams, use `response_class=EventSourceResponse` and omit
+`response=`. The return annotation supplies the event schema.
+
 ## Use it from a client
 
 The operation ID `runs.events` becomes `client.runs.events`:

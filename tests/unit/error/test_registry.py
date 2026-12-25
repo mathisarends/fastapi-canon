@@ -4,11 +4,9 @@ from typing import cast
 
 import pytest
 
-from fastapi_canon.error import (
-    Error,
-    ErrorConfigurationError,
-    ErrorRegistry,
-)
+from fastapi_canon import Error
+from fastapi_canon.error.registry import ErrorRegistry
+from fastapi_canon.errors import ErrorConfigurationError
 
 
 class DomainError(Exception):

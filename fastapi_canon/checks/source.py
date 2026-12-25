@@ -219,7 +219,6 @@ _FACTORY_DECLARATIONS = (
     | _SOCKET_DECLARATIONS
     | {
         "fastapi_canon.Error",
-        "fastapi_canon.error.Error",
         "fastapi_canon.error.error.Error",
     }
 )

@@ -5,8 +5,8 @@ from typing import Any
 
 from pydantic import JsonValue
 
-from fastapi_canon.contracts.export import retain_referenced_schemas
 from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.openapi import retain_referenced_schemas
 from fastapi_canon.sse.codegen import is_event_stream, resolve_ref
 
 from .errors import ClientNameError, GenerationError, UnsupportedContractError

@@ -49,8 +49,8 @@ project_missing = Error(
 
 ## Add fields
 
-Static fields go in `extensions=`. For per-occurrence fields, return a Pydantic
-model from a renderer; it becomes the documented schema:
+Pass fixed values in `extensions=` or return a Pydantic model for each occurrence.
+Document a dynamic response header with `openapi_headers=`.
 
 ```python
 class RetryFields(BaseModel):
@@ -65,12 +65,27 @@ rate_limited = Error(
     error=RateLimited,
     status=429,
     code="rate_limited",
+    type="urn:projects:rate-limit",
     extensions=retry_fields,
-    headers={"Retry-After": "60"},
+    headers=lambda error: {"Retry-After": str(error.seconds)},
+    openapi_headers={"Retry-After": {"schema": {"type": "integer"}}},
+    description="Wait for the next request window.",
+    schema_name="ProjectRateLimit",
+    example={
+        "type": "urn:projects:rate-limit",
+        "status": 429,
+        "title": "Rate limited",
+        "code": "rate_limited",
+        "retry_after": 60,
+    },
 )
 ```
 
-Static `headers=` are documented in OpenAPI automatically.
+Canon infers the extension schema from the return annotation. Pass
+`extensions_model=RetryFields` alongside `extensions=` if the renderer lacks one.
+Static `headers=` appear in OpenAPI automatically. Use `type=` for an absolute
+problem URI, `description=` for the response, `schema_name=` for its component
+and `example=` for a complete problem that matches the mapping.
 
 ## Declare where it can happen
 
@@ -121,6 +136,28 @@ your own handler:
 | `include_validation_errors` | FastAPI's 422 response |
 | `include_http_exceptions` | FastAPI's `HTTPException` response |
 | `include_unhandled_errors` | No handler for `Exception` |
+
+For a FastAPI `HTTPException`, set `http_statuses=[401, 403]` on a router or
+operation to include its possible responses in OpenAPI. For a custom response
+format, register a FastAPI handler with
+`Feature(name="legacy", exception_handlers={LegacyFailure: legacy_response})`.
+It applies across the app. Give each exception one handler.
+
+## Inspect a mapping
+
+Look up an exception in the installed catalog when testing a custom integration.
+
+```python
+from fastapi_canon.error import AnyError, ErrorCatalog, Problem, installed_catalog
+
+catalog: ErrorCatalog | None = installed_catalog(app)
+assert catalog is not None
+mapping: AnyError | None = catalog.resolve(ProjectMissing())
+assert mapping is not None
+problem = Problem.model_validate(response.json())
+assert problem.code == mapping.code
+assert problem.type == catalog.type_uri_for(mapping)
+```
 
 ## Built-in errors
 
@@ -175,9 +212,8 @@ Mount it [outside the shared prefix](05-composition.md#health-and-readiness-rout
 | WebSocket method | JSON-RPC error with the problem in `error.data.problem` |
 | [MCP tool](12-mcp.md#errors) | tool error with `code`, `detail` and extensions as JSON |
 
-[Generated clients](06-codegen.md#errors-in-clients) raise `ProblemError`.
-Branch on `error.problem.code` or `error.problem.type`. Titles and details
-can change.
+Catch `ApiError` in [generated clients](06-codegen.md#errors-in-clients)
+and branch on `error.code`. Titles and details can change.
 
 Compare all three transports in the runnable
 [`examples/canonical_errors`](../examples/canonical_errors/app.py).

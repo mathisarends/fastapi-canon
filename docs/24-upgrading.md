@@ -13,6 +13,7 @@ Apply changes in order.
 | Wrappers | `*Options` TypedDicts | [`*Kwargs`](20-routers.md#typed-http-options) |
 | HTTP | `router.include_routers(a, b, tags=["shared"])` | `Router(include=[a, b], tags=["shared"])` |
 | HTTP | `APIRouter` from `fastapi_canon` | `Router` |
+| Imports | `error.Error`, `contracts.export_contracts` | Import `Error` and `export_contracts` from `fastapi_canon`, `ErrorConfigurationError` from `fastapi_canon.errors` |
 | HTTP | `Error(Missing, ...)`, `exception=` | `Error(error=Missing, ...)` |
 | HTTP | `policy=RouterPolicy(...)` | `requires=`, `dependencies=` and `raises=` on the router |
 | HTTP | `authenticated(error=...)` | [`@authenticated(denied=...)`](05-composition.md#access-gates) returning `User` |

@@ -3,8 +3,8 @@ from collections.abc import Iterator, Mapping, Sequence
 from fastapi import APIRouter
 from starlette.types import ExceptionHandler
 
-from fastapi_canon.error import AnyError, ErrorRegistry
 from fastapi_canon.error.contributions import error_registries
+from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
 from fastapi_canon.routing import (
     normalize_raises,
@@ -52,13 +52,19 @@ def feature_error_registry(
 ) -> ErrorRegistry | None:
     registries: list[tuple[str, ErrorRegistry]] = []
     for part in parts:
-        registries.extend((name, registry) for registry in error_registries(part))
+        registries.extend(contributed_errors(name, part))
     if errors:
         registries.append((name, ErrorRegistry(errors=errors)))
     router_errors = collect_router_errors(routers, feature_name=name)
     if router_errors is not None:
         registries.append((name, router_errors))
     return merge_errors(tuple(registries), name=name, type_base=None)
+
+
+def contributed_errors(
+    name: str, source: object
+) -> tuple[tuple[str, ErrorRegistry], ...]:
+    return tuple((name, registry) for registry in error_registries(source))
 
 
 def collect_router_errors(

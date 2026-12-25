@@ -5,8 +5,14 @@ from typing import Any
 import pytest
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Error, Feature, Router, WebSocket
-from fastapi_canon.contracts import export_contracts
+from fastapi_canon import (
+    Composition,
+    Error,
+    Feature,
+    Router,
+    WebSocket,
+    export_contracts,
+)
 from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.websockets.testing import CallFailed, WebSocketTestClient
 

@@ -27,8 +27,8 @@ from pydantic import (
     create_model,
 )
 
-from fastapi_canon.error import AnyError, ErrorRegistry
 from fastapi_canon.error.contracts import DEFAULT_TYPE_BASE
+from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.routing import (
     GateStep,
 )

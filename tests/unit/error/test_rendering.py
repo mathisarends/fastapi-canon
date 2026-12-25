@@ -5,8 +5,9 @@ from uuid import UUID
 import pytest
 from pydantic import BaseModel, ConfigDict
 
-from fastapi_canon.error import Error, ErrorConfigurationError
+from fastapi_canon import Error
 from fastapi_canon.error.rendering import render_problem
+from fastapi_canon.errors import ErrorConfigurationError
 
 
 class SessionNotFound(Exception):

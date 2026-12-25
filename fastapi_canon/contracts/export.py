@@ -3,7 +3,6 @@ from dataclasses import dataclass, field
 from functools import partial
 from types import MappingProxyType
 from typing import Any
-from urllib.parse import unquote
 
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
@@ -17,7 +16,7 @@ from fastapi_canon.integration import (
     FeatureContractExporter,
     attached_route,
 )
-from fastapi_canon.openapi import export_openapi
+from fastapi_canon.openapi import export_openapi, retain_referenced_schemas
 from fastapi_canon.traversal import iter_contract_routes
 
 OPENAPI = "openapi"
@@ -267,34 +266,6 @@ def _select_openapi(
             document["tags"] = tags
         else:
             del document["tags"]
-
-
-def retain_referenced_schemas(document: dict[str, Any]) -> None:
-    components = document.get("components", {})
-    schemas = components.pop("schemas", {})
-    reachable: dict[str, Any] = {}
-    prefix = "#/components/schemas/"
-    pending: list[Any] = [document]
-    while pending:
-        value = pending.pop()
-        match value:
-            case dict():
-                pending.extend(value.values())
-            case list():
-                pending.extend(value)
-            case str() if value.startswith(prefix):
-                name = (
-                    unquote(value[len(prefix) :].split("/")[0])
-                    .replace("~1", "/")
-                    .replace("~0", "~")
-                )
-                if name in schemas and name not in reachable:
-                    reachable[name] = schemas[name]
-                    pending.append(schemas[name])
-    if reachable:
-        components["schemas"] = dict(sorted(reachable.items()))
-    elif "components" in document and not components:
-        del document["components"]
 
 
 def _exporter_kind(route: object) -> str | None:

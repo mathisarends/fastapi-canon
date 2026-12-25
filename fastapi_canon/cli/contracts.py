@@ -6,7 +6,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from fastapi_canon.codegen import contract_kinds
-from fastapi_canon.contracts import export_contracts
+from fastapi_canon.contracts.export import export_contracts
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.targets import open_application
 

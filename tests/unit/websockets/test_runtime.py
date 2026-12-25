@@ -9,7 +9,7 @@ from uuid import UUID
 import pytest
 from fastapi import Depends, FastAPI
 from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket, gate
-from fastapi_canon.error import ErrorConfigurationError
+from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.websockets import Connection, ConnectionClose, Limits, Middleware
 from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import ServiceDefinition

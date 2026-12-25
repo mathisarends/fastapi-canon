@@ -1,7 +1,8 @@
 import pytest
 from fastapi import APIRouter, FastAPI
 
-from fastapi_canon.error import ErrorConfigurationError, ErrorRegistry
+from fastapi_canon.error.registry import ErrorRegistry
+from fastapi_canon.errors import ErrorConfigurationError
 
 
 @pytest.mark.parametrize(

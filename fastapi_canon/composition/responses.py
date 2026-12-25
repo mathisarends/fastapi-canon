@@ -8,10 +8,10 @@ from fastapi.utils import is_body_allowed_for_status_code
 from starlette.types import ExceptionHandler
 
 from fastapi_canon.diagnostics import CheckIssue
-from fastapi_canon.error import ErrorRegistry, installed_catalog
+from fastapi_canon.error import installed_catalog
 from fastapi_canon.error.broad import broad_error_issue
 from fastapi_canon.error.contracts import DEFAULT_TYPE_BASE, SUCCESS_EXTENSION
-from fastapi_canon.error.contributions import error_registries
+from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.routing import (
     HttpRouter,
@@ -20,7 +20,7 @@ from fastapi_canon.routing import (
 from fastapi_canon.traversal import iter_contract_routes
 
 from .configuration import CompositionConfig
-from .errors import merge_errors
+from .errors import contributed_errors, merge_errors
 
 
 def prepare_registry(
@@ -37,10 +37,7 @@ def prepare_registry(
     if shared is not None:
         registries = (
             *registries,
-            *(
-                (shared.features[0], shared_registry)
-                for shared_registry in error_registries(shared.router)
-            ),
+            *contributed_errors(shared.features[0], shared.router),
         )
     if composition.router_factory is not None and routers:
         root = routers[0]
