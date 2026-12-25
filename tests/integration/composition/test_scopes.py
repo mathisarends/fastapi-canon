@@ -397,3 +397,79 @@ async def test_routes_declared_before_build_share_the_request_scope() -> None:
     assert len(resources) == 2
     assert all(resource.closed for resource in resources)
     assert calls == ["dependency", "dependency"]
+
+
+def test_websocket_short_scopes_share_only_the_current_session() -> None:
+    sessions: list[int] = []
+    closed: list[int] = []
+    requests: list[Resource] = []
+
+    @dataclass(frozen=True)
+    class Session:
+        number: int
+
+    @dataclass(frozen=True)
+    class Read:
+        session: Session
+        resource: Resource
+
+        async def __call__(self) -> int:
+            assert not self.resource.closed
+            return self.session.number
+
+    @dataclass(frozen=True)
+    class Worker:
+        reads: ServiceScope[Read]
+
+    class Resources(Provider):
+        worker = provide(Worker, scope=Scope.APP)
+        read = provide(Read, scope=Scope.REQUEST)
+
+        @provide(scope=Scope.SESSION)
+        async def session(self) -> AsyncIterator[Session]:
+            value = Session(len(sessions) + 1)
+            sessions.append(value.number)
+            yield value
+            closed.append(value.number)
+
+        @provide(scope=Scope.REQUEST)
+        async def resource(self) -> AsyncIterator[Resource]:
+            value = Resource()
+            requests.append(value)
+            yield value
+            value.closed = True
+
+    router = Router(websocket=WebSocket("/ws"))
+
+    @router.ws.method()
+    async def identify(
+        session: Inject[Session],
+        sessions_for_call: Inject[ServiceScope[Session]],
+        reads: Inject[ServiceScope[Read]],
+        read: Inject[Scoped[Read]],
+        worker: Inject[Worker],
+    ) -> list[int]:
+        async with sessions_for_call() as current, reads() as service:
+            observed = [session.number, current.number, await service()]
+        async with worker.reads() as nested:
+            return [*observed, await read(), await nested()]
+
+    app = Composition(
+        features=[Feature(name="chat", routers=[router], providers=[Resources])]
+    ).build(FastAPI())
+    request = {"jsonrpc": "2.0", "id": 1, "method": "identify"}
+    with TestClient(app) as client, client.websocket_connect("/ws") as first:
+        first.send_json(request)
+        assert first.receive_json()["result"] == [1] * 5
+        assert closed == []
+        with client.websocket_connect("/ws") as second:
+            second.send_json(request)
+            assert second.receive_json()["result"] == [2] * 5
+            first.send_json({**request, "id": 2})
+            assert first.receive_json()["result"] == [1] * 5
+            assert closed == []
+        assert closed == [2]
+    assert sessions == [1, 2]
+    assert closed == [2, 1]
+    assert len(requests) == 9
+    assert all(value.closed for value in requests)

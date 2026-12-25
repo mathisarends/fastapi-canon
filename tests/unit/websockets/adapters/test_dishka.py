@@ -1,3 +1,4 @@
+import asyncio
 from collections.abc import AsyncGenerator, AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -8,7 +9,7 @@ from dishka import Provider, Scope, from_context, provide
 from fastapi import FastAPI
 from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
-from fastapi_canon import Composition, Feature, Gate, Inject, Router, gate
+from fastapi_canon import Composition, Feature, Gate, Inject, Router, ServiceScope, gate
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.adapters.dishka import DishkaResolver
 from fastapi_canon.websockets.definition import ServiceDefinition
@@ -146,7 +147,14 @@ def test_gates_inject_services_and_the_websocket(requires: Gate) -> None:
     router = Router()
 
     @router.stream("/owners/{owner_id}", requires=requires)
-    async def frames(owner: Inject[Owner]) -> AsyncIterator[bytes]:
+    async def frames(
+        owner: Inject[Owner],
+        streamer: Inject[Streamer],
+        streams: Inject[ServiceScope[Streamer]],
+    ) -> AsyncIterator[bytes]:
+        async with streams() as current:
+            assert current is streamer
+            assert current.owner is owner
         yield str(owner.id).encode()
 
     with (
@@ -174,7 +182,10 @@ def test_providers_receive_the_gate_value_in_one_session_per_connection() -> Non
         owner: Inject[Owner],
         streamer: Inject[Streamer],
         other: Inject[Streamer],
+        streams: Inject[ServiceScope[Streamer]],
     ) -> None:
+        async with streams() as current:
+            assert current is streamer
         assert streamer.owner is owner is opened[-1]
         assert other is streamer
         streamed.append(streamer)
@@ -187,3 +198,33 @@ def test_providers_receive_the_gate_value_in_one_session_per_connection() -> Non
                 assert websocket.receive()["code"] == 1000
     assert streamed[0] is not streamed[1]
     assert released == [7, 8]
+
+
+async def test_service_session_stays_with_its_app_and_expires_on_disconnect() -> None:
+    class Resources(Provider):
+        service = provide(Service, scope=Scope.SESSION)
+
+    resume = asyncio.Event()
+    application = Composition(features=[Feature(name="chat", providers=[Resources])])
+    async with (
+        asyncio.timeout(5),
+        application.container() as root,
+        application.container() as other,
+        asyncio.TaskGroup() as group,
+    ):
+        scopes = await root.get(ServiceScope[Service])
+        elsewhere = await other.get(ServiceScope[Service])
+
+        async def detached() -> Service:
+            await resume.wait()
+            async with scopes() as resource:
+                return resource
+
+        async with DishkaResolver(root).enter_connection({}) as connected:
+            direct = await connected.resolve(Service)
+            async with scopes() as resource, elsewhere() as separate:
+                assert resource is direct
+                assert separate is not direct
+            delayed = group.create_task(detached())
+        resume.set()
+    assert delayed.result() is not direct

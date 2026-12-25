@@ -6,6 +6,7 @@ from dishka import AsyncContainer, Scope
 from fastapi import WebSocket
 
 from fastapi_canon.errors import ContainerUnavailableError
+from fastapi_canon.integration import bind_service_session
 from fastapi_canon.routing import (
     GateScope,
     GateValues,
@@ -41,7 +42,8 @@ class DishkaResolver:
             context={**context, **supplied},
             scope=Scope.SESSION,
         ) as session_container:
-            yield DishkaResolver(session_container, gate_values)
+            with bind_service_session(self._container, session_container):
+                yield DishkaResolver(session_container, gate_values)
 
     @asynccontextmanager
     async def enter_scope(self) -> AsyncGenerator[DependencyResolver, None]:

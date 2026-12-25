@@ -19,7 +19,11 @@ from starlette.types import ASGIApp, Receive, Send
 from starlette.types import Scope as ASGIScope
 
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.integration import dependency_factory
+from fastapi_canon.integration import (
+    bind_service_session,
+    dependency_factory,
+    request_parent,
+)
 from fastapi_canon.routing import (
     GateValues,
     ScopeFactory,
@@ -76,7 +80,8 @@ class ServiceScope[ServiceT](ScopeFactory):
         context = (
             None if values is None else {GateValues: values, SessionGateValues: values}
         )
-        async with self._container(context=context, scope=Scope.REQUEST) as scoped:
+        parent = request_parent(self._container)
+        async with parent(context=context, scope=Scope.REQUEST) as scoped:
             yield await scoped.get(self._service, component=self._component)
 
 
@@ -240,7 +245,8 @@ class _SocketScopeMiddleware:
             scope=Scope.SESSION,
         ) as session:
             socket.state.dishka_container = session
-            await self._app(scope, receive, send)
+            with bind_service_session(container, session):
+                await self._app(scope, receive, send)
 
 
 def _supplied_type(container: AsyncContainer, value: object) -> type:

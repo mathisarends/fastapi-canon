@@ -13,6 +13,9 @@ before regenerating, then update [names and fields](#sdk-namespaces-and-fields),
 
 #### Routers and features
 
+- WebSocket `ServiceScope[T]` and `Scoped[T]` reuse the connection's SESSION
+  services. Register resources that need a fresh instance per call at REQUEST scope.
+
 - Move HTTP, MCP and WebSocket operations from the router returned by
   `Composition(router_factory=...)` to a router in `Feature(routers=[...])`.
   Move `websocket=` to `Composition(websocket=...)` for a shared endpoint

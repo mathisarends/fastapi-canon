@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Collection, Iterator, Sequence
+from contextlib import contextmanager
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, runtime_checkable
 
@@ -286,6 +288,43 @@ class RouteContext:
 
     def record(self, result: CheckResult) -> None:
         self._log.record(result)
+
+
+class _ServiceSession:
+    def __init__(self, app: AsyncContainer, session: AsyncContainer) -> None:
+        self._app = app
+        self._session: AsyncContainer | None = session
+
+    def parent(self, app: AsyncContainer) -> AsyncContainer:
+        if self._app is app and self._session is not None:
+            return self._session
+        return app
+
+    def close(self) -> None:
+        self._session = None
+
+
+_active_session: ContextVar[_ServiceSession | None] = ContextVar(
+    "canon.service_session", default=None
+)
+
+
+@contextmanager
+def bind_service_session(
+    app: AsyncContainer, session: AsyncContainer
+) -> Iterator[None]:
+    binding = _ServiceSession(app, session)
+    token = _active_session.set(binding)
+    try:
+        yield
+    finally:
+        binding.close()
+        _active_session.reset(token)
+
+
+def request_parent(app: AsyncContainer) -> AsyncContainer:
+    current = _active_session.get()
+    return app if current is None else current.parent(app)
 
 
 def dependency_factory(
