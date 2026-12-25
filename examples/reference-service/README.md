@@ -21,6 +21,7 @@ from its own directory while explicitly selecting the root project:
 ```console
 uv sync --frozen --all-groups
 cd examples/reference-service
+uv run --frozen --project ../.. fastapi-canon check composition --composition app.main:composition
 uv run --frozen --project ../.. fastapi-canon db tables
 uv run --frozen --project ../.. fastapi-canon db upgrade head
 uv run --frozen --project ../.. uvicorn app.main:app --reload
@@ -64,8 +65,22 @@ Errors use Canon's RFC 9457 `application/problem+json` contracts with the codes
 
 Router `namespace=` values name the operations `tasks.create`,
 `tasks.list_recent`, `tasks.complete` and `system.health`, so generated SDKs
-group them as `client.tasks.create(...)`. The composition root wires the
-versioned feature routes and the public `/health` endpoint.
+group them as `client.tasks.create(...)`.
+
+## Test the task API
+
+[The application module](src/app/main.py) exports `app` for Uvicorn and
+`composition` for [tests](../../docs/14-testing.md) and workers. Use a test
+database to exercise the task routes and public `/health` endpoint.
+
+```python
+from fastapi_canon.integrations.database import Database
+
+from app.main import composition, create_app
+
+selected = composition.for_test(features=["tasks"], database=Database.for_test())
+test_app = create_app(selected)
+```
 
 ## Local telemetry demo
 
@@ -75,9 +90,9 @@ The normal application has no exporter. Its tasks feature declares
 only when telemetry records.
 
 When constructing `TaskService` outside a request, pass a `CurrentUser`
-explicitly.
-`create_app(telemetry=Telemetry(...))` accepts application-owned
-providers. See the [developer API](../../docs/10-observability.md).
+explicitly. To capture traces with application-owned providers, pass
+[`telemetry=Telemetry(...)`](../../docs/10-observability.md) to
+`composition.for_test(...)`.
 
 For the opt-in demo, run from the repository root:
 

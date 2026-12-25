@@ -6,20 +6,21 @@ from fastapi_canon.integrations.database import Database
 from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from telemetry import SpanCapture
 
-from app.main import create_app
+from app.main import composition, create_app
 
 pytest.importorskip("opentelemetry.sdk")
 
 
 def test_endpoint_trace_contracts_and_payload_privacy() -> None:
     with SpanCapture() as capture:
-        app = create_app(
+        selected = composition.for_test(
+            features=["tasks"],
             database=Database.for_test(),
             telemetry=Telemetry(
                 sdk=SdkProviders(tracer_provider=capture.provider), logs=False
             ),
         )
-        with TestClient(app) as client:
+        with TestClient(create_app(selected)) as client:
             client.headers["Authorization"] = "Bearer local-development-token"
             assert client.get("/health").status_code == 200
             capture.assert_tree(
