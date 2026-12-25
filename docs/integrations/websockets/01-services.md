@@ -1,6 +1,6 @@
 # WebSocket methods and namespaces
 
-Declare methods and streams on a `Router`. Its `namespace=` prefixes their names,
+Declare methods and message streams on a `Router`. Its `namespace=` prefixes their names,
 and a `Feature` serves them.
 
 ## Define a method

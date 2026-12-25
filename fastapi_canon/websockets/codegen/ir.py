@@ -199,14 +199,14 @@ class BinaryStreamDecl:
     operation_name: str
     path: tuple[str, ...]
     url: str
-    content_type: str | None
+    media_type: str | None
     summary: str = ""
     description: str = ""
     tags: tuple[str, ...] = ()
     variables: tuple[ServerVariableDecl, ...] = ()
     subprotocols: tuple[str, ...] = ()
     direction: str = "server-to-client"
-    input_content_type: str | None = None
+    input_media_type: str | None = None
     call_variables: tuple[ServerVariableDecl, ...] = ()
     query: tuple[ParamDecl, ...] = ()
 

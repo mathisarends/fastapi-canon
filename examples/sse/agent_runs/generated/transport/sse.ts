@@ -272,7 +272,7 @@ export async function* stream<T>(
   options.signal?.addEventListener("abort", onAbort, { once: true });
   if (options.signal?.aborted) onAbort();
   const openTimeout = options.openTimeoutMs === undefined ? undefined : setTimeout(
-    () => controller.abort(new DOMException("Stream open timed out", "TimeoutError")),
+    () => controller.abort(new DOMException("Event stream open timed out", "TimeoutError")),
     options.openTimeoutMs,
   );
   let idleTimeout: ReturnType<typeof setTimeout> | undefined;
@@ -327,7 +327,7 @@ export async function* stream<T>(
       try {
         for (;;) {
           if (options.idleTimeoutMs !== undefined) idleTimeout = setTimeout(
-            () => controller.abort(new DOMException("Stream idle timed out", "TimeoutError")),
+            () => controller.abort(new DOMException("Event stream idle timed out", "TimeoutError")),
             options.idleTimeoutMs,
           );
           let item = await iterator.next();

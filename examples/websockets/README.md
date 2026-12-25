@@ -24,7 +24,7 @@ Each file is standalone and executable.
   one JSON-RPC request and prints the response.
 - [`features.py`](features.py) combines two routers on one versioned
   endpoint.
-- [`message_streams.py`](message_streams.py) exposes a typed stream of job changes
+- [`message_streams.py`](message_streams.py) exposes a typed message stream of job changes
   that the client opens explicitly.
 - [`schemas.py`](schemas.py) exports the OpenRPC document of an application.
 - [`generated_clients`](generated_clients) contains inspectable Python and

@@ -3,7 +3,7 @@
 You can generate an SSE client for an endpoint that Canon does not serve, such as
 a proxy. The generator only needs an OpenAPI 3.2 contract.
 
-## Describe an existing stream
+## Describe an existing event stream
 
 The [native proxy example](../../../examples/sse/native_proxy.py) declares its
 event union through `itemSchema.properties.data.contentSchema` and forwards the

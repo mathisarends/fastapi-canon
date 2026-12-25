@@ -121,7 +121,7 @@ export type WebSocketRequestOptions = {
 
 type MessageStreamOptions = {
   readonly signal?: AbortSignal | undefined;
-  /** Runs after a reconnect reopened the stream, before its next message. */
+  /** Runs after a reconnect reopened the message stream, before its next message. */
   readonly onReopen?: (() => void | Promise<void>) | undefined;
 };
 
@@ -993,13 +993,13 @@ export class WebSocketRemoteError extends WebSocketClientError {
   }
 }
 
-/** No opener was configured for a stream or socket of this client. */
+/** The opener for a binary stream or socket is missing or unusable. */
 export class WebSocketStreamsUnavailableError extends WebSocketClientError {}
 
-/** Raised when a stream or socket ended because the server closed it. */
+/** Raised when a binary stream or socket ended because the server closed it. */
 export class WebSocketStreamClosed extends WebSocketClientError {}
 
-/** Raised when the server closed a stream or socket with an error code. */
+/** Raised when the server closed a binary stream or socket with an error code. */
 export class WebSocketStreamFailed extends WebSocketClientError {
   readonly code: number;
   readonly reason: string;
@@ -1007,15 +1007,15 @@ export class WebSocketStreamFailed extends WebSocketClientError {
   constructor(code: number, reason = "") {
     super(
       reason
-        ? `The stream closed with code ${code}: ${reason}`
-        : `The stream closed with code ${code}`,
+        ? `The WebSocket closed with code ${code}: ${reason}`
+        : `The WebSocket closed with code ${code}`,
     );
     this.code = code;
     this.reason = reason;
   }
 }
 
-/** Raised when the server refused a stream or socket by policy (1008). */
+/** Raised when the server refused a binary stream or socket by policy (1008). */
 export class WebSocketStreamRefused extends WebSocketStreamFailed {}
 
 export class WebSocketClientCore {
@@ -1127,7 +1127,7 @@ export class WebSocketClientCore {
           (transport.send === undefined || transport.endInput === undefined)
         )
           throw new WebSocketStreamsUnavailableError(
-            `The binary stream ${endpoint.name} sends frames, but the stream opener returned a transport without send() and endInput()`,
+            `The binary stream ${endpoint.name} sends frames, but its opener returned a transport without send() and endInput()`,
           );
         return connect(transport as BinaryInputTransport);
       },
@@ -1472,7 +1472,7 @@ export class WebSocketClientCore {
               !("streamId" in result) ||
               typeof result.streamId !== "string")
           )
-            throw new Error("Invalid stream response");
+            throw new Error("Invalid message stream response");
           return result;
         },
       },
@@ -1515,7 +1515,7 @@ export class WebSocketClientCore {
       const opened = await iterator.next();
       signal?.throwIfAborted();
       if (opened.done || opened.value !== streamOpened)
-        throw new WebSocketTransportError("Invalid stream opening");
+        throw new WebSocketTransportError("Invalid message stream opening");
       const stream = new WebSocketStream<Payload>(iterator);
       this.#messageStreams.add(stream);
       void stream.closed.then(() => this.#messageStreams.delete(stream));
@@ -1552,7 +1552,7 @@ export class WebSocketClientCore {
           () => {
             this.#subscriberOverflow(route.method, overflow);
             throw new WebSocketTransportError(
-              "Stream consumer queue overflowed",
+              "Message stream consumer queue overflowed",
             );
           },
         ),
@@ -1564,7 +1564,7 @@ export class WebSocketClientCore {
         this.#activeHubs.add(hub);
       }
       if (hub.ended !== undefined) {
-        throw new WebSocketTransportError("The notification stream is closed");
+        throw new WebSocketTransportError("The message stream is closed");
       }
       hub.subscribers.add(subscriber);
       if (!hub.pumping) {
@@ -1587,7 +1587,7 @@ export class WebSocketClientCore {
           !("streamId" in result) ||
           typeof result.streamId !== "string"
         ) {
-          throw new WebSocketTransportError("Invalid stream response");
+          throw new WebSocketTransportError("Invalid message stream response");
         }
         streamId = result.streamId;
         subscriber.streamId = streamId;
@@ -1630,7 +1630,7 @@ export class WebSocketClientCore {
                 typeof error.data.code !== "string") &&
                 !("problem" in error.data))
             ) {
-              throw new WebSocketTransportError("Invalid stream error");
+              throw new WebSocketTransportError("Invalid message stream error");
             }
             const problem =
               "problem" in error.data ? error.data.problem : undefined;
@@ -1660,13 +1660,15 @@ export class WebSocketClientCore {
           }
           if (!("payload" in values)) {
             throw new WebSocketTransportError(
-              "Stream notification has no payload",
+              "Message stream notification has no payload",
             );
           }
           yield values.payload as Payload;
         }
         if (!this.#closed && !signal?.aborted)
-          throw new WebSocketTransportError("Stream ended without completion");
+          throw new WebSocketTransportError(
+            "Message stream ended without completion",
+          );
       } catch (error) {
         if (this.#closed || signal?.aborted) return;
         if (

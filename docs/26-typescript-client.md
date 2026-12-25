@@ -81,7 +81,7 @@ for await (const event of await api.home.watch({ signal })) apply(event);
 
 Shared calls open their socket on first use, so reconnecting covers the first
 connection too. A call waits for the server up to its `requestTimeoutMs`, or without
-a limit if you pass `null`. A stream waits until you abort its `signal` or
+a limit if you pass `null`. An event stream waits until you abort its `signal` or
 `reconnectMaxAttempts` is used up.
 
 With `auth`, the limit defaults to three attempts and the retry after a renewal uses
@@ -141,6 +141,6 @@ switch (problem?.code) {
 For a single code, use `problemFrom(error, "home_rejected")?.reason`. Annotate the
 result as `Problem | null` to compare a code that your contract does not declare.
 
-`HttpProblem` always has a `status`. A problem inside a stream or WebSocket has none.
+`HttpProblem` always has a `status`. A problem inside an event stream or WebSocket has none.
 See the [error tree](06-codegen.md#errors-in-clients) for the other classes.
 

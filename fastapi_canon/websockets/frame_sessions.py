@@ -27,7 +27,7 @@ logger: logging.Logger = logging.getLogger(LOGGER_NAME)
 
 
 class ClosableSession(Protocol):
-    """A stream or socket session whose close the server or the peer can request."""
+    """A binary stream or socket session that the server or the peer can close."""
 
     close_event: asyncio.Event
     close_value: tuple[ConnectionClose, str]

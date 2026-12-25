@@ -286,7 +286,7 @@ class WebSocketTransport:
                 if isinstance(item, WebSocketClientError):
                     raise item
                 raise WebSocketTransportError(
-                    "The WebSocket notification stream failed"
+                    "The WebSocket notifications failed"
                 ) from item
             assert isinstance(item, dict)
             yield item
@@ -356,7 +356,7 @@ class WebSocketTransport:
                             while not self._notifications.empty():
                                 self._notifications.get_nowait()
                             raise WebSocketTransportError(
-                                "The WebSocket stream queue overflowed"
+                                "The message stream queue overflowed"
                             ) from error
                         self._notifications.put_nowait(message)
                         if not self._overflow_warned:

@@ -89,15 +89,15 @@ def mount_stream(
     mount: RouterMount,
     stream: Callable[..., Any],
     *,
-    content_type: str | None,
-    input_content_type: str | None,
+    media_type: str | None,
+    input_media_type: str | None,
     summary: str | None,
 ) -> RegistryContributions:
     namespace = WebSocketNamespace(router.namespace or "")
     declare = binary_stream(
         namespace,
-        content_type=content_type,
-        input_content_type=input_content_type,
+        media_type=media_type,
+        input_media_type=input_media_type,
         summary=summary,
     )
     declare(stream)

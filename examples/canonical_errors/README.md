@@ -30,7 +30,7 @@ uv run --frozen python -m examples.canonical_errors.consumer --project-id 1
 pnpm exec tsc -p examples/canonical_errors/tsconfig.json
 ```
 
-[consumer.py](consumer.py) borrows an HTTPX2 pool and closes the stream on early
+[consumer.py](consumer.py) borrows an HTTPX2 pool and closes the event stream on early
 exit. [consumer.ts](consumer.ts) reads problems across clients with `problemOf`.
 Supply your own `refreshSession` and close each `openProjectsWebSocket` connection
 in `finally`. Enable `shared: true` only when reconnection is safe. Replace the

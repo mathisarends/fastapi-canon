@@ -1,6 +1,6 @@
 # 4. WebSockets
 
-Declare methods and streams on a router. Each client that connects to `/ws`
+Declare methods and message streams on a router. Each client that connects to `/ws`
 can call `tasks.complete` and open `tasks.history` on the same connection.
 
 ```python
@@ -37,10 +37,10 @@ Pydantic model is the whole request and `Inject[T]` resolves services.
 task = await client.tasks.complete(task_id=1)
 ```
 
-## Streams
+## Message streams
 
 Use `ws.stream()` for a finite sequence or live updates. Each call starts a separate
-generator. Leaving the block cancels that stream and leaves the connection open.
+generator. Leaving the block cancels that message stream and leaves the connection open.
 
 ```python
 async with client.tasks.history(task_id=1) as updates:
@@ -114,16 +114,20 @@ Each `api.terminal.connect()` then opens a new connection. See
 ## Protect operations
 
 Use [`requires=`](20-routers.md#protect-websocket-operations) on the router that
-owns the connection for the handshake, and on a child router, method or stream
-for each call or message stream. Router `dependencies=` only run at the handshake,
-so a router that joins a connection opened above it must use `requires=`.
+owns the connection for the handshake, and on a child router, method or message
+stream for each call or message stream. Router `dependencies=` only run at the
+handshake, so a router that joins a connection opened above it must use `requires=`.
 
-In a stream or a socket that owns its receive loop, use
+In a message stream or a socket that owns its receive loop, use
 [`Inject[Scoped[T]]`](09-database.md#short-scopes-for-workers-and-streams)
 to keep the verified actor and finish each database transaction before
 waiting for another message.
 
 ## Which one?
+
+A declaration with a path owns its endpoint: `@router.get`, `@router.socket`,
+`@router.stream`. `router.ws.*` takes no path and declares an operation on the shared
+connection.
 
 | Need | Use | Guide |
 | --- | --- | --- |

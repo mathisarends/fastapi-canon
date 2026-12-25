@@ -26,6 +26,10 @@ from .ir import (
 )
 
 _STREAM_DIRECTIONS = ("server-to-client", "client-to-server", "bidirectional")
+_RENAMED_MEDIA_TYPES = (
+    ("contentType", "mediaType"),
+    ("inputContentType", "inputMediaType"),
+)
 _PROTOCOL_TOKEN = re.compile(r"[a-z][a-z0-9]*(?:[._-][a-z0-9]+)*")
 _MESSAGE_TYPES = ("text", "binary")
 
@@ -66,13 +70,19 @@ def parse_binary_streams(
         name = value.get("name")
         url = value.get("url")
         direction = value.get("direction")
-        content_type = value.get("contentType")
-        input_content_type = value.get("inputContentType")
+        media_type = value.get("mediaType")
+        input_media_type = value.get("inputMediaType")
         if not isinstance(name, str) or not name:
             raise UnsupportedSchemaError("Binary streams need a non-empty name")
         if name in names:
             raise UnsupportedSchemaError(f"Duplicate binary stream name: {name}")
         names.add(name)
+        for previous, current in _RENAMED_MEDIA_TYPES:
+            if previous in value:
+                raise UnsupportedSchemaError(
+                    f"Binary stream {name!r} uses {previous}, which is now {current}; "
+                    "export the contract again"
+                )
         if not isinstance(url, str) or not url:
             raise UnsupportedSchemaError(
                 f"Binary stream {name!r} needs a non-empty URL"
@@ -83,26 +93,26 @@ def parse_binary_streams(
                 "expected one of " + ", ".join(_STREAM_DIRECTIONS)
             )
         if direction == "client-to-server":
-            if content_type is not None:
+            if media_type is not None:
                 raise UnsupportedSchemaError(
                     f"Binary stream {name!r} is client-to-server and cannot "
-                    "declare an output contentType"
+                    "declare an output mediaType"
                 )
         else:
-            content_type = content_type or "application/octet-stream"
-            if not isinstance(content_type, str):
+            media_type = media_type or "application/octet-stream"
+            if not isinstance(media_type, str):
                 raise UnsupportedSchemaError(
-                    f"Binary stream {name!r} needs a non-empty contentType"
+                    f"Binary stream {name!r} needs a non-empty mediaType"
                 )
         if direction == "server-to-client":
-            if input_content_type is not None:
+            if input_media_type is not None:
                 raise UnsupportedSchemaError(
                     f"Binary stream {name!r} is server-to-client and cannot "
-                    "declare an inputContentType"
+                    "declare an inputMediaType"
                 )
-        elif not isinstance(input_content_type, str) or not input_content_type:
+        elif not isinstance(input_media_type, str) or not input_media_type:
             raise UnsupportedSchemaError(
-                f"Binary stream {name!r} needs a non-empty inputContentType"
+                f"Binary stream {name!r} needs a non-empty inputMediaType"
             )
         if value.get("frameType", "binary") != "binary":
             raise UnsupportedSchemaError(
@@ -117,14 +127,14 @@ def parse_binary_streams(
                 operation_name=operation_name,
                 path=tuple(path),
                 url=url,
-                content_type=content_type,
+                media_type=media_type,
                 summary=value.get("summary", ""),
                 description=value.get("description", ""),
                 tags=tuple(tag["name"] for tag in value.get("tags", ())),
                 variables=declared,
                 subprotocols=tuple(subprotocols),
                 direction=direction,
-                input_content_type=input_content_type,
+                input_media_type=input_media_type,
                 call_variables=_call_variables(url, declared, server_variables),
                 query=_query(value, f"Binary stream {name!r}", declared),
             )

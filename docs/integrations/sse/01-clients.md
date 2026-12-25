@@ -62,7 +62,7 @@ async with aclosing(client.agent_runs.stream_run_events(run_id="demo")) as event
         break
 ```
 
-Neither client retries a stream.
+Neither client retries an event stream.
 
 ## Python HTTP library
 
@@ -83,7 +83,7 @@ You close an injected client yourself.
 
 | Timeout | Setting |
 | --- | --- |
-| Default client | 10 seconds to connect. Reads are unlimited so that quiet streams stay open. |
+| Default client | 10 seconds to connect. Reads are unlimited so that quiet event streams stay open. |
 | Injected client | Its own timeout |
 | One request | `RequestOptions(timeout=seconds)`, or `None` to disable it |
 
@@ -93,11 +93,11 @@ You close an injected client yourself.
 
 | Error | Meaning |
 | --- | --- |
-| `ProblemError` | A Canon problem, before or during the stream. Read `.problem`. |
+| `ProblemError` | A Canon problem, before or during the event stream. Read `.problem`. |
 | `HttpError` | Another HTTP error, for example from a proxy. Has the status, response and details. |
 | `ProtocolError` | The answer is malformed, for example the wrong media type. |
 | `StreamParseError` | A `ProtocolError` for an event that is not valid JSON or does not match its model. |
-| `TransportError` | The network failed, or the stream ended without `canon.complete`. |
+| `TransportError` | The network failed, or the event stream ended without `canon.complete`. |
 | `ClientError` | Base of all errors above. |
 | Pydantic `ValidationError` (Python) | You passed invalid arguments. Raised by the method call. |
 

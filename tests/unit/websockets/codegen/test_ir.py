@@ -212,7 +212,7 @@ def test_binary_stream_extensions_are_lowered(document: dict[str, Any]) -> None:
             "name": "voice",
             "url": "wss://media/{sessionId}",
             "direction": "server-to-client",
-            "contentType": "audio/pcm;rate=24000",
+            "mediaType": "audio/pcm;rate=24000",
             "frameType": "binary",
             "variables": {"sessionId": {"default": "demo"}},
             "subprotocols": ["voice.v1"],
@@ -223,9 +223,30 @@ def test_binary_stream_extensions_are_lowered(document: dict[str, Any]) -> None:
 
     assert stream.name == "voice"
     assert stream.direction == "server-to-client"
-    assert stream.content_type == "audio/pcm;rate=24000"
+    assert stream.media_type == "audio/pcm;rate=24000"
     assert stream.variables[0].name == "sessionId"
     assert stream.subprotocols == ("voice.v1",)
+
+
+@pytest.mark.parametrize(
+    ("previous", "current"),
+    [("contentType", "mediaType"), ("inputContentType", "inputMediaType")],
+)
+def test_renamed_binary_stream_media_types_require_reexport(
+    document: dict[str, Any], previous: str, current: str
+) -> None:
+    stream = {
+        "name": "voice",
+        "url": "wss://media/voice",
+        "direction": "bidirectional",
+        "inputMediaType": "audio/pcm",
+        previous: "audio/pcm",
+    }
+
+    with pytest.raises(
+        UnsupportedSchemaError, match=f"{previous}, which is now {current}"
+    ):
+        build_ir({**document, "x-canon-binary-streams": [stream]})
 
 
 def test_a_foreign_openrpc_document_is_rejected(document: dict[str, Any]) -> None:

@@ -81,7 +81,7 @@ await api.projects.get(project_id=1)
 await api.projects.get(project_id=1, timeout=120.0)
 ```
 
-Without it, the pool's own timeout applies. SSE streams and WebSockets ignore it.
+Without it, the pool's own timeout applies. Event streams and WebSockets ignore it.
 
 For rotating credentials, pass async callbacks to the same client.
 
@@ -127,7 +127,7 @@ try {
 ```
 
 Use wire names and put request data in `body`. `api.close()` cancels active
-requests and streams.
+requests and event streams.
 
 ## WebSocket connections
 

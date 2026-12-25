@@ -117,7 +117,7 @@ class SubscriptionSession:
                 request,
                 CallFailure.from_error(
                     request.id,
-                    InvalidParamsError(message="Streams require named params"),
+                    InvalidParamsError(message="Message streams require named params"),
                 ),
             )
             return
@@ -274,7 +274,7 @@ def _params(
 ) -> BaseModel | None:
     if definition.params is None:
         if raw:
-            raise InvalidParamsError(message="Stream takes no params")
+            raise InvalidParamsError(message="Message stream takes no params")
         return None
     try:
         validated = adapter(definition.params).validate_python(raw)

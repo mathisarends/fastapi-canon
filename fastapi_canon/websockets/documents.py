@@ -38,9 +38,9 @@ ServerDocument = TypedDict(
 )
 
 
-class StreamContentTypes(TypedDict, total=False):
-    contentType: str | None
-    inputContentType: str
+class StreamMediaTypes(TypedDict, total=False):
+    mediaType: str | None
+    inputMediaType: str
 
 
 class QueryDocument(TypedDict):
@@ -64,7 +64,7 @@ class CloseDetails(TypedDict, total=False):
     closes: list[CloseDocument]
 
 
-class BinaryStreamDocument(StreamContentTypes, ConnectionDetails, CloseDetails):
+class BinaryStreamDocument(StreamMediaTypes, ConnectionDetails, CloseDetails):
     name: str
     url: str
     direction: str

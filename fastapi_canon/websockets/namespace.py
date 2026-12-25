@@ -219,18 +219,18 @@ class WebSocketNamespace:
             return self.stream(requires=requires, raises=raises)(name)
         if name is not None and not isinstance(name, str):
             raise ProtocolDefinitionError(
-                "WebSocket stream decorator expects a function or name"
+                "Message stream decorator expects a function or name"
             )
         gates = gate_steps(requires)
         raises = (*gate_errors(gates), *raises)
 
         def decorate(function: FunctionType) -> FunctionType:
-            namespace.validate_function(function, "stream", coroutine=False)
-            local = _name(name or function.__name__, "stream name")
+            namespace.validate_function(function, "message stream", coroutine=False)
+            local = _name(name or function.__name__, "message stream name")
             wire_name = join_wire_name(namespace.name, local)
             if (
                 not inspect.isasyncgenfunction(function)
-                or stream_payload(function) is bytes
+                or stream_payload(function, "Message stream") is bytes
             ):
                 raise ProtocolDefinitionError(
                     "Declare binary streams on @router.stream, not @router.ws.stream"
@@ -484,31 +484,27 @@ def binary_stream(
     namespace: WebSocketNamespace,
     name: str | None = None,
     *,
-    content_type: str | None = None,
-    input_content_type: str | None = None,
+    media_type: str | None = None,
+    input_media_type: str | None = None,
     summary: str | None = None,
 ) -> Callable[[Any], Any]:
     namespace.ensure_mutable()
-    if content_type is not None and (
-        not isinstance(content_type, str) or not content_type
+    if media_type is not None and (not isinstance(media_type, str) or not media_type):
+        raise ProtocolDefinitionError("Binary stream media_type cannot be empty")
+    if input_media_type is not None and (
+        not isinstance(input_media_type, str) or not input_media_type
     ):
-        raise ProtocolDefinitionError("WebSocket stream content_type cannot be empty")
-    if input_content_type is not None and (
-        not isinstance(input_content_type, str) or not input_content_type
-    ):
-        raise ProtocolDefinitionError(
-            "WebSocket stream input_content_type cannot be empty"
-        )
+        raise ProtocolDefinitionError("Binary stream input_media_type cannot be empty")
 
     def decorate(function: FunctionType) -> FunctionType:
-        namespace.validate_function(function, "stream", coroutine=False)
-        local = _name(name or function.__name__, "stream name")
+        namespace.validate_function(function, "binary stream", coroutine=False)
+        local = _name(name or function.__name__, "binary stream name")
         wire_name = join_wire_name(namespace.name, local)
         definition = stream_definition(
             name=wire_name,
             function=function,
-            content_type=content_type or "application/octet-stream",
-            input_content_type=input_content_type,
+            media_type=media_type or "application/octet-stream",
+            input_media_type=input_media_type,
             summary=summary or _docstring_summary(function),
         )
         namespace.reserve_name(wire_name)

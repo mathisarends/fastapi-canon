@@ -146,7 +146,7 @@ def test_handshake_gate_reads_declared_header_and_query(kind: str) -> None:
 
     else:
 
-        @router.stream("/live", content_type="image/png")
+        @router.stream("/live", media_type="image/png")
         async def frames(relay: Inject[Relay]) -> AsyncIterator[bytes]:
             yield relay.mode.encode()
 

@@ -1,6 +1,6 @@
 # Connections and lifecycle
 
-Inject `Connection` in a method or stream to read connection metadata or to close
+Inject `Connection` in a method or message stream to read connection metadata or to close
 the connection.
 
 ```python
@@ -148,7 +148,7 @@ running calls finish, inject its `Drain` with `Inject[Drain]` and call
 `await drain.drain(timeout_seconds=30)` before the server stops:
 
 1. New connections and new calls are rejected.
-2. Running calls and streams may finish until the deadline.
+2. Running calls and message streams may finish until the deadline.
 3. The rest is cancelled, and connections close with 1012. Clients with reconnect
    enabled then connect to another instance.
 

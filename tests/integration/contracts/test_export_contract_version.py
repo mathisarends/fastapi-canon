@@ -20,7 +20,7 @@ def media_router() -> Router:
     async def chat(message: Message) -> Message:
         return message
 
-    @router.stream("/preview", content_type="image/jpeg")
+    @router.stream("/preview", media_type="image/jpeg")
     async def preview() -> AsyncIterator[bytes]:
         yield b"frame"
 

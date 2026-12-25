@@ -382,7 +382,7 @@ def test_compilation_preserves_entire_native_sse_contract() -> None:
     @native.get(
         "/{run_id}",
         response_class=EventSourceResponse,
-        response_description="Stream of JSON events",
+        response_description="Event stream of JSON events",
     )
     async def events(run_id: int) -> AsyncIterator[RunEvent]:
         yield RunCompleted(run_id=run_id)

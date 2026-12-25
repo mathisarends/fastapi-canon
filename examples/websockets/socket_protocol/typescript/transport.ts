@@ -653,7 +653,7 @@ class AsyncQueue<Value> implements AsyncIterableIterator<Value> {
       ) {
         this.#values.length = 0;
         throw new WebSocketTransportError(
-          "The WebSocket stream queue overflowed",
+          "The message stream queue overflowed",
         );
       }
       if (!this.#overflowWarned) {

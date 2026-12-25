@@ -356,7 +356,7 @@ def test_binary_streams_generate_typed_media_clients(
             "name": "voice",
             "url": "wss://media/{sessionId}",
             "direction": "server-to-client",
-            "contentType": "audio/pcm;rate=24000",
+            "mediaType": "audio/pcm;rate=24000",
             "frameType": "binary",
             "variables": {"sessionId": {"default": "demo"}},
             "subprotocols": ["voice.v1"],
@@ -390,7 +390,7 @@ def test_binary_streams_generate_typed_media_clients(
     assert files["client.py"].count("session_id: str | None = None,") == 1
     assert "self._core.variables," in files["client.py"]
     assert "url=url" not in files["client.py"]
-    assert 'content_type="audio/pcm;rate=24000"' in media
+    assert 'media_type="audio/pcm;rate=24000"' in media
     assert 'default="demo"' in media
     assert "BinaryWebSocketStream" in files["__init__.py"]
 
@@ -719,11 +719,11 @@ def _all_stream_directions() -> WebSocketNamespace:
     async def preview() -> AsyncIterator[bytes]:
         yield b""
 
-    @binary_stream(channel, input_content_type="audio/pcm")
+    @binary_stream(channel, input_media_type="audio/pcm")
     async def upload(session_id: str, frames: Inject[BinaryInput]) -> None:
         pass
 
-    @binary_stream(channel, content_type="audio/opus")
+    @binary_stream(channel, media_type="audio/opus")
     async def talk(
         session_id: str,
         frames: Inject[BinaryInput],

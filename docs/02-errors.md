@@ -143,7 +143,7 @@ Mount it [outside the shared prefix](05-composition.md#health-and-readiness-rout
 | Where it fails | What is sent |
 | --- | --- |
 | HTTP route, or SSE before the first event | `application/problem+json` response |
-| SSE after the stream started | a terminal `canon.problem` event |
+| SSE after the event stream started | a terminal `canon.problem` event |
 | WebSocket handshake | `application/problem+json` response where the server supports it, otherwise a close with `code` as the reason |
 | Dedicated binary stream or socket after acceptance | [WebSocket close](integrations/websockets/03-connections-and-events.md#report-connection-failures) with `code` as the reason |
 | Message stream rejected during open | JSON-RPC error before a stream ID is issued |

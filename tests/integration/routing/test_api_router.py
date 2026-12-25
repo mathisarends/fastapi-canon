@@ -632,7 +632,7 @@ def test_binary_streams_and_typed_sockets_are_declared_on_the_router() -> None:
 
     router = Router(prefix="/projects", namespace="projects")
 
-    @router.stream("/{project_id}/preview", content_type="image/jpeg")
+    @router.stream("/{project_id}/preview", media_type="image/jpeg")
     async def preview(project_id: int, store: Inject[Store]) -> AsyncIterator[bytes]:
         yield f"{project_id}:{store.identifier}".encode()
 
@@ -652,7 +652,7 @@ def test_binary_streams_and_typed_sockets_are_declared_on_the_router() -> None:
             assert socket.receive_json() == {"title": "Draft (3)"}
     document = export_contracts(app, kinds=("openrpc",)).documents["openrpc"]
     assert [
-        (stream["name"], stream["url"], stream["contentType"])
+        (stream["name"], stream["url"], stream["mediaType"])
         for stream in document["x-canon-binary-streams"]
     ] == [("projects.preview", "{baseUrl}/projects/{project_id}/preview", "image/jpeg")]
     assert [
@@ -669,7 +669,7 @@ def test_binary_stream_rejected_as_an_operation_can_be_mounted_on_router() -> No
     with pytest.raises(ConfigurationError, match=r"@router\.stream"):
         router.ws.stream()(preview)
 
-    router.stream("/media", content_type="application/octet-stream")(preview)
+    router.stream("/media", media_type="application/octet-stream")(preview)
     with (
         TestClient(composed(router)) as client,
         client.websocket_connect("/media") as socket,
@@ -1038,7 +1038,7 @@ def test_dedicated_socket_receives_aliased_path_argument() -> None:
 def test_dedicated_stream_receives_aliased_path_argument() -> None:
     router = Router()
 
-    @router.stream("/echo", content_type="application/octet-stream")
+    @router.stream("/echo", media_type="application/octet-stream")
     async def frames(
         project_id: Annotated[int, Path(alias="projectId")],
     ) -> AsyncIterator[bytes]:

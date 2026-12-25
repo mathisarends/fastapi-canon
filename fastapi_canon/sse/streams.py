@@ -66,7 +66,7 @@ def stream_operations(
         "errorIds": [str(id(error)) for error in errors],
     }
     shared: APIRouteOptions = {
-        "response_description": "Stream of JSON events",
+        "response_description": "Event stream of JSON events",
         **options,
         "openapi_extra": extra,
     }
@@ -134,7 +134,7 @@ def stream_endpoint(
                             item.comment is not None and item.data is None
                         ):
                             raise ConfigurationError(
-                                "Canon streams require typed JSON business events"
+                                "Canon event streams require typed JSON business events"
                             )
                         value = adapter.validate_python(item.data)
                         yield item.model_copy(
@@ -229,14 +229,14 @@ async def stream_cleanup() -> AsyncGenerator[AsyncExitStack]:
 
 def _check_options(options: APIRouteOptions) -> None:
     if "response_model" in options:
-        raise TypeError("Streams infer their response model from the event type")
+        raise TypeError("Event streams infer their response model from the event type")
     changed = _changed_serialization(options)
     if changed is not None:
-        raise TypeError(f"{changed} would change the stream's exported event contract")
+        raise TypeError(f"{changed} would change the event stream's exported contract")
     status = options.get("status_code")
     if status is not None and (not 200 <= status < 300 or status in (204, 205)):
         raise ConfigurationError(
-            "A stream must use a successful status code with a body"
+            "An event stream must use a successful status code with a body"
         )
 
 
@@ -251,7 +251,7 @@ def _changed_serialization(options: Mapping[str, object]) -> str | None:
 def _stream_methods(methods: Sequence[str] | None) -> list[str]:
     selected = ["GET"] if methods is None else [method.upper() for method in methods]
     if not selected or not set(selected) <= {"GET", "POST"}:
-        raise ConfigurationError("Streams support GET and POST only")
+        raise ConfigurationError("Event streams support GET and POST only")
     return list(dict.fromkeys(selected))
 
 
@@ -274,18 +274,19 @@ def _event_type(endpoint: Callable[..., Any]) -> Any:
         annotation = get_type_hints(endpoint, include_extras=True).get("return")
     except (NameError, TypeError) as exc:
         raise TypeError(
-            f"Cannot resolve stream annotation for {endpoint.__name__}"
+            f"Cannot resolve event stream annotation for {endpoint.__name__}"
         ) from exc
     if inspect.isasyncgenfunction(endpoint):
         origins = _ASYNC
     elif inspect.isgeneratorfunction(endpoint):
         origins = _SYNC
     else:
-        raise TypeError("A stream endpoint must be a generator function using yield")
+        raise TypeError("An event stream must be a generator function using yield")
     args = get_args(annotation)
     if get_origin(annotation) not in origins or not args:
         raise TypeError(
-            "A stream must declare AsyncIterator[Event] (or Iterable[Event] for def)"
+            "An event stream must declare AsyncIterator[Event] "
+            "(or Iterable[Event] for def)"
         )
     item = _payload_type(args[0])
     if _has_any(item) or item is ServerSentEvent:
@@ -296,7 +297,7 @@ def _event_type(endpoint: Callable[..., Any]) -> Any:
     try:
         adapter.json_schema(mode="serialization")
     except Exception as exc:
-        raise TypeError(f"Unsupported stream item type: {item!r}") from exc
+        raise TypeError(f"Unsupported event stream item type: {item!r}") from exc
     return item
 
 

@@ -122,12 +122,12 @@ class SubscriptionDefinition:
 class StreamDefinition:
     name: str
     function: FunctionType
-    content_type: str
+    media_type: str
     summary: str | None
     injected_parameters: tuple[InjectedParameter, ...]
     server: str | None = None
     direction: StreamDirection = StreamDirection.SERVER_TO_CLIENT
-    input_content_type: str | None = None
+    input_media_type: str | None = None
     path_parameters: tuple[str, ...] = ()
     path_model: type[BaseModel] | None = None
 
@@ -169,7 +169,7 @@ class ServiceProtocol:
         self._version = version
         self._methods = _unique("method", methods)
         self._subscriptions = _unique("message stream", subscriptions)
-        self._streams = _unique("stream", streams)
+        self._streams = _unique("binary stream", streams)
         self._sockets = _unique("socket", sockets)
         self._check_stream_controls()
         self._error_registry = ErrorRegistry(
@@ -212,7 +212,7 @@ class ServiceProtocol:
             control = f"{stream.name}.{suffix}"
             if control in operation_names:
                 raise ProtocolDefinitionError(
-                    f"WebSocket stream control collides with an operation: {control}"
+                    f"Message stream control collides with an operation: {control}"
                 )
 
     def _declared_errors(self) -> tuple[AnyError, ...]:
@@ -286,7 +286,7 @@ def subscription_definition(
             f"Message stream {function.__qualname__} must be an async generator"
         )
     hints = get_type_hints(function, include_extras=True)
-    payload = stream_payload(function)
+    payload = stream_payload(function, "Message stream")
     adapter = TypeAdapter(payload)
     adapter.json_schema()
     signature = _router_params_model(function, name, "message stream")
@@ -315,9 +315,9 @@ def stream_definition(
     *,
     name: str,
     function: FunctionType,
-    content_type: str,
+    media_type: str,
     summary: str | None,
-    input_content_type: str | None = None,
+    input_media_type: str | None = None,
 ) -> StreamDefinition:
     qualname = function.__qualname__
     hints, injected, path_parameters = _split_parameters(function)
@@ -331,7 +331,7 @@ def stream_definition(
     has_output = BinaryOutput in counts
     result = hints.get("return")
     if inspect.isasyncgenfunction(function):
-        if stream_payload(function) is not bytes:
+        if stream_payload(function, "Binary stream") is not bytes:
             raise ProtocolDefinitionError(
                 f"Binary stream {qualname} must yield bytes and be annotated "
                 "as AsyncIterator[bytes]"
@@ -366,39 +366,37 @@ def stream_definition(
         raise ProtocolDefinitionError(
             f"Binary stream {qualname} must be an async generator or an async function"
         )
-    if input_content_type is not None and not has_input:
+    if input_media_type is not None and not has_input:
         raise ProtocolDefinitionError(
-            f"Binary stream {qualname} declares input_content_type but does "
+            f"Binary stream {qualname} declares input_media_type but does "
             "not inject BinaryInput"
         )
     if not has_input:
-        resolved_input_content_type = None
-    elif input_content_type is not None:
-        resolved_input_content_type = input_content_type
+        resolved_input_media_type = None
+    elif input_media_type is not None:
+        resolved_input_media_type = input_media_type
     else:
-        resolved_input_content_type = content_type
+        resolved_input_media_type = media_type
     return StreamDefinition(
         name=name,
         function=function,
-        content_type=content_type,
+        media_type=media_type,
         summary=summary,
         injected_parameters=injected,
         direction=direction,
-        input_content_type=resolved_input_content_type,
+        input_media_type=resolved_input_media_type,
         path_parameters=tuple(parameter.name for parameter in path_parameters),
         path_model=path_params_model(function, hints, path_parameters),
     )
 
 
-def stream_payload(function: FunctionType) -> Any:
+def stream_payload(function: FunctionType, kind: str) -> Any:
     annotation = get_type_hints(function, include_extras=True).get("return")
     annotation = _stream_annotation(annotation)
     if get_origin(annotation) not in (AsyncIterator, AsyncGenerator) or not get_args(
         annotation
     ):
-        raise ProtocolDefinitionError(
-            "WebSocket stream must return AsyncIterator[Payload]"
-        )
+        raise ProtocolDefinitionError(f"{kind} must return AsyncIterator[Payload]")
     payload = get_args(annotation)[0]
     normalized = _stream_annotation(payload)
     if normalized is Any or (
@@ -408,7 +406,7 @@ def stream_payload(function: FunctionType) -> Any:
         )
     ):
         raise ProtocolDefinitionError(
-            "Stream payload must unambiguously declare bytes or serializable messages"
+            f"{kind} payload must unambiguously declare bytes or serializable messages"
         )
     if normalized is bytes:
         return bytes

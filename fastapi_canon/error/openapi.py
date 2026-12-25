@@ -180,7 +180,7 @@ def _compile_document(
         if stream is not None:
             if stream.get("version") != 1:
                 raise ErrorConfigurationError(
-                    "Canon streams require an installed error catalog"
+                    "Canon event streams require an installed error catalog"
                 )
             identities = stream.pop("errorIds", [])
             if inherited is not None and path in inherited:
@@ -189,7 +189,9 @@ def _compile_document(
                     dict.fromkeys((*identities, *(str(id(error)) for error in shared)))
                 )
             if any(identity not in lookup for identity in identities):
-                raise ErrorConfigurationError("Canon stream declares an unknown error")
+                raise ErrorConfigurationError(
+                    "Canon event stream declares an unknown error"
+                )
             stream["problemEvent"] = "canon.problem"
             stream["completeEvent"] = "canon.complete"
             stream["problems"] = []

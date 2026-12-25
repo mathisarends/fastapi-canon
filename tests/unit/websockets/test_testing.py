@@ -42,7 +42,7 @@ async def test_notification_timeout() -> None:
 
 async def test_reading_a_frame_requires_a_stream_endpoint() -> None:
     async with WebSocketTestClient(app_for(service), "/rooms") as client:
-        with pytest.raises(TypeError, match="only available for stream endpoints"):
+        with pytest.raises(TypeError, match="only available for binary streams"):
             await client.next_frame()
 
 

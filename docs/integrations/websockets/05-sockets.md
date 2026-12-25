@@ -240,8 +240,9 @@ for await (const message of socket) {
 ```
 
 Leaving the block closes the socket. The loop ends when the server closes normally.
-Other closes raise `WebSocketStreamRefused` (1008) or `WebSocketStreamFailed` with `code` and
-`reason`. Sockets do not reconnect.
+Other closes raise the [same errors as binary streams](04-streams.md#binary-stream-errors):
+`WebSocketStreamRefused` (1008) or `WebSocketStreamFailed` with `code` and `reason`.
+Sockets do not reconnect.
 
 ## Typed protocol clients
 

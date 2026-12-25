@@ -340,7 +340,7 @@ class Transport:
                                     )
                                 except ValidationError as exc:
                                     raise ProtocolError(
-                                        "Invalid declared stream problem"
+                                        "Invalid declared event stream problem"
                                     ) from exc
                                 raise ProblemError(typed)
                             raise ProblemError(problem)

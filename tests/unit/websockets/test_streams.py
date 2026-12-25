@@ -69,10 +69,10 @@ def test_direction_is_derived_from_the_handler_signature() -> None:
     @binary_stream(channel)
     async def pushed(output: Inject[BinaryOutput]) -> None: ...
 
-    @binary_stream(channel, input_content_type="audio/pcm")
+    @binary_stream(channel, input_media_type="audio/pcm")
     async def uploaded(frames: Inject[BinaryInput]) -> None: ...
 
-    @binary_stream(channel, content_type="audio/pcm")
+    @binary_stream(channel, media_type="audio/pcm")
     async def duplex(
         frames: Inject[BinaryInput], output: Inject[BinaryOutput]
     ) -> None: ...
@@ -81,10 +81,10 @@ def test_direction_is_derived_from_the_handler_signature() -> None:
     assert streams["media.generated"].direction is StreamDirection.SERVER_TO_CLIENT
     assert streams["media.pushed"].direction is StreamDirection.SERVER_TO_CLIENT
     assert streams["media.uploaded"].direction is StreamDirection.CLIENT_TO_SERVER
-    assert streams["media.uploaded"].input_content_type == "audio/pcm"
+    assert streams["media.uploaded"].input_media_type == "audio/pcm"
     assert streams["media.duplex"].direction is StreamDirection.BIDIRECTIONAL
-    assert streams["media.duplex"].input_content_type == "audio/pcm"
-    assert streams["media.generated"].input_content_type is None
+    assert streams["media.duplex"].input_media_type == "audio/pcm"
+    assert streams["media.generated"].input_media_type is None
 
 
 def test_generator_with_input_points_to_the_coroutine_form() -> None:
@@ -97,12 +97,12 @@ def test_generator_with_input_points_to_the_coroutine_form() -> None:
             yield b""
 
 
-def test_input_content_type_requires_input() -> None:
+def test_input_media_type_requires_input() -> None:
     channel = WebSocketNamespace("media")
 
-    with pytest.raises(ProtocolDefinitionError, match="input_content_type"):
+    with pytest.raises(ProtocolDefinitionError, match="input_media_type"):
 
-        @binary_stream(channel, input_content_type="audio/pcm")
+        @binary_stream(channel, input_media_type="audio/pcm")
         async def invalid() -> AsyncIterator[bytes]:
             yield b""
 
@@ -136,13 +136,13 @@ def test_stream_path_parameters_reject_models() -> None:
             pass
 
 
-def test_contract_describes_direction_and_input_content_type() -> None:
+def test_contract_describes_direction_and_input_media_type() -> None:
     channel = WebSocketNamespace("media")
 
-    @binary_stream(channel, input_content_type="audio/pcm")
+    @binary_stream(channel, input_media_type="audio/pcm")
     async def upload(frames: Inject[BinaryInput]) -> None: ...
 
-    @binary_stream(channel, content_type="audio/opus", input_content_type="audio/pcm")
+    @binary_stream(channel, media_type="audio/opus", input_media_type="audio/pcm")
     async def talk(
         frames: Inject[BinaryInput], output: Inject[BinaryOutput]
     ) -> None: ...
@@ -161,12 +161,12 @@ def test_contract_describes_direction_and_input_content_type() -> None:
         "name": "media.upload",
         "url": "ws://localhost/upload",
         "direction": "client-to-server",
-        "inputContentType": "audio/pcm",
+        "inputMediaType": "audio/pcm",
         "frameType": "binary",
     }
     assert streams["media.talk"]["direction"] == "bidirectional"
-    assert streams["media.talk"]["contentType"] == "audio/opus"
-    assert streams["media.talk"]["inputContentType"] == "audio/pcm"
+    assert streams["media.talk"]["mediaType"] == "audio/opus"
+    assert streams["media.talk"]["inputMediaType"] == "audio/pcm"
 
 
 async def test_client_to_server_frames_arrive_in_order_until_end() -> None:
