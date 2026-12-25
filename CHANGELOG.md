@@ -2,6 +2,13 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Fixed
+
+- `fastapi-canon explain` uses current API names and working guide links, for
+  example `fastapi-canon explain canon.providers.E002`, which now covers WebRTC sessions.
+
 ## 0.46.0 - 2026-12-25
 
 ### Breaking changes

@@ -73,7 +73,7 @@ check was skipped or incomplete.
 | `canon.errors.E001` | Error catalogs are incompatible. |
 | `canon.errors.W001` | An `Error` maps a [broad built-in exception](02-errors.md#define-an-error). |
 | `canon.providers.E001` | Provider sources or the Dishka graph are invalid. |
-| `canon.providers.E002` | A WebSocket operation injects a service without a binding. |
+| `canon.providers.E002` | A WebSocket operation or WebRTC session injects a service without a binding in its scope. |
 | `canon.providers.E003` | An HTTP or SSE endpoint injects a service that is unavailable in its scope. |
 | `canon.providers.E005` | A feature lifespan injects a service without an APP binding. |
 | `canon.providers.E006` | An integration binds a dependency that is already supplied. |
@@ -127,6 +127,9 @@ SESSION or REQUEST binding. Register missing services in `Feature(providers=[...
 
 Canon supplies `Connection`, path models and gate values.
 Binary streams and sockets are `skipped`.
+
+A [WebRTC session](11-webrtc.md) generator needs an APP or SESSION binding. Its gates
+and ICE provider also accept REQUEST.
 
 ## MCP dependency preflight
 

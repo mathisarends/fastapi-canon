@@ -1,10 +1,56 @@
+import ast
 import json
+import re
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
 import fastapi_canon.cli as canon_cli
+
+_ROOT = Path(__file__).resolve().parents[3]
+_DOCS_URL = "https://github.com/mathisarends/fastapi-canon/blob/main/docs/"
+
+
+def _explained_codes() -> list[str]:
+    source = (_ROOT / "fastapi_canon/cli/explanations.py").read_text("utf-8")
+    return [
+        key.value
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.Dict)
+        for key in node.keys
+        if isinstance(key, ast.Constant)
+        and isinstance(key.value, str)
+        and re.match(r"CAN|canon\.", key.value)
+    ]
+
+
+def _heading_anchors(guide: Path) -> set[str]:
+    prose = re.sub(r"^```.*?^```", "", guide.read_text("utf-8"), flags=re.M | re.S)
+    headings = re.findall(r"^#+ (.+)$", prose, flags=re.M)
+    return {
+        re.sub(r"[^\w\- ]", "", heading.strip().lower()).replace(" ", "-")
+        for heading in headings
+    }
+
+
+def test_every_guide_link_resolves_to_a_heading(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    codes = _explained_codes()
+    assert {"CAN001", "CANON-030-SKILL-NAME", "canon.checks.E001"} <= set(codes)
+
+    broken = []
+    for code in codes:
+        assert canon_cli.main(["explain", code, "--format", "json"]) == 0
+        link = json.loads(capsys.readouterr().out)["guide"]
+        name, _, anchor = link.removeprefix(_DOCS_URL).partition("#")
+        guide = _ROOT / "docs" / name
+        if not guide.is_file() or (anchor and anchor not in _heading_anchors(guide)):
+            broken.append((code, link))
+
+    assert broken == []
 
 
 @pytest.mark.parametrize(

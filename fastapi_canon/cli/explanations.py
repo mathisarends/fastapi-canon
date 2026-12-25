@@ -157,7 +157,7 @@ _EXPLANATIONS = {
     ),
     "canon.integrations.E002": _Explanation(
         "An enabled integration rejected the prepared composition or is missing its optional dependencies.",
-        "Telemetry() is enabled, but the opentelemetry extra is not installed.",
+        "Telemetry() is enabled, but the otel extra is not installed.",
         "Install the integration's extra and correct the options, routes or services named by the finding before startup.",
         _DOCS + "05-composition.md#integrations",
     ),
@@ -170,19 +170,19 @@ _EXPLANATIONS = {
     "canon.mcp.E001": _Explanation(
         "An application or feature HTTP route shadows the configured MCP endpoint.",
         "An HTTP /mcp route overlaps the endpoint configured by Mcp(path='/mcp').",
-        "Move the conflicting HTTP route or choose a distinct MCP path, then rerun composition preflight.",
+        "Move the conflicting HTTP route or choose a distinct MCP path, then rerun the composition check.",
         _CHECKS,
     ),
     "canon.mcp.E002": _Explanation(
-        "An MCP authentication or middleware factory cannot be constructed during preflight.",
+        "An MCP authentication or middleware factory cannot be constructed during the composition check.",
         "A synchronous auth_factory raises while constructing the configured MCP authentication adapter.",
         "Use a synchronous factory that borrows the APP container without starting resources, and verify its returned adapter and optional MCP dependencies.",
         _CHECKS,
     ),
     "canon.mcp.E003": _Explanation(
-        "An MCP extension cannot be cloned or registered during preflight.",
+        "An MCP extension cannot be cloned or registered during the composition check.",
         "Mcp(extensions=...) contains two extensions with the same identifier.",
-        "Use extensions with distinct identifiers that can produce an unbound clone, then rerun composition preflight.",
+        "Use extensions with distinct identifiers that can produce an unbound clone, then rerun the composition check.",
         _CHECKS,
     ),
     "canon.mcp.W001": _Explanation(
@@ -193,7 +193,7 @@ _EXPLANATIONS = {
     ),
     "canon.database.W001": _Explanation(
         "A message stream injects a service that holds the REQUEST-scoped database session, so one transaction and connection stay open until the stream ends.",
-        "@session.stream()\nasync def run(conversations: Inject[Conversations]): ...  # Conversations takes an AsyncSession.",
+        "@session.ws.stream()\nasync def run(conversations: Inject[Conversations]): ...  # Conversations takes an AsyncSession.",
         "Inject Scoped[T] for a use case or a ServiceScope[T] factory and open a short scope for each unit of work.",
         _DOCS
         + "integrations/websockets/02-message-streams.md#database-work-in-a-stream",
@@ -219,13 +219,13 @@ _EXPLANATIONS = {
     "canon.providers.E001": _Explanation(
         "Provider sources, instrumentation declarations or the prepared Dishka dependency graph are invalid.",
         "A registered Service constructor needs a Port that no provider binds, or a provider factory returns a non-Provider value. An override may also replace a gate that no operation requires.",
-        "Inspect the named feature/provider and missing-binding path; supply valid Provider sources and scope-compatible graph bindings. Preflight does not resolve runtime services.",
+        "Inspect the named feature/provider and missing-binding path; supply valid Provider sources and scope-compatible graph bindings. The check does not resolve runtime services.",
         _CHECKS,
     ),
     "canon.providers.E002": _Explanation(
-        "A mounted WebSocket method has an unavailable injected root or unreadable declarations in the supported automatic-resolver profile.",
-        "A WebSocket method accepts store: Inject[Store], but the prepared graph cannot supply Store through REQUEST scope.",
-        "Register the default-component service at APP/SESSION/REQUEST scope or use an explicit application-owned resolver. Review skipped coverage for unsupported resolver/context cases.",
+        "A WebSocket method, message stream, WebSocket gate or WebRTC session injects a service without a binding in its scope, or its signature cannot be inspected.",
+        "A WebSocket method accepts store: Inject[Store], but no feature provides Store.",
+        "Register the default-component service in Feature(providers=[...]) at APP, SESSION or REQUEST scope. A WebRTC session generator needs APP or SESSION scope, or a ServiceScope factory.",
         _DOCS + "23-checks-and-diagnostics.md#websocket-method-dependency-preflight",
     ),
     "canon.providers.E003": _Explanation(
@@ -245,7 +245,7 @@ _EXPLANATIONS = {
         "An integration binds a dependency already supplied by a feature, another provider phase or an override.",
         "An integration's final_providers() binds a service already supplied by a feature.",
         "Remove the duplicate binding or wrap the existing binding with a Dishka decorator in final_providers(). To allow an application to replace an integration binding with Composition.override(...), declare it in providers().",
-        _DOCS + "05-composition.md#overriding-providers-in-tests",
+        _DOCS + "05-composition.md#testing",
     ),
     "canon.providers.E007": _Explanation(
         "A composition middleware injects a service that the prepared container cannot supply at APP scope, or also receives that argument explicitly.",
