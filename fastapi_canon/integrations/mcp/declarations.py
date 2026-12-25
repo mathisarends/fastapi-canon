@@ -47,7 +47,11 @@ class Mcp(McpOptions):
         root = context.root_router
         path = self.path if root is None else root.prefix + self.path
         try:
-            runtime = prepare_runtime(self, context.container)
+            runtime = prepare_runtime(
+                self,
+                context.container,
+                mount_path=context.app.root_path.rstrip("/") + path,
+            )
         except FeatureConfigurationError as error:
             raise IntegrationError(
                 "canon.mcp.E002",
@@ -56,14 +60,14 @@ class Mcp(McpOptions):
                 "borrow the APP container without starting resources.",
             ) from error
         try:
-            validate_routes(
+            discovery = validate_routes(
                 context.app, context.routers, path, discovery=runtime.discovery
             )
         except FeatureConfigurationError as error:
             raise IntegrationError(
                 "canon.mcp.E001",
                 str(error),
-                "Move the conflicting HTTP route or choose a different MCP path.",
+                "Reserve the reported HTTP method and path for MCP or its provider metadata.",
             ) from error
         name = self.name if self.name is not None else context.app.title
         try:
@@ -97,7 +101,7 @@ class Mcp(McpOptions):
                 path=path,
                 container=container,
                 server=server,
-                discovery=runtime.discovery,
+                discovery=discovery,
             ),
             mcp_endpoints=(McpEndpointInfo(path, authenticated),),
             mcp_operations=tuple(

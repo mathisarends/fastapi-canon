@@ -112,13 +112,18 @@ def validate_routes(
     path: str,
     *,
     discovery: Sequence[Route],
-) -> None:
+) -> tuple[Route, ...]:
     methods: tuple[str, ...] = ("GET", "POST", "DELETE")
     endpoints = [
         (path, methods),
         (path + "/", methods),
         *((item.path, tuple(sorted(item.methods or {"GET"}))) for item in discovery),
     ]
+    omit_alias = False
+    has_oauth_metadata = any(
+        item.path.startswith("/.well-known/oauth-authorization-server")
+        for item in discovery
+    )
     for router in (app.router, *routers):
         for route in router.routes:
             for endpoint, verbs in endpoints:
@@ -133,10 +138,22 @@ def validate_routes(
                     if match is Match.FULL or (
                         endpoint == path and match is Match.PARTIAL
                     ):
+                        if (
+                            endpoint == "/.well-known/openid-configuration"
+                            and endpoint != path
+                            and has_oauth_metadata
+                        ):
+                            omit_alias = True
+                            continue
                         raise FeatureConfigurationError(
                             f"MCP path {path!r} conflicts with an existing route "
                             f"matching {method} {endpoint}"
                         )
+    return tuple(
+        route
+        for route in discovery
+        if not omit_alias or route.path != "/.well-known/openid-configuration"
+    )
 
 
 def _with_application_container(

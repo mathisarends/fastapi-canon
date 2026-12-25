@@ -5,7 +5,7 @@ from typing import Annotated, Any
 
 import pytest
 from dishka import Provider, Scope, provide
-from fastapi import Depends, FastAPI, Header
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.testclient import TestClient
 from fastmcp import Context
@@ -523,3 +523,42 @@ def test_test_selection_builds_without_the_integration() -> None:
 
     with TestClient(app) as http:
         assert http.post("/mcp").status_code == 404
+
+
+@pytest.mark.parametrize(
+    ("status", "detail"), [(401, "Unauthorized"), (403, "Forbidden")]
+)
+async def test_http_gate_denials_keep_a_safe_mcp_error(
+    status: int, detail: str
+) -> None:
+    @gate()
+    def locked() -> bool:
+        raise HTTPException(
+            status, "private credentials", headers={"WWW-Authenticate": "private"}
+        )
+
+    router = Router(namespace="projects", requires=locked)
+
+    @router.mcp.tool()
+    async def lookup() -> str:
+        pytest.fail("the gate denied this call")
+
+    @router.mcp.prompt()
+    async def review() -> str:
+        pytest.fail("the gate denied this prompt")
+
+    @router.mcp.resource("projects://status")
+    async def summary() -> str:
+        pytest.fail("the gate denied this resource")
+
+    app = application(router, providers=())
+    expected = {"code": f"http_{status}", "detail": detail}
+    failed, text = await call(app, "projects_lookup")
+    assert failed and json.loads(text) == expected
+    async with connected(app) as agent:
+        with pytest.raises(McpError) as prompt:
+            await agent.get_prompt("projects_review")
+        assert json.loads(str(prompt.value)) == expected
+        with pytest.raises(McpError) as resource:
+            await agent.read_resource("projects://projects/status")
+        assert json.loads(str(resource.value)) == expected

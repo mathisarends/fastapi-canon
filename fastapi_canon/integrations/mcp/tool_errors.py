@@ -28,12 +28,13 @@ from fastmcp.exceptions import ValidationError as ArgumentError
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from mcp import MCPError
 from pydantic import ValidationError
+from starlette.exceptions import HTTPException
 
 from fastapi_canon.diagnostics import McpKind
 from fastapi_canon.error import AnyError
 from fastapi_canon.error.issues import ValidationIssue, validation_issues
 from fastapi_canon.error.rendering import render_problem_payload
-from fastapi_canon.error.types import JsonValue
+from fastapi_canon.error.types import JsonValue, http_problem_title
 
 from .admission import GateInputError
 
@@ -138,6 +139,19 @@ class _Translation:
         except Exception as exception:
             declared = (self._errors.get(base) for base in type(exception).__mro__)
             error = next((error for error in declared if error is not None), None)
+            if (
+                error is None
+                and isinstance(exception, HTTPException)
+                and 400 <= exception.status_code < 500
+            ):
+                status = exception.status_code
+                rejection = {
+                    "code": f"http_{status}",
+                    "detail": http_problem_title(status),
+                }
+                raise _REJECTED[self._kind](
+                    json.dumps(rejection), log_level=WARNING
+                ) from None
             if error is None:
                 logger.exception("Undeclared failure in MCP %s", self._kind)
                 raise _internal_failure(self._kind) from exception
