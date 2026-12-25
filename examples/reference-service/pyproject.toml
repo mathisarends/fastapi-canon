@@ -49,7 +49,7 @@ build-backend = "uv_build"
 module-name = "app"
 
 [tool.fastapi-canon.database]
-target = "app.main:app"
+app = "app.main:app"
 
 [tool.pytest.ini_options]
 pythonpath = ["../../tests/fixtures"]

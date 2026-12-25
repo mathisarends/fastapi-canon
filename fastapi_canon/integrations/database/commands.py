@@ -2,13 +2,20 @@ from __future__ import annotations
 
 import argparse
 import asyncio
-import importlib
+from pathlib import Path
 from typing import TYPE_CHECKING, NoReturn
 
+from fastapi import FastAPI
+
 from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.targets import (
+    application_from,
+    application_path,
+    resolve_reference,
+)
 
 if TYPE_CHECKING:
-    from .database import InstalledDatabase
+    from .database import Database, InstalledDatabase
     from .schema import DatabaseSchema
 
 
@@ -16,7 +23,16 @@ def run_migrations(target: str, *arguments: str) -> None:
     _reject_running_loop()
     parser = _ArgumentParser(prog="run_migrations")
     add_operations(parser)
-    run_operation(target, parser.parse_args(arguments))
+    from .database import Database
+
+    args = parser.parse_args(arguments)
+    with application_path(Path.cwd()):
+        value = resolve_reference(target)
+        if isinstance(value, Database):
+            run_operation(value, args)
+        else:
+            with application_from(value, target) as app:
+                run_operation(app, args)
 
 
 def _reject_running_loop() -> None:
@@ -74,10 +90,21 @@ def add_operations(parser: argparse.ArgumentParser) -> None:
     commands.add_parser("check", help="Check revisions and model/schema drift")
 
 
-def run_operation(target: str, args: argparse.Namespace) -> None:
-    if target.count(":") != 1:
-        raise ConfigurationError("Database target must be module:attribute")
-    installed = _resolve(target)
+def run_operation(value: Database | FastAPI, args: argparse.Namespace) -> None:
+    from .database import Database, installed_database
+
+    if isinstance(value, Database):
+        _operate(value.resolve(()), args)
+        return
+    installed = installed_database(value)
+    if installed is None:
+        raise ConfigurationError(
+            "Target an application or factory whose Composition enables one Database"
+        )
+    _operate(installed, args)
+
+
+def _operate(installed: InstalledDatabase, args: argparse.Namespace) -> None:
     if args.operation == "tables":
         _print_tables(installed.schema)
         return
@@ -111,28 +138,6 @@ def run_operation(target: str, args: argparse.Namespace) -> None:
                     await migrations.check(engine)
 
     asyncio.run(operate())
-
-
-def _resolve(target: str) -> InstalledDatabase:
-    from fastapi import FastAPI
-
-    from .database import (
-        Database,
-        installed_database,
-    )
-
-    module, attribute = target.split(":")
-    value = getattr(importlib.import_module(module), attribute)
-    if isinstance(value, Database):
-        return value.resolve(())
-    app = value() if callable(value) and not isinstance(value, FastAPI) else value
-    installed = installed_database(app) if isinstance(app, FastAPI) else None
-    if installed is None:
-        raise ConfigurationError(
-            "Target must be a Database, or an application or application "
-            "factory whose Composition enables one"
-        )
-    return installed
 
 
 def _print_tables(schema: DatabaseSchema | None) -> None:

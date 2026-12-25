@@ -5,10 +5,11 @@ import subprocess
 import sys
 from collections.abc import Sequence
 from contextlib import redirect_stderr, redirect_stdout
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from typing import Any
 
+from fastapi_canon.configuration import config_path
 from fastapi_canon.errors import CanonError
 
 from .config import load_config
@@ -29,6 +30,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         dest="configs",
         help="Version-2 configuration (default: fastapi-canon.toml, otherwise pyproject.toml); "
         "one service each, generated in its own process when repeated",
+    )
+    parser.add_argument(
+        "--app",
+        help="Override the configured app with module:app or a synchronous app factory",
     )
     parser.add_argument(
         "--target",
@@ -63,19 +68,22 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Text (default) summary or versioned JSON report",
     )
     args = parser.parse_args(argv)
+    if args.app is not None and (len(args.configs) > 1 or args.offline):
+        return _fail(
+            args,
+            "--app needs a single config and live generation",
+            offline=args.offline,
+        )
     if len(args.configs) > 1:
         return _generate_each(args)
     captured = io.StringIO()
     offline = args.offline
     try:
         with redirect_stdout(captured), redirect_stderr(captured):
-            if args.configs:
-                path = args.configs[0]
-            elif Path("fastapi-canon.toml").exists():
-                path = Path("fastapi-canon.toml")
-            else:
-                path = Path("pyproject.toml")
+            path = args.configs[0] if args.configs else config_path()
             config = load_config(path)
+            if args.app is not None:
+                config = replace(config, app=args.app)
             offline = offline or config.app is None
             results = generate(
                 config,

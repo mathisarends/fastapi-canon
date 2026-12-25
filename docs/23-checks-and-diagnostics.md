@@ -227,9 +227,9 @@ that raises prevents installation.
 ## CLI and JSON
 
 ```console
-fastapi-canon check composition app.bootstrap:composition
+fastapi-canon check composition --composition app.bootstrap:composition
 fastapi-canon check composition --app app.main:create_app --require-complete --format json
-fastapi-canon inspect app.main:app --format json
+fastapi-canon inspect --app app.main:app --format json
 ```
 
 Pass a composition, an app or an app factory. The

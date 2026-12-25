@@ -148,6 +148,43 @@ def test_installed_export_accepts_importable_module_names(tmp_path: Path) -> Non
     assert document["info"]["title"] == "Local app"
 
 
+@pytest.mark.parametrize(
+    "arguments",
+    [
+        ("inspect",),
+        ("check", "composition"),
+        ("contracts", "export", "--output-dir", "saved"),
+        ("generate",),
+    ],
+    ids=["inspect", "check", "export", "generate"],
+)
+def test_app_setting_is_shared_and_can_be_overridden(
+    application_module: Path, arguments: tuple[str, ...]
+) -> None:
+    config = application_module / "fastapi-canon.toml"
+    content = (
+        'app = "targets:nested.factory"\n'
+        "[codegen]\nversion = 2\n"
+        '[codegen.targets.web]\nlanguage = "typescript"\n'
+        'generator = "app-sdk"\noutput = "sdk"\n'
+    )
+    config.write_text(content, encoding="utf-8")
+    run = _run_installed_cli(application_module, *arguments)
+    assert run.returncode == 0, run.stderr
+    config.write_text(
+        content.replace("targets:nested.factory", "missing:app"), encoding="utf-8"
+    )
+    override = _run_installed_cli(
+        application_module.parent,
+        *arguments,
+        "--config",
+        str(config),
+        "--app",
+        "targets:nested.factory",
+    )
+    assert override.returncode == 0, override.stderr
+
+
 def _message_description(root: Path) -> str:
     document = json.loads((root / "contracts/openapi.json").read_text("utf-8"))
     return document["components"]["schemas"]["Message"]["description"]
@@ -299,11 +336,12 @@ def _run(
     output_format: str = "json",
 ) -> subprocess.CompletedProcess[str]:
     if kind == "inspect":
-        arguments = ["inspect", reference, "--format", output_format]
+        arguments = ["inspect", "--app", reference, "--format", output_format]
     elif kind == "check":
         arguments = [
             "check",
             "composition",
+            "--composition",
             "targets:composition",
             "--app",
             reference,

@@ -135,7 +135,7 @@ async def finish() -> None: ...
 MCP joins names with underscores. Included routers keep their own namespace.
 Without one, use the local name. Prefixes, tags and feature names leave IDs
 unchanged. A custom `generate_unique_id_function=` replaces HTTP ID generation.
-Check duplicates with `fastapi-canon check composition app:composition`.
+Check duplicates with `fastapi-canon check composition --composition app:composition`.
 
 ## Give a router its own WebSocket
 

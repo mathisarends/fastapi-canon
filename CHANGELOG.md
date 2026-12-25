@@ -139,6 +139,13 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   or `closeCode`, including `closeCode` on WebRTC session results. Read timeout
   durations from `timeout_seconds` or `timeoutMs`. Use `numeric_code` or
   `numericCode` for JSON-RPC numbers. See [SDK errors](docs/06-codegen.md#errors-in-clients).
+- Use `inspect --app module:app` and `check composition --composition module:composition`
+  in place of positional targets. Set [`app`](docs/22-contracts.md#application-target-rules)
+  once for a project. `--app` overrides it for one configuration.
+- Replace `[database] target` with `app` for an application or synchronous factory,
+  or `database` for a `Database` instance. Use the corresponding `db --app` or
+  `db --database` option. Select only one configuration for `db`, `inspect` and
+  `contracts export`.
 
 ### Added
 

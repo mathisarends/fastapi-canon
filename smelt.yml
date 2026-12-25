@@ -72,6 +72,7 @@ architecture:
         allow: [pydantic]
       modules:
         - fastapi_canon.errors
+        - fastapi_canon.configuration
         - fastapi_canon.error.types
         - fastapi_canon.error.error
         - fastapi_canon.error.problem
@@ -122,6 +123,7 @@ architecture:
               pydantic_core, fastmcp, anyio, structlog]
       modules:
         - fastapi_canon.composition
+        - fastapi_canon.targets
         - fastapi_canon.routing.api_router
         - fastapi_canon.routing.websocket_router
         - fastapi_canon.routing.webrtc_router
@@ -216,7 +218,6 @@ architecture:
           - fastmcp
           - structlog
       modules:
-        - fastapi_canon.cli.application
         - fastapi_canon.codegen
         - fastapi_canon.sse.codegen
         - fastapi_canon.websockets.codegen

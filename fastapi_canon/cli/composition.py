@@ -12,11 +12,12 @@ from fastapi import FastAPI
 
 from fastapi_canon.checks import load_applications
 from fastapi_canon.composition import Composition, check_app, inspect_app
-from fastapi_canon.composition.installation import close_installed_app
+from fastapi_canon.configuration import config_path
 from fastapi_canon.diagnostics import CheckReport, CompositionInfo, ErrorInfo
 from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.targets import load_reference
 
-from .application import load_reference, open_application
+from .application import application_target, installed_application
 
 
 def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
@@ -39,12 +40,11 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
         ),
     )
     parser.add_argument(
-        "target",
-        nargs=None if inspect else "?",
+        "--app",
         help=(
             "module:app or module:factory; dotted attributes are supported"
             if inspect
-            else "module:composition resolving to a Composition instance; dotted attributes are supported"
+            else "Check module:app or a synchronous factory called without arguments (default: a fresh FastAPI app)"
         ),
     )
     parser.add_argument(
@@ -53,10 +53,17 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
         default="text",
         help="Output format: text (default) or a JSON snapshot/check report",
     )
-    if not inspect:
+    if inspect:
         parser.add_argument(
-            "--app",
-            help="Check against module:app or a synchronous factory called without arguments (default: a fresh FastAPI app)",
+            "--config",
+            type=Path,
+            action="append",
+            help="Read app from fastapi-canon.toml or pyproject.toml",
+        )
+    else:
+        parser.add_argument(
+            "--composition",
+            help="module:composition resolving to a Composition instance; dotted attributes are supported",
         )
         parser.add_argument(
             "--require-complete",
@@ -76,25 +83,31 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
             type=Path,
             dest="configs",
             help="fastapi-canon.toml or pyproject.toml naming the app in [checks.composition] or [codegen]; "
-            "one application each, checked in its own process when repeated; not combined with a target or --app",
+            "one application each, checked in its own process when repeated; --app overrides a single config",
         )
     args = parser.parse_args(arguments)
-    if not inspect and args.configs:
-        if args.target is not None or args.app:
-            return _fail(
-                args.format, "--config cannot be combined with a target or --app"
-            )
+    if inspect:
+        try:
+            args.app, root = application_target(args.app, args.config)
+        except (OSError, ValueError) as error:
+            return _fail(args.format, str(error))
+        return _run(args, inspect=True, root=root)
+    if not args.configs and args.composition is None and args.app is None:
+        args.configs = [config_path()]
+    if args.configs:
+        if args.composition is not None:
+            return _fail(args.format, "--config cannot be combined with --composition")
         return _check_configured(args)
     return _run(args, inspect=inspect, root=Path.cwd())
 
 
 def _check_configured(args: argparse.Namespace) -> int:
     try:
-        applications = load_applications(args.configs)
+        applications = load_applications(args.configs, app=args.app)
         for item in applications:
             if item.composition is None:
                 raise ConfigurationError(
-                    f"{item.path}: name the app in [checks.composition] or [codegen]"
+                    f"{item.path}: set app or pass --app module:app"
                 )
     except (OSError, ValueError) as error:
         return _fail(args.format, str(error))
@@ -156,25 +169,25 @@ def _run(
     result: CompositionInfo | CheckReport
     try:
         if inspect:
-            with open_application(
-                args.target, root=root, close_factory=close_installed_app
-            ) as app:
+            with installed_application(args.app, root=root) as app:
                 result = inspect_app(app)
-        elif args.target is not None or args.app:
+        elif args.composition is not None or args.app:
             target = None
-            if args.target is not None:
-                target = load_reference(args.target, root=root)
+            if args.composition is not None:
+                target = load_reference(args.composition, root=root)
                 if not isinstance(target, Composition):
                     raise ConfigurationError("check target must be a Composition")
             application = (
-                open_application(args.app, root=root, close_factory=close_installed_app)
+                installed_application(args.app, root=root)
                 if args.app
                 else nullcontext(FastAPI())
             )
             with application as app:
                 result = check_app(app) if target is None else target.check(app)
         else:
-            raise ConfigurationError("Supply a composition target or --app module:app")
+            raise ConfigurationError(
+                "Supply --composition module:composition or --app module:app"
+            )
     except (ImportError, AttributeError, ValueError, TypeError) as error:
         return _fail(args.format, str(error))
     if args.format == "json":

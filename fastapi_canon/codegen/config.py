@@ -1,10 +1,10 @@
 import keyword
-import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 from types import MappingProxyType
 from typing import cast
 
+from fastapi_canon.configuration import read_configuration
 from fastapi_canon.errors import ConfigurationError
 
 from .generators import HttpClient, TargetConfig, load_generator
@@ -20,19 +20,15 @@ class Configuration:
 
 def load_config(path: Path) -> Configuration:
     path = path.resolve()
-    document = tomllib.loads(path.read_text(encoding="utf-8"))
-    raw = (
-        document.get("tool", {}).get("fastapi-canon", {})
-        if path.name == "pyproject.toml"
-        else document
-    )
-    raw = raw.get("codegen", {})
+    document = read_configuration(path)
+    raw = document.codegen
     _keys(raw, {"version", "app", "contracts", "targets"}, "codegen")
+    assert isinstance(raw, dict)
     if raw.get("version") != 2:
         raise ConfigurationError(
             "Use codegen version = 2; version 1 domain SDK generation was removed. See docs/06-codegen.md for migration."
         )
-    app = raw.get("app")
+    app = raw.get("app", document.app)
     if app is not None and (not isinstance(app, str) or not app):
         raise ConfigurationError(
             "codegen.app must name an application or zero-argument factory"

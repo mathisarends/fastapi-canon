@@ -1,117 +1,40 @@
-import asyncio
-import inspect
-import sys
-from collections.abc import Callable, Coroutine, Iterator
-from contextlib import contextmanager
-from importlib import import_module
+from collections.abc import Sequence
+from contextlib import AbstractContextManager
 from pathlib import Path
-from typing import Any
 
 from fastapi import FastAPI
 
+from fastapi_canon.composition.installation import close_installed_app
+from fastapi_canon.configuration import config_path, configured_app, read_configuration
 from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.targets import open_application
 
 
-@contextmanager
-def open_application(
-    reference: str,
-    *,
-    root: Path,
-    close_factory: Callable[[FastAPI], Coroutine[Any, Any, None]] | None = None,
-) -> Iterator[FastAPI]:
-    with application_path(root):
-        value = _load_reference(reference)
-        factory = callable(value) and not isinstance(value, FastAPI)
-        if factory:
-            value = _resolve_factory(value, reference)
-        if not isinstance(value, FastAPI):
-            raise TypeError(
-                f"{reference} must resolve to a FastAPI application or a zero-argument factory returning one"
-            )
-        try:
-            yield value
-        finally:
-            if factory and close_factory is not None:
-                try:
-                    asyncio.run(close_factory(value))
-                except (Exception, SystemExit) as error:  # noqa: BLE001 -- user-defined teardown can raise arbitrary errors
-                    raise ConfigurationError(
-                        f"Cannot close app from factory {reference!r} ({type(error).__name__})"
-                    ) from None
+def installed_application(
+    reference: str, *, root: Path
+) -> AbstractContextManager[FastAPI]:
+    return open_application(reference, root=root, close_factory=close_installed_app)
 
 
-def load_reference(reference: str, *, root: Path) -> Any:
-    with application_path(root):
-        return _load_reference(reference)
+def application_target(
+    app: str | None, paths: Sequence[Path] | None
+) -> tuple[str, Path]:
+    path = one_config(paths)
+    if app is not None:
+        return app, Path.cwd() if path is None else path.parent
+    if path is None:
+        path = config_path().resolve()
+        if not path.is_file():
+            raise ConfigurationError("Supply --app module:app or --config")
+    target = configured_app(read_configuration(path))
+    if not isinstance(target, str) or not target.strip():
+        raise ConfigurationError(f"{path}: set app or pass --app module:app")
+    return target, path.parent
 
 
-def _load_reference(reference: str) -> Any:
-    module, separator, attribute = reference.partition(":")
-    attributes = attribute.split(".")
-    if (
-        not separator
-        or "/" in module
-        or "\\" in module
-        or not all(module.split("."))
-        or not all(part.isidentifier() for part in attributes)
-    ):
-        raise ConfigurationError(
-            f"Invalid target {reference!r}; use an explicit module:attribute target with optional dotted attributes"
-        )
-    try:
-        value: Any = import_module(module)
-    except (Exception, SystemExit) as error:  # noqa: BLE001 -- application imports may fail arbitrarily
-        raise ConfigurationError(
-            f"Cannot import {reference!r} ({type(error).__name__}); check the module path and move runtime configuration into lifespan or runtime dependencies"
-        ) from None
-    try:
-        for part in attributes:
-            value = getattr(value, part)
-    except (Exception, SystemExit) as error:  # noqa: BLE001 -- attribute access runs application code
-        raise ConfigurationError(
-            f"Cannot resolve attribute in {reference!r} ({type(error).__name__}); check each dotted attribute"
-        ) from None
-    return value
-
-
-def _resolve_factory(value: Any, reference: str) -> Any:
-    call = inspect.getattr_static(type(value), "__call__", None)
-    if inspect.iscoroutinefunction(value) or inspect.iscoroutinefunction(call):
-        raise TypeError(f"{reference!r} must use a synchronous app factory")
-    if (
-        inspect.isgeneratorfunction(value)
-        or inspect.isasyncgenfunction(value)
-        or inspect.isgeneratorfunction(call)
-        or inspect.isasyncgenfunction(call)
-    ):
-        raise TypeError(f"{reference!r} cannot use a generator factory")
-    try:
-        inspect.signature(value).bind()
-    except (Exception, SystemExit):  # noqa: BLE001 -- signature inspection runs application code
-        raise TypeError(
-            f"{reference!r} must be an inspectable zero-argument factory"
-        ) from None
-    try:
-        result = value()
-    except (Exception, SystemExit) as error:  # noqa: BLE001 -- application factories may fail arbitrarily
-        raise ConfigurationError(
-            f"Cannot call factory {reference!r} ({type(error).__name__}); move runtime configuration into lifespan or runtime dependencies"
-        ) from None
-    if inspect.isawaitable(result) or inspect.isasyncgen(result):
-        if inspect.iscoroutine(result):
-            result.close()
-        raise TypeError(f"{reference!r} must use a synchronous app factory")
-    if inspect.isgenerator(result):
-        result.close()
-        raise TypeError(f"{reference!r} cannot return a generator from its factory")
-    return result
-
-
-@contextmanager
-def application_path(root: Path) -> Iterator[None]:
-    previous = sys.path[:]
-    sys.path.insert(0, str(root))
-    try:
-        yield
-    finally:
-        sys.path[:] = previous
+def one_config(paths: Sequence[Path] | None) -> Path | None:
+    if not paths:
+        return None
+    if len(paths) > 1:
+        raise ConfigurationError("This command accepts a single --config")
+    return paths[0].resolve()

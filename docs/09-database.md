@@ -247,7 +247,7 @@ For multiple readers, implement atomic claims and recovery in your store.
 
 ```toml
 [database]
-target = "app.main:create_app"
+app = "app.main:create_app"
 ```
 
 Use `fastapi-canon.toml`, or `[tool.fastapi-canon.database]` in
@@ -261,11 +261,11 @@ fastapi-canon db upgrade head
 fastapi-canon db check
 ```
 
-Run `upgrade` once per deployment, before workers start. An image without
-the configuration names the target.
+Run `upgrade` once before starting workers. For a `Database`, set `database`
+in `[database]` or pass `--database module:service.db`.
 
 ```console
-fastapi-canon db --database app.main:create_app upgrade head
+fastapi-canon db --app app.main:create_app upgrade head
 ```
 
 From synchronous code, call

@@ -8,8 +8,9 @@ from pathlib import Path
 from fastapi_canon.codegen import contract_kinds
 from fastapi_canon.contracts import export_contracts
 from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.targets import open_application
 
-from .application import open_application
+from .application import application_target
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -20,8 +21,13 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     export.add_argument(
         "--app",
-        required=True,
         help="module:attribute of an app or zero-argument app factory",
+    )
+    export.add_argument(
+        "--config",
+        type=Path,
+        action="append",
+        help="Read app from fastapi-canon.toml or pyproject.toml",
     )
     export.add_argument("--output-dir", required=True, type=Path)
     export.add_argument(
@@ -41,7 +47,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     try:
         kinds = tuple(args.kind) if args.kind else None
-        with open_application(args.app, root=Path.cwd()) as app:
+        reference, root = application_target(args.app, args.config)
+        with open_application(reference, root=root) as app:
             contracts = export_contracts(app, kinds=kinds, base_url=args.base_url)
         if contracts.openapi is not None:
             from fastapi_canon.sse.codegen import validate_contract

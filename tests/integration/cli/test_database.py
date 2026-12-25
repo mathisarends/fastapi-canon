@@ -9,6 +9,34 @@ import pytest
 from fastapi_canon.cli.database import main
 
 
+def test_database_target_loads_dotted_attributes(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "nested_database.py").write_text(
+        "from types import SimpleNamespace\n"
+        "from fastapi_canon.integrations.database import Database\n"
+        "from sqlalchemy import Column, Integer, MetaData, Table\n"
+        "from fastapi_canon import Feature\n"
+        "items = Table('items', MetaData(), Column('id', Integer, primary_key=True))\n"
+        "feature = Feature(name='items', tables=[items])\n"
+        "db = Database(url='sqlite:///unused.db', schema_features=[feature])\n"
+        "service = SimpleNamespace(db=db)\n",
+        encoding="utf-8",
+    )
+    arguments = ["--config", str(tmp_path / "fastapi-canon.toml")]
+    assert main([*arguments, "--database", "nested_database:service.db", "tables"]) == 0
+    assert "Feature" in capsys.readouterr().out
+    assert main([*arguments, "--database", "nested_database:service", "tables"]) == 2
+    assert "Database instance" in capsys.readouterr().err
+    assert main([*arguments, "--app", "nested_database:service.db", "tables"]) == 2
+    assert "FastAPI application" in capsys.readouterr().err
+    assert (
+        main([*arguments, "--database", "nested_database:service.unknown", "tables"])
+        == 2
+    )
+    assert "dotted attribute" in capsys.readouterr().err
+
+
 def test_offline_tables_include_schema_owners_outside_the_worker(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -30,7 +58,7 @@ def test_offline_tables_include_schema_owners_outside_the_worker(
             [
                 "--config",
                 str(tmp_path / "pyproject.toml"),
-                "--database",
+                "--app",
                 "offline_worker:app",
                 "tables",
             ]
@@ -71,7 +99,7 @@ def test_partial_runtime_cannot_accidentally_generate_a_drop(
             [
                 "--config",
                 str(tmp_path / "pyproject.toml"),
-                "--database",
+                "--database" if target == "full" else "--app",
                 f"partial_worker:{target}",
                 *args,
             ]
@@ -114,7 +142,7 @@ def test_installed_command_keeps_the_working_directory(tmp_path: Path) -> None:
     working_directory.mkdir()
     configuration = project / "pyproject.toml"
     configuration.write_text(
-        '[tool.fastapi-canon.database]\ntarget = "db_config:database"\n',
+        '[tool.fastapi-canon.database]\ndatabase = "db_config:database"\n',
         encoding="utf-8",
     )
     (project / "db_config.py").write_text(
@@ -196,10 +224,10 @@ def test_shared_configuration_names_the_target_and_ordered_revisions(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "fastapi-canon.toml").write_text(
-        '[database]\ntarget = "ordered:database"\n', encoding="utf-8"
+        '[database]\ndatabase = "ordered:database"\n', encoding="utf-8"
     )
     (tmp_path / "pyproject.toml").write_text(
-        '[tool.fastapi-canon.database]\ntarget = "unused:database"\n',
+        '[tool.fastapi-canon.database]\ndatabase = "unused:database"\n',
         encoding="utf-8",
     )
     (tmp_path / "ordered.py").write_text(
@@ -243,7 +271,7 @@ def test_unrelated_settings_and_a_retired_column_do_not_block_the_command(
 ) -> None:
     configuration = tmp_path / "fastapi-canon.toml"
     configuration.write_text(
-        'name = 1\n[database]\ntarget = "contracted:before"\n'
+        'name = 1\n[database]\ndatabase = "contracted:before"\n'
         '[checks.errors]\nroots = ["src"]\nreference-roots = ["tests"]\n',
         encoding="utf-8",
     )
@@ -287,12 +315,24 @@ def test_unrelated_settings_and_a_retired_column_do_not_block_the_command(
 @pytest.mark.parametrize(
     ("configuration", "message"),
     [
-        pytest.param("", "[database] target", id="missing-target"),
+        pytest.param("", "[database] app or database", id="missing-target"),
         pytest.param(
-            "[database]\ntarget = 3\n", "[database] target", id="invalid-target"
+            '[database]\ntarget = "app:database"\n',
+            "unknown settings in database: target",
+            id="retired-target",
         ),
         pytest.param(
-            '[database]\ntarget = "app:database"\nurl = "sqlite://"\n',
+            '[database]\napp = "app:app"\ndatabase = "app:database"\n',
+            "select only one",
+            id="conflicting-targets",
+        ),
+        pytest.param(
+            "[database]\ndatabase = 3\n",
+            "[database] app or database",
+            id="invalid-target",
+        ),
+        pytest.param(
+            '[database]\ndatabase = "app:database"\nurl = "sqlite://"\n',
             "unknown settings in database: url",
             id="unknown-setting",
         ),
@@ -315,7 +355,7 @@ def test_application_target_migrates_the_tables_its_features_contribute(
     tmp_path: Path,
 ) -> None:
     (tmp_path / "pyproject.toml").write_text(
-        '[tool.fastapi-canon.database]\ntarget = "db_app:create_app"\n',
+        '[tool.fastapi-canon.database]\napp = "db_app:create_app"\n',
         encoding="utf-8",
     )
     (tmp_path / "db_app.py").write_text(
@@ -370,14 +410,14 @@ def test_application_target_migrates_the_tables_its_features_contribute(
     without_tables = run("--database", "db_app:database", "check")
     assert without_tables.returncode == 2
     assert "no metadata" in without_tables.stderr
-    without_database = run("--database", "db_app:plain_app", "check")
+    without_database = run("--app", "db_app:plain_app", "check")
     assert without_database.returncode == 2
     assert "Composition enables one" in without_database.stderr
 
 
 def test_composed_tables_keep_foreign_keys_of_a_default_schema(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text(
-        '[tool.fastapi-canon.database]\ntarget = "schema_app:create_app"\n',
+        '[tool.fastapi-canon.database]\napp = "schema_app:create_app"\n',
         encoding="utf-8",
     )
     (tmp_path / "schema_app.py").write_text(
