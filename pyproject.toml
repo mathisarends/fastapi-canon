@@ -98,9 +98,7 @@ dev = [
     "pytest-asyncio>=1.4",
     "pytest-cov>=6",
     "pytest>=9.1",
-    "ruff>=0.15",
-    "smelt-cli==0.34.0",
-    "house-policy",
+    "smelt-cli[policy]==0.36.0",
     "ty==0.0.81",
     "twine>=7,<8",
     "types-jsonschema>=4.26",
@@ -112,7 +110,6 @@ dev = [
 [tool.uv.sources]
 fastapi-canon-reference = { path = "examples/reference-service", editable = true }
 fastapi-canon = { workspace = true }
-house-policy = { git = "https://github.com/mathisarends/smelt", tag = "v0.34.0", subdirectory = "policies" }
 
 [tool.fastapi-canon.database]
 app = "examples.database.app:app"

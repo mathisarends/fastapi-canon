@@ -48,10 +48,6 @@ def _main() -> None:
                 "--frozen",
                 "smelt",
                 "check",
-                "--config",
-                "smelt.yml",
-                "--fail-on",
-                "warning",
                 python=False,
             )
         elif gate == "lint":

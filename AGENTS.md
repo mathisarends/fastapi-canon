@@ -3,7 +3,7 @@
 Read [VISION.md](VISION.md) for scope and [architecture](docs/contributing/architecture.md)
 for where code belongs.
 
-- Before coding, run `uv run --frozen smelt context <path>`. Fix Smelt and Ruff
+- After an edit, run `uv run --frozen smelt check --changed`. Fix Smelt and Ruff
   findings without weakening rules or adding broad exclusions.
 - Change generators or templates, then [regenerate clients](docs/contributing/development.md#regenerate-clients).
   Never edit generated files by hand.

@@ -35,7 +35,6 @@ class InMemorySocketFactory:
         self._rejections: deque[HandshakeRejected] = deque()
         self._closed = False
 
-    # smelt: ignore-next[typing/redundant-optional-collection] -- clients pass None
     async def __call__(
         self,
         url: str,
@@ -206,11 +205,14 @@ class _ASGIConnection:
             problem = Problem.model_validate_json(bytes(self._body))
         except ValidationError:
             problem = None
+        reason = (
+            self._body.decode("utf-8", errors="replace")
+            if problem is None
+            else problem.code
+        )
         return HandshakeRejected(
             status=status,
             close_code=close_code(status),
-            reason=self._body.decode("utf-8", errors="replace")
-            if problem is None
-            else problem.code,
+            reason=reason,
             problem=problem,
         )

@@ -1,6 +1,6 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.34.0/smelt.schema.json
-version: 4
-extends: [pkg:house_policy/base.yml]
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.36.0/docs/schema/smelt.schema.json
+version: 5
+extends: [.smelt/base.yml]
 project:
   root_packages: [fastapi_canon, app, scripts, examples]
   source_roots: [., examples/reference-service/src]
@@ -79,9 +79,9 @@ architecture:
         - fastapi_canon.error.rendering
         - fastapi_canon.error.contracts
         - fastapi_canon.diagnostics
-        - fastapi_canon.validation
         - fastapi_canon.service
         - fastapi_canon.media_types
+        - fastapi_canon.validation
         - fastapi_canon._version
     responses:
       may_depend_on: [values]
@@ -264,10 +264,8 @@ architecture:
       modules:
         - fastapi_canon.contracts
     reference-domain:
-      may_depend_on: []
       modules: [app.domain, app.features.tasks.domain]
     reference-application:
-      may_depend_on: []
       modules: [app.application]
     authentication-application:
       may_depend_on: [reference-application]
@@ -317,7 +315,6 @@ architecture:
         - app
   import_graph:
     transitive: true
-    type_checking: include
   importers:
     pydantic_settings:
       only: [fastapi_canon.integrations.settings, app.settings, app.authentication.infrastructure.settings]
@@ -385,7 +382,7 @@ style:
   errors: {base: fastapi_canon.errors.CanonError, allow: [TypeError]}
   third_party_reexports: [fastapi, starlette, pydantic, dishka, httpx, opentelemetry]
   discriminator_name: type
-  forbidden_class_affixes: [Base, Abstract, Impl, Helper, Manager, Util, Utils, Mixin, Interface]
+  forbidden_class_affixes: {extend: [Helper, Manager, Util, Utils, Mixin, Interface]}
 overrides:
   reference-application:
     match: app
@@ -396,7 +393,7 @@ overrides:
   composition-settings:
     match: fastapi_canon.composition
     rules:
-      complexity/excess-constructor-parameters: {severity: error, max: 10}
+      complexity/excess-constructor-parameters: {max: 10}
   generation-values:
     match: fastapi_canon.codegen
     style:
@@ -414,7 +411,6 @@ docs:
     "fastapi_canon/**/*.md": 250
 tests:
   layout: mirror
-  mirror: '{path}/test_{module}.py'
   mirror_suffixes: true
   forbidden_mock_paths: [tests/integration/**, tests/contract/**, tests/unit/error/**]
   mirror_exclude: [tests/unit/integrations/**, tests/integration/integrations/**,
@@ -441,14 +437,11 @@ tests:
     tests/unit/websockets/test_typed_socket_example.py,
   ]
 rules:
-  api/excess-package-import-paths: error
-  api/missing-facade-export: error
-  modeling/prefer-domain-exception: error
-  fastapi-canon/redundant-server-name: error
-  fastapi-canon/redundant-channel-name: error
-  docs/missing-document-budget: error
-  docs/excess-paragraph-words: {severity: error, max: 50}
-  tests/excess-patches: {severity: error, max: 1}
+  fastapi-canon/redundant-server-name: on
+  fastapi-canon/redundant-channel-name: on
+  docs/missing-document-budget: on
+  docs/excess-paragraph-words: {max: 50}
+  tests/excess-patches: {max: 1}
 ignore:
   - rule: layout/file-name-convention
     paths: [fastapi_canon/skills/fastapi-canon/agents/openai.yaml]

@@ -466,7 +466,7 @@ def test_generated_python_error_boundaries_are_smelt_clean(
     )
     (tmp_path / "smelt.yml").write_text(
         textwrap.dedent(f"""\
-            version: 4
+            version: 5
             project:
               root_packages: [{PACKAGE}]
               source_roots: [src]
@@ -477,10 +477,10 @@ def test_generated_python_error_boundaries_are_smelt_clean(
                   third_party: allow
                   modules: [{PACKAGE}]
             rules:
-              api/prefer-facade-import: warning
-              visibility/prefer-private-symbol: warning
-              architecture/forbidden-layer-dependency: error
-              architecture/shared-imports-feature: error
+              api/prefer-facade-import: on
+              visibility/prefer-private-symbol: on
+              architecture/forbidden-layer-dependency: on
+              architecture/shared-imports-feature: on
             """),
         encoding="utf-8",
     )
@@ -496,8 +496,6 @@ def test_generated_python_error_boundaries_are_smelt_clean(
             "smelt.yml",
             "--select",
             "api/prefer-facade-import,visibility/prefer-private-symbol",
-            "--fail-on",
-            "warning",
             *targets,
         ],
         cwd=tmp_path,
