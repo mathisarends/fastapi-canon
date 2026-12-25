@@ -12,12 +12,11 @@ import httpx
 import pytest
 from examples.sse.agent_runs.generated_python import Client
 from examples.sse.agent_runs.generated_python.models import RunRequest
-from fastapi_canon.codegen import write_generated_files
 from fastapi_canon.codegen.openapi import export_schema
-from fastapi_canon.sse.codegen import build_ir, generate_python, generate_typescript
+from fastapi_canon.sse.codegen import build_ir, generate_python
 from pydantic import ValidationError
 from tests.fixtures.sse.integration_app import app
-from tests.unit.sse.codegen.helpers import load_package
+from tests.unit.sse.codegen.helpers import load_package, typescript_sdk
 
 ROOT = Path(__file__).parents[3]
 
@@ -115,12 +114,13 @@ async def test_generated_python_client_over_real_http(server):
 @pytest.fixture(scope="module")
 def current_clients(tmp_path_factory):
     root = tmp_path_factory.mktemp("current_fastapi_clients")
-    contract = build_ir(export_schema(app))
+    document = export_schema(app)
+    contract = build_ir(document)
     python = {
         backend: generate_python(contract, http_client=backend)
         for backend in ("httpx", "httpx2")
     }
-    write_generated_files(root / "generated", generate_typescript(contract))
+    typescript_sdk(root / "generated", document).write()
     return root, python
 
 
@@ -269,6 +269,8 @@ def test_current_generated_typescript_client_streaming_and_cleanup(
             "--strict",
             "--target",
             "ES2022",
+            "--lib",
+            "ES2022,DOM,DOM.Iterable,ESNext.Disposable",
             "--module",
             "NodeNext",
             "--moduleResolution",

@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.codegen.openapi import ContractError, export_schema
-from fastapi_canon.sse.codegen import build_ir, generate_python, generate_typescript
+from fastapi_canon.sse.codegen import build_ir, generate_python
 from pydantic import BaseModel
 from tests.unit.sse.codegen.helpers import (
     compile_typescript,
@@ -82,10 +82,9 @@ def test_typescript_client_uses_only_operation_namespaces(tmp_path):
             "operationId": "default.delete",
         }
     }
-    files = generate_typescript(build_ir(document))
     result = compile_typescript(
         tmp_path,
-        files,
+        document,
         'import { createClient } from "./index.js";\n'
         'const client = createClient({ baseUrl: "http://test" });\n'
         "export const streams = [\n"

@@ -1,4 +1,4 @@
-import { createClient } from "./generated/index.js";
+import { createClient } from "./generated/src/index.js";
 import assert from "node:assert/strict";
 
 const baseUrl = process.argv[2]!;

@@ -605,18 +605,16 @@ def test_generated_typescript_clients_execute_problem_and_stream_lifecycle(
     import shutil
     import subprocess
 
-    from fastapi_canon.sse.codegen import generate_typescript
     from fastapi_canon.websockets.codegen import TypeScriptClientOptions
     from tests.fixtures.websocket_runtime import render_typescript_runtime
+    from tests.unit.sse.codegen.helpers import typescript_sdk
 
     node = shutil.which("node")
     compiler = Path(__file__).parents[2] / "node_modules/typescript/bin/tsc"
     if node is None or not compiler.exists():
         pytest.skip("TypeScript execution requires the workspace Node dependencies")
     sdk_files = {
-        "sse": generate_typescript(
-            stream_ir(export_schema(create_app()), target="typescript")
-        ),
+        "sse": typescript_sdk(tmp_path / "sse", export_schema(create_app())).files,
         "websocket": dict(
             render_typescript_runtime(
                 _example_openrpc(),
@@ -658,18 +656,18 @@ def test_generated_typescript_clients_execute_problem_and_stream_lifecycle(
     runner = tmp_path / "execute.cjs"
     runner.write_text(
         r"""const assert = require("node:assert/strict");
-const sse = require("./js/sse/index.js");
+const sse = require("./js/sse/src/index.js");
 const websocket = require("./js/websocket/index.js");
 const websocketErrors = require("./js/websocket/errors.js");
 const payload = {type: "https://api.example.com/problems/project_missing", title: "Project not found", code: "project_missing", replacement: null, future: true};
 const collect = async (stream) => { const values = []; for await (const v of stream) values.push(v); return values; };
 const client = (wire, status = 200, type = "text/event-stream") => sse.createClient({baseUrl: "https://test", fetch: async () => new Response(wire, {status, headers: {"content-type": type}})});
 (async () => {
-  assert.deepEqual(await collect(client('data: {"sequence":1}\n\nevent: canon.complete\ndata: {}\n\n').projects.events({project_id: 1})), [{sequence:1}]);
-  await assert.rejects(collect(client(`event: canon.problem\ndata: ${JSON.stringify(payload)}\n\n`).projects.events({project_id:2})), e => e instanceof sse.ProblemError && e.problem.replacement === null && e.problem.future === true);
-  await assert.rejects(collect(client('data: {"sequence":1}\n\n').projects.events({project_id:1})), sse.TransportError);
-  await assert.rejects(collect(client('event: canon.complete\ndata: null\n\n').projects.events({project_id:1})), sse.ProtocolError);
-  await assert.rejects(collect(client(JSON.stringify({...payload,status:404}),404,"application/problem+json").projects.events({project_id:0})), e => e instanceof sse.ProblemError && e.problem.status === 404);
+  assert.deepEqual(await collect(client('data: {"sequence":1}\n\nevent: canon.complete\ndata: {}\n\n').projects.events({projectId: 1})), [{sequence:1}]);
+  await assert.rejects(collect(client(`event: canon.problem\ndata: ${JSON.stringify(payload)}\n\n`).projects.events({projectId:2})), e => e instanceof sse.ProblemError && e.problem.replacement === null && e.problem.future === true);
+  await assert.rejects(collect(client('data: {"sequence":1}\n\n').projects.events({projectId:1})), sse.TransportError);
+  await assert.rejects(collect(client('event: canon.complete\ndata: null\n\n').projects.events({projectId:1})), sse.ProtocolError);
+  await assert.rejects(collect(client(JSON.stringify({...payload,status:404}),404,"application/problem+json").projects.events({projectId:0})), e => e instanceof sse.ProblemError && e.problem.status === 404);
   const error = websocketErrors.errorFromResponse(-32000, "", "Missing", undefined, payload);
   const listeners = new Map();
   const socket = {
@@ -691,13 +689,13 @@ const client = (wire, status = 200, type = "text/event-stream") => sse.createCli
   assert.equal(error.problem.replacement, null);
   assert.throws(() => websocketErrors.errorFromResponse(-32000,"","Bad",undefined,{...payload,status:404}),websocket.ProtocolError);
   assert.deepEqual(sse.problemFrom(error), payload);
-  const streamed = await collect(client(`event: canon.problem\ndata: ${JSON.stringify(payload)}\n\n`).projects.events({project_id:2})).catch(e => e);
+  const streamed = await collect(client(`event: canon.problem\ndata: ${JSON.stringify(payload)}\n\n`).projects.events({projectId:2})).catch(e => e);
   assert.deepEqual(websocket.problemFrom(streamed), payload);
   const proxied = {...payload, detail: "Project 7 was deleted", instance: "/projects/7", retry_after: 30};
-  const http = await collect(client(JSON.stringify(proxied), 409, "application/json").projects.events({project_id:7})).catch(e => e);
+  const http = await collect(client(JSON.stringify(proxied), 409, "application/json").projects.events({projectId:7})).catch(e => e);
   assert(http instanceof sse.HttpError);
   assert.deepEqual(websocket.problemFrom(http), {...proxied, status: 409});
-  const offline = await collect(sse.createClient({baseUrl: "https://test", fetch: async () => { throw new TypeError("offline"); }}).projects.events({project_id:1})).catch(e => e);
+  const offline = await collect(sse.createClient({baseUrl: "https://test", fetch: async () => { throw new TypeError("offline"); }}).projects.events({projectId:1})).catch(e => e);
   assert.equal(websocket.problemFrom(offline), null);
 })().catch(e => { console.error(e); process.exitCode = 1; });
 """,
