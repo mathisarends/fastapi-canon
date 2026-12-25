@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import AsyncIterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 import pytest
 from dishka import (
@@ -13,6 +13,7 @@ from dishka import (
 )
 from dishka.integrations.fastapi import inject
 from fastapi import APIRouter, Depends, FastAPI
+from fastapi import WebSocket as FastAPIWebSocket
 from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
@@ -31,11 +32,34 @@ from fastapi_canon import (
     authenticated,
 )
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integrations.webrtc import Peer
+from fastapi_canon.websockets import Socket
+from tests.fixtures.webrtc import Viewer
 
 
 @dataclass
 class Resource:
     closed: bool = False
+
+
+@dataclass(frozen=True)
+class Cart:
+    items: list[str] = field(default_factory=list)
+
+
+class Carts(Provider):
+    def __init__(self) -> None:
+        super().__init__()
+        self.loaded = asyncio.Event()
+        self.opened = 0
+        self.closed = 0
+
+    @provide(scope=Scope.SESSION)
+    async def cart(self) -> AsyncIterator[Cart]:
+        self.opened += 1
+        await self.loaded.wait()
+        yield Cart()
+        self.closed += 1
 
 
 def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
@@ -473,3 +497,103 @@ def test_websocket_short_scopes_share_only_the_current_session() -> None:
     assert closed == [2, 1]
     assert len(requests) == 9
     assert all(value.closed for value in requests)
+
+
+def test_parallel_calls_share_one_session_service() -> None:
+    carts = Carts()
+    router = Router(websocket=WebSocket("/ws"))
+
+    @router.ws.method()
+    async def add(item: str, cart: Inject[Cart]) -> int:
+        cart.items.append(item)
+        return len(cart.items)
+
+    @router.ws.stream()
+    async def watch(cart: Inject[Cart]) -> AsyncIterator[int]:
+        yield len(cart.items)
+
+    @router.ws.method()
+    async def finish_loading() -> None:
+        carts.loaded.set()
+
+    @router.ws.method()
+    async def show(cart: Inject[Cart]) -> list[str]:
+        return cart.items
+
+    app = Composition(
+        features=[Feature(name="cart", routers=[router], providers=[carts])]
+    ).build(FastAPI())
+    calls = [
+        ("add", {"item": "apple"}),
+        ("add", {"item": "pear"}),
+        ("add", {"item": "plum"}),
+        ("watch.open", {}),
+        ("finish_loading", {}),
+    ]
+    results = {}
+    with TestClient(app) as client, client.websocket_connect("/ws") as socket:
+        for number, (method, params) in enumerate(calls):
+            socket.send_json(
+                {"jsonrpc": "2.0", "id": number, "method": method, "params": params}
+            )
+        while len(results) < len(calls):
+            message = socket.receive_json()
+            if "id" in message:
+                results[message["id"]] = message["result"]
+        socket.send_json({"jsonrpc": "2.0", "id": "show", "method": "show"})
+        while (message := socket.receive_json()).get("id") != "show":
+            pass
+    assert [results[number] for number in range(3)] == [1, 2, 3]
+    assert message["result"] == ["apple", "pear", "plum"]
+    assert (carts.opened, carts.closed) == (1, 1)
+
+
+@pytest.mark.parametrize("path", ["/socket", "/stream", "/websocket", "/webrtc"])
+def test_parallel_scopes_share_one_session_service(path: str) -> None:
+    carts = Carts()
+    shared: list[bool] = []
+    router = Router()
+
+    async def load(scopes: ServiceScope[Cart]) -> Cart:
+        async with scopes() as cart:
+            return cart
+
+    async def finish_loading() -> None:
+        carts.loaded.set()
+
+    async def compare(scopes: ServiceScope[Cart]) -> None:
+        first, second, _ = await asyncio.gather(
+            load(scopes), load(scopes), finish_loading()
+        )
+        shared.append(first is second)
+
+    @router.socket("/socket")
+    async def typed(socket: Inject[Socket], scopes: Inject[ServiceScope[Cart]]) -> None:
+        await compare(scopes)
+        await socket.send("done")
+
+    @router.stream("/stream")
+    async def frames(scopes: Inject[ServiceScope[Cart]]) -> AsyncIterator[bytes]:
+        await compare(scopes)
+        yield b"done"
+
+    @router.websocket("/websocket")
+    async def native(
+        websocket: FastAPIWebSocket, scopes: Inject[ServiceScope[Cart]]
+    ) -> None:
+        await websocket.accept()
+        await compare(scopes)
+        await websocket.send_text("done")
+
+    @router.webrtc("/webrtc", video="sendonly")
+    async def watch(scopes: Inject[ServiceScope[Cart]]) -> AsyncIterator[Peer]:
+        await compare(scopes)
+        yield Viewer()
+
+    app = Composition(
+        features=[Feature(name="cart", routers=[router], providers=[carts])]
+    ).build(FastAPI())
+    with TestClient(app) as client, client.websocket_connect(path) as socket:
+        assert socket.receive()["type"] == "websocket.send"
+    assert shared == [True]
+    assert (carts.opened, carts.closed) == (1, 1)

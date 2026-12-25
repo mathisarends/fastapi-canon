@@ -20,6 +20,7 @@ from starlette.types import Scope as ASGIScope
 
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integration import (
+    SessionLock,
     bind_service_session,
     dependency_factory,
     request_parent,
@@ -242,6 +243,7 @@ class _SocketScopeMiddleware:
         container: AsyncContainer = socket.app.state.dishka_container
         async with container(
             {WebSocket: socket, SessionGateValues: gate_scope(socket)},
+            lock_factory=SessionLock,
             scope=Scope.SESSION,
         ) as session:
             socket.state.dishka_container = session
