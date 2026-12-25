@@ -31,10 +31,11 @@ Apply changes in order.
 | Logging | `Logging(service="tasks")`, `console(service_name="tasks")` | `Composition(service="tasks")` |
 | Logging | `activate_logging(logs, service=name)`, `logs.uvicorn_config(service=name)` | [`logs.activate(name)`](10-observability.md#workers-and-commands), `uvicorn_config(logs, service=name)` |
 | Background | `Workers`, `@workers.worker()`, `Feature(workers=...)`, `run_workers()` | `Background`, `@background.task()`, `Feature(jobs=...)`, `run_background()` |
-| Background | `workers=True` | Use `build(app, background=False)` for API-only processes. |
+| Background | `workers=True` | `build(app, background=False)` for API-only processes |
 | MCP | `integrations=[McpMount(...)]`, `Inject` from `fastapi_canon.integrations.mcp` | `mcp_mounts=[McpMount(...)]` on `Feature`, `Inject` from `fastapi_canon` |
+| MCP | `Mcp(cache_ttl=60)` | `Mcp(cache_ttl_seconds=60)` |
 | MCP | `McpServer`, `@server.tool` | [`@router.mcp.tool()`](#move-mcp-tools-onto-routers) on a `Router`; `FastMCP` in `McpMount` |
-| Install | The `sse` and `websockets` extras | Remove them. The base install includes both. |
+| Install | The `sse` and `websockets` extras | Remove them. Both ship by default. |
 | Clients | `sse` and `websockets` commands, `rpcgen.toml` | [`fastapi-canon generate`](#move-standalone-clients-to-generate) |
 | Clients | A short `package` on a Python target | The full import path, such as `acme.projects_client` |
 | WebSockets | `RpcChannel`, `WebSocketChannel`, `include_channel()`, `CanonWebSocketRouter` | [`Router` and `WebSocket`](#update-websocket-applications) |

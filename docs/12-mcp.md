@@ -183,8 +183,8 @@ async def rename_portfolio(
 
 - A gate reads tool arguments by name, the MCP request through `Header()`,
   `Cookie()`, `Depends(...)` or `HTTPConnection`, and services with `Inject[T]`.
-- A failing gate answers the call with its [declared error](#errors), not with
-  an HTTP status. Clients can list operations even when a gate denies access.
+- A failing gate returns its [declared error](#errors) on the call.
+  Clients can list operations even when a gate denies access.
 - Canon rejects router `dependencies=` above MCP operations. Use `requires=`.
 
 To reject callers at the endpoint, pass a FastMCP auth provider with
@@ -322,8 +322,9 @@ async def test_get_portfolio() -> None:
 - `Mcp(instructions=..., version=..., icons=..., website_url=...)` describes
   the endpoint to clients. Instructions of a mounted server are not sent.
 - `Mcp(stateless_http=True)` for deployments without session affinity.
-- `Mcp(cache_ttl=60)` lets clients cache lists and resource reads for a minute;
-  `cache_scope="public"` shares them between callers.
+- `Mcp(cache_ttl_seconds=60)` lets clients cache lists and resource reads for a minute.
+  Keep the default private scope for caller-specific data. Use `cache_scope="public"`
+  only for shared results.
 - `Mcp(extensions=(extension,))` registers FastMCP extensions for all tools.
   Canon clones each extension. Override
   `ServerExtension.clone()` if the extension holds objects that cannot be

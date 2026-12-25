@@ -44,7 +44,7 @@ class McpOptions(McpIntegration):
     middleware_factory: Callable[[AsyncContainer], Sequence[Middleware]] | None = None
     request_state_security: RequestStateSecurity | None = None
     session_state_store: AsyncKeyValue | None = None
-    cache_ttl: int | None = None
+    cache_ttl_seconds: int | None = None
     cache_scope: Literal["public", "private"] | None = None
     extensions: tuple[ServerExtension, ...] = ()
     instructions: str | None = None
@@ -64,7 +64,7 @@ class McpOptions(McpIntegration):
         )
         object.__setattr__(self, "middleware", middleware_items(self.middleware))
         validate_request_state_security(self.request_state_security)
-        validate_cache(self.cache_ttl, self.cache_scope)
+        validate_cache(self.cache_ttl_seconds, self.cache_scope)
         object.__setattr__(self, "extensions", extension_items(self.extensions))
         validate_texts(
             name=self.name,

@@ -71,8 +71,9 @@ def test_request_state_security_rejects_a_bare_key() -> None:
     [(0, None), (True, None), (60, "shared"), (None, "private")],
 )
 def test_invalid_cache_hints(ttl: object, scope: object) -> None:
-    with pytest.raises(FeatureConfigurationError, match="cache_"):
-        Mcp(cache_ttl=ttl, cache_scope=scope)  # type: ignore[arg-type]  # Invalid option value under test.
+    field = "cache_scope" if scope == "shared" else "cache_ttl_seconds"
+    with pytest.raises(FeatureConfigurationError, match=field):
+        Mcp(cache_ttl_seconds=ttl, cache_scope=scope)  # type: ignore[arg-type]  # Invalid option value under test.
 
 
 def test_extensions_reject_other_objects() -> None:
