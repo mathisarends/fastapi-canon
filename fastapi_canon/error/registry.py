@@ -92,7 +92,7 @@ class ErrorRegistry:
                     and previous.type_uri != entry.type_uri
                 ):
                     msg = (
-                        f"error {entry.error.code!r} is shared by registries "
+                        f"error {entry.error.code!r} is shared by catalogs "
                         f"{previous.source!r} and {entry.source!r} with incompatible "
                         f"type URIs {previous.type_uri!r} and {entry.type_uri!r}"
                     )
@@ -125,7 +125,7 @@ class ErrorRegistry:
     def type_uri_for(self, error: AnyError) -> str | None:
         entry = self._by_exception.get(error.error)
         if entry is None or entry.error is not error:
-            msg = f"error {error.code!r} does not belong to this registry"
+            msg = f"error {error.code!r} does not belong to this catalog"
             raise ErrorConfigurationError(msg)
         return entry.type_uri
 
@@ -140,7 +140,7 @@ class ErrorRegistry:
         if unresolved:
             codes = ", ".join(repr(code) for code in unresolved)
             msg = (
-                "registry cannot be installed with unresolved problem type URIs: "
+                "catalog cannot be installed with unresolved problem type URIs: "
                 f"{codes}; provide explicit Error.type values or a type_base"
             )
             raise ErrorConfigurationError(msg)
@@ -201,7 +201,7 @@ def _validate_name(value: object) -> str | None:
         or "\r" in value
         or "\n" in value
     ):
-        msg = "registry name must be a non-empty, single-line string or None"
+        msg = "catalog name must be a non-empty, single-line string or None"
         raise ErrorConfigurationError(msg)
     return value
 
@@ -272,7 +272,7 @@ def _collision_error(
 ) -> ErrorConfigurationError:
     return ErrorConfigurationError(
         f"conflicting {dimension} {value!r}: error {first.error.code!r} "
-        f"({qualified_name(first.error.error)}) from registry {first.source!r} "
+        f"({qualified_name(first.error.error)}) from catalog {first.source!r} "
         f"conflicts with error {second.error.code!r} "
-        f"({qualified_name(second.error.error)}) from registry {second.source!r}"
+        f"({qualified_name(second.error.error)}) from catalog {second.source!r}"
     )

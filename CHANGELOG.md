@@ -22,6 +22,10 @@ All notable changes to `fastapi-canon` are documented in this file.
   and add it to the `base_url` of an OAuth provider.
 - Read `Error.error` instead of `Error.exception`.
 - Remove `--factory` from `fastapi-canon inspect`. It accepts app factories without it.
+- Rename `ErrorOptions(registry_name=...)` to `ErrorOptions(catalog_name=...)`.
+- Replace `fastapi_canon.error.installed_catalog(app)`, now internal, with
+  `context.errors` in `Integration.providers(context)` of a
+  [custom integration](docs/21-public-api.md#custom-integrations).
 - Update consumers of `inspect_app()` and `fastapi-canon inspect --format json` to
   `schema_version` 3, which describes WebSockets and MCP in one snapshot:
 

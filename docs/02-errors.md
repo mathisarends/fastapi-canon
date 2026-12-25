@@ -154,12 +154,8 @@ Mount it [outside the shared prefix](05-composition.md#health-and-readiness-rout
 Branch on `error.problem.code` or `error.problem.type`. Titles and details
 can change.
 
-## Advanced
-
-Custom transports read the installed catalog with
-`fastapi_canon.error.installed_catalog(app)`; see the
-[public API](21-public-api.md). A runnable comparison of all three transports is
-in [`examples/canonical_errors`](../examples/canonical_errors/app.py).
+Compare all three transports in the runnable
+[`examples/canonical_errors`](../examples/canonical_errors/app.py).
 
 ---
 

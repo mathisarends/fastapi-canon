@@ -8,14 +8,14 @@ from .error import Error
 from .problem import Problem
 
 if TYPE_CHECKING:
-    from .catalog import installed_catalog, registry_scope, resolved_registry
+    from .catalog import installed_catalog
     from .registry import ErrorRegistry
 else:
 
     def __getattr__(name: str) -> object:
         if name == "ErrorRegistry":
             module = "registry"
-        elif name in {"installed_catalog", "registry_scope", "resolved_registry"}:
+        elif name == "installed_catalog":
             module = "catalog"
         else:
             raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
@@ -32,8 +32,6 @@ __all__ = [
     "ErrorRegistry",
     "Problem",
     "installed_catalog",
-    "registry_scope",
-    "resolved_registry",
 ]
 
 

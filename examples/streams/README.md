@@ -22,7 +22,7 @@ stream starts.
   the response starts. Generator code always runs after the response starts.
 - The generator opens a short `ServiceScope` to materialize its events instead
   of keeping a request-scoped service alive for the whole stream.
-- `Feature` collects the router's error registry; `Composition` installs the
+- `Feature` collects the router's error catalog; `Composition` installs the
   problem handlers, OpenAPI compiler and Dishka container.
 
 ## Contracts and clients

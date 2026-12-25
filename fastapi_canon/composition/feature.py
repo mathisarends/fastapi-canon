@@ -132,7 +132,7 @@ class Feature:
 @dataclass(frozen=True, slots=True, init=False)
 class ErrorOptions:
     type_base: str | None
-    registry_name: str | None
+    catalog_name: str | None
     include_validation_error: bool
     include_http_exceptions: bool
     include_unhandled_error: bool
@@ -141,22 +141,20 @@ class ErrorOptions:
         self,
         *,
         type_base: str | None = None,
-        registry_name: str | None = "application",
+        catalog_name: str | None = "application",
         include_validation_error: bool = True,
         include_http_exceptions: bool = True,
         include_unhandled_error: bool = True,
     ) -> None:
         try:
-            validated = ErrorRegistry(
-                errors=[], type_base=type_base, name=registry_name
-            )
+            validated = ErrorRegistry(errors=[], type_base=type_base, name=catalog_name)
         except ErrorConfigurationError as error:
             raise FeatureConfigurationError(str(error)) from error
         validate_bool(include_validation_error, "include_validation_error")
         validate_bool(include_http_exceptions, "include_http_exceptions")
         validate_bool(include_unhandled_error, "include_unhandled_error")
         object.__setattr__(self, "type_base", validated.type_base)
-        object.__setattr__(self, "registry_name", validated.name)
+        object.__setattr__(self, "catalog_name", validated.name)
         object.__setattr__(
             self,
             "include_validation_error",

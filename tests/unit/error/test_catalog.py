@@ -15,17 +15,14 @@ from fastapi_canon import (
     Feature,
     Router,
 )
-from fastapi_canon.error import (
-    ErrorConfigurationError,
-    ErrorRegistry,
-    installed_catalog,
-    registry_scope,
-    resolved_registry,
-)
+from fastapi_canon.error import ErrorConfigurationError, ErrorRegistry
 from fastapi_canon.error.catalog import (
     app_registry,
+    installed_catalog,
     problem_for,
     problem_schema,
+    registry_scope,
+    resolved_registry,
 )
 
 
@@ -119,7 +116,7 @@ def test_application_catalog_reuses_composition_resolution() -> None:
     assert problem.type == "https://api.example.test/problems/item_missing"
     assert problem_schema(registry, missing)["$id"] == problem.type
     assert app_registry(app) is registry
-    with pytest.raises(ErrorConfigurationError, match="no installed ErrorRegistry"):
+    with pytest.raises(ErrorConfigurationError, match="no installed error catalog"):
         app_registry(FastAPI())
 
 

@@ -116,9 +116,7 @@ def merge_errors(
         )
     except ErrorConfigurationError as error:
         feature_names = ", ".join(repr(feature_name) for feature_name, _ in registries)
-        msg = (
-            f"error registries from features {feature_names} are incompatible: {error}"
-        )
+        msg = f"error catalogs from features {feature_names} are incompatible: {error}"
         raise FeatureConfigurationError(msg) from error
 
 

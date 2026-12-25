@@ -26,7 +26,7 @@ _current_registry: ContextVar[ErrorCatalog | None] = ContextVar(
 def app_registry(app: FastAPI, fallback: ErrorRegistry | None = None) -> ErrorRegistry:
     registry = installed_catalog(app, fallback)
     if not isinstance(registry, ErrorRegistry):
-        raise ErrorConfigurationError("application has no installed ErrorRegistry")
+        raise ErrorConfigurationError("application has no installed error catalog")
     return registry
 
 
