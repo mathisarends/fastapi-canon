@@ -339,6 +339,9 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   `create_app(selected)` in tests, where `selected = composition.for_test(
   features=["tasks"], database=db, telemetry=options)`.
   Set `DATABASE_URL` before importing the service.
+- Regenerate TypeScript clients for union fields that differ inside objects,
+  arrays, tuples or dictionary values. Use camelCase for the selected member's
+  fields. Keep dictionary keys unchanged.
 
 ### Added
 
