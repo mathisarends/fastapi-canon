@@ -8,12 +8,8 @@ import pytest
 from sqlalchemy import MetaData
 
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.integrations.database import (
-    AlembicMigrations,
-    Database,
-    MigrationError,
-    run_migrations,
-)
+from fastapi_canon.integrations import AlembicMigrations, Database
+from fastapi_canon.integrations.database import MigrationError, run_migrations
 
 
 def test_migrations_run_from_python_for_an_importable_target(
@@ -21,7 +17,7 @@ def test_migrations_run_from_python_for_an_importable_target(
 ) -> None:
     (tmp_path / "shipped_app.py").write_text(
         "from sqlalchemy import Column, MetaData, String, Table\n"
-        "from fastapi_canon.integrations.database import AlembicMigrations, Database\n"
+        "from fastapi_canon.integrations import AlembicMigrations, Database\n"
         "metadata = MetaData()\n"
         'Table("items", metadata, Column("name", String, primary_key=True))\n'
         f"database = Database(url={'sqlite:///' + str(tmp_path / 'shipped.db')!r}, "

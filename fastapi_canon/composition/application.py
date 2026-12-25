@@ -29,7 +29,6 @@ from .configuration import (
     extend_overrides,
     requested_integrations,
     root_factory,
-    unique_overrides,
 )
 from .feature import (
     ErrorOptions,
@@ -62,7 +61,6 @@ class Composition(CompositionConfig):
         service: str | Service | None = None,
         logging: Logging | None = None,
         request_logging: bool = False,
-        overrides: Sequence[OverrideSource] = (),
         middleware: Sequence[Middleware] = (),
         outer_middleware: Sequence[Middleware] = (),
         prefix: str = "",
@@ -105,11 +103,7 @@ class Composition(CompositionConfig):
             "router_factory",
             root_factory(prefix=prefix, router_factory=router_factory),
         )
-        object.__setattr__(
-            self,
-            "overrides",
-            unique_overrides(overrides),
-        )
+        object.__setattr__(self, "overrides", ())
         object.__setattr__(
             self, "middleware", unique_instances(middleware, Middleware, "middleware")
         )
@@ -182,6 +176,7 @@ class Composition(CompositionConfig):
             webrtc=services.webrtc,
             integrations=services.integrations,
         )
+        object.__setattr__(selection, "overrides", self.overrides)
         object.__setattr__(
             selection, "declared", self if self.declared is None else self.declared
         )

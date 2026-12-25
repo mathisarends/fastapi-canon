@@ -12,7 +12,7 @@ from fastapi_canon.checks import analyze_error_contracts
 PRELUDE = """
 from collections.abc import AsyncIterator
 from fastapi_canon import Error, Feature, Router, gate
-from fastapi_canon.integrations.webrtc import Peer
+from fastapi_canon.integrations import Peer
 
 class Missing(Exception):
     pass

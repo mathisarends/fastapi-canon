@@ -134,7 +134,7 @@ Use `outer_middleware=` to wrap FastAPI's full stack. List the outermost first.
 ## Integrations
 
 ```python
-from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations import Telemetry
 
 projects = Feature(
     name="projects",

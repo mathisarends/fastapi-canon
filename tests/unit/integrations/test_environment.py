@@ -4,8 +4,7 @@ import pytest
 from pydantic import BaseModel, SecretBytes, SecretStr, ValidationError
 from pydantic_settings import SettingsConfigDict
 
-from fastapi_canon.integrations.settings import Settings
-from fastapi_canon.logging import Redaction
+from fastapi_canon.integrations import Redaction, Settings
 
 
 class ServiceSettings(Settings):

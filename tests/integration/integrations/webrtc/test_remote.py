@@ -7,20 +7,19 @@ from fastapi import FastAPI, WebSocketException
 from websockets.asyncio.client import connect as open_websocket
 
 from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon.integrations import IceServer, Peer, WebRTC
 from fastapi_canon.integrations.webrtc import (
     Answer,
     ConnectionState,
     IceCandidate,
     IceComplete,
-    IceServer,
     Offer,
-    Peer,
     PeerEvent,
-    WebRTC,
     signaling_peer,
 )
+from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets import Disconnect
-from fastapi_canon.websockets.testing import HandshakeRejected, InMemorySocketFactory
+from fastapi_canon.websockets.testing import HandshakeRejected
 from tests.fixtures.server import serve
 from tests.fixtures.webrtc import Viewer
 

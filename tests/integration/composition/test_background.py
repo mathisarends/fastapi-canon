@@ -22,7 +22,7 @@ from fastapi_canon import (
     authenticated,
 )
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.logging import Logging
+from fastapi_canon.integrations import Logging
 
 logger = structlog.get_logger(__name__)
 

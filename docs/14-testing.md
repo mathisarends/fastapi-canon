@@ -3,6 +3,9 @@
 Export `composition` next to `app`, so tests can derive their own app from it:
 
 ```python
+from fastapi import FastAPI
+from fastapi_canon import Composition
+
 composition = Composition(features=[orders, health], database=database)
 app = composition.build(FastAPI())
 ```
@@ -10,6 +13,7 @@ app = composition.build(FastAPI())
 ## Run the app
 
 ```python
+from fastapi_canon.integrations import Database
 from fastapi_canon.testing import Services, running
 from httpx import ASGITransport, AsyncClient
 
@@ -71,14 +75,15 @@ login still gets a 401. Replace `signed_in` too.
 
 ## Replace a provider
 
-To assemble a test fixture from scratch, pass
-`Composition(features=[projects], overrides=[FakeClockProvider])`. To extend
-an existing fixture, call `.override(...)`. It returns a copy and keeps the
-fixture's other replacements.
+Call `.override(...)` with providers or gate results. Each call returns a copy
+and keeps earlier replacements.
 
 ```python
+base = Composition(features=[projects]).override(FakeClockProvider)
+
+
 def test_lists_projects() -> None:
-    app = composition.override(FakeProjectProvider).build(FastAPI())
+    app = base.override(FakeProjectProvider).build(FastAPI())
     with TestClient(app) as client:
         assert client.get("/projects").json() == []
 ```

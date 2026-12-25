@@ -20,7 +20,7 @@ signature and source. Report only the APIs relevant to the task.
 python -c "import inspect, fastapi_canon as c; f = c.Router.get; print(inspect.signature(f), inspect.getsourcefile(f))"
 ```
 
-Follow typed options such as `Unpack[RouteKwargs]` to their definition.
+Follow typed options such as `Unpack[NativeRouteKwargs]` to their definition.
 Look for optional capabilities under `fastapi_canon.integrations`.
 Check the relevant package's `__init__.py` for exports or consult the
 [public API guide](https://github.com/mathisarends/fastapi-canon/blob/main/docs/21-public-api.md).

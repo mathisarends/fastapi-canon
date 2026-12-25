@@ -8,7 +8,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket
-from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
+from fastapi_canon.integrations import Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,

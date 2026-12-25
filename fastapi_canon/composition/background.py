@@ -22,7 +22,7 @@ from fastapi_canon.errors import (
     ConfigurationError,
     FeatureConfigurationError,
 )
-from fastapi_canon.logging.jobs import job_context
+from fastapi_canon.logging import jobs
 from fastapi_canon.routing import keyword_decorator
 
 from .background_shutdown import BackgroundShutdown
@@ -295,7 +295,7 @@ class _Job:
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown
     ) -> None:
         while not shutdown.stopping:
-            with job_context(self.name):
+            with jobs.job_context(self.name):
                 try:
                     await self._start(container, shutdown)
                 except Exception:
@@ -310,7 +310,7 @@ class _Job:
     async def run(
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown
     ) -> None:
-        with job_context(self.name):
+        with jobs.job_context(self.name):
             await self._start(container, shutdown)
 
     async def invoke_scoped(
@@ -352,7 +352,7 @@ class _Job:
         assert self.delay_seconds is not None
         while not shutdown.stopping:
             signal.clear()
-            with job_context(self.name):
+            with jobs.job_context(self.name):
                 try:
                     with shutdown.operation():
                         await self.invoke_scoped(container)
@@ -382,7 +382,7 @@ class _Pump:
     async def run(self, source: Invocation, delay_seconds: float) -> None:
         with self._shutdown.task():
             while not self._shutdown.stopping:
-                with job_context(self._job.name):
+                with jobs.job_context(self._job.name):
                     try:
                         await self._deliver(source, delay_seconds)
                     except Exception:

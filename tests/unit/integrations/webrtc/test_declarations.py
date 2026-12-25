@@ -6,7 +6,7 @@ from fastapi import FastAPI, WebSocket
 
 from fastapi_canon import Composition, Feature, Inject, Router, gate
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.webrtc import IceServer, Peer, WebRTC
+from fastapi_canon.integrations import IceServer, Peer, WebRTC
 
 trackers = Router(namespace="trackers")
 

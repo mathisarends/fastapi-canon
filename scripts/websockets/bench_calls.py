@@ -12,10 +12,8 @@ from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi_canon import Composition, Feature, Router
-from fastapi_canon.websockets.testing import (
-    InMemoryClientSocket,
-    InMemorySocketFactory,
-)
+from fastapi_canon.testing import InMemorySocketFactory
+from fastapi_canon.websockets.testing import InMemoryClientSocket
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 

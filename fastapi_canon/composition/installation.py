@@ -16,12 +16,12 @@ from fastapi_canon.traversal import iter_contract_mounts, iter_contract_routes
 from .configuration import CompositionConfig, owned_routers
 
 if TYPE_CHECKING:
-    from fastapi_canon.logging import Logging
     from fastapi_canon.service import Service
 
     from .background import BackgroundOptions
     from .bundle import Bundle
     from .feature import ErrorOptions, Feature
+    from .inputs import Logging
 
 INSTALLATION_STATE_KEY = "_fastapi_canon_installation"
 

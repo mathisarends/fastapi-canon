@@ -5,8 +5,8 @@ from contextlib import aclosing
 
 import pytest
 from fastapi_canon import Router
+from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import TypeAdapter
 
 from tests.fixtures.websocket_calls import group_of

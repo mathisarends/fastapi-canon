@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Any
 
-from fastapi_canon.codegen.generators import TargetConfig
+from fastapi_canon.codegen import TargetConfig
 from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.codegen.openapi import PythonModels
 from fastapi_canon.codegen.operations import SdkOperations

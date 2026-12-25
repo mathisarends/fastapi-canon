@@ -16,11 +16,8 @@ from fastapi_canon import (
     inspect_app,
 )
 from fastapi_canon.errors import ErrorConfigurationError
-from fastapi_canon.websockets.testing import (
-    CallFailed,
-    SocketClosed,
-    WebSocketTestClient,
-)
+from fastapi_canon.testing import WebSocketTestClient
+from fastapi_canon.websockets.testing import CallFailed, SocketClosed
 
 
 class Missing(Exception):

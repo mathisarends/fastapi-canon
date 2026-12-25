@@ -17,7 +17,7 @@ from starlette.types import Scope as ASGIScope
 
 from fastapi_canon import Composition, Feature, Inject, Router
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations import Telemetry
 
 
 class Routes:

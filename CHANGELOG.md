@@ -2,6 +2,30 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+Update [public imports](docs/21-public-api.md). Move only the names in this table.
+Other specialized imports stay where they are.
+
+| Import these names | From |
+| --- | --- |
+| `Database`, `AlembicMigrations`, `Settings` | `fastapi_canon.integrations` |
+| `Logging`, `RequestLogging`, `Redaction`, `Telemetry`, `Instrumentation` | `fastapi_canon.integrations` |
+| `Mcp`, `McpMount`, `WebRTC`, `Peer`, `IceServer` | `fastapi_canon.integrations` |
+| `WebSocketTestClient`, `InMemorySocketFactory`, `SocketFaults` | `fastapi_canon.testing` |
+| `Generator`, `Rendering`, `TargetConfig` | `fastapi_canon.codegen` |
+
+Replace `Composition(features=features, overrides=[FakeProvider])` with
+`Composition(features=features).override(FakeProvider)`. For a dynamic sequence,
+call `composition.override(*sources)` only when `sources` is nonempty.
+
+Remove imports of `RouterKwargs`, `RouteKwargs`, `APIRouteKwargs`,
+`IncludeRouterKwargs`, `WebSocketKwargs`, `SocketRouteKwargs` and `StreamRouteKwargs`.
+Pass keywords directly. In wrappers, declare the accepted parameters or use a
+local `TypedDict` for shared options.
+
 ## 0.47.0 - 2026-12-25
 
 ### Breaking changes

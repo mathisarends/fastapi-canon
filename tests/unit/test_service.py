@@ -5,7 +5,7 @@ from fastapi import FastAPI
 
 from fastapi_canon import Composition, Feature, Service
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.logging import Logging
+from fastapi_canon.integrations import Logging
 
 
 def test_string_service_survives_feature_selection() -> None:

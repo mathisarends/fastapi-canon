@@ -6,7 +6,7 @@ from fastmcp import FastMCP
 
 from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.mcp import Mcp, McpMount
+from fastapi_canon.integrations import Mcp, McpMount
 from tests.fixtures.mcp import connected
 
 

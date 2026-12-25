@@ -14,8 +14,8 @@ from .websocket_router import WebSocketRouter
 
 if TYPE_CHECKING:
     from fastapi_canon.error import AnyError
-    from fastapi_canon.integrations.webrtc import Peer
     from fastapi_canon.integrations.webrtc.declarations import Session
+    from fastapi_canon.integrations.webrtc.peer import Peer
     from fastapi_canon.integrations.webrtc.signaling import Direction, Offerer
     from fastapi_canon.websockets.websocket import WebSocket
 

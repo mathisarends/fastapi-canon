@@ -17,7 +17,8 @@ from fastapi_canon import (
 )
 from fastapi_canon.diagnostics import ErrorInfo, McpEndpointInfo, McpOperationInfo
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.mcp import Mcp, McpMount, McpRoutes
+from fastapi_canon.integrations import Mcp, McpMount
+from fastapi_canon.integrations.mcp import McpRoutes
 
 
 class Catalog:

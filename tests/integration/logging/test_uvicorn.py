@@ -11,13 +11,8 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from fastapi_canon import Composition, Service
-from fastapi_canon.logging import (
-    Logging,
-    Redaction,
-    UvicornConfig,
-    register_secrets,
-    uvicorn_config,
-)
+from fastapi_canon.integrations import Logging, Redaction
+from fastapi_canon.logging import UvicornConfig, register_secrets, uvicorn_config
 
 
 def test_uvicorn_worker_formats_lifecycle_once_and_hides_raw_paths(

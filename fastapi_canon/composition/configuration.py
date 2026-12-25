@@ -53,7 +53,7 @@ class CompositionConfig:
     service: Service | None
     logging: Logging | None
     request_logging: bool
-    overrides: tuple[OverrideSource, ...]
+    overrides: tuple[OverrideSource, ...] = field(init=False)
     middleware: tuple[Middleware, ...]
     outer_middleware: tuple[Middleware, ...]
     declared: CompositionConfig | None = field(init=False, repr=False, compare=False)
@@ -87,10 +87,6 @@ def extend_overrides(
         raise FeatureConfigurationError(
             "override expects at least one provider or gate result"
         )
-    return unique_overrides((*existing, *sources))
-
-
-def unique_overrides(sources: Sequence[OverrideSource]) -> tuple[OverrideSource, ...]:
     for source in sources:
         raw_source: object = source
         if isinstance(raw_source, Gate):
@@ -98,7 +94,7 @@ def unique_overrides(sources: Sequence[OverrideSource]) -> tuple[OverrideSource,
                 f"Composition overrides contain gate {raw_source.name!r} without a "
                 f"result. Pass {raw_source.name}.returning(value) instead."
             )
-    return unique_provider_sources(sources, owner="Composition overrides")
+    return unique_provider_sources((*existing, *sources), owner="Composition overrides")
 
 
 def gate_results(overrides: Sequence[OverrideSource]) -> tuple[GateResult, ...]:

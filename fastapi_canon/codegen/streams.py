@@ -10,10 +10,10 @@ from fastapi_canon.sse.codegen import (
     review_diagnostics,
 )
 
-from .generators import TargetConfig
 from .http_contract import streams_events
 from .metadata import GenerationMetadata
 from .openapi import STRING_FORMATS
+from .registry import TargetConfig
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

@@ -12,7 +12,7 @@ def _main() -> None:
 
 
 def _resource_telemetry_check(selected: set[str]) -> None:
-    from fastapi_canon.integrations.opentelemetry import Telemetry
+    from fastapi_canon.integrations import Telemetry
 
     if "--httpx" in selected:
         import httpx
@@ -52,7 +52,7 @@ def _observation_check(*, enabled: bool) -> None:
     from dishka import FromDishka, Provider, Scope, provide
     from dishka.integrations.fastapi import inject
     from fastapi_canon import Composition, Feature, Router
-    from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
+    from fastapi_canon.integrations import Instrumentation, Telemetry
 
     global_provider = None
     if enabled:

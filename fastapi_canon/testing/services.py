@@ -8,9 +8,9 @@ from typing import Protocol
 from dishka import AsyncContainer
 from fastapi import FastAPI
 
-from .composition import request_scope
-from .errors import CanonStateError, ContainerUnavailableError
-from .routing import GateValues, bind_gate_values
+from fastapi_canon.composition import request_scope
+from fastapi_canon.errors import CanonStateError, ContainerUnavailableError
+from fastapi_canon.routing import GateValues, bind_gate_values
 
 _RUNNING = "_fastapi_canon_running"
 

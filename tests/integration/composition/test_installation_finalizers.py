@@ -8,7 +8,7 @@ from fastapi import FastAPI
 
 from fastapi_canon import Composition, Feature
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations import Telemetry
 
 
 class Resource:

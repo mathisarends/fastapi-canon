@@ -62,7 +62,7 @@ _EXPLANATIONS = {
     "CANON-029-NATIVE-SSE-ROUTES": _Explanation(
         "Canon 0.29 uses FastAPI's EventSourceResponse to declare typed event streams.",
         "@router.sse('/events', methods=['POST'])",
-        "Import EventSourceResponse from fastapi.sse. Use @router.post('/events', response_class=EventSourceResponse) for POST or router.get() for GET. Replace StreamOptions with APIRouteKwargs.",
+        "Import EventSourceResponse from fastapi.sse. Use @router.post('/events', response_class=EventSourceResponse) for POST or router.get() for GET. Pass route options directly to the decorator.",
         _UPGRADE_029,
     ),
     "CANON-029-WEBSOCKET-SIGNATURE-PARAMS": _Explanation(

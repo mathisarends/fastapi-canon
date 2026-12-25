@@ -9,7 +9,7 @@ connection with `middleware=`:
 from collections.abc import AsyncIterator
 
 from fastapi_canon import Router
-from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations import Telemetry
 
 router = Router(prefix="/media", namespace="media")
 
