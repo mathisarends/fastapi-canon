@@ -149,13 +149,14 @@ async def test_mount_serves_skill_catalog_alongside_router_tools() -> None:
         assert result.data == ["equities"]
 
 
-async def test_cache_hint_reaches_the_mounted_tool_list() -> None:
-    app = application(FastMCP("Portfolio"), [], cache_ttl=60)
+@pytest.mark.parametrize("scope", [None, "private", "public"])
+async def test_cache_hint_reaches_the_mounted_tool_list(scope: str | None) -> None:
+    app = application(FastMCP("Portfolio"), [], cache_ttl_seconds=60, cache_scope=scope)
 
     async with connected(app) as client:
         listing = await client.list_tools_mcp()
 
-    assert (listing.ttl_ms, listing.cache_scope) == (60_000, "private")
+    assert (listing.ttl_ms, listing.cache_scope) == (60_000, scope or "private")
 
 
 async def test_server_metadata_reaches_the_client() -> None:

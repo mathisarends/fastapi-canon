@@ -82,14 +82,14 @@ def validate_cache(ttl: Any, scope: Any) -> None:
         isinstance(ttl, bool) or not isinstance(ttl, int) or ttl <= 0
     ):
         raise FeatureConfigurationError(
-            "MCP cache_ttl must be a positive number of seconds or None"
+            "MCP cache_ttl_seconds must be a positive number of seconds or None"
         )
     if scope not in (None, "public", "private"):
         raise FeatureConfigurationError(
             "MCP cache_scope must be 'public', 'private' or None"
         )
     if scope is not None and ttl is None:
-        raise FeatureConfigurationError("MCP cache_scope requires cache_ttl")
+        raise FeatureConfigurationError("MCP cache_scope requires cache_ttl_seconds")
 
 
 def extension_items(extensions: Iterable[Any]) -> tuple[Any, ...]:

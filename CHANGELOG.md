@@ -314,6 +314,8 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   and `sdk=` on `Telemetry`. Pass booleans for `connection_spans=`,
   `propagate_baggage=` and `record_exceptions=` and a callable or `None` for
   `exclude=` on the middleware.
+- Rename `Mcp(cache_ttl=60)` to `Mcp(cache_ttl_seconds=60)`. Keep the
+  same value and `cache_scope=`. Clients still receive milliseconds.
 
 ### Added
 
