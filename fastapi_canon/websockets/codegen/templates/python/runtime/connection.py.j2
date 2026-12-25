@@ -1,10 +1,11 @@
 import asyncio
 import logging
 import random
-from collections.abc import Awaitable, Callable, Iterable, Mapping
+from collections.abc import Awaitable, Callable, Generator, Iterable, Mapping
+from functools import partial
 from math import isfinite
 from types import MappingProxyType
-from typing import Protocol
+from typing import Any, Protocol
 {% if app_sdk %}
 from {{ app_package }}.auth import AuthContext, AuthSession
 {% endif %}
@@ -118,7 +119,7 @@ class WebSocketTransportPool[ConnectionT: str]:
         if not isfinite(fraction) or not 0 <= fraction <= 1:
             raise ValueError("reconnect_random must return a value between 0 and 1")
         return fraction * min(
-            self._reconnect_initial_delay_seconds * 2 ** min(retry - 1, 30),
+            self._reconnect_initial_delay_seconds * 2.0 ** min(retry - 1, 30),
             self._reconnect_max_delay_seconds,
         )
 
@@ -143,7 +144,14 @@ class WebSocketTransportPool[ConnectionT: str]:
             self._closed_future = asyncio.get_running_loop().create_future()
         return self._closed_future
 
-    def _transition(self, name, state, error=None, *, first=False):
+    def _transition(
+        self,
+        name: ConnectionT,
+        state: WebSocketConnectionState,
+        error: BaseException | None = None,
+        *,
+        first: bool = False,
+    ) -> None:
         if self._closing.is_set() and state != WebSocketConnectionState.CLOSED:
             return
         if not first and self._states[name] == state:
@@ -174,13 +182,18 @@ class WebSocketTransportPool[ConnectionT: str]:
             return error.close_code not in (1002, 1003, 1007, 1008, 1009)
         return False
 
-    def _terminal(self, name, error):
+    def _terminal(self, name: ConnectionT, error: BaseException | None) -> None:
         self._failures[name] = error
         if not self.closed.done():
             self.closed.set_result(error)
         self._transition(name, WebSocketConnectionState.CLOSED, error)
 
-    def _transport_closed(self, name, transport, result):
+    def _transport_closed(
+        self,
+        name: ConnectionT,
+        transport: ClientTransport,
+        result: asyncio.Future[BaseException | None],
+    ) -> None:
         if self._closing.is_set() or self._transports.get(name) is not transport:
             return
         self._transports.pop(name, None)
@@ -221,13 +234,13 @@ class WebSocketTransportPool[ConnectionT: str]:
         self._transition(name, WebSocketConnectionState.RECONNECTING, error)
         self._start(name)
 
-    def _start(self, name):
+    def _start(self, name: ConnectionT) -> asyncio.Task[ClientTransport]:
         task = self._connecting.get(name)
         if task is None or task.done():
             task = asyncio.create_task(self._connect(name))
             self._connecting[name] = task
 
-            def done(result):
+            def done(result: asyncio.Task[ClientTransport]) -> None:
                 if self._connecting.get(name) is result:
                     self._connecting.pop(name, None)
                 if not result.cancelled():
@@ -278,7 +291,7 @@ class WebSocketTransportPool[ConnectionT: str]:
                 ) from None
             raise
 
-    async def _connect(self, name):
+    async def _connect(self, name: ConnectionT) -> ClientTransport:
         recovering = name in self._ever_connected
         if not recovering:
             self._transition(name, WebSocketConnectionState.CONNECTING, first=True)
@@ -351,9 +364,7 @@ class WebSocketTransportPool[ConnectionT: str]:
             closed = getattr(transport, "closed", None)
             if isinstance(closed, asyncio.Future):
                 closed.add_done_callback(
-                    lambda result, transport=transport: self._transport_closed(
-                        name, transport, result
-                    )
+                    partial(self._transport_closed, name, transport)
                 )
             return transport
         raise WebSocketConnectionLostError(
@@ -449,7 +460,7 @@ class ClientConnection[ClientT: _Closable, ConnectionT: str]:
     async def __aenter__(self) -> ClientT:
         return await self.open()
 
-    def __await__(self):
+    def __await__(self) -> Generator[Any, None, ClientT]:
         return self.open().__await__()
 
     async def __aexit__(self, *args: object) -> None:

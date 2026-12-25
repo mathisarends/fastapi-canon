@@ -99,17 +99,12 @@ class _Subscriber:
 
 
 class _StreamHub:
-    """The single stream message pump of one transport and its subscribers.
-
-    ``terminal`` remembers how the pump finished so that a subscriber which
-    arrives afterwards ends or fails immediately instead of waiting forever.
-    """
+    """The active stream message pump and subscribers for one transport."""
 
     def __init__(self, transport: ClientTransport) -> None:
         self.transport = transport
         self.subscribers: list[_Subscriber] = []
         self.task: asyncio.Task[None] | None = None
-        self.terminal: object | None = None
 
 
 class WebSocketTransportSource(Protocol):
@@ -304,6 +299,7 @@ class WebSocketClientCore:
             )
         self._retry_attempts = retry_attempts
         self._retry_attempt_timeout_seconds = retry_attempt_timeout_seconds
+        self._source: WebSocketTransportSource
         if isinstance(transports, Mapping) or hasattr(transports, "request"):
             static = cast(
                 ClientTransport | Mapping[ConnectionT, ClientTransport], transports
@@ -378,7 +374,7 @@ class WebSocketClientCore:
             async with waiting:
                 for attempt in range(1, self._retry_attempts + 2):
                     try:
-                        result = await self._request_attempt(
+                        result: ResultT = await self._request_attempt(
                             route,
                             payload,
                             attempt,
@@ -431,7 +427,7 @@ class WebSocketClientCore:
 
     @staticmethod
     def _retry_delay_seconds(retry: int) -> float:
-        return random.random() * min(0.25 * 2 ** min(retry - 1, 30), 5.0)
+        return random.random() * min(0.25 * 2.0 ** min(retry - 1, 30), 5.0)
 
     async def _request_attempt(
         self,
@@ -625,7 +621,7 @@ class WebSocketClientCore:
         )
         subscriber = _Subscriber(route.method, self._stream_queue_size)
         opened = False
-        while not self._closed:
+        while not self._closing.is_set():
             transport = await self._stream_transport(route.connection)
             if transport is None:
                 return
@@ -635,8 +631,6 @@ class WebSocketClientCore:
                 self._hubs[id(transport)] = hub
             subscriber.terminal = None
             subscriber.stream_id = None
-            if hub.terminal is not None:
-                raise WebSocketTransportError("The message stream is closed")
             hub.subscribers.append(subscriber)
             if hub.task is None:
                 start_stream_messages = getattr(
@@ -741,8 +735,6 @@ class WebSocketClientCore:
             finally:
                 if subscriber in hub.subscribers:
                     hub.subscribers.remove(subscriber)
-                if hub.terminal is not None and self._hubs.get(id(transport)) is hub:
-                    self._hubs.pop(id(transport), None)
                 if subscription_id is not None:
                     with suppress(Exception):
                         await self._request_attempt(
@@ -827,7 +819,6 @@ class WebSocketClientCore:
                 else WebSocketConnectionLostError.from_exception(error, sent=False)
             )
         finally:
-            hub.terminal = terminal
             for subscriber in tuple(hub.subscribers):
                 subscriber.finish(terminal)
             if self._hubs.get(id(hub.transport)) is hub:

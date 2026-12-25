@@ -1,3 +1,4 @@
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -39,5 +40,26 @@ def test_generated_client_examples_match_their_source(config: Path) -> None:
         capture_output=True,
         text=True,
         timeout=120,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+def test_generated_websocket_examples_pass_strict_mypy() -> None:
+    roots = [str(config.parent / "python") for config in GENERATED]
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "mypy",
+            "--strict",
+            "--explicit-package-bases",
+            *roots,
+        ],
+        cwd=_ROOT.parents[1],
+        env={**os.environ, "MYPYPATH": os.pathsep.join(roots)},
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
     )
     assert result.returncode == 0, result.stdout + result.stderr

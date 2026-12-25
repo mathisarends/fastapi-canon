@@ -130,7 +130,7 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
         try:
             if not isinstance(message, str):
                 raise ValueError("Typed sockets require text messages")
-            return adapter.validate_json(message, strict=True)
+            return cast(_IncomingT, adapter.validate_json(message, strict=True))
         except (ValidationError, ValueError):
             await self.aclose()
             raise ValueError("Invalid incoming socket message") from None
