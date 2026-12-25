@@ -288,6 +288,12 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
 - Replace symlinks and directory junctions inside generated output with regular
   files and directories before regenerating. Check stale manifest entries too.
   Generation now stops before following such a link during cleanup.
+- Import `Error` and `export_contracts` from `fastapi_canon`, and
+  `ErrorConfigurationError` from `fastapi_canon.errors`. Replace
+  `fastapi_canon.error.ErrorRegistry` with `Feature(raises=[...])` and
+  `Composition(errors=ErrorOptions(...))`. Inspect the result with
+  `installed_catalog(app)`. Replace `contracts.OPENAPI` and `route_exporters`
+  with `export_contracts(app).openapi` and `export_contracts(app).documents`.
 
 ### Added
 

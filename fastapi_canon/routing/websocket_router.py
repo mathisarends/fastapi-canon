@@ -16,7 +16,7 @@ from .gates import Requirements
 from .http import HttpRouter, HttpRouterKwargs, IncludeRouterKwargs, RouteDependency
 
 if TYPE_CHECKING:
-    from fastapi_canon.error import AnyError, ErrorRegistry
+    from fastapi_canon.error.registry import AnyError, ErrorRegistry
     from fastapi_canon.websockets import (
         SocketProtocol,
         WebSocketRoutes,

@@ -32,9 +32,9 @@ from pydantic import TypeAdapter
 from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 from starlette.routing import Match
 
-from fastapi_canon.error import AnyError, ErrorRegistry
 from fastapi_canon.error.catalog import app_registry, internal_problem, problem_for
 from fastapi_canon.error.openapi import inherited_contract
+from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing import NativeAPIRouteKwargs
 from fastapi_canon.traversal import iter_contract_routes

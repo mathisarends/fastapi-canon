@@ -16,12 +16,13 @@ from starlette.types import ExceptionHandler
 from fastapi_canon import (
     CanonResponse,
     Composition,
+    Error,
     ErrorOptions,
     Feature,
     Router,
     WebSocket,
 )
-from fastapi_canon.error import Error, ErrorRegistry
+from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
 
 

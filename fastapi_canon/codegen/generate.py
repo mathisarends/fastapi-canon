@@ -11,7 +11,8 @@ from typing import Any
 
 from fastapi import FastAPI
 
-from fastapi_canon.contracts import Contracts, ContractSelection, export_contracts
+from fastapi_canon.contracts import Contracts, ContractSelection
+from fastapi_canon.contracts.export import export_contracts
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.targets import application_path, open_application
 

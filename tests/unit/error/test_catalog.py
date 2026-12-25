@@ -15,15 +15,16 @@ from fastapi_canon import (
     Feature,
     Router,
 )
-from fastapi_canon.error import ErrorConfigurationError, ErrorRegistry
+from fastapi_canon.error import AnyError, ErrorCatalog, Problem, installed_catalog
 from fastapi_canon.error.catalog import (
     app_registry,
-    installed_catalog,
     problem_for,
     problem_schema,
     registry_scope,
     resolved_registry,
 )
+from fastapi_canon.error.registry import ErrorRegistry
+from fastapi_canon.errors import ErrorConfigurationError
 
 
 class Missing(Exception):
@@ -118,6 +119,29 @@ def test_application_catalog_reuses_composition_resolution() -> None:
     assert app_registry(app) is registry
     with pytest.raises(ErrorConfigurationError, match="no installed error catalog"):
         app_registry(FastAPI())
+
+
+def test_read_the_installed_mapping_for_an_http_response() -> None:
+    missing = Error(error=Missing, status=404, code="item_missing")
+    router = Router()
+
+    @router.get("/item", raises=[missing])
+    async def item() -> None:
+        raise Expired
+
+    app = Composition(features=[Feature(name="items", routers=[router])]).build(
+        FastAPI()
+    )
+    catalog: ErrorCatalog | None = installed_catalog(app)
+    assert catalog is not None
+    mapping: AnyError | None = catalog.resolve(Expired())
+    assert mapping is missing
+    with TestClient(app) as client:
+        response = client.get("/item")
+    problem = Problem.model_validate(response.json())
+    assert problem.status == response.status_code == mapping.status
+    assert problem.type == catalog.type_uri_for(mapping)
+    assert problem.code == mapping.code
 
 
 def test_registry_reports_unmapped_and_unresolved_problems_explicitly() -> None:

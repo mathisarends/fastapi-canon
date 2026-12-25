@@ -13,7 +13,7 @@ from starlette.types import ExceptionHandler
 from fastapi_canon.diagnostics import (
     FeatureCheck,
 )
-from fastapi_canon.error import AnyError, ErrorRegistry
+from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
 from fastapi_canon.integration import (
     DatabaseIntegration,

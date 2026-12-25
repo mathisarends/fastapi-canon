@@ -13,12 +13,16 @@ from fastapi.types import IncEx
 from starlette.routing import BaseRoute, get_name
 from starlette.types import ASGIApp, Lifespan
 
-from fastapi_canon.error import AnyError, ErrorConfigurationError, ErrorRegistry
 from fastapi_canon.error.contracts import SUCCESS_EXTENSION
 from fastapi_canon.error.contributions import attach_error_registries, error_registries
 from fastapi_canon.error.openapi import InheritedContract
+from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.error.types import OpenAPIResponses
-from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
+from fastapi_canon.errors import (
+    ConfigurationError,
+    ErrorConfigurationError,
+    ResponseConfigurationError,
+)
 from fastapi_canon.response import CanonResponse
 
 from .declarations import normalize_raises

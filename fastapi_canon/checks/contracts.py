@@ -56,9 +56,7 @@ _HANDLER_OWNERS = {
 _GAPS = frozenset({"CAN001", "CAN002"})
 _EVENT_STREAM_RESPONSES = frozenset({"fastapi.sse.EventSourceResponse"})
 _ERROR = "fastapi_canon.Error"
-_ERRORS = frozenset(
-    {_ERROR, "fastapi_canon.error.Error", "fastapi_canon.error.error.Error"}
-)
+_ERRORS = frozenset({_ERROR, "fastapi_canon.error.error.Error"})
 _DEPENDENCIES = {
     "fastapi.Depends",
     "fastapi.params.Depends",

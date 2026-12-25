@@ -2,9 +2,10 @@ from collections.abc import Callable, Sequence
 from functools import wraps
 from types import FunctionType
 
-from fastapi_canon.error import AnyError, Error, ErrorConfigurationError
+from fastapi_canon.error import AnyError
+from fastapi_canon.error.error import Error
 from fastapi_canon.error.validation import unique_instances
-from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 
 
 def normalize_raises(

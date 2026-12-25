@@ -22,9 +22,10 @@ from fastapi_canon import (
     Feature,
     Router,
 )
-from fastapi_canon.error import ErrorConfigurationError, ErrorRegistry
+from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import (
     ConfigurationError,
+    ErrorConfigurationError,
     FeatureConfigurationError,
     ResponseConfigurationError,
 )

@@ -43,7 +43,9 @@ scope.
 | Short service scopes | `fastapi_canon.Scoped`, `ServiceScope` | [Databases](09-database.md) |
 | Access gates and authentication | `fastapi_canon.authenticated`, `gate`, `Gate` | [Access gates](05-composition.md#access-gates) |
 | HTTP routes and contracts | `fastapi_canon.Router`, `Error`, `ErrorOptions`, `CanonResponse` | [Errors](02-errors.md) |
+| Installed errors and Problem Details | `fastapi_canon.error.installed_catalog`, `ErrorCatalog`, `AnyError`, `Problem` | [Inspect a mapping](02-errors.md#inspect-a-mapping) |
 | Streaming HTTP request bodies | `fastapi_canon.BinaryBody` | [File uploads](08-file-transfers.md#streaming-uploads) |
+| Raw SSE response | `fastapi_canon.CanonResponse.sse()`, `ResponseHeaders` | [Streaming](03-streaming.md#describe-an-existing-raw-sse-response) |
 | Typed SSE | `Router.get(..., response_class=EventSourceResponse)` | [Streaming](03-streaming.md) |
 | WebSocket methods and message streams | `@router.ws.method()`, `@router.ws.stream()`; `fastapi_canon.websockets.WebSocketRoutes` for annotations | [WebSockets](04-websockets.md) |
 | WebSocket connections | `Router(websocket=WebSocket(...))`, `Composition(websocket=WebSocket(...))` with `fastapi_canon.WebSocket` | [Connections](04-websockets.md#a-connection-for-one-router) |

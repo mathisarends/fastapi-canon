@@ -10,7 +10,7 @@ from math import isfinite
 from types import FunctionType
 from typing import Any, Unpack
 
-from fastapi_canon.error import AnyError, ErrorRegistry
+from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.routing import (
     GateStep,
     Requirements,

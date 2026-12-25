@@ -5,7 +5,9 @@ from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.testclient import TestClient
 from openapi_spec_validator import validate
 
-from fastapi_canon.error import Error, ErrorConfigurationError, ErrorRegistry
+from fastapi_canon import Error
+from fastapi_canon.error.registry import ErrorRegistry
+from fastapi_canon.errors import ErrorConfigurationError
 
 
 class Missing(Exception):

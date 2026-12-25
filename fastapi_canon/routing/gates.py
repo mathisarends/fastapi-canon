@@ -20,8 +20,13 @@ from fastapi.params import Depends as Dependency
 from starlette.requests import HTTPConnection
 from starlette.routing import compile_path
 
-from fastapi_canon.error import AnyError, Error, ErrorConfigurationError
-from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
+from fastapi_canon.error import AnyError
+from fastapi_canon.error.error import Error
+from fastapi_canon.errors import (
+    ConfigurationError,
+    ErrorConfigurationError,
+    FeatureConfigurationError,
+)
 
 from .declarations import keyword_decorator, normalize_raises
 from .injection import gate_scope

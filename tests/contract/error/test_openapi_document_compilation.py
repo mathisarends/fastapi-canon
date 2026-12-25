@@ -4,7 +4,8 @@ import pytest
 from fastapi import FastAPI
 
 from fastapi_canon import CanonResponse
-from fastapi_canon.error import ErrorConfigurationError, ErrorRegistry
+from fastapi_canon.error.registry import ErrorRegistry
+from fastapi_canon.errors import ErrorConfigurationError
 
 
 def test_custom_openapi_is_compiled_without_matching_router_objects() -> None:

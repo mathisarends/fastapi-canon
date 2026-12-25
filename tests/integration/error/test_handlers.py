@@ -9,11 +9,9 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field, field_validator
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from fastapi_canon.error import (
-    Error,
-    ErrorConfigurationError,
-    ErrorRegistry,
-)
+from fastapi_canon import Error
+from fastapi_canon.error.registry import ErrorRegistry
+from fastapi_canon.errors import ErrorConfigurationError
 
 
 class DomainError(Exception):

@@ -7,7 +7,7 @@ from pydantic import BaseModel
 from starlette.responses import RedirectResponse
 
 from fastapi_canon import CanonResponse
-from fastapi_canon.error import ErrorRegistry
+from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.error.types import (
     JsonValue,
     OpenAPIHeader,

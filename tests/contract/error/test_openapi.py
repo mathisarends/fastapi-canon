@@ -7,7 +7,9 @@ from jsonschema import Draft202012Validator
 from openapi_spec_validator import validate
 from pydantic import BaseModel, ConfigDict
 
-from fastapi_canon.error import Error, ErrorConfigurationError, ErrorRegistry
+from fastapi_canon import Error
+from fastapi_canon.error.registry import ErrorRegistry
+from fastapi_canon.errors import ErrorConfigurationError
 
 
 class Missing(Exception):

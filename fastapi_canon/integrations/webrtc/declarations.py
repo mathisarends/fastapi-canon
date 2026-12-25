@@ -14,7 +14,7 @@ from pydantic import TypeAdapter, ValidationError
 from starlette.routing import WebSocketRoute, compile_path
 
 from fastapi_canon.diagnostics import ErrorInfo, OperationInfo
-from fastapi_canon.error import AnyError, ErrorRegistry
+from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
     Installer,
