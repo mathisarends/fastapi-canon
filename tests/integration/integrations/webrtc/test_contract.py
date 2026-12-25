@@ -240,3 +240,28 @@ def test_generated_ice_servers_configure_a_browser_connection(tmp_path: Path) ->
         timeout=60,
     )
     assert compiled.returncode == 0, compiled.stdout + compiled.stderr
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_webrtc_declared_after_feature_is_checked_and_mounted(nested: bool) -> None:
+    router = Router(namespace="live")
+    owner = Router(prefix="/media", include=[router]) if nested else router
+    feature = Feature(name="streams", routers=[owner])
+    path = "/media/watch" if nested else "/watch"
+
+    @router.webrtc("/watch", video="sendonly")
+    async def watch() -> AsyncIterator[Peer]:
+        for peer in tuple[Peer, ...]():
+            yield peer
+
+    composition = Composition(features=[feature])
+    assert composition.all_integrations == (WebRTC(),)
+    assert not composition.check(FastAPI()).issues
+    disabled = composition.for_test(features=[feature], webrtc=None)
+    assert "webrtc" not in export_contracts(disabled.build(FastAPI())).documents
+    for target in (composition, composition.for_test(features=[feature])):
+        app = target.build(FastAPI())
+        (operation,) = inspect_app(app).features[0].websocket_operations
+        assert (operation.operation_id, operation.path) == ("live.watch", path)
+        (session,) = export_contracts(app).documents["webrtc"]["sessions"]
+        assert session["path"] == path

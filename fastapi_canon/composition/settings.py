@@ -41,7 +41,7 @@ class FeatureContributions:
     instrumentation: tuple[type | TelemetryPart, ...]
     mcp_mounts: tuple[McpPart, ...]
     integrations: tuple[IntegrationPart, ...]
-    all_integrations: tuple[IntegrationPart, ...]
+    _builtin_parts: tuple[IntegrationPart, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -83,7 +83,6 @@ def feature_contributions(
     tables: Sequence[type | SqlTable],
     instrumentation: Sequence[type | TelemetryPart],
     mcp_mounts: Sequence[McpPart],
-    sessions: Sequence[IntegrationPart],
     integrations: Sequence[IntegrationPart],
 ) -> FeatureContributions:
     rows = sequence_items(tables, f"{owner} tables")
@@ -94,14 +93,14 @@ def feature_contributions(
     if rows:
         parts.append(DeclaredTables(rows))
     parts.extend(_instrumentation(ports, f"{owner} instrumentation"))
-    parts.extend((*mounts, *sessions, *custom))
-    _reject_repeated(parts, owner)
+    parts.extend(mounts)
+    _reject_repeated((*parts, *custom), owner)
     return FeatureContributions(
         tables=rows,
         instrumentation=ports,
         mcp_mounts=mounts,
         integrations=custom,
-        all_integrations=tuple(parts),
+        _builtin_parts=tuple(parts),
     )
 
 
