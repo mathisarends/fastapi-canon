@@ -3,7 +3,7 @@
 
 from . import endpoints, models, sockets, streams
 from .client import AutomationClient
-from .endpoints import Endpoint, ServerName
+from .endpoints import ConnectionName, Endpoint
 from .internal import (
     ApiError,
     BinaryStreamTimeoutError,
@@ -86,11 +86,11 @@ __all__ = [
     "BrowserScreencastStartParams",
     "BrowserTabsOpenParams",
     "ClientTransport",
+    "ConnectionName",
     "Endpoint",
     "Problem",
     "ProblemError",
     "ProtocolError",
-    "ServerName",
     "Socket",
     "SocketConnectionStream",
     "SocketEndpoint",

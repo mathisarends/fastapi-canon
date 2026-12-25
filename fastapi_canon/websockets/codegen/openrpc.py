@@ -15,11 +15,11 @@ from .declarations import (
     schema_declarations,
 )
 from .endpoints import (
+    connection_reference,
     parse_binary_streams,
-    parse_servers,
+    parse_connections,
     parse_sockets,
-    server_reference,
-    validate_server_references,
+    validate_connection_references,
 )
 from .ir import (
     ApiNode,
@@ -79,13 +79,15 @@ def build_ir(document: dict[str, Any]) -> ClientIr:
     info = document.get("info", {})
     routes = tuple(_route(method, schemas) for method in methods)
     root_operations = tuple(route for route in routes if not route.path)
-    servers = parse_servers(document)
-    server_variables = {
+    connections = parse_connections(document)
+    connection_variables = {
         variable.name
-        for variable in chain.from_iterable(server.variables for server in servers)
+        for variable in chain.from_iterable(
+            connection.variables for connection in connections
+        )
     }
-    binary_streams = parse_binary_streams(document, server_variables)
-    sockets = parse_sockets(document, server_variables)
+    binary_streams = parse_binary_streams(document, connection_variables)
+    sockets = parse_sockets(document, connection_variables)
     duplicates = sorted(
         {stream.name for stream in binary_streams} & {socket.name for socket in sockets}
     )
@@ -99,7 +101,7 @@ def build_ir(document: dict[str, Any]) -> ClientIr:
         (socket for socket in sockets if socket.path),
     )
     notifications = _notifications(document, schemas)
-    validate_server_references(routes, notifications, servers)
+    validate_connection_references(routes, notifications, connections)
     declarations = (
         *discriminator_enums,
         *schema_declarations(schemas, discriminator_fields),
@@ -121,7 +123,7 @@ def build_ir(document: dict[str, Any]) -> ClientIr:
         == REQUEST_METADATA_CAPABILITY
         and type(document["x-canon-request-metadata"].get("version")) is int
         and type(document["x-canon-request-metadata"].get("maxBytes")) is int,
-        servers=servers,
+        connections=connections,
         declarations=reachable_declarations(
             declarations,
             _roots(routes, notifications)
@@ -184,7 +186,7 @@ def _route(method: _MethodInput, schemas: dict[str, Any]) -> RouteDecl:
         description=method.get("description", ""),
         tags=tuple(tag["name"] for tag in method.get("tags", ())),
         errors=tuple(_error(error) for error in method.get("errors", ())),
-        server=server_reference(method, owner=f"Method {method['name']!r}"),
+        connection=connection_reference(method, owner=f"Method {method['name']!r}"),
         deprecated=bool(method.get("deprecated", False)),
         params_optional=method.get("x-canon-params-optional") is True,
         idempotent=method.get("x-canon-idempotent") is True,
@@ -243,7 +245,7 @@ def _notifications(
                 message=type_expression(notification["message"]),
                 summary=summary,
                 errors=tuple(_error(error) for error in notification.get("errors", ())),
-                server=server_reference(
+                connection=connection_reference(
                     notification,
                     owner=f"Notification {notification['name']!r}",
                 ),
@@ -272,7 +274,7 @@ def _notifications(
                 payload=type_expression(subscription["payload"]),
                 message=PrimitiveType(Primitive.ANY),
                 summary=subscription.get("summary", ""),
-                server=server_reference(
+                connection=connection_reference(
                     subscription,
                     owner=f"Message stream {subscription['name']!r}",
                 ),

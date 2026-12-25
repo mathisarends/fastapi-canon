@@ -112,10 +112,10 @@ def render_package_init(
         namespace_classes = [api_class_name(node.path) for node in nodes]
         imports.add(namespaces_module(options), *namespace_classes)
         exported.extend(namespace_classes)
-    if ir.servers:
+    if ir.connections:
         imports.add(options.package, "endpoints")
-        imports.add(f"{options.package}.endpoints", "Endpoint", "ServerName")
-        exported.extend(["Endpoint", "ServerName", "endpoints"])
+        imports.add(f"{options.package}.endpoints", "Endpoint", "ConnectionName")
+        exported.extend(["Endpoint", "ConnectionName", "endpoints"])
     imports.add(f"{options.package}.transport", "WebSocketTransport")
     exported.append("WebSocketTransport")
     if ir.binary_streams:

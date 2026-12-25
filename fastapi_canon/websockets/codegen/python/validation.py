@@ -36,7 +36,7 @@ _CONNECT_OPTIONS = (
     "eager",
     "notification_queue_size",
     "request_timeout",
-    "servers",
+    "connections",
     "socket_factory",
     "reconnect_max_attempts",
     "reconnect_should_retry",
@@ -103,32 +103,32 @@ def validate(
     client_name: str,
 ) -> None:
     nodes = view.children
-    if not ir.servers and not ir.dedicated_only:
+    if not ir.connections and not ir.dedicated_only:
         raise UnsupportedSchemaError(
-            "A WebSocket client requires at least one OpenRPC server"
+            "A WebSocket client requires at least one WebSocket connection in OpenRPC"
         )
     invalid = [
-        server.name
-        for server in ir.servers
-        if server.transport is None or server.transport.type != "websocket"
+        connection.name
+        for connection in ir.connections
+        if connection.transport is None or connection.transport.type != "websocket"
     ]
     if invalid:
         raise UnsupportedSchemaError(
             "WebSocket generation requires websocket transport descriptors for: "
             + ", ".join(invalid)
         )
-    if len(ir.servers) > 1:
+    if len(ir.connections) > 1:
         unassigned = [
             item.wire_name
             for item in chain[RouteDecl | NotificationDecl](
                 ir.operations, ir.notifications
             )
-            if item.server is None
+            if item.connection is None
         ]
         if unassigned:
             raise UnsupportedSchemaError(
-                "Routes need a server when generating multiple WebSocket "
-                "connections: " + ", ".join(unassigned)
+                "Operations must select one of the declared connections: "
+                + ", ".join(unassigned)
             )
     _assert_class_name(client_name, "client_name")
     assert_unique_names(
@@ -161,13 +161,13 @@ def validate(
                 for parameter in route.params
             ),
         )
-    for connection in chain[BinaryStreamDecl | SocketDecl](
+    for dedicated in chain[BinaryStreamDecl | SocketDecl](
         ir.binary_streams, ir.sockets
     ):
-        inputs = [item.name for item in connection.call_variables]
-        inputs.extend(item.name for item in connection.query)
+        inputs = [item.name for item in dedicated.call_variables]
+        inputs.extend(item.name for item in dedicated.query)
         assert_unique_names(
-            f"connection {connection.wire_name}",
+            f"connection {dedicated.wire_name}",
             (
                 NameBinding("<receiver>", "self"),
                 *(NameBinding(name, identifier(name)) for name in inputs),
@@ -198,7 +198,7 @@ def validate(
             for socket in view.sockets
         ),
     ]
-    if ir.servers:
+    if ir.connections:
         client_members.extend(
             [
                 NameBinding("<client.from_transports>", "from_transports"),
@@ -213,7 +213,7 @@ def validate(
             for variable in connect_variables(ir)
         ),
     ]
-    if len(ir.servers) == 1:
+    if len(ir.connections) == 1:
         connect_options.append(NameBinding("<connect.url>", "url"))
     if ir.binary_streams:
         connect_options.append(
@@ -238,8 +238,11 @@ def validate(
             ),
         )
     assert_unique_names(
-        "servers",
-        (NameBinding(server.name, identifier(server.name)) for server in ir.servers),
+        "connections",
+        (
+            NameBinding(connection.name, identifier(connection.name))
+            for connection in ir.connections
+        ),
     )
     assert_unique_names(
         "binary streams",
@@ -252,12 +255,12 @@ def validate(
         "sockets",
         (NameBinding(socket.name, identifier(socket.name)) for socket in ir.sockets),
     )
-    for server in ir.servers:
+    for connection in ir.connections:
         assert_unique_names(
-            f"server {server.name}",
+            f"connection {connection.name}",
             (
                 NameBinding(variable.name, identifier(variable.name))
-                for variable in server.variables
+                for variable in connection.variables
             ),
         )
 
@@ -270,9 +273,9 @@ def _assert_unique_package_exports(
 ) -> None:
     exports: list[NameBinding] = [NameBinding("<client>", client_name)]
     exports.extend(NameBinding("<runtime>", name) for name in _PACKAGE_EXPORTS)
-    if ir.servers:
+    if ir.connections:
         exports.extend(
-            NameBinding("<endpoints>", name) for name in ("Endpoint", "ServerName")
+            NameBinding("<endpoints>", name) for name in ("Endpoint", "ConnectionName")
         )
         exports.append(NameBinding("<endpoints>", "endpoints"))
     exports.append(NameBinding("<transport>", "WebSocketTransport"))

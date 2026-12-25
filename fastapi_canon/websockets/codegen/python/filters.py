@@ -7,11 +7,11 @@ from typing import Any
 from fastapi_canon.websockets.codegen.bindings import SocketBinding, SocketProtocolName
 from fastapi_canon.websockets.codegen.ir import (
     BinaryStreamDecl,
+    ConnectionDecl,
     EnumDecl,
     ModelDecl,
     Primitive,
     PrimitiveType,
-    ServerDecl,
     SocketDecl,
     TypeExpr,
 )
@@ -92,16 +92,16 @@ def template_filters(
             "None" if route.params_model is None else schema_name(route.params_model)
         ),
         schema_name=schema_name,
-        server_subprotocols=_server_subprotocols,
+        connection_subprotocols=_connection_subprotocols,
         tuple_literal=tuple_literal,
         variable_annotation=variable_annotation,
     )
 
 
-def _server_subprotocols(server: ServerDecl) -> str:
-    if server.transport is None:
+def _connection_subprotocols(connection: ConnectionDecl) -> str:
+    if connection.transport is None:
         return "()"
-    return tuple_literal(server.transport.subprotocols)
+    return tuple_literal(connection.transport.subprotocols)
 
 
 def _typed_constructor(name: str, constructor: str, arguments: tuple[str, ...]) -> str:
@@ -163,7 +163,7 @@ class _TemplateFilters:
     parameter_annotation: Callable[..., object]
     route_params: Callable[..., object]
     schema_name: Callable[..., object]
-    server_subprotocols: Callable[..., object]
+    connection_subprotocols: Callable[..., object]
     tuple_literal: Callable[..., object]
     variable_annotation: Callable[..., object]
 

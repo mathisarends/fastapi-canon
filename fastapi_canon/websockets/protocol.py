@@ -74,7 +74,7 @@ class MethodDefinition:
     result: Any
     summary: str | None = None
     raises: tuple[AnyError, ...] = ()
-    server: str | None = None
+    connection: str | None = None
     function: FunctionType | None = None
     injected_parameters: tuple[InjectedParameter, ...] = ()
     params_parameter: str | None = None
@@ -108,7 +108,7 @@ class SubscriptionDefinition:
     params_parameter: str | None
     params_origin: type[BaseModel] | None
     summary: str | None = None
-    server: str | None = None
+    connection: str | None = None
     raises: tuple[AnyError, ...] = ()
     params_fields: tuple[str, ...] = ()
     path_parameters: tuple[str, ...] = ()
@@ -125,7 +125,7 @@ class StreamDefinition:
     media_type: str
     summary: str | None
     injected_parameters: tuple[InjectedParameter, ...]
-    server: str | None = None
+    connection: str | None = None
     direction: StreamDirection = StreamDirection.SERVER_TO_CLIENT
     input_media_type: str | None = None
     path_parameters: tuple[str, ...] = ()
@@ -147,7 +147,7 @@ class SocketDefinition:
     messages: tuple[MessageType, ...]
     summary: str | None
     injected_parameters: tuple[InjectedParameter, ...]
-    server: str | None = None
+    connection: str | None = None
     path_parameters: tuple[str, ...] = ()
     path_model: type[BaseModel] | None = None
     protocol: SocketProtocol | None = None
@@ -233,7 +233,7 @@ def method_definition(
     handler_name: str,
     summary: str | None,
     raises: tuple[AnyError, ...],
-    server: str | None,
+    connection: str | None,
     timeout_seconds: float | None = None,
     has_timeout: bool = False,
     idempotent: bool = False,
@@ -256,7 +256,7 @@ def method_definition(
         result=_result_annotation(function),
         summary=summary,
         raises=raises,
-        server=server,
+        connection=connection,
         function=function,
         injected_parameters=signature.injected,
         params_parameter=params_parameter,

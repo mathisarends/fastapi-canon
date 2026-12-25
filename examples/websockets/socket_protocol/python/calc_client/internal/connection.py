@@ -21,9 +21,9 @@ class _Closable(Protocol):
     async def close(self) -> None: ...
 
 
-class _ConnectionEndpoint[ServerT: str](Protocol):
+class _ConnectionEndpoint[ConnectionT: str](Protocol):
     @property
-    def server(self) -> ServerT: ...
+    def connection(self) -> ConnectionT: ...
 
     @property
     def url(self) -> str: ...
@@ -45,13 +45,13 @@ class _TransportFactory(Protocol):
     ) -> Awaitable[ClientTransport]: ...
 
 
-class WebSocketTransportPool[ServerT: str]:
-    """Shared connection attempts and proactive recovery per configured server."""
+class WebSocketTransportPool[ConnectionT: str]:
+    """Shared connection attempts and proactive recovery per configured connection."""
 
     def __init__(
         self,
         *,
-        endpoints: Iterable[_ConnectionEndpoint[ServerT]],
+        endpoints: Iterable[_ConnectionEndpoint[ConnectionT]],
         transport_factory: _TransportFactory,
         request_timeout: float | None = 30.0,
         notification_queue_size: int = 100,
@@ -64,7 +64,7 @@ class WebSocketTransportPool[ServerT: str]:
         reconnect_should_retry: Callable[[Exception], bool] | None = None,
         reconnect_random: Callable[[], float] | None = None,
         on_state_change: Callable[
-            [ServerT, WebSocketConnectionState, BaseException | None], None
+            [ConnectionT, WebSocketConnectionState, BaseException | None], None
         ]
         | None = None,
     ) -> None:
@@ -79,7 +79,7 @@ class WebSocketTransportPool[ServerT: str]:
             type(reconnect_max_attempts) is not int or reconnect_max_attempts < 0
         ):
             raise ValueError("reconnect_max_attempts must be non-negative or None")
-        self._endpoints = {endpoint.server: endpoint for endpoint in endpoints}
+        self._endpoints = {endpoint.connection: endpoint for endpoint in endpoints}
         self._transport_factory = transport_factory
         self._request_timeout = request_timeout
         self._notification_queue_size = notification_queue_size
@@ -92,13 +92,13 @@ class WebSocketTransportPool[ServerT: str]:
         self._should_retry = reconnect_should_retry
         self._random = reconnect_random or random.random
         self._on_state_change = on_state_change
-        self._transports: dict[ServerT, ClientTransport] = {}
-        self._connecting: dict[ServerT, asyncio.Task[ClientTransport]] = {}
-        self._ever_connected: set[ServerT] = set()
+        self._transports: dict[ConnectionT, ClientTransport] = {}
+        self._connecting: dict[ConnectionT, asyncio.Task[ClientTransport]] = {}
+        self._ever_connected: set[ConnectionT] = set()
         self._states = {
             name: WebSocketConnectionState.CONNECTING for name in self._endpoints
         }
-        self._failures: dict[ServerT, BaseException | None] = {}
+        self._failures: dict[ConnectionT, BaseException | None] = {}
         self._closing = asyncio.Event()
         self._closed_future: asyncio.Future[BaseException | None] | None = None
 
@@ -116,7 +116,7 @@ class WebSocketTransportPool[ServerT: str]:
         )
 
     @property
-    def states(self) -> Mapping[ServerT, WebSocketConnectionState]:
+    def states(self) -> Mapping[ConnectionT, WebSocketConnectionState]:
         return MappingProxyType(dict(self._states))
 
     @property
@@ -209,15 +209,15 @@ class WebSocketTransportPool[ServerT: str]:
             task.add_done_callback(done)
         return task
 
-    async def get(self, server: str | None) -> ClientTransport:
+    async def get(self, connection: str | None) -> ClientTransport:
         if self._closing.is_set():
             raise WebSocketConnectionLostError(
                 sent=False, reason="The WebSocket client is closed"
             )
-        name = self._server_name(server)
+        name = self._connection_name(connection)
         if name in self._failures:
             raise self._failures[name] or WebSocketConnectionLostError(
-                sent=False, reason="The WebSocket server connection is closed"
+                sent=False, reason="The WebSocket connection is closed"
             )
         transport = self._transports.get(name)
         if transport is not None:
@@ -308,10 +308,10 @@ class WebSocketTransportPool[ServerT: str]:
             sent=False, reason="The WebSocket client is closed"
         )
 
-    async def open_all(self, servers: Iterable[ServerT] | None = None) -> None:
+    async def open_all(self, connections: Iterable[ConnectionT] | None = None) -> None:
         waiters = [
-            asyncio.create_task(self.get(server))
-            for server in (self._endpoints if servers is None else servers)
+            asyncio.create_task(self.get(connection))
+            for connection in (self._endpoints if connections is None else connections)
         ]
         try:
             await asyncio.gather(*waiters)
@@ -340,23 +340,23 @@ class WebSocketTransportPool[ServerT: str]:
             *(transport.close() for transport in transports), return_exceptions=True
         )
 
-    def _server_name(self, server: str | None) -> ServerT:
-        if server is not None:
+    def _connection_name(self, connection: str | None) -> ConnectionT:
+        if connection is not None:
             for name in self._endpoints:
-                if name == server:
+                if name == connection:
                     return name
             raise WebSocketTransportError(
-                f"No endpoint is configured for server {server!r}"
+                f"No endpoint is configured for connection {connection!r}"
             )
         if len(self._endpoints) == 1:
             return next(iter(self._endpoints))
         raise WebSocketTransportError(
-            "The route has no server and cannot be dispatched across "
+            "The operation has no connection and cannot be dispatched across "
             "multiple transports"
         )
 
 
-class ClientConnection[ClientT: _Closable, ServerT: str]:
+class ClientConnection[ClientT: _Closable, ConnectionT: str]:
     """The client of a ``connect`` call, entered, awaited, or opened.
 
     ``async with`` closes the client again; awaiting the connection or calling
@@ -366,22 +366,22 @@ class ClientConnection[ClientT: _Closable, ServerT: str]:
     def __init__(
         self,
         *,
-        client_factory: Callable[[WebSocketTransportPool[ServerT]], ClientT],
-        pool: WebSocketTransportPool[ServerT],
+        client_factory: Callable[[WebSocketTransportPool[ConnectionT]], ClientT],
+        pool: WebSocketTransportPool[ConnectionT],
         eager: bool = False,
-        servers: Iterable[ServerT] | None = None,
+        connections: Iterable[ConnectionT] | None = None,
     ) -> None:
         self._client_factory = client_factory
         self._pool = pool
         self._eager = eager
-        self._servers = servers
+        self._connections = connections
         self._client: ClientT | None = None
 
     async def open(self) -> ClientT:
         if self._client is not None:
             raise RuntimeError("A client connection cannot be opened more than once")
         if self._eager:
-            await self._pool.open_all(self._servers)
+            await self._pool.open_all(self._connections)
         self._client = self._client_factory(self._pool)
         return self._client
 

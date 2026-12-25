@@ -86,7 +86,7 @@ Browsers cannot send headers. Use
 | `reconnect_max_attempts` | `reconnectMaxAttempts` | Unlimited | Attempts per outage. |
 | `retry_attempts` | `retryAttempts` | 0 | Extra attempts per call. |
 | `retry_attempt_timeout` | `retryAttemptTimeoutMs` | None | Limit for each attempt. |
-| `on_state_change` | `onStateChange` | None | Callback with the server, state and error. |
+| `on_state_change` | `onStateChange` | None | Callback with the connection name, state and error. |
 | `middleware` | `middleware` | Empty | [Observe each attempt](#client-middleware-and-per-attempt-outcomes). |
 
 Python options use seconds. TypeScript names ending in `Ms` use milliseconds.
@@ -166,17 +166,17 @@ Reconnecting never repeats a call. Enable that separately with `retry_attempts=2
 After a lost connection, a retry also needs `reconnect`. The original handler may
 still be running during a retry.
 
-## Lazy connections and multiple servers
+## Multiple connections
 
-A contract can route methods to several servers. The client opens all of them, or
-each on first use with `lazy=True`. Override the address of one server by name:
+A contract can route methods to several connections. The client opens all of them, or
+each on first use with `lazy=True`. Override the address of one connection by name:
 
 ```python
-from tasks_client import ServerName, TasksClient
+from tasks_client import ConnectionName, TasksClient
 
 async with TasksClient.connect(
     base_url="wss://stage.example.com",
-    servers={ServerName.MEDIA: "wss://media.stage.example.com/ws"},
+    connections={ConnectionName.MEDIA: "wss://media.stage.example.com/ws"},
 ) as client:
     ...
 ```
@@ -184,11 +184,11 @@ async with TasksClient.connect(
 ```ts
 const client = await TasksClient.connect({
   baseUrl: "wss://stage.example.com",
-  servers: { media: "wss://media.stage.example.com/ws" },
+  connections: { media: "wss://media.stage.example.com/ws" },
 });
 ```
 
-`client.states` holds the state of each server.
+`client.states` holds the state of each connection.
 
 ## Keepalive
 
@@ -269,7 +269,7 @@ const metrics = {
 ## Custom transports
 
 Use `with_transports()` or `withTransports()` in tests and for custom adapters.
-Pass one transport, or a map of server names. Set `close_transport=False` or
+Pass one transport, or a map of connection names. Set `close_transport=False` or
 `closeTransport: false` if you close them yourself.
 
 See the [example project](../../../examples/websockets/generated_clients) for

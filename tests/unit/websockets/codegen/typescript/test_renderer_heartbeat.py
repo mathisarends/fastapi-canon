@@ -58,7 +58,7 @@ def test_heartbeat_breaker_recovery_and_suspended_timers(compiled_typescript_sdk
         async function main() {
           const sockets = [], states = [];
           const pool = new WebSocketTransportPool({
-            endpoints: [{server: "websocket", url: "ws://test"}],
+            endpoints: [{connection: "websocket", url: "ws://test"}],
             requestTimeoutMs: null, reconnect: true,
             onStateChange: (_, state) => states.push(state),
             open: async () => {

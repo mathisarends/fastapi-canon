@@ -77,7 +77,7 @@ async def test_notifications_without_listener_do_not_close_transport(
         assert not socket.closed
 
 
-async def test_connect_opens_a_socket_only_for_the_server_that_is_used(
+async def test_connect_opens_a_socket_only_for_the_connection_that_is_used(
     client_module: ModuleType,
 ) -> None:
     network = FakeNetwork({"text": "Hello, Mathis!"})
@@ -97,7 +97,7 @@ async def test_connect_opens_a_socket_only_for_the_server_that_is_used(
     assert all(socket.closed for socket in network.sockets)
 
 
-async def test_connecting_eagerly_opens_every_declared_server(
+async def test_connecting_eagerly_opens_every_declared_connection(
     client_module: ModuleType,
 ) -> None:
     network = FakeNetwork()
@@ -252,7 +252,9 @@ async def test_http_endpoint_override_is_converted_to_websocket(
 ) -> None:
     network = FakeNetwork({"text": "ok"})
     async with client_module.GreetingClient.connect(
-        servers={client_module.ServerName.PRIMARY: "https://stage.example.com/ws"},
+        connections={
+            client_module.ConnectionName.PRIMARY: "https://stage.example.com/ws"
+        },
         socket_factory=network,
         lazy=True,
     ) as client:
@@ -260,7 +262,7 @@ async def test_http_endpoint_override_is_converted_to_websocket(
     assert network.urls == ["wss://stage.example.com/ws"]
 
 
-async def test_single_server_http_url_is_converted(
+async def test_single_connection_http_url_is_converted(
     document: dict[str, Any], tmp_path: Path
 ) -> None:
     package = "single_server_client"
@@ -285,14 +287,14 @@ async def test_single_server_http_url_is_converted(
             assert network.urls == ["wss://stage.example.com/ws"]
 
 
-async def test_a_single_server_can_be_pointed_somewhere_else(
+async def test_a_single_connection_can_be_pointed_somewhere_else(
     client_module: ModuleType,
 ) -> None:
     network = FakeNetwork({"text": "Hello, Mathis!"})
 
     async with client_module.GreetingClient.connect(
         host="stage.example.com",
-        servers={client_module.ServerName.PRIMARY: "wss://localhost:8000/ws"},
+        connections={client_module.ConnectionName.PRIMARY: "wss://localhost:8000/ws"},
         socket_factory=network,
         lazy=True,
     ) as client:
@@ -301,17 +303,17 @@ async def test_a_single_server_can_be_pointed_somewhere_else(
         assert network.urls == ["wss://localhost:8000/ws"]
 
 
-def test_an_endpoint_override_must_match_its_server(
+def test_an_endpoint_override_must_match_its_connection(
     client_module: ModuleType,
 ) -> None:
     mismatched = client_module.Endpoint(
-        server=client_module.ServerName.SECONDARY,
+        connection=client_module.ConnectionName.SECONDARY,
         url="wss://secondary.example.com/ws",
     )
 
     with pytest.raises(ValueError, match=r"Endpoint override.*declares"):
         client_module.GreetingClient.connect(
-            servers={client_module.ServerName.PRIMARY: mismatched}
+            connections={client_module.ConnectionName.PRIMARY: mismatched}
         )
 
 

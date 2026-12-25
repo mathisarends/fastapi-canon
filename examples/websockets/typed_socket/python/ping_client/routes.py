@@ -9,5 +9,5 @@ MESSAGES_HEALTH: WebSocketRouteInfo[None, bool] = WebSocketRouteInfo(
     method="messages.health",
     result_adapter=TypeAdapter(bool),
     params_adapter=TypeAdapter(None),
-    server="websocket",
+    connection="websocket",
 )

@@ -48,7 +48,7 @@ def test_reopen_callback_runs_only_for_a_live_reopened_stream(compiled_typescrip
         async function open(opened, options) {
           const transports = [];
           const pool = new WebSocketTransportPool({
-            endpoints: [{ server: "a", url: "ws://test" }],
+            endpoints: [{ connection: "a", url: "ws://test" }],
             reconnect: true,
             requestTimeoutMs: null,
             open: async () => {

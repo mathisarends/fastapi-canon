@@ -15,10 +15,10 @@ from automation_client.internal import (
     BinaryStreamTimeoutError,
     WebSocketClosedError,
     WebSocketConnectError,
+    WebSocketConnectionVariable,
     WebSocketFailedError,
     WebSocketOpenerError,
     WebSocketRefusedError,
-    WebSocketServerVariable,
     WebSocketTransportError,
     resolve_url_template,
 )
@@ -54,7 +54,7 @@ class BinaryStreamInfo:
     media_type: str | None = None
     direction: BinaryStreamDirection = "server-to-client"
     subprotocols: tuple[str, ...] = ()
-    variables: Mapping[str, WebSocketServerVariable] = field(default_factory=dict)
+    variables: Mapping[str, WebSocketConnectionVariable] = field(default_factory=dict)
     input_media_type: str | None = None
 
     def __post_init__(self) -> None:
@@ -387,7 +387,7 @@ BINARY_STREAMS: Mapping[BinaryStreamName, BinaryStreamInfo] = {
         url="{baseUrl}/browser/screencast",
         media_type="image/jpeg",
         variables={
-            "baseUrl": WebSocketServerVariable(
+            "baseUrl": WebSocketConnectionVariable(
                 default="{baseUrl}",
             ),
         },
@@ -399,7 +399,7 @@ BINARY_STREAMS: Mapping[BinaryStreamName, BinaryStreamInfo] = {
         direction="bidirectional",
         input_media_type="application/x-input-event",
         variables={
-            "baseUrl": WebSocketServerVariable(
+            "baseUrl": WebSocketConnectionVariable(
                 default="{baseUrl}",
             ),
         },
@@ -410,7 +410,7 @@ BINARY_STREAMS: Mapping[BinaryStreamName, BinaryStreamInfo] = {
         direction="client-to-server",
         input_media_type="video/webm",
         variables={
-            "baseUrl": WebSocketServerVariable(
+            "baseUrl": WebSocketConnectionVariable(
                 default="{baseUrl}",
             ),
         },

@@ -3,7 +3,7 @@
 {% if route.idempotent %}    idempotent=True,
 {% endif %}    result_adapter=TypeAdapter({{ route.result | annotation }}),
     params_adapter=TypeAdapter({{ route | route_params }}{% if route.params_optional %} | None{% endif %}),
-{% if route.server is not none %}    server={{ route.server | literal }},
+{% if route.connection is not none %}    connection={{ route.connection | literal }},
 {% endif %}){% endfilter %}
 {% if not loop.last or notifications %}
 {% endif %}{% endfor %}{% for event in notifications %}{% filter wrap_constructor %}{{ event | notification_declaration }}
@@ -11,7 +11,7 @@
     message_adapter=TypeAdapter({{ event.message | annotation }}),
     payload_adapter=TypeAdapter({{ event.payload | annotation }}),
 {% if event.errors %}    error_mapper=error_from_response,
-{% endif %}{% if event.server is not none %}    server={{ event.server | literal }},
+{% endif %}{% if event.connection is not none %}    connection={{ event.connection | literal }},
 {% endif %}){% endfilter %}
 {% if not loop.last %}
 {% endif %}{% endfor %}

@@ -1,9 +1,9 @@
 {% from "python/macros.py.j2" import operation, notification, stream, socket_method with context %}{% set dedicated = binary_streams or sockets %}class {{ client_name }}:
     def __init__(
         self,
-{% if servers %}        transport: (
+{% if connections %}        transport: (
             ClientTransport
-            | Mapping[ServerName, ClientTransport]
+            | Mapping[ConnectionName, ClientTransport]
             | WebSocketTransportSource
         ),
 {% else %}        transport: ClientTransport | WebSocketTransportSource,
@@ -52,7 +52,7 @@
     @classmethod
     def with_transports(
         cls,
-        transports: {{ "ClientTransport | Mapping[ServerName, ClientTransport]" if servers else "ClientTransport" }},
+        transports: {{ "ClientTransport | Mapping[ConnectionName, ClientTransport]" if connections else "ClientTransport" }},
         *,
         close_transport: bool = True,
         middleware: Iterable[WebSocketClientMiddleware] = (),
@@ -83,8 +83,8 @@
         cls,
         *,
 {% for variable in variables %}        {{ variable.name | identifier }}: {{ variable | variable_annotation }} | None = None,
-{% endfor %}{% if servers | length == 1 %}        url: str | None = None,
-{% endif %}{% if servers %}        servers: Mapping[ServerName, str | Endpoint] | None = None,
+{% endfor %}{% if connections | length == 1 %}        url: str | None = None,
+{% endif %}{% if connections %}        connections: Mapping[ConnectionName, str | Endpoint] | None = None,
 {% endif %}        request_timeout: float | None = 30.0,
         notification_queue_size: int = 100,
         notification_overflow: str = "drop_oldest",
@@ -100,7 +100,7 @@
 {% endif %}{% if sockets %}        socket_connection_factory: SocketConnectionFactory | None = None,
 {% endif %}        middleware: Iterable[WebSocketClientMiddleware] = (),
         lazy: bool = False,
-{% if app_sdk %}        open_servers: Iterable[{{ "ServerName" if servers else "str" }}] | None = None,
+{% if app_sdk %}        open_connections: Iterable[{{ "ConnectionName" if connections else "str" }}] | None = None,
 {% endif %}        reconnect: bool = False,
         reconnect_initial_delay: float = 0.25,
         reconnect_max_delay: float = 5.0,
@@ -108,20 +108,22 @@
         reconnect_should_retry: Callable[[Exception], bool] | None = None,
         reconnect_random: Callable[[], float] | None = None,
         on_state_change: (
-            {% if servers %}Callable[[ServerName, WebSocketConnectionState, BaseException | None], None]
+            {% if connections %}Callable[
+                [ConnectionName, WebSocketConnectionState, BaseException | None], None
+            ]
             | None
 {% else %}Callable[[str, WebSocketConnectionState, BaseException | None], None] | None
 {% endif %}        ) = None,
-    ) -> ClientConnection[Self, {{ "ServerName" if servers else "str" }}]:
-        """Open every declared server unless ``lazy=True`` is set."""
+    ) -> ClientConnection[Self, {{ "ConnectionName" if connections else "str" }}]:
+        """Open every declared connection unless ``lazy=True`` is set."""
 
 {% if variables %}        variables: dict[str, str | None] = {
 {% for variable in variables %}            {{ variable.name | literal }}: {{ variable.name | identifier }},
 {% endfor %}        }
 {% else %}        variables: dict[str, str | None] = {}
-{% endif %}{% if servers | length == 1 %}        overrides = dict(servers or {})
+{% endif %}{% if connections | length == 1 %}        overrides = dict(connections or {})
         if url is not None:
-            overrides.setdefault(ServerName.{{ servers[0].name | constant }}, url)
+            overrides.setdefault(ConnectionName.{{ connections[0].name | constant }}, url)
 {% endif %}
 {% if app_sdk %}        async def resolve_headers(url: str) -> Mapping[str, str] | None:
             overrides = headers if headers is None or isinstance(headers, Mapping) else await headers()
@@ -165,8 +167,8 @@
             )
 {% endif %}
         pool = WebSocketTransportPool(
-{% if servers | length == 1 %}            endpoints=resolve_endpoints(variables, overrides),
-{% elif servers %}            endpoints=resolve_endpoints(variables, servers),
+{% if connections | length == 1 %}            endpoints=resolve_endpoints(variables, overrides),
+{% elif connections %}            endpoints=resolve_endpoints(variables, connections),
 {% else %}            endpoints=(),
 {% endif %}{% if app_sdk %}            auth=auth,
 {% endif %}            transport_factory=open_transport,
@@ -200,7 +202,7 @@
 {% endif %}            ),
             pool=pool,
             eager=not lazy,
-{% if app_sdk %}            servers=open_servers,
+{% if app_sdk %}            connections=open_connections,
 {% endif %}        )
 {% for route in operations %}
 {{ operation(route) }}{% endfor %}{% for event in notifications %}

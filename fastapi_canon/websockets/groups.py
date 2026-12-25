@@ -242,7 +242,7 @@ class OperationGroup:
                     summary=r.summary,
                     raises=r.raises,
                     gates=r.gates,
-                    server=None,
+                    connection=None,
                     timeout_seconds=r.timeout_seconds,
                     has_timeout=r.has_timeout,
                     idempotent=r.idempotent,

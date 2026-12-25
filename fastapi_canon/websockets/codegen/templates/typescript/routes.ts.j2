@@ -7,7 +7,7 @@ export const routes = {
 {% for route in routes %}  {{ route | route_key }}: defineRoute<{{ route | route_params }}{% if route.params_optional %} | undefined{% endif %}, {{ route.result | type }}>({
     method: {{ route.wire_name | literal }},
 {% if route.idempotent %}    idempotent: true,
-{% endif %}{% if route.server is not none %}    server: {{ route.server | literal }},
+{% endif %}{% if route.connection is not none %}    connection: {{ route.connection | literal }},
 {% endif %}  }),
 {% endfor %}} as const;
 {% endif %}{% if notifications %}
@@ -15,7 +15,7 @@ export const notifications = {
 {% for event in notifications %}  {{ event | route_key }}: defineNotification<{{ event.payload | type }}>({
     method: {{ event.wire_name | literal }},
 {% if event.errors %}    errorMapper: errorFromResponse,
-{% endif %}{% if event.server is not none %}    server: {{ event.server | literal }},
+{% endif %}{% if event.connection is not none %}    connection: {{ event.connection | literal }},
 {% endif %}  }),
 {% endfor %}} as const;
 {% endif %}

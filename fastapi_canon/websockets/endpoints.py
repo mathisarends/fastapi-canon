@@ -63,12 +63,14 @@ class MethodEndpoint:
         self.service.freeze()
         service_protocol = self.service.protocol
         methods = tuple(
-            method for method in service_protocol.methods if method.server == self.name
+            method
+            for method in service_protocol.methods
+            if method.connection == self.name
         )
         subscriptions = tuple(
             subscription
             for subscription in service_protocol.subscriptions
-            if subscription.server == self.name
+            if subscription.connection == self.name
         )
         protocol = ServiceProtocol(
             methods=methods,

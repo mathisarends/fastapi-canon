@@ -14,39 +14,39 @@ export type WebSocketTransportDescriptor =
       readonly [option: string]: unknown;
     };
 
-type WebSocketServerVariable = {
+type WebSocketConnectionVariable = {
   readonly default: string;
   readonly description?: string | undefined;
   readonly enum?: readonly string[] | undefined;
 };
 
-type WebSocketServerInfo = {
+type WebSocketConnectionInfo = {
   readonly name: string;
   readonly url: string;
   readonly summary?: string | undefined;
   readonly description?: string | undefined;
   readonly variables?:
-    Readonly<Record<string, WebSocketServerVariable>> | undefined;
+    Readonly<Record<string, WebSocketConnectionVariable>> | undefined;
   readonly transport?: WebSocketTransportDescriptor | undefined;
 };
 
-export type ServerName = "websocket";
+export type ConnectionName = "websocket";
 
 export type Endpoint = {
-  readonly server: ServerName;
+  readonly connection: ConnectionName;
   readonly url: string | URL;
   readonly subprotocols?: readonly string[] | undefined;
 };
 
-export type ServerVariables = Readonly<Record<string, string | undefined>>;
+export type ConnectionVariables = Readonly<Record<string, string | undefined>>;
 
 export type EndpointOverrides = Partial<
-  Record<ServerName, string | URL | Endpoint>
+  Record<ConnectionName, string | URL | Endpoint>
 >;
 
-const serverNames: readonly ServerName[] = ["websocket"];
+const connectionNames: readonly ConnectionName[] = ["websocket"];
 
-export const servers = {
+export const connections = {
   websocket: {
     name: "websocket",
     url: "{baseUrl}/calculator/ws",
@@ -61,7 +61,7 @@ export const servers = {
       },
     },
   },
-} as const satisfies Record<string, WebSocketServerInfo>;
+} as const satisfies Record<string, WebSocketConnectionInfo>;
 
 function websocket(
   variables: {
@@ -75,47 +75,49 @@ export const endpoints = {
   websocket,
 } as const;
 
-const _serversByWireName: Readonly<Record<ServerName, WebSocketServerInfo>> = {
-  ["websocket"]: servers.websocket,
+const _connectionsByWireName: Readonly<
+  Record<ConnectionName, WebSocketConnectionInfo>
+> = {
+  ["websocket"]: connections.websocket,
 };
 
-/** Resolve one declared server, ignoring variables it does not declare. */
+/** Resolve one declared connection, ignoring variables it does not declare. */
 export function endpoint(
-  server: ServerName,
-  variables: ServerVariables = {},
+  connection: ConnectionName,
+  variables: ConnectionVariables = {},
 ): Endpoint {
-  const info: WebSocketServerInfo = _serversByWireName[server];
+  const info: WebSocketConnectionInfo = _connectionsByWireName[connection];
   return {
-    server,
+    connection,
     url: resolveUrl(info, variables),
     subprotocols: info.transport?.subprotocols ?? [],
   };
 }
 
-/** Resolve every declared server, then apply the caller's overrides. */
+/** Resolve every declared connection, then apply the caller's overrides. */
 export function resolveEndpoints(
-  variables: ServerVariables = {},
+  variables: ConnectionVariables = {},
   overrides: EndpointOverrides = {},
 ): readonly Endpoint[] {
-  const resolved = new Map<ServerName, Endpoint>(
-    serverNames.map((name) => [name, endpoint(name, variables)]),
+  const resolved = new Map<ConnectionName, Endpoint>(
+    connectionNames.map((name) => [name, endpoint(name, variables)]),
   );
   for (const [name, override] of Object.entries(overrides)) {
-    const server = name as ServerName;
-    const declared = resolved.get(server);
-    if (declared === undefined) throw new Error(`Unknown server ${name}`);
+    const connection = name as ConnectionName;
+    const declared = resolved.get(connection);
+    if (declared === undefined) throw new Error(`Unknown connection ${name}`);
     if (override === undefined) continue;
     if (
       typeof override !== "string" &&
       !(override instanceof URL) &&
-      override.server !== server
+      override.connection !== connection
     ) {
       throw new Error(
-        `Endpoint override for ${server} declares ${override.server}`,
+        `Endpoint override for ${connection} declares ${override.connection}`,
       );
     }
     resolved.set(
-      server,
+      connection,
       typeof override === "string" || override instanceof URL
         ? { ...declared, url: websocketUrl(override) }
         : {
@@ -135,14 +137,16 @@ function websocketUrl(value: string | URL): string {
 }
 
 function resolveUrl(
-  server: WebSocketServerInfo,
-  values: ServerVariables,
+  connection: WebSocketConnectionInfo,
+  values: ConnectionVariables,
 ): string {
-  let url = server.url;
-  for (const [name, variable] of Object.entries(server.variables ?? {})) {
+  let url = connection.url;
+  for (const [name, variable] of Object.entries(connection.variables ?? {})) {
     const value = values[name] ?? variable.default;
     if (variable.enum !== undefined && !variable.enum.includes(value)) {
-      throw new Error(`Invalid value for server variable ${name}: ${value}`);
+      throw new Error(
+        `Invalid value for connection variable ${name}: ${value}`,
+      );
     }
     url = url.replaceAll(`{${name}}`, value);
   }

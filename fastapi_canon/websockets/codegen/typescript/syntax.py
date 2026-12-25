@@ -3,7 +3,7 @@ import posixpath
 import re
 from collections.abc import Iterable, Mapping
 
-from fastapi_canon.websockets.codegen.ir import ServerDecl, ServerVariableDecl
+from fastapi_canon.websockets.codegen.ir import ConnectionDecl, ConnectionVariableDecl
 
 from .naming import schema_name
 
@@ -69,16 +69,16 @@ def enum_type_alias(name: str) -> str:
     return inline if len(inline) <= TS_WIDTH else f"{prefix}\n  {target}"
 
 
-def server_variable_type(variable: ServerVariableDecl) -> str:
+def connection_variable_type(variable: ConnectionVariableDecl) -> str:
     if variable.enum:
         return " | ".join(ts_literal(value) for value in variable.enum)
     return "string"
 
 
-def server_subprotocols(server: ServerDecl) -> str:
-    if server.transport is None:
+def connection_subprotocols(connection: ConnectionDecl) -> str:
+    if connection.transport is None:
         return "[]"
-    return array(server.transport.subprotocols)
+    return array(connection.transport.subprotocols)
 
 
 def array(values: Iterable[object]) -> str:

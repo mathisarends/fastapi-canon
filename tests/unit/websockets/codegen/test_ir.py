@@ -116,7 +116,7 @@ def test_notification_server_metadata_is_preserved(
 
     notification = build_ir(deployed).notifications[0]
 
-    assert notification.server == "updates"
+    assert notification.connection == "updates"
 
 
 def test_nested_routes_form_nested_api_nodes(document: dict[str, Any]) -> None:
@@ -165,7 +165,7 @@ def test_route_metadata_is_preserved(document: dict[str, Any]) -> None:
     assert route.description == "A longer explanation."
     assert route.deprecated is True
     assert route.tags == ()
-    assert route.server == "secondary"
+    assert route.connection == "secondary"
     assert route.errors[0].code == "greeting_missing"
     assert route.errors[0].data == NamedType("MissingData")
     assert route.errors[0].problem_type == "urn:example:greeting_missing"
@@ -195,11 +195,11 @@ def test_contract_servers_are_lowered(document: dict[str, Any]) -> None:
     ir = build_ir(deployed)
 
     assert ir.protocol_version == 1
-    assert ir.servers[0].name == "greeting-api"
-    assert ir.servers[0].transport is not None
-    assert ir.servers[0].transport.type == "websocket"
-    assert ir.servers[0].transport.message_encoding == "json"
-    assert [variable.name for variable in ir.servers[0].variables] == [
+    assert ir.connections[0].name == "greeting-api"
+    assert ir.connections[0].transport is not None
+    assert ir.connections[0].transport.type == "websocket"
+    assert ir.connections[0].transport.message_encoding == "json"
+    assert [variable.name for variable in ir.connections[0].variables] == [
         "host",
         "tenantId",
     ]

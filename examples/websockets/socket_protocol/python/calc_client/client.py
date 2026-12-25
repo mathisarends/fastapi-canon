@@ -5,7 +5,7 @@ import asyncio
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import Self
 
-from calc_client.endpoints import Endpoint, ServerName, resolve_endpoints
+from calc_client.endpoints import ConnectionName, Endpoint, resolve_endpoints
 from calc_client.internal import (
     ClientConnection,
     ClientTransport,
@@ -32,7 +32,7 @@ class CalculatorClient:
         self,
         transport: (
             ClientTransport
-            | Mapping[ServerName, ClientTransport]
+            | Mapping[ConnectionName, ClientTransport]
             | WebSocketTransportSource
         ),
         *,
@@ -78,7 +78,7 @@ class CalculatorClient:
     @classmethod
     def with_transports(
         cls,
-        transports: ClientTransport | Mapping[ServerName, ClientTransport],
+        transports: ClientTransport | Mapping[ConnectionName, ClientTransport],
         *,
         close_transport: bool = True,
         middleware: Iterable[WebSocketClientMiddleware] = (),
@@ -108,7 +108,7 @@ class CalculatorClient:
         *,
         base_url: str | None = None,
         url: str | None = None,
-        servers: Mapping[ServerName, str | Endpoint] | None = None,
+        connections: Mapping[ConnectionName, str | Endpoint] | None = None,
         request_timeout: float | None = 30.0,
         notification_queue_size: int = 100,
         notification_overflow: str = "drop_oldest",
@@ -129,18 +129,20 @@ class CalculatorClient:
         reconnect_should_retry: Callable[[Exception], bool] | None = None,
         reconnect_random: Callable[[], float] | None = None,
         on_state_change: (
-            Callable[[ServerName, WebSocketConnectionState, BaseException | None], None]
+            Callable[
+                [ConnectionName, WebSocketConnectionState, BaseException | None], None
+            ]
             | None
         ) = None,
-    ) -> ClientConnection[Self, ServerName]:
-        """Open every declared server unless ``lazy=True`` is set."""
+    ) -> ClientConnection[Self, ConnectionName]:
+        """Open every declared connection unless ``lazy=True`` is set."""
 
         variables: dict[str, str | None] = {
             "baseUrl": base_url,
         }
-        overrides = dict(servers or {})
+        overrides = dict(connections or {})
         if url is not None:
-            overrides.setdefault(ServerName.WEBSOCKET, url)
+            overrides.setdefault(ConnectionName.WEBSOCKET, url)
 
         async def resolve_headers() -> Mapping[str, str] | None:
             if headers is None or isinstance(headers, Mapping):

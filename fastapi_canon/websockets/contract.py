@@ -14,10 +14,10 @@ from .documents import (
     BinaryStreamDocument,
     CloseDetails,
     ConnectionDetails,
+    ConnectionDocument,
     HandshakeError,
     JsonObject,
     QueryDocument,
-    ServerDocument,
     SocketDetails,
     SocketDocument,
     SocketProtocolDocument,
@@ -43,7 +43,7 @@ class WebSocketContract:
     title: str
     description: str = "Typed JSON-RPC API."
     # smelt: ignore-next[typing/untyped-dict-field] -- public, callers may add keys
-    servers: tuple[Mapping[str, Any], ...] = ()
+    connections: tuple[Mapping[str, Any], ...] = ()
     # smelt: ignore-next[typing/untyped-dict-field] -- public, callers may add keys
     binary_streams: tuple[Mapping[str, Any], ...] = ()
     # smelt: ignore-next[typing/untyped-dict-field] -- public, callers may add keys
@@ -63,14 +63,14 @@ class WebSocketContract:
             self.protocol,
             title=self.title,
             description=self.description,
-            servers=self.servers,
+            connections=self.connections,
             binary_streams=self.binary_streams,
             sockets=self.sockets,
             registry=self.registry,
         )
 
     def _freeze_documents(self) -> None:
-        for name in ("servers", "binary_streams", "sockets"):
+        for name in ("connections", "binary_streams", "sockets"):
             frozen = tuple(
                 MappingProxyType(deepcopy(dict(item))) for item in getattr(self, name)
             )
@@ -101,7 +101,7 @@ def contract_from_endpoints(
     elif base_url.startswith("http://"):
         base_url = "ws://" + base_url.removeprefix("http://")
     base_url = base_url.rstrip("/")
-    servers: list[ServerDocument] = []
+    connections: list[ConnectionDocument] = []
     streams: list[BinaryStreamDocument] = []
     sockets: list[SocketDocument] = []
     for endpoint in endpoints:
@@ -128,12 +128,12 @@ def contract_from_endpoints(
             name: {"default": f"{{{name}}}"} for name in names
         }
         inputs = _query(endpoint.path, names, query.get(endpoint.path, {}))
-        document: ServerDocument | BinaryStreamDocument | SocketDocument
+        document: ConnectionDocument | BinaryStreamDocument | SocketDocument
         match endpoint:
             case MethodEndpoint():
                 _reject_required(endpoint.path, inputs)
-                document = _server(endpoint, url, documented)
-                servers.append(document)
+                document = _connection(endpoint, url, documented)
+                connections.append(document)
             case StreamEndpoint():
                 document = _binary_stream(endpoint, url, documented, query=inputs)
                 streams.append(document)
@@ -149,16 +149,16 @@ def contract_from_endpoints(
         protocol,
         title,
         description,
-        tuple(servers),
+        tuple(connections),
         tuple(streams),
         tuple(sockets),
         registry,
     )
 
 
-def _server(
+def _connection(
     endpoint: MethodEndpoint, url: str, variables: dict[str, JsonObject]
-) -> ServerDocument:
+) -> ConnectionDocument:
     transport: TransportDocument = {
         "type": "websocket",
         "messageEncoding": "json",
@@ -166,7 +166,7 @@ def _server(
     }
     if endpoint.subprotocol:
         transport["subprotocols"] = [endpoint.subprotocol]
-    document: ServerDocument = {
+    document: ConnectionDocument = {
         "name": endpoint.name,
         "url": url,
         "x-canon-transport": transport,

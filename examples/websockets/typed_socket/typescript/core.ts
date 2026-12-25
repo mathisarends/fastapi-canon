@@ -155,7 +155,7 @@ export type WebSocketRouteInfo<
   readonly method: string;
   readonly idempotent?: boolean | undefined;
   readonly validateResult?: ((result: unknown) => unknown) | undefined;
-  readonly server?: string | undefined;
+  readonly connection?: string | undefined;
   readonly errorMapper?:
     | ((
         numericCode: number,
@@ -201,7 +201,7 @@ export type WebSocketClientCall = {
   readonly route: WebSocketRouteInfo;
   params?: object | undefined;
   readonly metadata: Record<string, string>;
-  readonly server?: string | undefined;
+  readonly connection?: string | undefined;
   readonly attempt: number;
   readonly callId: string;
   transport?: ClientTransport | undefined;
@@ -275,19 +275,19 @@ type NotificationHub = {
   task?: Promise<void> | undefined;
 };
 
-/** Where the client gets the transport of one server from. */
+/** Resolves the transport for a named connection. */
 export type WebSocketTransportSource = {
   retryDelay?(retry: number): number;
   readonly requestTimeoutMs?: number | undefined;
   readonly closed?: Promise<unknown> | undefined;
   readonly state?: WebSocketConnectionState | undefined;
   readonly states?: ReadonlyMap<string, WebSocketConnectionState> | undefined;
-  get(server?: string): Promise<ClientTransport>;
+  get(connection?: string): Promise<ClientTransport>;
   close(): Promise<void>;
 };
 
 type PoolEndpoint = {
-  readonly server: string;
+  readonly connection: string;
   readonly url: string | URL;
   readonly subprotocols?: readonly string[] | undefined;
 };
@@ -311,7 +311,7 @@ type Renewal = {
 };
 
 /**
- * Renews again for a server only after a connection stayed open or a minute
+ * Renews again only after the connection stayed open or a minute
  * passed. Clients that replace each other share it, so an outage does not
  * renew once per call.
  */
@@ -319,14 +319,14 @@ export class WebSocketRenewals {
   readonly #latest = new Map<string, Renewal>();
 
   /** The renewal whose credentials the next handshake uses. */
-  applied(server: string): Renewal | undefined {
-    const latest = this.#latest.get(server);
+  applied(connection: string): Renewal | undefined {
+    const latest = this.#latest.get(connection);
     return latest?.settledAt === undefined ? undefined : latest;
   }
 
   /** Whether renewing can help a connection that used `applied`. */
-  available(server: string, applied: Renewal | undefined): boolean {
-    const latest = this.#latest.get(server);
+  available(connection: string, applied: Renewal | undefined): boolean {
+    const latest = this.#latest.get(connection);
     return (
       latest === undefined ||
       latest !== applied ||
@@ -337,11 +337,11 @@ export class WebSocketRenewals {
 
   /** Joins a renewal that is newer than `applied`, or starts one. */
   renew(
-    server: string,
+    connection: string,
     applied: Renewal | undefined,
     run: () => void | Promise<void>,
   ): Promise<void> {
-    const latest = this.#latest.get(server);
+    const latest = this.#latest.get(connection);
     if (latest !== undefined && latest !== applied) return latest.done;
     const renewal: Renewal = {
       helped: false,
@@ -351,12 +351,12 @@ export class WebSocketRenewals {
           renewal.settledAt = performance.now();
         }),
     };
-    this.#latest.set(server, renewal);
+    this.#latest.set(connection, renewal);
     return renewal.done;
   }
 
-  stayedOpen(server: string): void {
-    const latest = this.#latest.get(server);
+  stayedOpen(connection: string): void {
+    const latest = this.#latest.get(connection);
     if (latest !== undefined) latest.helped = true;
   }
 }
@@ -392,9 +392,9 @@ function handshakeRefused(
 }
 
 /**
- * One transport per server, opened on first use.
+ * One transport per connection, opened on first use.
  *
- * A client that only talks to one server never opens the sockets of the
+ * A client using one connection never opens the sockets of the
  * others; `openAll` connects them, or the named ones, up front in parallel.
  */
 export class WebSocketTransportPool implements WebSocketTransportSource {
@@ -423,7 +423,7 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
   readonly #random: () => number;
   readonly #onStateChange?:
     | ((
-        server: string,
+        connection: string,
         state: WebSocketConnectionState,
         error?: unknown,
       ) => void)
@@ -465,7 +465,7 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     readonly reconnectRandom?: (() => number) | undefined;
     readonly onStateChange?:
       | ((
-          server: string,
+          connection: string,
           state: WebSocketConnectionState,
           error?: unknown,
         ) => void)
@@ -473,7 +473,7 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     readonly requestTimeoutMs?: number | null | undefined;
   }) {
     this.#endpoints = new Map(
-      options.endpoints.map((endpoint) => [endpoint.server, endpoint]),
+      options.endpoints.map((endpoint) => [endpoint.connection, endpoint]),
     );
     this.#open = options.open;
     this.reconnect = options.reconnect ?? false;
@@ -614,9 +614,9 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     return transport;
   }
 
-  async get(server?: string): Promise<ClientTransport> {
+  async get(connection?: string): Promise<ClientTransport> {
     if (this.#closed) throw this.#closedError();
-    const name = this.#serverName(server);
+    const name = this.#connectionName(connection);
     if (this.#failures.has(name))
       throw this.#failures.get(name) ?? this.#closedError();
     const transport = await this.#start(name);
@@ -745,11 +745,11 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     confirmed: boolean,
     signal: AbortSignal,
   ): Promise<void> {
-    const renewal = this.#renewals.renew(endpoint.server, applied, () => {
+    const renewal = this.#renewals.renew(endpoint.connection, applied, () => {
       signal.throwIfAborted();
       return this.#onCredentialsExpired?.({ endpoint, signal, confirmed });
     });
-    return withTimeout(renewal, undefined, endpoint.server, signal);
+    return withTimeout(renewal, undefined, endpoint.connection, signal);
   }
 
   #pause(delay: number, signal: AbortSignal): Promise<void> {
@@ -796,16 +796,16 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     );
   }
 
-  #serverName(server?: string): string {
-    if (server !== undefined) {
-      if (this.#endpoints.has(server)) return server;
+  #connectionName(connection?: string): string {
+    if (connection !== undefined) {
+      if (this.#endpoints.has(connection)) return connection;
       throw new WebSocketTransportError(
-        `No endpoint is configured for server ${server}`,
+        `No endpoint is configured for connection ${connection}`,
       );
     }
     if (this.#endpoints.size === 1) return [...this.#endpoints.keys()][0];
     throw new WebSocketTransportError(
-      "The route has no server and cannot be dispatched across multiple transports",
+      "The operation has no connection and cannot be dispatched across multiple transports",
     );
   }
 }
@@ -821,14 +821,14 @@ class StaticTransports implements WebSocketTransportSource {
     else this.#transports = transport;
   }
 
-  get(server?: string): Promise<ClientTransport> {
+  get(connection?: string): Promise<ClientTransport> {
     if (this.#single !== undefined) return Promise.resolve(this.#single);
-    if (server !== undefined) {
-      const transport = this.#transports?.[server];
+    if (connection !== undefined) {
+      const transport = this.#transports?.[connection];
       if (transport !== undefined) return Promise.resolve(transport);
       return Promise.reject(
         new WebSocketTransportError(
-          `No transport is configured for server ${server}`,
+          `No transport is configured for connection ${connection}`,
         ),
       );
     }
@@ -836,7 +836,7 @@ class StaticTransports implements WebSocketTransportSource {
     if (transports.length === 1) return Promise.resolve(transports[0]);
     return Promise.reject(
       new WebSocketTransportError(
-        "The route has no server and cannot be dispatched across multiple transports",
+        "The operation has no connection and cannot be dispatched across multiple transports",
       ),
     );
   }
@@ -1255,7 +1255,7 @@ export class WebSocketClientCore {
       const transport =
         knownTransport ??
         (await withTimeout(
-          this.#transportFor(route.server),
+          this.#transportFor(route.connection),
           undefined,
           route.method,
           controller.signal,
@@ -1320,7 +1320,7 @@ export class WebSocketClientCore {
       metadata,
       attempt,
       callId,
-      server: route.server,
+      connection: route.connection,
       transport,
       get duration() {
         return this.outcome?.duration;
@@ -1446,13 +1446,13 @@ export class WebSocketClientCore {
     transport: ClientTransport,
     method: string,
     params: object | undefined,
-    server: string | undefined,
+    connection: string | undefined,
     signal?: AbortSignal,
   ): Promise<unknown> {
     return this.#requestAttempt(
       {
         method,
-        server,
+        connection,
         validateResult: (result) => {
           if (
             method.endsWith(".open") &&
@@ -1534,7 +1534,10 @@ export class WebSocketClientCore {
     let opened = false;
     const overflow = { dropped: 0, warned: false };
     while (!this.#closed && !signal?.aborted) {
-      const transport = await this.#notificationTransport(route.server, signal);
+      const transport = await this.#notificationTransport(
+        route.connection,
+        signal,
+      );
       if (transport === undefined) return;
       const subscriber: Subscriber = {
         method: route.method,
@@ -1569,7 +1572,7 @@ export class WebSocketClientCore {
           transport,
           `${route.method}.open`,
           params === undefined ? undefined : withoutUndefined(params),
-          route.server,
+          route.connection,
           signal,
         );
         if (
@@ -1678,7 +1681,7 @@ export class WebSocketClientCore {
               {
                 streamId,
               },
-              route.server,
+              route.connection,
             );
           } catch {
             /* the connection may already be closed */
@@ -1712,7 +1715,10 @@ export class WebSocketClientCore {
   ): AsyncGenerator<Payload> {
     const overflow = { dropped: 0, warned: false };
     while (!this.#closed && !signal?.aborted) {
-      const transport = await this.#notificationTransport(route.server, signal);
+      const transport = await this.#notificationTransport(
+        route.connection,
+        signal,
+      );
       if (transport === undefined) return;
       const subscriber: Subscriber = {
         method: route.method,
@@ -1757,7 +1763,7 @@ export class WebSocketClientCore {
   }
 
   async #notificationTransport(
-    server?: string,
+    connection?: string,
     signal?: AbortSignal,
   ): Promise<ClientTransport | undefined> {
     if (this.#closed || signal?.aborted) return undefined;
@@ -1767,7 +1773,7 @@ export class WebSocketClientCore {
     signal?.addEventListener("abort", abort, { once: true });
     try {
       return await withTimeout(
-        this.#transportFor(server),
+        this.#transportFor(connection),
         undefined,
         "notifications",
         waiting.signal,
@@ -1880,14 +1886,14 @@ export class WebSocketClientCore {
     }
   }
 
-  #transportFor(server?: string): Promise<ClientTransport> {
+  #transportFor(connection?: string): Promise<ClientTransport> {
     if (this.#closed)
       throw new WebSocketConnectionLostError(
         false,
         undefined,
         "The WebSocket client is closed",
       );
-    return this.#source.get(server);
+    return this.#source.get(connection);
   }
 }
 

@@ -24,7 +24,7 @@ import {
 import {
   resolveEndpoints,
   type EndpointOverrides,
-  type ServerName,
+  type ConnectionName,
 } from "./endpoints.js";
 import {
   WebSocketTransport,
@@ -57,7 +57,7 @@ export class AutomationClient {
   constructor(
     transport:
       | ClientTransport
-      | Readonly<Record<ServerName, ClientTransport>>
+      | Readonly<Record<ConnectionName, ClientTransport>>
       | WebSocketTransportSource,
     options?: {
       readonly closeTransport?: boolean | undefined;
@@ -82,7 +82,8 @@ export class AutomationClient {
 
   /** Build a client on transports the caller owns, for tests and adapters. */
   static withTransports(
-    transports: ClientTransport | Readonly<Record<ServerName, ClientTransport>>,
+    transports:
+      ClientTransport | Readonly<Record<ConnectionName, ClientTransport>>,
     options?: {
       readonly closeTransport?: boolean | undefined;
 
@@ -99,11 +100,11 @@ export class AutomationClient {
     return new AutomationClient(transports, options);
   }
 
-  /** Connect to every declared server, opening each socket on first use. */
+  /** Open every declared connection unless lazy is true. */
   static async connect(
     options: {
       readonly baseUrl?: string | undefined;
-      readonly servers?: EndpointOverrides | undefined;
+      readonly connections?: EndpointOverrides | undefined;
       readonly lazy?: boolean | undefined;
       /** Cancels eager connection establishment. */
       readonly signal?: AbortSignal | undefined;
@@ -127,7 +128,7 @@ export class AutomationClient {
       readonly reconnectRandom?: (() => number) | undefined;
       readonly onStateChange?:
         | ((
-            server: ServerName,
+            connection: ConnectionName,
             state: WebSocketConnectionState,
             error?: unknown,
           ) => void)
@@ -148,7 +149,7 @@ export class AutomationClient {
     };
 
     const pool = new WebSocketTransportPool({
-      endpoints: [...resolveEndpoints(variables, options.servers)],
+      endpoints: [...resolveEndpoints(variables, options.connections)],
       reconnect: options.reconnect,
       lazy: options.lazy,
       onCredentialsExpired: options.onCredentialsExpired,
@@ -161,8 +162,8 @@ export class AutomationClient {
           : options.reconnectMaxAttempts,
       reconnectShouldRetry: options.reconnectShouldRetry,
       reconnectRandom: options.reconnectRandom,
-      onStateChange: (server, state, error) =>
-        options.onStateChange?.(server as ServerName, state, error),
+      onStateChange: (connection, state, error) =>
+        options.onStateChange?.(connection as ConnectionName, state, error),
       requestTimeoutMs: options.requestTimeoutMs,
       open: (endpoint, signal) =>
         WebSocketTransport.open(endpoint.url, {

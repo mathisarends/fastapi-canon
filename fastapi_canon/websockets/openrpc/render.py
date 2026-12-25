@@ -36,7 +36,7 @@ from .components import (
 
 OPENRPC_VERSION = "1.4.1"
 
-type Server = Mapping[str, Any]
+type Connection = Mapping[str, Any]
 
 
 def render_openrpc(
@@ -44,15 +44,15 @@ def render_openrpc(
     *,
     title: str,
     description: str = "Typed JSON-RPC API.",
-    servers: Iterable[Server] = (),
+    connections: Iterable[Connection] = (),
     binary_streams: Iterable[Mapping[str, Any]] = (),
     sockets: Iterable[Mapping[str, Any]] = (),
     registry: ErrorCatalog | None = None,
 ) -> JsonObject:
     catalog = protocol.error_registry if registry is None else registry
-    server_documents = tuple(dict(server) for server in servers)
-    server_lookup = _server_lookup(server_documents)
-    _validate_server_references(protocol, server_lookup)
+    connection_documents = tuple(dict(connection) for connection in connections)
+    connection_lookup = _connection_lookup(connection_documents)
+    _validate_connection_references(protocol, connection_lookup)
     raw_schemas, params_names, raw_outputs, envelopes = components(protocol)
     for error in protocol.error_registry:
         _add_problem_schemas(raw_schemas, error, catalog)
@@ -65,12 +65,12 @@ def render_openrpc(
             "version": f"{protocol.version}.0.0",
             "description": description,
         },
-        "servers": list(server_documents),
+        "servers": list(connection_documents),
         "methods": [
             _method(
                 method,
                 schemas,
-                server_lookup,
+                connection_lookup,
                 params_name=params_names.get(method.name),
                 request_name=envelopes[("method", method.name)],
                 outputs=outputs,
@@ -98,7 +98,7 @@ def render_openrpc(
             _subscription(
                 subscription,
                 params_names,
-                server_lookup,
+                connection_lookup,
                 outputs=outputs,
                 registry=catalog,
             )
@@ -149,7 +149,7 @@ def _add_problem_schemas(
 def _method(
     method: MethodDefinition,
     components: dict[str, Any],
-    servers: Mapping[str, JsonObject],
+    connections: Mapping[str, JsonObject],
     *,
     params_name: str | None,
     request_name: str,
@@ -172,8 +172,8 @@ def _method(
         references["x-canon-params-schema"] = _ref(params_name)
     if method.raises:
         references["errors"] = [_error(error, registry) for error in method.raises]
-    if method.server is not None:
-        references["servers"] = [servers[method.server]]
+    if method.connection is not None:
+        references["servers"] = [connections[method.connection]]
     return {
         "name": method.name,
         **options,
@@ -188,7 +188,7 @@ def _method(
 def _subscription(
     subscription: SubscriptionDefinition,
     params_names: Mapping[str, str],
-    servers: Mapping[str, JsonObject],
+    connections: Mapping[str, JsonObject],
     *,
     outputs: Mapping[SchemaKey, JsonObject],
     registry: ErrorCatalog,
@@ -203,8 +203,8 @@ def _subscription(
         references["errors"] = [
             _error(error, registry) for error in subscription.raises
         ]
-    if subscription.server is not None:
-        references["servers"] = [servers[subscription.server]]
+    if subscription.connection is not None:
+        references["servers"] = [connections[subscription.connection]]
     if subscription.summary is not None:
         references["summary"] = subscription.summary
     params_name = params_names.get(subscription.name)
@@ -234,39 +234,39 @@ def _error(error: AnyError, registry: ErrorCatalog) -> ErrorDocument:
     }
 
 
-def _server_lookup(servers: Iterable[JsonObject]) -> dict[str, JsonObject]:
+def _connection_lookup(connections: Iterable[JsonObject]) -> dict[str, JsonObject]:
     lookup: dict[str, JsonObject] = {}
-    for server in servers:
-        name = server.get("name")
+    for connection in connections:
+        name = connection.get("name")
         if not isinstance(name, str) or not name:
-            raise ProtocolDefinitionError("OpenRPC servers need a non-empty name")
+            raise ProtocolDefinitionError("OpenRPC connections need a non-empty name")
         if name in lookup:
-            raise ProtocolDefinitionError(f"Duplicate OpenRPC server name: {name}")
-        lookup[name] = server
+            raise ProtocolDefinitionError(f"Duplicate OpenRPC connection name: {name}")
+        lookup[name] = connection
     return lookup
 
 
-def _validate_server_references(
+def _validate_connection_references(
     protocol: ServiceProtocol,
-    servers: Mapping[str, JsonObject],
+    connections: Mapping[str, JsonObject],
 ) -> None:
     references = [
-        ("method", method.name, method.server)
+        ("method", method.name, method.connection)
         for method in protocol.methods
-        if method.server is not None
+        if method.connection is not None
     ]
     references.extend(
-        ("message stream", item.name, item.server)
+        ("message stream", item.name, item.connection)
         for item in protocol.subscriptions
-        if item.server is not None
+        if item.connection is not None
     )
-    missing = [reference for reference in references if reference[2] not in servers]
+    missing = [reference for reference in references if reference[2] not in connections]
     if missing:
         details = ", ".join(
-            f"{kind} {name!r} -> {server!r}" for kind, name, server in missing
+            f"{kind} {name!r} -> {connection!r}" for kind, name, connection in missing
         )
         raise ProtocolDefinitionError(
-            f"WebSocket operations reference undeclared OpenRPC servers: {details}"
+            f"WebSocket operations reference undeclared OpenRPC connections: {details}"
         )
 
 

@@ -56,7 +56,7 @@ async def test_python_middleware_injects_active_trace_into_real_no_params_call(
         with provider.get_tracer("test").start_as_current_span("caller") as caller:
             route = runtime.WebSocketRouteInfo(
                 method="trace.ping",
-                server="primary",
+                connection="primary",
                 result_adapter=TypeAdapter(str),
             )
             assert await client._core.request(route) == "pong"

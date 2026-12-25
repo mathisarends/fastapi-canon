@@ -1,87 +1,89 @@
-class ServerName(StrEnum):
-{% for server in servers %}    {{ server.name | constant }} = {{ server.name | literal }}
+class ConnectionName(StrEnum):
+{% for connection in connections %}    {{ connection.name | constant }} = {{ connection.name | literal }}
 {% endfor %}
 
 
 @dataclass(frozen=True, slots=True)
 class Endpoint:
-    server: ServerName
+    connection: ConnectionName
     url: str
     subprotocols: tuple[str, ...] = ()
 
 
-_SERVERS = {
-{% for server in servers %}    ServerName.{{ server.name | constant }}: WebSocketServerInfo(
-        name={{ server.name | literal }},
-        url={{ server.url | literal }},
-{% if server.summary %}        summary={{ server.summary | literal }},
-{% endif %}{% if server.description %}        description={{ server.description | literal }},
-{% endif %}{% if server.variables %}        variables={
-{% for variable in server.variables %}            {{ variable.name | literal }}: WebSocketServerVariable(
+_CONNECTIONS = {
+{% for connection in connections %}    ConnectionName.{{ connection.name | constant }}: WebSocketConnectionInfo(
+        name={{ connection.name | literal }},
+        url={{ connection.url | literal }},
+{% if connection.summary %}        summary={{ connection.summary | literal }},
+{% endif %}{% if connection.description %}        description={{ connection.description | literal }},
+{% endif %}{% if connection.variables %}        variables={
+{% for variable in connection.variables %}            {{ variable.name | literal }}: WebSocketConnectionVariable(
                 default={{ variable.default | literal }},
 {% if variable.description %}                description={{ variable.description | literal }},
 {% endif %}{% if variable.enum %}                enum={{ variable.enum | tuple_literal }},
 {% endif %}            ),
 {% endfor %}        },
-{% endif %}{% if server.transport is not none %}        transport=WebSocketTransportDescriptor(
-            type={{ server.transport.type | literal }},
-{% if server.transport.message_encoding is not none %}            message_encoding={{ server.transport.message_encoding | literal }},
-{% endif %}{% if server.transport.subprotocols %}            subprotocols={{ server.transport.subprotocols | tuple_literal }},
-{% endif %}{% if server.transport.options %}            options={{ server.transport.options | options_literal }},
+{% endif %}{% if connection.transport is not none %}        transport=WebSocketTransportDescriptor(
+            type={{ connection.transport.type | literal }},
+{% if connection.transport.message_encoding is not none %}            message_encoding={{ connection.transport.message_encoding | literal }},
+{% endif %}{% if connection.transport.subprotocols %}            subprotocols={{ connection.transport.subprotocols | tuple_literal }},
+{% endif %}{% if connection.transport.options %}            options={{ connection.transport.options | options_literal }},
 {% endif %}        ),
 {% endif %}    ),
 {% endfor %}}
 
 
 def endpoint(
-    server: ServerName, values: Mapping[str, str | None] | None = None
+    connection: ConnectionName, values: Mapping[str, str | None] | None = None
 ) -> Endpoint:
-    """Resolve one declared server, ignoring variables it does not declare."""
-    info = _SERVERS[server]
+    """Resolve one declared connection, ignoring variables it does not declare."""
+    info = _CONNECTIONS[connection]
     supplied = {
         name: value
         for name, value in (values or {}).items()
         if name in info.variables and value is not None
     }
     return Endpoint(
-        server=server,
+        connection=connection,
         url=info.resolve(supplied),
         subprotocols=info.transport.subprotocols if info.transport else (),
     )
-{% for server in servers %}
+{% for connection in connections %}
 
-{% if server.variables %}def {{ server.name | identifier }}(
+{% if connection.variables %}def {{ connection.name | identifier }}(
     *,
-{% for variable in server.variables %}    {{ variable.name | identifier }}: {{ variable | variable_annotation }} = {{ variable.default | literal }},
+{% for variable in connection.variables %}    {{ variable.name | identifier }}: {{ variable | variable_annotation }} = {{ variable.default | literal }},
 {% endfor %}) -> Endpoint:
     return endpoint(
-        ServerName.{{ server.name | constant }},
+        ConnectionName.{{ connection.name | constant }},
         {
-{% for variable in server.variables %}            {{ variable.name | literal }}: {{ variable.name | identifier }},
+{% for variable in connection.variables %}            {{ variable.name | literal }}: {{ variable.name | identifier }},
 {% endfor %}        },
     )
-{% else %}def {{ server.name | identifier }}() -> Endpoint:
-    return endpoint(ServerName.{{ server.name | constant }})
+{% else %}def {{ connection.name | identifier }}() -> Endpoint:
+    return endpoint(ConnectionName.{{ connection.name | constant }})
 {% endif %}
 {% endfor %}
 
 def resolve_endpoints(
     variables: Mapping[str, str | None] | None = None,
-    overrides: Mapping[ServerName, str | Endpoint] | None = None,
+    overrides: Mapping[ConnectionName, str | Endpoint] | None = None,
 ) -> tuple[Endpoint, ...]:
-    """Resolve every declared server, then apply the caller's overrides."""
-    resolved = {server: endpoint(server, variables) for server in _SERVERS}
-    for server, override in (overrides or {}).items():
-        if server not in resolved:
-            raise ValueError(f"Unknown server {server!r}")
-        if isinstance(override, Endpoint) and override.server != server:
+    """Resolve every declared connection, then apply the caller's overrides."""
+    resolved = {
+        connection: endpoint(connection, variables) for connection in _CONNECTIONS
+    }
+    for connection, override in (overrides or {}).items():
+        if connection not in resolved:
+            raise ValueError(f"Unknown connection {connection!r}")
+        if isinstance(override, Endpoint) and override.connection != connection:
             raise ValueError(
-                f"Endpoint override for {server!r} declares {override.server!r}"
+                f"Endpoint override for {connection!r} declares {override.connection!r}"
             )
-        resolved[server] = (
+        resolved[connection] = (
             override
             if isinstance(override, Endpoint)
-            else replace(resolved[server], url=_websocket_url(override))
+            else replace(resolved[connection], url=_websocket_url(override))
         )
     return tuple(resolved.values())
 

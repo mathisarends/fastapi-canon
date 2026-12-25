@@ -7,6 +7,6 @@ import { defineRoute } from "./core.js";
 export const routes = {
   messagesHealth: defineRoute<undefined, boolean>({
     method: "messages.health",
-    server: "websocket",
+    connection: "websocket",
   }),
 } as const;

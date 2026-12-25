@@ -78,21 +78,21 @@ async def test_client_core_closes_an_owned_transport_once(
     assert transport.closed == 1
 
 
-def test_server_info_resolves_declared_variables(runtime: ModuleType) -> None:
-    server = runtime.WebSocketServerInfo(
+def test_connection_info_resolves_declared_variables(runtime: ModuleType) -> None:
+    server = runtime.WebSocketConnectionInfo(
         name="control",
         url="wss://{host}/{sessionId}",
         variables={
-            "host": runtime.WebSocketServerVariable("api.example.com"),
-            "sessionId": runtime.WebSocketServerVariable("demo"),
+            "host": runtime.WebSocketConnectionVariable("api.example.com"),
+            "sessionId": runtime.WebSocketConnectionVariable("demo"),
         },
     )
 
     assert server.resolve({"sessionId": "s-123"}) == "wss://api.example.com/s-123"
 
 
-def test_server_info_rejects_unknown_variables(runtime: ModuleType) -> None:
-    server = runtime.WebSocketServerInfo(name="control", url="wss://example.com")
+def test_connection_info_rejects_unknown_variables(runtime: ModuleType) -> None:
+    server = runtime.WebSocketConnectionInfo(name="control", url="wss://example.com")
 
     with pytest.raises(ValueError, match="Unknown variables"):
         server.resolve({"token": "secret"})

@@ -149,7 +149,7 @@ def test_openrpc_rewrites_every_reference_into_components(
     document = render_openrpc(
         protocol,
         title="Greeting",
-        servers=({"name": "local", "url": "ws://127.0.0.1:8000/ws"},),
+        connections=({"name": "local", "url": "ws://127.0.0.1:8000/ws"},),
     )
 
     assert "#/$defs/" not in json.dumps(document)

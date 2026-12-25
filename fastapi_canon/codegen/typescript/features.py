@@ -135,7 +135,7 @@ def _connect(
         returns=f"Promise<{name}>",
         body=(
             call(
-                f"return Resource.connection(this, {_servers(session.members)}, options).then",
+                f"return Resource.connection(this, {_connections(session.members)}, options).then",
                 [f"(c) => new {name}(c)"],
                 BODY_INDENT,
             ),
@@ -145,23 +145,23 @@ def _connect(
     )
 
 
-def _servers(members: Namespace) -> str:
-    return json.dumps(sorted(_session_servers(members)))
+def _connections(members: Namespace) -> str:
+    return json.dumps(sorted(_session_connections(members)))
 
 
-def _session_servers(members: Namespace) -> set[str]:
-    servers: set[str] = set()
+def _session_connections(members: Namespace) -> set[str]:
+    connections: set[str] = set()
     for member in members.values():
         match member:
             case SessionNamespace():
-                servers |= _session_servers(member.members)
-            case SdkOperation(server=str(server)):
-                servers.add(server)
+                connections |= _session_connections(member.members)
+            case SdkOperation(connection=str(connection)):
+                connections.add(connection)
             case SdkOperation():
                 continue
             case _:
-                servers |= _session_servers(member)
-    return servers
+                connections |= _session_connections(member)
+    return connections
 
 
 def _class_name(path: tuple[str, ...]) -> str:

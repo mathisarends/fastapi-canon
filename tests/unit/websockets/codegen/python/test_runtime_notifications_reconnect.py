@@ -87,7 +87,7 @@ async def test_legacy_notifications_resume_against_a_real_served_endpoint(
             request_timeout=None,
             on_state_change=lambda *event: states.put_nowait(event),
         )
-        stream = client._core.notifications("events.updates", server="primary")
+        stream = client._core.notifications("events.updates", connection="primary")
         async with closed_on_exit(client), aclosing(stream), asyncio.timeout(2):
             first = asyncio.create_task(anext(stream))
             async with cancelled_on_exit(first):
@@ -139,11 +139,11 @@ async def test_ten_reconnects_share_one_pump_and_retire_old_hubs(pool_runtime, t
 
     def stream():
         if not typed:
-            return core.notifications("update", server="a")
+            return core.notifications("update", connection="a")
         return core.subscribe(
             pool_runtime.WebSocketNotificationInfo(
                 method="update",
-                server="a",
+                connection="a",
                 message_adapter=TypeAdapter(Envelope),
                 payload_adapter=TypeAdapter(dict[str, int]),
             )
@@ -193,7 +193,7 @@ async def test_overflow_callback_failure_is_reported_once_and_delivery_continues
         core = pool_runtime.WebSocketClientCore(
             pool(pool_runtime, factory), notification_queue_size=1, on_overflow=broken
         )
-        stream = core.notifications("update", server="a")
+        stream = core.notifications("update", connection="a")
         first = asyncio.create_task(anext(stream))
         await transport.started.wait()
         transport.emit(0)
@@ -235,7 +235,7 @@ async def test_subscriber_overflow_counts_are_cumulative_and_warn_once(
             notification_queue_size=1,
             on_overflow=lambda *event: events.append(event),
         )
-        stream = core.notifications("update", server="a")
+        stream = core.notifications("update", connection="a")
         async with closed_on_exit(core), aclosing(stream):
             first = asyncio.create_task(anext(stream))
             await transport.started.wait()
@@ -314,8 +314,8 @@ async def test_close_wakes_consumers_waiting_for_recovery_without_ending_shared_
         source = pool(pool_runtime, factory, reconnect=True)
         core = pool_runtime.WebSocketClientCore(source, close_transport=not borrowed)
         one, two = (
-            core.notifications("update", server="a"),
-            core.notifications("update", server="a"),
+            core.notifications("update", connection="a"),
+            core.notifications("update", connection="a"),
         )
         a, b = asyncio.create_task(anext(one)), asyncio.create_task(anext(two))
         await first.started.wait()
@@ -344,7 +344,7 @@ async def test_without_reconnect_notification_failure_is_preserved(pool_runtime)
 
         source = pool(pool_runtime, factory)
         core = pool_runtime.WebSocketClientCore(source)
-        stream = core.notifications("update", server="a")
+        stream = core.notifications("update", connection="a")
         call = asyncio.create_task(anext(stream))
         await transport.started.wait()
         transport.drop(pool_runtime)

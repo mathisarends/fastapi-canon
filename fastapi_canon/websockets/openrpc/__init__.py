@@ -1,7 +1,7 @@
-from .render import OPENRPC_VERSION, Server, render_openrpc
+from .render import OPENRPC_VERSION, Connection, render_openrpc
 
 __all__ = [
     "OPENRPC_VERSION",
-    "Server",
+    "Connection",
     "render_openrpc",
 ]

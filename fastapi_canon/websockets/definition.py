@@ -169,11 +169,11 @@ class ServiceDefinition:
                     for namespace in endpoint.groups:
                         protocol = namespace.freeze()
                         methods.extend(
-                            replace(item, server=endpoint.name)
+                            replace(item, connection=endpoint.name)
                             for item in protocol.methods
                         )
                         subscriptions.extend(
-                            replace(item, server=endpoint.name)
+                            replace(item, connection=endpoint.name)
                             for item in protocol.subscriptions
                         )
                         for item in chain[MethodDefinition | SubscriptionDefinition](
@@ -184,13 +184,13 @@ class ServiceDefinition:
                     namespace = endpoint.stream.function.__dict__["__canon_stream__"][0]
                     namespace.freeze()
                     _unique_name(owners, endpoint.stream.name, namespace.name)
-                    streams.append(replace(endpoint.stream, server=endpoint.name))
+                    streams.append(replace(endpoint.stream, connection=endpoint.name))
                 case SocketEndpoint():
                     definition = endpoint.socket
                     namespace = definition.function.__dict__["__canon_socket__"][0]
                     namespace.freeze()
                     _unique_name(owners, definition.name, namespace.name)
-                    sockets.append(replace(definition, server=endpoint.name))
+                    sockets.append(replace(definition, connection=endpoint.name))
         _check_groups(set(owners))
         duplicate_requests = {
             name

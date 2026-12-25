@@ -34,7 +34,7 @@ class SocketInfo:
     url: str
     message_types: tuple[SocketMessageType, ...] = ("text", "binary")
     subprotocols: tuple[str, ...] = ()
-    variables: Mapping[str, WebSocketServerVariable] = field(default_factory=dict)
+    variables: Mapping[str, WebSocketConnectionVariable] = field(default_factory=dict)
     protocol: SocketProtocol | None = None
 
     def __post_init__(self) -> None:
@@ -292,7 +292,7 @@ SOCKETS: Mapping[SocketName, SocketInfo] = {
 {% if socket.message_types | list != ["text", "binary"] %}        message_types={{ socket.message_types | tuple_literal }},
 {% endif %}{% if socket.subprotocols %}        subprotocols={{ socket.subprotocols | tuple_literal }},
 {% endif %}{% if socket.variables %}        variables={
-{% for variable in socket.variables %}            {{ variable.name | literal }}: WebSocketServerVariable(
+{% for variable in socket.variables %}            {{ variable.name | literal }}: WebSocketConnectionVariable(
                 default={{ variable.default | literal }},
 {% if variable.description %}                description={{ variable.description | literal }},
 {% endif %}{% if variable.enum %}                enum={{ variable.enum | tuple_literal }},

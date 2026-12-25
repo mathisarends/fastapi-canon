@@ -25,8 +25,8 @@ HandshakeDetails = TypedDict(
 )
 
 
-ServerDocument = TypedDict(
-    "ServerDocument",
+ConnectionDocument = TypedDict(
+    "ConnectionDocument",
     {
         "name": str,
         "url": str,

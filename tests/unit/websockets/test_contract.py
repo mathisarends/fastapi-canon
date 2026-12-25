@@ -55,7 +55,7 @@ def test_contract_derives_servers_and_streams() -> None:
     document = render_openrpc(
         contract.protocol,
         title=contract.title,
-        servers=contract.servers,
+        connections=contract.connections,
         binary_streams=contract.binary_streams,
     )
     assert document["info"]["version"] == "2.0.0"

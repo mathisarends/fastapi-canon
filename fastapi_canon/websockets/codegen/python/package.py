@@ -52,7 +52,7 @@ def render_files(
     if ir.operations or ir.notifications:
         files["routes.py"] = render_routes(ir, options)
     files["errors.py"] = render_errors(ir, options)
-    if ir.servers:
+    if ir.connections:
         files["endpoints.py"] = render_endpoints(ir, options)
     if ir.binary_streams:
         files["streams.py"] = render_streams(ir, options)

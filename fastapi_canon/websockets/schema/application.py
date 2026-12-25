@@ -123,21 +123,21 @@ def application_websocket_contract(
                     methods.extend(
                         replace(
                             item,
-                            server=endpoint.name,
+                            connection=endpoint.name,
                             request_name=request_name(item.name),
                         )
                         for item in protocol.methods
                         if item.name not in skipped
                     )
                     subscriptions.extend(
-                        replace(item, server=endpoint.name)
+                        replace(item, connection=endpoint.name)
                         for item in protocol.subscriptions
                         if item.name not in skipped
                     )
             case StreamEndpoint():
-                streams.append(replace(endpoint.stream, server=endpoint.name))
+                streams.append(replace(endpoint.stream, connection=endpoint.name))
             case SocketEndpoint():
-                sockets.append(replace(endpoint.socket, server=endpoint.name))
+                sockets.append(replace(endpoint.socket, connection=endpoint.name))
     names: set[str] = set()
     for operation in chain[
         MethodDefinition | SubscriptionDefinition | StreamDefinition | SocketDefinition

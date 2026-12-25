@@ -3,7 +3,7 @@
 
 from . import endpoints, models, sockets
 from .client import TypedSocketClient
-from .endpoints import Endpoint, ServerName
+from .endpoints import ConnectionName, Endpoint
 from .internal import (
     ApiError,
     ClientTransport,
@@ -49,6 +49,7 @@ from .transport import WebSocketTransport
 __all__ = [
     "ApiError",
     "ClientTransport",
+    "ConnectionName",
     "Endpoint",
     "Messages",
     "Ping",
@@ -56,7 +57,6 @@ __all__ = [
     "Problem",
     "ProblemError",
     "ProtocolError",
-    "ServerName",
     "Socket",
     "SocketConnectionStream",
     "SocketEndpoint",

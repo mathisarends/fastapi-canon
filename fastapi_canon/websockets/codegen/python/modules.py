@@ -95,21 +95,23 @@ def render_endpoints(ir: ClientIr, options: PythonClientOptions) -> str:
     imports.add("enum", "StrEnum")
     imports.add(
         runtime_module(options),
-        "WebSocketServerInfo",
+        "WebSocketConnectionInfo",
         "WebSocketTransportDescriptor",
     )
-    if any(server.variables for server in ir.servers):
-        imports.add(runtime_module(options), "WebSocketServerVariable")
+    if any(connection.variables for connection in ir.connections):
+        imports.add(runtime_module(options), "WebSocketConnectionVariable")
     if any(
         variable.enum
-        for variable in chain.from_iterable(server.variables for server in ir.servers)
+        for variable in chain.from_iterable(
+            connection.variables for connection in ir.connections
+        )
     ):
         imports.add("typing", "Literal")
 
     body = render_template(
         "python/endpoints.py.j2",
         filters=template_filters(imports, options).mapping(),
-        servers=ir.servers,
+        connections=ir.connections,
     )
     body = collapse_blank_lines(body)
     return render_module(options, imports, body)
@@ -133,7 +135,7 @@ def render_streams(ir: ClientIr, options: PythonClientOptions) -> str:
     imports.add("pydantic", "BaseModel", "ConfigDict")
     imports.add(
         runtime_module(options),
-        "WebSocketServerVariable",
+        "WebSocketConnectionVariable",
         "BinaryStreamTimeoutError",
         "WebSocketClosedError",
         "WebSocketConnectError",
@@ -169,7 +171,7 @@ def render_sockets(ir: ClientIr, options: PythonClientOptions) -> str:
     imports.add("typing", "Literal", "Protocol", "Self")
     imports.add(
         runtime_module(options),
-        "WebSocketServerVariable",
+        "WebSocketConnectionVariable",
         "WebSocketClosedError",
         "WebSocketConnectError",
         "WebSocketOpenerError",

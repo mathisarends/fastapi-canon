@@ -59,7 +59,7 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
         }
         function pool(open, extra = {}) {
           return new WebSocketTransportPool({
-            endpoints: [{ server: "a", url: "ws://test" }],
+            endpoints: [{ connection: "a", url: "ws://test" }],
             requestTimeoutMs: null,
             open,
             ...extra,
@@ -252,8 +252,8 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
 
           const live = { a: new Transport(), b: new Transport() };
           const multiple = new WebSocketTransportPool({
-            endpoints: Object.keys(live).map((server) => ({ server, url: server })),
-            open: async (endpoint) => live[endpoint.server],
+            endpoints: Object.keys(live).map((url) => ({ connection: url, url })),
+            open: async (endpoint) => live[endpoint.connection],
             reconnect: true,
             requestTimeoutMs: null,
           });

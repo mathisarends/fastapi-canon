@@ -17,29 +17,29 @@ import type {
 export const routes = {
   browserTabsOpen: defineRoute<BrowserTabsOpenParams, Tab>({
     method: "browser.tabs.open",
-    server: "browser",
+    connection: "browser",
   }),
   browserScreencastStart: defineRoute<BrowserScreencastStartParams, null>({
     method: "browser.screencast.start",
-    server: "streaming",
+    connection: "streaming",
   }),
   tasksList: defineRoute<undefined, TaskList>({
     method: "tasks.list",
-    server: "production",
+    connection: "production",
   }),
   tasksCreate: defineRoute<TasksCreateParams, Task>({
     method: "tasks.create",
-    server: "production",
+    connection: "production",
   }),
   tasksDelete: defineRoute<TasksDeleteParams, boolean>({
     method: "tasks.delete",
-    server: "production",
+    connection: "production",
   }),
 } as const;
 
 export const notifications = {
   tasksUpdated: defineNotification<TaskUpdated>({
     method: "tasks.updated",
-    server: "production",
+    connection: "production",
   }),
 } as const;

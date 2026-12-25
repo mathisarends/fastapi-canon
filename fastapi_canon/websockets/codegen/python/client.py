@@ -122,8 +122,8 @@ def render_client(
             "SocketConnectionFactory",
             "SocketConnectionStream",
         )
-    if ir.servers:
-        imports.add(f"{options.package}.endpoints", "ServerName")
+    if ir.connections:
+        imports.add(f"{options.package}.endpoints", "ConnectionName")
     if app_sdk:
         imports.add(
             options.package.rpartition(".")[0] + ".auth",
@@ -132,7 +132,7 @@ def render_client(
         )
     imports.add("collections.abc", "Awaitable", "Callable")
     imports.add(runtime_module(options), "ClientConnection", "WebSocketTransportPool")
-    if ir.servers:
+    if ir.connections:
         imports.add(
             f"{options.package}.endpoints",
             "Endpoint",
@@ -154,7 +154,7 @@ def render_client(
         app_sdk=app_sdk,
         filters=template_filters(imports, options, bound).mapping(),
         client_name=client_name,
-        servers=ir.servers,
+        connections=ir.connections,
         variables=connect_variables(ir),
         nodes=nodes,
         operations=root_operations,
