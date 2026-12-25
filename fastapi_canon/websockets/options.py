@@ -34,6 +34,17 @@ class DefinitionOptions(TypedDict, total=False):
     limits: Limits | None
 
 
+class StreamOptions(TypedDict, total=False):
+    summary: str | None
+    raises: Sequence[AnyError]
+    requires: Requirements
+
+
+class MethodOptions(StreamOptions, total=False):
+    timeout_seconds: float | None
+    idempotent: bool
+
+
 class EndpointOptions(TypedDict, total=False):
     name: str | None
     middleware: Sequence[Middleware]

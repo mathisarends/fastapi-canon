@@ -592,7 +592,7 @@ def call(callbacks, client) -> None:
     assert report["operations"] == []
 
 
-def test_options_dropped_by_the_direct_form_do_not_count_as_declared(
+def test_options_beside_a_function_do_not_count_as_declared(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:
     report = analyze(

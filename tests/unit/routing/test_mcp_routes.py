@@ -75,3 +75,37 @@ def test_handlers_must_be_functions() -> None:
 
     with pytest.raises(ConfigurationError, match="An MCP prompt must be a function"):
         mcp.prompt()(len)
+
+
+@pytest.mark.parametrize("operation", ["tool", "prompt"])
+@pytest.mark.parametrize(
+    ("options", "shown"),
+    [
+        ({"requires": admit}, "requires=..."),
+        ({"requires": [admit], "raises": [denied]}, "requires=..., raises=..."),
+        ({"title": "Find"}, "title=..."),
+    ],
+)
+def test_options_beside_a_function_are_rejected(
+    operation: str, options: dict[str, object], shown: str
+) -> None:
+    mcp = Router(namespace="jobs").mcp
+
+    async def find() -> str:
+        return "found"
+
+    with pytest.raises(ConfigurationError) as raised:
+        getattr(mcp, operation)(find, **options)
+
+    assert f"router.mcp.{operation}({shown})(find)" in str(raised.value)
+    assert mcp.operations == ()
+
+
+def test_resources_reject_a_function_in_place_of_the_uri() -> None:
+    mcp = Router(namespace="jobs").mcp
+
+    async def read() -> str:
+        return "text"
+
+    with pytest.raises(ConfigurationError, match="An MCP resource needs a URI"):
+        mcp.resource(read, requires=admit)  # type: ignore[arg-type]  # Invalid URI under test.

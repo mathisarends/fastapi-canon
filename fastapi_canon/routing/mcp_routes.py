@@ -10,7 +10,7 @@ from fastapi_canon.error import AnyError
 from fastapi_canon.error.types import JsonValue
 from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 
-from .declarations import normalize_raises
+from .declarations import normalize_raises, reject_direct_options
 from .gates import GateStep, Requirements, gate_steps
 
 
@@ -96,6 +96,11 @@ class McpRoutes:
         **options: Unpack[ToolOptions],
     ) -> Any:
         if isinstance(name, FunctionType):
+            reject_direct_options(
+                "router.mcp.tool",
+                name,
+                {"requires": requires, "raises": raises, **options},
+            )
             return self._declare("tool", name, gates=(), raises=(), options={})
         return self._decorator(
             "tool",
@@ -143,6 +148,11 @@ class McpRoutes:
         **options: Unpack[PromptOptions],
     ) -> Any:
         if isinstance(name, FunctionType):
+            reject_direct_options(
+                "router.mcp.prompt",
+                name,
+                {"requires": requires, "raises": raises, **options},
+            )
             return self._declare("prompt", name, gates=(), raises=(), options={})
         return self._decorator(
             "prompt",
