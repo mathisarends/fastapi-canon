@@ -6,13 +6,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 from fastapi_canon import Composition, Feature, Router
-from fastapi_canon.sse.codegen import (
-    ContractError,
-    build_ir,
-    export_schema,
-    generate_python,
-    generate_typescript,
-)
+from fastapi_canon.codegen.openapi import ContractError, export_schema
+from fastapi_canon.sse.codegen import build_ir, generate_python, generate_typescript
 from pydantic import BaseModel
 from tests.unit.sse.codegen.helpers import (
     compile_typescript,

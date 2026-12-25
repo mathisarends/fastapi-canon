@@ -8,8 +8,8 @@ from openapi_spec_validator import OpenAPIV31SpecValidator
 from pydantic import BaseModel
 
 from fastapi_canon import Composition, Feature, Router, export_contracts
+from fastapi_canon.codegen.openapi import validate_contract
 from fastapi_canon.contracts import ContractSelection
-from fastapi_canon.sse.codegen import validate_contract
 
 
 class Item(BaseModel):

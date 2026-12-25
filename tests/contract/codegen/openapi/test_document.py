@@ -2,7 +2,11 @@ import copy
 
 import pytest
 from examples.sse.agent_runs import app
-from fastapi_canon.sse.codegen import ContractError, export_schema, validate_contract
+from fastapi_canon.codegen.openapi import (
+    ContractError,
+    export_schema,
+    validate_contract,
+)
 
 
 def test_native_contract_is_valid_and_preserves_rest():

@@ -6,9 +6,9 @@ from typing import Any, TypedDict
 from pydantic import JsonValue
 
 from fastapi_canon.errors import CanonError
-from fastapi_canon.sse.codegen import is_event_stream, resolve_ref
 
 from .errors import UnsupportedContractError, located
+from .openapi import is_event_stream, resolve_ref
 
 REDIRECTS = frozenset({"301", "302", "303", "307", "308"})
 JSON_MEDIA = "application/json"

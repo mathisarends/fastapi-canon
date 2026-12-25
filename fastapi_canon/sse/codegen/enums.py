@@ -5,9 +5,8 @@ from fastapi_canon.codegen import (
     python_identifier,
     schema_name,
 )
-
-from .ir import (
-    Contract,
+from fastapi_canon.codegen.openapi import (
+    ContractError,
     Declaration,
     EnumAlias,
     EnumMember,
@@ -15,13 +14,13 @@ from .ir import (
     Field,
     LiteralType,
     Object,
-    Operation,
     Reference,
     StringEnum,
     Type,
     Union,
 )
-from .openapi import ContractError
+
+from .ir import Contract, Operation
 
 
 def with_enums(contract: Contract) -> Contract:
@@ -35,7 +34,7 @@ def with_enums(contract: Contract) -> Contract:
             if name in declarations:
                 raise ContractError(f"Event alias name collision: {name}")
             declarations[name] = operation.event
-            operation = replace(operation, event=Reference(name))
+            operation = replace(operation, event=Reference(name=name))
         operations.append(operation)
     candidates: list[_EnumCandidate] = []
     for name, type_ in sorted(declarations.items()):
@@ -50,7 +49,7 @@ def with_enums(contract: Contract) -> Contract:
                 for member in type_.members
                 if isinstance(member, LiteralType) and isinstance(member.value, str)
             }
-            declarations[name] = StringEnum(_members(values))
+            declarations[name] = StringEnum(members=_members(values))
         elif type_.discriminator:
             fields: set[_DiscriminatorField] = set()
             values: set[str] = set()
@@ -109,11 +108,13 @@ def with_enums(contract: Contract) -> Contract:
                     aliases.add(other_name)
                     changed = True
         canonical = min(aliases)
-        enum = StringEnum(_members(values))
+        enum = StringEnum(members=_members(values))
         for alias in sorted(aliases):
             if alias in declarations and declarations[alias] != enum:
                 raise ContractError(f"Enum type name collision: {alias}")
-            declarations[alias] = enum if alias == canonical else EnumAlias(canonical)
+            declarations[alias] = (
+                enum if alias == canonical else EnumAlias(target=canonical)
+            )
         by_value = {member.value: member.name for member in enum.members}
         for model_name, field_name in fields:
             model = declarations[model_name]
@@ -142,13 +143,13 @@ def with_enums(contract: Contract) -> Contract:
             }
             if len(values) > 1 and len(values) == len(literals):
                 enum_name = name + schema_name(field.name)
-                enum = StringEnum(_members(values))
+                enum = StringEnum(members=_members(values))
                 if enum_name in declarations and declarations[enum_name] != enum:
                     raise ContractError(f"Enum type name collision: {enum_name}")
                 declarations[enum_name] = enum
                 field = replace(
                     field,
-                    type=Reference(enum_name),
+                    type=Reference(name=enum_name),
                 )
             model_fields.append(field)
         declarations[name] = replace(type_, fields=tuple(model_fields))
@@ -156,7 +157,8 @@ def with_enums(contract: Contract) -> Contract:
         contract,
         operations=tuple(operations),
         declarations=tuple(
-            Declaration(name, type_) for name, type_ in sorted(declarations.items())
+            Declaration(name=name, type=type_)
+            for name, type_ in sorted(declarations.items())
         ),
     )
 
@@ -195,7 +197,8 @@ def _discriminator_models(
 
 def _members(values: set[str]) -> tuple[EnumMember, ...]:
     result = tuple(
-        EnumMember(python_identifier(value).upper(), value) for value in sorted(values)
+        EnumMember(name=python_identifier(value).upper(), value=value)
+        for value in sorted(values)
     )
     member_names = {member.name for member in result}
     if len(member_names) != len(result):
@@ -213,9 +216,11 @@ def _enum_field(
 
 def _enum_literals(type_: Type, enum: str, members: dict[str, str]) -> Type:
     if isinstance(type_, LiteralType) and isinstance(type_.value, str):
-        return EnumValue(enum, members[type_.value])
+        return EnumValue(enum=enum, member=members[type_.value])
     assert isinstance(type_, Union)
-    return Union(tuple(_enum_literals(part, enum, members) for part in type_.members))
+    return Union(
+        members=tuple(_enum_literals(part, enum, members) for part in type_.members)
+    )
 
 
 class _DiscriminatorField(NamedTuple):

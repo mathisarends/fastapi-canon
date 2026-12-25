@@ -162,7 +162,7 @@ filterwarnings = [
 min_completeness = 0.92
 
 [tool.pyright]
-include = ["fastapi_canon/sse", "examples/sse", "tests/fixtures/sse/generated_python"]
+include = ["fastapi_canon/codegen/openapi", "fastapi_canon/sse", "examples/sse", "tests/fixtures/sse/generated_python"]
 venvPath = "."
 venv = ".venv"
 typeCheckingMode = "strict"
@@ -196,7 +196,7 @@ score = false
 
 [tool.coverage.run]
 branch = true
-source = ["fastapi_canon.sse", "examples.sse.agent_runs.generated_python.sse.runtime"]
+source = ["fastapi_canon.codegen.openapi", "fastapi_canon.sse", "examples.sse.agent_runs.generated_python.sse.runtime"]
 omit = ["*/codegen/templates/*"]
 
 [tool.coverage.report]

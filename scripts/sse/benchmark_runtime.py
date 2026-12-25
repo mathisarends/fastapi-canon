@@ -61,8 +61,8 @@ async def _benchmark(args, directory):
     from fastapi import APIRouter, FastAPI, Query
     from fastapi import Path as PathParameter
     from fastapi.sse import EventSourceResponse
+    from fastapi_canon import export_contracts
     from fastapi_canon.cli import main
-    from fastapi_canon.sse.codegen import export_schema
     from pydantic import BaseModel, Field, TypeAdapter
 
     class Token(BaseModel):
@@ -97,7 +97,7 @@ async def _benchmark(args, directory):
     app.include_router(router)
     (directory / "contracts").mkdir()
     (directory / "contracts/openapi.json").write_text(
-        json.dumps(export_schema(app)), encoding="utf-8"
+        json.dumps(export_contracts(app).documents["openapi"]), encoding="utf-8"
     )
     config = directory / "fastapi-canon.toml"
     config.write_text(

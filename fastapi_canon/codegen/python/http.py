@@ -19,8 +19,7 @@ from fastapi_canon.codegen.identifiers import (
     python_identifier,
     schema_name,
 )
-from fastapi_canon.errors import CanonError
-from fastapi_canon.sse.codegen import (
+from fastapi_canon.codegen.openapi import (
     STRING_FORMATS,
     OpenApiTypes,
     PythonModels,
@@ -28,6 +27,7 @@ from fastapi_canon.sse.codegen import (
     Scalar,
     resolve_ref,
 )
+from fastapi_canon.errors import CanonError
 
 NAMESPACE_IMPORTS = {
     "collections.abc": ("AsyncIterable", "AsyncIterator", "Mapping"),

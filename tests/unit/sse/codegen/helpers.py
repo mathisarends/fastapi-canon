@@ -10,7 +10,8 @@ from uuid import uuid4
 
 from fastapi import APIRouter, FastAPI
 from fastapi.sse import EventSourceResponse
-from fastapi_canon.sse.codegen import build_ir, export_schema
+from fastapi_canon import export_contracts
+from fastapi_canon.sse.codegen import build_ir
 from tests.fixtures.generation import write_modules
 
 
@@ -30,7 +31,7 @@ def event_document(event_type):
     )
     app = FastAPI()
     app.include_router(router)
-    return export_schema(app)
+    return export_contracts(app).documents["openapi"]
 
 
 def schema_contract(schema, components=None):

@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from openapi_spec_validator import OpenAPIV31SpecValidator
 
 from fastapi_canon import export_contracts
-from fastapi_canon.sse.codegen import ContractError, validate_contract
+from fastapi_canon.codegen.openapi import ContractError, validate_contract
 
 _OK = {"responses": {"200": {"description": "OK"}}}
 _ITEM = ("paths", "/items/{item_id}")

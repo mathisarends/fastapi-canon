@@ -4,7 +4,6 @@ from types import MappingProxyType
 from typing import Any
 
 from fastapi_canon.sse.codegen import (
-    STRING_FORMATS,
     Contract,
     GenerationDiagnostic,
     build_ir,
@@ -14,6 +13,7 @@ from fastapi_canon.sse.codegen import (
 from .generators import TargetConfig
 from .http_contract import streams_events
 from .metadata import GenerationMetadata
+from .openapi import STRING_FORMATS
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

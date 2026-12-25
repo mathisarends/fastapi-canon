@@ -1,12 +1,8 @@
 from copy import deepcopy
 
 import pytest
-from fastapi_canon.sse.codegen import (
-    ContractError,
-    build_ir,
-    generate_python,
-    generate_typescript,
-)
+from fastapi_canon.codegen.openapi import ContractError
+from fastapi_canon.sse.codegen import build_ir, generate_python, generate_typescript
 from tests.fixtures.generation import run_generate, save_contract, stream_sdk
 from tests.unit.sse.codegen.helpers import event_document, schema_contract
 

@@ -3,7 +3,8 @@ from copy import deepcopy
 from typing import Annotated, Literal
 
 import pytest
-from fastapi_canon.sse.codegen import ContractError, Object, build_ir
+from fastapi_canon.codegen.openapi import ContractError, Object
+from fastapi_canon.sse.codegen import build_ir
 from fastapi_canon.sse.codegen.diagnostics import (
     OptionalDiscriminatorWarning,
 )

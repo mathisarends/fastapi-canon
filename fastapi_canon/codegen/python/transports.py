@@ -1,11 +1,8 @@
 from fastapi_canon.codegen.generators import TargetConfig
 from fastapi_canon.codegen.identifiers import python_identifier
+from fastapi_canon.codegen.openapi import PythonModels
 from fastapi_canon.codegen.templating import python_import
-from fastapi_canon.sse.codegen import (
-    Contract,
-    PythonModels,
-    generate_python,
-)
+from fastapi_canon.sse.codegen import Contract, generate_python
 
 from .http import PythonMethod
 

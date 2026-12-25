@@ -8,13 +8,13 @@ from pydantic import BaseModel, JsonValue
 
 from fastapi_canon.codegen.http_contract import HTTP_METHODS
 from fastapi_canon.codegen.identifiers import typescript_fields
-from fastapi_canon.codegen.templating import template_environment
-from fastapi_canon.sse.codegen import (
+from fastapi_canon.codegen.openapi import (
     Document,
     is_event_stream,
     resolve_pointer,
     resolve_ref,
 )
+from fastapi_canon.codegen.templating import template_environment
 
 
 class _Field(NamedTuple):

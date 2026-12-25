@@ -59,12 +59,14 @@ def _main() -> None:
             runner(_ROOT, "-m", "ruff", "check", "--no-cache", ".")
             runner(_ROOT, "-m", "ruff", "format", "--no-cache", "--check", ".")
             for transport in _TRANSPORTS:
-                source = f"fastapi_canon/{transport}"
+                sources = [f"fastapi_canon/{transport}"]
+                if transport == "sse":
+                    sources.append("fastapi_canon/codegen/openapi")
                 config = (
                     "--config",
                     f"fastapi_canon/{transport}/.ruff.toml",
                 )
-                runner(_ROOT, "-m", "ruff", "check", "--no-cache", *config, source)
+                runner(_ROOT, "-m", "ruff", "check", "--no-cache", *config, *sources)
                 runner(
                     _ROOT,
                     "-m",
@@ -73,7 +75,7 @@ def _main() -> None:
                     "--no-cache",
                     "--check",
                     *config,
-                    source,
+                    *sources,
                 )
         elif gate == "types":
             example = "examples/canonical_errors/fastapi-canon.toml"
@@ -106,6 +108,7 @@ def _main() -> None:
                 "--rcfile",
                 "pyproject.toml",
                 "fastapi_canon/sse",
+                "fastapi_canon/codegen/openapi",
             )
             runner(_ROOT, "uv", "build", "--out-dir", "dist/typecheck", python=False)
             metadata = tomllib.loads((_ROOT / "pyproject.toml").read_text("utf-8"))

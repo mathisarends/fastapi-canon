@@ -1,38 +1,31 @@
 from __future__ import annotations
 
-import json
 import re
-from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
 
 from fastapi_canon.codegen import operation_path, schema_name
 from fastapi_canon.codegen import typescript_identifier as identifier
-
-from .names import slug
-from .openapi import (
+from fastapi_canon.codegen.openapi import (
+    Array,
     ContractError,
+    Declaration,
     Document,
+    EnumAlias,
+    LiteralType,
+    OpenApiTypes,
     ParameterKey,
+    Reference,
+    Scalar,
+    StringEnum,
+    Type,
+    Union,
     is_event_stream,
-    resolve_pointer,
     resolve_ref,
     validate_contract,
 )
 
-_REF_METADATA = {
-    "title",
-    "description",
-    "default",
-    "examples",
-    "example",
-    "deprecated",
-    "readOnly",
-    "writeOnly",
-    "$comment",
-    "externalDocs",
-    "xml",
-}
+from .names import slug
 
 if TYPE_CHECKING:
     from fastapi_canon.codegen import ClientLanguage
@@ -40,98 +33,6 @@ if TYPE_CHECKING:
     from .diagnostics import (
         GenerationDiagnostic,
     )
-
-
-@dataclass(frozen=True, slots=True)
-class Scalar:
-    name: Literal[
-        "string", "integer", "number", "boolean", "null", "never", "JsonValue"
-    ]
-    constraints: tuple[tuple[str, str | int | float], ...] = ()
-    format: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class LiteralType:
-    value: str | int | float | bool | None
-
-
-@dataclass(frozen=True, slots=True)
-class EnumMember:
-    name: str
-    value: str
-
-
-@dataclass(frozen=True, slots=True)
-class StringEnum:
-    members: tuple[EnumMember, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class EnumAlias:
-    target: str
-
-
-@dataclass(frozen=True, slots=True)
-class EnumValue:
-    enum: str
-    member: str
-
-
-@dataclass(frozen=True, slots=True)
-class Reference:
-    name: str
-
-
-@dataclass(frozen=True, slots=True)
-class Array:
-    item: Type
-
-
-@dataclass(frozen=True, slots=True)
-class Field:
-    name: str
-    type: Type
-    required: bool
-    default: LiteralType | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class Object:
-    fields: tuple[Field, ...]
-    additional: Type | None = None
-    additional_forbidden: bool = False
-
-
-@dataclass(frozen=True, slots=True)
-class Union:
-    members: tuple[Type, ...]
-    discriminator: str | None = None
-
-
-@dataclass(frozen=True, slots=True)
-class Intersection:
-    members: tuple[Type, ...]
-
-
-type Type = (
-    Scalar
-    | LiteralType
-    | Reference
-    | Array
-    | Object
-    | Union
-    | Intersection
-    | StringEnum
-    | EnumAlias
-    | EnumValue
-)
-
-
-@dataclass(frozen=True, slots=True)
-class Declaration:
-    name: str
-    type: Type
 
 
 @dataclass(frozen=True, slots=True)
@@ -468,201 +369,6 @@ def build_ir(
     return contract
 
 
-class OpenApiTypes:
-    def __init__(self, document: Document) -> None:
-        self.document = document
-        self.names: dict[str, str] = {}
-        self.pending: dict[str, Document | bool] = {}
-
-    def declarations(self) -> tuple[Declaration, ...]:
-        result: dict[str, Declaration] = {}
-        while todo := sorted(set(self.pending) - set(result)):
-            for name in todo:
-                result[name] = Declaration(name, self.parse(self.pending[name]))
-        return tuple(result[name] for name in sorted(result))
-
-    def http_problems(
-        self, media_type: str, schema: Document | bool
-    ) -> Iterator[tuple[str, Type]]:
-        media = media_type.partition(";")[0].strip().lower()
-        if media != "application/problem+json" or isinstance(schema, bool):
-            return
-        root = resolve_ref(self.document, schema)
-        for variant in root.get("oneOf", root.get("anyOf", [schema])):
-            if isinstance(variant, bool):
-                continue
-            shape = resolve_ref(self.document, variant)
-            type_field = shape.get("properties", {}).get("type")
-            if not isinstance(type_field, dict):
-                continue
-            uri = cast(Document, type_field).get("const")
-            if isinstance(uri, str):
-                yield uri, self.parse(variant)
-
-    def parse(self, schema: Any) -> Type:
-        if schema is True or schema == {}:
-            return Scalar("JsonValue")
-        if schema is False:
-            return Scalar("never")
-        if not isinstance(schema, dict):
-            raise ContractError(f"Expected a Schema Object, got {schema!r}")
-        node = cast(Document, schema)
-        if "$ref" in node:
-            ref: str = node["$ref"]
-            if not ref.startswith("#/components/schemas/"):
-                raise ContractError(
-                    f"Type references must point to components/schemas: {ref}"
-                )
-            constraints = sorted(key for key in node if _ref_constraint(key))
-            if constraints:
-                raise ContractError(
-                    f"Unsupported constraints alongside $ref {ref}: {constraints}. "
-                    "Define a standalone schema containing the full restrictions."
-                )
-            target = resolve_pointer(self.document, ref)
-            if isinstance(target, dict):
-                resolve_ref(self.document, cast(Document, target))
-            name = schema_name(
-                ref.rsplit("/", 1)[-1].replace("~1", "/").replace("~0", "~")
-            )
-            if name == "JsonValue":
-                if target == {} or target is True:
-                    return Scalar("JsonValue")
-                raise ContractError(f"{ref} collides with the SDK's built-in JsonValue")
-            previous = self.names.get(name)
-            if previous is not None and previous != ref:
-                if previous.rsplit("/", 1)[-1] == ref.rsplit("/", 1)[-1] and json.dumps(
-                    self.pending[name], sort_keys=True
-                ) == json.dumps(target, sort_keys=True):
-                    return Reference(name)
-                raise ContractError(
-                    f"Schema name collision for {name}: {previous} and {ref}"
-                )
-            self.names[name] = ref
-            self.pending[name] = target
-            return Reference(name)
-        constraints = {
-            "minLength": "min_length",
-            "maxLength": "max_length",
-            "pattern": "pattern",
-            "minimum": "ge",
-            "maximum": "le",
-            "exclusiveMinimum": "gt",
-            "exclusiveMaximum": "lt",
-            "multipleOf": "multiple_of",
-        }
-        if set(node) & constraints.keys() and any(
-            key in node for key in ("const", "enum", "oneOf", "anyOf", "allOf")
-        ):
-            raise ContractError(
-                "Scalar constraints alongside enum/const or composition are not "
-                "supported; put constraints on scalar branches instead"
-            )
-        if "const" in node:
-            return _literal(node["const"])
-        if "enum" in node:
-            return Union(tuple(_literal(value) for value in node["enum"]))
-        for keyword in ("oneOf", "anyOf", "allOf"):
-            if keyword in node:
-                members = tuple(self.parse(part) for part in node[keyword])
-                if keyword == "allOf":
-                    combined: Type = Intersection(members)
-                else:
-                    combined = Union(
-                        members, node.get("discriminator", {}).get("propertyName")
-                    )
-                siblings = {key: value for key, value in node.items() if key != keyword}
-                if any(
-                    key in siblings
-                    for key in (
-                        "type",
-                        "properties",
-                        "additionalProperties",
-                        "oneOf",
-                        "anyOf",
-                        "allOf",
-                    )
-                ):
-                    return Intersection((combined, self.parse(siblings)))
-                return combined
-        kind = node.get("type")
-        if isinstance(kind, list):
-            return Union(
-                tuple(
-                    self.parse({**node, "type": part}) for part in cast(list[str], kind)
-                )
-            )
-        if kind in ("string", "boolean", "null", "number", "integer"):
-            if kind == "string":
-                applicable: set[str] = {"minLength", "maxLength", "pattern"}
-            elif kind in ("number", "integer"):
-                applicable = {
-                    "minimum",
-                    "maximum",
-                    "exclusiveMinimum",
-                    "exclusiveMaximum",
-                    "multipleOf",
-                }
-            else:
-                applicable = set()
-            return Scalar(
-                kind,
-                tuple(
-                    (constraints[key], node[key])
-                    for key in sorted(applicable & node.keys())
-                ),
-                node.get("format") if kind == "string" else None,
-            )
-        if kind == "array":
-            if "prefixItems" in node:
-                raise ContractError("Tuple schemas (prefixItems) are not supported")
-            return Array(self.parse(node.get("items", {})))
-        if kind == "object" or "properties" in node or "additionalProperties" in node:
-            properties: Document = dict(node.get("properties", {}))
-            required: list[str] = node.get("required", [])
-            extra = node.get("additionalProperties", not properties)
-            undeclared = set(required) - properties.keys()
-            if undeclared and node.get("additionalProperties") is False:
-                raise ContractError(
-                    f"Required keys {sorted(undeclared)} are forbidden by "
-                    "additionalProperties: false; declare them in properties."
-                )
-            properties.update(
-                (name, node.get("additionalProperties", True))
-                for name in sorted(undeclared)
-            )
-            return Object(
-                tuple(
-                    Field(
-                        name,
-                        self.parse(value),
-                        name in required,
-                        _literal(value["default"])
-                        if isinstance(value, dict)
-                        and "default" in value
-                        and isinstance(
-                            value["default"], str | int | float | bool | None
-                        )
-                        else None,
-                    )
-                    for name, value in sorted(properties.items())
-                ),
-                self.parse(extra) if extra is not False else None,
-                node.get("additionalProperties") is False,
-            )
-        if set(node) <= {
-            "title",
-            "description",
-            "default",
-            "examples",
-            "deprecated",
-            "readOnly",
-            "writeOnly",
-        }:
-            return Scalar("JsonValue")
-        raise ContractError(f"Unsupported or ambiguous JSON Schema: {node!r}")
-
-
 def _parameter_type(
     type_: Type,
     types: OpenApiTypes,
@@ -688,13 +394,3 @@ def _parameter_type(
             )
         case _:
             return False
-
-
-def _literal(value: Any) -> LiteralType:
-    if value is not None and not isinstance(value, str | int | float | bool):
-        raise ContractError("Object and array enum/const values are not supported")
-    return LiteralType(value)
-
-
-def _ref_constraint(key: str) -> bool:
-    return key != "$ref" and key not in _REF_METADATA and not key.startswith("x-")

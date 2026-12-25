@@ -25,9 +25,10 @@ from fastapi_canon import (
     export_contracts,
     gate,
 )
+from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.sse.codegen import build_ir as stream_ir
-from fastapi_canon.sse.codegen import export_schema, generate_python
+from fastapi_canon.sse.codegen import generate_python
 from fastapi_canon.websockets.codegen import PythonClientOptions
 from tests.fixtures.websocket_runtime import render_python_runtime
 

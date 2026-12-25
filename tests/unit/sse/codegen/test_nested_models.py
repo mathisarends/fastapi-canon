@@ -2,12 +2,12 @@ import json
 
 import httpx
 import pytest
-from fastapi_canon.sse.codegen import (
+from fastapi_canon.codegen.openapi import (
     ContractError,
-    build_ir,
     export_schema,
     validate_contract,
 )
+from fastapi_canon.sse.codegen import build_ir
 from pydantic import TypeAdapter, ValidationError
 from tests.fixtures.sse.generated_python import Client
 from tests.fixtures.sse.generated_python.models import (
