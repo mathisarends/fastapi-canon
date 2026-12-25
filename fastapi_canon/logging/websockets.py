@@ -29,7 +29,7 @@ class WebSocketLogging(Middleware):
                 yield
             finally:
                 if scope.outcome is not None:
-                    self._record(scope.endpoint.path, "WS", scope.outcome)
+                    self._record(scope.endpoint.path, None, scope.outcome)
 
     @asynccontextmanager
     async def request(self, scope: RequestScope) -> AsyncGenerator[None]:
@@ -38,13 +38,13 @@ class WebSocketLogging(Middleware):
                 yield
             finally:
                 if scope.outcome is not None and scope.endpoint is not None:
-                    method = scope.method.name if scope.method else "WebSocket"
-                    self._record(scope.endpoint.path, method, scope.outcome)
+                    operation = scope.method.name if scope.method else None
+                    self._record(scope.endpoint.path, operation, scope.outcome)
 
     def _record(
         self,
         route: str,
-        method: str,
+        operation: str | None,
         outcome: RequestOutcome | ConnectionOutcome,
     ) -> None:
         event = (
@@ -53,28 +53,29 @@ class WebSocketLogging(Middleware):
             else "websocket.request"
         )
         duration = outcome.duration_seconds * 1000
-        status = _status(outcome)
+        result = _outcome(outcome)
         threshold = self._options.slow_ms
         slow = (
             isinstance(outcome, RequestOutcome)
             and threshold is not None
             and duration >= threshold
         )
-        if status == "ok" and not slow and route in self._options.exclude_success:
+        if result == "ok" and not slow and route in self._options.exclude_success:
             return
         logger.log(
-            logging.WARNING if slow or status == "error" else logging.INFO,
+            logging.WARNING if slow or result == "error" else logging.INFO,
             event,
             extra={
-                "method": method,
+                "method": "WEBSOCKET",
+                "operation": operation,
                 "route": route,
-                "status": status,
+                "outcome": result,
                 "duration_ms": round(duration, 2),
             },
         )
 
 
-def _status(outcome: RequestOutcome | ConnectionOutcome) -> str:
+def _outcome(outcome: RequestOutcome | ConnectionOutcome) -> str:
     if isinstance(outcome, ConnectionOutcome) and outcome.status is not None:
         return "rejected"
     if outcome.cancelled:

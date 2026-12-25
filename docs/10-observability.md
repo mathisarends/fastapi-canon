@@ -26,11 +26,8 @@ Tracing adds `trace_id` and `span_id`.
 Each request and WebSocket connection starts with an empty structlog context.
 Fields bound with `structlog.contextvars.bind_contextvars()` last for that scope.
 
-Canon WebSockets emit `websocket.connection` with a `connection_id` and
-`websocket.request` with a fresh `request_id` for each call. Handlers share these
-IDs. The access records use registered method names and the full route template,
-including the `Composition` prefix.
-`slow_ms` applies to calls and HTTP requests. It excludes connection lifetimes.
+WebSocket handlers share the connection's `connection_id` and each call's
+`request_id`. `slow_ms` applies to calls and HTTP requests.
 
 For development, switch to console output and set a slow request threshold.
 
@@ -270,17 +267,15 @@ automatically with `fastapi-canon[otel-httpx]` or `[otel-sqlalchemy]`.
 app = Composition(features=features, request_logging=True).build(FastAPI())
 ```
 
-Use `request_logging=True` alone to keep your own handlers and levels.
-`Logging` already enables these records. The `fastapi_canon.access` logger
-emits one `http.request.completed` or `http.request.aborted` event:
+Use `request_logging=True` for HTTP with your own handlers. `Logging` enables
+HTTP and WebSocket records on `fastapi_canon.access`. Both report the full
+route template, `duration_ms` and the registered `operation` or `null`.
 
-```json
-{"method": "POST", "route": "/tasks/{task_id}", "status": 404, "duration_ms": 8.4, "problem_code": "task_not_found"}
-```
-
-Access records use route templates and omit raw URLs, headers and bodies.
-Choose safe fields for your own events and check dependency logs before
-enabling debug output.
+| Event | `method` | `outcome` | Additional fields |
+| --- | --- | --- | --- |
+| `http.request.completed` | HTTP verb | `ok` or `error` (4xx/5xx) | `status`, optional `problem_code` |
+| `http.request.aborted` | HTTP verb | `aborted` | `status` if sent |
+| `websocket.request`, `websocket.connection` | `WEBSOCKET` | `ok`, `error`, `rejected` or `cancelled` | `connection_id` |
 
 WebSocket tracing is covered in [WebSocket observability](integrations/websockets/09-observability.md).
 

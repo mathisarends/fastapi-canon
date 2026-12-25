@@ -16,6 +16,8 @@ from .tracing import trace_fields
 APPLICATION_LOGGER = "fastapi_canon.app"
 _ACCESS_FIELDS = (
     "method",
+    "operation",
+    "outcome",
     "route",
     "status",
     "duration_ms",
@@ -119,8 +121,9 @@ def _compact(logger: WrappedLogger, method: str, event: EventDict) -> EventDict:
     event.pop("service")
     if event.pop("logger") == "fastapi_canon.access":
         route = event.pop("route") or "<unmatched>"
-        status = event.pop("status")
-        result = "aborted" if event["event"] == "http.request.aborted" else status
+        status = event.pop("status", None)
+        outcome = event.pop("outcome")
+        result = outcome if status is None or outcome == "aborted" else status
         event["event"] = (
             f"{event.pop('method')} {route}  {result}  {event.pop('duration_ms'):g}ms"
         )
