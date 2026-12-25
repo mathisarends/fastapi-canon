@@ -93,8 +93,10 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
         except (OSError, ValueError) as error:
             return _fail(args.format, str(error), inspect=True)
         return _run(args, inspect=True, root=root)
-    if not args.configs and args.composition is None and args.app is None:
-        args.configs = [config_path()]
+    if not args.configs and args.composition is None:
+        default = config_path()
+        if args.app is None or default.is_file():
+            args.configs = [default]
     if args.configs:
         if args.composition is not None:
             return _fail(args.format, "--config cannot be combined with --composition")
@@ -170,18 +172,55 @@ def _run(
 ) -> int:
     application = name if name is not None else Path.cwd().name
     try:
-        with redirect_stdout(sys.stderr) if args.format == "json" else nullcontext():
-            result = _analyze(args, inspect=inspect, root=root)
+        result = _load_report(args, inspect=inspect, root=root)
+        _print_report(application, result, as_json=args.format == "json")
     except (ImportError, AttributeError, ValueError, TypeError) as error:
         return _fail(args.format, str(error), inspect=inspect, name=application)
-    if args.format == "json":
+    if isinstance(result, CheckReport):
+        if args.require_complete and not result.complete:
+            return 1
+        return int(
+            result.has_errors or (args.fail_on == "warning" and bool(result.issues))
+        )
+    return 0
+
+
+def _load_report(
+    args: argparse.Namespace, *, inspect: bool, root: Path
+) -> CompositionInfo | CheckReport:
+    try:
+        with redirect_stdout(sys.stderr) if args.format == "json" else nullcontext():
+            return _analyze(args, inspect=inspect, root=root)
+    except (ImportError, AttributeError, ValueError, TypeError):
+        raise
+    except (Exception, SystemExit) as error:
+        target = args.app or args.composition
+        raise ConfigurationError(
+            f"Cannot analyze {target!r} ({type(error).__name__})"
+        ) from error
+
+
+def _print_report(
+    application: str, result: CompositionInfo | CheckReport, *, as_json: bool
+) -> None:
+    try:
+        if not as_json:
+            _print_text(result)
+            return
         payload = asdict(result)
         if isinstance(result, CheckReport):
             payload.update(has_errors=result.has_errors, complete=result.complete)
             print_reports([(application, payload)])
         else:
             print(json.dumps({"schema_version": 3, **payload}, indent=2))
-    elif isinstance(result, CompositionInfo):
+    except (Exception, SystemExit) as error:
+        raise ConfigurationError(
+            f"Cannot serialize the application report ({type(error).__name__})"
+        ) from error
+
+
+def _print_text(result: CompositionInfo | CheckReport) -> None:
+    if isinstance(result, CompositionInfo):
         for feature in result.features:
             print(f"Feature {feature.name}")
             for provider in feature.providers:
@@ -221,13 +260,6 @@ def _run(
             print(f"  Hint: {issue.hint}")
         for check in result.checks:
             print(f"{check.name}: {check.status}")
-    if isinstance(result, CheckReport):
-        if args.require_complete and not result.complete:
-            return 1
-        return int(
-            result.has_errors or (args.fail_on == "warning" and bool(result.issues))
-        )
-    return 0
 
 
 def _analyze(
