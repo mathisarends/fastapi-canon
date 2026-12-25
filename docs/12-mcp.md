@@ -85,7 +85,7 @@ portfolio_feature = Feature(
 ```
 
 A skills-aware client discovers `skill://portfolio/portfolio-review/SKILL.md` at
-`/mcp`. Use the mounted tool name (`portfolio_get_portfolio`) in the
+`/mcp`. Use the exposed tool name (`portfolio_get_portfolio`) in the
 instructions. For an on-disk skill, use `Skill.from_directory(...)`. For a
 caller-specific catalog, override `SkillCatalogProvider.load_skills()`. See
 [Skills over MCP](https://gofastmcp.com/docs/servers/skills).
@@ -226,9 +226,9 @@ options = Mcp(auth_factory=PortfolioVerifier)
 
 Gates do not cover mounted servers. Canon warns with
 [`canon.mcp.W001`](23-checks-and-diagnostics.md#findings-and-coverage) when the
-root router has gates, a feature mounts a server and MCP has no authentication.
-Routes added with FastMCP's `@server.custom_route` are always public. Use a
-FastAPI route instead.
+root router has gates, a feature mounts a server and the endpoint has no
+authentication. Routes added with FastMCP's `@server.custom_route` are always
+public. Use a FastAPI route instead.
 
 ## Middleware
 
@@ -325,14 +325,14 @@ async def test_get_portfolio() -> None:
 
 ## Good to know
 
-- `Mcp(name="Agent API", path="/agent")` changes the server name and path.
+- `Mcp(name="Agent API", path="/agent")` changes the endpoint's name and path.
 - `Mcp(instructions=..., version=..., icons=..., website_url=...)` describes
-  the server to clients. Instructions of a mounted server are not sent.
+  the endpoint to clients. Instructions of a mounted server are not sent.
 - `Mcp(stateless_http=True)` for deployments without session affinity.
 - `Mcp(cache_ttl=60)` lets clients cache lists and resource reads for a minute;
   `cache_scope="public"` shares them between callers.
-- `Mcp(extensions=(extension,))` registers FastMCP extensions for all mounted
-  tools. Canon clones each extension for the app. Override
+- `Mcp(extensions=(extension,))` registers FastMCP extensions for all tools.
+  Canon clones each extension. Override
   `ServerExtension.clone()` if the extension holds objects that cannot be
   deep-copied.
 - `Mcp(session_state_store=store)` shares `UserSession` state between replicas.

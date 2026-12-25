@@ -192,7 +192,7 @@ _EXPLANATIONS = {
         _DOCS + "12-mcp.md#a-tool",
     ),
     "canon.mcp.W001": _Explanation(
-        "The root router declares gates, but a feature mounts an MCP server that they do not protect and MCP has no authentication.",
+        "The root router declares gates, but a feature mounts an MCP server that they do not protect and the MCP endpoint has no authentication.",
         "Composition(router_factory=lambda: Router(requires=signed_in), mcp=Mcp()) serves the tools of Feature(mcp=[McpMount(...)]) without a login.",
         "Declare the tools with @router.mcp.tool so the gates run, or pass Mcp(auth=...) or Mcp(auth_factory=...).",
         _DOCS + "12-mcp.md#authentication",

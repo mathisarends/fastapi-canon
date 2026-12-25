@@ -27,10 +27,10 @@ class Mcp(McpOptions):
                 check_names,
             )
             from .configuration import prepare_runtime
-            from .operations import declared_mounts, router_mounts
+            from .operations import mounted_sources, router_sources
             from .runtime import (
                 install_mcp,
-                prepare_mcp_server,
+                prepare_endpoint,
                 validate_mounts,
                 validate_routes,
             )
@@ -65,7 +65,7 @@ class Mcp(McpOptions):
             ) from error
         name = self.name if self.name is not None else context.app.title
         try:
-            server = prepare_mcp_server(
+            server = prepare_endpoint(
                 name,
                 self,
                 app=context.app,
@@ -78,22 +78,22 @@ class Mcp(McpOptions):
                 str(error),
                 "Use extensions with distinct identifiers that can produce an unbound clone.",
             ) from error
-        mounted = declared_mounts(context)
-        routed = router_mounts(context, self)
-        declared = (*mounted, *routed)
-        check_names(context, declared)
-        check_dependencies(context, declared)
-        check_errors(context, declared)
+        mounted = mounted_sources(context)
+        routed = router_sources(context, self)
+        sources = (*mounted, *routed)
+        check_names(context, sources)
+        check_dependencies(context, sources)
+        check_errors(context, sources)
         authenticated = runtime.auth is not None
         if mounted and not authenticated:
             check_authentication(context, path)
         return Installer(
             lambda app, container: install_mcp(
-                app, declared, self, path=path, container=container, server=server
+                app, sources, self, path=path, container=container, server=server
             ),
             mcp_endpoints=(McpEndpointInfo(path, authenticated),),
             mcp_operations=tuple(
-                chain.from_iterable(mount.operations for mount in routed)
+                chain.from_iterable(source.operations for source in routed)
             ),
         )
 

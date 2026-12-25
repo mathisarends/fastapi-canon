@@ -421,7 +421,7 @@ def test_duplicate_namespaces_are_rejected() -> None:
             McpMount(server=FastMCP("Second"), namespace="portfolio"),
         ],
     )
-    with pytest.raises(FeatureConfigurationError, match="Duplicate MCP"):
+    with pytest.raises(FeatureConfigurationError, match="Mount each MCP server once"):
         Composition(features=[feature], mcp=Mcp()).build(FastAPI())
 
 
@@ -881,7 +881,7 @@ def test_masking_endpoint_rejects_a_server_that_exposes_error_details() -> None:
         mcp=Mcp(mask_error_details=True),
     )
 
-    with pytest.raises(FeatureConfigurationError, match="MCP server 'Portfolio'"):
+    with pytest.raises(FeatureConfigurationError, match="mounted server 'Portfolio'"):
         composition.build(app)
 
 
