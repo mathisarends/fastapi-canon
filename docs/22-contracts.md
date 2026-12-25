@@ -108,10 +108,10 @@ whose last route is gone and leaves other files alone. The CLI needs
 from fastapi import FastAPI
 from fastapi_canon import Composition, Feature, Router
 
-tunnel = Router(prefix="/projects/{projectId}/browser-tunnel/sessions/{sessionId}")
-tunnel.include_router(control_routes)
-tunnel.include_router(screencast_routes)
-tunnel.include_router(frames_routes)
+tunnel = Router(
+    prefix="/projects/{projectId}/browser-tunnel/sessions/{sessionId}",
+    include=[control_routes, screencast_routes, frames_routes],
+)
 
 app = Composition(
     prefix="/api/v1",

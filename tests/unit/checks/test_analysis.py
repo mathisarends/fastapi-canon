@@ -892,7 +892,8 @@ def endpoint(): raise Missing()
 """,
     )
     assert codes(report) == ["CAN003"]
-    assert "include_router" in report.operations[0].diagnostics[0].message
+    form = "router_factory=" if "router_factory=" in mounting else "include_router"
+    assert f"through {form} " in report.operations[0].diagnostics[0].message
 
 
 @pytest.mark.parametrize(
@@ -980,12 +981,10 @@ routers = [dreaming]
     [
         "session = Router(prefix='/{session_id}', requires=accessible_session)\n"
         "session.include_router(actions)\nsession.include_router(settings)",
-        "session = Router(prefix='/{session_id}', requires=accessible_session)\n"
-        "session.include_routers(actions, settings)",
         "session = Router(prefix='/{session_id}', requires=accessible_session, "
         "include=[actions, settings])",
     ],
-    ids=["include-router", "include-routers", "constructor"],
+    ids=["include-router", "constructor"],
 )
 def test_included_operations_inherit_gate_contracts_and_missing_mappings(
     tmp_path: Path, mount: str
@@ -1105,6 +1104,9 @@ other = Router()
     assert {
         op.function: [item.code for item in op.diagnostics] for op in report.operations
     } == {"api.included": ["CAN003"], "api.independent": ["CAN001"]}
+    included = next(op for op in report.operations if op.function == "api.included")
+    form = "include=" if "include=" in mount else "include_router"
+    assert f"through {form} " in included.diagnostics[0].message
 
 
 def test_shared_helpers_are_analyzed_once_per_run(

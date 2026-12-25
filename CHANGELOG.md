@@ -69,6 +69,9 @@ All notable changes to `fastapi-canon` are documented in this file.
   WebSocket `method` is `WEBSOCKET`. Only HTTP records carry `status`.
   Remove `operation`, `outcome`, `job_id` and `job_name` from custom logging
   fields and `include_extra` or rename them.
+- Replace `router.include_routers(a, b, tags=["shared"])` with
+  `Router(include=[a, b], tags=["shared"])`. For options specific to just these
+  children, put the new router in the parent's `include=` list.
 
 ### Added
 

@@ -8,7 +8,22 @@ from fastapi_canon import Composition, Feature, Router, WebSocket, export_contra
 
 def test_one_router_exports_http_sse_and_websocket_with_effective_paths() -> None:
     called: list[str] = []
-    router = Router(prefix="/projects", websocket=WebSocket("/{project_id}/session"))
+    projects = Router(namespace="projects")
+    tasks = Router(namespace="tasks")
+
+    @projects.ws.method("rename")
+    async def rename() -> None:
+        called.append("websocket")
+
+    @tasks.ws.method("create")
+    async def create() -> None:
+        called.append("websocket")
+
+    router = Router(
+        prefix="/projects",
+        include=[projects, tasks],
+        websocket=WebSocket("/{project_id}/session"),
+    )
 
     @router.get("/{project_id}", operation_id="get_project")
     async def project(project_id: str) -> str:
@@ -24,21 +39,7 @@ def test_one_router_exports_http_sse_and_websocket_with_effective_paths() -> Non
         called.append("sse")
         yield project_id
 
-    projects = Router(namespace="projects")
-    tasks = Router(namespace="tasks")
-
-    @projects.ws.method("rename")
-    async def rename() -> None:
-        called.append("websocket")
-
-    @tasks.ws.method("create")
-    async def create() -> None:
-        called.append("websocket")
-
-    router.include_routers(projects, tasks)
-
-    parent = Router(prefix="/v1")
-    parent.include_router(router)
+    parent = Router(prefix="/v1", include=[router])
     app = Composition(features=[Feature(name="projects", routers=[parent])]).build(
         FastAPI()
     )

@@ -43,8 +43,8 @@ class Router(WebSocketRouter):
         super().__init__(websocket=websocket, **kwargs)
         if self.gate_dependencies:
             self.dependencies.insert(0, admission_dependency(self.raises))
-        if include:
-            self.include_routers(*include)
+        for router in include:
+            self.include_router(router)
 
     @property
     def routes(self) -> list[BaseRoute]:
@@ -65,12 +65,6 @@ class Router(WebSocketRouter):
     @routes.setter
     def routes(self, routes: list[BaseRoute]) -> None:
         self._routes = routes
-
-    def include_routers(
-        self, *routers: FastAPIRouter, **options: Unpack[IncludeRouterOptions]
-    ) -> None:
-        for router in routers:
-            self.include_router(router, **options)
 
     def api_route[CallableT: Callable[..., Any]](
         self,

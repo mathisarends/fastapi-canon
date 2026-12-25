@@ -14,7 +14,6 @@ from fastapi_canon.errors import ConfigurationError
 
 from .libraries import inherits
 from .syntax import (
-    ROUTER_INCLUDES,
     FunctionNode,
     assigned_names,
     bound_value,
@@ -302,10 +301,15 @@ class SymbolValue:
     returns: str = ""
 
 
-@dataclass(frozen=True, slots=True)
-class _RouterInclude:
+class _MountSite(NamedTuple):
     module: str
     line: int
+    form: str
+
+
+@dataclass(frozen=True, slots=True)
+class _RouterInclude:
+    site: _MountSite
     parent_module: str
     parent: ast.expr
     extends_contract: bool
@@ -379,7 +383,7 @@ class SourceIndex:
         self._uncertain: dict[str, list[str]] = {}
         self._nested: list[SourceDefinition] = []
         self._touched: set[str] = set()
-        self._unresolved_mounts: list[tuple[str, int]] = []
+        self._unresolved_mounts: list[_MountSite] = []
         self._router_parents: dict[ast.expr, list[_RouterInclude]] = {}
         self._feature_routers: set[ast.expr] = set()
         self._shared_sockets: tuple[SharedSocket, ...] | None = None
@@ -414,7 +418,7 @@ class SourceIndex:
 
     def router_ancestors(
         self, router: ast.Call
-    ) -> tuple[list[tuple[str, ast.Call]], list[tuple[str, int]]]:
+    ) -> tuple[list[tuple[str, ast.Call]], list[_MountSite]]:
         layers: list[tuple[str, ast.Call]] = []
         unresolved = list(self._unresolved_mounts)
         pending: list[tuple[ast.expr, bool]] = [(router, True)]
@@ -436,7 +440,7 @@ class SourceIndex:
                         self._touched.add(mount.parent_module)
                         layers.append((mount.parent_module, mount.parent))
                     else:
-                        unresolved.append((mount.module, mount.line))
+                        unresolved.append(mount.site)
         layers.reverse()
         return layers, unresolved
 
@@ -628,19 +632,19 @@ class SourceIndex:
         self, call: ast.Call, module: str, *, unconditional: bool | None
     ) -> None:
         target = self.resolve(call.func, module)
-        if isinstance(call.func, ast.Attribute) and call.func.attr in ROUTER_INCLUDES:
+        if isinstance(call.func, ast.Attribute) and call.func.attr == "include_router":
+            site = _MountSite(module, call.lineno, "include_router")
             scope, parent = self.value(call.func.value, module)
-            children: Sequence[ast.expr | None] = call.args
-            if call.func.attr == "include_router":
-                children = [
-                    call.args[0] if call.args else keyword_value(call, "router")
-                ]
+            children: Sequence[ast.expr | None] = [
+                call.args[0] if call.args else keyword_value(call, "router")
+            ]
             children_module = module
         elif target in _API_ROUTERS:
             include = keyword_value(call, "include")
             if include is None:
                 return
             scope, parent = module, call
+            site = _MountSite(module, call.lineno, "include=")
             children_module, sequence = self.value(include, module)
             children = (
                 sequence.elts if isinstance(sequence, ast.List | ast.Tuple) else [None]
@@ -651,7 +655,9 @@ class SourceIndex:
                 if factory is not None and self._extends_included_routes(
                     factory, module, set()
                 ):
-                    self._unresolved_mounts.append((module, call.lineno))
+                    self._unresolved_mounts.append(
+                        _MountSite(module, call.lineno, "router_factory=")
+                    )
             elif target in {
                 "fastapi_canon.Feature",
                 "fastapi_canon.composition.feature.Feature",
@@ -684,10 +690,10 @@ class SourceIndex:
                 and self.resolve(parent.func, scope) in _API_ROUTERS
             )
             self._router_parents.setdefault(declaration, []).append(
-                _RouterInclude(module, call.lineno, scope, parent, extends, known)
+                _RouterInclude(site, scope, parent, extends, known)
             )
         if extends and unresolved:
-            self._unresolved_mounts.append((module, call.lineno))
+            self._unresolved_mounts.append(site)
 
     def _index_registration(
         self, call: ast.Call, module: str, owner: ast.AST | None

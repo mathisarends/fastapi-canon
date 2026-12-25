@@ -1,13 +1,12 @@
 # 24. Upgrading
 
-The sections run from newest to oldest. From 0.31 or later, apply the table
-below. Then read the sections above your version, oldest first, for behavior
-that changed.
+Apply the table, then read the sections above your version, oldest first.
 
 ## From 0.31 or later
 
 | Area | Before | Now |
 | --- | --- | --- |
+| HTTP | `router.include_routers(a, b, tags=["shared"])` | `Router(include=[a, b], tags=["shared"])` |
 | HTTP | `APIRouter` from `fastapi_canon` | `Router` |
 | HTTP | `Error(Missing, ...)`, `exception=` | `Error(error=Missing, ...)` |
 | HTTP | `policy=RouterPolicy(...)` | `requires=`, `dependencies=` and `raises=` on the router |
