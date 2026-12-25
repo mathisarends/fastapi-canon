@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from itertools import chain
 from typing import ClassVar
 
 from fastapi_canon.diagnostics import McpEndpointInfo
@@ -78,7 +79,8 @@ class Mcp(McpOptions):
                 "Use extensions with distinct identifiers that can produce an unbound clone.",
             ) from error
         mounted = declared_mounts(context)
-        declared = (*mounted, *router_mounts(context, self))
+        routed = router_mounts(context, self)
+        declared = (*mounted, *routed)
         check_names(context, declared)
         check_dependencies(context, declared)
         check_errors(context, declared)
@@ -90,6 +92,9 @@ class Mcp(McpOptions):
                 app, declared, self, path=path, container=container, server=server
             ),
             mcp_endpoints=(McpEndpointInfo(path, authenticated),),
+            mcp_operations=tuple(
+                chain.from_iterable(mount.operations for mount in routed)
+            ),
         )
 
 

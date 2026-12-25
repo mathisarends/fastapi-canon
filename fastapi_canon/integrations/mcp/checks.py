@@ -13,7 +13,13 @@ from fastapi_canon.integration import IntegrationContext
 from fastapi_canon.routing import gate_names
 
 from .dependencies import injected_types
-from .operations import DUPLICATE_NAME, DUPLICATE_NAME_HINT, DeclaredMount
+from .operations import (
+    DUPLICATE_NAME,
+    DUPLICATE_NAME_HINT,
+    DeclaredMount,
+    exposed_name,
+    exposed_uri,
+)
 from .server import OperationServer, local_components
 from .tool_errors import mapped_errors
 
@@ -147,12 +153,9 @@ def _check_namespace(
 
 def _exposed_name(component: FastMCPComponent, namespace: str | None) -> str:
     name = _identity(component).name
-    if namespace is None:
-        return name
-    if not isinstance(component, Resource | ResourceTemplate):
-        return f"{namespace}_{name}"
-    scheme, separator, path = name.partition("://")
-    return f"{scheme}{separator}{namespace}/{path}" if separator else name
+    if isinstance(component, Resource | ResourceTemplate):
+        return exposed_uri(name, namespace)
+    return exposed_name(name, namespace)
 
 
 def _label(component: FastMCPComponent) -> str:

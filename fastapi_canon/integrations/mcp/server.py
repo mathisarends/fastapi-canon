@@ -7,8 +7,9 @@ from fastmcp.tools import FunctionTool, InputRequiredToolResult
 from fastmcp.utilities.components import FastMCPComponent
 from mcp.types import InputRequiredResult
 
+from fastapi_canon.diagnostics import McpKind
 from fastapi_canon.error import AnyError
-from fastapi_canon.routing import GateStep, McpKind
+from fastapi_canon.routing import GateStep
 
 from .dependencies import inject_handler
 from .tool_errors import map_errors

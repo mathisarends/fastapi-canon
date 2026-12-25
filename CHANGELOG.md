@@ -32,6 +32,14 @@ All notable changes to `fastapi-canon` are documented in this file.
   | `MountInfo(kind, path, authenticated)` | `McpEndpointInfo(path, authenticated)` |
   | `Installer(mounts=...)` | `Installer(mcp_endpoints=...)` |
 
+- Allow `mcp_operations` on features in the same snapshot. Extend tests that
+  [list public operations](docs/23-checks-and-diagnostics.md#test-which-operations-are-public),
+  because MCP operations were missing before.
+
+### Added
+
+- `McpRoutes` in `fastapi_canon.integrations.mcp` annotates `router.mcp`.
+
 ### Fixed
 
 - `fastapi-canon explain` uses current API names and working guide links, for

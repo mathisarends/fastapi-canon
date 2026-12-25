@@ -168,23 +168,35 @@ or `None`. JSON exports include the service name, version and environment.
 ## Test which operations are public
 
 `operation.gates` lists the [gates](05-composition.md#access-gates) an operation
-runs, in order and including inherited ones. This test fails when someone adds a
-route without a gate:
+runs, in order and including inherited ones. This test fails when someone adds an
+operation without a gate:
 
 ```python
 def test_only_these_operations_are_public() -> None:
+    features = inspect_app(app).features
     public = {
         operation.operation_id
-        for feature in inspect_app(app).features
+        for feature in features
         for operation in (*feature.operations, *feature.websocket_operations)
         if not operation.gates
     }
+    public_mcp = {
+        operation.name
+        for feature in features
+        for operation in feature.mcp_operations
+        if not operation.gates
+    }
     assert public == {"health.get", "auth.login"}
+    assert public_mcp == {"catalog_search"}
 ```
 
 `websocket_operations` holds methods, message streams, sockets and binary streams.
-`inspect_app(app).mcp_endpoints` lists `path` and `authenticated`.
-Plain `Depends` checks, WebRTC sessions and routes outside your features are not covered.
+`mcp_operations` holds router tools, resources and prompts with the exposed `name`,
+`kind`, `gates` and `errors`. `inspect_app(app).mcp_endpoints` lists `path` and
+`authenticated`.
+
+Plain `Depends` checks, WebRTC sessions, mounted `FastMCP` servers and routes
+outside your features are not covered.
 
 ## Add a feature check
 

@@ -15,6 +15,7 @@ from fastapi_canon.diagnostics import (
     ErrorInfo,
     FeatureInfo,
     McpEndpointInfo,
+    McpOperationInfo,
     OperationInfo,
     qualified_name,
 )
@@ -54,6 +55,7 @@ def describe_composition(
     application_router: APIRouter,
     service: Service | None = None,
     mcp_endpoints: tuple[McpEndpointInfo, ...] = (),
+    mcp_operations: tuple[McpOperationInfo, ...] = (),
     shared_websocket: APIRouter | None = None,
 ) -> CompositionInfo:
     sources: list[_SourceRoute] = []
@@ -128,6 +130,7 @@ def describe_composition(
                 providers,
                 tuple(op for op in sockets if op.feature_name == name),
                 uninstrumented_ports,
+                tuple(op for op in mcp_operations if op.feature_name == name),
             )
             for name, _, providers, uninstrumented_ports in features
         ),

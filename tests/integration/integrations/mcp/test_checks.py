@@ -15,9 +15,9 @@ from fastapi_canon import (
     gate,
     inspect_app,
 )
-from fastapi_canon.diagnostics import McpEndpointInfo
+from fastapi_canon.diagnostics import ErrorInfo, McpEndpointInfo, McpOperationInfo
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.mcp import Mcp, McpMount
+from fastapi_canon.integrations.mcp import Mcp, McpMount, McpRoutes
 
 
 class Catalog:
@@ -281,3 +281,93 @@ def test_gated_router_operations_need_no_mcp_authentication() -> None:
     assert {check.name: check.status for check in report.checks}[
         "mcp.dependencies:catalog:catalog"
     ] == "passed"
+
+
+class RoomMissing(Exception):
+    pass
+
+
+class SpeakerOffline(Exception):
+    pass
+
+
+class RegionBlocked(Exception):
+    pass
+
+
+def test_inspection_lists_mcp_operations_with_gates_and_errors() -> None:
+    @gate
+    def owner() -> bool:
+        return True
+
+    router = Router(
+        namespace="sonos.rooms",
+        requires=signed_in,
+        raises=[Error(error=SpeakerOffline, status=503, code="speaker_offline")],
+    )
+    mcp: McpRoutes = router.mcp
+
+    @mcp.tool(
+        requires=owner,
+        raises=[Error(error=RoomMissing, status=404, code="room_missing")],
+    )
+    async def play(room: str) -> str:
+        return room
+
+    @mcp.resource("catalog://rooms")
+    async def rooms() -> str:
+        return "rooms"
+
+    @mcp.prompt
+    async def suggest() -> str:
+        return "Suggest a room"
+
+    blocked = Error(error=RegionBlocked, status=451, code="region_blocked")
+    composition = Composition(
+        features=[sonos(router=router), mounted()],
+        router_factory=lambda: Router(raises=[blocked]),
+        mcp=Mcp(),
+    )
+
+    feature, plain = inspect_app(composition.build(FastAPI())).features
+
+    assert [
+        (operation.feature_name, operation.kind, operation.name, operation.gates)
+        for operation in feature.mcp_operations
+    ] == [
+        ("sonos", "tool", "sonos_rooms_play", ("signed_in", "owner")),
+        ("sonos", "resource", "catalog://sonos_rooms/rooms", ("signed_in",)),
+        ("sonos", "prompt", "sonos_rooms_suggest", ("signed_in",)),
+    ]
+    assert [
+        (error.code, error.status, error.origin)
+        for error in feature.mcp_operations[0].errors
+    ] == [
+        ("room_missing", 404, "operation"),
+        ("forbidden", 403, "operation.requires"),
+        ("speaker_offline", 503, "router"),
+        ("login_required", 401, "router.requires"),
+        ("region_blocked", 451, "composition.router_factory"),
+    ]
+    assert plain.mcp_operations == ()
+
+
+def test_inspection_lists_an_ungated_mcp_operation_as_public() -> None:
+    missing = Error(error=RoomMissing, status=404, code="room_missing", title="No room")
+    router = Router()
+
+    @router.mcp.tool(raises=[missing])
+    async def play(room: str) -> str:
+        return room
+
+    app = Composition(features=[sonos(router=router)], mcp=Mcp()).build(FastAPI())
+
+    [feature] = inspect_app(app).features
+    assert feature.mcp_operations == (
+        McpOperationInfo(
+            "sonos",
+            "tool",
+            "play",
+            errors=(ErrorInfo("room_missing", None, 404, "operation", "No room"),),
+        ),
+    )

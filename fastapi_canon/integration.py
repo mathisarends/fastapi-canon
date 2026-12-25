@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol, runtime_checkable
 
 from dishka import Scope
 
-from .diagnostics import CheckIssue, CheckResult, McpEndpointInfo
+from .diagnostics import CheckIssue, CheckResult, McpEndpointInfo, McpOperationInfo
 from .errors import FeatureConfigurationError
 from .service import Service
 
@@ -173,6 +173,7 @@ class Installer:
     before_routes: bool = False
     before_features: bool = False
     mcp_endpoints: tuple[McpEndpointInfo, ...] = ()
+    mcp_operations: tuple[McpOperationInfo, ...] = ()
 
 
 class IntegrationError(FeatureConfigurationError):

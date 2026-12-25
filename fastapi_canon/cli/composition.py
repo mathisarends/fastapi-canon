@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from fastapi_canon.checks import load_applications
 from fastapi_canon.composition import Composition, check_app, inspect_app
 from fastapi_canon.composition.installation import close_installed_app
-from fastapi_canon.diagnostics import CheckReport, CompositionInfo
+from fastapi_canon.diagnostics import CheckReport, CompositionInfo, ErrorInfo
 from fastapi_canon.errors import ConfigurationError
 
 from .application import load_reference, open_application
@@ -204,10 +204,11 @@ def _run(
                 print(f"    gates: {', '.join(operation.gates) or 'none'}")
                 for dependency in operation.dependencies:
                     print(f"    dependency: {dependency.name} ({dependency.origin})")
-                for problem in operation.errors:
-                    print(
-                        f"    error: {problem.code} {problem.status} ({problem.origin})"
-                    )
+                _print_errors(operation.errors)
+            for declared in feature.mcp_operations:
+                print(f"  MCP {declared.kind} {declared.name}")
+                print(f"    gates: {', '.join(declared.gates) or 'none'}")
+                _print_errors(declared.errors)
         for websocket in result.websockets:
             print(f"WebSocket {websocket.kind} {websocket.path}")
             for method in websocket.methods:
@@ -236,6 +237,11 @@ def _run(
             result.has_errors or (args.fail_on == "warning" and bool(result.issues))
         )
     return 0
+
+
+def _print_errors(errors: Sequence[ErrorInfo]) -> None:
+    for error in errors:
+        print(f"    error: {error.code} {error.status} ({error.origin})")
 
 
 def _fail(output: str, message: str) -> int:
