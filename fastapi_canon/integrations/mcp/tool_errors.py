@@ -33,7 +33,7 @@ from .admission import GateInputError
 _ERRORS = "__canon_mcp_errors__"
 
 
-class DeclaredToolError(ToolError):
+class DeclaredMcpError(FastMCPError):
     def __init__(self, error: AnyError, payload: dict[str, JsonValue]) -> None:
         super().__init__(
             json.dumps(payload, ensure_ascii=False),
@@ -43,32 +43,22 @@ class DeclaredToolError(ToolError):
         self.payload = payload
 
 
-class DeclaredResourceError(ResourceError):
-    def __init__(self, error: AnyError, payload: dict[str, JsonValue]) -> None:
-        super().__init__(
-            json.dumps(payload, ensure_ascii=False),
-            log_level=ERROR if error.status >= 500 else WARNING,
-        )
-        self.error = error
-        self.payload = payload
+class _ToolFailure(DeclaredMcpError, ToolError):
+    pass
 
 
-class DeclaredPromptError(PromptError):
-    def __init__(self, error: AnyError, payload: dict[str, JsonValue]) -> None:
-        super().__init__(
-            json.dumps(payload, ensure_ascii=False),
-            log_level=ERROR if error.status >= 500 else WARNING,
-        )
-        self.error = error
-        self.payload = payload
+class _ResourceFailure(DeclaredMcpError, ResourceError):
+    pass
 
 
-type _Failure = Callable[[AnyError, dict[str, JsonValue]], FastMCPError]
+class _PromptFailure(DeclaredMcpError, PromptError):
+    pass
 
-_DECLARED: dict[McpKind, _Failure] = {
-    "tool": DeclaredToolError,
-    "resource": DeclaredResourceError,
-    "prompt": DeclaredPromptError,
+
+_DECLARED: dict[McpKind, type[DeclaredMcpError]] = {
+    "tool": _ToolFailure,
+    "resource": _ResourceFailure,
+    "prompt": _PromptFailure,
 }
 _REJECTED: dict[McpKind, type[FastMCPError]] = {
     "tool": ToolError,

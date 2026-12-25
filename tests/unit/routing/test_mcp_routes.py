@@ -63,6 +63,16 @@ def test_operation_names_must_be_non_empty_strings(name: object) -> None:
         mcp.tool(name)  # type: ignore[call-overload]  # Invalid name under test.
 
 
+@pytest.mark.parametrize("operation", ["tool", "resource", "prompt"])
+def test_operations_reject_auth_before_registration(operation: str) -> None:
+    mcp = Router(namespace="jobs").mcp
+    args = ("jobs://all",) if operation == "resource" else ()
+
+    with pytest.raises(ConfigurationError, match=r"auth=.*requires="):
+        getattr(mcp, operation)(*args, auth=object())
+    assert mcp.operations == ()
+
+
 def test_resources_need_a_uri() -> None:
     mcp = Router(namespace="jobs").mcp
 

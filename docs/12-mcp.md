@@ -47,10 +47,9 @@ app = Composition(
 ).build(FastAPI(title="Maximus"))
 ```
 
-Agents see one endpoint at `/mcp` with the tool `portfolio_get_portfolio`;
-injected parameters are hidden from the input schema. Each call gets its own
-request scope. The endpoint opens only when the composition enables `Mcp()`.
-`Composition(prefix="/api/v1")` serves `/api/v1/mcp`.
+Each call to `portfolio_get_portfolio` at `/mcp` opens a request scope.
+Injected parameters stay out of the schema. Set `Composition(prefix="/api/v1")`
+to serve `/api/v1/mcp`.
 
 `@mcp.resource("portfolio://{portfolio_id}")` and `@mcp.prompt` declare resources
 and prompts. The router namespace becomes part of each name, with `_` for dots.
@@ -64,8 +63,7 @@ Exposed names must be unique:
 
 ## Ship a skill with your tools
 
-Mount a FastMCP server that carries a skill provider. Load a skill shipped as
-Python package data with `Skill.from_package()`.
+Mount a FastMCP skill provider with a packaged skill:
 
 ```python
 from fastmcp import FastMCP, Skill
@@ -160,9 +158,7 @@ async def build_report(
 options = Mcp(extensions=(TasksExtension(),))
 ```
 
-The client gets a task handle at once and polls for the result. Every run has
-its own request scope. If the result cannot be serialized, request transactions
-roll back.
+Clients poll the task handle. Each run has its own request scope. Serialization failures roll back transactions.
 
 The worker runs inside your application. Use `TasksExtension(url="redis://...")`
 to share the queue between replicas. A separate worker process cannot resolve
@@ -190,7 +186,7 @@ async def rename_portfolio(
 - A gate reads tool arguments by name, the MCP request through `Header()`,
   `Cookie()`, `Depends(...)` or `HTTPConnection`, and services with `Inject[T]`.
 - A failing gate answers the call with its [declared error](#errors), not with
-  an HTTP status. Gates do not filter listings.
+  an HTTP status. Clients can list operations even when a gate denies access.
 - Canon rejects router `dependencies=` above MCP operations. Use `requires=`.
 
 To reject callers at the endpoint, pass a FastMCP auth provider with
@@ -285,7 +281,7 @@ the error's extensions. `detail` falls back to the title.
 - Operations inherit `raises=` from their routers. The nearest declaration for
   an exception wins.
 - Resources and prompts report the same payload as their error message.
-- Middleware catches `DeclaredToolError` and reads `payload`.
+- Catch `DeclaredMcpError` in middleware for all three and read `error` and `payload`.
 - Everything undeclared keeps FastMCP's handling. Raise
   `fastmcp.exceptions.ToolError` for one-off messages.
 - `Mcp(mask_error_details=True)` keeps internal exception text private. It
@@ -293,8 +289,7 @@ the error's extensions. `detail` falls back to the title.
 
 ## Test a tool
 
-Connect FastMCP's client to the app in memory. The helper starts the lifespan
-and serves `/mcp` without a network.
+Run the lifespan and connect in memory:
 
 ```python
 import httpx2
@@ -336,7 +331,18 @@ async def test_get_portfolio() -> None:
   `ServerExtension.clone()` if the extension holds objects that cannot be
   deep-copied.
 - `Mcp(session_state_store=store)` shares `UserSession` state between replicas.
-- Work that outlives a request enters its own scope with `McpScope`.
+
+For longer work, open a fresh scope from the application container:
+
+```python
+from fastapi_canon.integrations.mcp import McpScope
+
+
+async def refresh(container: AsyncContainer) -> None:
+    async with McpScope(container)() as scoped:
+        service = await scoped.get(PortfolioService)
+        await service.get("p1")
+```
 
 ---
 

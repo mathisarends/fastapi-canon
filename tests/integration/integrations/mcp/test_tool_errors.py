@@ -4,7 +4,7 @@ from typing import Annotated, Any
 
 import pytest
 from fastapi import FastAPI
-from fastmcp.exceptions import ToolError
+from fastmcp.exceptions import McpError, ToolError
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from fastmcp_tasks import TasksExtension
 from mcp.types import TextContent
@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field
 
 from fastapi_canon import Error, Inject, Router
 from fastapi_canon.errors import ErrorConfigurationError
-from fastapi_canon.integrations.mcp import DeclaredToolError
+from fastapi_canon.integrations.mcp import DeclaredMcpError
 from tests.fixtures.mcp import Service, application, connected
 
 
@@ -133,7 +133,7 @@ async def test_every_kind_of_handler_is_mapped(function: Callable[..., Any]) -> 
 
 
 async def test_middleware_reads_the_declared_error_of_a_router() -> None:
-    failures: list[DeclaredToolError] = []
+    failures: list[DeclaredMcpError] = []
 
     class Observe(Middleware):
         async def on_call_tool(
@@ -141,20 +141,31 @@ async def test_middleware_reads_the_declared_error_of_a_router() -> None:
         ) -> Any:
             try:
                 return await call_next(context)
-            except DeclaredToolError as failure:
+            except DeclaredMcpError as failure:
                 failures.append(failure)
                 raise
 
+        on_read_resource = on_call_tool
+        on_get_prompt = on_call_tool
+
     router = Router(namespace="portfolio", raises=[symbol_rejected])
     router.mcp.tool("add")(add_async)
+    router.mcp.resource("portfolio://report")(add_async)
+    router.mcp.prompt("review")(add_async)
 
-    is_error, _ = await call(masked(router, middleware=(Observe(),)))
+    async with connected(masked(router, middleware=(Observe(),))) as client:
+        result = await client.call_tool("portfolio_add", raise_on_error=False)
+        assert result.is_error
+        with pytest.raises(McpError):
+            await client.read_resource("portfolio://portfolio/report")
+        with pytest.raises(McpError):
+            await client.get_prompt("portfolio_review")
 
-    (failure,) = failures
-    assert is_error
-    assert failure.error is symbol_rejected
-    assert failure.payload == REJECTED
-    assert isinstance(failure.__cause__, SymbolRejected)
+    assert len(failures) == 3
+    for failure in failures:
+        assert failure.error is symbol_rejected
+        assert failure.payload == REJECTED
+        assert isinstance(failure.__cause__, SymbolRejected)
 
 
 async def test_tool_error_replaces_the_router_error_for_its_exception() -> None:

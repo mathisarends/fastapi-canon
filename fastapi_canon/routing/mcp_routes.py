@@ -21,7 +21,6 @@ class McpOperationOptions(TypedDict, total=False):
     icons: Sequence[object] | None
     tags: set[str] | None
     meta: dict[str, JsonValue] | None
-    auth: object
 
 
 class PromptOptions(McpOperationOptions, total=False):
@@ -172,6 +171,11 @@ class McpRoutes:
         name: str | None = None,
         uri: str | None = None,
     ) -> Callable[[Handler], Handler]:
+        if "auth" in options:
+            raise ConfigurationError(
+                f"router.mcp.{kind} does not accept auth=. Use requires= for "
+                "operation gates and Mcp(auth=...) for endpoint authentication."
+            )
         gates = gate_steps(requires)
         errors = normalize_raises(raises, parameter="raises")
         exceptions = {error.error for error in errors}

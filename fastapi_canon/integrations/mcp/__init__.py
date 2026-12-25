@@ -7,10 +7,10 @@ from .dependencies import McpScope
 if TYPE_CHECKING:
     from fastapi_canon.routing import McpRoutes
 
-    from .tool_errors import DeclaredToolError
+    from .tool_errors import DeclaredMcpError
 
 __all__ = [
-    "DeclaredToolError",
+    "DeclaredMcpError",
     "Mcp",
     "McpMount",
     "McpRoutes",
@@ -19,8 +19,8 @@ __all__ = [
 
 
 def __getattr__(name: str) -> Any:
-    if name == "DeclaredToolError":
-        return import_module(f"{__name__}.tool_errors").DeclaredToolError
+    if name == "DeclaredMcpError":
+        return import_module(f"{__name__}.tool_errors").DeclaredMcpError
     if name == "McpRoutes":
         return import_module("fastapi_canon.routing").McpRoutes
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
