@@ -29,7 +29,7 @@ def property_key(value: str) -> str:
 
 
 def api_class_name(path: tuple[str, ...]) -> str:
-    return "".join(pascal_case(segment) for segment in path)
+    return "".join(pascal_case(segment) for segment in path) + "Namespace"
 
 
 def route_models(routes: Iterable[RouteDecl]) -> set[str]:

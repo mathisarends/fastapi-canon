@@ -3,7 +3,7 @@ from typing import Any
 
 from fastapi_canon.codegen.errors import ClientNameError
 from fastapi_canon.codegen.identifiers import typescript_identifier as identifier
-from fastapi_canon.codegen.models import SdkModels, websocket_types
+from fastapi_canon.codegen.models import VIEWER_TYPES, SdkModels, websocket_types
 from fastapi_canon.codegen.problems import websocket_errors
 from fastapi_canon.codegen.writer import json_file
 from fastapi_canon.errors import ConfigurationError
@@ -26,9 +26,18 @@ def index_module(
         )
     exports = models.reserved | {client_name}
     runtime = exports - set(models.names.values())
-    for name in transports.stream_types:
+    viewer_types = VIEWER_TYPES if "webrtc" in transports.flags else ()
+    for name in (
+        *viewer_types,
+        *transports.stream_types,
+        *(f"WebSocket{name}" for name in transports.websocket_errors),
+    ):
         if name in exports:
-            raise ClientNameError(f"Duplicate TypeScript SDK export: {name}")
+            raise ClientNameError(
+                f"Duplicate TypeScript SDK export: {name}. Set model-names to a unique PascalCase name"
+            )
+        exports.add(name)
+        runtime.add(name)
     for name in transports.stream_enums:
         if name in runtime:
             raise ClientNameError(f"Duplicate TypeScript SDK export: {name}")
@@ -105,13 +114,7 @@ def index_module(
         )
     if "webrtc" in transports.flags:
         lines += import_lines(
-            [
-                "WebRtcError",
-                "type ViewerOptions",
-                "type ViewerSession",
-                "type ViewerClose",
-                "type ViewerVideoStats",
-            ],
+            ["WebRtcError", *(f"type {name}" for name in viewer_types)],
             "./runtime/webrtc.js",
             "export",
         )

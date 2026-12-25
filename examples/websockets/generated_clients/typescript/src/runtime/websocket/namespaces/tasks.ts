@@ -16,7 +16,7 @@ import type {
   TasksDeleteParams,
 } from "../models.js";
 
-export class Tasks {
+export class TasksNamespace {
   readonly #core: WebSocketClientCore;
   constructor(core: WebSocketClientCore) {
     this.#core = core;

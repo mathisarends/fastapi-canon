@@ -108,7 +108,7 @@ def render_files(
         files[f"bindings/{binding.module}.ts"] = renderer.module(binding.source.strip())
     files["transport.ts"] = renderer.transport()
     if view.children:
-        files["namespaces/index.ts"] = renderer.namespaces_index()
+        files["namespaces.ts"] = renderer.namespaces_index()
         for node in view.children:
             files[api_file(node)] = renderer.api(node)
     return {path: esm_imports(content, path, files) for path, content in files.items()}

@@ -32,7 +32,7 @@ import {
   type WebSocketCredentialsProvider,
   resolveWebSocketCredentials,
 } from "./transport.js";
-import { Browser, Tasks } from "./namespaces/index.js";
+import { BrowserNamespace, TasksNamespace } from "./namespaces.js";
 
 export function connectionVariables(
   options: NonNullable<Parameters<typeof WebSocketClient.connect>[0]>,
@@ -43,8 +43,8 @@ export function connectionVariables(
 }
 
 export class WebSocketClient {
-  readonly browser: Browser;
-  readonly tasks: Tasks;
+  readonly browser: BrowserNamespace;
+  readonly tasks: TasksNamespace;
 
   readonly #core: WebSocketClientCore;
 
@@ -86,8 +86,8 @@ export class WebSocketClient {
       closeTransport: options?.closeTransport ?? false,
       supportsMetadata: true,
     });
-    this.browser = new Browser(this.#core);
-    this.tasks = new Tasks(this.#core);
+    this.browser = new BrowserNamespace(this.#core);
+    this.tasks = new TasksNamespace(this.#core);
   }
 
   /** Build a client on transports the caller owns, for tests and adapters. */

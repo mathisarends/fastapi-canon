@@ -17,7 +17,7 @@
     "src/runtime/websocket/errors.ts",
     "src/runtime/websocket/index.ts",
     "src/runtime/websocket/models.ts",
-    "src/runtime/websocket/namespaces/index.ts",
+    "src/runtime/websocket/namespaces.ts",
     "src/runtime/websocket/namespaces/messages.ts",
     "src/runtime/websocket/problem.ts",
     "src/runtime/websocket/routes.ts",

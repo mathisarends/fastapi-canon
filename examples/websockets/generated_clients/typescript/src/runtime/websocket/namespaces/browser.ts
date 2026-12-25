@@ -18,7 +18,7 @@ import type {
   Tab,
 } from "../models.js";
 
-export class BrowserTabs {
+export class BrowserTabsNamespace {
   readonly #core: WebSocketClientCore;
   constructor(core: WebSocketClientCore) {
     this.#core = core;
@@ -33,7 +33,7 @@ export class BrowserTabs {
   }
 }
 
-export class BrowserScreencast {
+export class BrowserScreencastNamespace {
   readonly #core: WebSocketClientCore;
   constructor(core: WebSocketClientCore) {
     this.#core = core;
@@ -84,15 +84,15 @@ export class BrowserScreencast {
   }
 }
 
-export class Browser {
+export class BrowserNamespace {
   readonly #core: WebSocketClientCore;
-  readonly tabs: BrowserTabs;
-  readonly screencast: BrowserScreencast;
+  readonly tabs: BrowserTabsNamespace;
+  readonly screencast: BrowserScreencastNamespace;
 
   constructor(core: WebSocketClientCore) {
     this.#core = core;
-    this.tabs = new BrowserTabs(core);
-    this.screencast = new BrowserScreencast(core);
+    this.tabs = new BrowserTabsNamespace(core);
+    this.screencast = new BrowserScreencastNamespace(core);
   }
 
   /** Proxy the Chrome DevTools Protocol unchanged. */

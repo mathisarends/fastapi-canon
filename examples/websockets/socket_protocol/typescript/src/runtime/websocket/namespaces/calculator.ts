@@ -7,7 +7,7 @@ import { Socket, sockets, resolveSocketEndpoint } from "../sockets.js";
 import * as socketBinding_calc from "../bindings/calc.js";
 import { routes } from "../routes.js";
 
-export class Calculator {
+export class CalculatorNamespace {
   readonly #core: WebSocketClientCore;
   constructor(core: WebSocketClientCore) {
     this.#core = core;

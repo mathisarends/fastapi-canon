@@ -297,6 +297,10 @@ you register handlers after creating a `Feature`.
 
 #### SDK namespaces and fields
 
+- Regenerate TypeScript clients to use `api.index`, `api.record` or
+  `api.promise` as WebSocket namespaces. Use `model-names` to rename models
+  that collide with WebRTC viewer types or WebSocket error exports.
+
 - If two WebSocket names generate the same route key, rename one operation
   with `name=` or change its router namespace and regenerate. Generation
   now rejects collisions such as `task.list_items` and `task_list.items`.
