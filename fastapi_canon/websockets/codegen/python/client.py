@@ -6,7 +6,7 @@ from itertools import chain
 from fastapi_canon.websockets.codegen.bindings import SocketBinding, SocketProtocolName
 from fastapi_canon.websockets.codegen.ir import (
     ClientIr,
-    NotificationDecl,
+    MessageStreamDecl,
     RouteDecl,
     SocketDecl,
     connect_variables,
@@ -55,8 +55,8 @@ def render_api(
     for node in nodes:
         for route in node.operations:
             _add_operation_imports(route, imports, options)
-        for event in node.notifications:
-            _add_notification_imports(event, imports, options)
+        for event in node.message_streams:
+            _add_message_stream_imports(event, imports, options)
     body = render_template(
         "python/api.py.j2",
         filters=template_filters(imports, options, bound).mapping(),
@@ -77,19 +77,19 @@ def render_client(
 ) -> str:
     nodes = view.children
     root_operations = view.operations
-    root_events = view.notifications
+    root_events = view.message_streams
     root_streams = view.streams
     root_sockets = view.sockets
     imports = Imports()
     imports.add_module("asyncio")
     imports.add("collections.abc", "Iterable", "Mapping")
-    imports.add("typing", "Self")
+    imports.add("typing", "Literal", "Self")
     imports.add(
         runtime_module(options),
         "WebSocketClientCore",
         "WebSocketClientMiddleware",
         "WebSocketConnectionState",
-        "WebSocketNotificationOverflowHandler",
+        "WebSocketStreamOverflowHandler",
         "ClientTransport",
         "WebSocketTransportSource",
     )
@@ -148,7 +148,7 @@ def render_client(
     for route in root_operations:
         _add_operation_imports(route, imports, options)
     for event in root_events:
-        _add_notification_imports(event, imports, options)
+        _add_message_stream_imports(event, imports, options)
     body = render_template(
         "python/client.py.j2",
         app_sdk=app_sdk,
@@ -158,7 +158,7 @@ def render_client(
         variables=connect_variables(ir),
         nodes=nodes,
         operations=root_operations,
-        notifications=root_events,
+        message_streams=root_events,
         streams=root_streams,
         binary_streams=ir.binary_streams,
         root_sockets=root_sockets,
@@ -197,14 +197,11 @@ def _add_socket_imports(
             )
 
 
-def _add_notification_imports(
-    event: NotificationDecl, imports: Imports, options: PythonClientOptions
+def _add_message_stream_imports(
+    event: MessageStreamDecl, imports: Imports, options: PythonClientOptions
 ) -> None:
-    if event.subscription:
-        imports.add(runtime_module(options), "WebSocketStream")
-        imports.add("collections.abc", "Awaitable", "Callable")
-    else:
-        imports.add("collections.abc", "AsyncIterator")
+    imports.add(runtime_module(options), "WebSocketStream")
+    imports.add("collections.abc", "Awaitable", "Callable")
     imports.add(f"{options.package}.models", *model_names(event.payload))
     if event.params_model is not None:
         imports.add(f"{options.package}.models", schema_name(event.params_model))
@@ -213,8 +210,6 @@ def _add_notification_imports(
         parameter_annotation(
             parameter, imports, options, optional=event.params_optional
         )
-    if event.params_model is not None:
-        imports.add(f"{options.package}.models", schema_name(event.params_model))
     imports.add(f"{options.package}.routes", constant(event.wire_name))
     type_annotation(event.payload, imports)
 

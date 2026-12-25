@@ -14,7 +14,7 @@ from .errors import WebSocketRemoteError
 from .problem import ProblemError
 from .transport import ClientTransport
 
-type WebSocketNotificationOverflowHandler = Callable[
+type WebSocketStreamOverflowHandler = Callable[
     [str | None, int, Literal["transport", "subscriber"]], None
 ]
 
@@ -66,9 +66,8 @@ class WebSocketClientCall:
 
 
 @dataclass(frozen=True, slots=True)
-class WebSocketNotificationInfo[PayloadT]:
+class WebSocketStreamInfo[PayloadT]:
     method: str
-    message_adapter: TypeAdapter[Any]
     payload_adapter: TypeAdapter[PayloadT]
     connection: str | None = None
     error_mapper: (

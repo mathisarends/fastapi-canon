@@ -39,6 +39,10 @@ class LoopbackTransport:
         *,
         metadata=None,
     ) -> Any:
+        if method == "greeting.changed.open":
+            return {"streamId": "changes"}
+        if method == "greeting.changed.cancel":
+            return None
         self._next_id += 1
         request: dict[str, Any] = {
             "jsonrpc": "2.0",
@@ -65,7 +69,7 @@ class LoopbackTransport:
     def publish(self, message: dict[str, Any]) -> None:
         self._queue.put_nowait(message)
 
-    async def notifications(self) -> AsyncIterator[dict[str, Any]]:
+    async def stream_messages(self) -> AsyncIterator[dict[str, Any]]:
         while (message := await self._queue.get()) is not None:
             yield message
 
@@ -282,7 +286,7 @@ async def test_a_declared_failure_surfaces_as_a_typed_problem(
     assert error.value.problem.detail == "Unknown greeting: nobody"
 
 
-async def test_notifications_are_parsed_into_typed_payloads(
+async def test_stream_messages_are_parsed_into_typed_payloads(
     generated_client: ModuleType,
     transport: LoopbackTransport,
 ) -> None:
@@ -291,14 +295,18 @@ async def test_notifications_are_parsed_into_typed_payloads(
         {
             "jsonrpc": "2.0",
             "method": "greeting.changed",
-            "params": {"type": "greeting.said", "text": "Hello!"},
+            "params": {
+                "streamId": "changes",
+                "payload": {"type": "greeting.said", "text": "Hello!"},
+            },
         }
     )
 
-    notification = await anext(client.greeting.changed())
+    async with client, client.greeting.changed() as updates:
+        update = await anext(updates)
 
-    assert notification.text == "Hello!"
-    assert type(notification).__name__ == "GreetingSaid"
+    assert update.text == "Hello!"
+    assert type(update).__name__ == "GreetingSaid"
 
 
 async def test_the_client_closes_its_transport(

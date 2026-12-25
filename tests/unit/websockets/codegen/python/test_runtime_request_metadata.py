@@ -124,7 +124,7 @@ class Adapter:
     async def request(self, method: str, params: dict[str, Any] | None = None,
                       *, metadata: Mapping[str, str] | None = None) -> Any:
         return None
-    async def notifications(self) -> AsyncIterator[dict[str, Any]]:
+    async def stream_messages(self) -> AsyncIterator[dict[str, Any]]:
         yield {}
     async def close(self) -> None:
         pass
@@ -187,7 +187,7 @@ async def test_subscription_controls_each_carry_middleware_metadata(pool_runtime
                 return {"streamId": "one"}
             return None
 
-        async def notifications(self):
+        async def stream_messages(self):
             yield {
                 "jsonrpc": "2.0",
                 "method": "updates",
@@ -198,10 +198,8 @@ async def test_subscription_controls_each_carry_middleware_metadata(pool_runtime
     core = pool_runtime.WebSocketClientCore(
         Adapter(), middleware=[Inject()], supports_metadata=True
     )
-    notification = pool_runtime.WebSocketNotificationInfo(
-        "updates", TypeAdapter(dict), TypeAdapter(str)
-    )
-    stream = core.open_message_stream(notification)
+    update = pool_runtime.WebSocketStreamInfo("updates", TypeAdapter(str))
+    stream = core.open_message_stream(update)
     assert await anext(stream) == "ready"
     await stream.aclose()
     assert sent == [

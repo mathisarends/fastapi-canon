@@ -12,8 +12,8 @@ from fastapi_canon.websockets.codegen.bindings import (
 from fastapi_canon.websockets.codegen.ir import (
     ClientIr,
     EnumDecl,
+    MessageStreamDecl,
     ModelDecl,
-    NotificationDecl,
     RouteDecl,
     SocketDecl,
     connect_variables,
@@ -92,7 +92,7 @@ def render_files(
     }
     if ir.declarations:
         files["models.ts"] = renderer.models(shared_models)
-    if ir.operations or ir.notifications:
+    if ir.operations or ir.message_streams:
         files["routes.ts"] = renderer.routes()
     files["errors.ts"] = renderer.errors()
     if ir.connections:
@@ -117,7 +117,6 @@ class _TemplateFilters:
     api_class: Callable[..., object]
     array: Callable[..., object]
     comment: Callable[..., object]
-    compact_notification: Callable[..., object]
     message_signature: Callable[..., object]
     message_call: Callable[..., object]
     enum_decl: Callable[..., object]
@@ -162,7 +161,7 @@ class _Renderer:
         self._ir = ir
         self._root_operations = view.operations
         self._nodes = view.children
-        self._root_events = view.notifications
+        self._root_events = view.message_streams
         self._root_streams = view.streams
         self._root_sockets = view.sockets
         self._bound = bound
@@ -191,14 +190,14 @@ class _Renderer:
         model_names = route_models(self._ir.operations)
         model_names.update(
             chain.from_iterable(
-                referenced_models(event.payload) for event in self._ir.notifications
+                referenced_models(event.payload) for event in self._ir.message_streams
             )
         )
         return self.module(
             self._template(
                 "routes",
                 routes=self._ir.operations,
-                notifications=self._ir.notifications,
+                message_streams=self._ir.message_streams,
                 model_import=(
                     type_import(model_names, "./models") if model_names else ""
                 ),
@@ -244,8 +243,7 @@ class _Renderer:
         root = "../"
         nodes = tuple(walk_namespaces((root_node,)))
         core_types = ["WebSocketClientCore"]
-        notifications = chain.from_iterable(node.notifications for node in nodes)
-        if any(event.subscription for event in notifications):
+        if any(node.message_streams for node in nodes):
             core_types.append("WebSocketStream")
         if any(node.operations for node in nodes):
             core_types.append("WebSocketRequestOptions")
@@ -278,8 +276,8 @@ class _Renderer:
         route_imports = []
         if any(node.operations for node in nodes):
             route_imports.append("routes")
-        if any(node.notifications for node in nodes):
-            route_imports.append("notifications")
+        if any(node.message_streams for node in nodes):
+            route_imports.append("messageStreams")
         if route_imports:
             imports.append(value_import(route_imports, f"{root}routes"))
         model_names: set[str] = set()
@@ -291,12 +289,12 @@ class _Renderer:
             model_names.update(route_models(node.operations))
             model_names.update(
                 chain.from_iterable(
-                    referenced_models(event.payload) for event in node.notifications
+                    referenced_models(event.payload) for event in node.message_streams
                 )
             )
             model_names.update(
                 schema_name(event.params_model)
-                for event in node.notifications
+                for event in node.message_streams
                 if event.params_model is not None
             )
         if model_names:
@@ -313,11 +311,11 @@ class _Renderer:
             "WebSocketClientCore",
             "type WebSocketClientMiddleware",
             "type WebSocketConnectionState",
-            "type WebSocketNotificationOverflowHandler",
+            "type WebSocketStreamOverflowHandler",
             "type ClientTransport",
             "type WebSocketTransportSource",
         ]
-        if any(event.subscription for event in self._root_events):
+        if self._root_events:
             core_imports.append("type WebSocketStream")
         if self._root_operations:
             core_imports.append("type WebSocketRequestOptions")
@@ -358,7 +356,7 @@ class _Renderer:
         if self._root_operations:
             route_imports.append("routes")
         if self._root_events:
-            route_imports.append("notifications")
+            route_imports.append("messageStreams")
         if route_imports:
             imports.append(value_import(route_imports, "./routes"))
         models = route_models(self._root_operations)
@@ -412,7 +410,7 @@ class _Renderer:
             variables=connect_variables(self._ir),
             nodes=self._nodes,
             operations=self._root_operations,
-            notifications=self._root_events,
+            message_streams=self._root_events,
             streams=self._root_streams,
             binary_streams=self._ir.binary_streams,
             root_sockets=self._root_sockets,
@@ -428,8 +426,8 @@ class _Renderer:
         )
 
     def errors(self) -> str:
-        routes = chain[RouteDecl | NotificationDecl](
-            self._ir.operations, self._ir.notifications
+        routes = chain[RouteDecl | MessageStreamDecl](
+            self._ir.operations, self._ir.message_streams
         )
         named = {
             error.name: error
@@ -459,7 +457,7 @@ class _Renderer:
             connections=self._ir.connections,
             nodes=self._nodes,
             routes=bool(self._ir.operations),
-            notifications=self._ir.notifications,
+            message_streams=self._ir.message_streams,
             binary_streams=self._ir.binary_streams,
             sockets=self._ir.sockets,
             models=bool(self._ir.declarations),
@@ -490,7 +488,6 @@ class _Renderer:
             api_class=api_class_name,
             array=array,
             comment=comment,
-            compact_notification=self._compact_notification,
             message_signature=method_signature,
             message_call=self._message_stream_call,
             enum_decl=lambda declaration: isinstance(declaration, EnumDecl),
@@ -525,15 +522,6 @@ class _Renderer:
             type=ts_type,
             union_alias=union_alias,
         )
-
-    def _compact_notification(
-        self,
-        event: NotificationDecl,
-        root: bool,
-    ) -> bool:
-        receiver = "this.#core"
-        call = f"    return {receiver}.notifications(notifications.{route_key(event)});"
-        return len(call) <= 80
 
     def _binding_imports(self, sockets: Iterable[SocketDecl], root: str) -> list[str]:
         modules: dict[str, SocketBinding] = {}
@@ -598,10 +586,10 @@ class _Renderer:
             return None
         return self._bound.get(socket.protocol.name)
 
-    def _message_stream_call(self, event: NotificationDecl, root: bool) -> str:
+    def _message_stream_call(self, event: MessageStreamDecl, root: bool) -> str:
         receiver = "this.#core"
         arguments = [
-            f"notifications.{route_key(event)}",
+            f"messageStreams.{route_key(event)}",
             "params" if event.params_model is not None else "undefined",
             "options",
         ]

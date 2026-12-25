@@ -24,7 +24,7 @@ def test_generated_client_connect_behavior_in_node(
     deployed = deepcopy(document)
     deployed["methods"] = [deployed["methods"][0]]
     deployed["methods"][0]["servers"] = [{"name": "primary"}]
-    deployed["x-canon-notifications"] = []
+    deployed["x-canon-streams"] = []
     deployed["servers"] = [
         {
             "name": "primary",

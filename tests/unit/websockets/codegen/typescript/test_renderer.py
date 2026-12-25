@@ -59,7 +59,7 @@ def test_the_generated_package_has_one_module_per_concern(
     )
 
 
-def test_renders_typed_api_groups_and_notifications(document: dict[str, Any]) -> None:
+def test_renders_typed_api_groups_and_streams(document: dict[str, Any]) -> None:
     files = render_typescript_client(document, options())
     api = files["namespaces/greeting.ts"]
     client = files["client.ts"]
@@ -71,7 +71,7 @@ def test_renders_typed_api_groups_and_notifications(document: dict[str, Any]) ->
     assert "async forget(" in api and "params: ForgetParams," in api
     assert "greeted(options?: WebSocketRequestOptions): Promise<GreetedResult>" in api
     assert "readonly greeting: Greeting;" in client
-    assert "changed(): AsyncIterable<GreetingUpdate>" in api
+    assert "Promise<WebSocketStream<GreetingUpdate>>" in api
     assert "events()" not in client
 
 
@@ -99,7 +99,7 @@ def test_route_definitions_keep_websocket_names(
     assert 'method: "greeting.forget"' in routes
     assert "greetingForget: defineRoute<ForgetParams, null>" in routes
     assert "greetingGreeted: defineRoute<undefined, GreetedResult>" in routes
-    assert "greetingChanged: defineNotification<GreetingUpdate>" in routes
+    assert "greetingChanged: defineStream<GreetingUpdate>" in routes
 
 
 def test_api_calls_infer_their_types_from_route_metadata(
@@ -109,9 +109,10 @@ def test_api_calls_infer_their_types_from_route_metadata(
     api = files["namespaces/greeting.ts"]
 
     assert ".request<SayResult>" not in api
-    assert ".notifications<GreetingUpdate>" not in api
+    assert ".openMessageStream<GreetingUpdate>" not in api
     assert "this.#core.request(routes.greetingSay, params, options)" in api
-    assert "this.#core.notifications(notifications.greetingChanged)" in api
+    assert "this.#core.openMessageStream(" in api
+    assert "messageStreams.greetingChanged" in api
 
 
 def test_stably_named_remote_errors_get_their_own_module(
@@ -261,7 +262,7 @@ def test_the_index_exports_everything_a_caller_needs(
     assert 'export type * from "./models.js";' in index
     assert 'export * from "./namespaces/index.js";' in index
     assert 'export * from "./errors.js";' in index
-    assert 'export { routes, notifications } from "./routes.js";' in index
+    assert 'export { routes, messageStreams } from "./routes.js";' in index
     for name in (
         "WebSocketError",
         "WebSocketConnectError",
@@ -270,7 +271,7 @@ def test_the_index_exports_everything_a_caller_needs(
         "WebSocketRequestTimeoutError",
         "WebSocketRequestOptions",
         "WebSocketConnectionState",
-        "WebSocketNotificationOverflowHandler",
+        "WebSocketStreamOverflowHandler",
         "WebSocketTransportError",
     ):
         assert f"  {name}," in index
@@ -408,7 +409,7 @@ def test_generated_typescript_passes_strict_type_checking(
         dedent(
             """
             import {
-              notifications,
+              messageStreams,
               routes,
               type GreetedResult,
               type GreetingUpdate,
@@ -425,9 +426,8 @@ def test_generated_typescript_passes_strict_type_checking(
             const greeted: Promise<GreetedResult> = core.request(
               routes.greetingGreeted,
             );
-            const updates: AsyncIterable<GreetingUpdate> = core.notifications(
-              notifications.greetingChanged,
-            );
+            const updates: Promise<AsyncIterable<GreetingUpdate>> =
+              core.openMessageStream(messageStreams.greetingChanged);
 
             // @ts-expect-error greeting.say requires parameters
             void core.request(routes.greetingSay);

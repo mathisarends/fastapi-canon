@@ -73,9 +73,9 @@ def template_filters(
                 type_annotation(route.result, imports),
             ),
         ),
-        notification_declaration=lambda event: _typed_constructor(
+        message_stream_declaration=lambda event: _typed_constructor(
             constant(event.wire_name),
-            "WebSocketNotificationInfo",
+            "WebSocketStreamInfo",
             (type_annotation(event.payload, imports),),
         ),
         identifier=identifier,
@@ -152,7 +152,7 @@ class _TemplateFilters:
     type_alias: Callable[..., object]
     wrap_constructor: Callable[..., object]
     route_declaration: Callable[..., object]
-    notification_declaration: Callable[..., object]
+    message_stream_declaration: Callable[..., object]
     identifier: Callable[..., object]
     literal: Callable[..., object]
     model_decl: Callable[..., object]

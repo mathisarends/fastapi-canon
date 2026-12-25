@@ -86,6 +86,9 @@ Browsers cannot send headers. Use
 | `reconnect_max_attempts` | `reconnectMaxAttempts` | Unlimited | Attempts per outage. |
 | `retry_attempts` | `retryAttempts` | 0 | Extra attempts per call. |
 | `retry_attempt_timeout` | `retryAttemptTimeoutMs` | None | Limit for each attempt. |
+| `stream_queue_size` | `streamQueueSize` | 100 | Pending messages per connection and per consumer. |
+| `stream_overflow` | `streamOverflow` | `error` | [Handle slow consumers](02-message-streams.md#resilience-and-slow-consumers). |
+| `on_stream_overflow` | `onStreamOverflow` | None | Receive the method, cumulative drop count and queue name. |
 | `on_state_change` | `onStateChange` | None | Callback with the connection name, state and error. |
 | `middleware` | `middleware` | Empty | [Observe each attempt](#client-middleware-and-per-attempt-outcomes). |
 
@@ -268,11 +271,13 @@ const metrics = {
 
 ## Custom transports
 
-Use `with_transports()` or `withTransports()` in tests and for custom adapters.
-Pass one transport, or a map of connection names. Set `close_transport=False` or
-`closeTransport: false` if you close them yourself.
+Pass a transport or connection map to `with_transports()` or `withTransports()`.
+Set `close_transport=False` or `closeTransport: false` for borrowed transports.
 
-See the [example project](../../../examples/websockets/generated_clients) for
-complete generated packages.
+Supply `stream_messages()` or `streamMessages(signal)` as an async iterator
+of JSON-RPC messages with a `params.streamId`. Start receiving before the open
+request with the optional `start_stream_messages()` or `startStreamMessages()`.
+
+[Example clients](../../../examples/websockets/generated_clients)
 
 [Back to documentation](../../04-websockets.md)

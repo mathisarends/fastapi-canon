@@ -1,4 +1,4 @@
-{% from "typescript/macros.ts.j2" import operation, notification, stream, socket_method with context %}{% for line in imports %}{{ line }}
+{% from "typescript/macros.ts.j2" import operation, message_stream, stream, socket_method with context %}{% for line in imports %}{{ line }}
 {% endfor %}
 {% for node in nodes %}export class {{ node.path | api_class }} {
   readonly #core: WebSocketClientCore;
@@ -12,8 +12,8 @@
     this.#core = core;
   }
 {% endif %}{% for route in node.operations %}
-{{ operation(route, false) }}{% endfor %}{% for event in node.notifications %}
-{{ notification(event, false) }}{% endfor %}{% for item in node.streams %}
+{{ operation(route, false) }}{% endfor %}{% for event in node.message_streams %}
+{{ message_stream(event, false) }}{% endfor %}{% for item in node.streams %}
 {{ stream(item, false) }}{% endfor %}{% for item in node.sockets %}
 {{ socket_method(item, false) }}{% endfor %}}{% if not loop.last %}
 

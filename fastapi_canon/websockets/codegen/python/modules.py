@@ -5,8 +5,8 @@ from fastapi_canon.websockets.codegen.bindings import SocketBinding, SocketProto
 from fastapi_canon.websockets.codegen.ir import (
     ClientIr,
     EnumDecl,
+    MessageStreamDecl,
     ModelDecl,
-    NotificationDecl,
     RouteDecl,
 )
 from fastapi_canon.websockets.codegen.options import PythonClientOptions
@@ -55,12 +55,12 @@ def render_models(
 
 def render_routes(ir: ClientIr, options: PythonClientOptions) -> str:
     imports = Imports()
-    if ir.operations or ir.notifications:
+    if ir.operations or ir.message_streams:
         imports.add("pydantic", "TypeAdapter")
     if ir.operations:
         imports.add(runtime_module(options), "WebSocketRouteInfo")
-    if ir.notifications:
-        imports.add(runtime_module(options), "WebSocketNotificationInfo")
+    if ir.message_streams:
+        imports.add(runtime_module(options), "WebSocketStreamInfo")
     for route in ir.operations:
         params_models = (
             () if route.params_model is None else (schema_name(route.params_model),)
@@ -70,12 +70,11 @@ def render_routes(ir: ClientIr, options: PythonClientOptions) -> str:
             *params_models,
             *model_names(route.result),
         )
-    for event in ir.notifications:
+    for event in ir.message_streams:
         if event.errors:
             imports.add(f"{options.package}.errors", "error_from_response")
         imports.add(
             f"{options.package}.models",
-            *model_names(event.message),
             *model_names(event.payload),
             *(() if event.params_model is None else (schema_name(event.params_model),)),
         )
@@ -83,7 +82,7 @@ def render_routes(ir: ClientIr, options: PythonClientOptions) -> str:
         "python/routes.py.j2",
         filters=template_filters(imports, options).mapping(),
         routes=ir.operations,
-        notifications=ir.notifications,
+        message_streams=ir.message_streams,
     )
     return render_module(options, imports, body)
 
@@ -218,7 +217,9 @@ def render_errors(ir: ClientIr, options: PythonClientOptions) -> str:
     )
     errors = []
     seen: set[str] = set()
-    for route in chain[RouteDecl | NotificationDecl](ir.operations, ir.notifications):
+    for route in chain[RouteDecl | MessageStreamDecl](
+        ir.operations, ir.message_streams
+    ):
         for error in route.errors:
             if error.name is None or error.name in seen:
                 continue

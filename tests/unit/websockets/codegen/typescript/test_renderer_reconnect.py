@@ -51,7 +51,7 @@ def test_reconnect_policy_state_and_cleanup_in_node(compiled_typescript_sdk):
           async request() {
             return "ok";
           }
-          async *notifications() {}
+          async *streamMessages() {}
           async close() {
             this.closedByClient = true;
             this.disconnect();

@@ -10,7 +10,7 @@ from fastapi_canon.codegen.schema_emitter import SharedModels
 from .layout import BODY_INDENT, Code, call
 from .operations import Argument, SdkOperation, operation_doc
 from .schema import SchemaTypes
-from .transports import MODELS, SIGNAL, Transports, include_runtime
+from .transports import MODELS, Transports, include_runtime
 
 if TYPE_CHECKING:
     from fastapi_canon.websockets.codegen.ir import SocketDecl
@@ -31,7 +31,7 @@ def websocket_transport(
     from fastapi_canon.websockets.codegen.bindings import load_binding
     from fastapi_canon.websockets.codegen.ir import (
         BinaryStreamDecl,
-        NotificationDecl,
+        MessageStreamDecl,
         RouteDecl,
         SocketDecl,
         connect_variables,
@@ -47,7 +47,7 @@ def websocket_transport(
 
     document = types.models.transport_document(document, websocket=True)
     ir = build_ir(document)
-    if not (ir.operations or ir.notifications or ir.binary_streams or ir.sockets):
+    if not (ir.operations or ir.message_streams or ir.binary_streams or ir.sockets):
         return
     if not ir.connections and not ir.dedicated_only:
         raise UnsupportedContractError(
@@ -73,15 +73,13 @@ def websocket_transport(
         result.flags.add("sockets")
     if ir.binary_streams:
         result.flags.add("binary")
-    for op in chain[RouteDecl | NotificationDecl | BinaryStreamDecl | SocketDecl](
-        ir.operations, ir.notifications, ir.binary_streams, ir.sockets
+    for op in chain[RouteDecl | MessageStreamDecl | BinaryStreamDecl | SocketDecl](
+        ir.operations, ir.message_streams, ir.binary_streams, ir.sockets
     ):
         path = tuple(map(typescript_identifier, (*op.path, op.operation_name)))
         member = ".".join(path)
         imports: set[str] = set()
-        if isinstance(op, RouteDecl) or (
-            isinstance(op, NotificationDecl) and op.subscription
-        ):
+        if isinstance(op, RouteDecl | MessageStreamDecl):
             signature = call_signature(op, model_name=lambda name: f"M.{name}")
             if isinstance(op, RouteDecl):
                 imports.add("WebSocketRequestOptions")
@@ -109,17 +107,8 @@ def websocket_transport(
             [f"(c) => c.{member}({passed})"],
             BODY_INDENT,
         )
-        if isinstance(op, NotificationDecl) and not op.subscription:
-            result.flags.add("notifications")
-            imports.add("observe")
-            arguments = (Argument(text="options?: { signal?: AbortSignal }"),)
-            body = call(
-                "return observe",
-                [f"() => this.websocket().then((c) => c.{member}())", SIGNAL],
-                BODY_INDENT,
-            )
         session = connection = None
-        if isinstance(op, RouteDecl | NotificationDecl) and op.session:
+        if isinstance(op, RouteDecl | MessageStreamDecl) and op.session:
             session, connection = op.session, op.connection
         result.operations.append(
             SdkOperation(
@@ -135,7 +124,7 @@ def websocket_transport(
                 imports=frozenset(imports),
                 doc=operation_doc(
                     op.summary,
-                    "" if isinstance(op, NotificationDecl) else op.description,
+                    "" if isinstance(op, MessageStreamDecl) else op.description,
                     f"WebSocket {op.wire_name}",
                 ),
                 url=_socket_url(op, path) if isinstance(op, SocketDecl) else None,

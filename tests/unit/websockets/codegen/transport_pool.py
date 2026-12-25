@@ -10,7 +10,7 @@ class Transport:
     async def request(self, method, params=None, *, metadata=None):
         return "ok"
 
-    async def notifications(self):
+    async def stream_messages(self):
         if False:
             yield {}
 

@@ -1,5 +1,5 @@
-import { {% if notifications %}defineNotification{% if routes %}, {% endif %}{% endif %}{% if routes %}defineRoute{% endif %} } from "./core";
-{% if notifications | selectattr("errors") | list %}import { errorFromResponse } from "./errors";
+import { {% if message_streams %}defineStream{% if routes %}, {% endif %}{% endif %}{% if routes %}defineRoute{% endif %} } from "./core";
+{% if message_streams | selectattr("errors") | list %}import { errorFromResponse } from "./errors";
 {% endif %}{% if model_import %}{{ model_import }}
 {% endif %}
 {% if routes %}
@@ -10,9 +10,9 @@ export const routes = {
 {% endif %}{% if route.connection is not none %}    connection: {{ route.connection | literal }},
 {% endif %}  }),
 {% endfor %}} as const;
-{% endif %}{% if notifications %}
-export const notifications = {
-{% for event in notifications %}  {{ event | route_key }}: defineNotification<{{ event.payload | type }}>({
+{% endif %}{% if message_streams %}
+export const messageStreams = {
+{% for event in message_streams %}  {{ event | route_key }}: defineStream<{{ event.payload | type }}>({
     method: {{ event.wire_name | literal }},
 {% if event.errors %}    errorMapper: errorFromResponse,
 {% endif %}{% if event.connection is not none %}    connection: {{ event.connection | literal }},

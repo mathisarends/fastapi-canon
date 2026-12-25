@@ -102,7 +102,7 @@ For the message stream `jobs.progress`:
 | Step | Message |
 | --- | --- |
 | Open | Call `jobs.progress.open`, which returns `{streamId}` |
-| Data | Notification `jobs.progress` with `{streamId, payload}` |
+| Data | Stream message `jobs.progress` with `{streamId, payload}` |
 | End | `{streamId, complete: true}` or `{streamId, complete: false, error}` |
 | Stop early | Call `jobs.progress.cancel` with `{streamId}` |
 
@@ -153,6 +153,18 @@ for await (const update of updates) apply(update);
 The callback runs once per reopen. The message stream waits for it before it delivers the
 next message. Alternatively, accept a cursor as a parameter.
 
-A client that reads too slowly gets an error instead of silently losing messages.
+By default, a full queue raises `WebSocketTransportError` with code
+`stream_overflow`. A full consumer queue ends that stream. A full connection
+queue closes the transport.
+
+For replaceable updates, pass `stream_overflow="drop_oldest"` in Python or
+`streamOverflow: "drop_oldest"` in TypeScript. Only a queued payload can be
+discarded. A queued error or completion triggers the overflow error instead.
+
+Set the [queue options](08-clients.md#connection-options) when connecting.
+The callback receives the method, drop count and source (`subscriber` or
+`transport`). A transport reports no method. Read `dropped_stream_messages`
+or `droppedStreamMessages` on the client for consumer drops and on a custom
+transport for its queue.
 
 [Back to documentation](../../04-websockets.md)

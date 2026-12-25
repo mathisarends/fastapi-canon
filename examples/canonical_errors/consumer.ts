@@ -52,7 +52,7 @@ export async function openProjectsWebSocket(
     signal: options.signal,
     reconnect: options.shared ?? false,
     retryAttempts: 0,
-    notificationOverflow: "close",
+    streamOverflow: "error",
     credentials: async (_endpoint, signal) => {
       signal?.throwIfAborted();
       if (credentialsExpired) {

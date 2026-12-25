@@ -10,10 +10,13 @@ import {
   WebSocketConnectionLostError,
   WebSocketRequestTimeoutError,
   WebSocketTransportError,
+  canDropPayload,
   handshakeFailed,
+  isStreamMessage,
+  validateStreamOptions,
   type WebSocketRequestOptions,
   validateRequestMetadata,
-  type WebSocketNotificationOverflowHandler,
+  type WebSocketStreamOverflowHandler,
 } from "./core.js";
 
 export type ClientTransport = {
@@ -22,9 +25,9 @@ export type ClientTransport = {
     params?: object,
     options?: WebSocketRequestOptions,
   ): Promise<unknown>;
-  notifications(signal?: AbortSignal): AsyncIterable<unknown>;
-  readonly droppedNotifications?: number | undefined;
-  startNotifications?(): void;
+  streamMessages(signal?: AbortSignal): AsyncIterable<unknown>;
+  readonly droppedStreamMessages?: number | undefined;
+  startStreamMessages?(): void;
   close(): Promise<void>;
   readonly closed?: Promise<WebSocketError | undefined> | undefined;
 };
@@ -68,11 +71,11 @@ export async function resolveWebSocketCredentials(
 export type WebSocketOptions = {
   readonly subprotocols?: readonly string[] | undefined;
   readonly requestTimeoutMs?: number | null | undefined;
-  readonly notificationQueueSize?: number | undefined;
-  readonly notificationOverflow?: "drop_oldest" | "close" | undefined;
+  readonly streamQueueSize?: number | undefined;
+  readonly streamOverflow?: "error" | "drop_oldest" | undefined;
   readonly socketFactory?: WebSocketFactory | undefined;
   readonly signal?: AbortSignal | undefined;
-  readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
+  readonly onStreamOverflow?: WebSocketStreamOverflowHandler | undefined;
   readonly credentials?: WebSocketCredentialsProvider | undefined;
   readonly heartbeatIntervalMs?: number | null | undefined;
   readonly heartbeatTimeoutMs?: number | undefined;
@@ -113,7 +116,7 @@ type JsonObject = Record<string, unknown>;
 export class WebSocketTransport implements ClientTransport {
   readonly #socket: SocketLike;
   readonly #requestTimeoutMs?: number | undefined;
-  readonly #notifications: AsyncQueue<JsonObject>;
+  readonly #streamMessages: AsyncQueue<JsonObject>;
   readonly #pending = new Map<number, PendingRequest>();
   #nextRequestId = 1;
   #closed = false;
@@ -154,10 +157,10 @@ export class WebSocketTransport implements ClientTransport {
       options.requestTimeoutMs === null
         ? undefined
         : (options.requestTimeoutMs ?? 30_000);
-    this.#notifications = new AsyncQueue(
-      options.notificationQueueSize ?? 100,
-      options.notificationOverflow ?? "drop_oldest",
-      options.onOverflow,
+    this.#streamMessages = new AsyncQueue(
+      options.streamQueueSize ?? 100,
+      options.streamOverflow ?? "error",
+      options.onStreamOverflow,
     );
     socket.addEventListener("message", (event) => this.#receive(event.data));
     socket.addEventListener("error", (event) => {
@@ -322,8 +325,8 @@ export class WebSocketTransport implements ClientTransport {
     }
   }
 
-  notifications(signal?: AbortSignal): AsyncIterable<JsonObject> {
-    const queue = this.#notifications;
+  streamMessages(signal?: AbortSignal): AsyncIterable<JsonObject> {
+    const queue = this.#streamMessages;
     if (signal === undefined) return queue;
     return {
       [Symbol.asyncIterator]() {
@@ -332,12 +335,12 @@ export class WebSocketTransport implements ClientTransport {
     };
   }
 
-  get droppedNotifications(): number {
-    return this.#notifications.dropped;
+  get droppedStreamMessages(): number {
+    return this.#streamMessages.dropped;
   }
 
-  startNotifications(): void {
-    this.#notifications.listen();
+  startStreamMessages(): void {
+    this.#streamMessages.listen();
   }
 
   async close(): Promise<void> {
@@ -389,9 +392,9 @@ export class WebSocketTransport implements ClientTransport {
           }),
         );
       } else if ("id" in message) this.#resolveResponse(message);
-      else if (typeof message.method === "string")
-        this.#notifications.push(message);
-      else throw new WebSocketTransportError("Invalid JSON-RPC message");
+      else if (typeof message.method === "string") {
+        if (isStreamMessage(message)) this.#streamMessages.push(message);
+      } else throw new WebSocketTransportError("Invalid JSON-RPC message");
       this.#lastInbound = Date.now();
       this.#consecutiveTimeouts = 0;
       this.#heartbeatId = undefined;
@@ -488,7 +491,7 @@ export class WebSocketTransport implements ClientTransport {
       );
     }
     this.#pending.clear();
-    this.#notifications.fail(error);
+    this.#streamMessages.fail(error);
     this.#resolveClosed(unexpected ? error : undefined);
     if (unexpected) {
       try {
@@ -560,25 +563,20 @@ class AsyncQueue<Value> implements AsyncIterableIterator<Value> {
   }> = [];
   #failure?: unknown;
   #listening = false;
-  #overflowWarned = false;
-  readonly #overflow: "drop_oldest" | "close";
-  readonly #onOverflow?: WebSocketNotificationOverflowHandler | undefined;
+  readonly #overflow: "error" | "drop_oldest";
+  readonly #onStreamOverflow?: WebSocketStreamOverflowHandler | undefined;
   dropped = 0;
   #callbackFailed = false;
 
   constructor(
     capacity: number,
-    overflow: "drop_oldest" | "close",
-    onOverflow?: WebSocketNotificationOverflowHandler,
+    overflow: "error" | "drop_oldest",
+    onStreamOverflow?: WebSocketStreamOverflowHandler,
   ) {
-    if (!Number.isInteger(capacity) || capacity <= 0) {
-      throw new WebSocketTransportError(
-        "notificationQueueSize must be a positive integer",
-      );
-    }
+    validateStreamOptions(capacity, overflow);
     this.#capacity = capacity;
     this.#overflow = overflow;
-    this.#onOverflow = onOverflow;
+    this.#onStreamOverflow = onStreamOverflow;
   }
 
   [Symbol.asyncIterator](): AsyncIterableIterator<Value> {
@@ -623,14 +621,10 @@ class AsyncQueue<Value> implements AsyncIterableIterator<Value> {
       return;
     }
     if (this.#values.length === this.#capacity) {
-      if (this.#overflow === "close")
-        throw new WebSocketTransportError(
-          "The WebSocket notification queue overflowed",
-        );
       const dropped = this.#values.shift();
       this.dropped++;
       try {
-        const returned: unknown = this.#onOverflow?.(
+        const returned: unknown = this.#onStreamOverflow?.(
           undefined,
           this.dropped,
           "transport",
@@ -640,27 +634,12 @@ class AsyncQueue<Value> implements AsyncIterableIterator<Value> {
       } catch (error) {
         this.#callbackFailure(error);
       }
-      if (
-        [dropped, value].some(
-          (item) =>
-            typeof item === "object" &&
-            item !== null &&
-            "params" in item &&
-            typeof item.params === "object" &&
-            item.params !== null &&
-            "streamId" in item.params,
-        )
-      ) {
+      if (this.#overflow === "error" || !canDropPayload(dropped)) {
         this.#values.length = 0;
         throw new WebSocketTransportError(
           "The message stream queue overflowed",
+          { code: "stream_overflow" },
         );
-      }
-      if (!this.#overflowWarned) {
-        console.warn(
-          "The WebSocket notification queue overflowed; dropping oldest notifications",
-        );
-        this.#overflowWarned = true;
       }
     }
     this.#values.push(value);

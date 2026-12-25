@@ -9,20 +9,20 @@ from typing import NamedTuple
 from .ir import (
     BinaryStreamDecl,
     ClientIr,
-    NotificationDecl,
+    MessageStreamDecl,
     RouteDecl,
     SocketDecl,
     UnsupportedSchemaError,
 )
 
-type _Member = RouteDecl | NotificationDecl | BinaryStreamDecl | SocketDecl
+type _Member = RouteDecl | MessageStreamDecl | BinaryStreamDecl | SocketDecl
 
 
 @dataclass(frozen=True, slots=True)
 class NamespaceViewNode:
     path: tuple[str, ...]
     operations: tuple[RouteDecl, ...]
-    notifications: tuple[NotificationDecl, ...]
+    message_streams: tuple[MessageStreamDecl, ...]
     streams: tuple[BinaryStreamDecl, ...]
     sockets: tuple[SocketDecl, ...]
     children: tuple[NamespaceViewNode, ...]
@@ -34,7 +34,7 @@ class NamespaceViewNode:
 
 def client_view(ir: ClientIr) -> NamespaceViewNode:
     return _namespace(
-        (*ir.operations, *ir.notifications, *ir.binary_streams, *ir.sockets), ()
+        (*ir.operations, *ir.message_streams, *ir.binary_streams, *ir.sockets), ()
     )
 
 
@@ -57,7 +57,7 @@ def validate_namespace_names(
         )
         values.extend(
             NameBinding(event.wire_name, identifier(event.operation_name))
-            for event in node.notifications
+            for event in node.message_streams
         )
         values.extend(
             NameBinding(stream.wire_name, identifier(stream.operation_name))
@@ -134,7 +134,7 @@ def _namespace(members: Iterable[_Member], path: tuple[str, ...]) -> NamespaceVi
     return NamespaceViewNode(
         path=path,
         operations=_of_type(own, RouteDecl),
-        notifications=_of_type(own, NotificationDecl),
+        message_streams=_of_type(own, MessageStreamDecl),
         streams=_of_type(own, BinaryStreamDecl),
         sockets=_of_type(own, SocketDecl),
         children=tuple(

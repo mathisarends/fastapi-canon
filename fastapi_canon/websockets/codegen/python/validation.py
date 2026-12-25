@@ -6,7 +6,7 @@ from itertools import chain
 from fastapi_canon.websockets.codegen.ir import (
     BinaryStreamDecl,
     ClientIr,
-    NotificationDecl,
+    MessageStreamDecl,
     RouteDecl,
     SocketDecl,
     UnsupportedSchemaError,
@@ -34,7 +34,8 @@ _CONNECT_OPTIONS = (
     "retry_attempts",
     "retry_attempt_timeout",
     "eager",
-    "notification_queue_size",
+    "stream_queue_size",
+    "stream_overflow",
     "request_timeout",
     "connections",
     "socket_factory",
@@ -42,7 +43,7 @@ _CONNECT_OPTIONS = (
     "reconnect_should_retry",
     "reconnect_random",
     "on_state_change",
-    "on_overflow",
+    "on_stream_overflow",
 )
 
 
@@ -53,7 +54,8 @@ _PACKAGE_EXPORTS = (
     "WebSocketClientCallOutcome",
     "WebSocketError",
     "WebSocketConnectionState",
-    "WebSocketNotificationOverflowHandler",
+    "WebSocketStreamInfo",
+    "WebSocketStreamOverflowHandler",
     "WebSocketConnectError",
     "WebSocketConnectionLostError",
     "WebSocketStreamValidationError",
@@ -120,8 +122,8 @@ def validate(
     if len(ir.connections) > 1:
         unassigned = [
             item.wire_name
-            for item in chain[RouteDecl | NotificationDecl](
-                ir.operations, ir.notifications
+            for item in chain[RouteDecl | MessageStreamDecl](
+                ir.operations, ir.message_streams
             )
             if item.connection is None
         ]
@@ -178,7 +180,7 @@ def validate(
         NameBinding("<client.closed>", "closed"),
         NameBinding("<client.state>", "state"),
         NameBinding("<client.states>", "states"),
-        NameBinding("<client.dropped_notifications>", "dropped_notifications"),
+        NameBinding("<client.dropped_stream_messages>", "dropped_stream_messages"),
         NameBinding("<client.from_transport>", "from_transport"),
         *(NameBinding(node.segment, identifier(node.segment)) for node in nodes),
         *(
@@ -187,7 +189,7 @@ def validate(
         ),
         *(
             NameBinding(event.wire_name, identifier(event.operation_name))
-            for event in view.notifications
+            for event in view.message_streams
         ),
         *(
             NameBinding(stream.wire_name, identifier(stream.operation_name))
@@ -324,7 +326,8 @@ _RUNTIME_NAMES = frozenset(
         "WebSocketClientCore",
         "WebSocketStream",
         "WebSocketConnectionState",
-        "WebSocketNotificationOverflowHandler",
+        "WebSocketStreamInfo",
+        "WebSocketStreamOverflowHandler",
         "WebSocketClientCall",
         "WebSocketClientCallOutcome",
         "WebSocketRemoteError",

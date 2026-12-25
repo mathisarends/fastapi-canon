@@ -1,4 +1,4 @@
-{% from "typescript/macros.ts.j2" import operation, notification, stream, socket_method with context %}{% for line in imports %}{{ line }}
+{% from "typescript/macros.ts.j2" import operation, message_stream, stream, socket_method with context %}{% for line in imports %}{{ line }}
 {% endfor %}
 export class {{ client_name }} {
 {% for node in nodes %}  readonly {{ node.segment | identifier }}: {{ node.path | api_class }};
@@ -15,8 +15,8 @@ export class {{ client_name }} {
     return this.#core.states;
   }
 
-  get droppedNotifications(): number {
-    return this.#core.droppedNotifications;
+  get droppedStreamMessages(): number {
+    return this.#core.droppedStreamMessages;
   }
 
   constructor(
@@ -34,8 +34,9 @@ export class {{ client_name }} {
       readonly middleware?: readonly WebSocketClientMiddleware[] | undefined;
       readonly retryAttempts?: number | undefined;
       readonly retryAttemptTimeoutMs?: number | undefined;
-      readonly notificationQueueSize?: number | undefined;
-      readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
+      readonly streamQueueSize?: number | undefined;
+      readonly streamOverflow?: "error" | "drop_oldest" | undefined;
+      readonly onStreamOverflow?: WebSocketStreamOverflowHandler | undefined;
 {% if binary_streams %}      readonly streamOpener?: BinaryStreamOpener | undefined;
 {% endif %}{% if sockets %}      readonly socketOpener?: SocketOpener | undefined;
 {% endif %}{% if binary_streams or sockets %}      readonly variables?: Readonly<Record<string, string>> | undefined;
@@ -59,8 +60,9 @@ export class {{ client_name }} {
       readonly middleware?: readonly WebSocketClientMiddleware[] | undefined;
       readonly retryAttempts?: number | undefined;
       readonly retryAttemptTimeoutMs?: number | undefined;
-      readonly notificationQueueSize?: number | undefined;
-      readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
+      readonly streamQueueSize?: number | undefined;
+      readonly streamOverflow?: "error" | "drop_oldest" | undefined;
+      readonly onStreamOverflow?: WebSocketStreamOverflowHandler | undefined;
 {% if binary_streams %}      readonly streamOpener?: BinaryStreamOpener | undefined;
 {% endif %}{% if sockets %}      readonly socketOpener?: SocketOpener | undefined;
 {% endif %}{% if binary_streams or sockets %}      readonly variables?: Readonly<Record<string, string>> | undefined;
@@ -84,9 +86,9 @@ export class {{ client_name }} {
       readonly heartbeatIntervalMs?: number | null | undefined;
       readonly heartbeatTimeoutMs?: number | undefined;
       readonly consecutiveTimeoutLimit?: number | undefined;
-      readonly notificationQueueSize?: number | undefined;
-      readonly notificationOverflow?: "drop_oldest" | "close" | undefined;
-      readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
+      readonly streamQueueSize?: number | undefined;
+      readonly streamOverflow?: "error" | "drop_oldest" | undefined;
+      readonly onStreamOverflow?: WebSocketStreamOverflowHandler | undefined;
       readonly socketFactory?: WebSocketFactory | undefined;
       readonly credentials?: WebSocketCredentialsProvider | undefined;
       readonly onCredentialsExpired?: ConstructorParameters<
@@ -109,7 +111,7 @@ export class {{ client_name }} {
           ) => void)
         | undefined;
 {% if binary_streams %}      readonly streamSocketFactory?: BinaryWebSocketFactory | undefined;
-      readonly streamQueueSize?: number | undefined;
+      readonly binaryStreamQueueSize?: number | undefined;
 {% endif %}{% if sockets %}      readonly socketConnectionFactory?: SocketConnectionFactory | undefined;
       readonly socketQueueSize?: number | undefined;
 {% endif %}
@@ -156,9 +158,9 @@ export class {{ client_name }} {
               : options.heartbeatIntervalMs,
           heartbeatTimeoutMs: options.heartbeatTimeoutMs,
           consecutiveTimeoutLimit: options.consecutiveTimeoutLimit,
-          notificationQueueSize: options.notificationQueueSize,
-          notificationOverflow: options.notificationOverflow,
-          onOverflow: options.onOverflow,
+          streamQueueSize: options.streamQueueSize,
+          streamOverflow: options.streamOverflow,
+          onStreamOverflow: options.onStreamOverflow,
           socketFactory: options.socketFactory,
           credentials: options.credentials,
           signal,
@@ -184,8 +186,9 @@ export class {{ client_name }} {
       middleware: options.middleware,
       retryAttempts: options.retryAttempts,
       retryAttemptTimeoutMs: options.retryAttemptTimeoutMs,
-      notificationQueueSize: options.notificationQueueSize,
-      onOverflow: options.onOverflow,
+      streamQueueSize: options.streamQueueSize,
+      streamOverflow: options.streamOverflow,
+      onStreamOverflow: options.onStreamOverflow,
 {% if binary_streams %}      streamOpener: async (endpoint, signal) => {
         const credentials = await resolveWebSocketCredentials(
           endpoint.url,
@@ -198,7 +201,7 @@ export class {{ client_name }} {
           {
             signal,
             socketFactory: options.streamSocketFactory,
-            incomingQueueSize: options.streamQueueSize,
+            incomingQueueSize: options.binaryStreamQueueSize,
           },
         );
       },
@@ -222,8 +225,8 @@ export class {{ client_name }} {
 {% endif %}    });
   }
 {% for route in operations %}
-{{ operation(route, true) }}{% endfor %}{% for event in notifications %}
-{{ notification(event, true) }}{% endfor %}{% for item in streams %}
+{{ operation(route, true) }}{% endfor %}{% for event in message_streams %}
+{{ message_stream(event, true) }}{% endfor %}{% for item in streams %}
 {{ stream(item, true) }}{% endfor %}{% for item in root_sockets %}
 {{ socket_method(item, true) }}{% endfor %}
   close(): Promise<void> {

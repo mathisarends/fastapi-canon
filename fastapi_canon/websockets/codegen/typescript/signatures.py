@@ -8,8 +8,8 @@ from fastapi_canon.websockets.codegen.ir import (
     ListType,
     LiteralType,
     MapType,
+    MessageStreamDecl,
     NamedType,
-    NotificationDecl,
     Primitive,
     PrimitiveType,
     RouteDecl,
@@ -38,7 +38,7 @@ class MethodSignature:
         return ("options",) if self.params is None else ("params", "options")
 
 
-def method_signature(op: RouteDecl | NotificationDecl) -> str:
+def method_signature(op: RouteDecl | MessageStreamDecl) -> str:
     signature = call_signature(op, model_name=schema_name)
     prefix = "async " if isinstance(op, RouteDecl) and is_null(op.result) else ""
     name = f"  {prefix}{typescript_identifier(op.operation_name)}"
@@ -57,11 +57,11 @@ def method_signature(op: RouteDecl | NotificationDecl) -> str:
 
 
 def call_signature(
-    op: RouteDecl | NotificationDecl, *, model_name: Callable[[str], str]
+    op: RouteDecl | MessageStreamDecl, *, model_name: Callable[[str], str]
 ) -> MethodSignature:
     params = None
     if op.params_model is not None and (
-        isinstance(op, NotificationDecl) or op.params or op.accepts_extra_params
+        isinstance(op, MessageStreamDecl) or op.params or op.accepts_extra_params
     ):
         model = model_name(op.params_model)
         if op.params_optional:

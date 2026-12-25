@@ -27,7 +27,7 @@ async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
         const {
           WebSocketClientCore,
           defineRoute,
-          defineNotification,
+          defineStream,
           validateRequestMetadata,
         } = require("./compiled/generated/core");
         const {
@@ -154,7 +154,7 @@ async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
               }
               return null;
             },
-            async *notifications() {
+            async *streamMessages() {
               yield await new Promise((resolve) => {
                 deliver = resolve;
               });
@@ -166,7 +166,7 @@ async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
             supportsMetadata: true,
           });
           const stream = await core
-            .openMessageStream(defineNotification({ method: "updates" }));
+            .openMessageStream(defineStream({ method: "updates" }));
           assert.equal((await stream.next()).value, "ready");
           await stream.return();
           assert.deepEqual(

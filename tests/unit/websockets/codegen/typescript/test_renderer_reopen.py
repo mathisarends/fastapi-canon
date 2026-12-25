@@ -12,7 +12,7 @@ def test_reopen_callback_runs_only_for_a_live_reopened_stream(compiled_typescrip
           WebSocketClientCore,
           WebSocketConnectionLostError,
           WebSocketTransportPool,
-          defineNotification,
+          defineStream,
         } = require("./compiled/generated/core");
         class Transport {
           queue = [];
@@ -29,7 +29,7 @@ def test_reopen_callback_runs_only_for_a_live_reopened_stream(compiled_typescrip
             if (method === "updates.open") this.opened(this);
             return { streamId: "1" };
           }
-          async *notifications() {
+          async *streamMessages() {
             void this.closed.then((error) => this.fail?.(error));
             while (true)
               yield this.queue.shift() ??
@@ -58,7 +58,7 @@ def test_reopen_callback_runs_only_for_a_live_reopened_stream(compiled_typescrip
             },
           });
           const core = new WebSocketClientCore(pool);
-          const route = defineNotification({ method: "updates" });
+          const route = defineStream({ method: "updates" });
           const stream = await core.openMessageStream(route, undefined, options);
           return { core, stream, transports };
         }

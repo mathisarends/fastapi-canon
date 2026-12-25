@@ -58,14 +58,14 @@ class FakeNetwork:
         return [socket.url for socket in self.sockets]
 
 
-async def test_notifications_without_listener_do_not_close_transport(
+async def test_stream_messages_without_listener_do_not_close_transport(
     client_module: ModuleType,
 ) -> None:
     network = FakeNetwork(result={"text": "ok"})
     transport = await client_module.WebSocketTransport.open(
         "wss://api.example.com/ws",
         socket_factory=network,
-        notification_queue_size=2,
+        stream_queue_size=2,
     )
     async with closed_on_exit(transport):
         socket = network.sockets[0]

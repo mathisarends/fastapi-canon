@@ -38,7 +38,7 @@ class StubTransport:
     ) -> Any:
         return self.result
 
-    async def notifications(self) -> AsyncIterator[dict[str, Any]]:
+    async def stream_messages(self) -> AsyncIterator[dict[str, Any]]:
         if False:
             yield {}
 
@@ -186,9 +186,9 @@ class ClosingTransport:
         *,
         metadata=None,
     ) -> Any:
-        return None
+        return {"streamId": "1"}
 
-    async def notifications(self) -> AsyncIterator[dict[str, Any]]:
+    async def stream_messages(self) -> AsyncIterator[dict[str, Any]]:
         if self.error is not None:
             raise self.error
         if False:
@@ -198,28 +198,17 @@ class ClosingTransport:
         self.closed += 1
 
 
-async def _drain(stream: AsyncIterator[dict[str, Any]]) -> list[dict[str, Any]]:
-    return [message async for message in stream]
-
-
-async def test_subscribing_after_the_pump_ended_stops_instead_of_hanging(
-    runtime: ModuleType,
+@pytest.mark.parametrize("failure", [None, RuntimeError("socket died")])
+async def test_reopening_after_a_stream_ended_without_completion_never_hangs(
+    runtime: ModuleType, failure: Exception | None
 ) -> None:
-    core = runtime.WebSocketClientCore(ClosingTransport())
-
-    assert await _drain(core.notifications("tasks.updated")) == []
-    assert await _drain(core.notifications("tasks.updated")) == []
-
-
-async def test_subscribing_after_the_pump_failed_reports_the_failure(
-    runtime: ModuleType,
-) -> None:
-    core = runtime.WebSocketClientCore(ClosingTransport(RuntimeError("socket died")))
-
-    with pytest.raises(runtime.WebSocketTransportError):
-        await _drain(core.notifications("tasks.updated"))
-    with pytest.raises(runtime.WebSocketTransportError):
-        await _drain(core.notifications("tasks.updated"))
+    core = runtime.WebSocketClientCore(ClosingTransport(failure))
+    route = runtime.WebSocketStreamInfo("tasks.updated", TypeAdapter(dict))
+    async with asyncio.timeout(2):
+        for _ in range(2):
+            with pytest.raises(runtime.WebSocketTransportError):
+                await anext(core.open_message_stream(route))
+        await core.close()
 
 
 async def time_out_slow_call(runtime, transport, socket):
@@ -767,7 +756,7 @@ async def test_connect_errors_preserve_handshake_classification(
     assert raised.value.__cause__ is original
 
 
-async def test_served_close_preserves_code_in_requests_notifications_and_closed(
+async def test_served_close_preserves_code_in_requests_streams_and_closed(
     websocket_runtime,
 ):
     async with asyncio.timeout(10):
@@ -790,8 +779,8 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
             transport = await websocket_runtime.WebSocketTransport.open(
                 "ws://test/ws", socket_factory=factory, request_timeout=None
             )
-            notifications = transport.notifications()
-            listening = asyncio.create_task(anext(notifications))
+            stream_messages = transport.stream_messages()
+            listening = asyncio.create_task(anext(stream_messages))
             with pytest.raises(websocket_runtime.WebSocketError) as raised:
                 await transport.request("disconnect.fail")
             assert isinstance(
@@ -803,7 +792,7 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
             with pytest.raises(websocket_runtime.WebSocketConnectionLostError):
                 await listening
             assert (await transport.closed).close_code == 1011
-            await notifications.aclose()
+            await stream_messages.aclose()
 
 
 async def test_simultaneous_interrupted_sends_keep_their_own_delivery_state(

@@ -174,7 +174,7 @@ async function main(): Promise<void> {
 
   const custom = GreetingClient.withTransports({
     request: async () => undefined,
-    notifications: async function* () {},
+    streamMessages: async function* () {},
     close: async () => undefined,
   });
   const unavailable = await rejection(custom.browser.cdp());

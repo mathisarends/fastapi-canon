@@ -163,6 +163,19 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   and routes. Rename `open_servers` / `openServers` to `open_connections` /
   `openConnections` and `WebSocketServerInfo`, `WebSocketServerVariable` and
   `ServerVariables` to their `Connection` equivalents. Keep `servers` in OpenRPC.
+- Re-export OpenRPC and regenerate clients. Replace legacy event listeners
+  with `@router.ws.stream()` and consume the resulting message stream.
+  `x-canon-streams` replaces `x-canon-notifications` and
+  `x-canon-notification-types`. Use `WebSocketStreamInfo`, `defineStream` and
+  `messageStreams` for stream metadata. Custom transports implement
+  `stream_messages()` / `streamMessages()` and optional
+  `start_stream_messages()` / `startStreamMessages()`.
+- Rename `notification_queue_size`, `notification_overflow`, `on_overflow` and
+  `dropped_notifications` to `stream_queue_size`, `stream_overflow`,
+  `on_stream_overflow` and `dropped_stream_messages` (camelCase in TypeScript).
+  Use `WebSocketStreamOverflowHandler` for the callback. Replace `close` with
+  the new default `error` or opt into `drop_oldest` for lossy updates.
+  TypeScript binary queues use `binaryStreamQueueSize` in place of `streamQueueSize`.
 
 ### Added
 

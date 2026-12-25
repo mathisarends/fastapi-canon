@@ -270,15 +270,13 @@ class ApiNode:
 
 
 @dataclass(frozen=True, slots=True)
-class NotificationDecl:
+class MessageStreamDecl:
     wire_name: str
     operation_name: str
     path: tuple[str, ...]
     payload: TypeExpr
-    message: TypeExpr
     summary: str = ""
     connection: str | None = None
-    subscription: bool = False
     params_model: str | None = None
     params_optional: bool = False
     params: tuple[ParamDecl, ...] = ()
@@ -298,14 +296,14 @@ class ClientIr:
     declarations: tuple[Declaration, ...] = ()
     root_operations: tuple[RouteDecl, ...] = ()
     api: tuple[ApiNode, ...] = ()
-    notifications: tuple[NotificationDecl, ...] = ()
+    message_streams: tuple[MessageStreamDecl, ...] = ()
     binary_streams: tuple[BinaryStreamDecl, ...] = ()
     sockets: tuple[SocketDecl, ...] = ()
 
     @property
     def dedicated_only(self) -> bool:
         return bool(self.sockets or self.binary_streams) and not (
-            self.connections or self.operations or self.notifications
+            self.connections or self.operations or self.message_streams
         )
 
     @property
@@ -439,7 +437,9 @@ _STRING_FORMATS = {
 
 def named_error_codes(ir: ClientIr) -> tuple[str, ...]:
     codes: dict[str, None] = {}
-    for route in chain[RouteDecl | NotificationDecl](ir.operations, ir.notifications):
+    for route in chain[RouteDecl | MessageStreamDecl](
+        ir.operations, ir.message_streams
+    ):
         for error in route.errors:
             if error.name is not None:
                 codes.setdefault(error.code, None)

@@ -1,11 +1,9 @@
 import importlib
-import json
 import shutil
 import subprocess
 import sys
 from collections.abc import Iterator
 from copy import deepcopy
-from pathlib import Path
 from textwrap import dedent
 from types import ModuleType
 from typing import Any
@@ -17,19 +15,20 @@ from fastapi_canon.websockets.codegen import (
     generate_python_client,
     generate_typescript_client,
 )
+from fastapi_canon.websockets.openrpc import render_openrpc
 
+from tests.fixtures.contracts import WEBSOCKET_SERVER
 from tests.unit.websockets.codegen.helpers import imported_package
+from tests.unit.websockets.conftest import greeting_protocol
 
 PACKAGE = "greeting_client"
 
 
 @pytest.fixture(scope="session")
 def document() -> dict[str, Any]:
-    fixture = (
-        Path(__file__).resolve().parents[3]
-        / "fixtures/greeting_notifications.openrpc.json"
+    return render_openrpc(
+        greeting_protocol, title="Greeting", connections=(WEBSOCKET_SERVER,)
     )
-    return json.loads(fixture.read_text(encoding="utf-8"))
 
 
 @pytest.fixture(scope="session")
@@ -91,7 +90,7 @@ def compiled_typescript_sdk(document, tmp_path_factory):
           async request(_method: string, _params?: object): Promise<unknown> {
             return {};
           },
-          async *notifications() {},
+          async *streamMessages() {},
           async close() {},
         };
         const client = new GreetingClient(oldTransport);
@@ -150,7 +149,7 @@ def client_module(
     deployed = deepcopy(document)
     deployed["methods"] = [deployed["methods"][0]]
     deployed["methods"][0]["servers"] = [{"name": "primary"}]
-    deployed["x-canon-notifications"] = []
+    deployed["x-canon-streams"] = []
     deployed["servers"] = [
         {
             "name": "primary",

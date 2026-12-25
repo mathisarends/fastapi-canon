@@ -230,14 +230,16 @@ def test_client_name_defaults_to_the_contract_title(document: dict[str, Any]) ->
     assert "class GreetingClient:" in client
 
 
-def test_notifications_expose_payloads_in_domain_language(
+def test_message_streams_expose_payloads_in_domain_language(
     document: dict[str, Any],
     options: PythonClientOptions,
 ) -> None:
     api = render_python_client(document, options)["namespaces/greeting.py"]
 
-    assert "def changed(self) -> AsyncIterator[GreetingUpdate]:" in api
-    assert "return self._core.subscribe(GREETING_CHANGED)" in api
+    assert "def changed(" in api
+    assert "WebSocketStream[GreetingUpdate]" in api
+    assert "return self._core.open_message_stream(" in api
+    assert "GREETING_CHANGED," in api
 
 
 def test_optional_nullable_params_use_unset_instead_of_dropping_none(

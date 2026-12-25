@@ -72,7 +72,7 @@ def test_client_middleware_outcomes_retry_abort_and_cleanup(compiled_typescript_
     runner.write_text(
         dedent("""
         const assert = require("node:assert/strict");
-        const {WebSocketClientCore, defineRoute, defineNotification,
+        const {WebSocketClientCore, defineRoute, defineStream,
           WebSocketRemoteError, WebSocketConnectionLostError, WebSocketConnectError,
           WebSocketResponseValidationError, WebSocketTransportError}
           = require("./compiled/generated/core");
@@ -95,7 +95,7 @@ def test_client_middleware_outcomes_retry_abort_and_cleanup(compiled_typescript_
           }};
         }
         function source(request, acquireError) {
-          const transport = {request, async *notifications() {}, async close() {}};
+          const transport = {request, async *streamMessages() {}, async close() {}};
           return {get: async () => {
             if (acquireError !== undefined) throw acquireError;
             return transport;
@@ -204,7 +204,7 @@ def test_client_middleware_outcomes_retry_abort_and_cleanup(compiled_typescript_
                 resolve({value, done: false});} else queue.push(value);
               return {streamId: "s"};
             }
-          }, notifications(signal) {return {[Symbol.asyncIterator]() {return {
+          }, streamMessages(signal) {return {[Symbol.asyncIterator]() {return {
             next() {if (queue.length) return Promise.resolve({value: queue.shift(),
               done: false}); return new Promise(resolve => {waiting = resolve;
               signal?.addEventListener("abort", () => resolve({done: true}),
@@ -213,7 +213,7 @@ def test_client_middleware_outcomes_retry_abort_and_cleanup(compiled_typescript_
           const subscribed = new WebSocketClientCore(transport, {
             middleware: [record("metrics", controlEvents, controls)]});
           const stream = await subscribed.openMessageStream(
-            defineNotification({method: "updates"}));
+            defineStream({method: "updates"}));
           assert.deepEqual((await stream.next()).value, {value: 1});
           await stream.return();
           assert.deepEqual(controls.map(c => c.route.method),

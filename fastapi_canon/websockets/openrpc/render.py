@@ -93,7 +93,6 @@ def render_openrpc(
             },
             "error": {"code": -32800, "x-canon-code": "request_cancelled"},
         },
-        "x-canon-notifications": [],
         "x-canon-streams": [
             _subscription(
                 subscription,
@@ -104,7 +103,6 @@ def render_openrpc(
             )
             for subscription in protocol.subscriptions
         ],
-        "x-canon-notification-types": [],
     }
     streams = [dict(stream) for stream in binary_streams]
     if streams:

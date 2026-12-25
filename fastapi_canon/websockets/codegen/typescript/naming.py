@@ -3,7 +3,7 @@ import re
 from collections.abc import Iterable
 
 from fastapi_canon.websockets.codegen.ir import (
-    NotificationDecl,
+    MessageStreamDecl,
     RouteDecl,
     TypeExpr,
     UnsupportedSchemaError,
@@ -16,7 +16,7 @@ from fastapi_canon.websockets.codegen.names import (
 )
 
 
-def route_key(route: RouteDecl | NotificationDecl) -> str:
+def route_key(route: RouteDecl | MessageStreamDecl) -> str:
     return typescript_identifier(route.wire_name)
 
 

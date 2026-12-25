@@ -2,11 +2,11 @@ import subprocess
 from textwrap import dedent
 
 
-def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
+def test_stream_recovery_overflow_and_iterator_cleanup_in_node(
     compiled_typescript_sdk,
 ):
     root, node = compiled_typescript_sdk
-    runner = root / "notifications.js"
+    runner = root / "streams.js"
     runner.write_text(
         dedent("""
         const assert = require("node:assert/strict");
@@ -14,7 +14,7 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
           WebSocketClientCore,
           WebSocketTransportPool,
           WebSocketConnectionLostError,
-          defineNotification,
+          defineStream,
         } = require("./compiled/generated/core");
         const { WebSocketTransport } = require("./compiled/generated");
         async function until(condition) {
@@ -22,17 +22,18 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
             if (condition()) return;
             await Promise.resolve();
           }
-          throw new Error("Notifications did not progress");
+          throw new Error("Streams did not progress");
         }
         class Transport {
           values = [];
           waiters = [];
           active = 0;
+          opened = 0;
           finished = false;
           closed = new Promise((resolve) => {
             this.resolveClosed = resolve;
           });
-          notifications(signal) {
+          streamMessages(signal) {
             this.active++;
             let returned = false;
             const transport = this;
@@ -71,8 +72,11 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
               signal?.addEventListener("abort", abort, { once: true });
             });
           }
-          emit(value) {
-            const message = { method: "update", params: { value } };
+          emit(value, streamId = "1") {
+            const message = {
+              method: "update",
+              params: { streamId, payload: { value } },
+            };
             const waiter = this.waiters.shift();
             if (waiter) {
               waiter.clean();
@@ -87,15 +91,16 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
               waiter.reject(this.error);
             }
           }
-          async request() {
-            return "ok";
+          async request(method) {
+            if (method === "update.open") return { streamId: String(++this.opened) };
+            assert.equal(method, "update.cancel");
           }
           async close() {
             this.finished = true;
             this.resolveClosed();
           }
         }
-        const route = defineNotification({ method: "update", connection: "a" });
+        const route = defineStream({ method: "update", connection: "a" });
         function pool(factory, options = {}) {
           return new WebSocketTransportPool({
             endpoints: [{ connection: "a", url: "ws://test" }],
@@ -116,8 +121,8 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
             { reconnect: true, onStateChange: (...event) => states.push(event) },
           );
           const core = new WebSocketClientCore(source);
-          const one = core.notifications(route)[Symbol.asyncIterator]();
-          const two = core.notifications(route)[Symbol.asyncIterator]();
+          const one = await core.openMessageStream(route);
+          const two = await core.openMessageStream(route);
           for (let generation = 0; generation < 11; generation++) {
             const a = one.next(),
               b = two.next();
@@ -125,9 +130,11 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
             await until(
               () =>
                 transports.length === generation + 1 &&
-                transports.at(-1).waiters.length === 1,
+                transports.at(-1).waiters.length === 1 &&
+                transports.at(-1).opened === 2,
             );
             transports.at(-1).emit(generation);
+            transports.at(-1).emit(generation, "2");
             assert.deepEqual((await a).value, { value: generation });
             assert.deepEqual((await b).value, { value: generation });
             assert.equal(transports.at(-1).active, 1);
@@ -149,19 +156,35 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
           await core.close();
           assert.ok(transports.every((transport) => transport.active === 0));
 
+          const strictTransport = new Transport();
+          const strict = new WebSocketClientCore(strictTransport, {streamQueueSize: 1});
+          const slow = await strict.openMessageStream(route);
+          const fast = await strict.openMessageStream(route);
+          strictTransport.emit(1);
+          strictTransport.emit(2);
+          strictTransport.emit(3, "2");
+          assert.deepEqual((await fast.next()).value, {value: 3});
+          await assert.rejects(slow.next(), {code: "stream_overflow"});
+          assert.equal(strict.droppedStreamMessages, 1);
+          await strict.close();
+          assert.throws(() => new WebSocketClientCore(new Transport(), {
+            streamOverflow: "bad",
+          }), /streamOverflow/);
+
           const overflowTransport = new Transport(),
             reported = [];
           const overflowCore = new WebSocketClientCore(overflowTransport, {
-            notificationQueueSize: 1,
-            onOverflow: (...event) => reported.push(event),
+            streamQueueSize: 1,
+            streamOverflow: "drop_oldest",
+            onStreamOverflow: (...event) => reported.push(event),
           });
-          const stream = overflowCore.notifications(route)[Symbol.asyncIterator]();
+          const stream = await overflowCore.openMessageStream(route);
           const first = stream.next();
           await until(() => overflowTransport.waiters.length === 1);
           overflowTransport.emit(1);
           assert.deepEqual((await first).value, { value: 1 });
           for (const value of [2, 3, 4]) overflowTransport.emit(value);
-          await until(() => overflowCore.droppedNotifications === 2);
+          await until(() => overflowCore.droppedStreamMessages === 2);
           assert.deepEqual(reported, [
             ["update", 1, "subscriber"],
             ["update", 2, "subscriber"],
@@ -186,8 +209,8 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
               { reconnect: true },
             );
             const core = new WebSocketClientCore(source, { closeTransport: !borrowed });
-            const left = core.notifications(route)[Symbol.asyncIterator]();
-            const right = core.notifications(route)[Symbol.asyncIterator]();
+            const left = await core.openMessageStream(route);
+            const right = await core.openMessageStream(route);
             const a = left.next(),
               b = right.next();
             await until(
@@ -233,7 +256,7 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
                   data: JSON.stringify({
                     jsonrpc: "2.0",
                     method: "update",
-                    params: { value },
+                    params: { streamId: "1", payload: { value } },
                   }),
                 });
             }
@@ -242,27 +265,38 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
             drops = [];
           const transport = await WebSocketTransport.open("ws://test", {
             socketFactory: () => socket,
-            notificationQueueSize: 1,
-            onOverflow: (...event) => drops.push(event),
+            streamQueueSize: 1,
+            streamOverflow: "drop_oldest",
+            onStreamOverflow: (...event) => drops.push(event),
           });
-          transport.startNotifications();
+          transport.startStreamMessages();
           for (const value of [1, 2, 3]) socket.emit(value);
-          assert.equal(transport.droppedNotifications, 2);
+          assert.equal(transport.droppedStreamMessages, 2);
           assert.deepEqual(drops, [
             [undefined, 1, "transport"],
             [undefined, 2, "transport"],
           ]);
-          const notifications = transport.notifications()[Symbol.asyncIterator]();
-          assert.equal((await notifications.next()).value.params.value, 3);
+          const messages = transport.streamMessages()[Symbol.asyncIterator]();
+          assert.equal((await messages.next()).value.params.payload.value, 3);
           const signal = new AbortController();
           const waiting = transport
-            .notifications(signal.signal)
+            .streamMessages(signal.signal)
             [Symbol.asyncIterator]()
             .next();
           signal.abort();
           assert.equal((await waiting).done, true);
           await transport.close();
-          console.log("notifications complete");
+          const crowded = new Socket();
+          const overflowing = await WebSocketTransport.open("ws://test", {
+            socketFactory: () => crowded,
+            streamQueueSize: 1,
+          });
+          overflowing.startStreamMessages();
+          crowded.emit(1);
+          crowded.emit(2);
+          assert.equal((await overflowing.closed).code, "stream_overflow");
+          await overflowing.close();
+          console.log("streams complete");
         }
         main().catch((error) => {
           console.error(error);
@@ -278,4 +312,4 @@ def test_notification_recovery_overflow_and_iterator_cleanup_in_node(
         timeout=20,
     )
     assert result.returncode == 0, result.stdout + result.stderr
-    assert "notifications complete" in result.stdout, result.stdout + result.stderr
+    assert "streams complete" in result.stdout, result.stdout + result.stderr

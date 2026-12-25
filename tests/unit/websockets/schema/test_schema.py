@@ -64,7 +64,8 @@ def test_openrpc_describes_the_typed_change_stream(protocol: ServiceProtocol) ->
     document = render_openrpc(protocol, title="Greeting Protocol")
 
     assert document["x-canon-protocol-version"] == protocol.version
-    assert document["x-canon-notifications"] == []
+    assert "x-canon-notifications" not in document
+    assert "x-canon-notification-types" not in document
     (stream,) = document["x-canon-streams"]
     assert stream["name"] == "greeting.changed"
     assert stream["open"] == "greeting.changed.open"

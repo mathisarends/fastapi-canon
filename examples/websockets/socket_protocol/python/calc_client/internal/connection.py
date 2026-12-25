@@ -14,7 +14,7 @@ from .errors import (
     WebSocketTransportError,
 )
 from .metadata import WebSocketConnectionState
-from .transport import ClientTransport
+from .transport import ClientTransport, validate_stream_options
 
 
 class _Closable(Protocol):
@@ -40,8 +40,8 @@ class _TransportFactory(Protocol):
         *,
         subprotocols: tuple[str, ...],
         request_timeout: float | None,
-        notification_queue_size: int,
-        notification_overflow: str,
+        stream_queue_size: int,
+        stream_overflow: str,
     ) -> Awaitable[ClientTransport]: ...
 
 
@@ -54,8 +54,8 @@ class WebSocketTransportPool[ConnectionT: str]:
         endpoints: Iterable[_ConnectionEndpoint[ConnectionT]],
         transport_factory: _TransportFactory,
         request_timeout: float | None = 30.0,
-        notification_queue_size: int = 100,
-        notification_overflow: str = "drop_oldest",
+        stream_queue_size: int = 100,
+        stream_overflow: str = "error",
         reconnect: bool = False,
         lazy: bool = False,
         reconnect_initial_delay: float = 0.25,
@@ -79,11 +79,12 @@ class WebSocketTransportPool[ConnectionT: str]:
             type(reconnect_max_attempts) is not int or reconnect_max_attempts < 0
         ):
             raise ValueError("reconnect_max_attempts must be non-negative or None")
+        validate_stream_options(stream_queue_size, stream_overflow)
         self._endpoints = {endpoint.connection: endpoint for endpoint in endpoints}
         self._transport_factory = transport_factory
         self._request_timeout = request_timeout
-        self._notification_queue_size = notification_queue_size
-        self._notification_overflow = notification_overflow
+        self._stream_queue_size = stream_queue_size
+        self._stream_overflow = stream_overflow
         self.reconnect = reconnect
         self._lazy = lazy
         self._reconnect_initial_delay = reconnect_initial_delay
@@ -256,8 +257,8 @@ class WebSocketTransportPool[ConnectionT: str]:
                         endpoint.url,
                         subprotocols=endpoint.subprotocols,
                         request_timeout=self._request_timeout,
-                        notification_queue_size=self._notification_queue_size,
-                        notification_overflow=self._notification_overflow,
+                        stream_queue_size=self._stream_queue_size,
+                        stream_overflow=self._stream_overflow,
                     )
             except Exception as error:
                 if isinstance(error, TimeoutError) and waiting.expired():
