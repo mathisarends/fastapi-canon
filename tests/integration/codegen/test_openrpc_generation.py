@@ -2,46 +2,31 @@ import json
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any
 
 import pytest
 
 from tests.fixtures.generation import run_generate, save_contract
 
 PYTHON = {
-    "generator": "websockets",
+    "transports": ["websocket"],
     "language": "python",
-    "output": "python/greeting_client",
-    "package": "greeting_client",
-    "client-name": "GreetingClient",
+    "output": "python",
+    "package": "projects_client",
+    "client-name": "ProjectsClient",
 }
 TYPESCRIPT = {
-    "generator": "websockets",
+    "transports": ["websocket"],
     "output": "typescript",
-    "client-name": "GreetingClient",
+    "client-name": "ProjectsClient",
 }
 
 
 @pytest.fixture
-def project(document: dict[str, Any], tmp_path: Path) -> Path:
-    save_contract(
-        tmp_path,
-        "openrpc",
-        {
-            **document,
-            "servers": [
-                {
-                    "name": "websocket",
-                    "url": "{baseUrl}/ws",
-                    "variables": {"baseUrl": {"default": "{baseUrl}"}},
-                    "x-canon-transport": {
-                        "type": "websocket",
-                        "messageEncoding": "json",
-                    },
-                }
-            ],
-        },
+def project(tmp_path: Path) -> Path:
+    source = (
+        Path(__file__).parents[3] / "examples/canonical_errors/contracts/openrpc.json"
     )
+    save_contract(tmp_path, "openrpc", json.loads(source.read_bytes()))
     return tmp_path
 
 
@@ -52,13 +37,13 @@ def test_a_saved_contract_generates_both_languages_without_an_application(
     assert run_generate(project, targets, "--check") == 1
     assert not (project / "python").exists()
     assert run_generate(project, targets) == 0
-    package = project / "python/greeting_client"
-    assert "class GreetingClient:" in (package / "client.py").read_text("utf-8")
-    assert "from ..models import" in (package / "namespaces/greeting.py").read_text(
-        "utf-8"
-    )
-    client = (project / "typescript/client.ts").read_text("utf-8")
-    assert "export class GreetingClient" in client
+    package = project / "python/projects_client"
+    assert "class ProjectsClient:" in (package / "client.py").read_text("utf-8")
+    assert "from ..models import" in (
+        package / "websocket/namespaces/projects.py"
+    ).read_text("utf-8")
+    client = (project / "typescript/src/client.ts").read_text("utf-8")
+    assert "export interface ProjectsClient" in client
     assert run_generate(project, targets, "--check") == 0
 
 
@@ -71,7 +56,7 @@ def test_a_missing_contract_names_the_expected_file(
 
 
 def test_regeneration_migrates_the_previous_manifest(project: Path) -> None:
-    output = project / "python/greeting_client"
+    output = project / "python/projects_client"
     legacy = output / ".rpcgen/manifest.json"
     legacy.parent.mkdir(parents=True)
     legacy.write_text(json.dumps({"files": ["obsolete.py"]}), encoding="utf-8")
@@ -81,7 +66,7 @@ def test_regeneration_migrates_the_previous_manifest(project: Path) -> None:
     assert run_generate(project, {"python": PYTHON}, "--check") == 1
     assert legacy.is_file()
     assert run_generate(project, {"python": PYTHON}) == 0
-    assert (output / ".canon-websockets-sdk.json").is_file()
+    assert (output / ".canon-app-sdk.json").is_file()
     assert (output / "custom.py").is_file()
     assert not (output / "obsolete.py").exists()
     assert not legacy.exists()
@@ -101,7 +86,7 @@ def test_generation_without_jinja_names_the_missing_extra(project: Path) -> None
     config = project / "fastapi-canon.toml"
     config.write_text(
         "[codegen]\nversion = 2\n[codegen.targets.python]\n"
-        'generator = "websockets"\nlanguage = "python"\noutput = "sdk"\n',
+        'transports = ["websocket"]\nlanguage = "python"\noutput = "sdk"\n',
         encoding="utf-8",
     )
     result = subprocess.run(

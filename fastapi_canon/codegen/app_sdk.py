@@ -47,7 +47,9 @@ class AppSdkGenerator:
         self, target: TargetConfig, documents: dict[str, Any], contracts: Path
     ) -> Rendering:
         names = SdkOperations(target.operation_names)
-        documents = require_discriminator_tags(names.select(documents, target))
+        documents = require_discriminator_tags(
+            names.select(documents, target, contracts)
+        )
         generation = GenerationMetadata.of(
             documents,
             target=target.language,
@@ -106,6 +108,7 @@ def _write(
         legacy_manifests=_previous_manifests(output, manifest),
         package_manifests=(
             ".canon-websockets-sdk.json",
+            ".rpcgen/manifest.json",
             ".fastapi-canon-sse.json",
             ".fastapi-streams.json",
         ),

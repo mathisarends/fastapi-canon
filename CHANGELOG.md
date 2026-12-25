@@ -273,6 +273,14 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
 - Replace `generate --native` with named targets such as
   `generate --target web --target python`. In Python, pass `targets=("web", "python")`
   to `generate()`. Omitting the selection runs all targets, including external commands.
+- Replace `generator = "websockets"` with `transports = ["websocket"]` and
+  `generator = "sse"` with `transports = ["sse"]`. Omit `transports` for one
+  SDK across all supported transports. Move the Python package name out of
+  `output` and into `package`. Set `python-http-client = "httpx"` to keep HTTPX.
+  Import TypeScript clients from the package entry point under `src/index.ts`.
+  Keep the old manifest for the first run, then commit `.canon-app-sdk.json`.
+- Use explicit imports from generated Python packages. `from client import *`
+  follows the SDK's `__all__` and excludes internal modules.
 
 ### Added
 

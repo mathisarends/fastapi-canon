@@ -25,3 +25,33 @@ from .problem import ValidationIssue as ValidationIssue
 from .sse import EventStreamError as EventStreamError
 from .sse import EventStreamParseError as EventStreamParseError
 from .sse import RequestOptions as RequestOptions
+
+__all__ = [
+    "ApiError",
+    "AuthContext",
+    "Client",
+    "ClientAuth",
+    "DoneEvent",
+    "EventStreamError",
+    "EventStreamParseError",
+    "FixtureEvent",
+    "FixtureEventType",
+    "HttpError",
+    "HttpValidationError",
+    "Metadata",
+    "MetadataLimits",
+    "MetadataMode",
+    "NestedEvent",
+    "NestedEventsError",
+    "NestedEventsErrorBody",
+    "NestedEventsLabels",
+    "NestedEventsXTrace",
+    "Problem",
+    "ProblemError",
+    "ProtocolError",
+    "RequestOptions",
+    "TransportError",
+    "ValidationError",
+    "ValidationErrorCtx",
+    "ValidationIssue",
+]

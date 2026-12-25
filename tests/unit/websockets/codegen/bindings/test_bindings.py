@@ -306,9 +306,9 @@ def test_generate_loads_bindings_next_to_the_config(
         "utf-8",
     )
     sdk = {
-        "generator": "websockets",
+        "transports": ["websocket"],
         "language": "python",
-        "output": "echo_client",
+        "output": ".",
         "package": "echo_client",
         "bindings": ["local_echo_binding:BINDING"],
     }
@@ -316,9 +316,11 @@ def test_generate_loads_bindings_next_to_the_config(
     with forgotten_modules("local_echo_binding"):
         assert run_generate(tmp_path, {"sdk": sdk}) == 0
         assert run_generate(tmp_path, {"sdk": sdk}, "--check") == 0
-    namespace = (tmp_path / "echo_client" / "namespaces" / "echo.py").read_text()
+    namespace = (
+        tmp_path / "echo_client" / "websocket" / "namespaces" / "echo.py"
+    ).read_text()
     assert "AbstractAsyncContextManager[_socket_binding_echo.EchoSession]" in namespace
-    assert (tmp_path / "echo_client" / "bindings" / "echo.py").exists()
+    assert (tmp_path / "echo_client" / "websocket" / "bindings" / "echo.py").exists()
     assert str(tmp_path) not in sys.path
 
 
@@ -337,7 +339,7 @@ def test_generate_reports_unusable_bindings(
     message: str,
 ) -> None:
     save_contract(tmp_path, "openrpc", echo_document)
-    sdk = {"generator": "websockets", "output": "generated", "bindings": bindings}
+    sdk = {"transports": ["websocket"], "output": "generated", "bindings": bindings}
     assert run_generate(tmp_path, {"sdk": sdk}) == 2
     assert message in capsys.readouterr().err
     assert not (tmp_path / "generated").exists()

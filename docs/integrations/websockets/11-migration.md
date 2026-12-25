@@ -62,8 +62,8 @@ Update your tools:
    For example, read `x-canon-sockets` even when `servers` is empty.
 4. [Move the standalone configuration](../../24-upgrading.md#move-standalone-clients-to-generate)
    to `fastapi-canon.toml`, run `fastapi-canon generate` and commit the regenerated
-   files including `.canon-app-sdk.json`. Use a fresh directory for outputs
-   that still have `.rpcgen/manifest.json`.
+   files including `.canon-app-sdk.json`. Keep the old manifest in place
+   during generation so Canon can identify obsolete files.
 5. Update [metrics and attributes](09-observability.md) from `rpckit.*` to
    `canon.websocket.*`. Set instrumentation scope filters to `fastapi_canon.websockets`.
 

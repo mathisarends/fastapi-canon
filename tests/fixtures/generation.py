@@ -13,6 +13,13 @@ def save_contract(root: Path, kind: str, document: Mapping[str, Any]) -> Path:
     return path
 
 
+def stream_sdk(language: str) -> dict[str, object]:
+    location = (
+        {"output": ".", "package": "sdk"} if language == "python" else {"output": "sdk"}
+    )
+    return {"transports": ["sse"], "language": language, **location}
+
+
 def run_generate(
     root: Path,
     targets: Mapping[str, Mapping[str, object]],

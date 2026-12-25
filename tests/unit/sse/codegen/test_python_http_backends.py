@@ -12,7 +12,7 @@ from fastapi_canon.sse.codegen import (
     generate_python,
     write_files,
 )
-from tests.fixtures.generation import run_generate, save_contract
+from tests.fixtures.generation import run_generate, save_contract, stream_sdk
 from tests.unit.sse.codegen.helpers import load_package
 
 
@@ -31,13 +31,13 @@ def test_httpx_remains_default_and_httpx2_is_explicit():
 
 
 @pytest.mark.parametrize(
-    ("backend", "default_check_status"), [("httpx", 0), ("httpx2", 1)]
+    ("backend", "default_check_status"), [("httpx", 1), ("httpx2", 0)]
 )
 def test_generate_selects_a_backend_and_detects_backend_drift(
     tmp_path, backend, default_check_status
 ):
     save_contract(tmp_path, "openapi", export_schema(app))
-    default = {"generator": "sse", "language": "python", "output": "sdk"}
+    default = stream_sdk("python")
     selected = {**default, "python-http-client": backend}
     assert run_generate(tmp_path, {"sdk": selected}) == 0
     assert run_generate(tmp_path, {"sdk": selected}, "--check") == 0
@@ -45,7 +45,7 @@ def test_generate_selects_a_backend_and_detects_backend_drift(
 
 
 def test_typescript_rejects_python_backend_option(tmp_path, capsys):
-    sdk = {"generator": "sse", "output": "sdk", "python-http-client": "httpx2"}
+    sdk = {**stream_sdk("typescript"), "python-http-client": "httpx2"}
     assert run_generate(tmp_path, {"sdk": sdk}) == 2
     assert "does not accept python-http-client" in capsys.readouterr().err
     assert not (tmp_path / "sdk").exists()

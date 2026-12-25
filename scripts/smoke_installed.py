@@ -320,7 +320,7 @@ def _core_generation_diagnostics() -> None:
         )
         (root / "fastapi-canon.toml").write_text(
             '[codegen]\nversion = 2\napp = "minimal_app:app"\n'
-            '[codegen.targets.python]\ngenerator = "sse"\n'
+            '[codegen.targets.python]\ntransports = ["sse"]\n'
             'language = "python"\noutput = "sdk"\n',
             encoding="utf-8",
         )
@@ -358,9 +358,9 @@ def _generation_from_saved_contract() -> None:
         shutil.copyfile(contract, root / "contracts/openapi.json")
         (root / "fastapi-canon.toml").write_text(
             "[codegen]\nversion = 2\n"
-            '[codegen.targets.python]\ngenerator = "sse"\n'
-            'language = "python"\noutput = "python"\n'
-            '[codegen.targets.typescript]\ngenerator = "sse"\n'
+            '[codegen.targets.python]\ntransports = ["sse"]\n'
+            'language = "python"\noutput = "."\npackage = "python"\n'
+            '[codegen.targets.typescript]\ntransports = ["sse"]\n'
             'language = "typescript"\noutput = "typescript"\n',
             encoding="utf-8",
         )
@@ -368,16 +368,10 @@ def _generation_from_saved_contract() -> None:
         subprocess.run(command, cwd=root, check=True, timeout=30)
         subprocess.run([*command, "--check"], cwd=root, check=True, timeout=30)
         for language in ("python", "typescript"):
-            assert (root / language / ".fastapi-canon-sse.json").is_file()
+            assert (root / language / ".canon-app-sdk.json").is_file()
 
 
 def _websocket_codegen(app: FastAPI) -> None:
-    from fastapi_canon.websockets.codegen import (
-        PythonClientOptions,
-        TypeScriptClientOptions,
-        generate_python_client,
-        generate_typescript_client,
-    )
     from fastapi_canon.websockets.schema import export_websocket_contract
     from fastapi_canon.websockets.testing import InMemorySocketFactory
 
@@ -385,19 +379,29 @@ def _websocket_codegen(app: FastAPI) -> None:
     assert document is not None
     with tempfile.TemporaryDirectory(prefix="canon-websocket-client-") as temporary:
         working = Path(temporary)
-        python_options = PythonClientOptions(
-            package="health_client",
-            client_name="HealthClient",
+        (working / "contracts").mkdir()
+        (working / "contracts/openrpc.json").write_text(
+            json.dumps(document), encoding="utf-8"
         )
-        typescript_options = TypeScriptClientOptions()
-        generate_python_client(document, working / "health_client", python_options)
-        generate_typescript_client(document, working / "typescript", typescript_options)
-        assert not generate_python_client(
-            document, working / "health_client", python_options, check=True
+        (working / "fastapi-canon.toml").write_text(
+            """[codegen]
+version = 2
+[codegen.targets.python]
+transports = ["websocket"]
+language = "python"
+output = "."
+package = "health_client"
+client-name = "HealthClient"
+[codegen.targets.typescript]
+transports = ["websocket"]
+language = "typescript"
+output = "typescript"
+""",
+            encoding="utf-8",
         )
-        assert not generate_typescript_client(
-            document, working / "typescript", typescript_options, check=True
-        )
+        command = [sys.executable, "-I", "-m", "fastapi_canon", "generate"]
+        subprocess.run(command, cwd=working, check=True, timeout=30)
+        subprocess.run([*command, "--check"], cwd=working, check=True, timeout=30)
         sys.path.insert(0, temporary)
         try:
             generated = importlib.import_module("health_client")
@@ -405,8 +409,11 @@ def _websocket_codegen(app: FastAPI) -> None:
             async def consume() -> None:
                 async with (
                     InMemorySocketFactory(app) as factory,
-                    generated.HealthClient.connect(
-                        socket_factory=factory, socket_connection_factory=factory
+                    generated.HealthClient(
+                        "http://test",
+                        websocket=generated.WebSocketOptions(
+                            socket_factory=factory, socket_connection_factory=factory
+                        ),
                     ) as client,
                 ):
                     assert await client.health.ping() == "pong"
@@ -442,10 +449,10 @@ def _websocket_codegen(app: FastAPI) -> None:
                 "--moduleResolution",
                 "Bundler",
                 "--lib",
-                "ES2022,DOM,ESNext.Disposable",
+                "ES2022,DOM,DOM.Iterable,ESNext.Disposable",
                 "--skipLibCheck",
                 "--noEmit",
-                "typescript/index.ts",
+                "typescript/src/index.ts",
             ],
             cwd=working,
             check=True,

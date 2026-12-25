@@ -65,7 +65,14 @@ def test_python_client_can_be_embedded_below_an_application(tmp_path: Path) -> N
     generate(load_config(_project(tmp_path, "python", "")))
     program = """
 import asyncio
+from sdk.projects import client
 from sdk.projects.client import ProjectsClient
+
+assert "WebSocketProjectMissingError" in client.__all__
+assert "ProjectsCancelParams" in client.__all__
+assert "RequestOptions" in client.__all__
+assert len(client.__all__) == len(set(client.__all__))
+assert all(hasattr(client, name) for name in client.__all__)
 
 async def run():
     async with ProjectsClient("http://example.test") as api:
@@ -263,6 +270,37 @@ def test_typescript_client_name_cannot_hide_event_exports(
     path.write_text(path.read_text().replace("ProjectsClient", name))
     with pytest.raises(ClientNameError, match=name):
         generate(load_config(path))
+    assert not (tmp_path / "sdk").exists()
+
+
+@pytest.mark.parametrize(
+    ("generator", "transport"), [("sse", "sse"), ("websockets", "websocket")]
+)
+def test_retired_generators_point_to_transport_selection(
+    tmp_path: Path, generator: str, transport: str
+) -> None:
+    path = _project(tmp_path, "python", f'generator = "{generator}"')
+    with pytest.raises(ConfigurationError) as caught:
+        load_config(path)
+    assert f'transports = ["{transport}"]' in str(caught.value)
+    assert not (tmp_path / "sdk").exists()
+
+
+@pytest.mark.parametrize(
+    ("setting", "message"),
+    [
+        ('include-tags = ["missing"]', "Unknown include-tags: missing"),
+        (
+            'operation-names = {"http:missing" = "catalog.list"}',
+            "Unknown operation-names: http:missing",
+        ),
+    ],
+)
+def test_unknown_names_keep_the_configuration_key(
+    tmp_path: Path, setting: str, message: str
+) -> None:
+    with pytest.raises(ConfigurationError, match=message):
+        generate(load_config(_project(tmp_path, "typescript", setting)))
     assert not (tmp_path / "sdk").exists()
 
 

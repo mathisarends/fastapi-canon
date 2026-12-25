@@ -28,3 +28,34 @@ from .problem import ValidationIssue as ValidationIssue
 from .sse import EventStreamError as EventStreamError
 from .sse import EventStreamParseError as EventStreamParseError
 from .sse import RequestOptions as RequestOptions
+
+__all__ = [
+    "ApiError",
+    "AuthContext",
+    "Client",
+    "ClientAuth",
+    "EventStreamError",
+    "EventStreamParseError",
+    "HttpError",
+    "InternalServerProblem",
+    "Problem",
+    "ProblemError",
+    "ProtocolError",
+    "RequestOptions",
+    "RequestValidationProblem",
+    "RequestValidationProblemIssuesItem",
+    "RunCompleted",
+    "RunEvent",
+    "RunEventType",
+    "RunFailed",
+    "RunRequest",
+    "RunStarted",
+    "StreamPromptError",
+    "StreamPromptErrorBody",
+    "StreamRunEventsDelay",
+    "StreamRunEventsError",
+    "StreamRunEventsErrorBody",
+    "TokenDelta",
+    "TransportError",
+    "ValidationIssue",
+]

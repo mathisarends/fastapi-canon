@@ -18,6 +18,7 @@ from fastapi_canon.errors import ConfigurationError
         ("sse", ".fastapi-canon-sse.json"),
         ("sse", ".fastapi-streams.json"),
         ("websocket", ".canon-websockets-sdk.json"),
+        ("websocket", ".rpcgen/manifest.json"),
     ],
 )
 def test_adopt_a_transport_package_without_claiming_handwritten_files(
@@ -39,11 +40,12 @@ def test_adopt_a_transport_package_without_claiming_handwritten_files(
     shared = root / ("__init__.py" if language == "python" else "package.json")
     shared.write_text("old")
     old = root / previous
+    old.parent.mkdir(exist_ok=True)
     old.write_text(json.dumps({"files": ["internal/obsolete", shared.name]}))
     baseline = replace(config.targets[0], output=tmp_path / "baseline")
     generate(replace(config, targets=(baseline,)))
     _, result = generate(config, check=True, diff=True)
-    assert result.status == "drift" and previous in result.diff
+    assert result.status == "drift" and previous in result.diff.replace("\\", "/")
     assert old.exists() and stale.exists() and shared.read_text() == "old"
     generate(config, targets=("api",))
     assert not old.exists() and not stale.parent.exists()
