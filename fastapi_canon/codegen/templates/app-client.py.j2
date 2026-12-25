@@ -174,6 +174,11 @@ class Context:
             raise RuntimeError("The client is closed")
         scope: AbstractAsyncContextManager[WebSocketClient]
         if self._adapter is not None:
+            if reconnect or on_state_change is not None:
+                raise ValueError(
+                    "WebSocketAdapter cannot reconnect or observe connection state. "
+                    "Use WebSocketOptions(socket_factory=...) instead."
+                )
             adapter = self._adapter.copy()
             adapter["close_transport"] = False
             scope = aclosing(WebSocketClient.with_transports(**adapter))

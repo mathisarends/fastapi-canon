@@ -345,7 +345,9 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   After a shared connection fails, a new call can open a fresh connection.
 - Replace `with_transports(fake)` with `websocket=WebSocketAdapter(transports=fake)`
   and `withTransports(fake)` with `websocket: { transports: fake }` on the SDK.
-  Use `on_state_change` / `onStateChange` for shared connection state.
+  Sessions share one reader per injected transport. For `reconnect` or
+  `on_state_change` / `onStateChange`, supply a socket factory instead.
+  Sessions reject these options with an injected transport.
   Set `websocket` options on the client and supply credentials through `auth`.
   Shared connections open on first use. Open sessions with `api.terminal.connect()`.
 

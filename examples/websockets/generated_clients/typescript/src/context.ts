@@ -123,6 +123,15 @@ export function makeContext(options: ClientOptions): Context {
   const renewals = new WebSocketRenewals();
   function openWebSocket(lifetime: AbortSignal, options: Pick<ConnectionOptions, "lazy" | "openConnections" | "reconnect" | "onStateChange">): Promise<WebSocketClient> {
     if (adapter) {
+      if (
+        options.reconnect ||
+        options.onStateChange !== undefined ||
+        ("reconnect" in adapter && adapter.reconnect) ||
+        ("onStateChange" in adapter && adapter.onStateChange !== undefined)
+      )
+        throw new TypeError(
+          "WebSocketAdapter cannot reconnect or observe connection state. Supply socketFactory instead.",
+        );
       return Promise.resolve(WebSocketClient.withTransports(adapter.transports, {
         ...adapter,
         closeTransport: options.lazy && adapter.closeTransport,

@@ -272,11 +272,22 @@ type EarlyMessages = {
 
 /** One reader per transport. Stage messages by ID while their opens are pending. */
 class StreamHub {
+  readonly owners = new Set<Set<StreamHub>>();
+  readonly stop = new AbortController();
   readonly subscribers = new Set<Subscriber>();
   readonly early = new Map<string, Map<string, EarlyMessages>>();
   pumping = false;
   ended?: { readonly error?: unknown } | undefined;
   task?: Promise<void> | undefined;
+
+  constructor(readonly transport: ClientTransport) {}
+
+  retire(): void {
+    if (streamHubs.get(this.transport) === this)
+      streamHubs.delete(this.transport);
+    for (const owner of this.owners) owner.delete(this);
+    this.owners.clear();
+  }
 
   dispatch(message: StreamMessage): void {
     const {
@@ -324,6 +335,8 @@ class StreamHub {
     this.early.delete(method);
   }
 }
+
+const streamHubs = new WeakMap<ClientTransport, StreamHub>();
 
 /** Resolves the transport for a named connection. */
 export type WebSocketTransportSource = {
@@ -1102,7 +1115,6 @@ export class WebSocketClientCore {
   readonly socketOpener?: SocketOpener | undefined;
   readonly variables: Readonly<Record<string, string>>;
 
-  readonly #hubs = new WeakMap<ClientTransport, StreamHub>();
   readonly #activeHubs = new Set<StreamHub>();
   readonly #messageStreams = new Set<WebSocketStream<unknown>>();
   readonly #closing = new AbortController();
@@ -1602,17 +1614,18 @@ export class WebSocketClientCore {
           overflow(canDropPayload(oldest)),
         ),
       };
-      let hub = this.#hubs.get(transport);
+      let hub = streamHubs.get(transport);
       if (hub === undefined) {
-        hub = new StreamHub();
-        this.#hubs.set(transport, hub);
-        this.#activeHubs.add(hub);
+        transport.startStreamMessages?.();
+        hub = new StreamHub(transport);
+        streamHubs.set(transport, hub);
       }
+      hub.owners.add(this.#activeHubs);
+      this.#activeHubs.add(hub);
       hub.subscribers.add(subscriber);
       if (!hub.pumping) {
-        transport.startStreamMessages?.();
         hub.pumping = true;
-        hub.task = this.#pump(transport, hub);
+        hub.task = WebSocketClientCore.#pump(hub);
       }
       let streamId: string | undefined;
       try {
@@ -1746,7 +1759,7 @@ export class WebSocketClientCore {
       } finally {
         hub.subscribers.delete(subscriber);
         hub.discardUnclaimed(route.method);
-        if (streamId !== undefined) {
+        if (streamId !== undefined && !(this.#closed && this.#closeTransport)) {
           try {
             await this.#controlRequest(
               transport,
@@ -1755,6 +1768,7 @@ export class WebSocketClientCore {
                 streamId,
               },
               route.connection,
+              this.#closed ? AbortSignal.timeout(250) : undefined,
             );
           } catch {
             /* the connection may already be closed */
@@ -1767,17 +1781,24 @@ export class WebSocketClientCore {
   async close(): Promise<void> {
     if (this.#closed) return;
     this.#closed = true;
-    const hubs = [...this.#activeHubs];
+    const stopping: Array<Promise<void> | undefined> = [];
     this.#closing.abort();
     await Promise.allSettled(
       [...this.#messageStreams].map((stream) => stream.close()),
     );
-    for (const hub of hubs)
-      for (const subscriber of hub.subscribers) subscriber.queue.end();
+    for (const hub of this.#activeHubs) {
+      hub.owners.delete(this.#activeHubs);
+      if (!hub.owners.size) {
+        hub.retire();
+        hub.stop.abort();
+        stopping.push(hub.task);
+      }
+    }
+    this.#activeHubs.clear();
     try {
       if (this.#closeTransport) await this.#source.close();
     } finally {
-      await Promise.allSettled(hubs.map((hub) => hub.task));
+      await Promise.allSettled(stopping);
       this.#resolveClosed();
     }
   }
@@ -1829,18 +1850,18 @@ export class WebSocketClientCore {
     }
   }
 
-  async #pump(transport: ClientTransport, hub: StreamHub): Promise<void> {
+  static async #pump(hub: StreamHub): Promise<void> {
     let iterator: AsyncIterator<unknown> | undefined;
     try {
-      iterator = transport
-        .streamMessages(this.#closing.signal)
+      iterator = hub.transport
+        .streamMessages(hub.stop.signal)
         [Symbol.asyncIterator]();
-      while (!this.#closed) {
+      while (!hub.stop.signal.aborted) {
         const next = await withTimeout(
           iterator.next(),
           undefined,
           "streamMessages",
-          this.#closing.signal,
+          hub.stop.signal,
         );
         if (next.done) break;
         const message = next.value;
@@ -1851,7 +1872,7 @@ export class WebSocketClientCore {
       for (const subscriber of hub.subscribers)
         if (subscriber.streamId !== undefined) subscriber.queue.end();
     } catch (error) {
-      if (this.#closed) {
+      if (hub.stop.signal.aborted) {
         hub.ended = {};
         for (const subscriber of hub.subscribers) subscriber.queue.end();
       } else {
@@ -1866,8 +1887,7 @@ export class WebSocketClientCore {
           subscriber.queue.fail(failure);
       }
     } finally {
-      if (this.#hubs.get(transport) === hub) this.#hubs.delete(transport);
-      this.#activeHubs.delete(hub);
+      hub.retire();
       try {
         void iterator?.return?.().catch(() => {});
       } catch {
