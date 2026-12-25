@@ -3,7 +3,7 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from typing import Literal, Self, TypedDict
+from typing import Literal, Required, Self, TypedDict
 
 from automation_client.auth import AuthContext, AuthSession
 from automation_client.websocket.endpoints import (
@@ -42,6 +42,22 @@ from automation_client.websocket.transport import WebSocketFactory, WebSocketTra
 type WebSocketStateHandler = Callable[
     [ConnectionName, WebSocketConnectionState, BaseException | None], None
 ]
+
+
+class WebSocketAdapter(TypedDict, total=False):
+    """Reuse a client transport or a map of transports keyed by connection."""
+
+    transports: Required[ClientTransport | Mapping[ConnectionName, ClientTransport]]
+    close_transport: bool
+    middleware: Iterable[WebSocketClientMiddleware]
+    stream_queue_size: int
+    stream_overflow: Literal["error", "drop_oldest"]
+    on_stream_overflow: WebSocketStreamOverflowHandler | None
+    retry_attempts: int
+    retry_attempt_timeout_seconds: float | None
+    stream_opener: BinaryStreamOpener | None
+    socket_opener: SocketOpener | None
+    variables: Mapping[str, str] | None
 
 
 class WebSocketOptions(TypedDict, total=False):

@@ -709,6 +709,30 @@ async def use(api: Service) -> None:
     assert checked.returncode == 0, checked.stdout + checked.stderr
 
 
+def test_session_and_adapter_types_reach_the_python_consumer(tmp_path: Path) -> None:
+    config = _project(
+        tmp_path,
+        "tests.fixtures.app_sdk_sessions:app",
+        "shell_sdk",
+        'transports = ["websocket"]',
+    )
+    generate(load_config(config))
+    checked = _type_check(
+        tmp_path / "clients",
+        """from typing import assert_type
+from shell_sdk import Service, ClientTransport, WebSocketAdapter
+
+async def use(transport: ClientTransport) -> None:
+    adapter = WebSocketAdapter(transports=transport)
+    async with Service("https://unused.test", websocket=adapter) as api:
+        assert_type(await api.ping(), str)
+        async with api.terminal.connect() as session:
+            assert_type(await session.write(data="hello"), str)
+""",
+    )
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
 def test_python_socket_urls_type_their_query_inputs(tmp_path: Path) -> None:
     config = _project(tmp_path, "tests.fixtures.app_sdk_sockets:app", "chat_urls", "")
     generate(load_config(config))

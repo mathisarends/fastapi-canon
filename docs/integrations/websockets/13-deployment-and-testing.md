@@ -137,6 +137,8 @@ socket.server_to_client.hold()
 `configure` callback sets the faults of each connection:
 
 ```python
+from tasks_client import TasksClient, WebSocketOptions
+
 from fastapi_canon.websockets.testing import (
     InMemorySocketFactory,
     HandshakeRejected,
@@ -154,7 +156,8 @@ async with InMemorySocketFactory(app, configure=configure) as factory:
     except HandshakeRejected as error:
         assert error.status_code == 503
 
-    async with TasksClient.connect(socket_factory=factory) as client:
+    options = WebSocketOptions(socket_factory=factory)
+    async with TasksClient("http://test", websocket=options) as client:
         # Start a call, await the controller's held event, then release its answer.
         ...
 ```

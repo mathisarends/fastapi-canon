@@ -3,14 +3,14 @@ from __future__ import annotations
 
 {% if "sse" in flags or "sessions" in flags %}
 from collections.abc import {{ "AsyncGenerator, " if "sse" in flags }}{{ "AsyncIterator, " if "sessions" in flags }}{{ "Callable, " if "sse" in flags }}Mapping
-from contextlib import {{ "aclosing" if "sse" in flags }}{{ ", " if "sse" in flags and "sessions" in flags }}{{ "asynccontextmanager" if "sessions" in flags }}
+from contextlib import {{ "AbstractAsyncContextManager, " if "sessions" in flags }}aclosing{{ ", asynccontextmanager" if "sessions" in flags }}
 {% if "sse" in flags %}
 from functools import partial, wraps
 {% endif %}
 {% elif "http" in flags or "sockets" in flags %}
 from collections.abc import Mapping
 {% endif %}
-from typing import Self
+from typing import Self{{ ", cast" if "websocket" in flags }}
 
 {% if "http" in flags %}
 import {{ target.http_client }}{{ " as httpx" if target.http_client != "httpx" else "" }}
@@ -35,7 +35,20 @@ from .websocket import WebSocketClient
 {% else %}
 from .websocket import ConnectionName, WebSocketClient
 {% endif %}
-from .websocket.client import WebSocketOptions{{ ", WebSocketStateHandler" if "sessions" in flags }}{{ ", socket_variables" if "sockets" in flags }}
+{% if "sessions" in flags or "sockets" in flags %}
+from .websocket.client import (
+    WebSocketAdapter,
+    WebSocketOptions,
+{% if "sessions" in flags %}
+    WebSocketStateHandler,
+{% endif %}
+{% if "sockets" in flags %}
+    socket_variables,
+{% endif %}
+)
+{% else %}
+from .websocket.client import WebSocketAdapter, WebSocketOptions
+{% endif %}
 from .websocket.internal import ClientConnection
 {% if "sockets" in flags %}
 from .websocket.sockets import SOCKETS, SocketName, resolve_socket_endpoint
@@ -52,7 +65,7 @@ class Context:
         *,
 {% endif %}
 {% if "websocket" in flags %}
-        websocket: WebSocketOptions | None,
+        websocket: WebSocketOptions | WebSocketAdapter | None,
 {% endif %}
 {% if "http" in flags %}
         headers: Mapping[str, str] | None,
@@ -67,7 +80,15 @@ class Context:
         self.auth = AuthSession(auth)
 {% endif %}
 {% if "websocket" in flags %}
-        self._websocket_options = websocket.copy() if websocket else WebSocketOptions()
+        self._adapter: WebSocketAdapter | None = None
+        self._websocket_options = WebSocketOptions()
+        if websocket is not None:
+            if "transports" in websocket:
+                self._adapter = cast(WebSocketAdapter, websocket).copy()
+                if "middleware" in self._adapter:
+                    self._adapter["middleware"] = tuple(self._adapter["middleware"])
+            else:
+                self._websocket_options = websocket.copy()
         if "middleware" in self._websocket_options:
             self._websocket_options["middleware"] = tuple(
                 self._websocket_options["middleware"]
@@ -81,7 +102,19 @@ class Context:
         if self._websocket_options.get("base_url") is None:
             self._websocket_options["base_url"] = socket_url
 {% endif %}
-        self.websocket = self._connect(self._websocket_options, lazy=True).lazy_client()
+        if self._adapter is not None:
+{% if "sockets" in flags or "binary" in flags %}
+{% if "websocket_base" in flags %}
+            self._adapter["variables"] = {
+                "baseUrl": socket_url,
+                **(self._adapter.get("variables") or {}),
+            }
+{% endif %}
+{% endif %}
+            self.websocket = WebSocketClient.with_transports(**self._adapter)
+        else:
+            connection = self._connect(self._websocket_options, lazy=True)
+            self.websocket = connection.lazy_client()
 {% if "sessions" in flags %}
         self._sessions: set[WebSocketClient] = set()
 {% endif %}
@@ -133,7 +166,9 @@ class Context:
     ) -> str:
         return resolve_socket_endpoint(
             SOCKETS[SocketName(name)],
-            socket_variables(self._websocket_options),
+            (self._adapter.get("variables") or {})
+            if self._adapter is not None
+            else socket_variables(self._websocket_options),
             values,
             query,
         ).url
@@ -142,15 +177,30 @@ class Context:
 
     @asynccontextmanager
     async def session(
-        self, connections: tuple[{{ "str" if "dedicated_only" in flags else "ConnectionName" }}, ...],
-        *, reconnect: bool, on_state_change: WebSocketStateHandler | None,
+        self,
+        connections: tuple[str, ...],
+        *,
+        reconnect: bool,
+        on_state_change: WebSocketStateHandler | None,
     ) -> AsyncIterator[WebSocketClient]:
         if self.auth.closed:
             raise RuntimeError("The client is closed")
-        options = self._websocket_options.copy()
-        options["reconnect"] = reconnect
-        options["on_state_change"] = on_state_change
-        async with self._connect(options, lazy=False, open_connections=connections) as websocket:
+        scope: AbstractAsyncContextManager[WebSocketClient]
+        if self._adapter is not None:
+            adapter = self._adapter.copy()
+            adapter["close_transport"] = False
+            scope = aclosing(WebSocketClient.with_transports(**adapter))
+        else:
+            options = self._websocket_options.copy()
+            options["reconnect"] = reconnect
+            options["on_state_change"] = on_state_change
+{% if "dedicated_only" in flags %}
+            names = connections
+{% else %}
+            names = tuple(ConnectionName(name) for name in connections)
+{% endif %}
+            scope = self._connect(options, lazy=False, open_connections=names)
+        async with scope as websocket:
             if self.auth.closed:
                 raise RuntimeError("The client is closed")
             self._sessions.add(websocket)
@@ -182,7 +232,7 @@ class {{ target.client_name }}{% if root %}(_Root){% endif %}:
         *,
         auth: ClientAuth | None = None,
 {% if "websocket" in flags %}
-        websocket: WebSocketOptions | None = None,
+        websocket: WebSocketOptions | WebSocketAdapter | None = None,
 {% endif %}
 {% if "http" in flags %}
         headers: Mapping[str, str] | None = None,

@@ -1,8 +1,7 @@
 # Contract and clients
 
-For one client with HTTP, SSE and WebSockets, use the [app SDK](../../06-codegen.md).
-This page covers the standalone WebSocket clients. Install
-`fastapi-canon[codegen]`.
+Install `fastapi-canon[codegen]`. Select WebSockets alone or
+[combine transports](../../06-codegen.md) in one SDK.
 
 ## Generate
 
@@ -14,15 +13,16 @@ version = 2
 app = "my_api:app"
 
 [codegen.targets.python]
-generator = "websockets"
+transports = ["websocket"]
 language = "python"
-output = "src/tasks_client"
+output = "src"
 package = "tasks_client"
 client-name = "TasksClient"
 
 [codegen.targets.web]
-generator = "websockets"
-output = "frontend/src/tasks-client"
+transports = ["websocket"]
+output = "frontend/tasks-client"
+package-name = "@example/tasks"
 client-name = "TasksClient"
 ```
 
@@ -31,9 +31,9 @@ uv run fastapi-canon generate
 uv run fastapi-canon generate --check   # in CI
 ```
 
-Choose distinct TypeScript names for the client, namespaces, models and runtime
-exports. For example, name your settings model `ChatOptions` to keep
-`WebSocketOptions` available for the transport.
+Install the generated Python package or add `src` to `PYTHONPATH`.
+Build the TypeScript package with `pnpm exec tsc -p frontend/tasks-client`
+and install it locally.
 
 Do not edit the generated files. For a contract from another service, save it as
 `contracts/openrpc.json` next to the configuration and omit `app`. See
@@ -44,7 +44,7 @@ Do not edit the generated files. For a contract from another service, save it as
 ```python
 from tasks_client import TasksClient
 
-async with TasksClient.connect(base_url="wss://api.example.com") as client:
+async with TasksClient("https://api.example.com") as client:
     task = await client.tasks.create(title="Write docs")
     async with client.tasks.updated() as updates:
         async for update in updates:
@@ -52,38 +52,26 @@ async with TasksClient.connect(base_url="wss://api.example.com") as client:
 ```
 
 ```ts
-await using client = await TasksClient.connect({
-  baseUrl: "wss://api.example.com",
-});
+import { createClient } from "@example/tasks";
+
+await using client = createClient({ baseUrl: "https://api.example.com" });
 const task = await client.tasks.create({ title: "Write docs" });
 ```
 
-Close clients explicitly with `await client.aclose()` in Python or
-`await client.close()` in TypeScript.
-
-In Python, pass `headers=` to authenticate. An async function runs again for each
-connection, so it can refresh the token:
-
-```python
-async def auth_headers() -> dict[str, str]:
-    return {"Authorization": f"Bearer {await tokens.current()}"}
-
-
-async with TasksClient.connect(headers=auth_headers) as client:
-    ...
-```
-
-Browsers cannot send headers. Use
-[connection tickets](03-connections-and-lifecycle.md#authentication-and-credential-expiry).
+Clients connect on first use. Outside a context manager, close the client with
+`await client.aclose()` in Python or `await client.close()` in TypeScript.
+Set [credentials](03-connections-and-lifecycle.md#authentication-and-credential-expiry)
+through `auth`.
 
 ## Connection options
+
+Pass these in `websocket=WebSocketOptions(...)` or `websocket: { ... }`.
 
 | Python | TypeScript | Default | Effect |
 | --- | --- | --- | --- |
 | `request_timeout_seconds` | `requestTimeoutMs` | 30 seconds | Covers the whole call, including connecting and retries. |
-| `lazy` | `lazy` | Off | Open a socket on the first call. |
 | `reconnect` | `reconnect` | Off | Recover from a dropped connection. |
-| `reconnect_max_attempts` | `reconnectMaxAttempts` | Unlimited | Attempts per outage. |
+| `reconnect_max_attempts` | `reconnectMaxAttempts` | Unlimited, 3 with TypeScript auth | Attempts per outage. |
 | `retry_attempts` | `retryAttempts` | 0 | Extra attempts per call. |
 | `retry_attempt_timeout_seconds` | `retryAttemptTimeoutMs` | None | Limit for each attempt. |
 | `stream_queue_size` | `streamQueueSize` | 100 | Pending messages per connection and per consumer. |
@@ -120,17 +108,20 @@ call, wrap it in `asyncio.timeout(seconds)`.
 ## Reconnect
 
 ```python
-async with TasksClient.connect(reconnect=True, reconnect_max_attempts=5) as client:
-    cause = await client.closed
+from tasks_client import WebSocketOptions
+
+options = WebSocketOptions(reconnect=True, reconnect_max_attempts=5)
+async with TasksClient(base_url, websocket=options) as client:
+    tasks = await client.tasks.list()
 ```
 
-`client.state` is `connecting`, `connected`, `reconnecting` or `closed`.
-`client.closed` resolves when the client gives up, with the cause, or when you
-close it.
+Track each connection with `on_state_change` or `onStateChange`. A
+[session](01-methods-and-namespaces.md#session-connections) has its own
+`state` and `closed` properties.
 
 | Event | With reconnect enabled |
 | --- | --- |
-| First connection fails | Fails at once. With `lazy`, retries like a lost connection |
+| First connection fails | Retries for shared calls. A session fails at once. |
 | Connection lost, or closed with 1001, 1012 or 1013 | Reconnects with increasing delays |
 | Closed with 1008 `credentials_expired` | Renews the credentials and reconnects |
 | HTTP 401, 403 or 404, or any other policy or protocol close | Stops |
@@ -145,9 +136,10 @@ Message streams reopen after a reconnect but can miss updates. Pass `on_reopen` 
 TypeScript clients with cookies can renew the session first:
 
 ```ts
-const client = await TasksClient.connect({
-  reconnect: true,
-  onCredentialsExpired: ({ signal }) => renewSession(signal),
+const client = createClient({
+  baseUrl,
+  websocket: { reconnect: true },
+  auth: { onCredentialsExpired: ({ signal }) => renewSession(signal) },
 });
 ```
 
@@ -171,27 +163,24 @@ still be running during a retry.
 
 ## Multiple connections
 
-A contract can route methods to several connections. The client opens all of them, or
-each on first use with `lazy=True`. Override the address of one connection by name:
+Override the address of one connection by name.
 
 ```python
-from tasks_client import ConnectionName, TasksClient
+from tasks_client import ConnectionName, TasksClient, WebSocketOptions
 
-async with TasksClient.connect(
-    base_url="wss://stage.example.com",
+options = WebSocketOptions(
     connections={ConnectionName.MEDIA: "wss://media.stage.example.com/ws"},
-) as client:
+)
+async with TasksClient("https://stage.example.com", websocket=options) as client:
     ...
 ```
 
 ```ts
-const client = await TasksClient.connect({
-  baseUrl: "wss://stage.example.com",
-  connections: { media: "wss://media.stage.example.com/ws" },
+const client = createClient({
+  baseUrl: "https://stage.example.com",
+  websocket: { connections: { media: "wss://media.stage.example.com/ws" } },
 });
 ```
-
-`client.states` holds the state of each connection.
 
 ## Keepalive
 
@@ -236,7 +225,7 @@ connecting again can help.
 ## Client middleware and per-attempt outcomes
 
 Middleware wraps every attempt, including retries. Read `call.outcome` after the
-call for its result or error and its `duration` in seconds:
+call for its result or error and `duration_seconds` or `durationMs`.
 
 ```python
 from contextlib import asynccontextmanager
@@ -271,8 +260,19 @@ const metrics = {
 
 ## Custom transports
 
-Pass a transport or connection map to `with_transports()` or `withTransports()`.
-To transfer ownership, set `close_transport=True` or `closeTransport: true`.
+Inject a `ClientTransport` or a map keyed by connection name.
+
+```python
+from tasks_client import WebSocketAdapter
+
+async with TasksClient(base_url, websocket=WebSocketAdapter(transports=fake)) as api:
+    await api.tasks.list()
+```
+
+In TypeScript, pass `websocket: { transports: fake }`. Sessions reuse the
+supplied transports. Use a socket factory for fresh connections and built-in
+authentication. To close adapters with the client, set `close_transport=True`
+or `closeTransport: true`.
 
 Supply `stream_messages()` or `streamMessages(signal)` as an async iterator
 of JSON-RPC messages with a `params.streamId`. Start receiving before the open

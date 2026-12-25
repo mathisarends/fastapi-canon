@@ -2,6 +2,7 @@ export { createClient, type CalculatorClient } from "./client.js";
 export type {
   ClientOptions,
   WebSocketOptions,
+  WebSocketAdapter,
   WebSocketConnectOptions,
 } from "./context.js";
 export type {
@@ -20,6 +21,7 @@ export {
   type ValidationIssue,
 } from "./runtime/problem.js";
 export type {
+  ClientTransport,
   WebSocketClientCall,
   WebSocketClientCallOutcome,
   WebSocketClientMiddleware,

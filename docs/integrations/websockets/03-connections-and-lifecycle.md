@@ -198,18 +198,24 @@ other 1008 as final.
 ### Refresh credentials in Python
 
 ```python
-async def headers():
-    return {"Authorization": f"Bearer {await credentials.refresh()}"}
+from my_sdk import ApiClient, AuthContext, ClientAuth, WebSocketOptions
 
 
-connection = ApiClient.connect(
-    headers=headers,
-    reconnect=True,
-    reconnect_max_attempts=3,
-)
+async def headers(context: AuthContext) -> dict[str, str]:
+    return {"Authorization": f"Bearer {await credentials.current()}"}
+
+
+async def renew(context: AuthContext) -> None:
+    await credentials.refresh()
+
+
+auth = ClientAuth(get_credentials=headers, on_credentials_expired=renew)
+options = WebSocketOptions(reconnect=True, reconnect_max_attempts=3)
+async with ApiClient(base_url, auth=auth, websocket=options) as client:
+    await client.ping()
 ```
 
-The function runs for every new connection.
+The client requests headers for each new connection.
 
 ### Refresh credentials in the browser
 
@@ -217,19 +223,20 @@ Browsers cannot set headers on a WebSocket. Fetch a short-lived, single-use tick
 over HTTPS and add it to the URL:
 
 ```typescript
-const client = await ApiClient.connect({
-  reconnect: true,
-  credentials: async ({ url, subprotocols }, signal) => {
-    const ticket = await fetchConnectionTicket({ signal });
-    const authenticated = new URL(url);
-    authenticated.searchParams.set("ticket", ticket);
-    return { url: authenticated, subprotocols };
+const client = createClient({
+  baseUrl,
+  websocket: { reconnect: true },
+  auth: {
+    async getCredentials({ transport, signal }) {
+      if (transport !== "websocket") return {};
+      return { query: { ticket: await fetchConnectionTicket({ signal }) } };
+    },
   },
 });
 ```
 
-With `credentials`, the client stops after three failed attempts unless you set
-`reconnectMaxAttempts`.
+With `auth`, the TypeScript client stops after three failed attempts unless you
+set `websocket.reconnectMaxAttempts`.
 
 ### Security checklist
 

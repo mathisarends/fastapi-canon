@@ -169,9 +169,8 @@ terminal = Router(
 
 The router needs a namespace. Name the routers it includes `terminal.<name>`.
 
-The [`app-sdk`](../../06-codegen.md#websocket-connections) offers these operations only
-on a session from `api.terminal.connect()`. With the standalone clients, open a
-separate client for each session.
+Access these operations on the [session](../../06-codegen.md#websocket-connections)
+returned by `api.terminal.connect()`.
 
 ## Contract version
 

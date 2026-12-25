@@ -252,6 +252,11 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   or call TypeScript `createClient({ baseUrl })`. Import socket bindings from
   `<package>.websocket.bindings` or `<package-name>/bindings/<module>`.
   Move handwritten `tsconfig.json` files aside before generating an npm package.
+- Replace `with_transports(fake)` with `websocket=WebSocketAdapter(transports=fake)`
+  and `withTransports(fake)` with `websocket: { transports: fake }` on the SDK.
+  Use `on_state_change` / `onStateChange` for shared connection state.
+  Set `websocket` options on the client and supply credentials through `auth`.
+  Shared connections open on first use. Open sessions with `api.terminal.connect()`.
 
 ### Added
 

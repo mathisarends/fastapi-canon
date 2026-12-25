@@ -208,3 +208,50 @@ async def test_socket_urls_follow_the_same_explicit_base_as_live_connections(
     options = client.WebSocketOptions(base_url="wss://channels.test")
     async with client.ApiClient("https://api.test", websocket=options) as api:
         assert api.sessions.chat_url(room="hi") == "wss://channels.test/sessions/hi"
+
+
+class Adapter:
+    def __init__(self) -> None:
+        self.closes = 0
+
+    async def request(self, method, params=None, *, metadata=None):
+        if method == "terminal.write":
+            return params["data"]
+        assert method == "ping"
+        return "from adapter"
+
+    async def stream_messages(self):
+        for item in ():
+            yield item
+
+    async def aclose(self) -> None:
+        self.closes += 1
+
+
+@pytest.mark.parametrize(
+    ("options", "closes"), [({}, 0), ({"close_transport": True}, 1)]
+)
+async def test_custom_transports_are_borrowed_until_the_owner_closes(
+    sdk: ModuleType,
+    options: dict[str, bool],
+    closes: int,
+) -> None:
+    transport = Adapter()
+    adapter = sdk.WebSocketAdapter(transports=transport, **options)
+    async with sdk.ApiClient("https://unused.test", websocket=adapter) as api:
+        assert await api.ping() == "from adapter"
+        async with api.terminal.connect() as session:
+            assert await session.write(data="hello") == "hello"
+        assert not transport.closes
+        assert await api.ping() == "from adapter"
+    await api.aclose()
+    assert transport.closes == closes
+
+
+def test_adapter_options_correspond_to_custom_transports(sdk: ModuleType) -> None:
+    hints = get_type_hints(sdk.WebSocketAdapter)
+    parameters = get_type_hints(sdk.websocket.WebSocketClient.with_transports)
+    parameters.pop("return")
+    assert hints == parameters
+    assert sdk.WebSocketAdapter.__required_keys__ == {"transports"}
+    assert sdk.ClientTransport is sdk.websocket.ClientTransport

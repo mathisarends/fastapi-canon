@@ -124,3 +124,33 @@ try {
 } finally {
   await recovering.close();
 }
+
+for (const closeTransport of [undefined, true]) {
+  let closes = 0;
+  const custom = createClient({
+    baseUrl: "https://unused.test",
+    websocket: {
+      transports: {
+        async request(method, params) {
+          if (method === "terminal.write") return params.data;
+          assert.equal(method, "ping");
+          return "from adapter";
+        },
+        async *streamMessages() {},
+        async close() {
+          closes++;
+        },
+      },
+      closeTransport,
+    },
+  });
+  assert.equal(await custom.ping(), "from adapter");
+  const session = await custom.terminal.connect();
+  assert.equal(await session.write({ data: "hello" }), "hello");
+  await session.close();
+  assert.equal(closes, 0);
+  assert.equal(await custom.ping(), "from adapter");
+  await custom.close();
+  await custom.close();
+  assert.equal(closes, closeTransport ? 1 : 0);
+}

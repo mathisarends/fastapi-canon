@@ -7,6 +7,7 @@ from .problem import ProblemError as ProblemError
 from .problem import ProtocolError as ProtocolError
 from .problem import TransportError as TransportError
 from .problem import ValidationIssue as ValidationIssue
+from .websocket import ClientTransport as ClientTransport
 from .websocket import ConnectionName as ConnectionName
 from .websocket import Endpoint as Endpoint
 from .websocket import WebSocketClientCall as WebSocketClientCall
@@ -29,5 +30,6 @@ from .websocket import WebSocketStreamInfo as WebSocketStreamInfo
 from .websocket import WebSocketStreamOverflowHandler as WebSocketStreamOverflowHandler
 from .websocket import WebSocketStreamValidationError as WebSocketStreamValidationError
 from .websocket import WebSocketTransportError as WebSocketTransportError
+from .websocket.client import WebSocketAdapter as WebSocketAdapter
 from .websocket.client import WebSocketOptions as WebSocketOptions
 from .websocket.client import WebSocketStateHandler as WebSocketStateHandler

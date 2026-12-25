@@ -213,7 +213,7 @@ Configure the OpenTelemetry API with a W3C propagator and a context manager:
 
 ```ts
 import { context, propagation } from "@opentelemetry/api";
-import type { WebSocketClientMiddleware } from "./generated";
+import { createClient, type WebSocketClientMiddleware } from "@example/tasks";
 
 const tracing: WebSocketClientMiddleware = {
   async request(call, next) {
@@ -226,7 +226,7 @@ const tracing: WebSocketClientMiddleware = {
   },
 };
 
-const client = await TasksClient.connect({ middleware: [tracing] });
+const client = createClient({ baseUrl, websocket: { middleware: [tracing] } });
 ```
 
 You can also pass `metadata` in the options of a single call.

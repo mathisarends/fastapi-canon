@@ -34,6 +34,7 @@ _RESERVED = frozenset(
         "StreamClient",
         "WebSocketClient",
         "WebSocketOptions",
+        "WebSocketAdapter",
         "WebSocketStateHandler",
     }
 )
@@ -357,7 +358,11 @@ def package_exports(
     if "sse" in flags:
         groups["sse"] = ("RequestOptions", "EventStreamError", "EventStreamParseError")
     if "websocket" in flags:
-        groups["websocket.client"] = ("WebSocketOptions", "WebSocketStateHandler")
+        groups["websocket.client"] = (
+            "WebSocketOptions",
+            "WebSocketAdapter",
+            "WebSocketStateHandler",
+        )
         groups["websocket"] = (
             *websocket_types(dedicated_only="dedicated_only" in flags),
             *websocket_errors(flags),
