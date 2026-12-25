@@ -32,8 +32,8 @@ as needed. `client-name` names the Python class or TypeScript interface.
 
 Both targets accept `include-tags = ["projects"]`
 and `include-operations = ["projects.get", "projects.events"]` for HTTP and SSE.
-Operations must match a selected tag and ID when both filters are set. Unknown
-tags and missing or excluded IDs fail generation. These filters leave WebSockets unchanged.
+Both filters must match when set. Unknown tags and excluded or missing IDs
+fail generation. Only referenced models remain. WebSockets stay unchanged.
 
 For [typed socket sessions](integrations/websockets/05-sockets.md#configure-a-typescript-session),
 set `bindings = ["room_binding:BINDING"]`. Keep the module beside the config
@@ -220,7 +220,7 @@ For live exports, `--app` overrides `codegen.app`, which overrides the
 Use `--offline` or omit all three for saved contracts.
 
 Commit clients, manifests and contracts.
-`--check --diff` leaves clients unchanged and exits with `0` for clean, `1` for drift
+`--check` and `--diff` preserve clients and diagnostic reports. Expect `0` when clean, `1` for drift
 or `2` for errors. Regeneration preserves handwritten files. After an interruption, keep any `.pending` file and rerun generation.
 Configure [SSE diagnostics](integrations/sse/02-codegen.md#source-diagnostics-and-ci-policy) separately.
 

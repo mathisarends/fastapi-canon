@@ -247,6 +247,10 @@ you register handlers after creating a `Feature`.
 
 #### SDK targets and files
 
+- When filtering HTTP or SSE by tag or operation, remove imports and
+  `model-names` entries for excluded schemas. Run `generate` without `--check`
+  or `--diff` to update diagnostic reports.
+
 - Keep the manifest when rerunning `write_generated_files`. It now protects
   unowned files by default. Choose distinct output paths even on filesystems
   that distinguish letter case. After an interrupted run, keep the `.pending`

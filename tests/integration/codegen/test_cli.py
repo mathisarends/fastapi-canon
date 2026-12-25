@@ -290,9 +290,18 @@ def test_strict_sse_diagnostics_can_be_reviewed_before_any_generation(
     assert _run(project).returncode == 0
     accepted = json.loads((project / "diagnostics.json").read_text())["diagnostics"]
     assert accepted and all(item["accepted"] for item in accepted)
+    report = project / "diagnostics.json"
+    report.write_text("under review")
     before = _artifacts(project)
     assert _run(project, "--check").returncode == 0
+    assert report.read_text() == "under review"
     assert _artifacts(project) == before
+    report.unlink()
+    assert _run(project, "--diff").returncode == 0
+    assert not report.exists()
+    (project / "allowances.json").write_text('{"allow": []}')
+    assert _run(project, "--check").returncode == 2
+    assert not report.exists()
 
 
 @pytest.mark.parametrize(
