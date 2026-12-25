@@ -243,10 +243,12 @@ async with client.uploads.audio() as upload:
         await upload.send(pcm)
 ```
 
-Both clients wait up to 30 seconds for the server to accept an upload.
-In TypeScript, call `await upload.end()` before disposal to finish the upload.
-To wait without a limit, use `await upload.end(timeout_seconds=None)`
+In TypeScript, await `upload.end()` before disposal. Both clients wait up to
+30 seconds. To wait without a limit, use `await upload.end(timeout_seconds=None)`
 in Python or `await upload.end({ timeoutMs: null })` in TypeScript.
+
+Only a normal server close (`1000`) confirms the upload. A local abort raises
+`WebSocketClosedError`. A peer going away (`1001`) raises `WebSocketFailedError`.
 
 ### Send and receive
 

@@ -59,7 +59,8 @@ class FakeStreamSocket {
     if (typeof data === "string") {
       if (data !== '{"type":"end"}') throw new Error(`Unexpected text ${data}`);
       this.inputEnded = true;
-      setTimeout(() => this.#end());
+      if (this.url.includes("immediate")) this.#end();
+      else setTimeout(() => this.#end());
       return;
     }
     const bytes =
@@ -84,6 +85,8 @@ class FakeStreamSocket {
       this.#close(1000, "");
     } else if (this.received.includes("hang")) {
       return;
+    } else if (this.received.includes("depart")) {
+      this.#close(1001, "going away");
     } else if (this.received.includes("fail")) {
       this.#close(1011, "Internal error");
     } else {
@@ -170,6 +173,37 @@ async function main(): Promise<void> {
   assert(timeout instanceof ApiError, "wrong base");
   assert(timeout.timeoutMs === 10, `timeout ${timeout.timeoutMs}`);
   await hanging.close();
+
+  const interrupted = await client.uploads.audio({ sessionId: "abort" });
+  await interrupted.send(encoder.encode("hang"));
+  const ending = rejection(interrupted.end({ timeoutMs: null }));
+  await Promise.resolve();
+  await interrupted.close();
+  assert((await ending) instanceof WebSocketClosedError, "local close aborts end()");
+  assert((await rejection(interrupted.end())) instanceof WebSocketClosedError,
+    "repeated end cannot turn an aborted upload into success");
+
+  const immediate = await client.uploads.audio({ sessionId: "immediate" });
+  await immediate.send(encoder.encode("fail"));
+  const rejected = await rejection(immediate.end());
+  assert(rejected instanceof WebSocketFailedError && rejected.closeCode === 1011,
+    "synchronous close events preserve server rejection");
+
+  const departing = await client.uploads.audio({ sessionId: "depart" });
+  await departing.send(encoder.encode("depart"));
+  const gone = await rejection(departing.end());
+  assert(gone instanceof WebSocketFailedError && gone.closeCode === 1001,
+    "going away does not confirm the upload");
+
+  const stop = new AbortController();
+  const stopped = await client.uploads.audio(
+    { sessionId: "signal" }, { signal: stop.signal },
+  );
+  await stopped.send(encoder.encode("hang"));
+  const halted = rejection(stopped.end({ timeoutMs: null }));
+  await Promise.resolve();
+  stop.abort();
+  assert((await halted) instanceof WebSocketClosedError, "abort interrupts end()");
 
   const aborted = await client.uploads.audio({ sessionId: "s3" });
   await aborted.send(encoder.encode("partial"));
