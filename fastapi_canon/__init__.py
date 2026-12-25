@@ -33,14 +33,14 @@ if TYPE_CHECKING:
         gate,
     )
     from .service import Service
-    from .websockets.namespace import WebSocket
+    from .websockets.websocket import WebSocket
 else:
 
     def __getattr__(name: str) -> object:
         if name not in __all__:
             raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
         if name == "WebSocket":
-            module = "websockets.namespace"
+            module = "websockets.websocket"
         elif name == "export_contracts":
             module = "contracts"
         elif name == "Service":

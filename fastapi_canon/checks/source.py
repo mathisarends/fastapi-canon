@@ -199,7 +199,7 @@ _ITERATORS = frozenset(
     )
 )
 _SOCKET_DECLARATIONS = frozenset(
-    {"fastapi_canon.WebSocket", "fastapi_canon.websockets.namespace.WebSocket"}
+    {"fastapi_canon.WebSocket", "fastapi_canon.websockets.websocket.WebSocket"}
 )
 _API_ROUTERS = frozenset(
     {"fastapi_canon.Router", "fastapi_canon.routing.api_router.Router"}

@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from time import time
 
 import pytest
-from fastapi_canon import Error, Inject, authenticated
+from fastapi_canon import Error, Inject, Router, authenticated
 from fastapi_canon.routing import GateScope
 from fastapi_canon.websockets import (
     Connection,
@@ -13,13 +13,13 @@ from fastapi_canon.websockets import (
     Socket,
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
+from fastapi_canon.websockets.groups import binary_stream
 from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.testing import InMemorySocket, InMemorySocketFactory
 from starlette.requests import HTTPConnection
 
 from tests.fixtures.lifetimes import cancelling
-from tests.fixtures.websocket_calls import socket_of
+from tests.fixtures.websocket_calls import group_of, socket_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.tasks import TrackedApp, serve
 
@@ -31,18 +31,18 @@ class Login:
 
 
 def expiring_app(*, middleware=()):
-    channel = WebSocketNamespace("expiry")
+    router = Router(namespace="expiry")
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> str:
         return "pong"
 
-    @binary_stream(channel)
+    @binary_stream(group_of(router))
     async def frames() -> AsyncIterator[bytes]:
         await asyncio.Future()
         yield b"frame"
 
-    @socket_of(channel)
+    @socket_of(router)
     async def raw(socket: Inject[Socket]) -> None:
         await asyncio.Future()
 
@@ -54,14 +54,14 @@ def expiring_app(*, middleware=()):
         return Login()
 
     service = ServiceDefinition(middleware=middleware)
-    service.socket("/ws", namespaces=[channel])
+    service.socket("/ws", groups=[group_of(router)])
     service.stream("/binary", frames)
     service.socket("/raw", raw)
     return TrackedApp(app_for(service, requires=signed_in))
 
 
 def app_expired_by_handler(timestamp):
-    @socket_of(WebSocketNamespace("expiry"))
+    @socket_of(Router(namespace="expiry"))
     async def raw(socket: Inject[Socket], connection: Inject[Connection]) -> None:
         connection.expire_at(timestamp)
         await asyncio.Future()
@@ -205,19 +205,19 @@ async def test_expiry_interrupts_accepted_connection_initialization(
             if phase == "activity":
                 await block()
 
-    channel = WebSocketNamespace("expiry")
+    router = Router(namespace="expiry")
 
-    @binary_stream(channel)
+    @binary_stream(group_of(router))
     async def frames(dependency: Inject[Dependency]) -> AsyncIterator[bytes]:
         raise AssertionError("Expired connection must not start a stream")
         yield b""
 
-    @socket_of(channel)
+    @socket_of(router)
     async def raw(socket: Inject[Socket], dependency: Inject[Dependency]) -> None:
         raise AssertionError("Expired connection must not start a handler")
 
     service = ServiceDefinition(middleware=[Instrumentation()])
-    service.socket("/ws", namespaces=[channel])
+    service.socket("/ws", groups=[group_of(router)])
     service.stream("/binary", frames)
     service.socket("/raw", raw)
     socket = InMemorySocket(path)

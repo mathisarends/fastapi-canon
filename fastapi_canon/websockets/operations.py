@@ -7,12 +7,12 @@ from typing import Any, Unpack, overload
 from fastapi_canon.error import AnyError
 from fastapi_canon.routing import Requirements, reject_direct_options
 
-from .namespace import WebSocketNamespace
+from .groups import OperationGroup
 from .options import MethodOptions, StreamOptions
 
 
 class WebSocketRoutes:
-    def __init__(self, group: WebSocketNamespace) -> None:
+    def __init__(self, group: OperationGroup) -> None:
         self._group = group
 
     @overload

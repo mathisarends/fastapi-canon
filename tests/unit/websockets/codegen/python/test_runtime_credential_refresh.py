@@ -1,13 +1,13 @@
 import asyncio
 
 import pytest
-from fastapi_canon import Error, authenticated
+from fastapi_canon import Error, Router, authenticated
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import BaseModel
 from starlette.requests import HTTPConnection
 
+from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 
 FUTURE = 4_000_000_000
@@ -40,12 +40,12 @@ async def test_expiry_refreshes_python_headers_or_stops_on_denial(
     client_module, expiry_clock, reject_refresh, settles
 ):
     headers_seen, states = [], asyncio.Queue()
-    channel = WebSocketNamespace("greeting")
+    router = Router(namespace="greeting")
 
     class Params(BaseModel):
         name: str
 
-    @channel.method()
+    @router.ws.method()
     async def say(params: Params) -> dict[str, str]:
         return {"text": params.name}
 
@@ -60,7 +60,7 @@ async def test_expiry_refreshes_python_headers_or_stops_on_denial(
         return Login()
 
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=[channel])
+    service.socket("/ws", groups=[group_of(router)])
     calls = 0
 
     async def headers():

@@ -2,11 +2,12 @@ import asyncio
 from types import SimpleNamespace
 
 import pytest
+from fastapi_canon import Router
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import BaseModel, TypeAdapter
 
+from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.helpers import closed_on_exit
 from tests.unit.websockets.codegen.transport_pool import Clock, Transport, pool
@@ -454,17 +455,17 @@ async def test_proactive_recovery_refreshes_headers_or_surfaces_permanent_reject
     settles,
     close,
 ):
-    channel = WebSocketNamespace("greeting")
+    router = Router(namespace="greeting")
 
     class Params(BaseModel):
         name: str
 
-    @channel.method()
+    @router.ws.method()
     async def say(params: Params) -> dict[str, str]:
         return {"text": params.name}
 
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=[channel])
+    service.socket("/ws", groups=[group_of(router)])
     states = asyncio.Queue()
     header_calls = 0
 

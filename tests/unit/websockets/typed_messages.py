@@ -1,8 +1,7 @@
 from typing import Literal
 
-from fastapi_canon import Inject
+from fastapi_canon import Inject, Router
 from fastapi_canon.websockets import Socket
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from pydantic import BaseModel, ConfigDict, Field
 
 from tests.fixtures.websocket_calls import socket_of
@@ -26,10 +25,10 @@ class Ready(BaseModel):
 type Output = Pong | Ready
 type SessionSocket = Socket[Ping, Output]
 
-channel = WebSocketNamespace("sessions")
+router = Router(namespace="sessions")
 
 
-@socket_of(channel)
+@socket_of(router)
 async def session(socket: Inject[SessionSocket]) -> None:
     await socket.send(Ready())
     async for message in socket:

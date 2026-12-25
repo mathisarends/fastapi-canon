@@ -35,4 +35,20 @@ def test_options_beside_a_function_are_rejected(
         getattr(router.ws, operation)(handler, **options)
 
     assert f"router.ws.{called}" in str(raised.value)
-    assert not router.declares_operations
+    getattr(router.ws, operation)()(handler)
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "websocket_group",
+        "owned_websocket",
+        "websocket_mounted",
+        "mounted_websocket",
+        "websocket_children",
+        "declares_websocket",
+        "declares_operations",
+    ],
+)
+def test_router_exposes_only_the_websocket_decorators(name: str) -> None:
+    assert not hasattr(Router(), name)

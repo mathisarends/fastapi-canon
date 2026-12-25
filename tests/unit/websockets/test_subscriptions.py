@@ -5,14 +5,13 @@ from contextlib import asynccontextmanager
 from typing import cast
 
 import pytest
-from fastapi_canon import Error
+from fastapi_canon import Error, Router
 from fastapi_canon.websockets import Limits, Middleware
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.lifetimes import cancelling, closed_after
-from tests.fixtures.websocket_calls import server_for
+from tests.fixtures.websocket_calls import group_of, server_for
 from tests.fixtures.websockets import CamelModel, app_for
 from tests.unit.websockets.deadlines import ControlledDeadlines
 from tests.unit.websockets.tasks import serve, served
@@ -33,7 +32,7 @@ async def test_subscription_ack_is_not_followed_by_a_second_response(
     clock = ControlledDeadlines(monkeypatch)
     exiting, started, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
     responses = []
-    channel = WebSocketNamespace("session")
+    router = Router(namespace="session")
 
     class BlockingCleanup(Middleware):
         @asynccontextmanager
@@ -42,7 +41,7 @@ async def test_subscription_ack_is_not_followed_by_a_second_response(
             exiting.set()
             await asyncio.Future()
 
-    @channel.stream()
+    @router.ws.stream()
     async def events() -> AsyncIterator[int]:
         started.set()
         await release.wait()
@@ -52,12 +51,12 @@ async def test_subscription_ack_is_not_followed_by_a_second_response(
         responses.append(json.loads(message))
 
     session = SubscriptionSession(
-        channel.protocol.subscriptions,
+        group_of(router).protocol.subscriptions,
         EmptyResolver(),
         send,
         limit=1,
         server=server_for(
-            channel,
+            router,
             limits=Limits(request_timeout_seconds=5),
             middleware=[BlockingCleanup()],
         ),
@@ -91,14 +90,14 @@ async def test_deadline_bounds_subscription_handshake_but_does_not_limit_stream(
     stream_started = asyncio.Event()
     release_stream = asyncio.Event()
     stream_stopped = asyncio.Event()
-    channel = WebSocketNamespace("session")
+    router = Router(namespace="session")
 
-    @channel.method(timeout_seconds=None)
+    @router.ws.method(timeout_seconds=None)
     async def occupy() -> None:
         entered.set()
         await asyncio.Future()
 
-    @channel.stream()
+    @router.ws.stream()
     async def events() -> AsyncIterator[str]:
         stream_started.set()
         try:
@@ -110,7 +109,7 @@ async def test_deadline_bounds_subscription_handshake_but_does_not_limit_stream(
     service = ServiceDefinition(
         limits=Limits(max_concurrency=1, request_timeout_seconds=5)
     )
-    service.socket("/ws", namespaces=[channel])
+    service.socket("/ws", groups=[group_of(router)])
     socket = InMemorySocket("/ws")
     async with asyncio.timeout(2), served(service, socket):
         await socket.client_send(
@@ -182,18 +181,18 @@ SESSION_MISSING = Error(
 
 
 def session_service(raises):
-    channel = WebSocketNamespace("session")
+    router = Router(namespace="session")
 
-    @channel.stream(raises=raises)
+    @router.ws.stream(raises=raises)
     async def events(params: SessionParams) -> AsyncIterator[SessionEvent]:
         yield SessionEvent(value="first")
         raise SessionMissing(params.session_id)
 
-    @channel.method(raises=[SESSION_MISSING])
+    @router.ws.method(raises=[SESSION_MISSING])
     async def lookup() -> None: ...
 
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=[channel])
+    service.socket("/ws", groups=[group_of(router)])
     return service
 
 
@@ -238,10 +237,10 @@ async def test_undeclared_subscription_failures_are_internal_errors(caplog) -> N
 
 async def test_subscription_params_notifications_and_cleanup() -> None:
     async with asyncio.timeout(10):
-        channel = WebSocketNamespace("session")
+        router = Router(namespace="session")
         stopped = asyncio.Event()
 
-        @channel.stream()
+        @router.ws.stream()
         async def events(params: SessionParams) -> AsyncIterator[SessionEvent]:
             try:
                 yield SessionEvent(value=params.session_id)
@@ -250,7 +249,7 @@ async def test_subscription_params_notifications_and_cleanup() -> None:
                 stopped.set()
 
         service = ServiceDefinition()
-        service.socket("/ws", namespaces=(channel,))
+        service.socket("/ws", groups=[group_of(router)])
         socket = InMemorySocket("/ws")
         task = asyncio.create_task(serve(service, socket))
         await asyncio.sleep(0)
@@ -312,15 +311,15 @@ async def test_subscription_params_notifications_and_cleanup() -> None:
 
 async def test_stream_limit_and_contract() -> None:
     async with asyncio.timeout(10):
-        channel = WebSocketNamespace("session")
+        router = Router(namespace="session")
 
-        @channel.stream()
+        @router.ws.stream()
         async def events(params: SessionParams) -> AsyncIterator[SessionEvent]:
             await asyncio.Future()
             yield SessionEvent(value=params.session_id)
 
         service = ServiceDefinition(limits=Limits(max_streams=1))
-        service.socket("/ws", namespaces=(channel,))
+        service.socket("/ws", groups=[group_of(router)])
         document = contract_of(service, title="Session").to_openrpc()
         assert document["x-canon-streams"][0]["name"] == "session.events"
         socket = InMemorySocket("/ws")
@@ -347,9 +346,9 @@ def blocked_handshake_session(sending, release, responses):
     from fastapi_canon.websockets.dependencies import EmptyResolver
     from fastapi_canon.websockets.subscriptions import SubscriptionSession
 
-    channel = WebSocketNamespace("session")
+    router = Router(namespace="session")
 
-    @channel.stream()
+    @router.ws.stream()
     async def events() -> AsyncIterator[int]:
         await asyncio.Future()
         yield 1
@@ -361,11 +360,11 @@ def blocked_handshake_session(sending, release, responses):
         responses.append(json.loads(message))
 
     return SubscriptionSession(
-        channel.protocol.subscriptions,
+        group_of(router).protocol.subscriptions,
         EmptyResolver(),
         send,
         limit=1,
-        server=server_for(channel),
+        server=server_for(router),
     )
 
 
@@ -404,14 +403,14 @@ async def test_cancelled_blocked_handshake_releases_its_stream_slot():
 
 
 async def test_stream_cancel_is_idempotent_and_preserves_the_connection() -> None:
-    channel = WebSocketNamespace("jobs")
+    router = Router(namespace="jobs")
     stopped = asyncio.Event()
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> str:
         return "pong"
 
-    @channel.stream()
+    @router.ws.stream()
     async def progress() -> AsyncIterator[int]:
         try:
             yield 1
@@ -420,7 +419,7 @@ async def test_stream_cancel_is_idempotent_and_preserves_the_connection() -> Non
             stopped.set()
 
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=[channel])
+    service.socket("/ws", groups=[group_of(router)])
     async with (
         asyncio.timeout(5),
         WebSocketTestClient(app_for(service), "/ws") as client,
@@ -459,9 +458,9 @@ async def test_stream_cleanup_runs_before_its_scope_closes(exit_path, terminals)
     order: list[str] = []
     sent = []
     settled = asyncio.Event()
-    channel = WebSocketNamespace("jobs")
+    router = Router(namespace="jobs")
 
-    @channel.stream()
+    @router.ws.stream()
     async def progress() -> AsyncIterator[int]:
         try:
             yield cast(int, "invalid" if exit_path == "invalid_payload" else 1)
@@ -480,11 +479,11 @@ async def test_stream_cleanup_runs_before_its_scope_closes(exit_path, terminals)
             await asyncio.Event().wait()
 
     session = SubscriptionSession(
-        channel.protocol.subscriptions,
+        group_of(router).protocol.subscriptions,
         RecordedScope(order),
         send,
         limit=1,
-        server=server_for(channel),
+        server=server_for(router),
     )
     async with asyncio.timeout(2), closed_after(session):
         await session.handle(

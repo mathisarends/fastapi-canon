@@ -17,7 +17,7 @@ from fastapi_canon.websockets.errors import (
     RequestTimeoutError,
     ServerShuttingDownError,
 )
-from fastapi_canon.websockets.namespace import WebSocketNamespace, combine_snapshots
+from fastapi_canon.websockets.groups import OperationGroup, combine_snapshots
 from pydantic import BaseModel, ValidationError
 
 from tests.fixtures.contracts import contract_of
@@ -64,8 +64,8 @@ TASK_LOCKED = Error(
 )
 
 
-def _task_namespace() -> WebSocketNamespace:
-    tasks = WebSocketNamespace("tasks", raises=[TASK_NOT_FOUND])
+def _task_namespace() -> OperationGroup:
+    tasks = OperationGroup("tasks", raises=[TASK_NOT_FOUND])
 
     @tasks.method(raises=[TASK_LOCKED])
     async def update(params: TaskRef) -> None:
@@ -81,7 +81,7 @@ def _task_namespace() -> WebSocketNamespace:
 
 
 async def _call(
-    namespace: WebSocketNamespace, method: str, task_id: int | None = None
+    namespace: OperationGroup, method: str, task_id: int | None = None
 ) -> CallFailure:
     response = await server_for(namespace).handle(
         {
@@ -228,7 +228,7 @@ async def test_an_error_that_fails_to_render_becomes_an_internal_error(caplog) -
     def broken_detail(error: TaskLocked) -> str:
         raise ValueError("bad detail")
 
-    tasks = WebSocketNamespace("tasks")
+    tasks = OperationGroup("tasks")
     broken = Error(
         error=TaskLocked, status=409, code="task_locked", detail=broken_detail
     )
@@ -246,7 +246,7 @@ async def test_an_error_that_fails_to_render_becomes_an_internal_error(caplog) -
 
 def test_contract_describes_inherited_and_local_errors() -> None:
     service = ServiceDefinition()
-    service.socket("/tasks", namespaces=(_task_namespace(),))
+    service.socket("/tasks", groups=(_task_namespace(),))
     document = contract_of(service).to_openrpc()
 
     update = next(m for m in document["methods"] if m["name"] == "tasks.update")
@@ -264,8 +264,8 @@ def test_contract_describes_inherited_and_local_errors() -> None:
     ]
 
 
-def _nested_namespaces() -> WebSocketNamespace:
-    root = WebSocketNamespace("tasks", raises=[TASK_NOT_FOUND])
+def _nested_namespaces() -> OperationGroup:
+    root = OperationGroup("tasks", raises=[TASK_NOT_FOUND])
     child = root.namespace("admin", raises=[TASK_LOCKED])
 
     @root.method()
@@ -334,7 +334,7 @@ async def test_a_declared_subclass_wins_over_its_declared_base(
     task_id: int, code: str
 ) -> None:
     archived = Error(error=ArchivedTaskNotFound, status=410, code="task_archived")
-    tasks = WebSocketNamespace("tasks", raises=[TASK_NOT_FOUND, archived])
+    tasks = OperationGroup("tasks", raises=[TASK_NOT_FOUND, archived])
 
     @tasks.method()
     async def read(params: TaskRef) -> None:
@@ -348,7 +348,7 @@ async def test_a_declared_subclass_wins_over_its_declared_base(
 
 @pytest.mark.parametrize("kind", ["method", "stream"])
 def test_a_second_error_for_an_exception_is_rejected_at_registration(kind) -> None:
-    channel = WebSocketNamespace("tasks", raises=[TASK_NOT_FOUND])
+    channel = OperationGroup("tasks", raises=[TASK_NOT_FOUND])
     gone = Error(error=TaskNotFound, status=410, code="gone")
 
     async def read() -> None: ...
@@ -374,9 +374,9 @@ def test_a_second_error_for_an_exception_is_rejected_at_registration(kind) -> No
 def test_conflicting_namespace_errors_are_rejected_at_creation() -> None:
     gone = Error(error=TaskNotFound, status=410, code="gone")
     with pytest.raises(ErrorConfigurationError, match="TaskNotFound"):
-        WebSocketNamespace("tasks", raises=[TASK_NOT_FOUND, gone])
+        OperationGroup("tasks", raises=[TASK_NOT_FOUND, gone])
 
-    root = WebSocketNamespace("tasks", raises=[TASK_NOT_FOUND])
+    root = OperationGroup("tasks", raises=[TASK_NOT_FOUND])
     with pytest.raises(ErrorConfigurationError, match="TaskNotFound"):
         root.namespace("admin", raises=[gone])
     assert root.children == ()
@@ -392,12 +392,12 @@ def test_conflicting_namespace_errors_are_rejected_at_creation() -> None:
 )
 def test_raises_only_accepts_errors(raises) -> None:
     with pytest.raises(ErrorConfigurationError, match="Error instance"):
-        WebSocketNamespace("tasks", raises=raises)
+        OperationGroup("tasks", raises=raises)
 
 
-@pytest.mark.parametrize("owner", [ServiceDefinition, WebSocketNamespace])
+@pytest.mark.parametrize("owner", [ServiceDefinition, OperationGroup])
 @pytest.mark.parametrize("removed", ["errors", "rejects", "error_mapper"])
 def test_error_mappings_beside_raises_are_removed(owner, removed) -> None:
-    expected = TypeError if owner is WebSocketNamespace else ConfigurationError
+    expected = TypeError if owner is OperationGroup else ConfigurationError
     with pytest.raises(expected, match=removed):
         owner(**{removed: ()})

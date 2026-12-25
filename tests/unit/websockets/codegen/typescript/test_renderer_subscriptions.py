@@ -6,16 +6,16 @@ from textwrap import dedent
 from typing import Annotated, Literal
 
 import pytest
-from fastapi_canon import Error
+from fastapi_canon import Error, Router
 from fastapi_canon.websockets.codegen import (
     TypeScriptClientOptions,
     generate_typescript_client,
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from pydantic import Field
 
 from tests.fixtures.contracts import contract_of
+from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import CamelModel
 
 
@@ -46,14 +46,14 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
     node = shutil.which("node.exe") or shutil.which("node")
     if pnpm is None or node is None:
         pytest.skip("Node.js and pnpm are required")
-    channel = WebSocketNamespace("session")
+    router = Router(namespace="session")
 
-    @channel.stream(raises=[SESSION_MISSING])
+    @router.ws.stream(raises=[SESSION_MISSING])
     async def events(params: SessionParams) -> AsyncIterator[SessionEvent]:
         yield SessionEvent(value=params.session_id)
 
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=(channel,))
+    service.socket("/ws", groups=[group_of(router)])
     generate_typescript_client(
         contract_of(service, title="Session", base_url="ws://localhost").to_openrpc(),
         tmp_path / "generated",
@@ -329,14 +329,14 @@ def test_generated_typescript_streams_keep_the_name_of_a_union(tmp_path: Path) -
     node = shutil.which("node.exe") or shutil.which("node")
     if pnpm is None or node is None:
         pytest.skip("Node.js and pnpm are required")
-    channel = WebSocketNamespace("home")
+    router = Router(namespace="home")
 
-    @channel.stream()
+    @router.ws.stream()
     async def watch() -> AsyncIterator[HomeEvent]:
         yield Snapshot()
 
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=(channel,))
+    service.socket("/ws", groups=[group_of(router)])
     generate_typescript_client(
         contract_of(service, title="Home", base_url="ws://localhost").to_openrpc(),
         tmp_path / "generated",

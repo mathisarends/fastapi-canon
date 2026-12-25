@@ -18,8 +18,8 @@ from .endpoints import (
     StreamEndpoint,
 )
 from .errors import ProtocolDefinitionError
-from .namespace import (
-    WebSocketNamespace,
+from .groups import (
+    OperationGroup,
     endpoint_path_variables,
     request_name,
 )
@@ -48,7 +48,7 @@ class ServiceDefinition:
         self._middleware = tuple(options.get("middleware", ()))
         self._limits = options.get("limits") or Limits()
         self._endpoints: list[AnyEndpoint] = []
-        self._namespaces: set[WebSocketNamespace] = set()
+        self._groups: set[OperationGroup] = set()
         self._mounted_streams: set[FunctionType] = set()
         self._mounted_sockets: set[FunctionType] = set()
         self._protocol: ServiceProtocol | None = None
@@ -75,7 +75,7 @@ class ServiceDefinition:
         path: str,
         /,
         *,
-        namespaces: Sequence[WebSocketNamespace],
+        groups: Sequence[OperationGroup],
         **options: Unpack[SocketOptions],
     ) -> MethodEndpoint: ...
 
@@ -94,24 +94,23 @@ class ServiceDefinition:
         handler: Callable[..., Any] | None = None,
         /,
         *,
-        namespaces: Sequence[WebSocketNamespace] | None = None,
+        groups: Sequence[OperationGroup] | None = None,
         **options: Unpack[SocketOptions],
     ) -> MethodEndpoint | SocketEndpoint:
         check_option_names(options, SocketOptions.__optional_keys__)
         if handler is None:
-            if namespaces is None:
+            if groups is None:
                 raise ProtocolDefinitionError(
-                    "socket() needs namespaces=... or a @router.socket() handler"
+                    "Use router.ws or a handler with @router.socket(path)"
                 )
-            return self._namespace_socket(path, namespaces, options)
-        if namespaces is not None:
+            return self._method_socket(path, groups, options)
+        if groups is not None:
             raise ProtocolDefinitionError(
-                "socket() accepts either namespaces=... or a socket handler"
+                "A path cannot serve both router.ws operations and a socket handler"
             )
         if options.get("path_model") is not None:
             raise ProtocolDefinitionError(
-                "path_model only applies to JSON-RPC sockets mounted with "
-                "namespaces=..."
+                "path_model only applies to router.ws operations"
             )
         return self._handler_socket(path, handler, options)
 
@@ -152,7 +151,7 @@ class ServiceDefinition:
             self._endpoint_middleware(options),
         )
         self._endpoints.append(endpoint)
-        self._namespaces.add(namespace)
+        self._groups.add(namespace)
         self._mounted_streams.add(stream)
         return endpoint
 
@@ -167,7 +166,7 @@ class ServiceDefinition:
         for endpoint in self.endpoints:
             match endpoint:
                 case MethodEndpoint():
-                    for namespace in endpoint.namespaces:
+                    for namespace in endpoint.groups:
                         protocol = namespace.freeze()
                         methods.extend(
                             replace(item, server=endpoint.name)
@@ -192,7 +191,7 @@ class ServiceDefinition:
                     namespace.freeze()
                     _unique_name(owners, definition.name, namespace.name)
                     sockets.append(replace(definition, server=endpoint.name))
-        _check_namespaces(set(owners))
+        _check_groups(set(owners))
         duplicate_requests = {
             name
             for name, count in Counter(m.request_name for m in methods).items()
@@ -211,26 +210,25 @@ class ServiceDefinition:
     def ensure_mutable(self) -> None:
         if self._protocol is not None:
             raise ProtocolDefinitionError(
-                "ServiceDefinition is frozen because its protocol was already "
-                "materialized"
+                "WebSocket routes are frozen. Declare routes before building the app."
             )
 
-    def _namespace_socket(
+    def _method_socket(
         self,
         path: str,
-        namespaces: Sequence[WebSocketNamespace],
+        groups: Sequence[OperationGroup],
         options: SocketOptions,
     ) -> MethodEndpoint:
         variables = self._declare(path, options)
         path_model = options.get("path_model")
         check_path_model(path_model, variables)
-        self._check_namespaces(namespaces)
+        self._check_groups(groups)
         limits = options.get("limits")
         endpoint = MethodEndpoint(
             self,
             _name_for(path, options),
             path,
-            tuple(namespaces),
+            tuple(groups),
             limits if limits is not None else self._limits,
             options.get("subprotocol"),
             options.get("summary"),
@@ -239,7 +237,7 @@ class ServiceDefinition:
             self._endpoint_middleware(options),
         )
         self._endpoints.append(endpoint)
-        self._namespaces.update(namespaces)
+        self._groups.update(groups)
         return endpoint
 
     def _handler_socket(
@@ -284,7 +282,7 @@ class ServiceDefinition:
             self._endpoint_middleware(options),
         )
         self._endpoints.append(endpoint)
-        self._namespaces.add(namespace)
+        self._groups.add(namespace)
         self._mounted_sockets.add(handler)
         return endpoint
 
@@ -300,16 +298,12 @@ class ServiceDefinition:
     def _endpoint_middleware(self, options: EndpointOptions) -> tuple[Any, ...]:
         return (*self._middleware, *options.get("middleware", ()))
 
-    def _check_namespaces(self, namespaces: Sequence[WebSocketNamespace]) -> None:
-        if not namespaces:
+    def _check_groups(self, groups: Sequence[OperationGroup]) -> None:
+        if not groups:
             raise ProtocolDefinitionError("WebSockets need at least one namespace")
-        if any(
-            not isinstance(namespace, WebSocketNamespace) for namespace in namespaces
-        ):
-            raise ProtocolDefinitionError(
-                "WebSockets accept WebSocketNamespace objects"
-            )
-        if any(namespace in self._namespaces for namespace in namespaces):
+        if any(not isinstance(namespace, OperationGroup) for namespace in groups):
+            raise ProtocolDefinitionError("Declare WebSocket operations on router.ws")
+        if any(namespace in self._groups for namespace in groups):
             raise ProtocolDefinitionError(
                 "A WebSocket namespace can only be mounted once"
             )
@@ -362,7 +356,7 @@ def _endpoint_name(path: str) -> str:
     raise ProtocolDefinitionError("Cannot derive connection name; pass name=...")
 
 
-def _check_namespaces(names: set[str]) -> None:
+def _check_groups(names: set[str]) -> None:
     for name in names:
         parts = name.split(".")
         for index in range(1, len(parts)):

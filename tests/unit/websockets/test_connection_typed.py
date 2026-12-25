@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi_canon import Inject
+from fastapi_canon import Inject, Router
 from fastapi_canon.websockets import (
     ConnectionClose,
     Socket,
@@ -15,7 +15,6 @@ from fastapi_canon.websockets import (
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import socket_of
@@ -55,7 +54,7 @@ async def test_typed_connection_revalidates_mutated_output_and_releases_handler(
     None
 ):
     released = asyncio.Event()
-    local = WebSocketNamespace("invalid")
+    local = Router(namespace="invalid")
 
     @socket_of(local)
     async def invalid(socket: Inject[Socket[Ping, Pong]]) -> None:
@@ -91,7 +90,7 @@ async def test_typed_connection_keeps_one_scope_and_releases_it_on_disconnect() 
         finally:
             released.set()
 
-    local = WebSocketNamespace("scoped")
+    local = Router(namespace="scoped")
 
     @socket_of(local)
     async def scoped(
@@ -139,18 +138,18 @@ def test_typed_connection_exports_directional_schemas() -> None:
 def test_typed_connections_require_concrete_types_and_json() -> None:
     with pytest.raises(ProtocolDefinitionError, match="concrete"):
 
-        @socket_of(WebSocketNamespace("unknown"))
+        @socket_of(Router(namespace="unknown"))
         async def unknown(socket: Inject[Socket[Any, Pong]]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="concrete"):
 
-        @socket_of(WebSocketNamespace("unknown"))
+        @socket_of(Router(namespace="unknown"))
         async def unknown_output(socket: Inject[Socket[Ping, Any]]) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="encoding"):
 
         @socket_of(
-            WebSocketNamespace("encoding"),
+            Router(namespace="encoding"),
             protocol=SocketProtocol("x", encoding="cbor"),
         )
         async def cbor(socket: Inject[SessionSocket]) -> None: ...

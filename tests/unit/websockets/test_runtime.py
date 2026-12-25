@@ -20,13 +20,14 @@ from fastapi_canon.websockets.errors import (
     RequestCancelledError,
     RequestTimeoutError,
 )
-from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
+from fastapi_canon.websockets.groups import binary_stream
 from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.testing import (
     HandshakeRejected,
     InMemorySocketFactory,
 )
 
+from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import CamelModel, app_for
 from tests.unit.websockets.deadlines import ControlledDeadlines
 from tests.unit.websockets.tasks import TrackedApp, blocked_writes, released, serve
@@ -110,9 +111,9 @@ async def test_hung_calls_expire_including_queued_batch_item_and_release_capacit
     entered = asyncio.Queue()
     finished = []
     recorder = DeadlineRecorder()
-    channel = WebSocketNamespace("deadlines")
+    channel = Router(namespace="deadlines")
 
-    @channel.method()
+    @channel.ws.method()
     async def work() -> None:
         entered.put_nowait(True)
         try:
@@ -120,7 +121,7 @@ async def test_hung_calls_expire_including_queued_batch_item_and_release_capacit
         finally:
             finished.append(True)
 
-    @channel.method(timeout_seconds=None)
+    @channel.ws.method(timeout_seconds=None)
     async def ping() -> str:
         return "pong"
 
@@ -130,7 +131,7 @@ async def test_hung_calls_expire_including_queued_batch_item_and_release_capacit
         ),
         middleware=[recorder],
     )
-    app.socket("/ws", namespaces=[channel])
+    app.socket("/ws", groups=[group_of(channel)])
     async with deadline_socket(app) as (socket, _):
         await socket.client_send(json.dumps([deadline_request(i) for i in (1, 2, 3)]))
         timers = [await clock.next() for _ in range(3)]
@@ -169,9 +170,9 @@ async def test_cancel_bypasses_saturated_slots_preserves_id_types_and_cleans_sco
         async def resolve(self, dependency):
             return "dependency"
 
-    channel = WebSocketNamespace("deadlines")
+    channel = Router(namespace="deadlines")
 
-    @channel.method()
+    @channel.ws.method()
     async def work(value: Inject[str]) -> None:
         assert value == "dependency"
         entered.set()
@@ -181,7 +182,7 @@ async def test_cancel_bypasses_saturated_slots_preserves_id_types_and_cleans_sco
             stopped.set()
             raise
 
-    @channel.method()
+    @channel.ws.method()
     async def ping() -> str:
         return "pong"
 
@@ -189,7 +190,7 @@ async def test_cancel_bypasses_saturated_slots_preserves_id_types_and_cleans_sco
         limits=Limits(max_concurrency=1, max_pending_requests=2),
         middleware=[recorder],
     )
-    app.socket("/ws", namespaces=[channel])
+    app.socket("/ws", groups=[group_of(channel)])
     async with (
         asyncio.timeout(10),
         deadline_socket(app, options=ServeOptions(resolver=Resolver())) as (socket, _),
@@ -227,18 +228,18 @@ async def test_cancel_bypasses_saturated_slots_preserves_id_types_and_cleans_sco
 
 
 async def test_same_batch_cancel_before_task_start_keeps_one_batch_response():
-    channel = WebSocketNamespace("deadlines")
+    channel = Router(namespace="deadlines")
 
-    @channel.method()
+    @channel.ws.method()
     async def work() -> None:
         pytest.fail("Cancelled before the invocation starts")
 
-    @channel.method()
+    @channel.ws.method()
     async def ping() -> str:
         return "pong"
 
     app = ServiceDefinition(limits=Limits(max_pending_requests=2))
-    app.socket("/ws", namespaces=[channel])
+    app.socket("/ws", groups=[group_of(channel)])
     async with deadline_socket(app) as (socket, _):
         await socket.client_send(
             json.dumps(
@@ -273,16 +274,16 @@ async def test_same_batch_cancel_before_task_start_keeps_one_batch_response():
 async def test_malformed_cancel_notifications_do_not_cancel_work(invalid):
     async with asyncio.timeout(10):
         entered, release = asyncio.Event(), asyncio.Event()
-        channel = WebSocketNamespace("deadlines")
+        channel = Router(namespace="deadlines")
 
-        @channel.method()
+        @channel.ws.method()
         async def work() -> str:
             entered.set()
             await release.wait()
             return "completed"
 
         app = ServiceDefinition(limits=Limits(max_pending_requests=1))
-        app.socket("/ws", namespaces=[channel])
+        app.socket("/ws", groups=[group_of(channel)])
         async with deadline_socket(app) as (socket, _):
             await socket.client_send(json.dumps(deadline_request(1)))
             await entered.wait()
@@ -297,9 +298,9 @@ async def test_malformed_cancel_notifications_do_not_cancel_work(invalid):
 
 
 def blocking_deadlines(entered, stopped):
-    channel = WebSocketNamespace("deadlines")
+    channel = Router(namespace="deadlines")
 
-    @channel.method()
+    @channel.ws.method()
     async def work() -> None:
         entered.set()
         try:
@@ -308,7 +309,7 @@ def blocking_deadlines(entered, stopped):
             stopped.set()
 
     app = ServiceDefinition()
-    app.socket("/ws", namespaces=[channel])
+    app.socket("/ws", groups=[group_of(channel)])
     return app
 
 
@@ -350,9 +351,9 @@ async def test_cancel_is_processed_while_writer_and_outgoing_queue_are_full(inva
     async with asyncio.timeout(10):
         entered, stopped = asyncio.Event(), asyncio.Event()
         recorder = DeadlineRecorder()
-        channel = WebSocketNamespace("deadlines")
+        channel = Router(namespace="deadlines")
 
-        @channel.method()
+        @channel.ws.method()
         async def work() -> None:
             entered.set()
             try:
@@ -364,7 +365,7 @@ async def test_cancel_is_processed_while_writer_and_outgoing_queue_are_full(inva
             limits=Limits(max_pending_requests=2, max_queue_size=1),
             middleware=[recorder],
         )
-        app.socket("/ws", namespaces=[channel])
+        app.socket("/ws", groups=[group_of(channel)])
         with blocked_writes() as faults:
             socket = InMemorySocket("/ws", server_to_client=faults)
             async with deadline_socket(app, socket) as (socket, _):
@@ -406,9 +407,9 @@ async def test_middleware_interruption_returns_and_observes_failure(
                     entered.set()
                     await asyncio.Future()
 
-        channel = WebSocketNamespace("deadlines")
+        channel = Router(namespace="deadlines")
 
-        @channel.method()
+        @channel.ws.method()
         async def work() -> int:
             assert phase != "enter"
             return 42
@@ -417,7 +418,7 @@ async def test_middleware_interruption_returns_and_observes_failure(
             middleware=[recorder, Blocking()],
             limits=Limits(request_timeout_seconds=5),
         )
-        app.socket("/ws", namespaces=[channel])
+        app.socket("/ws", groups=[group_of(channel)])
         async with deadline_socket(app) as (socket, _):
             await socket.client_send(json.dumps(deadline_request(1)))
             await entered.wait()
@@ -439,16 +440,16 @@ async def test_middleware_interruption_returns_and_observes_failure(
 
 
 async def test_boolean_batch_id_cannot_alias_a_valid_request_id():
-    channel = WebSocketNamespace("deadlines")
+    channel = Router(namespace="deadlines")
     executions = []
 
-    @channel.method()
+    @channel.ws.method()
     async def work() -> int:
         executions.append(True)
         return 42
 
     app = ServiceDefinition()
-    app.socket("/ws", namespaces=[channel])
+    app.socket("/ws", groups=[group_of(channel)])
     async with deadline_socket(app) as (socket, _):
         await socket.client_send(
             json.dumps([deadline_request(True), deadline_request(1)])
@@ -461,14 +462,14 @@ async def test_boolean_batch_id_cannot_alias_a_valid_request_id():
 
 
 async def test_response_frames_from_the_client_are_invalid_requests():
-    channel = WebSocketNamespace("deadlines")
+    channel = Router(namespace="deadlines")
 
-    @channel.method()
+    @channel.ws.method()
     async def work() -> int:
         return 42
 
     app = ServiceDefinition()
-    app.socket("/ws", namespaces=[channel])
+    app.socket("/ws", groups=[group_of(channel)])
     async with deadline_socket(app) as (socket, _):
         await socket.client_send(
             json.dumps({"jsonrpc": "2.0", "id": "server:1", "result": True})
@@ -493,9 +494,9 @@ async def test_shutdown_cancellation_releases_admission_without_cancelled_respon
         before = asyncio.all_tasks()
         entered, stopped, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
         recorder = DeadlineRecorder()
-        channel = WebSocketNamespace("deadlines")
+        channel = Router(namespace="deadlines")
 
-        @channel.method()
+        @channel.ws.method()
         async def work() -> None:
             entered.set()
             try:
@@ -504,7 +505,7 @@ async def test_shutdown_cancellation_releases_admission_without_cancelled_respon
                 stopped.set()
 
         app = ServiceDefinition(middleware=[recorder])
-        app.socket("/ws", namespaces=[channel])
+        app.socket("/ws", groups=[group_of(channel)])
         socket = InMemorySocket("/ws")
         serving = asyncio.create_task(serve(app, socket))
         await socket.client_send(json.dumps(deadline_request(1)))
@@ -523,7 +524,7 @@ class Params(CamelModel):
     value: str
 
 
-channel = WebSocketNamespace("demo")
+channel = Router(namespace="demo")
 connections = []
 
 
@@ -556,7 +557,7 @@ class Instrumentation(Middleware):
 instrumentation = Instrumentation()
 
 
-@channel.method()
+@channel.ws.method()
 async def echo(params: Params, connection: Inject[Connection]) -> Params:
     connections.append(connection)
     return params
@@ -564,7 +565,7 @@ async def echo(params: Params, connection: Inject[Connection]) -> Params:
 
 def demo_service(**options) -> ServiceDefinition:
     result = ServiceDefinition(middleware=[instrumentation], **options)
-    result.socket("/ws", namespaces=(channel,))
+    result.socket("/ws", groups=[group_of(channel)])
     return result
 
 
@@ -605,7 +606,7 @@ async def test_client_close_information_is_exposed_on_the_connection() -> None:
 
 
 async def test_binary_stream() -> None:
-    streams = WebSocketNamespace("streams")
+    streams = Router(namespace="streams")
 
     class StreamMetrics(Middleware):
         def __init__(self) -> None:
@@ -615,7 +616,7 @@ async def test_binary_stream() -> None:
             assert connection.path == "/frames"
             self.sent.append(size)
 
-    @binary_stream(streams)
+    @binary_stream(group_of(streams))
     async def frames() -> AsyncIterator[bytes]:
         yield b"one"
 
@@ -633,7 +634,7 @@ async def test_binary_stream() -> None:
 
 async def test_unsupported_subprotocol_is_rejected_before_acceptance() -> None:
     mounted_service = ServiceDefinition()
-    mounted_service.socket("/ws", namespaces=(channel,), subprotocol="ws.v2")
+    mounted_service.socket("/ws", groups=[group_of(channel)], subprotocol="ws.v2")
 
     refused = await refused_handshake(
         app_for(mounted_service), "/ws", subprotocols=("ws.v1",)
@@ -648,14 +649,16 @@ async def test_socket_path_model_is_validated_and_injected() -> None:
     class RoomPath(CamelModel):
         room_id: UUID
 
-    room = WebSocketNamespace("room")
+    room = Router(namespace="room")
 
-    @room.method()
+    @room.ws.method()
     async def get(path: Inject[RoomPath]) -> str:
         return str(path.room_id)
 
     mounted_service = ServiceDefinition()
-    mounted_service.socket("/rooms/{room_id}", namespaces=(room,), path_model=RoomPath)
+    mounted_service.socket(
+        "/rooms/{room_id}", groups=[group_of(room)], path_model=RoomPath
+    )
     value = "bc1560c4-68c2-471f-b2f7-2ef3e6cc87bd"
 
     app = app_for(mounted_service)
@@ -674,7 +677,7 @@ def test_socket_path_model_fields_must_match_template() -> None:
     mounted_service = ServiceDefinition()
     with pytest.raises(ProtocolDefinitionError, match="must match path variables"):
         mounted_service.socket(
-            "/rooms/{room_id}", namespaces=(channel,), path_model=WrongPath
+            "/rooms/{room_id}", groups=[group_of(channel)], path_model=WrongPath
         )
 
 
@@ -730,7 +733,7 @@ async def test_pending_rejection_logs_are_bounded_even_at_debug(caplog) -> None:
     async with asyncio.timeout(10):
         caplog.set_level(logging.DEBUG, logger="fastapi_canon.websockets")
         entered, release = asyncio.Event(), asyncio.Event()
-        channel = WebSocketNamespace("flood")
+        channel = Router(namespace="flood")
         finished = []
 
         class Instrumentation(Middleware):
@@ -741,7 +744,7 @@ async def test_pending_rejection_logs_are_bounded_even_at_debug(caplog) -> None:
                 finally:
                     finished.append(scope.outcome)
 
-        @channel.method
+        @channel.ws.method
         async def wait() -> None:
             entered.set()
             await release.wait()
@@ -749,7 +752,7 @@ async def test_pending_rejection_logs_are_bounded_even_at_debug(caplog) -> None:
         app = ServiceDefinition(
             middleware=[Instrumentation()], limits=Limits(max_pending_requests=1)
         )
-        app.socket("/ws", namespaces=[channel])
+        app.socket("/ws", groups=[group_of(channel)])
         async with deadline_socket(app) as (socket, _), released(release):
             await socket.client_send(
                 json.dumps({"jsonrpc": "2.0", "id": 1, "method": "flood.wait"})
@@ -778,10 +781,10 @@ async def test_pending_rejection_logs_are_bounded_even_at_debug(caplog) -> None:
 
 async def test_requests_beyond_the_pending_limit_are_rejected() -> None:
     async with asyncio.timeout(10):
-        pending = WebSocketNamespace("pending")
+        pending = Router(namespace="pending")
         release = asyncio.Event()
 
-        @pending.method()
+        @pending.ws.method()
         async def wait(params: Params) -> Params:
             await release.wait()
             return params
@@ -789,7 +792,7 @@ async def test_requests_beyond_the_pending_limit_are_rejected() -> None:
         pending_service = ServiceDefinition(
             limits=Limits(max_concurrency=1, max_pending_requests=2)
         )
-        pending_service.socket("/ws", namespaces=(pending,))
+        pending_service.socket("/ws", groups=[group_of(pending)])
         socket = InMemorySocket("/ws")
         task = asyncio.create_task(serve(pending_service, socket))
         await asyncio.sleep(0)
@@ -823,9 +826,9 @@ async def test_batches_reserve_capacity_per_item_and_preserve_response_shape():
     async with asyncio.timeout(10):
         release = asyncio.Event()
         started = asyncio.Queue()
-        channel = WebSocketNamespace("capacity")
+        channel = Router(namespace="capacity")
 
-        @channel.method
+        @channel.ws.method
         async def wait(params: Params) -> Params:
             started.put_nowait(params.value)
             await release.wait()
@@ -834,7 +837,7 @@ async def test_batches_reserve_capacity_per_item_and_preserve_response_shape():
         app = ServiceDefinition(
             limits=Limits(max_concurrency=2, max_pending_requests=2)
         )
-        app.socket("/ws", namespaces=[channel])
+        app.socket("/ws", groups=[group_of(channel)])
 
         def request(value, request_id=None):
             message = {
@@ -927,9 +930,9 @@ async def test_item_capacity_is_released_after_every_outcome(
 ):
     async with asyncio.timeout(10):
         entered, release, finished = asyncio.Event(), asyncio.Event(), asyncio.Event()
-        channel = WebSocketNamespace("release")
+        channel = Router(namespace="release")
 
-        @channel.method
+        @channel.ws.method
         async def work() -> None:
             entered.set()
             try:
@@ -939,12 +942,12 @@ async def test_item_capacity_is_released_after_every_outcome(
             finally:
                 finished.set()
 
-        @channel.method
+        @channel.ws.method
         async def ready() -> str:
             return "ok"
 
         app = ServiceDefinition(limits=Limits(max_pending_requests=1))
-        app.socket("/ws", namespaces=[channel])
+        app.socket("/ws", groups=[group_of(channel)])
         async with deadline_socket(app) as (socket, _), released(release):
             await socket.client_send(json.dumps([deadline_request(1, "release.work")]))
             await entered.wait()
@@ -965,9 +968,9 @@ async def test_item_capacity_is_released_after_every_outcome(
 async def test_item_capacity_is_released_after_disconnect(pending_capacities):
     async with asyncio.timeout(10):
         entered, release, finished = asyncio.Event(), asyncio.Event(), asyncio.Event()
-        channel = WebSocketNamespace("release")
+        channel = Router(namespace="release")
 
-        @channel.method
+        @channel.ws.method
         async def work() -> None:
             entered.set()
             try:
@@ -976,7 +979,7 @@ async def test_item_capacity_is_released_after_disconnect(pending_capacities):
                 finished.set()
 
         app = ServiceDefinition(limits=Limits(max_pending_requests=1))
-        app.socket("/ws", namespaces=[channel])
+        app.socket("/ws", groups=[group_of(channel)])
         async with deadline_socket(app) as (socket, serving), released(release):
             await socket.client_send(json.dumps([deadline_request(1, "release.work")]))
             await entered.wait()
@@ -1210,9 +1213,9 @@ async def test_cancelling_a_connection_closes_it_as_shutdown() -> None:
 
 
 async def test_stream_failures_before_the_first_frame_use_declared_errors() -> None:
-    audio = WebSocketNamespace("audio")
+    audio = Router(namespace="audio")
 
-    @binary_stream(audio)
+    @binary_stream(group_of(audio))
     async def frames() -> AsyncIterator[bytes]:
         raise SessionNotFound("missing")
         yield b""

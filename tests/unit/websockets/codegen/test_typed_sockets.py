@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import Annotated
 
 import pytest
+from fastapi_canon import Router
 from fastapi_canon.websockets import SocketProtocol
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
@@ -16,7 +17,6 @@ from fastapi_canon.websockets.codegen import (
 )
 from fastapi_canon.websockets.codegen.bindings import bind_sockets
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from pydantic import Field
 
 from tests.fixtures.contracts import contract_of
@@ -28,10 +28,10 @@ from tests.unit.websockets.codegen.helpers import imported_package
 from tests.unit.websockets.typed_messages import Ping, Pong
 from tests.unit.websockets.typed_messages import session as typed_session
 
-channel = WebSocketNamespace("messages")
+router = Router(namespace="messages")
 
 
-@socket_of(channel, protocol=SocketProtocol("example"))
+@socket_of(router, protocol=SocketProtocol("example"))
 async def union(
     message: Annotated[Ping | Pong, Field(discriminator="type")],
 ) -> Annotated[Ping | Pong, Field(discriminator="type")]:

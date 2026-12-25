@@ -3,12 +3,12 @@ import subprocess
 from copy import deepcopy
 from textwrap import dedent
 
+from fastapi_canon import Router
 from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 from fastapi_canon.websockets.codegen import (
     TypeScriptClientOptions,
     render_typescript_client,
 )
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
@@ -199,14 +199,14 @@ async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
     provider = TracerProvider()
     exporter = InMemorySpanExporter()
     provider.add_span_processor(SimpleSpanProcessor(exporter))
-    channel = WebSocketNamespace("greeting")
+    router = Router(namespace="greeting")
 
-    @channel.method("greeted")
+    @router.ws.method("greeted")
     async def greeted() -> dict[str, list[str]]:
         return {"names": []}
 
     server = server_for(
-        channel, middleware=[OpenTelemetry(tracer_provider=provider, metrics=False)]
+        router, middleware=[OpenTelemetry(tracer_provider=provider, metrics=False)]
     )
     assert (await server.handle(request)).result == {"names": []}
     span = exporter.get_finished_spans()[0]

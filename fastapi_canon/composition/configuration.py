@@ -72,7 +72,7 @@ def owned_routers(
 ) -> tuple[tuple[Feature, APIRouter], ...]:
     owned: list[tuple[Feature, APIRouter]] = []
     for feature in composition.all_features:
-        owned.extend((feature, router) for router in feature.all_routers)
+        owned.extend((feature, router) for router in feature.routers)
     shared = composition.shared_websocket
     if shared is not None:
         host = shared.features[0]
@@ -181,7 +181,7 @@ def require_enabled_integrations(composition: CompositionConfig) -> None:
     if composition.mcp is not None or composition.declared is not None:
         return
     for feature in composition.all_features:
-        if declares_mcp(feature.all_routers):
+        if declares_mcp(feature.routers):
             raise IntegrationError(
                 "canon.integrations.E001",
                 f"Feature {feature.name!r} declares MCP operations on a router, "

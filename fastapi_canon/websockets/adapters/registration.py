@@ -24,11 +24,11 @@ from fastapi_canon.websockets.definition import (
 from fastapi_canon.websockets.endpoints import (
     DEFAULT_ENDPOINT_NAME_ATTRIBUTE,
     ENDPOINT_ATTRIBUTE,
-    SOURCE_NAMESPACE_ATTRIBUTE,
+    SOURCE_GROUP_ATTRIBUTE,
     AnyEndpoint,
     MethodEndpoint,
 )
-from fastapi_canon.websockets.namespace import WebSocketNamespace
+from fastapi_canon.websockets.groups import OperationGroup
 from fastapi_canon.websockets.options import MountOptions
 
 from .roots import attach_dependency_roots
@@ -86,7 +86,7 @@ def mount_endpoint(
     endpoint: AnyEndpoint,
     mount: RouterMount,
     *,
-    source_namespaces: tuple[WebSocketNamespace, ...] = (),
+    source_groups: tuple[OperationGroup, ...] = (),
 ) -> RegistryContributions:
     endpoint.service.freeze()
     locate = LocateEndpoint(endpoint)
@@ -96,8 +96,8 @@ def mount_endpoint(
     handler.__dict__["__canon_admission__"] = observed_admission(locate)
     if mount.name is None:
         handler.__dict__[DEFAULT_ENDPOINT_NAME_ATTRIBUTE] = True
-    if source_namespaces:
-        handler.__dict__[SOURCE_NAMESPACE_ATTRIBUTE] = source_namespaces
+    if source_groups:
+        handler.__dict__[SOURCE_GROUP_ATTRIBUTE] = source_groups
     attach_dependency_roots(handler, endpoint)
     attach_error_registries(handler, registries)
     router.add_api_websocket_route(
@@ -112,7 +112,7 @@ def _error_registries(
     for dependency in dependencies:
         if isinstance(dependency, AdmissionDependency) and dependency.errors:
             yield ErrorRegistry(errors=dependency.errors)
-    pending = list(endpoint.namespaces) if isinstance(endpoint, MethodEndpoint) else []
+    pending = list(endpoint.groups) if isinstance(endpoint, MethodEndpoint) else []
     while pending:
         namespace = pending.pop(0)
         if namespace.error_registry is not None:

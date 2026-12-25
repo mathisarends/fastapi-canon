@@ -12,7 +12,7 @@ from fastapi_canon import Error, Inject, Router, authenticated
 from fastapi_canon.websockets import ConnectionClose, Drain, Middleware, Socket
 from fastapi_canon.websockets.connection import Disconnect
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
+from fastapi_canon.websockets.groups import binary_stream
 from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.testing import (
     HandshakeRejected,
@@ -23,7 +23,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 from tests.fixtures.lifetimes import cancelling, uvicorn_running
-from tests.fixtures.websocket_calls import socket_of
+from tests.fixtures.websocket_calls import group_of, socket_of
 from tests.fixtures.websockets import app_for, app_with, drain_of, router_for
 from tests.unit.websockets.tasks import disconnected, released, serve
 
@@ -34,9 +34,9 @@ def request(request_id, method="work.slow"):
 
 def slow_service(*, middleware=()):
     entered, release, cancelled = (asyncio.Event() for _ in range(3))
-    channel = WebSocketNamespace("work")
+    router = Router(namespace="work")
 
-    @channel.method()
+    @router.ws.method()
     async def slow() -> int:
         entered.set()
         try:
@@ -46,7 +46,7 @@ def slow_service(*, middleware=()):
             cancelled.set()
 
     service = ServiceDefinition(middleware=middleware)
-    service.socket("/ws", namespaces=[channel])
+    service.socket("/ws", groups=[group_of(router)])
     return service, entered, release, cancelled
 
 
@@ -154,14 +154,14 @@ async def test_controlled_grace_expiry_cancels_stuck_work_and_cleans_sessions(
 async def test_drain_flushes_queued_response_before_closing():
     async with asyncio.timeout(10):
         send_started, allow_send = asyncio.Event(), asyncio.Event()
-        channel = WebSocketNamespace("work")
+        router = Router(namespace="work")
 
-        @channel.method()
+        @router.ws.method()
         async def quick() -> int:
             return 42
 
         service = ServiceDefinition()
-        service.socket("/ws", namespaces=[channel])
+        service.socket("/ws", groups=[group_of(router)])
 
         def configure(socket, _):
             original = socket.send
@@ -192,9 +192,9 @@ async def test_drain_flushes_queued_response_before_closing():
 async def test_shutdown_cleans_subscription_while_another_request_is_stuck(draining):
     before = asyncio.all_tasks()
     subscribed, stopped, working = (asyncio.Event() for _ in range(3))
-    channel = WebSocketNamespace("work")
+    router = Router(namespace="work")
 
-    @channel.stream()
+    @router.ws.stream()
     async def events() -> AsyncIterator[int]:
         subscribed.set()
         try:
@@ -203,13 +203,13 @@ async def test_shutdown_cleans_subscription_while_another_request_is_stuck(drain
         finally:
             stopped.set()
 
-    @channel.method()
+    @router.ws.method()
     async def slow() -> None:
         working.set()
         await asyncio.Future()
 
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=[channel])
+    service.socket("/ws", groups=[group_of(router)])
     socket = InMemorySocket("/ws")
     options = ServeOptions()
     serving = asyncio.create_task(serve(service, socket, options))
@@ -238,14 +238,14 @@ async def test_blocked_flush_is_cancelled_at_grace_expiry(monkeypatch):
         send_started, send_cancelled, expired, timer_started = (
             asyncio.Event() for _ in range(4)
         )
-        channel = WebSocketNamespace("work")
+        router = Router(namespace="work")
 
-        @channel.method()
+        @router.ws.method()
         async def quick() -> int:
             return 42
 
         service = ServiceDefinition()
-        service.socket("/ws", namespaces=[channel])
+        service.socket("/ws", groups=[group_of(router)])
         proxy = SimpleNamespace(**vars(asyncio))
         real_wait = asyncio.wait
         calls = 0
@@ -303,7 +303,7 @@ async def test_drain_rechecks_handshake_after_authentication_race():
             return Login()
 
         service = ServiceDefinition()
-        service.socket("/ws", namespaces=[WebSocketNamespace("auth")])
+        service.socket("/ws", groups=[group_of(Router(namespace="auth"))])
         app = app_for(service, requires=signed_in)
         drain = await drain_of(app)
         async with InMemorySocketFactory(app) as factory:
@@ -345,9 +345,9 @@ async def test_long_lived_streams_close_with_restart_at_grace_expiry(kind, monke
         import fastapi_canon.websockets.drain as module
 
         entered, cancelled, expired, timer_started = (asyncio.Event() for _ in range(4))
-        channel = WebSocketNamespace("streams")
+        router = Router(namespace="streams")
 
-        @binary_stream(channel)
+        @binary_stream(group_of(router))
         async def frames() -> AsyncIterator[bytes]:
             entered.set()
             try:
@@ -356,7 +356,7 @@ async def test_long_lived_streams_close_with_restart_at_grace_expiry(kind, monke
             finally:
                 cancelled.set()
 
-        @socket_of(channel)
+        @socket_of(router)
         async def raw(socket: Inject[Socket]) -> None:
             entered.set()
             try:

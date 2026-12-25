@@ -2,36 +2,16 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
 import pytest
-from fastapi_canon import Error, WebSocket
+from fastapi_canon import Error
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
+from fastapi_canon.websockets.groups import OperationGroup, binary_stream
 from fastapi_canon.websockets.server import WebSocketServer
 from pydantic import Field
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import server_for
 from tests.fixtures.websockets import CamelModel
-
-
-@pytest.mark.parametrize("path", ["relative", "/ws?token", "/{id}/{id}", "/{id}}"])
-def test_endpoint_rejects_invalid_paths_at_declaration(path: str) -> None:
-    with pytest.raises(ProtocolDefinitionError, match="path"):
-        WebSocket(path)
-
-
-@pytest.mark.parametrize("option", ["namespace", "namespaces", "connection"])
-def test_websocket_rejects_unknown_options(option: str) -> None:
-    with pytest.raises(
-        ProtocolDefinitionError, match=f"Unexpected WebSocket option '{option}'"
-    ):
-        WebSocket("/ws", **{option: "tasks"})
-
-
-def test_websocket_session_is_a_bool() -> None:
-    with pytest.raises(ProtocolDefinitionError, match="session must be a bool"):
-        WebSocket("/ws", session="tasks")
-
 
 SHARED_ERROR = Error(error=LookupError, status=404, code="shared")
 LOCAL_ERROR = Error(error=PermissionError, status=403, code="local")
@@ -44,11 +24,11 @@ class Event(CamelModel):
 @pytest.mark.parametrize("timeout", [0, -1, True, float("nan"), float("inf"), "5"])
 def test_method_deadline_requires_positive_finite_seconds(timeout):
     with pytest.raises(ProtocolDefinitionError, match="timeout"):
-        WebSocketNamespace("limits").method(timeout_seconds=timeout)
+        OperationGroup("limits").method(timeout_seconds=timeout)
 
 
 def test_method_deadline_keeps_inheritance_distinct_from_explicit_none():
-    group = WebSocketNamespace("limits")
+    group = OperationGroup("limits")
 
     @group.method()
     async def inherited() -> None: ...
@@ -67,11 +47,11 @@ def test_method_deadline_keeps_inheritance_distinct_from_explicit_none():
 
 def test_control_method_prefix_is_reserved():
     with pytest.raises(ProtocolDefinitionError):
-        WebSocketNamespace("controls").method("$/cancelRequest")
+        OperationGroup("controls").method("$/cancelRequest")
 
 
 def test_group_defaults_and_bare_decorators() -> None:
-    group = WebSocketNamespace("control", raises=[SHARED_ERROR])
+    group = OperationGroup("control", raises=[SHARED_ERROR])
 
     @group.method
     async def ping() -> None: ...
@@ -85,7 +65,7 @@ def test_group_defaults_and_bare_decorators() -> None:
 
 
 def test_message_and_binary_stream_inference() -> None:
-    group = WebSocketNamespace("events")
+    group = OperationGroup("events")
 
     @group.stream
     async def changed() -> AsyncIterator[Event]:
@@ -103,7 +83,7 @@ def test_message_and_binary_stream_inference() -> None:
 
 
 def test_namespace_rejects_binary_handlers_before_mount():
-    group = WebSocketNamespace("files")
+    group = OperationGroup("files")
 
     with pytest.raises(ProtocolDefinitionError, match=r"@router\.stream"):
 
@@ -115,14 +95,14 @@ def test_namespace_rejects_binary_handlers_before_mount():
 
 
 def test_freeze_prevents_registration() -> None:
-    group = WebSocketNamespace("")
+    group = OperationGroup("")
     group.freeze()
     with pytest.raises(ProtocolDefinitionError, match="frozen"):
         group.method()
 
 
 def test_string_stream_is_a_message_stream() -> None:
-    group = WebSocketNamespace("files")
+    group = OperationGroup("files")
 
     @group.stream()
     async def text() -> AsyncIterator[str]:
@@ -133,7 +113,7 @@ def test_string_stream_is_a_message_stream() -> None:
 
 
 def test_child_groups_inherit_namespace_errors() -> None:
-    root = WebSocketNamespace("voice", raises=(SHARED_ERROR,))
+    root = OperationGroup("voice", raises=(SHARED_ERROR,))
     turn = root.namespace("turn", raises=(LOCAL_ERROR,))
 
     @root.stream()
@@ -153,13 +133,13 @@ def test_child_groups_inherit_namespace_errors() -> None:
 
 
 def test_namespace_name_preserves_dotted_paths() -> None:
-    group = WebSocketNamespace("voice.turn")
+    group = OperationGroup("voice.turn")
 
     assert group.name == "voice.turn"
 
 
 def test_dotted_names_are_relative_to_the_namespace() -> None:
-    group = WebSocketNamespace("browser.input", raises=[SHARED_ERROR])
+    group = OperationGroup("browser.input", raises=[SHARED_ERROR])
     nested = group.namespace("pointer.touch")
 
     @group.method("text.insert")
@@ -185,14 +165,14 @@ def test_dotted_names_are_relative_to_the_namespace() -> None:
 
 @pytest.mark.parametrize("name", ["text..insert", ".insert", "text.", "text.1st", ""])
 def test_each_segment_of_a_dotted_name_is_validated(name: str) -> None:
-    group = WebSocketNamespace("input")
+    group = OperationGroup("input")
 
     with pytest.raises(ProtocolDefinitionError, match="Invalid WebSocket method name"):
         group.method(name)
 
 
 def test_dotted_name_and_child_route_cannot_share_a_wire_name() -> None:
-    group = WebSocketNamespace("input")
+    group = OperationGroup("input")
 
     @group.method("text.insert")
     async def insert_text() -> None: ...
@@ -205,7 +185,7 @@ def test_dotted_name_and_child_route_cannot_share_a_wire_name() -> None:
 
 
 def test_dotted_name_cannot_turn_an_operation_into_a_namespace() -> None:
-    group = WebSocketNamespace("input")
+    group = OperationGroup("input")
 
     @group.method
     async def text() -> None: ...
@@ -214,13 +194,13 @@ def test_dotted_name_cannot_turn_an_operation_into_a_namespace() -> None:
     async def insert_text() -> None: ...
 
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=(group,))
+    service.socket("/ws", groups=(group,))
     with pytest.raises(ProtocolDefinitionError, match="also a namespace"):
         service.freeze()
 
 
 def test_group_declarations_are_served_by_its_server() -> None:
-    group = WebSocketNamespace("room")
+    group = OperationGroup("room")
 
     @group.method
     async def join() -> None: ...
@@ -235,7 +215,7 @@ def test_group_declarations_are_served_by_its_server() -> None:
 
 
 def test_group_decorators_declare_server_operations() -> None:
-    group = WebSocketNamespace("room")
+    group = OperationGroup("room")
 
     @group.method
     async def join() -> None: ...
@@ -258,7 +238,7 @@ def test_group_decorators_declare_server_operations() -> None:
 
 
 def test_group_rejects_duplicate_route_names() -> None:
-    group = WebSocketNamespace("room")
+    group = OperationGroup("room")
 
     @group.method
     async def join() -> None: ...
@@ -270,14 +250,14 @@ def test_group_rejects_duplicate_route_names() -> None:
 
 
 def test_group_has_no_client_or_server_side() -> None:
-    group = WebSocketNamespace("room")
+    group = OperationGroup("room")
 
     assert not hasattr(group, "client")
     assert not hasattr(group, "server")
 
 
 def test_binary_stream_return_alias_is_inferred() -> None:
-    group = WebSocketNamespace("files")
+    group = OperationGroup("files")
     type Frames = AsyncIterator[bytes]
 
     @binary_stream(group)
@@ -290,7 +270,7 @@ def test_binary_stream_return_alias_is_inferred() -> None:
 
 @pytest.mark.parametrize("payload", [Any, bytes | Event])
 def test_stream_payload_must_choose_one_framing(payload: Any) -> None:
-    group = WebSocketNamespace("files")
+    group = OperationGroup("files")
 
     async def mixed() -> AsyncIterator[Event]:
         yield Event(value="x")
@@ -302,7 +282,7 @@ def test_stream_payload_must_choose_one_framing(payload: Any) -> None:
 
 
 def test_message_stream_retains_payload_validation_metadata() -> None:
-    group = WebSocketNamespace("values")
+    group = OperationGroup("values")
 
     @group.stream()
     async def positive() -> AsyncIterator[Annotated[int, Field(gt=0)]]:
@@ -314,7 +294,7 @@ def test_message_stream_retains_payload_validation_metadata() -> None:
 
 
 def test_message_stream_rejects_binary_content_metadata() -> None:
-    group = WebSocketNamespace("values")
+    group = OperationGroup("values")
 
     with pytest.raises(TypeError, match="media_type"):
         options: dict[str, Any] = {"media_type": "application/json"}
@@ -324,12 +304,12 @@ def test_message_stream_rejects_binary_content_metadata() -> None:
 
 
 def test_subscription_decorator_is_removed() -> None:
-    assert not hasattr(WebSocketNamespace("values"), "subscription")
+    assert not hasattr(OperationGroup("values"), "subscription")
 
 
 @pytest.mark.parametrize("suffix", ["open", "cancel"])
 def test_stream_control_names_cannot_be_shadowed(suffix: str) -> None:
-    group = WebSocketNamespace("jobs")
+    group = OperationGroup("jobs")
 
     @group.stream()
     async def progress() -> AsyncIterator[int]:
@@ -344,7 +324,7 @@ def test_stream_control_names_cannot_be_shadowed(suffix: str) -> None:
 
 
 def test_session_groups_name_the_session_of_each_operation() -> None:
-    terminal = WebSocketNamespace("terminal", session=True)
+    terminal = OperationGroup("terminal", session=True)
     tabs = terminal.namespace("tabs")
 
     @terminal.method()
@@ -363,7 +343,7 @@ def test_session_groups_name_the_session_of_each_operation() -> None:
     async def count() -> int:
         return 1
 
-    app = WebSocketNamespace("app")
+    app = OperationGroup("app")
     voice = app.namespace("voice", session=True)
 
     @voice.method()
@@ -373,7 +353,7 @@ def test_session_groups_name_the_session_of_each_operation() -> None:
     async def status() -> None: ...
 
     definition = ServiceDefinition()
-    definition.socket("/ws", namespaces=[app, terminal])
+    definition.socket("/ws", groups=[app, terminal])
     document = contract_of(definition, title="Sessions", base_url="ws://x").to_openrpc()
     entries = [
         *document["methods"],
@@ -391,4 +371,4 @@ def test_session_groups_name_the_session_of_each_operation() -> None:
 
 def test_session_connection_needs_a_namespace() -> None:
     with pytest.raises(ProtocolDefinitionError, match="needs a namespace"):
-        WebSocketNamespace(session=True)
+        OperationGroup(session=True)

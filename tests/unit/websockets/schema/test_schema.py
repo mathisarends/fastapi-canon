@@ -1,29 +1,30 @@
 import json
 
+from fastapi_canon import Router
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.openrpc import render_openrpc
 from fastapi_canon.websockets.protocol import ServiceProtocol
 from tests.fixtures.contracts import contract_of
+from tests.fixtures.websocket_calls import group_of
 from tests.unit.websockets.conftest import (
     GreetingMethod,
 )
 
 
 def test_contract_exports_cancellation_and_only_explicit_method_deadlines():
-    channel = WebSocketNamespace("deadlines")
+    router = Router(namespace="deadlines")
 
-    @channel.method()
+    @router.ws.method()
     async def inherited() -> None: ...
 
-    @channel.method(timeout_seconds=None)
+    @router.ws.method(timeout_seconds=None)
     async def unbounded() -> None: ...
 
-    @channel.method(timeout_seconds=5)
+    @router.ws.method(timeout_seconds=5)
     async def bounded() -> None: ...
 
     app = ServiceDefinition()
-    app.socket("/ws", namespaces=[channel])
+    app.socket("/ws", groups=[group_of(router)])
     document = contract_of(
         app, title="Deadlines", base_url="ws://localhost"
     ).to_openrpc()

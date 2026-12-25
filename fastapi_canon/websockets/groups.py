@@ -11,7 +11,6 @@ from types import FunctionType
 from typing import Any, Unpack, overload
 
 from fastapi_canon.error import AnyError, ErrorRegistry
-from fastapi_canon.integration import WebSocketSettings
 from fastapi_canon.routing import (
     GateStep,
     Requirements,
@@ -24,9 +23,6 @@ from .access import call_gates
 from .errors import ProtocolDefinitionError
 from .options import (
     SocketDeclaration,
-    SocketDeclarationOptions,
-    check_option_names,
-    checked_version,
 )
 from .protocol import (
     ServiceProtocol,
@@ -70,7 +66,7 @@ class WebSocketMethod:
         return self._has_timeout
 
 
-class WebSocketNamespace:
+class OperationGroup:
     def __init__(
         self,
         name: str = "",
@@ -87,7 +83,7 @@ class WebSocketNamespace:
         self._streams: list[SubscriptionDefinition] = []
         self._binary_streams: list[StreamDefinition] = []
         self._sockets: list[SocketDefinition] = []
-        self._children: list[WebSocketNamespace] = []
+        self._children: list[OperationGroup] = []
         self._names: set[str] = set()
         self._protocol: ServiceProtocol | None = None
 
@@ -116,7 +112,7 @@ class WebSocketNamespace:
         return tuple(self._sockets)
 
     @property
-    def children(self) -> tuple[WebSocketNamespace, ...]:
+    def children(self) -> tuple[OperationGroup, ...]:
         return tuple(self._children)
 
     @property
@@ -264,10 +260,10 @@ class WebSocketNamespace:
         *,
         raises: Sequence[AnyError] = (),
         session: bool = False,
-    ) -> WebSocketNamespace:
+    ) -> OperationGroup:
         self.ensure_mutable()
         local = _name(name, "child namespace name")
-        child = WebSocketNamespace(
+        child = OperationGroup(
             join_wire_name(self.name, local),
             session=session,
         )
@@ -349,8 +345,8 @@ class WebSocketNamespace:
 
     def snapshot(
         self, *, raises: Sequence[AnyError], gates: tuple[GateStep, ...] = ()
-    ) -> WebSocketNamespace:
-        snapshot = WebSocketNamespace(self.name, raises=raises, session=self.session)
+    ) -> OperationGroup:
+        snapshot = OperationGroup(self.name, raises=raises, session=self.session)
         snapshot._raises = snapshot.merge_raises(self.raises)
         snapshot._routes = [
             replace(
@@ -392,45 +388,15 @@ class WebSocketNamespace:
     def ensure_mutable(self) -> None:
         if self._protocol is not None:
             raise ProtocolDefinitionError(
-                f"WebSocketNamespace {self.name!r} is frozen because its protocol was "
-                "already materialized"
+                f"WebSocket operations for {self.name!r} are frozen. "
+                "Declare all operations before building the app."
             )
 
 
-class WebSocket(WebSocketSettings):
-    def __init__(
-        self,
-        path: str = "/ws",
-        *,
-        name: str | None = None,
-        summary: str | None = None,
-        subprotocol: str | None = None,
-        session: bool = False,
-        **options: Unpack[SocketDeclarationOptions],
-    ) -> None:
-        _validate_socket(path, options)
-        if not isinstance(session, bool):
-            raise ProtocolDefinitionError("WebSocket session must be a bool")
-        self._path = path
-        self.name = name
-        self.summary = summary
-        self.subprotocol = subprotocol
-        self.session = session
-        self.raises = WebSocketNamespace(raises=options.get("raises", ())).raises
-        self.requires = options.get("requires", ())
-        self.version = checked_version(options.get("version"))
-        self.middleware = tuple(options.get("middleware", ()))
-        self.limits = options.get("limits")
-
-    @property
-    def path(self) -> str:
-        return self._path
-
-
 def combine_snapshots(
-    snapshots: Sequence[WebSocketNamespace], *, raises: Sequence[AnyError] = ()
-) -> WebSocketNamespace:
-    combined = WebSocketNamespace(raises=raises)
+    snapshots: Sequence[OperationGroup], *, raises: Sequence[AnyError] = ()
+) -> OperationGroup:
+    combined = OperationGroup(raises=raises)
     names: set[str] = set()
     for snapshot in snapshots:
         included = _namespace_names(snapshot)
@@ -449,9 +415,7 @@ def combine_snapshots(
     return combined
 
 
-def adopt_snapshots(
-    session: WebSocketNamespace, members: Sequence[WebSocketNamespace]
-) -> None:
+def adopt_snapshots(session: OperationGroup, members: Sequence[OperationGroup]) -> None:
     for member in members:
         if not member.name.startswith(f"{session.name}."):
             raise ProtocolDefinitionError(
@@ -482,7 +446,7 @@ def endpoint_path_variables(path: str) -> tuple[str, ...]:
 
 
 def binary_stream(
-    namespace: WebSocketNamespace,
+    namespace: OperationGroup,
     name: str | None = None,
     *,
     media_type: str | None = None,
@@ -517,7 +481,7 @@ def binary_stream(
 
 
 def declare_socket(
-    namespace: WebSocketNamespace,
+    namespace: OperationGroup,
     function: Any,
     **declaration: Unpack[SocketDeclaration],
 ) -> None:
@@ -565,12 +529,6 @@ def _namespace_name(name: object, *, session: bool) -> str:
     return normalized
 
 
-def _validate_socket(path: str, options: SocketDeclarationOptions) -> None:
-    if path != "":
-        endpoint_path_variables(path)
-    check_option_names(options, SocketDeclarationOptions.__optional_keys__)
-
-
 def _validate_timeout(timeout_seconds: object) -> None:
     if (
         not isinstance(timeout_seconds, (int, float))
@@ -592,14 +550,14 @@ def _name(value: object, kind: str) -> str:
     return value
 
 
-def _namespace_names(namespace: WebSocketNamespace) -> set[str]:
+def _namespace_names(namespace: OperationGroup) -> set[str]:
     names = set(namespace._names)
     for child in namespace.children:
         names |= _namespace_names(child)
     return names
 
 
-def _namespace_controls(namespace: WebSocketNamespace) -> set[str]:
+def _namespace_controls(namespace: OperationGroup) -> set[str]:
     controls: set[str] = set()
     for stream in namespace.streams:
         controls.update((f"{stream.name}.open", f"{stream.name}.cancel"))

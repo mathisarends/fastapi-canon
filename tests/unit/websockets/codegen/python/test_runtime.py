@@ -9,10 +9,12 @@ from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
+from fastapi_canon import Router
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 from fastapi_canon.websockets.definition import ServiceDefinition
 from pydantic import TypeAdapter
 
+from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.client_sockets import ControlledSocket
 from tests.unit.websockets.codegen.helpers import (
@@ -350,16 +352,15 @@ async def test_abandoned_call_cancels_server_once_and_preserves_local_outcome(
     websocket_runtime, monkeypatch, abandon
 ):
     async with asyncio.timeout(10):
-        from fastapi_canon.websockets.namespace import WebSocketNamespace
         from fastapi_canon.websockets.testing import InMemorySocketFactory
 
         before = asyncio.all_tasks()
         clock = ClientDeadlines(monkeypatch, websocket_runtime)
-        channel = WebSocketNamespace("cancellation")
+        router = Router(namespace="cancellation")
         entered, stopped = asyncio.Event(), asyncio.Event()
         controls = []
 
-        @channel.method()
+        @router.ws.method()
         async def work() -> None:
             entered.set()
             try:
@@ -368,7 +369,7 @@ async def test_abandoned_call_cancels_server_once_and_preserves_local_outcome(
                 stopped.set()
                 raise
 
-        @channel.method()
+        @router.ws.method()
         async def ping() -> str:
             return "pong"
 
@@ -382,7 +383,7 @@ async def test_abandoned_call_cancels_server_once_and_preserves_local_outcome(
             socket.client_to_server.drop_when = record
 
         app = ServiceDefinition()
-        app.socket("/ws", namespaces=[channel])
+        app.socket("/ws", groups=[group_of(router)])
         async with InMemorySocketFactory(app_for(app), configure=configure) as factory:
             transport = await websocket_runtime.WebSocketTransport.open(
                 "ws://test/ws", socket_factory=factory, request_timeout=5
@@ -490,25 +491,24 @@ async def test_late_response_from_a_served_endpoint_keeps_the_client_usable(
     websocket_runtime: ModuleType,
 ) -> None:
     async with asyncio.timeout(10):
-        from fastapi_canon.websockets.namespace import WebSocketNamespace
         from fastapi_canon.websockets.testing import InMemorySocketFactory
 
         baseline = asyncio.all_tasks()
-        channel = WebSocketNamespace("resilience")
+        router = Router(namespace="resilience")
         entered, release = asyncio.Event(), asyncio.Event()
 
-        @channel.method
+        @router.ws.method
         async def slow() -> str:
             entered.set()
             await release.wait()
             return "late"
 
-        @channel.method
+        @router.ws.method
         async def fast() -> str:
             return "ok"
 
         service = ServiceDefinition()
-        service.socket("/ws", namespaces=[channel])
+        service.socket("/ws", groups=[group_of(router)])
 
         def configure(socket, attempt):
             socket.server_to_client.hold()
@@ -773,12 +773,11 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
     async with asyncio.timeout(10):
         from fastapi_canon import Inject
         from fastapi_canon.websockets import Connection, ConnectionClose
-        from fastapi_canon.websockets.namespace import WebSocketNamespace
         from fastapi_canon.websockets.testing import InMemorySocketFactory
 
-        channel = WebSocketNamespace("disconnect")
+        router = Router(namespace="disconnect")
 
-        @channel.method
+        @router.ws.method
         async def fail(connection: Inject[Connection]) -> None:
             await connection.close(
                 ConnectionClose.INTERNAL_ERROR, reason="server failure"
@@ -786,7 +785,7 @@ async def test_served_close_preserves_code_in_requests_notifications_and_closed(
             await asyncio.Event().wait()
 
         app = ServiceDefinition()
-        app.socket("/ws", namespaces=[channel])
+        app.socket("/ws", groups=[group_of(router)])
         async with InMemorySocketFactory(app_for(app)) as factory:
             transport = await websocket_runtime.WebSocketTransport.open(
                 "ws://test/ws", socket_factory=factory, request_timeout=None
@@ -811,14 +810,13 @@ async def test_simultaneous_interrupted_sends_keep_their_own_delivery_state(
     websocket_runtime,
 ):
     from fastapi_canon.websockets import ConnectionClose
-    from fastapi_canon.websockets.namespace import WebSocketNamespace
     from fastapi_canon.websockets.testing import (
         InMemoryClientSocket,
         InMemorySocketFactory,
     )
 
     app = ServiceDefinition()
-    app.socket("/ws", namespaces=[WebSocketNamespace("pending")])
+    app.socket("/ws", groups=[group_of(Router(namespace="pending"))])
     entered = asyncio.Queue()
 
     class ClientSocket(InMemoryClientSocket):

@@ -5,13 +5,12 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
-from fastapi_canon import Error
+from fastapi_canon import Error, Router
 from fastapi_canon.websockets import Limits, Middleware
 from fastapi_canon.websockets.envelopes import CallFailure, CallSuccess
 from fastapi_canon.websockets.errors import (
     CallErrorCode,
 )
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.server import WebSocketServer
 from pydantic import BaseModel
 
@@ -37,13 +36,13 @@ async def test_deadlines_include_semaphore_wait_and_method_none_disables_default
 ):
     async with asyncio.timeout(10):
         clock = ControlledDeadlines(monkeypatch)
-        channel = WebSocketNamespace("deadlines")
+        channel = Router(namespace="deadlines")
         entered = asyncio.Event()
         cancelled = asyncio.Event()
         release = asyncio.Event()
         queued_ran = False
 
-        @channel.method()
+        @channel.ws.method()
         async def inherited() -> None:
             entered.set()
             try:
@@ -52,12 +51,12 @@ async def test_deadlines_include_semaphore_wait_and_method_none_disables_default
                 cancelled.set()
                 raise
 
-        @channel.method(timeout_seconds=3)
+        @channel.ws.method(timeout_seconds=3)
         async def queued() -> None:
             nonlocal queued_ran
             queued_ran = True
 
-        @channel.method(timeout_seconds=None)
+        @channel.ws.method(timeout_seconds=None)
         async def unbounded() -> str:
             await release.wait()
             return "ok"
@@ -118,9 +117,9 @@ async def test_deadline_cancels_dependency_resolution_and_exits_its_scope(monkey
                 resolving.set()
                 await asyncio.Future()
 
-        channel = WebSocketNamespace("dependencies")
+        channel = Router(namespace="dependencies")
 
-        @channel.method(timeout_seconds=2)
+        @channel.ws.method(timeout_seconds=2)
         async def work(value: Inject[str]) -> str:
             pytest.fail("Dependency resolution must expire before the handler starts")
 
@@ -138,11 +137,11 @@ async def test_deadline_cancels_dependency_resolution_and_exits_its_scope(monkey
 
 async def test_cancelling_standalone_batch_preserves_outer_cancellation():
     async with asyncio.timeout(10):
-        channel = WebSocketNamespace("shutdown")
+        channel = Router(namespace="shutdown")
         started = asyncio.Queue()
         finished = []
 
-        @channel.method()
+        @channel.ws.method()
         async def work() -> None:
             started.put_nowait(True)
             try:
@@ -184,12 +183,12 @@ async def test_deep_any_params_and_recursive_models_have_controlled_outcomes(cap
     class Tree(BaseModel):
         child: "Tree | None" = None
 
-    channel = WebSocketNamespace("deep")
+    channel = Router(namespace="deep")
 
-    @channel.method
+    @channel.ws.method()
     async def arbitrary(params: AnyParams) -> None: ...
 
-    @channel.method
+    @channel.ws.method()
     async def recursive(params: Tree) -> None: ...
 
     nested = {}
@@ -382,9 +381,9 @@ async def test_a_boolean_id_on_a_failed_request_is_not_echoed_back(
 @pytest.mark.parametrize("request_id", [True, False, 1.0])
 @pytest.mark.parametrize("encoded", [False, True])
 async def test_invalid_id_types_cannot_execute_handlers(request_id, encoded):
-    channel = WebSocketNamespace("strict")
+    channel = Router(namespace="strict")
 
-    @channel.method()
+    @channel.ws.method()
     async def work() -> None:
         pytest.fail("Invalid request IDs must be rejected before execution")
 
@@ -402,9 +401,9 @@ async def test_a_validation_error_in_handler_is_internal(caplog) -> None:
     class NestedParams(BaseModel):
         params: str
 
-    router = WebSocketNamespace("greeting")
+    router = Router(namespace="greeting")
 
-    @router.method("broken")
+    @router.ws.method("broken")
     async def broken(params: SayParams) -> None:
         NestedParams.model_validate({"params": 1})
 
@@ -424,9 +423,9 @@ async def test_a_validation_error_in_handler_is_internal(caplog) -> None:
 
 
 async def test_invalid_handler_result_is_internal(caplog) -> None:
-    channel = WebSocketNamespace("result")
+    channel = Router(namespace="result")
 
-    @channel.method()
+    @channel.ws.method()
     async def broken() -> int:
         return "abc"  # type: ignore[return-value]  # Invalid handler result under test.
 
@@ -444,9 +443,9 @@ async def test_matching_dict_handler_result_is_accepted() -> None:
     class Result(BaseModel):
         value: int
 
-    channel = WebSocketNamespace("result")
+    channel = Router(namespace="result")
 
-    @channel.method()
+    @channel.ws.method()
     async def valid() -> Result:
         return {"value": 3}  # type: ignore[return-value]  # A plain dict validates as Result.
 
@@ -463,9 +462,9 @@ async def test_batch_runs_concurrently_with_shared_limit() -> None:
     release = asyncio.Event()
     running = 0
     peak = 0
-    channel = WebSocketNamespace("batch")
+    channel = Router(namespace="batch")
 
-    @channel.method()
+    @channel.ws.method()
     async def wait() -> None:
         nonlocal running, peak
         running += 1
@@ -502,9 +501,9 @@ async def test_batch_size_limit_rejects_batch() -> None:
     ids=["plain", "unrelated-canon-error"],
 )
 async def test_internal_failure_has_a_stable_websocket_payload(raises) -> None:
-    channel = WebSocketNamespace()
+    channel = Router()
 
-    @channel.method(raises=raises)
+    @channel.ws.method(raises=raises)
     async def fail() -> None:
         raise RuntimeError("private")
 
@@ -528,14 +527,14 @@ class BrokenParams(BaseModel):
     pass
 
 
-broken_channel = WebSocketNamespace("greeting")
+broken_router = Router(namespace="greeting")
 
 
-@broken_channel.method(
+@broken_router.ws.method(
     "break", raises=[Error(error=LookupError, status=404, code="missing")]
 )
 async def fail(params: BrokenParams) -> None:
     raise BreakageError("boom")
 
 
-broken_app = broken_channel
+broken_app = broken_router

@@ -6,10 +6,10 @@ from contextlib import asynccontextmanager
 from copy import deepcopy
 
 import pytest
+from fastapi_canon import Router
 from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from opentelemetry import propagate, trace
 from opentelemetry.sdk.trace import TracerProvider
@@ -17,6 +17,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from pydantic import TypeAdapter
 
+from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.transport_pool import Transport
 
@@ -35,16 +36,16 @@ async def test_python_middleware_injects_active_trace_into_real_no_params_call(
     provider = TracerProvider()
     exporter = InMemorySpanExporter()
     provider.add_span_processor(SimpleSpanProcessor(exporter))
-    channel = WebSocketNamespace("trace")
+    router = Router(namespace="trace")
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> str:
         return "pong"
 
     service = ServiceDefinition(
         middleware=[OpenTelemetry(tracer_provider=provider, metrics=False)]
     )
-    service.socket("/ws", namespaces=[channel])
+    service.socket("/ws", groups=[group_of(router)])
     runtime = importlib.import_module(f"{client_module.__name__}.internal")
     async with (
         InMemorySocketFactory(app_for(service)) as factory,

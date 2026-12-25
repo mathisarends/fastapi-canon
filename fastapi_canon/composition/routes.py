@@ -143,7 +143,7 @@ def describe_features(
         tuple(
             FeatureSource(
                 f.name,
-                f.all_routers,
+                f.routers,
                 tuple(qualified_name(p) for p in f.providers),
                 None
                 if uninstrumented_ports is None

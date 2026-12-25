@@ -1,11 +1,12 @@
 from collections.abc import AsyncIterator
 
-from fastapi_canon import Error
+from fastapi_canon import Error, Router
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
+from fastapi_canon.websockets.groups import binary_stream
 from fastapi_canon.websockets.openrpc import render_openrpc
 
 from tests.fixtures.contracts import contract_of
+from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import CamelModel
 
 
@@ -26,20 +27,22 @@ def _missing(error: MissingError) -> Missing:
 MISSING = Error(error=MissingError, status=404, code="missing", extensions=_missing)
 
 
-channel = WebSocketNamespace("control")
+router = Router(namespace="control")
 
 
-@channel.method(raises=[MISSING])
+@router.ws.method(raises=[MISSING])
 async def ping() -> None: ...
 
 
-@binary_stream(channel, media_type="image/jpeg")
+@binary_stream(group_of(router), media_type="image/jpeg")
 async def frames() -> AsyncIterator[bytes]:
     yield b"frame"
 
 
 service = ServiceDefinition(version=2)
-service.socket("/projects/{project_id}/ws", namespaces=(channel,), subprotocol="ws.v2")
+service.socket(
+    "/projects/{project_id}/ws", groups=[group_of(router)], subprotocol="ws.v2"
+)
 service.stream("/projects/{project_id}/frames", frames)
 contract = contract_of(
     service,

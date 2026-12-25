@@ -45,7 +45,6 @@ from .settings import SharedWebSocket, feature_contributions
 class Feature:
     name: str
     routers: tuple[APIRouter, ...]
-    all_routers: tuple[APIRouter, ...] = field(init=False, repr=False, compare=False)
     background: tuple[Background, ...]
     providers: tuple[Provider | Callable[[], Provider], ...]
     tables: tuple[type | SqlTable, ...]
@@ -84,11 +83,9 @@ class Feature:
         owner = f"feature {feature_name!r}"
         declared_routers = unique_instances(routers, APIRouter, f"{owner} routers")
         mount_websockets(declared_routers)
-        all_routers = declared_routers
         declared = declared_errors(errors, owner=owner)
         object.__setattr__(self, "name", feature_name)
         object.__setattr__(self, "routers", declared_routers)
-        object.__setattr__(self, "all_routers", all_routers)
         object.__setattr__(
             self,
             "background",
@@ -119,13 +116,13 @@ class Feature:
             self, "lifespan", _validate_lifespan(lifespan, feature_name=feature_name)
         )
         feature_error_registry(
-            feature_name, all_routers, declared, parts=self.all_integrations
+            feature_name, declared_routers, declared, parts=self.all_integrations
         )
 
     @property
     def error_registry(self) -> ErrorRegistry | None:
         return feature_error_registry(
-            self.name, self.all_routers, self.errors, parts=self.all_integrations
+            self.name, self.routers, self.errors, parts=self.all_integrations
         )
 
 
@@ -167,7 +164,7 @@ class ErrorOptions:
 def shared_connection(
     features: Sequence[Feature], websocket: WebSocketSettings | None
 ) -> SharedWebSocket | None:
-    routers = [(feature.name, feature.all_routers) for feature in features]
+    routers = [(feature.name, feature.routers) for feature in features]
     return shared_socket(routers, websocket)
 
 

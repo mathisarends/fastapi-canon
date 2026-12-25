@@ -6,17 +6,17 @@ from types import ModuleType
 from typing import Annotated, Any, Literal
 
 import pytest
+from fastapi_canon import Router
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     generate_python_client,
 )
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.openrpc import render_openrpc
 from fastapi_canon.websockets.server import WebSocketServer
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
 from tests.fixtures.contracts import WEBSOCKET_SERVER
-from tests.fixtures.websocket_calls import server_for
+from tests.fixtures.websocket_calls import group_of, server_for
 from tests.unit.websockets.conftest import GreetingState, greeting_app
 
 
@@ -111,25 +111,25 @@ async def test_generated_client_uses_validation_aliases_on_requests(
         model_config = ConfigDict(validate_by_alias=False, validate_by_name=True)
         limit: int = Field(alias="maxItems")
 
-    channel = WebSocketNamespace("tasks")
+    router = Router(namespace="tasks")
 
     default_page = Pagination(limit=10)
 
-    @channel.method()
+    @router.ws.method()
     async def page(filters: Pagination = default_page) -> int:
         limit = filters.limit
         filters.limit += 1
         return limit
 
-    @channel.method()
+    @router.ws.method()
     async def get(task_id: Annotated[int, Field(validation_alias="taskId")]) -> int:
         return task_id
 
-    @channel.method()
+    @router.ws.method()
     async def echo(review: Review) -> list[Review]:
         return [review]
 
-    protocol = channel.freeze()
+    protocol = group_of(router).freeze()
     document = render_openrpc(protocol, title="Aliases", servers=(WEBSOCKET_SERVER,))
     package = "alias_roundtrip_client"
     generate_python_client(
@@ -172,17 +172,17 @@ async def test_generated_websocket_preserves_open_models_and_aliased_union_tags(
     class Counts(RootModel[dict[str, int]]):
         pass
 
-    tasks = WebSocketNamespace("tasks")
+    tasks = Router(namespace="tasks")
 
-    @tasks.method()
+    @tasks.ws.method()
     async def echo(update: Update) -> Update:
         return update
 
-    @tasks.method()
+    @tasks.ws.method()
     async def totals(counts: Counts) -> Counts:
         return counts
 
-    protocol = tasks.freeze()
+    protocol = group_of(tasks).freeze()
     package = "open_models_client"
     generate_python_client(
         render_openrpc(protocol, title="Tasks", servers=(WEBSOCKET_SERVER,)),
@@ -220,13 +220,13 @@ async def test_generated_request_envelope_keeps_a_same_named_params_model(
     class CreateRequest(BaseModel):
         title: str
 
-    channel = WebSocketNamespace("tasks")
+    router = Router(namespace="tasks")
 
-    @channel.method()
+    @router.ws.method()
     async def create(request: CreateRequest) -> str:
         return request.title
 
-    protocol = channel.freeze()
+    protocol = group_of(router).freeze()
     document = render_openrpc(protocol, title="Tasks", servers=(WEBSOCKET_SERVER,))
     package = "request_collision_client"
     generate_python_client(

@@ -14,13 +14,14 @@ from fastapi_canon.integration import WebSocketSettings
 
 from .connection import Limits
 from .errors import ProtocolDefinitionError
+from .groups import OperationGroup
 from .middleware import Middleware
-from .namespace import WebSocket, WebSocketNamespace
 from .protocol import ServiceProtocol, SocketDefinition, StreamDefinition
+from .websocket import WebSocket
 
 ENDPOINT_ATTRIBUTE = "__canon_endpoint__"
 DEFAULT_ENDPOINT_NAME_ATTRIBUTE = "__canon_default_endpoint_name__"
-SOURCE_NAMESPACE_ATTRIBUTE = "__canon_source_namespaces__"
+SOURCE_GROUP_ATTRIBUTE = "__canon_source_groups__"
 _CONTRACT_VERSION_STATE_KEY = "_fastapi_canon_websocket_contract_version"
 
 
@@ -46,7 +47,7 @@ class MethodEndpoint:
     service: EndpointService
     name: str
     path: str
-    namespaces: tuple[WebSocketNamespace, ...]
+    groups: tuple[OperationGroup, ...]
     limits: Limits
     subprotocol: str | None
     summary: str | None

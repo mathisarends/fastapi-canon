@@ -6,14 +6,14 @@ from pathlib import Path
 from typing import Annotated, Any, Literal, get_args, get_type_hints
 
 import pytest
-from fastapi_canon import Error
+from fastapi_canon import Error, Router
 from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import Field
 
 from tests.fixtures.contracts import contract_of
+from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import CamelModel, app_for
 from tests.unit.websockets.codegen.helpers import imported_package
 
@@ -60,15 +60,15 @@ async def test_generated_python_subscription_errors_are_typed(
     resource_id: int | None,
 ) -> None:
     async with asyncio.timeout(10):
-        channel = WebSocketNamespace("session")
+        router = Router(namespace="session")
 
-        @channel.stream(raises=raises)
+        @router.ws.stream(raises=raises)
         async def events() -> AsyncIterator[SessionEvent]:
             yield SessionEvent(value="first")
             raise SessionMissing(42)
 
         service = ServiceDefinition()
-        service.socket("/ws", namespaces=[channel])
+        service.socket("/ws", groups=[group_of(router)])
         package = f"failure_subscription_client_{code}"
         generate_python_client(
             contract_of(
@@ -114,15 +114,15 @@ async def test_generated_python_streams_keep_the_name_of_a_union(
     tmp_path: Path,
 ) -> None:
     async with asyncio.timeout(10):
-        channel = WebSocketNamespace("home")
+        router = Router(namespace="home")
 
-        @channel.stream()
+        @router.ws.stream()
         async def watch() -> AsyncIterator[HomeEvent]:
             yield Snapshot()
             yield LampChanged(lamp_id="desk")
 
         service = ServiceDefinition()
-        service.socket("/ws", namespaces=(channel,))
+        service.socket("/ws", groups=[group_of(router)])
         package = "named_union_client"
         generate_python_client(
             contract_of(service, title="Home", base_url="ws://localhost").to_openrpc(),
@@ -147,10 +147,10 @@ async def test_generated_python_streams_keep_the_name_of_a_union(
 
 async def test_generated_python_subscription_roundtrip(tmp_path: Path) -> None:
     async with asyncio.timeout(10):
-        channel = WebSocketNamespace("session")
+        router = Router(namespace="session")
         stopped = asyncio.Event()
 
-        @channel.stream()
+        @router.ws.stream()
         async def events(params: SessionParams) -> AsyncIterator[SessionEvent]:
             try:
                 yield SessionEvent(value=params.session_id)
@@ -159,7 +159,7 @@ async def test_generated_python_subscription_roundtrip(tmp_path: Path) -> None:
                 stopped.set()
 
         service = ServiceDefinition()
-        service.socket("/ws", namespaces=(channel,))
+        service.socket("/ws", groups=[group_of(router)])
         package = "subscription_client"
         generate_python_client(
             contract_of(
@@ -220,14 +220,14 @@ class ReconnectingSocket:
 async def _reconnecting_client(
     tmp_path: Path,
 ) -> AsyncIterator[tuple[Any, list[ReconnectingSocket]]]:
-    channel = WebSocketNamespace("session")
+    router = Router(namespace="session")
 
-    @channel.stream()
+    @router.ws.stream()
     async def events(params: SessionParams) -> AsyncIterator[SessionEvent]:
         yield SessionEvent(value=params.session_id)
 
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=(channel,))
+    service.socket("/ws", groups=[group_of(router)])
     package = "reconnect_subscription_client"
     generate_python_client(
         contract_of(service, title="Session", base_url="ws://localhost").to_openrpc(),

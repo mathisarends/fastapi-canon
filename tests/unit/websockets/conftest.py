@@ -5,10 +5,11 @@ from typing import Literal
 
 import fastapi_canon.websockets.connection as connection_module
 import pytest
-from fastapi_canon import Error, Inject
-from fastapi_canon.websockets.namespace import WebSocketNamespace
+from fastapi_canon import Error, Inject, Router
 from fastapi_canon.websockets.protocol import ServiceProtocol
 from pydantic import BaseModel
+
+from tests.fixtures.websocket_calls import group_of
 
 
 class GreetingMethod(StrEnum):
@@ -56,7 +57,7 @@ UNKNOWN_GREETING = Error(
 )
 
 
-greeting_channel = WebSocketNamespace("greeting")
+greeting_router = Router(namespace="greeting")
 
 
 class GreetingState:
@@ -64,7 +65,7 @@ class GreetingState:
         self.greeted: list[str] = []
 
 
-@greeting_channel.method("say", summary="Greet someone by name.")
+@greeting_router.ws.method("say", summary="Greet someone by name.")
 async def say(
     params: SayParams,
     state: Inject[GreetingState],
@@ -73,7 +74,7 @@ async def say(
     return SayResult(text=f"Hello, {params.name}!")
 
 
-@greeting_channel.method(
+@greeting_router.ws.method(
     "forget", raises=(UNKNOWN_GREETING,), summary="Forget a greeted name."
 )
 async def forget(
@@ -85,19 +86,19 @@ async def forget(
     state.greeted.remove(params.name)
 
 
-@greeting_channel.method("greeted", summary="List everyone greeted so far.")
+@greeting_router.ws.method("greeted", summary="List everyone greeted so far.")
 async def greeted_names(
     state: Inject[GreetingState],
 ) -> GreetedResult:
     return GreetedResult(names=list(state.greeted))
 
 
-@greeting_channel.method("clear", summary="Forget everyone.")
+@greeting_router.ws.method("clear", summary="Forget everyone.")
 async def clear(state: Inject[GreetingState]) -> None:
     state.greeted.clear()
 
 
-@greeting_channel.stream(
+@greeting_router.ws.stream(
     "changed",
     summary="Publish a greeting change.",
 )
@@ -106,8 +107,8 @@ async def greeting_changed() -> AsyncIterator[GreetingUpdate]:
         yield GreetingSaid(text="")
 
 
-greeting_protocol = greeting_channel.protocol
-greeting_app = greeting_channel
+greeting_protocol = group_of(greeting_router).protocol
+greeting_app = greeting_router
 
 
 @pytest.fixture

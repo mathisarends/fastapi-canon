@@ -1,11 +1,10 @@
 import pytest
-from fastapi_canon import Inject
+from fastapi_canon import Inject, Router
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-from fastapi_canon.websockets.namespace import WebSocketNamespace
 from fastapi_canon.websockets.openrpc import render_openrpc
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from tests.fixtures.websocket_calls import server_for
+from tests.fixtures.websocket_calls import group_of, server_for
 from tests.fixtures.websockets import CamelModel
 
 
@@ -18,7 +17,7 @@ class NavigateResult(CamelModel):
     active_project_id: str
 
 
-navigation_channel = WebSocketNamespace("browser.nav")
+navigation_router = Router(namespace="browser.nav")
 
 
 class Navigation:
@@ -26,7 +25,7 @@ class Navigation:
         self.params: NavigateParams | None = None
 
 
-@navigation_channel.method("navigate")
+@navigation_router.ws.method("navigate")
 async def navigate(
     params: NavigateParams,
     navigation: Inject[Navigation],
@@ -35,7 +34,7 @@ async def navigate(
     return NavigateResult(active_project_id=params.project_id)
 
 
-navigation_app = navigation_channel
+navigation_app = navigation_router
 
 
 def test_websocket_models_use_snake_case_in_python_and_camel_case_on_the_wire() -> None:
@@ -50,7 +49,7 @@ def test_websocket_models_use_snake_case_in_python_and_camel_case_on_the_wire() 
 
 
 def test_openrpc_uses_the_canonical_wire_field_names() -> None:
-    document = render_openrpc(navigation_app.protocol, title="Navigation")
+    document = render_openrpc(group_of(navigation_app).protocol, title="Navigation")
     method = document["methods"][0]
 
     assert method["params"] == [
@@ -96,13 +95,13 @@ def test_contract_rejects_colliding_wire_field_names() -> None:
         foo_bar: str
         fooBar: str
 
-    router = WebSocketNamespace("collision")
+    router = Router(namespace="collision")
 
-    @router.method("test")
+    @router.ws.method("test")
     async def test(params: CollidingParams) -> None: ...
 
     with pytest.raises(ProtocolDefinitionError, match="wire field 'fooBar'"):
-        render_openrpc(router.protocol, title="Collision")
+        render_openrpc(group_of(router).protocol, title="Collision")
 
 
 PLAIN_PAYLOAD = {
@@ -136,14 +135,14 @@ async def test_plain_pydantic_models_keep_declared_aliases_and_extra_policy(
         label: str = Field(alias="display_name")
         child: Child
 
-    channel = WebSocketNamespace()
+    channel = Router()
 
-    @channel.method()
+    @channel.ws.method()
     async def echo(params: Plain) -> list[Plain]:
         assert type(params) is Plain
         return [params]
 
-    document = render_openrpc(channel.protocol, title="Declared models")
+    document = render_openrpc(group_of(channel).protocol, title="Declared models")
     assert set(document["components"]["schemas"]["Plain"]["properties"]) == {
         "project_name",
         "display_name",

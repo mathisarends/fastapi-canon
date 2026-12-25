@@ -19,12 +19,12 @@ from fastapi_canon.websockets import (
     StreamScope,
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
+from fastapi_canon.websockets.groups import binary_stream
 from fastapi_canon.websockets.options import ServeOptions
 from starlette.testclient import WebSocketDenialResponse
 
 from tests.fixtures.lifetimes import cancelling
-from tests.fixtures.websocket_calls import server_for
+from tests.fixtures.websocket_calls import group_of, server_for
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.tasks import serve
 from tests.unit.websockets.testing import (
@@ -49,25 +49,25 @@ async def test_unregistered_middleware_allocates_no_operation_scopes(monkeypatch
         for name in names:
             monkeypatch.setattr(module, name, unexpected_scope)
 
-    channel = WebSocketNamespace("demo")
+    router = Router(namespace="demo")
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> str:
         scope = middleware_module.current_serving()
         assert scope is None
         return "pong"
 
-    @channel.stream()
+    @router.ws.stream()
     async def events() -> AsyncIterator[str]:
         yield "event"
 
-    @binary_stream(channel)
+    @binary_stream(group_of(router))
     async def frames() -> AsyncIterator[bytes]:
         scope = middleware_module.current_serving()
         assert scope is None
         yield b"frame"
 
-    server = server_for(channel)
+    server = server_for(router)
     request = {"jsonrpc": "2.0", "id": 1, "method": "demo.ping"}
     assert (await server.handle(request)).result == "pong"
     assert len(await server.handle([request, request])) == 2
@@ -76,7 +76,7 @@ async def test_unregistered_middleware_allocates_no_operation_scopes(monkeypatch
     assert (await server.handle([])).error.code == -32600
 
     mounted_service = ServiceDefinition()
-    mounted_service.socket("/ws", namespaces=[channel])
+    mounted_service.socket("/ws", groups=[group_of(router)])
     mounted_service.stream("/stream", frames)
     async with WebSocketTestClient(app_for(mounted_service), "/ws") as client:
         assert await client.request("demo.ping") == "pong"
@@ -91,20 +91,20 @@ async def test_unregistered_middleware_allocates_no_operation_scopes(monkeypatch
 
 
 async def test_nested_uninstrumented_connection_restores_outer_scope():
-    child_channel = WebSocketNamespace("child")
+    child_router = Router(namespace="child")
 
-    @child_channel.method()
+    @child_router.ws.method()
     async def ping() -> str:
         scope = middleware_module.current_serving()
         assert scope is None
         return "pong"
 
     child_service = ServiceDefinition()
-    child_service.socket("/child", namespaces=[child_channel])
+    child_service.socket("/child", groups=[group_of(child_router)])
     recorder = Recorder()
-    channel = WebSocketNamespace("parent")
+    router = Router(namespace="parent")
 
-    @binary_stream(channel)
+    @binary_stream(group_of(router))
     async def frames() -> AsyncIterator[bytes]:
         outer = middleware_module.current_serving()
         connection = outer.scope.connection
@@ -150,7 +150,7 @@ async def test_uninstrumented_refusal_does_not_update_the_outer_scope():
         messages.append(message)
 
     outer = ServiceDefinition(middleware=[Recorder()]).socket(
-        "/outer", namespaces=[WebSocketNamespace("outer")]
+        "/outer", groups=[group_of(Router(namespace="outer"))]
     )
     async with middleware_module.serving_scope(
         outer, InMemorySocket("/outer")
@@ -214,11 +214,11 @@ async def test_batch_scopes_are_isolated_and_ordered():
     order = []
     outer = Recorder("outer", order)
     inner = Recorder("inner", order)
-    channel = WebSocketNamespace("batch")
+    router = Router(namespace="batch")
     entered = 0
     both = asyncio.Event()
 
-    @channel.method()
+    @router.ws.method()
     async def identify() -> int:
         nonlocal entered
         entered += 1
@@ -227,7 +227,7 @@ async def test_batch_scopes_are_isolated_and_ordered():
         await both.wait()
         return request_id.get()
 
-    server = server_for(channel, middleware=[outer, inner])
+    server = server_for(router, middleware=[outer, inner])
     result = await server.handle(
         [{"jsonrpc": "2.0", "id": i, "method": "batch.identify"} for i in (7, 8)]
     )
@@ -250,15 +250,15 @@ async def test_service_and_endpoint_middleware_compose_once():
     async with asyncio.timeout(10):
         order = []
         service, endpoint = [Recorder(name, order) for name in ("service", "endpoint")]
-        channel = WebSocketNamespace("demo")
+        router = Router(namespace="demo")
 
-        @channel.method()
+        @router.ws.method()
         async def ping() -> str:
             assert connection_name.get() == "ws"
             return "pong"
 
         mounted_service = ServiceDefinition(middleware=[service])
-        mounted_service.socket("/ws", namespaces=[channel], middleware=[endpoint])
+        mounted_service.socket("/ws", groups=[group_of(router)], middleware=[endpoint])
         socket = InMemorySocket("/ws")
         task = asyncio.create_task(serve(mounted_service, socket))
         await socket.client_send('{"jsonrpc":"2.0","id":1,"method":"demo.ping"}')
@@ -276,13 +276,13 @@ async def test_service_and_endpoint_middleware_compose_once():
 
 async def test_notifications_invalid_json_and_invalid_batches_have_outcomes():
     recorder = Recorder()
-    channel = WebSocketNamespace("demo")
+    router = Router(namespace="demo")
 
-    @channel.method()
+    @router.ws.method()
     async def broken() -> None:
         raise ValueError("private failure")
 
-    server = server_for(channel, middleware=[recorder])
+    server = server_for(router, middleware=[recorder])
     assert await server.handle({"jsonrpc": "2.0", "method": "demo.broken"}) is None
     await server.handle_json("{")
     await server.handle([])
@@ -316,15 +316,15 @@ async def test_request_cancellation_finishes_all_middleware(
                 finally:
                     finished.append(scope.outcome)
 
-        channel = WebSocketNamespace("demo")
+        router = Router(namespace="demo")
 
-        @channel.method()
+        @router.ws.method()
         async def wait() -> None:
             started.set()
             await asyncio.Event().wait()
 
         server = server_for(
-            channel,
+            router,
             middleware=[Instrumentation(), *([recorder] if with_middleware else [])],
         )
         task = asyncio.create_task(
@@ -363,9 +363,9 @@ async def test_stream_cleanup_and_cancellation(end, cancelled):
     async with asyncio.timeout(10):
         recorder = Recorder()
         released = []
-        channel = WebSocketNamespace("media")
+        router = Router(namespace="media")
 
-        @binary_stream(channel)
+        @binary_stream(group_of(router))
         async def frames() -> AsyncIterator[bytes]:
             try:
                 assert connection_name.get() == "media"
@@ -388,9 +388,9 @@ async def test_stream_cleanup_and_cancellation(end, cancelled):
 
 async def test_handshake_rejection_is_observed():
     recorder = Recorder()
-    channel = WebSocketNamespace("media")
+    router = Router(namespace="media")
 
-    @binary_stream(channel)
+    @binary_stream(group_of(router))
     async def frames() -> AsyncIterator[bytes]:
         yield b"unused"
 
@@ -413,13 +413,13 @@ async def test_middleware_failures_cannot_replace_a_response(caplog):
             yield
             raise RuntimeError("exit failed")
 
-    channel = WebSocketNamespace("demo")
+    router = Router(namespace="demo")
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> str:
         return "pong"
 
-    server = server_for(channel, middleware=[Broken()])
+    server = server_for(router, middleware=[Broken()])
     for i in (1, 2):
         assert (
             await server.handle({"jsonrpc": "2.0", "id": i, "method": "demo.ping"})
@@ -451,14 +451,14 @@ def test_context_refusals_are_observed_once():
 
 
 def ping_app(recorder):
-    channel = WebSocketNamespace("demo")
+    router = Router(namespace="demo")
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> str:
         return "pong"
 
     mounted_service = ServiceDefinition(middleware=[recorder])
-    mounted_service.socket("/ws", namespaces=[channel])
+    mounted_service.socket("/ws", groups=[group_of(router)])
     return app_for(mounted_service)
 
 
@@ -492,14 +492,14 @@ async def test_structural_middleware_needs_no_observer_methods():
         def stream(self, scope):
             return nullcontext()
 
-    channel = WebSocketNamespace("demo")
+    router = Router(namespace="demo")
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> str:
         return "pong"
 
     mounted_service = ServiceDefinition(middleware=[Structural()])
-    mounted_service.socket("/ws", namespaces=[channel])
+    mounted_service.socket("/ws", groups=[group_of(router)])
     async with WebSocketTestClient(app_for(mounted_service), "/ws") as client:
         assert await client.request("demo.ping") == "pong"
 
@@ -513,13 +513,13 @@ async def test_partial_middleware_entry_cancellation_unwinds_entered_scopes():
             raise asyncio.CancelledError()
             yield
 
-    channel = WebSocketNamespace("demo")
+    router = Router(namespace="demo")
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> str:
         raise AssertionError("handler must not run")
 
-    server = server_for(channel, middleware=[recorder, Cancel()])
+    server = server_for(router, middleware=[recorder, Cancel()])
     with pytest.raises(asyncio.CancelledError):
         await server.handle({"jsonrpc": "2.0", "id": 1, "method": "demo.ping"})
     assert recorder.requests[0].outcome.cancelled
@@ -543,9 +543,9 @@ async def test_stream_generator_and_di_cleanup_errors_are_observed():
                     cleanup.append("di")
                     raise ValueError("DI cleanup failed")
 
-        channel = WebSocketNamespace("media")
+        router = Router(namespace="media")
 
-        @binary_stream(channel)
+        @binary_stream(group_of(router))
         async def frames() -> AsyncIterator[bytes]:
             try:
                 yield b"one"

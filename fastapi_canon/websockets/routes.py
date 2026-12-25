@@ -23,12 +23,12 @@ from fastapi_canon.traversal import iter_contract_routes
 
 from .endpoints import (
     ENDPOINT_ATTRIBUTE,
-    SOURCE_NAMESPACE_ATTRIBUTE,
+    SOURCE_GROUP_ATTRIBUTE,
     MethodEndpoint,
     SocketEndpoint,
     StreamEndpoint,
 )
-from .namespace import WebSocketNamespace
+from .groups import OperationGroup
 
 type DependencyRoots = Iterable[tuple[str, Sequence[Any] | None]]
 type StreamDependencies = tuple[tuple[str, tuple[type, ...]], ...]
@@ -157,7 +157,7 @@ def inspect_websockets(routes: Sequence[BaseRoute]) -> tuple[WebSocketInfo, ...]
             case MethodEndpoint(protocol=protocol):
                 methods = sorted(method.name for method in protocol.methods)
                 streams = sorted(item.name for item in protocol.subscriptions)
-                sources = getattr(handler, SOURCE_NAMESPACE_ATTRIBUTE, ())
+                sources = getattr(handler, SOURCE_GROUP_ATTRIBUTE, ())
                 declared = set(chain.from_iterable(map(_method_names, sources)))
                 late = sorted(declared.difference(methods))
                 websockets.append(
@@ -172,7 +172,7 @@ def inspect_websockets(routes: Sequence[BaseRoute]) -> tuple[WebSocketInfo, ...]
     return tuple(websockets)
 
 
-def _method_names(namespace: WebSocketNamespace) -> Iterable[str]:
+def _method_names(namespace: OperationGroup) -> Iterable[str]:
     for route in namespace.routes:
         yield route.name
     for child in namespace.children:

@@ -7,7 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from fastapi_canon import Error, Inject
+from fastapi_canon import Error, Inject, Router
 from fastapi_canon.error import ErrorRegistry
 from fastapi_canon.websockets import BinaryInput, BinaryOutput
 from fastapi_canon.websockets.codegen import (
@@ -18,9 +18,10 @@ from fastapi_canon.websockets.codegen import (
 )
 from fastapi_canon.websockets.codegen.writer import MANIFEST
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
+from fastapi_canon.websockets.groups import binary_stream
 
 from tests.fixtures.contracts import WEBSOCKET_SERVER, contract_of
+from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import CamelModel
 from tests.unit.websockets.codegen.conftest import PACKAGE
 
@@ -655,10 +656,10 @@ def test_long_event_models_and_route_annotations_are_ruff_clean(
     assert _assert_ruff_clean(deployed, options, tmp_path)
 
 
-def _methods_only() -> WebSocketNamespace:
-    channel = WebSocketNamespace("demo")
+def _methods_only() -> Router:
+    channel = Router(namespace="demo")
 
-    @channel.method
+    @channel.ws.method
     async def echo(params: _Params) -> _Result: ...
 
     return channel
@@ -667,9 +668,9 @@ def _methods_only() -> WebSocketNamespace:
 def _error_document(*, with_errors: bool) -> dict[str, Any]:
     if with_errors:
         errors = (_UNAVAILABLE, _MISSING)
-        channel = WebSocketNamespace("demo", raises=errors)
+        channel = Router(namespace="demo", raises=errors)
 
-        @channel.method
+        @channel.ws.method
         async def echo(params: _Params) -> _Result:
             return _Result(x=params.x)
 
@@ -677,7 +678,7 @@ def _error_document(*, with_errors: bool) -> dict[str, Any]:
         errors = ()
         channel = _methods_only()
     service = ServiceDefinition()
-    service.socket("/ws", namespaces=[channel])
+    service.socket("/ws", groups=[group_of(channel)])
     return contract_of(
         service,
         title="Example",
@@ -686,44 +687,44 @@ def _error_document(*, with_errors: bool) -> dict[str, Any]:
     ).to_openrpc()
 
 
-def _streams_only() -> WebSocketNamespace:
-    channel = WebSocketNamespace("demo")
+def _streams_only() -> Router:
+    channel = Router(namespace="demo")
 
-    @channel.stream
+    @channel.ws.stream
     async def ticks() -> AsyncIterator[_Tick]:
         yield _Tick(n=1)
 
     return channel
 
 
-def _methods_and_streams() -> WebSocketNamespace:
-    channel = WebSocketNamespace("demo", raises=(_MISSING,))
+def _methods_and_streams() -> Router:
+    channel = Router(namespace="demo", raises=(_MISSING,))
 
-    @channel.method
+    @channel.ws.method
     async def echo(params: _Params) -> _Result: ...
 
-    @channel.stream
+    @channel.ws.stream
     async def ticks() -> AsyncIterator[_Tick]:
         yield _Tick(n=1)
 
     return channel
 
 
-def _all_stream_directions() -> WebSocketNamespace:
-    channel = WebSocketNamespace("media")
+def _all_stream_directions() -> Router:
+    channel = Router(namespace="media")
 
-    @channel.method
+    @channel.ws.method
     async def echo(params: _Params) -> _Result: ...
 
-    @binary_stream(channel)
+    @binary_stream(group_of(channel))
     async def preview() -> AsyncIterator[bytes]:
         yield b""
 
-    @binary_stream(channel, input_media_type="audio/pcm")
+    @binary_stream(group_of(channel), input_media_type="audio/pcm")
     async def upload(session_id: str, frames: Inject[BinaryInput]) -> None:
         pass
 
-    @binary_stream(channel, media_type="audio/opus")
+    @binary_stream(group_of(channel), media_type="audio/opus")
     async def talk(
         session_id: str,
         frames: Inject[BinaryInput],
@@ -739,13 +740,13 @@ def _all_stream_directions() -> WebSocketNamespace:
     [_methods_only, _streams_only, _methods_and_streams, _all_stream_directions],
 )
 def test_generated_python_from_services_is_ruff_clean(
-    channel: Callable[[], WebSocketNamespace],
+    channel: Callable[[], Router],
     tmp_path: Path,
 ) -> None:
     service = ServiceDefinition()
     mounted = channel()
-    service.socket("/v1/gateway", namespaces=[mounted])
-    for stream in mounted.freeze().streams:
+    service.socket("/v1/gateway", groups=[group_of(mounted)])
+    for stream in group_of(mounted).freeze().streams:
         local = stream.name.rsplit(".", 1)[-1]
         prefix = "/v1/{session_id}" if stream.path_parameters else "/v1"
         service.stream(f"{prefix}/{local}", stream.function)

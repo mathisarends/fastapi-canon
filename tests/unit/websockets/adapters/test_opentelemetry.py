@@ -17,7 +17,7 @@ from fastapi_canon.websockets import (
 )
 from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.namespace import WebSocketNamespace, binary_stream
+from fastapi_canon.websockets.groups import binary_stream
 from opentelemetry import baggage, trace
 from opentelemetry.sdk.metrics import MeterProvider
 from opentelemetry.sdk.metrics.export import InMemoryMetricReader
@@ -26,7 +26,7 @@ from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 from opentelemetry.sdk.trace.sampling import ALWAYS_OFF
 from opentelemetry.trace import SpanKind, StatusCode
-from tests.fixtures.websocket_calls import server_for, socket_of
+from tests.fixtures.websocket_calls import group_of, server_for, socket_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.tasks import serve, served
 from tests.unit.websockets.testing import (
@@ -78,12 +78,12 @@ async def test_per_request_contexts_are_remote_independent_and_detached(
 ):
     async with asyncio.timeout(10):
         tracer, meter, exporter, _ = providers
-        channel = WebSocketNamespace("trace")
+        router = Router(namespace="trace")
         entered = asyncio.Queue()
         release = asyncio.Event()
         baggage_values = []
 
-        @channel.method()
+        @router.ws.method()
         async def wait() -> str:
             baggage_values.append(baggage.get_baggage("tenant"))
             await entered.put(trace.get_current_span().get_span_context().trace_id)
@@ -91,7 +91,7 @@ async def test_per_request_contexts_are_remote_independent_and_detached(
             return "ok"
 
         server = server_for(
-            channel,
+            router,
             middleware=[
                 OpenTelemetry(
                     tracer_provider=tracer,
@@ -153,9 +153,9 @@ async def test_request_metadata_overrides_handshake_and_links_connection(provide
         import json
 
         tracer, meter, exporter, _ = providers
-        channel = WebSocketNamespace("trace")
+        router = Router(namespace="trace")
 
-        @channel.method()
+        @router.ws.method()
         async def ping() -> str:
             return "pong"
 
@@ -166,7 +166,7 @@ async def test_request_metadata_overrides_handshake_and_links_connection(provide
                 )
             ]
         )
-        service.socket("/ws", namespaces=[channel])
+        service.socket("/ws", groups=[group_of(router)])
         handshake_id, request_id = "1" * 32, "2" * 32
         socket = InMemorySocket(
             "/ws", headers={"traceparent": f"00-{handshake_id}-{'3' * 16}-01"}
@@ -208,9 +208,9 @@ async def test_request_metadata_overrides_handshake_and_links_connection(provide
 @pytest.mark.parametrize("include_baggage", [False, True])
 async def test_remote_handshake_baggage_requires_opt_in(providers, include_baggage):
     tracer, meter, _, _ = providers
-    channel = WebSocketNamespace("trace")
+    router = Router(namespace="trace")
 
-    @channel.method()
+    @router.ws.method()
     async def baggage_value() -> str | None:
         return baggage.get_baggage("tenant")
 
@@ -223,7 +223,7 @@ async def test_remote_handshake_baggage_requires_opt_in(providers, include_bagga
             )
         ]
     )
-    service.socket("/ws", namespaces=[channel])
+    service.socket("/ws", groups=[group_of(router)])
     async with WebSocketTestClient(
         app_for(service), "/ws", headers={"baggage": "tenant=private"}
     ) as client:
@@ -237,10 +237,10 @@ async def test_subscription_metadata_parents_controls_and_generator(providers):
         import json
 
         tracer, meter, exporter, _ = providers
-        channel = WebSocketNamespace("updates")
+        router = Router(namespace="updates")
         stream_parent = asyncio.get_running_loop().create_future()
 
-        @channel.stream()
+        @router.ws.stream()
         async def values() -> AsyncIterator[int]:
             stream_parent.set_result(trace.get_current_span().get_span_context())
             yield 1
@@ -249,7 +249,7 @@ async def test_subscription_metadata_parents_controls_and_generator(providers):
         service = ServiceDefinition(
             middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
         )
-        service.socket("/ws", namespaces=[channel])
+        service.socket("/ws", groups=[group_of(router)])
         socket = InMemorySocket("/ws")
         async with served(service, socket):
             await socket.client_send(
@@ -288,10 +288,10 @@ async def test_subscription_metadata_parents_controls_and_generator(providers):
 async def test_stream_tracing_and_metrics_are_live_and_parent_child(providers):
     tracer, meter, exporter, reader = providers
     instrumentation = OpenTelemetry(tracer_provider=tracer, meter_provider=meter)
-    channel = WebSocketNamespace("media")
+    router = Router(namespace="media")
     custom = tracer.get_tracer("application")
 
-    @binary_stream(channel)
+    @binary_stream(group_of(router))
     async def frames(session_id: str) -> AsyncIterator[bytes]:
         with custom.start_as_current_span("encode"):
             yield b"one"
@@ -323,9 +323,9 @@ async def test_stream_tracing_and_metrics_are_live_and_parent_child(providers):
 
 async def test_duplex_counts_empty_messages_and_excludes_input_end(providers):
     tracer, meter, exporter, reader = providers
-    channel = WebSocketNamespace("voice")
+    router = Router(namespace="voice")
 
-    @binary_stream(channel)
+    @binary_stream(group_of(router))
     async def echo(frames: Inject[BinaryInput], output: Inject[BinaryOutput]) -> None:
         async for frame in frames:
             await output.send(frame)
@@ -364,19 +364,19 @@ async def test_duplex_counts_empty_messages_and_excludes_input_end(providers):
 
 async def test_declared_error_is_reported_by_its_code(providers):
     tracer, meter, exporter, reader = providers
-    channel = WebSocketNamespace("tasks")
+    router = Router(namespace="tasks")
 
     class TaskMissing(Exception):
         pass
 
-    @channel.method(
+    @router.ws.method(
         raises=[Error(error=TaskMissing, status=404, code="task_not_found")]
     )
     async def rename() -> None:
         raise TaskMissing
 
     server = server_for(
-        channel,
+        router,
         middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)],
     )
     await server.handle({"jsonrpc": "2.0", "id": 1, "method": "tasks.rename"})
@@ -392,9 +392,9 @@ async def test_stream_failures_preserve_original_exception(
     providers, record_exceptions
 ):
     tracer, meter, exporter, reader = providers
-    channel = WebSocketNamespace("media")
+    router = Router(namespace="media")
 
-    @binary_stream(channel)
+    @binary_stream(group_of(router))
     async def broken() -> AsyncIterator[bytes]:
         yield b"first"
         raise ValueError("private error text")
@@ -421,17 +421,17 @@ async def test_stream_failures_preserve_original_exception(
 
 async def test_requests_have_separate_spans_with_transport_parent(providers):
     tracer, meter, exporter, reader = providers
-    channel = WebSocketNamespace("demo")
+    router = Router(namespace="demo")
     custom = tracer.get_tracer("application")
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> str:
         with custom.start_as_current_span("child"):
             await asyncio.sleep(0)
         return "pong"
 
     server = server_for(
-        channel,
+        router,
         middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)],
     )
     with custom.start_as_current_span("transport") as parent:
@@ -459,16 +459,16 @@ async def test_handshake_is_linked_without_parenting_calls_or_recording_unknown_
     providers,
 ):
     tracer, meter, exporter, _reader = providers
-    channel = WebSocketNamespace("demo")
+    router = Router(namespace="demo")
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> str:
         return "pong"
 
     mounted_service = ServiceDefinition(
         middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
     )
-    mounted_service.socket("/ws", namespaces=[channel])
+    mounted_service.socket("/ws", groups=[group_of(router)])
     trace_id = "12345678901234567890123456789012"
     parent_id = "1234567890123456"
     async with WebSocketTestClient(
@@ -497,14 +497,14 @@ async def test_handshake_is_linked_without_parenting_calls_or_recording_unknown_
 )
 async def test_signal_settings_are_independent(providers, tracing, metrics):
     tracer, meter, exporter, reader = providers
-    channel = WebSocketNamespace("demo")
+    router = Router(namespace="demo")
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> None:
         pass
 
     server = server_for(
-        channel,
+        router,
         middleware=[
             OpenTelemetry(
                 tracer_provider=tracer,
@@ -521,9 +521,9 @@ async def test_signal_settings_are_independent(providers, tracing, metrics):
 
 async def test_excluded_connections_are_isolated(providers):
     tracer, meter, exporter, reader = providers
-    channel = WebSocketNamespace("media")
+    router = Router(namespace="media")
 
-    @binary_stream(channel)
+    @binary_stream(group_of(router))
     async def frames() -> AsyncIterator[bytes]:
         yield b"one"
         await asyncio.Event().wait()
@@ -538,9 +538,9 @@ async def test_excluded_connections_are_isolated(providers):
         ]
     )
     mounted_service.stream("/excluded", frames)
-    other = WebSocketNamespace("other")
+    other = Router(namespace="other")
 
-    @binary_stream(other)
+    @binary_stream(group_of(other))
     async def other_frames() -> AsyncIterator[bytes]:
         yield b"two"
         await asyncio.Event().wait()
@@ -620,9 +620,9 @@ def unsampled_tracer():
 async def test_metrics_work_with_trace_sampling_disabled(providers, unsampled_tracer):
     _, meter, _, reader = providers
     tracer = unsampled_tracer
-    channel = WebSocketNamespace("media")
+    router = Router(namespace="media")
 
-    @binary_stream(channel)
+    @binary_stream(group_of(router))
     async def frames() -> AsyncIterator[bytes]:
         yield b"one"
 
@@ -636,9 +636,9 @@ async def test_metrics_work_with_trace_sampling_disabled(providers, unsampled_tr
 
 async def test_subscription_control_calls_are_instrumented(providers):
     tracer, meter, exporter, reader = providers
-    channel = WebSocketNamespace("updates")
+    router = Router(namespace="updates")
 
-    @channel.stream()
+    @router.ws.stream()
     async def values() -> AsyncIterator[int]:
         yield 1
         await asyncio.Event().wait()
@@ -646,7 +646,7 @@ async def test_subscription_control_calls_are_instrumented(providers):
     mounted_service = ServiceDefinition(
         middleware=[OpenTelemetry(tracer_provider=tracer, meter_provider=meter)]
     )
-    mounted_service.socket("/ws", namespaces=[channel])
+    mounted_service.socket("/ws", groups=[group_of(router)])
     async with WebSocketTestClient(app_for(mounted_service), "/ws") as client:
         subscription = await client.request("updates.values.open")
         await client.next_notification()
@@ -668,9 +668,9 @@ async def test_subscription_control_calls_are_instrumented(providers):
 
 async def test_request_exclusion_and_optional_connection_span(providers):
     tracer, meter, exporter, reader = providers
-    channel = WebSocketNamespace("demo")
+    router = Router(namespace="demo")
 
-    @channel.method()
+    @router.ws.method()
     async def ping() -> str:
         return "pong"
 
@@ -683,7 +683,7 @@ async def test_request_exclusion_and_optional_connection_span(providers):
         ),
     )
     mounted_service = ServiceDefinition(middleware=[instrumentation])
-    mounted_service.socket("/ws", namespaces=[channel])
+    mounted_service.socket("/ws", groups=[group_of(router)])
     async with WebSocketTestClient(app_for(mounted_service), "/ws") as client:
         assert await client.request("demo.ping") == "pong"
         assert await client.request("demo.ping") == "pong"
@@ -699,9 +699,9 @@ async def test_request_exclusion_and_optional_connection_span(providers):
 @pytest.mark.parametrize("failed_send", [False, True])
 async def test_failed_sends_and_invalid_input_are_not_counted(providers, failed_send):
     tracer, meter, exporter, reader = providers
-    channel = WebSocketNamespace("media")
+    router = Router(namespace="media")
 
-    @binary_stream(channel)
+    @binary_stream(group_of(router))
     async def frames(output: Inject[BinaryOutput]) -> None:
         if failed_send:
             await output.send(b"unused")
@@ -732,9 +732,9 @@ async def test_failed_sends_and_invalid_input_are_not_counted(providers, failed_
 
 
 def waiting_app(tracer, meter):
-    channel = WebSocketNamespace("demo")
+    router = Router(namespace="demo")
 
-    @socket_of(channel)
+    @socket_of(router)
     async def wait(socket: Inject[Socket]) -> None:
         await socket.send("ready")
         await socket.receive()
@@ -805,7 +805,7 @@ async def test_refused_handshakes_are_counted_by_code(providers):
         ]
     )
     mounted_service.socket(
-        "/ws", namespaces=[WebSocketNamespace("demo")], subprotocol="demo.v1"
+        "/ws", groups=[group_of(Router(namespace="demo"))], subprotocol="demo.v1"
     )
     await refused_handshake(app_for(mounted_service), "/ws")
     (point,) = points(reader, "canon.websocket.connections")
