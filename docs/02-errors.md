@@ -122,6 +122,31 @@ your own handler:
 | `include_http_exceptions` | FastAPI's `HTTPException` response |
 | `include_unhandled_errors` | No handler for `Exception` |
 
+## Built-in errors
+
+Branch on the Canon code across HTTP, SSE, WebSocket operations and MCP.
+
+| Code | Meaning |
+| --- | --- |
+| `validation_error` | Invalid request inputs. Inspect each entry in `issues`. |
+| `internal_error` | The server could not complete the operation. Check the server logs. |
+
+For a rejected HTTP request, read `issues` from the 422 problem. A bad field in
+a list can produce this entry.
+
+```json
+{"path": ["body", "people", 0, "age"], "code": "invalid_integer", "message": "Expected an integer"}
+```
+
+Use the wire field names and array indices in `path` to locate the input. The first
+segment identifies the source, such as `body`, `query`, `header`, `path`, `cookie`,
+`params` for JSON-RPC or `arguments` for MCP. Custom validator text and rejected
+values stay out of the issue.
+
+JSON-RPC keeps its numeric `error.code`. Read `error.data.code` and
+`error.data.details.issues` for invalid parameters. MCP returns `code` and `issues`
+in the JSON error message. A socket close can carry just the Canon code as its reason.
+
 ## A readiness 503
 
 A readiness route answers 503 with its own body. Declare it, or OpenAPI and

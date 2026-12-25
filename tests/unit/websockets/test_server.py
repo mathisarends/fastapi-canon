@@ -313,6 +313,10 @@ async def test_invalid_params_become_a_failure(handler: GreetingState) -> None:
 
     assert isinstance(response, CallFailure)
     assert response.error.code == CallErrorCode.INVALID_PARAMS
+    assert response.code == "validation_error"
+    assert response.model_dump(mode="json")["error"]["data"]["details"]["issues"] == [
+        {"code": "required", "path": ["params", "name"], "message": "Field required"}
+    ]
     assert "params.name" in response.error.message
 
 

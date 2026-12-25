@@ -106,7 +106,7 @@ the problem's `code`:
 }
 ```
 
-Built-in errors carry `error.data.code` instead. An undeclared exception answers with
-`-32603` and `internal_error`, and only the server log contains its text.
+Read [built-in errors](../../02-errors.md#built-in-errors) from `error.data.code`.
+JSON-RPC reports `-32602` for invalid parameters and `-32603` for internal errors.
 
 [Back to documentation](../../04-websockets.md)

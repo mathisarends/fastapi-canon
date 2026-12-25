@@ -130,8 +130,7 @@ def test_invalid_gate_input_is_a_validation_problem_before_later_gates(
     with TestClient(_app(router)) as client:
         response = client.get(path, headers=headers)
     assert response.status_code == 422
-    assert response.json()["errors"][0]["parameter"] == parameter
-    assert response.json()["errors"][0]["in"] == source
+    assert response.json()["issues"][0]["path"] == [source, parameter]
     assert relays == []
 
 
@@ -172,7 +171,7 @@ def test_handshake_gate_reads_declared_header_and_query(kind: str) -> None:
     ("order", "status", "code"),
     [
         ([device, project], 401, "login_required"),
-        ([project, device], 422, "request_validation_error"),
+        ([project, device], 422, "validation_error"),
     ],
 )
 def test_gate_inputs_are_validated_in_requires_order(

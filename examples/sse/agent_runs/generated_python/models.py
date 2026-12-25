@@ -15,12 +15,12 @@ class RunEventType(StrEnum):
 
 class InternalServerProblem(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="allow")
-    code: Literal['internal_server_error']
+    code: Literal['internal_error']
     detail: str | None = None
     instance: str | None = None
     status: Literal[500]
     title: str
-    type: Literal['urn:fastapi-canon:problem/internal_server_error']
+    type: Literal['urn:fastapi-canon:problem/internal_error']
     __pydantic_extra__: dict[str, JsonValue] = Field(init=False)  # pyright: ignore[reportIncompatibleVariableOverride]
 
     @field_validator('detail', 'instance', mode='before')
@@ -32,13 +32,13 @@ class InternalServerProblem(BaseModel):
 
 class RequestValidationProblem(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="allow")
-    code: Literal['request_validation_error']
+    code: Literal['validation_error']
     detail: str | None = None
-    errors: list[RequestValidationProblemErrorsItem]
     instance: str | None = None
+    issues: list[RequestValidationProblemIssuesItem]
     status: Literal[422]
     title: str
-    type: Literal['urn:fastapi-canon:problem/request_validation_error']
+    type: Literal['urn:fastapi-canon:problem/validation_error']
     __pydantic_extra__: dict[str, JsonValue] = Field(init=False)  # pyright: ignore[reportIncompatibleVariableOverride]
 
     @field_validator('detail', 'instance', mode='before')
@@ -48,20 +48,11 @@ class RequestValidationProblem(BaseModel):
             raise ValueError('Field may be omitted but cannot be null')
         return value
 
-class RequestValidationProblemErrorsItem(BaseModel):
+class RequestValidationProblemIssuesItem(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
     code: str
-    detail: str
-    in_: (Literal['path'] | Literal['query'] | Literal['header'] | Literal['cookie']) | None = Field(default=None, alias='in')
-    parameter: str | None = None
-    pointer: str | None = None
-
-    @field_validator('in_', 'parameter', 'pointer', mode='before')
-    @classmethod
-    def _reject_explicit_null(cls, value: object) -> object:
-        if value is None:
-            raise ValueError('Field may be omitted but cannot be null')
-        return value
+    message: str
+    path: list[(str | int)]
 
 class RunCompleted(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
@@ -103,7 +94,7 @@ InternalServerProblem.model_rebuild()
 
 RequestValidationProblem.model_rebuild()
 
-RequestValidationProblemErrorsItem.model_rebuild()
+RequestValidationProblemIssuesItem.model_rebuild()
 
 RunCompleted.model_rebuild()
 

@@ -190,7 +190,7 @@ async def test_sink_end_reports_server_failures(client_package: ModuleType) -> N
             await sink.send(b"fail")
 
     assert failure.value.code == 1011
-    assert failure.value.reason == "Internal error"
+    assert failure.value.reason == "internal_error"
 
 
 async def test_sink_end_gives_up_when_the_server_never_closes(

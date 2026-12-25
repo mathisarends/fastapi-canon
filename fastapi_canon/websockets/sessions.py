@@ -215,13 +215,13 @@ class CallSession:
         except Exception as error:
             record_error(error)
             logger.exception("WebSocket writer failed")
-            self.request_close(ConnectionClose.INTERNAL_ERROR, "Internal error")
+            self.request_close(ConnectionClose.INTERNAL_ERROR, "internal_error")
 
     def _invocation_done(self, task: asyncio.Task[None]) -> None:
         self._tasks.discard(task)
         if not task.cancelled() and (error := task.exception()) is not None:
             record_error(error)
-            self.request_close(ConnectionClose.INTERNAL_ERROR, "Internal error")
+            self.request_close(ConnectionClose.INTERNAL_ERROR, "internal_error")
 
     def _call_done(
         self,
@@ -246,7 +246,7 @@ class CallSession:
             self.request_close(error.code, error.reason, error.raw_close_code)
         except Exception as error:  # noqa: BLE001 -- adapter and request failures must close the connection
             record_error(error)
-            self.request_close(ConnectionClose.INTERNAL_ERROR, "Internal error")
+            self.request_close(ConnectionClose.INTERNAL_ERROR, "internal_error")
 
     async def _read_frame(self, frame: str | bytes) -> bool:
         size = len(frame if isinstance(frame, bytes) else frame.encode())

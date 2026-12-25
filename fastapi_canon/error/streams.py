@@ -17,9 +17,7 @@ def compile_stream_contract(
 ) -> None:
     base = registry.type_base
     internal_type = (
-        f"{base}/internal_server_error"
-        if base
-        else "urn:fastapi-canon:internal_server_error"
+        f"{base}/internal_error" if base else "urn:fastapi-canon:internal_error"
     )
     internal = problem_document(
         "Problem",
@@ -33,7 +31,7 @@ def compile_stream_contract(
             "code": {
                 "type": "string",
                 "pattern": CODE_PATTERN.pattern,
-                "const": "internal_server_error",
+                "const": "internal_error",
             },
         },
     )

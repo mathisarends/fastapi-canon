@@ -98,7 +98,7 @@ def test_invalid_params_name_the_offending_field(
         dispatcher.parse_request(_request(GreetingMethod.SAY, {}))
 
     assert "params.name" in error.value.message
-    assert error.value.code == "invalid_params"
+    assert error.value.code == "validation_error"
 
 
 def test_params_sent_to_a_method_without_params_are_rejected(
@@ -111,7 +111,7 @@ def test_params_sent_to_a_method_without_params_are_rejected(
         dispatcher.parse_request(_request(GreetingMethod.CLEAR, {"name": "Mathis"}))
 
     assert "params.name" in error.value.message
-    assert error.value.code == "invalid_params"
+    assert error.value.code == "validation_error"
 
 
 def test_foreign_model_params_keep_declared_class_and_field_names() -> None:

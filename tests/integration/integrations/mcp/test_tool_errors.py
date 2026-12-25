@@ -206,11 +206,14 @@ async def test_declared_detail_is_sent_instead_of_the_title() -> None:
 @pytest.mark.parametrize(
     ("exception", "expected"),
     [
-        (LookupError("private"), "Error calling tool 'add'"),
+        (
+            LookupError("private"),
+            json.dumps({"code": "internal_error", "detail": "Internal server error"}),
+        ),
         (ToolError("written for the agent"), "written for the agent"),
     ],
 )
-async def test_other_exceptions_keep_fastmcp_handling(
+async def test_native_tool_errors_pass_through_and_unknown_errors_are_safe(
     exception: Exception, expected: str
 ) -> None:
     catch_all = Error(error=ToolError, status=500, code="tool_failed")
@@ -232,7 +235,53 @@ async def test_invalid_arguments_are_not_a_declared_error() -> None:
     is_error, text = await call(masked(router), quantity="many")
 
     assert is_error
-    assert "invalid_value" not in text
+    assert json.loads(text)["code"] == "validation_error"
+    assert json.loads(text)["issues"] == [
+        {
+            "code": "invalid_integer",
+            "path": ["arguments", "quantity"],
+            "message": "Expected an integer",
+        }
+    ]
+    assert "many" not in text
+
+
+async def test_undeclared_failure_on_a_tool_without_gates_has_a_safe_code() -> None:
+    router = Router(namespace="portfolio")
+
+    @router.mcp.tool()
+    async def add() -> str:
+        raise RuntimeError("private-input")
+
+    is_error, text = await call(application(router, []))
+    assert is_error
+    assert "private-input" not in text
+    assert json.loads(text)["code"] == "internal_error"
+
+
+async def test_prompt_and_resource_inputs_have_safe_validation_issues() -> None:
+    router = Router(namespace="portfolio")
+
+    @router.mcp.prompt()
+    async def review(quantity: int) -> str:
+        return str(quantity)
+
+    @router.mcp.resource("portfolio://{quantity}")
+    async def report(quantity: int) -> str:
+        return str(quantity)
+
+    async with connected(masked(router)) as client:
+        with pytest.raises(McpError) as prompt:
+            await client.get_prompt("portfolio_review", {"quantity": "private-input"})
+        with pytest.raises(McpError) as resource:
+            await client.read_resource("portfolio://portfolio/private-input")
+
+    for failure in (prompt, resource):
+        text = str(failure.value)
+        assert "private-input" not in text
+        payload = json.loads(text)
+        assert payload["code"] == "validation_error"
+        assert payload["issues"][0]["path"][0] == "arguments"
 
 
 async def test_raises_keeps_the_input_schema() -> None:

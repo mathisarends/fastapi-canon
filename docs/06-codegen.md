@@ -182,7 +182,7 @@ union member, even if the server gives it a default.
 ## Errors in clients
 
 Catch `ProblemError` and inspect `error.problem.code`. For HTTP validation
-errors, Python exposes `RequestValidationError` and `error.problem.errors`.
+errors, Python exposes `RequestValidationError` and `error.problem.issues`.
 In TypeScript, use [`problemFrom(error)`](26-typescript-client.md#problems).
 
 Both packages export the same tree:

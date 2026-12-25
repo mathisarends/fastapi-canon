@@ -50,7 +50,7 @@ def test_empty_catalog_keeps_its_configured_internal_problem_identity() -> None:
     app.include_router(router)
     ErrorRegistry(errors=[], type_base="urn:empty:problems").install(app)
     response = TestClient(app).get("/events")
-    assert "urn:empty:problems/internal_server_error" in response.text
+    assert "urn:empty:problems/internal_error" in response.text
     assert "private" not in response.text
 
 
@@ -155,7 +155,7 @@ def test_sse_logs_registered_error_missing_from_raises(
 
     assert response.status_code == 200
     assert "event: canon.problem" in response.text
-    assert "internal_server_error" in response.text
+    assert "internal_error" in response.text
     assert "private failure" not in response.text
     assert "project_missing" not in response.text
     assert (
@@ -469,7 +469,7 @@ def test_stream_shared_declarations_and_safe_renderer_failures() -> None:
     response = TestClient(app).get("/events")
     assert closed == [True]
     assert "canon.problem" in response.text and "canon.complete" not in response.text
-    assert "internal_server_error" in response.text and "private" not in response.text
+    assert "internal_error" in response.text and "private" not in response.text
     assert (
         len(app.openapi()["paths"]["/events"]["get"]["x-canon-stream"]["problems"]) == 1
     )

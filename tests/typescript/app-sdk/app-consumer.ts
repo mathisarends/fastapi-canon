@@ -60,8 +60,8 @@ export function readFailure(error: unknown) {
       const narrowed: string | null | undefined = problem.replacement;
       return { narrowed };
     }
-    case "request_validation_error":
-      return { pointer: problem.errors[0]?.pointer };
+    case "validation_error":
+      return { path: problem.issues[0]?.path };
     default: {
       const other: Problem | null | undefined = problem;
       if (other?.code === "from_another_service") return { other };

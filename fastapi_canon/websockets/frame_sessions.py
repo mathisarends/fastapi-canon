@@ -64,7 +64,7 @@ def failure_close(
     if declared is not None:
         return declared
     logger.error("WebSocket endpoint %s failed", endpoint.name, exc_info=failure)
-    return ConnectionClose.INTERNAL_ERROR, "Internal error"
+    return ConnectionClose.INTERNAL_ERROR, "internal_error"
 
 
 def leaf_exceptions(error: Exception) -> list[Exception]:
@@ -183,7 +183,7 @@ class StreamSession:
                 if not isinstance(frame, bytes | bytearray | memoryview):
                     record_error(TypeError("Binary stream yielded a non-bytes value"))
                     logger.error("Binary stream yielded a non-bytes value")
-                    self.request_close(ConnectionClose.INTERNAL_ERROR, "Internal error")
+                    self.request_close(ConnectionClose.INTERNAL_ERROR, "internal_error")
                     return
                 data = bytes(frame)
                 await self.socket.send_bytes(data)
@@ -394,4 +394,4 @@ class SocketSession:
         except Exception as error:
             record_error(error)
             logger.exception("WebSocket reader failed")
-            self.request_close(ConnectionClose.INTERNAL_ERROR, "Internal error")
+            self.request_close(ConnectionClose.INTERNAL_ERROR, "internal_error")

@@ -176,9 +176,9 @@ def test_invalid_params_has_structured_issues() -> None:
     with pytest.raises(ValidationError) as caught:
         Input.model_validate({})
     error = InvalidParamsError(caught.value)
-    assert error.code == "invalid_params"
+    assert error.code == "validation_error"
     assert error.message == "Invalid params at params.name: Field required"
-    assert error.details.issues[0].loc == ["name"]
+    assert error.details.issues[0].path == ["params", "name"]
 
     manual = InvalidParamsError(message="Invalid domain value")
     assert manual.details.issues == []

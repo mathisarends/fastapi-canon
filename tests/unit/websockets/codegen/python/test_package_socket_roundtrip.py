@@ -135,7 +135,7 @@ async def test_mixed_messages_round_trip_until_a_normal_close(
     ("message", "failure", "code", "reason"),
     [
         ("missing", "WebSocketStreamRefused", 1008, "browser_not_found"),
-        ("crash", "WebSocketStreamFailed", 1011, "Internal error"),
+        ("crash", "WebSocketStreamFailed", 1011, "internal_error"),
     ],
 )
 async def test_server_closes_surface_as_transport_errors(

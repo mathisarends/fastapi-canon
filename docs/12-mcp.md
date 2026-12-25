@@ -280,8 +280,8 @@ the error's extensions. `detail` falls back to the title.
   an exception wins.
 - Resources and prompts report the same payload as their error message.
 - Catch `DeclaredMcpError` in middleware for all three and read `error` and `payload`.
-- Everything undeclared keeps FastMCP's handling. Raise
-  `fastmcp.exceptions.ToolError` for one-off messages.
+- Read [built-in errors](02-errors.md#built-in-errors) for invalid inputs and
+  undeclared failures. Raise `fastmcp.exceptions.ToolError` for a public message.
 - `Mcp(mask_error_details=True)` keeps internal exception text private. It
   refuses to start until every mounted server sets the option too.
 

@@ -3,34 +3,30 @@
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
 export type InternalServerProblem = {
-  code: "internal_server_error";
+  code: "internal_error";
   detail?: string;
   instance?: string;
   status: 500;
   title: string;
-  type: "urn:fastapi-canon:problem/internal_server_error";
-  [key: string]: "internal_server_error" | "urn:fastapi-canon:problem/internal_server_error" | 500 | JsonValue | string | undefined;
+  type: "urn:fastapi-canon:problem/internal_error";
+  [key: string]: "internal_error" | "urn:fastapi-canon:problem/internal_error" | 500 | JsonValue | string | undefined;
 };
 export type RequestValidationProblem = {
-  code: "request_validation_error";
+  code: "validation_error";
   detail?: string;
-  errors: Array<{
-  code: string;
-  detail: string;
-  in?: "path" | "query" | "header" | "cookie";
-  parameter?: string;
-  pointer?: string;
-}>;
   instance?: string;
+  issues: Array<{
+  code: string;
+  message: string;
+  path: Array<string | number>;
+}>;
   status: 422;
   title: string;
-  type: "urn:fastapi-canon:problem/request_validation_error";
-  [key: string]: "request_validation_error" | "urn:fastapi-canon:problem/request_validation_error" | 422 | Array<{
+  type: "urn:fastapi-canon:problem/validation_error";
+  [key: string]: "urn:fastapi-canon:problem/validation_error" | "validation_error" | 422 | Array<{
   code: string;
-  detail: string;
-  in?: "path" | "query" | "header" | "cookie";
-  parameter?: string;
-  pointer?: string;
+  message: string;
+  path: Array<string | number>;
 }> | JsonValue | string | undefined;
 };
 export type RunCompleted = {

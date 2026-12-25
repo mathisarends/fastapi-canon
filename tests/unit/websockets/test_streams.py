@@ -431,7 +431,7 @@ async def test_handler_failures_close_with_internal_error() -> None:
         await client.send_frame(b"x")
         assert await client.closed() == (
             ConnectionClose.INTERNAL_ERROR,
-            "Internal error",
+            "internal_error",
         )
 
 
@@ -474,7 +474,7 @@ class AccessRevoked(Exception):
         ),
         pytest.param(
             [],
-            (ConnectionClose.INTERNAL_ERROR, "Internal error"),
+            (ConnectionClose.INTERNAL_ERROR, "internal_error"),
             id="undeclared",
         ),
     ],

@@ -65,7 +65,7 @@ async def test_overlapping_requests_correlate_with_exported_server_spans(
         by_status = {r.status: r for r in records}
         assert by_status[200].trace_id == "1" * 32
         assert by_status[500].trace_id == "2" * 32
-        assert by_status[500].problem_code == "internal_server_error"
+        assert by_status[500].problem_code == "internal_error"
         for span in servers:
             assert span.context is not None and span.attributes is not None
             record = by_status[span.attributes["http.response.status_code"]]

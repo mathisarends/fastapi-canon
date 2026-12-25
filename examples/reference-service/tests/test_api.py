@@ -138,4 +138,4 @@ async def test_validation_uses_problem_details(client: AsyncClient) -> None:
     response = await client.post("/api/v1/tasks", json={"title": ""})
     assert response.status_code == 422
     assert response.headers["content-type"] == "application/problem+json"
-    assert response.json()["code"] == "request_validation_error"
+    assert response.json()["code"] == "validation_error"

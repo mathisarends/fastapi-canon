@@ -59,7 +59,7 @@ uv run --frozen --directory examples/reference-service --project ../.. python -m
 ```
 
 Errors use Canon's RFC 9457 `application/problem+json` contracts with the codes
-`authentication_required`, `task_not_found` and `request_validation_error`.
+`authentication_required`, `task_not_found` and `validation_error`.
 401 responses keep `WWW-Authenticate: Bearer`.
 
 Router `namespace=` values name the operations `tasks.create`,
