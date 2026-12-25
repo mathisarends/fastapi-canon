@@ -164,7 +164,7 @@ def test_app_setting_is_shared_and_can_be_overridden(
     config = application_module / "fastapi-canon.toml"
     content = (
         'app = "targets:nested.factory"\n'
-        "[codegen]\nversion = 2\n"
+        '[codegen]\nversion = 2\napp = "missing_codegen:app"\n'
         '[codegen.targets.web]\nlanguage = "typescript"\n'
         'generator = "app-sdk"\noutput = "sdk"\n'
     )
@@ -375,3 +375,29 @@ def _run(
         timeout=30,
         check=False,
     )
+
+
+def test_import_failure_identifies_application_code_without_echoing_secrets(
+    application_module: Path,
+) -> None:
+    (application_module / "broken.py").write_text(
+        "def make():\n    raise TypeError('private-runtime-value')\napp = make()\n",
+        encoding="utf-8",
+    )
+    result = _run(application_module, "inspect", "broken:app", output_format="json")
+    assert result.returncode == 2
+    message = json.loads(result.stdout)["error"]
+    assert "TypeError" in message and "broken.py:2" in message
+    assert "module path" not in message
+    assert "private-runtime-value" not in result.stdout + result.stderr
+
+
+def test_a_missing_module_still_reports_the_target_path(
+    application_module: Path,
+) -> None:
+    result = _run(
+        application_module, "inspect", "missing_module:app", output_format="text"
+    )
+    assert result.returncode == 2
+    assert "module path" in result.stderr
+    assert "missing_module:app" in result.stderr

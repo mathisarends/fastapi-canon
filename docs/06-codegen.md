@@ -218,8 +218,8 @@ uv run fastapi-canon generate --check --diff
 
 Repeat `--target` to select outputs. Otherwise all run, including external commands.
 
-For live exports, `--app` overrides `codegen.app`, which overrides the
-[project `app`](22-contracts.md#application-target-rules).
+For live exports, `--app` overrides the [project `app`](22-contracts.md#application-target-rules).
+Use `codegen.app` only as a fallback.
 Use `--offline` or omit all three for saved contracts.
 
 Commit clients, manifests and contracts.

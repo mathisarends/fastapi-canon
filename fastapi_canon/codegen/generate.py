@@ -207,8 +207,15 @@ def _select_targets(
     selected = tuple(
         target for target in config.targets if not targets or target.name in targets
     )
-    if not selected or set(targets) - {target.name for target in selected}:
-        raise ConfigurationError("Unknown generation target")
+    available = {target.name for target in config.targets}
+    missing = set(targets) - available
+    if missing:
+        raise ConfigurationError(
+            f"Unknown generation target: {', '.join(sorted(missing))}. "
+            f"Available targets: {', '.join(sorted(available))}"
+        )
+    if not selected:
+        raise ConfigurationError("No generation targets configured")
     return selected
 
 

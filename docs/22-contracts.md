@@ -89,6 +89,8 @@ fastapi-canon contracts export --app backend.application:app --kind openapi --ou
 
 Set `app = "backend.application:create_app"` at the top of `fastapi-canon.toml`
 or in `[tool.fastapi-canon]`. Use `--config` to select a file.
+Inspect, export, generation and composition checks read `codegen.app` only
+when the project `app` is absent.
 
 `--app` overrides the setting for one project. It takes a FastAPI instance
 or a synchronous factory without arguments.

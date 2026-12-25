@@ -188,6 +188,9 @@ you register handlers after creating a `Feature`.
 
 #### Commands and check reports
 
+- If both `app` and `codegen.app` are set, keep the desired target in `app`.
+  Generation now uses the same fallback order as inspection and export.
+
 - Use `inspect --app module:app` and `check composition --composition module:composition`
   in place of positional targets. Set [`app`](docs/22-contracts.md#application-target-rules)
   once for a project. `--app` overrides it for one configuration.
