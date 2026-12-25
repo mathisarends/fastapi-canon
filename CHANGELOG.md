@@ -335,7 +335,9 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
   in your compiler libraries for `await using`, or call `await api.close()`.
 - WebSocket clients now borrow injected transports. Set `close_transport=True`
   or `closeTransport: true` when the client should close them. The SDK
-  closes the connections it opens.
+  closes the connections it opens. After cancellation, await `aclose()` again
+  to join cleanup. On shutdown, owned connections close directly and borrowed
+  transports receive a best-effort stream cancellation.
 - Import `WebSocketOptions` from the generated Python package. Configure
   shared connections on `Client(base_url, websocket=WebSocketOptions(...))`
   and opt into reconnecting a session with `connect(reconnect=True)`.

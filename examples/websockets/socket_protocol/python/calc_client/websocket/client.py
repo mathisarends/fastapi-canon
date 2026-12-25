@@ -98,6 +98,7 @@ class WebSocketClient:
         socket_opener: SocketOpener | None = None,
         variables: Mapping[str, str] | None = None,
     ) -> None:
+        self._close_task: asyncio.Task[None] | None = None
         self._core = WebSocketClientCore(
             transport,
             close_transport=close_transport,
@@ -281,7 +282,9 @@ class WebSocketClient:
         )
 
     async def aclose(self) -> None:
-        await self._core.aclose()
+        if self._close_task is None:
+            self._close_task = asyncio.create_task(self._core.aclose())
+        await asyncio.shield(self._close_task)
 
     async def __aenter__(self) -> Self:
         return self
