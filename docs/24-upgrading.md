@@ -24,7 +24,7 @@ Apply newer changes in chronological order.
 | Database | `integrations=[Tables(Order, Line)]`, `FeatureIntegrations(tables=[...])` | `tables=[Order, Line]` on `Feature` |
 | Telemetry | `instrument(A, B, expected=errors)` | `instrumentation=[Instrumentation(A, expected=errors), Instrumentation(B, expected=errors)]` |
 | Logging | `Logging(service="tasks")`, `console(service_name="tasks")` | `Composition(service="tasks")` |
-| Logging | `logs.activate(service=...)`, `logs.uvicorn_config(service=...)` | `activate_logging(logs, service=...)`, `uvicorn_config(logs, service=...)` |
+| Logging | `activate_logging(logs, service=name)`, `logs.uvicorn_config(service=name)` | [`logs.activate(name)`](10-observability.md#workers-and-commands), `uvicorn_config(logs, service=name)` |
 | Background | `Workers`, `@workers.worker()`, `Feature(workers=...)`, `run_workers()` | `Background`, `@background.task()`, `Feature(background=...)`, `run_background()` |
 | Background | `workers=True` | Remove it. Pass `background=False` to `build()` in API-only processes. |
 | MCP | `integrations=[McpMount(...)]`, `Inject` from `fastapi_canon.integrations.mcp` | `mcp=[McpMount(...)]` on `Feature`, `Inject` from `fastapi_canon` |
