@@ -31,13 +31,14 @@ def analyze(
                 "check",
                 "errors",
                 str(tmp_path),
-                "--strict",
+                "--fail-on",
+                "warning",
                 "--require-complete",
                 "--format",
                 "json",
             ]
         )
-        return status, json.loads(capsys.readouterr().out)
+        return status, json.loads(capsys.readouterr().out)["applications"][0]["report"]
 
     return run
 

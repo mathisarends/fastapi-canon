@@ -69,7 +69,9 @@ def analyze(
             dedent(PRELUDE) + dedent(source) + endpoint, encoding="utf-8"
         )
         canon_cli.main(["check", "errors", str(tmp_path), "--format", "json"])
-        report: dict[str, Any] = json.loads(capsys.readouterr().out)
+        report: dict[str, Any] = json.loads(capsys.readouterr().out)["applications"][0][
+            "report"
+        ]
         [operation] = report["operations"]
         result: dict[str, Any] = operation
         return result
