@@ -266,8 +266,8 @@ test("generated GET/POST methods serialize input and merge headers", async () =>
     return response('data: {"type":"run.completed","run_id":"abc"}\n\nevent: canon.complete\ndata: {}\n\n');
   };
   const client = createClient({ baseUrl: "http://example.test/api/", headers: { Authorization: "Bearer default", "X-Client": "sdk" }, fetch });
-  await collect(client.agentRuns.streamRunEvents({ runId: "a/b ?", delay: 0 }, { headers: { Authorization: "Bearer override" } }));
-  await collect(client.agentRuns.streamPrompt({ runId: "abc", body: { prompt: "Hello" } }));
+  await collect(client.streamRunEvents({ runId: "a/b ?", delay: 0 }, { headers: { Authorization: "Bearer override" } }));
+  await collect(client.streamPrompt({ runId: "abc", body: { prompt: "Hello" } }));
   assert.equal(calls[0]?.url, "http://example.test/api/v1/runs/a%2Fb%20%3F/events?delay=0");
   assert.equal(calls[0]?.init.method, "GET");
   assert.equal(new Headers(calls[0]?.init.headers).get("Authorization"), "Bearer override");
@@ -275,7 +275,7 @@ test("generated GET/POST methods serialize input and merge headers", async () =>
   assert.equal(calls[1]?.init.method, "POST");
   assert.equal(calls[1]?.init.body, '{"prompt":"Hello"}');
   assert.equal(new Headers(calls[1]?.init.headers).get("Content-Type"), "application/json");
-  assert.throws(() => client.agentRuns.streamRunEvents({ runId: ".." }), /dot segments/);
+  assert.throws(() => client.streamRunEvents({ runId: ".." }), /dot segments/);
 });
 
 test("query arrays preserve explode semantics and optional header values", () => {
@@ -365,7 +365,7 @@ test("generated operations declare their known event tags", async () => {
   const body = 'data: {"type":"run.paused"}\n\ndata: {"type":"run.completed","run_id":"run_abc"}\n\nevent: canon.complete\ndata: {}\n\n';
   const fetch = async () => response(body);
   const client = createClient({ baseUrl: "http://example.test", fetch });
-  const events = await collect(client.agentRuns.streamRunEvents({ runId: "run_abc" }, { unknownEvents: "ignore" }));
+  const events = await collect(client.streamRunEvents({ runId: "run_abc" }, { unknownEvents: "ignore" }));
   assert.deepEqual(events, [{ type: "run.completed", run_id: "run_abc" }]);
 });
 

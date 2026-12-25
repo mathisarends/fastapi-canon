@@ -1,7 +1,7 @@
 # 6. Client generation
 
 Install `fastapi-canon[codegen]` for development. The experimental `app-sdk`
-groups HTTP, SSE and WebSockets by feature in Python and TypeScript.
+groups HTTP, SSE and WebSockets by namespace in Python and TypeScript.
 
 ## Configure
 
@@ -165,8 +165,8 @@ You own that connection. The client's auth, reconnection and `close()` do not co
 ## Names
 
 Use `api.projects.delete()` in both languages and `api.projects.getById()`
-or Python's `api.projects.get_by_id()`. Undotted HTTP and SSE operations use
-the first tag or `streams`. Override names per target.
+or Python's `api.projects.get_by_id()`. An operation without a namespace lives
+on the client, for example `api.health()`. Tags only filter operations.
 Find method names and override keys under `operations` in `.canon-app-sdk.json`.
 
 ```toml

@@ -10,7 +10,7 @@ from .. import models as Models
 from ..runtime import RequestOptions, Transport, append_query, encode_path, validate_parameter as _validate_parameter
 
 
-class AgentRunsApi:
+class Api:
     _stream_prompt_run_id_adapter = TypeAdapter(str)
     _stream_prompt_body_adapter = TypeAdapter(Models.RunRequest)
     _stream_prompt_event_adapter: TypeAdapter[Models.RunEvent] = TypeAdapter(Models.RunEvent)

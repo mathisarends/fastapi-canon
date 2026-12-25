@@ -13,7 +13,7 @@ export type NestedEventsErrorBody = Types.HttpValidationError;
 /** @deprecated Use NestedEventsErrorBody for response bodies. */
 export type NestedEventsError = NestedEventsErrorBody;
 
-export function createFixturesApi(client: ClientOptions) {
+export function createApi(client: ClientOptions) {
   return {
     /**
      * Nested Events

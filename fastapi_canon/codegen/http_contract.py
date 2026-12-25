@@ -45,7 +45,6 @@ class HttpEndpoint:
     path: str
     method: str
     source: str
-    tags: tuple[str, ...]
     summary: str | None
     description: str | None
     deprecated: bool
@@ -95,7 +94,6 @@ def success_media(document: dict[str, Any], operation: Mapping[str, Any]) -> lis
 
 class _HttpOperation(TypedDict, total=False):
     operationId: str
-    tags: list[str]
     summary: str
     description: str
     deprecated: bool
@@ -130,7 +128,6 @@ def _endpoint(
         path=path,
         method=method,
         source=source,
-        tags=tuple(op.get("tags") or ["http"]),
         summary=op.get("summary"),
         description=op.get("description"),
         deprecated=op.get("deprecated") is True,

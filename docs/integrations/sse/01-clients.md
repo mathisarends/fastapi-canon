@@ -16,7 +16,7 @@ const client = createClient({
   headers: { Authorization: "Bearer demo-token" },
 });
 const controller = new AbortController();
-for await (const event of client.agentRuns.streamRunEvents(
+for await (const event of client.streamRunEvents(
   { runId: "demo" }, { signal: controller.signal },
 )) {
   switch (event.type) {
@@ -32,7 +32,7 @@ from myapp.generated import Client, RunEventType
 async with Client(
     "http://localhost:8000", headers={"Authorization": "Bearer demo-token"}
 ) as client:
-    async for event in client.agent_runs.stream_run_events(run_id="demo"):
+    async for event in client.stream_run_events(run_id="demo"):
         match event.type:
             case RunEventType.TOKEN_DELTA:
                 print(event.text, end="", flush=True)
@@ -56,7 +56,7 @@ you leave a loop early:
 ```python
 from contextlib import aclosing
 
-async with aclosing(client.agent_runs.stream_run_events(run_id="demo")) as events:
+async with aclosing(client.stream_run_events(run_id="demo")) as events:
     async for event in events:
         print(event)
         break
@@ -84,7 +84,7 @@ from myapp.generated import Client
 
 async with httpx2.AsyncClient(timeout=30) as http:
     async with Client("http://localhost:8000", http_client=http) as client:
-        async for event in client.agent_runs.stream_run_events(run_id="demo"):
+        async for event in client.stream_run_events(run_id="demo"):
             print(event)
 ```
 

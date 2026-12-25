@@ -37,9 +37,7 @@ async def stream_parse_error(tmp_path, backend, policy, payload):
         ):
             with pytest.raises(sdk.EventStreamParseError) as caught:
                 await anext(
-                    api.streams.events(
-                        options=sdk.RequestOptions(unknown_events=policy)
-                    )
+                    api.events(options=sdk.RequestOptions(unknown_events=policy))
                 )
     return caught.value
 

@@ -8,7 +8,7 @@ async def main() -> None:
     async with Client(
         "http://127.0.0.1:8000", headers={"Authorization": "Bearer demo-token"}
     ) as client:
-        async for event in client.agent_runs.stream_run_events(run_id="demo"):
+        async for event in client.stream_run_events(run_id="demo"):
             match event.type:
                 case RunEventType.RUN_STARTED:
                     print(f"Started {event.run_id}")

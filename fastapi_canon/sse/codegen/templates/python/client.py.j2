@@ -9,12 +9,13 @@ from types import TracebackType
 {% if app_sdk %}from .runtime import OpenStream, Transport
 {% else %}from .runtime import Transport
 {% endif -%}
-{% for group in groups %}
-from .{{ group.directory }}.api import {{ group.class_name }}
+{% if root %}from ._root.api import {{ root }} as _Root
+{% endif %}{% for namespace in namespaces %}
+from .{{ namespace.directory }}.api import {{ namespace.class_name }}
 {% endfor %}
 
 
-class Client:
+class Client{% if root %}(_Root){% endif %}:
     def __init__(
         self,
         base_url: str,
@@ -29,8 +30,9 @@ class Client:
 {% else %}
         self._transport = Transport(base_url, headers=headers, http_client=http_client)
 {% endif -%}
-{% for group in groups %}
-        self.{{ group.name }} = {{ group.class_name }}(self._transport)
+{% if root %}        super().__init__(self._transport)
+{% endif %}{% for namespace in namespaces %}
+        self.{{ namespace.name }} = {{ namespace.class_name }}(self._transport)
 {% endfor %}
 
     async def aclose(self) -> None:

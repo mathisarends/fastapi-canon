@@ -14,10 +14,10 @@ from fastapi_canon.codegen.http_contract import (
     HttpRequest,
     http_endpoints,
 )
+from fastapi_canon.codegen.identifiers import operation_path
 from fastapi_canon.codegen.identifiers import typescript_identifier as identifier
 from fastapi_canon.codegen.schema_emitter import property_name
 from fastapi_canon.errors import CanonError
-from fastapi_canon.sse.codegen import client_path
 
 from .layout import BODY_INDENT, Code, call
 from .schema import SchemaTypes
@@ -104,16 +104,22 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:
     options = {Code(text="...options"): None, **parts} if parts else "options"
     arguments = (input_argument(inputs, required=required),) if inputs else ()
     result = " | ".join(dict.fromkeys(result_types)) or "never"
-    group, member = client_path(source, endpoint.tags)
+    member = operation_path(source)
     imports = {"http", "path"} if target.startswith("path`") else {"http"}
     if types.references != referenced:
         imports.add("models")
     return SdkOperation(
-        path=tuple(map(identifier, (*group, member))),
+        path=tuple(map(identifier, member)),
         source="http:" + source,
         arguments=(*arguments, Argument(text="options?: HttpOptions")),
         returns=f"Promise<{result}>",
-        body=(call(f"return this.http.{method}", [target, options], BODY_INDENT),),
+        body=(
+            call(
+                f"return Resource.context(this).http.{method}",
+                [target, options],
+                BODY_INDENT,
+            ),
+        ),
         imports=frozenset(imports),
         doc=operation_doc(
             endpoint.summary,

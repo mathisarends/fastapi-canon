@@ -548,14 +548,14 @@ def test_export_and_generate_python_client(sdk_root: Path) -> None:
         ):
             received = [
                 event
-                async for event in client.runs.run_events(
+                async for event in client.run_events(
                     run_id=7, authorization="Bearer demo"
                 )
             ]
             assert received[-1].run_id == 7
             posted = [
                 event
-                async for event in client.runs.create_run_events(
+                async for event in client.create_run_events(
                     run_id=7,
                     authorization="Bearer demo",
                     body=models.RunRequest(steps=2),
@@ -566,7 +566,7 @@ def test_export_and_generate_python_client(sdk_root: Path) -> None:
             with pytest.raises(sdk.ProblemError) as raised:
                 _ = [
                     event
-                    async for event in client.runs.run_events(
+                    async for event in client.run_events(
                         run_id=0, authorization="Bearer demo"
                     )
                 ]

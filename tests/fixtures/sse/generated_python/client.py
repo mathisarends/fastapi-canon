@@ -7,10 +7,10 @@ from types import TracebackType
 import httpx
 
 from .runtime import Transport
-from .fixtures.api import FixturesApi
+from ._root.api import Api as _Root
 
 
-class Client:
+class Client(_Root):
     def __init__(
         self,
         base_url: str,
@@ -19,7 +19,7 @@ class Client:
         http_client: httpx.AsyncClient | None = None,
     ) -> None:
         self._transport = Transport(base_url, headers=headers, http_client=http_client)
-        self.fixtures = FixturesApi(self._transport)
+        super().__init__(self._transport)
 
     async def aclose(self) -> None:
         await self._transport.aclose()

@@ -105,7 +105,7 @@ async def test_standalone_http_problem_preserves_details_and_supports_body_alias
             sdk.Client("http://example.test", http_client=http) as client,
         ):
             with pytest.raises(sdk.ProblemError) as caught:
-                _ = [item async for item in client.streams.events()]
+                _ = [item async for item in client.events()]
         error = caught.value
         assert error.problem.status == 404
         details = error.problem.model_dump(exclude_unset=True)
@@ -118,7 +118,7 @@ async def test_standalone_http_problem_preserves_details_and_supports_body_alias
             with pytest.raises(ValidationError):
                 TypeAdapter(sdk.models.EventsErrorBody).validate_python(invalid)
     typescript = generate_typescript(contract)
-    api = typescript["streams/api.ts"]
+    api = typescript["_root/api.ts"]
     assert "export type EventsErrorBody" in api
     assert "export type EventsError = EventsErrorBody;" in api
     assert "404 application/problem+json" in api

@@ -7,8 +7,8 @@ from fastapi_canon.codegen.problems import problem_runtime
 from fastapi_canon.codegen.templating import template_environment
 from fastapi_canon.sse.codegen import PythonModels
 
-from .features import feature_modules, package_exports
 from .http import PythonHttp, python_string
+from .namespaces import namespace_modules, package_exports
 from .transports import stream_contract
 from .websockets import render_transports
 
@@ -28,7 +28,7 @@ def python_files(
         target, documents, streams=streams, models=models, catalog=catalog
     )
 
-    modules = feature_modules(
+    modules = namespace_modules(
         [*http.methods, *transports.methods],
         names,
         package=target.package,
@@ -45,7 +45,8 @@ def python_files(
     ]
     files["client.py"] = env.get_template("app-client.py.j2").render(
         target=target,
-        features=modules.classes,
+        namespaces=modules.classes,
+        root=modules.root,
         flags=transports.flags,
     )
     files["auth.py"] = env.get_template("app-auth.py.j2").render(
@@ -58,7 +59,7 @@ def python_files(
     )
     files["formats.py"] = env.get_template("app-formats.py.j2").render()
     files["problem.py"] = problem_runtime("python")
-    files["features/__init__.py"] = ""
+    files["namespaces/__init__.py"] = ""
     files["py.typed"] = ""
     error_names = [name for _, _, name in problems]
     files["__init__.py"] = package_exports(

@@ -8,7 +8,6 @@ from .ir import (
     Union,
     build_ir,
 )
-from .names import client_path
 from .openapi import (
     ContractError,
     Document,
@@ -37,7 +36,6 @@ __all__ = [
     "Union",
     "accepted_diagnostics",
     "build_ir",
-    "client_path",
     "emit_diagnostics",
     "export_schema",
     "generate_python",

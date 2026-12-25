@@ -54,7 +54,6 @@ def test_unsupported_schema_contracts_fail_explicitly(schema, components, messag
         "multiple_success",
         "missing_id",
         "duplicate_name",
-        "reserved_tag",
     ],
 )
 def test_unsupported_http_contracts_fail_explicitly(case):
@@ -84,10 +83,16 @@ def test_unsupported_http_contracts_fail_explicitly(case):
         other = deepcopy(operation)
         operation["operationId"], other["operationId"] = "a-b", "a_b"
         document["paths"]["/other"] = {"get": other}
-    else:
-        operation["tags"] = ["transport"]
     with pytest.raises(ContractError):
         build_ir(document)
+
+
+def test_tags_cannot_conflict_with_runtime_modules():
+    document = event_document(str)
+    document["paths"]["/events"]["get"]["tags"] = ["transport"]
+    (operation,) = build_ir(document).operations
+    assert operation.namespace == ()
+    assert operation.name == "events"
 
 
 @pytest.mark.parametrize(

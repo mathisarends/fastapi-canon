@@ -99,10 +99,7 @@ def test_generated_typescript_client_over_real_http(server):
 async def test_generated_python_client_over_real_http(server):
     async with Client(server, headers={"Authorization": "Bearer demo-token"}) as client:
         events = [
-            event
-            async for event in client.agent_runs.stream_run_events(
-                run_id="python", delay=0
-            )
+            event async for event in client.stream_run_events(run_id="python", delay=0)
         ]
         assert events[0].type == "run.started"
         assert events[-1].type == "run.completed"
@@ -112,7 +109,7 @@ async def test_generated_python_client_over_real_http(server):
         )
         events = [
             event
-            async for event in client.agent_runs.stream_prompt(
+            async for event in client.stream_prompt(
                 run_id="python", body=RunRequest(prompt="typed python")
             )
         ]
@@ -167,7 +164,7 @@ async def test_current_canon_sse_immediately_and_closes_on_disconnect(
             python_backend.AsyncClient(timeout=3, trust_env=False) as http,
             sdk.Client(server, http_client=http) as client,
         ):
-            events = client.compat.open_stream(stream_id=stream_id)
+            events = client.open_stream(stream_id=stream_id)
             async with asyncio.timeout(3):
                 async with aclosing(events):
                     event = await anext(events)
@@ -189,16 +186,16 @@ async def test_current_generated_python_client_preserves_wire_values_and_validat
         async with sdk.Client(server) as client:
             events = [
                 event
-                async for event in client.fixtures.nested_events(
+                async for event in client.nested_events(
                     item_id=42, labels=["a b", "c&d"], x_trace="trace"
                 )
             ]
             assert events[0].external_id == "42"
             assert events[0].metadata.labels == ["a b", "c&d"]
             assert events[0].metadata.note == "trace"
-            assert [event.n async for event in client.compat.created()] == [2]
+            assert [event.n async for event in client.created()] == [2]
             with pytest.raises(ValidationError):
-                client.agent_runs.stream_run_events(run_id="bad", delay=-1)
+                client.stream_run_events(run_id="bad", delay=-1)
             async with python_backend.AsyncClient() as http:
                 response = await http.get(
                     server + "/v1/runs/bad/events", params={"delay": -1}
@@ -207,14 +204,14 @@ async def test_current_generated_python_client_preserves_wire_values_and_validat
             with pytest.raises(sdk.ProblemError) as raised:
                 _ = [
                     event
-                    async for event in client.agent_runs.stream_prompt(
+                    async for event in client.stream_prompt(
                         run_id="denied", body=sdk.models.RunRequest(prompt="Hello")
                     )
                 ]
             assert raised.value.problem.status in (401, 403)
             events = [
                 event
-                async for event in client.agent_runs.stream_prompt(
+                async for event in client.stream_prompt(
                     run_id="authenticated",
                     body=sdk.models.RunRequest(prompt="Hello"),
                     options=sdk.RequestOptions(
@@ -243,18 +240,17 @@ async def test_current_generated_python_nullable_parameters(
                 ({"limit": 2, "x_limit": 3}, 5),
             ]:
                 assert [
-                    event.n
-                    async for event in client.compat.nullable_parameters(**params)
+                    event.n async for event in client.nullable_parameters(**params)
                 ] == [expected]
             for params, name in [
                 ({"limit": None, "x_limit": 1}, "query parameter limit"),
                 ({"limit": 1, "x_limit": None}, "header parameter x-limit"),
             ]:
                 with pytest.raises(TypeError, match=name):
-                    client.compat.required_nullable_parameters(**params)
+                    client.required_nullable_parameters(**params)
             assert [
                 event.n
-                async for event in client.compat.required_nullable_parameters(
+                async for event in client.required_nullable_parameters(
                     limit=2, x_limit=3
                 )
             ] == [5]

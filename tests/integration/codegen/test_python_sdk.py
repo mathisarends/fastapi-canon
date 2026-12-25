@@ -221,7 +221,7 @@ async def test_http_package_executes_typed_requests_and_releases_downloads(
             assert (problem.status, problem.code) == (422, "validation_error")
             assert problem.issues[0].path == ["query", "page"]
             assert problem.detail is None and problem.instance is None
-            assert await api.files.send_data(body=b"\x00\xff") is None
+            assert await api.send_data(body=b"\x00\xff") is None
             async with api.files.download() as response:
                 assert not response.is_closed
                 async for chunk in response.aiter_bytes(chunk_size=2):
@@ -235,7 +235,7 @@ async def test_http_package_executes_typed_requests_and_releases_downloads(
         assert (await http.get(url + "/internal")).json() is True
     async with asyncio.timeout(5), sdk.Service(url) as disconnected:
         with pytest.raises(sdk.TransportError) as failure:
-            await disconnected.files.send_data(body=b"offline")
+            await disconnected.send_data(body=b"offline")
         assert isinstance(failure.value.__cause__, httpx2.TransportError)
 
 
@@ -454,7 +454,7 @@ async def test_python_sdk_never_replays_a_write(tmp_path: Path) -> None:
         sdk.Service(base.replace("ws://", "http://"), auth=auth) as api,
     ):
         with pytest.raises(sdk.HttpError) as failure:
-            await api.files.send_data(body=b"once")
+            await api.send_data(body=b"once")
         assert failure.value.status == 401
         assert expired.is_set()
         assert received == [b"once"]
@@ -637,6 +637,13 @@ async def test_dedicated_websocket_sessions_are_scoped_to_the_python_client(
         serve(counted) as base,
         sdk.Service(base.replace("ws://", "http://")) as api,
     ):
+        assert await api.health() == "available"
+        assert await api.jobs.signal() == "ready"
+        assert [item.data async for item in api.ticks()] == ["tick"]
+        assert not hasattr(api, "service")
+        assert not hasattr(api, "websocket")
+        assert not opened
+        assert await api.ping() == "pong"
         assert await api.terminal.history() == ["ls"]
         assert await api.jobs.list() == ["build"]
         async with api.jobs.updates(prefix="next:") as updates:
@@ -805,7 +812,7 @@ def test_nested_schema_reuses_only_an_identical_declaration(tmp_path: Path) -> N
     [
         ('include-tags = ["missing"]', "Unknown include-tags"),
         ('include-operations = ["missing"]', "Unknown or excluded include-operations"),
-        ('operation-names = {"http:files.download" = "files.send_data"}', "collision"),
+        ('operation-names = {"http:files.download" = "send_data"}', "collision"),
     ],
 )
 def test_invalid_python_selection_fails_before_writing(

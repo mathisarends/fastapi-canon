@@ -108,7 +108,7 @@ def websocket_transport(
         transports.methods.append(
             PythonMethod(
                 source="websocket:" + op.wire_name,
-                path=path if len(path) > 1 else ("websocket", *path),
+                path=path,
                 binding=("websocket." if session else "ctx.websocket.")
                 + ".".join(path),
                 session=session,

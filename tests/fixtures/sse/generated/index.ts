@@ -7,4 +7,4 @@ export type { ClientOptions, RequestOptions } from "./transport/sse.js";
 export { ApiError, ProblemError, ProtocolError, problemFrom } from "./transport/problem.js";
 export type { Problem, ValidationIssue } from "./transport/problem.js";
 export { HttpError, isHttpError, TransportError, EventStreamError, EventStreamParseError } from "./transport/errors.js";
-export type * from "./fixtures/api.js";
+export type * from "./_root/api.js";

@@ -6,7 +6,6 @@ from fastapi_canon.codegen.operations import SdkOperations
 
 from .operations import SdkOperation
 
-_RESOURCE_MEMBERS = frozenset({"http", "signal", "sse", "websocket"})
 _SESSION_MEMBERS = frozenset({"state", "closed", "close"})
 type Namespace = dict[str, SdkOperation | SessionNamespace | Namespace]
 
@@ -26,16 +25,15 @@ def namespace(operations: list[SdkOperation], names: SdkOperations) -> Namespace
                 f"Invalid client name for {source}: {'.'.join(path)!r}"
             )
         if (
-            len(path) < 2
-            or path[0] == "close"
+            path[0] == "close"
+            or path[0].casefold() == "_root"
             or any(
                 part in {"__proto__", "prototype", "constructor", "then"}
                 for part in path
             )
-            or not _RESOURCE_MEMBERS.isdisjoint(path[1:])
         ):
             raise ClientNameError(
-                f"Reserved or ungrouped client path for {source}: {'.'.join(path)}"
+                f"Reserved client path for {source}: {'.'.join(path)}"
             )
         node = tree
         local = path
@@ -66,10 +64,11 @@ def namespace(operations: list[SdkOperation], names: SdkOperations) -> Namespace
         if operation.url:
             names.reserve(".".join(path) + "Url", source)
             node[local[-1] + "Url"] = operation.url
-    folded_names = {name.casefold() for name in tree}
-    if len(folded_names) != len(tree):
+    directories = [name for name, value in tree.items() if isinstance(value, dict)]
+    folded = {name.casefold() for name in directories}
+    if len(folded) != len(directories):
         raise ClientNameError(
-            "Client feature directory names collide on a case-insensitive filesystem"
+            "Client namespace file names collide on a case-insensitive filesystem"
         )
     return tree
 

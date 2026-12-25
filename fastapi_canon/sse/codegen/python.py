@@ -80,7 +80,7 @@ def generate_python(
     app_sdk = models is not None
     if models is None:
         models = PythonModels(contract.declarations)
-    grouped: dict[tuple[str, ...], list[Operation]] = {}
+    by_namespace: dict[tuple[str, ...], list[Operation]] = {}
     for operation in contract.operations:
         name = schema_name(operation.operation_id)
         seen = {"self", "options", "_query", "_headers", "_content", "_adapter"}
@@ -122,10 +122,10 @@ def generate_python(
                 for uri, payload in operation.http_problems
             ),
         )
-        keys = tuple(python_identifier(part) for part in operation.group)
+        keys = tuple(python_identifier(part) for part in operation.namespace)
         for depth in range(1, len(keys) + 1):
-            grouped.setdefault(keys[:depth], [])
-        grouped[keys].append(operation)
+            by_namespace.setdefault(keys[:depth], [])
+        by_namespace.setdefault(keys, []).append(operation)
     env = environment()
 
     def render_type(value: Type) -> str:
@@ -142,33 +142,41 @@ def generate_python(
         py_path=_path,
         operation_doc=documentation,
     )
-    groups: list[dict[str, str]] = []
+    namespaces: list[dict[str, str]] = []
     output: dict[str, str] = {}
     classes = {
-        keys: "".join(schema_name(key) for key in keys) + "Api" for keys in grouped
+        keys: "".join(schema_name(key) for key in keys) + "Api" for keys in by_namespace
     }
     if len(set(classes.values())) != len(classes):
-        raise ContractError("Python client group class name collision")
-    for keys, operations in sorted(grouped.items()):
+        raise ContractError("Python client namespace class name collision")
+    for keys, operations in sorted(by_namespace.items()):
         name = ".".join(keys)
-        if keys[0] in {"models", "runtime", "client", "problem", "aclose"}:
-            raise ContractError(f"Reserved Python tag: {keys[0]}")
+        if keys and keys[0] == "aclose":
+            raise ContractError("Reserved Python client namespace: aclose")
         if "api" in keys[1:]:
-            raise ContractError(f"Reserved Python client group: {name}")
+            raise ContractError(f"Reserved Python client namespace: {name}")
         members = [python_identifier(operation.name) for operation in operations]
+        if not keys and "aclose" in members:
+            raise ContractError("Reserved Python client operation: aclose")
         children = [
             dict(name=child[-1], class_name=classes[child])
-            for child in sorted(grouped)
-            if len(child) == len(keys) + 1 and child[:-1] == keys
+            for child in sorted(by_namespace)
+            if len(child) > 1 and child[:-1] == keys
         ]
         if len({*members, *(child["name"] for child in children)}) != len(
             members
         ) + len(children):
             raise ContractError(f"Python operation name collision in {name}")
         class_name = classes[keys]
-        directory = "/".join(keys)
+        directory = "/".join(("namespaces", *keys)) if keys else "_root"
         if len(keys) == 1:
-            groups.append(dict(name=keys[0], directory=keys[0], class_name=class_name))
+            namespaces.append(
+                dict(
+                    name=keys[0],
+                    directory=".".join(("namespaces", *keys)),
+                    class_name=class_name,
+                )
+            )
         functions = ["Transport"]
         if operations:
             functions.append("RequestOptions")
@@ -192,7 +200,7 @@ def generate_python(
             if any(param.location == location for param in params):
                 functions.append(function)
         if app_package is None:
-            models_package = "." * (len(keys) + 1)
+            models_package = "." * (len(keys) + 2)
             formats_package = models_package + "."
             runtime_import = (
                 f"from {models_package}runtime import {', '.join(sorted(functions))}"
@@ -220,9 +228,14 @@ def generate_python(
         output[f"{directory}/__init__.py"] = (
             _HEADER + f"from .api import {class_name} as {class_name}\n"
         )
+    if namespaces:
+        output["namespaces/__init__.py"] = _HEADER
     output["models.py"] = models.render()
     output["client.py"] = env.get_template("python/client.py.j2").render(
-        groups=groups, http_import=http_import, app_sdk=app_sdk
+        namespaces=namespaces,
+        root=classes.get(()),
+        http_import=http_import,
+        app_sdk=app_sdk,
     )
     output["problem.py"] = problem_runtime("python")
     output["runtime.py"] = runtime_source(http_client=http_client)

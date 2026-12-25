@@ -105,7 +105,7 @@ async def test_invalid_parameters_fail_at_call_without_transport(
             sdk.Client("http://example.test", http_client=client) as api,
         ):
             with pytest.raises(ValidationError):
-                api.streams.get_run_events(**({"run_id": "run_ok"} | arguments))
+                api.get_run_events(**({"run_id": "run_ok"} | arguments))
             assert requests == []
 
 
@@ -129,7 +129,7 @@ async def test_valid_parameters_keep_serialization_and_lazy_http(tmp_path, backe
             sdk.Client("http://example.test", http_client=client) as api,
         ):
             scores = [1, 2.5]
-            events = api.streams.get_run_events(
+            events = api.get_run_events(
                 run_id="run_ok",
                 limit=4,
                 search="a b/?",
@@ -147,9 +147,9 @@ async def test_valid_parameters_keep_serialization_and_lazy_http(tmp_path, backe
             ]
             assert request.headers["X-Trace"] == "trace_ok"
             assert scores == [1, 2.5]
-            assert [
-                event async for event in api.streams.get_run_events(run_id="run_ok")
-            ] == ["ok"]
+            assert [event async for event in api.get_run_events(run_id="run_ok")] == [
+                "ok"
+            ]
             assert requests[-1].url.query == b""
             assert "X-Trace" not in requests[-1].headers
             await api.aclose()
@@ -180,11 +180,9 @@ async def test_body_constraints_and_aliases_validate_at_call(tmp_path, backend):
                 {"display-name": "ok", "extra": 1},
             ):
                 with pytest.raises(ValidationError):
-                    api.streams.get_run_events(run_id="run_ok", body=invalid)
+                    api.get_run_events(run_id="run_ok", body=invalid)
             assert requests == []
-            events = api.streams.get_run_events(
-                run_id="run_ok", body={"display-name": "ok"}
-            )
+            events = api.get_run_events(run_id="run_ok", body={"display-name": "ok"})
             assert requests == []
             assert [event async for event in events] == ["ok"]
             assert requests[0].content == b'{"display-name":"ok"}'
@@ -211,9 +209,7 @@ async def test_query_array_explosion_and_path_encoding_are_preserved(tmp_path, e
             sdk.Client("http://example.test", http_client=client) as api,
         ):
             assert (
-                await anext(
-                    api.streams.get_run_events(run_id="run_a/b", scores=[1, 2.0])
-                )
+                await anext(api.get_run_events(run_id="run_a/b", scores=[1, 2.0]))
                 == "ok"
             )
             assert requests[0].url.raw_path.startswith(b"/runs/run_a%2Fb?")

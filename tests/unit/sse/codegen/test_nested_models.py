@@ -47,7 +47,7 @@ async def test_nested_python_models_and_parameters():
     ):
         events = [
             event
-            async for event in client.fixtures.nested_events(
+            async for event in client.nested_events(
                 item_id=1, labels=["a", "b"], x_trace="trace"
             )
         ]

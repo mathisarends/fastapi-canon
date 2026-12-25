@@ -1,7 +1,7 @@
 {
   "files": [
-    "agent-runs/api.ts",
-    "agent-runs/index.ts",
+    "_root/api.ts",
+    "_root/index.ts",
     "client.ts",
     "index.ts",
     "transport/errors.ts",

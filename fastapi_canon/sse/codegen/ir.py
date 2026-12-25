@@ -6,10 +6,10 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-from fastapi_canon.codegen import schema_name
+from fastapi_canon.codegen import operation_path, schema_name
 from fastapi_canon.codegen import typescript_identifier as identifier
 
-from .names import client_path, slug
+from .names import slug
 from .openapi import (
     ContractError,
     Document,
@@ -170,7 +170,7 @@ class SecurityScheme:
 class Operation:
     operation_id: str
     name: str
-    group: tuple[str, ...]
+    namespace: tuple[str, ...]
     directory: str
     path: str
     method: str
@@ -218,7 +218,7 @@ def build_ir(
     ids: set[str] = set()
     public_names: set[str] = set()
     names: set[tuple[tuple[str, ...], str]] = set()
-    groups: dict[tuple[str, ...], tuple[str, ...]] = {}
+    namespaces: dict[tuple[str, ...], tuple[str, ...]] = {}
     directories: dict[tuple[str, ...], tuple[str, ...]] = {}
     paths: Document = document.get("paths", {})
     for path, raw_path in sorted(paths.items()):
@@ -290,24 +290,26 @@ def build_ir(
             if public_name in public_names:
                 raise ContractError(f"Operation identifier collision: {public_name}")
             public_names.add(public_name)
-            group, member = client_path(operation_id, raw.get("tags") or ())
-            keys = tuple(identifier(part) for part in group)
-            directory = "/".join(slug(part) for part in group)
-            for depth in range(1, len(group) + 1):
+            *parents, member = operation_path(operation_id)
+            namespace = tuple(parents)
+            keys = tuple(identifier(part) for part in namespace)
+            directory = "/".join(slug(part) for part in namespace)
+            for depth in range(1, len(namespace) + 1):
                 for registry, key in (
-                    (groups, keys[:depth]),
+                    (namespaces, keys[:depth]),
                     (directories, directory.split("/")[:depth]),
                 ):
-                    if registry.setdefault(tuple(key), group[:depth]) != group[:depth]:
+                    if (
+                        registry.setdefault(tuple(key), namespace[:depth])
+                        != namespace[:depth]
+                    ):
                         raise ContractError(
-                            f"Client group collision: {'.'.join(group[:depth])}"
+                            f"Client namespace collision: {'.'.join(namespace[:depth])}"
                         )
-            if keys[0] in {"transport", "types", "client", "index"}:
-                raise ContractError(f"Reserved event stream group: {group[0]}")
             name = identifier(member)
             if (keys, name) in names:
                 raise ContractError(
-                    f"Operation name collision: {'.'.join(keys)}.{name}"
+                    f"Operation name collision: {'.'.join((*keys, name))}"
                 )
             names.add((keys, name))
             merged: dict[ParameterKey, Document] = {}
@@ -409,7 +411,7 @@ def build_ir(
                 Operation(
                     operation_id,
                     name,
-                    group,
+                    namespace,
                     directory,
                     path,
                     method.upper(),
@@ -428,9 +430,9 @@ def build_ir(
                 )
             )
     for keys, name in names:
-        if (*keys, name) in groups:
+        if (*keys, name) in namespaces:
             raise ContractError(
-                f"Operation and client group share a name: {'.'.join((*keys, name))}"
+                f"Operation and namespace share a name: {'.'.join((*keys, name))}"
             )
     if include_operations is not None and (missing := set(include_operations) - ids):
         raise ContractError(f"Unknown SSE operation IDs: {', '.join(sorted(missing))}")

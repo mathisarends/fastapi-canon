@@ -46,7 +46,7 @@ async def event_stream(tmp_path, backend, policy, payloads):
         ):
             yield (
                 sdk,
-                api.streams.events(options=sdk.RequestOptions(unknown_events=policy)),
+                api.events(options=sdk.RequestOptions(unknown_events=policy)),
             )
 
 
@@ -82,9 +82,7 @@ async def test_ignore_requires_a_discriminated_union(tmp_path):
         async with sdk.Client("http://example.test") as api:
             with pytest.raises(ValueError, match="top-level discriminated"):
                 await anext(
-                    api.streams.events(
-                        options=sdk.RequestOptions(unknown_events="ignore")
-                    )
+                    api.events(options=sdk.RequestOptions(unknown_events="ignore"))
                 )
 
 
@@ -118,22 +116,18 @@ async def test_ignore_reuses_policy_across_requests_and_keeps_nested_validation(
             sdk.Client("http://example.test", http_client=client) as api,
         ):
             options = sdk.RequestOptions(unknown_events="ignore")
-            assert (
-                len([item async for item in api.streams.events(options=options)]) == 1
-            )
+            assert len([item async for item in api.events(options=options)]) == 1
 
             def unexpected_schema(*_args, **_kwargs):
                 raise AssertionError("Event policy must survive successive requests")
 
             monkeypatch.setattr(
-                api.streams._events_event_adapter, "json_schema", unexpected_schema
+                api._events_event_adapter, "json_schema", unexpected_schema
             )
-            assert (
-                len([item async for item in api.streams.events(options=options)]) == 1
-            )
+            assert len([item async for item in api.events(options=options)]) == 1
             content = 'data: {"type":"container","child":{"type":"future"}}\n\n'
             with pytest.raises(sdk.EventStreamParseError) as caught:
-                await anext(api.streams.events(options=options))
+                await anext(api.events(options=options))
             assert caught.value.category == "invalid_event_schema"
             assert caught.value.validation_errors[0]["loc"] == ("container", "child")
 

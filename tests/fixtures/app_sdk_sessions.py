@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
+from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
 from fastapi_canon import Composition, Feature, Router, WebSocket
@@ -47,6 +48,26 @@ async def updates(prefix: str = "") -> AsyncIterator[Chunk]:
 
 
 router = Router()
+
+
+@jobs.get("/jobs/signal")
+async def signal() -> str:
+    return "ready"
+
+
+@router.get("/health", tags=["service"])
+async def health() -> str:
+    return "available"
+
+
+@router.get("/ticks", response_class=EventSourceResponse, tags=["service"])
+async def ticks() -> AsyncIterator[Chunk]:
+    yield Chunk(data="tick")
+
+
+@router.ws.method()
+async def ping() -> str:
+    return "pong"
 
 
 @router.get("/terminal/history", operation_id="terminal.history")

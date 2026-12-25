@@ -29,7 +29,7 @@ test("nested models, recursive arrays, nullable fields, aliases and typed parame
     return new Response(`data: ${JSON.stringify(nested)}\n\n`, { headers: { "Content-Type": "text/event-stream" } });
   };
   const client = createClient({ baseUrl: "http://example.test", fetch });
-  for await (const event of client.fixtures.nestedEvents({ itemId: 1, labels: ["a", "b"], xTrace: "trace" })) {
+  for await (const event of client.nestedEvents({ itemId: 1, labels: ["a", "b"], xTrace: "trace" })) {
     assert.deepEqual(event, nested);
     assert.equal(narrow(event), "1");
   }

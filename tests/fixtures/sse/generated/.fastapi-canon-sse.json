@@ -1,8 +1,8 @@
 {
   "files": [
+    "_root/api.ts",
+    "_root/index.ts",
     "client.ts",
-    "fixtures/api.ts",
-    "fixtures/index.ts",
     "index.ts",
     "transport/errors.ts",
     "transport/problem.ts",

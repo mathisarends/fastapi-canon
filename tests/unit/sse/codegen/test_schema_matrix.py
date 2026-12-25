@@ -286,7 +286,7 @@ def test_every_generated_package_passes_strict_typechecking(generated_matrix):
             continue
         consumer = (
             'import type { Client } from "./index.js";\n'
-            'type Event = ReturnType<Client["streams"]["events"]> '
+            'type Event = ReturnType<Client["events"]> '
             "extends AsyncIterable<infer E> ? E : never;\n"
             f"export const valid: Event = {json.dumps(valid)};\n"
             "// @ts-expect-error: required undeclared key must be present\n"

@@ -175,34 +175,34 @@ async def main():
         async with Client("http://example.test", http_client=http) as client:
             for arguments in ({'run_id': 'bad'}, {'run_id': 'run_ok', 'limit': 0}):
                 try:
-                    client.streams.events(**arguments)
+                    client.events(**arguments)
                 except ValidationError:
                     pass
                 else:
                     raise AssertionError('Invalid request must fail at method call')
             try:
-                client.streams.create_events(body={'prompt': 'x'})
+                client.create_events(body={'prompt': 'x'})
             except ValidationError:
                 pass
             else:
                 raise AssertionError('Invalid body must fail at method call')
             assert not requests
-            events = [event async for event in client.streams.events(run_id='run_ok')]
+            events = [event async for event in client.events(run_id='run_ok')]
             assert events[0].text == "packaged"
             payload = 'data: {"type":"future"}\\n\\n' + payload
             try:
-                await anext(client.streams.events(run_id='run_ok'))
+                await anext(client.events(run_id='run_ok'))
             except EventStreamParseError:
                 pass
             else:
                 raise AssertionError('Default union must reject unknown events')
-            events = [event async for event in client.streams.events(
+            events = [event async for event in client.events(
                 run_id='run_ok',
                 options=RequestOptions(unknown_events='ignore'))]
             assert len(events) == 1 and events[0].text == 'packaged'
             payload = 'data: {"type":"event","text":"Bad"}\\n\\n'
             try:
-                await anext(client.streams.events(
+                await anext(client.events(
                     run_id='run_ok',
                     options=RequestOptions(unknown_events='ignore')))
             except EventStreamParseError as error:

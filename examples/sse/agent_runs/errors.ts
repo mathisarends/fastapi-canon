@@ -9,7 +9,7 @@ export async function consumeWithErrors(
   options: RequestOptions = {},
 ): Promise<void> {
   try {
-    for await (const event of client.agentRuns.streamRunEvents({ runId }, options)) {
+    for await (const event of client.streamRunEvents({ runId }, options)) {
       if (event.type === "run.failed") console.error(event.message);
       else console.log(event);
     }

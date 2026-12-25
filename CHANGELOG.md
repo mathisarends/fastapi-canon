@@ -204,6 +204,14 @@ Move WebRTC sessions onto [routers](docs/11-webrtc.md) and regenerate viewer cli
 - Rename URL variables which map to a WebSocket connect option such as
   `lazy`, `reconnect` or `url`. Generation now reports collisions before it
   writes a client.
+- Use `Router(namespace="projects")` or a dotted operation ID to generate
+  `api.projects.get()`. Unqualified operations are now direct members such as
+  `api.health()`. Remove tag-based, `http`, `streams` and `websocket` prefixes
+  from calls unless those names are declared. Import SDKs from their package
+  root and regenerate the `namespaces/` modules in place of `features/`.
+  Resolve duplicate names with distinct namespaces or `operation-names`.
+- TypeScript clients implement `AsyncDisposable`. Include `ESNext.Disposable`
+  in your compiler libraries for `await using`, or call `await api.close()`.
 
 ### Added
 
