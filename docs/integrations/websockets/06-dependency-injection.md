@@ -69,7 +69,9 @@ events = Router(
 
 Add `Resources` to the feature's `providers`. Here `signed_in` supplies the
 `Account`. Handlers can inject `Project` or `Feed`, and all calls on the connection
-share them.
+share them. For short work in a long-lived handler, inject
+[`ServiceScope[T]` or `Scoped[T]`](../../09-database.md#short-scopes-for-workers-and-streams).
+Each use opens a fresh REQUEST under the connection's SESSION.
 
 | Scope | Lives for |
 | --- | --- |
