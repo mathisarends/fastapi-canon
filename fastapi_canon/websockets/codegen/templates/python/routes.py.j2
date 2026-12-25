@@ -5,10 +5,9 @@
     params_adapter=TypeAdapter({{ route | route_params }}{% if route.params_optional %} | None{% endif %}),
 {% if route.connection is not none %}    connection={{ route.connection | literal }},
 {% endif %}){% endfilter %}
-{% if not loop.last or notifications %}
-{% endif %}{% endfor %}{% for event in notifications %}{% filter wrap_constructor %}{{ event | notification_declaration }}
+{% if not loop.last or message_streams %}
+{% endif %}{% endfor %}{% for event in message_streams %}{% filter wrap_constructor %}{{ event | message_stream_declaration }}
     method={{ event.wire_name | literal }},
-    message_adapter=TypeAdapter({{ event.message | annotation }}),
     payload_adapter=TypeAdapter({{ event.payload | annotation }}),
 {% if event.errors %}    error_mapper=error_from_response,
 {% endif %}{% if event.connection is not none %}    connection={{ event.connection | literal }},

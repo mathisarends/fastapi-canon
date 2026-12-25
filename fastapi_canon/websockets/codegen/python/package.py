@@ -49,7 +49,7 @@ def render_files(
         files["models.py"] = render_models(
             ir, options, shared_models if shared_models is not None else frozenset()
         )
-    if ir.operations or ir.notifications:
+    if ir.operations or ir.message_streams:
         files["routes.py"] = render_routes(ir, options)
     files["errors.py"] = render_errors(ir, options)
     if ir.connections:

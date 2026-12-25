@@ -22,7 +22,7 @@ def test_nested_apis_share_top_level_namespace_modules(
     first["name"] = "tasks.list"
     second["name"] = "tasks.status.set"
     nested["methods"] = [first, second]
-    nested["x-canon-notifications"] = []
+    nested["x-canon-streams"] = []
 
     python_files = render_python_client(
         nested,
@@ -150,7 +150,7 @@ def test_a_stream_that_shadows_a_namespace_is_rejected(
     clashing = deepcopy(document)
     clashing["methods"][0]["name"] = "browser.screencast.start"
     clashing["methods"] = [clashing["methods"][0]]
-    clashing["x-canon-notifications"] = []
+    clashing["x-canon-streams"] = []
     clashing["x-canon-binary-streams"] = [
         {
             "name": "browser.screencast",

@@ -2,7 +2,7 @@ from itertools import chain
 
 from fastapi_canon.websockets.codegen.ir import (
     ClientIr,
-    NotificationDecl,
+    MessageStreamDecl,
     RouteDecl,
     UnsupportedSchemaError,
     connect_variables,
@@ -26,7 +26,8 @@ _CONNECT_OPTIONS = (
     "heartbeatTimeoutMs",
     "consecutiveTimeoutLimit",
     "eager",
-    "notificationQueueSize",
+    "streamQueueSize",
+    "streamOverflow",
     "requestTimeoutMs",
     "connections",
     "socketFactory",
@@ -34,7 +35,7 @@ _CONNECT_OPTIONS = (
     "reconnectShouldRetry",
     "reconnectRandom",
     "onStateChange",
-    "onOverflow",
+    "onStreamOverflow",
 )
 
 
@@ -62,8 +63,8 @@ def validate(
     if len(ir.connections) > 1:
         unassigned = [
             item.wire_name
-            for item in chain[RouteDecl | NotificationDecl](
-                ir.operations, ir.notifications
+            for item in chain[RouteDecl | MessageStreamDecl](
+                ir.operations, ir.message_streams
             )
             if item.connection is None
         ]
@@ -90,7 +91,7 @@ def validate(
         NameBinding("<client.closed>", "closed"),
         NameBinding("<client.state>", "state"),
         NameBinding("<client.states>", "states"),
-        NameBinding("<client.droppedNotifications>", "droppedNotifications"),
+        NameBinding("<client.droppedStreamMessages>", "droppedStreamMessages"),
         *(
             NameBinding(node.segment, typescript_identifier(node.segment))
             for node in nodes
@@ -101,7 +102,7 @@ def validate(
         ),
         *(
             NameBinding(event.wire_name, typescript_identifier(event.operation_name))
-            for event in view.notifications
+            for event in view.message_streams
         ),
         *(
             NameBinding(stream.wire_name, typescript_identifier(stream.operation_name))
@@ -128,7 +129,7 @@ def validate(
         connect_options.extend(
             [
                 NameBinding("<connect.streamSocketFactory>", "streamSocketFactory"),
-                NameBinding("<connect.streamQueueSize>", "streamQueueSize"),
+                NameBinding("<connect.binaryStreamQueueSize>", "binaryStreamQueueSize"),
             ]
         )
     if ir.sockets:
@@ -203,7 +204,8 @@ _RUNTIME_NAMES = frozenset(
         "WebSocketClientMiddleware",
         "WebSocketResponseValidationError",
         "WebSocketConnectionState",
-        "WebSocketNotificationOverflowHandler",
+        "WebSocketStreamInfo",
+        "WebSocketStreamOverflowHandler",
         "WebSocketError",
         "WebSocketConnectError",
         "WebSocketConnectionLostError",
@@ -264,8 +266,8 @@ def _validate_exports(
         runtime.update(("Endpoint", "ConnectionName", "endpoints", "connections"))
     if ir.operations:
         runtime.add("routes")
-    if ir.notifications:
-        runtime.add("notifications")
+    if ir.message_streams:
+        runtime.add("messageStreams")
     if ir.binary_streams or ir.sockets:
         runtime.update(_STREAM_EXPORTS)
     if ir.binary_streams:
@@ -282,7 +284,9 @@ def _validate_exports(
         NameBinding(f"schema {item.name}", schema_name(item.name))
         for item in ir.declarations
     )
-    for route in chain[RouteDecl | NotificationDecl](ir.operations, ir.notifications):
+    for route in chain[RouteDecl | MessageStreamDecl](
+        ir.operations, ir.message_streams
+    ):
         exports.extend(
             NameBinding(f"error {error.code}", f"{schema_name(error.code)}Error")
             for error in route.errors

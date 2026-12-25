@@ -140,8 +140,8 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
                 const lost = await WebSocketTransport.open("ws://test", {
                   socketFactory: () => lostSocket,
                 });
-                const notifications = lost.notifications()[Symbol.asyncIterator]();
-                const notification = notifications.next().catch(error => error);
+                const messages = lost.streamMessages()[Symbol.asyncIterator]();
+                const message = messages.next().catch(error => error);
                 const sent = lost.request("sent").catch(error => error);
                 const close = { code: 1011, reason: "server failure" };
                 lostSocket.emit("close", close);
@@ -163,8 +163,8 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
                   "unsent failure untyped");
                 assert(failures[0].sent === true, "sent call marked unsent");
                 assert(failures[1].sent === false, "unsent call marked sent");
-                assert(await notification instanceof WebSocketConnectionLostError,
-                  "notification lost its error type");
+                assert(await message instanceof WebSocketConnectionLostError,
+                  "message lost its error type");
                 assert(await lost.closed instanceof WebSocketConnectionLostError,
                   "closed lost its error type");
 

@@ -28,7 +28,7 @@ def test_retry_delivery_deadlines_cancellation_and_ids(compiled_typescript_sdk):
         }
         function source(request, budget) {
           return {
-            get: async () => ({request, async *notifications() {},
+            get: async () => ({request, async *streamMessages() {},
               async close() {}}), async close() {},
             retryDelay: () => 0, requestTimeoutMs: budget,
           };

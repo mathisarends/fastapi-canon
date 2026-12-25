@@ -7,7 +7,7 @@ import {
   WebSocketTransportPool,
   type WebSocketClientMiddleware,
   type WebSocketConnectionState,
-  type WebSocketNotificationOverflowHandler,
+  type WebSocketStreamOverflowHandler,
   type ClientTransport,
   type WebSocketTransportSource,
 } from "./core.js";
@@ -50,8 +50,8 @@ export class AutomationClient {
     return this.#core.states;
   }
 
-  get droppedNotifications(): number {
-    return this.#core.droppedNotifications;
+  get droppedStreamMessages(): number {
+    return this.#core.droppedStreamMessages;
   }
 
   constructor(
@@ -65,8 +65,9 @@ export class AutomationClient {
       readonly middleware?: readonly WebSocketClientMiddleware[] | undefined;
       readonly retryAttempts?: number | undefined;
       readonly retryAttemptTimeoutMs?: number | undefined;
-      readonly notificationQueueSize?: number | undefined;
-      readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
+      readonly streamQueueSize?: number | undefined;
+      readonly streamOverflow?: "error" | "drop_oldest" | undefined;
+      readonly onStreamOverflow?: WebSocketStreamOverflowHandler | undefined;
       readonly streamOpener?: BinaryStreamOpener | undefined;
       readonly socketOpener?: SocketOpener | undefined;
       readonly variables?: Readonly<Record<string, string>> | undefined;
@@ -90,8 +91,9 @@ export class AutomationClient {
       readonly middleware?: readonly WebSocketClientMiddleware[] | undefined;
       readonly retryAttempts?: number | undefined;
       readonly retryAttemptTimeoutMs?: number | undefined;
-      readonly notificationQueueSize?: number | undefined;
-      readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
+      readonly streamQueueSize?: number | undefined;
+      readonly streamOverflow?: "error" | "drop_oldest" | undefined;
+      readonly onStreamOverflow?: WebSocketStreamOverflowHandler | undefined;
       readonly streamOpener?: BinaryStreamOpener | undefined;
       readonly socketOpener?: SocketOpener | undefined;
       readonly variables?: Readonly<Record<string, string>> | undefined;
@@ -112,9 +114,9 @@ export class AutomationClient {
       readonly heartbeatIntervalMs?: number | null | undefined;
       readonly heartbeatTimeoutMs?: number | undefined;
       readonly consecutiveTimeoutLimit?: number | undefined;
-      readonly notificationQueueSize?: number | undefined;
-      readonly notificationOverflow?: "drop_oldest" | "close" | undefined;
-      readonly onOverflow?: WebSocketNotificationOverflowHandler | undefined;
+      readonly streamQueueSize?: number | undefined;
+      readonly streamOverflow?: "error" | "drop_oldest" | undefined;
+      readonly onStreamOverflow?: WebSocketStreamOverflowHandler | undefined;
       readonly socketFactory?: WebSocketFactory | undefined;
       readonly credentials?: WebSocketCredentialsProvider | undefined;
       readonly onCredentialsExpired?: ConstructorParameters<
@@ -134,7 +136,7 @@ export class AutomationClient {
           ) => void)
         | undefined;
       readonly streamSocketFactory?: BinaryWebSocketFactory | undefined;
-      readonly streamQueueSize?: number | undefined;
+      readonly binaryStreamQueueSize?: number | undefined;
       readonly socketConnectionFactory?: SocketConnectionFactory | undefined;
       readonly socketQueueSize?: number | undefined;
 
@@ -175,9 +177,9 @@ export class AutomationClient {
               : options.heartbeatIntervalMs,
           heartbeatTimeoutMs: options.heartbeatTimeoutMs,
           consecutiveTimeoutLimit: options.consecutiveTimeoutLimit,
-          notificationQueueSize: options.notificationQueueSize,
-          notificationOverflow: options.notificationOverflow,
-          onOverflow: options.onOverflow,
+          streamQueueSize: options.streamQueueSize,
+          streamOverflow: options.streamOverflow,
+          onStreamOverflow: options.onStreamOverflow,
           socketFactory: options.socketFactory,
           credentials: options.credentials,
           signal,
@@ -203,8 +205,9 @@ export class AutomationClient {
       middleware: options.middleware,
       retryAttempts: options.retryAttempts,
       retryAttemptTimeoutMs: options.retryAttemptTimeoutMs,
-      notificationQueueSize: options.notificationQueueSize,
-      onOverflow: options.onOverflow,
+      streamQueueSize: options.streamQueueSize,
+      streamOverflow: options.streamOverflow,
+      onStreamOverflow: options.onStreamOverflow,
       streamOpener: async (endpoint, signal) => {
         const credentials = await resolveWebSocketCredentials(
           endpoint.url,
@@ -217,7 +220,7 @@ export class AutomationClient {
           {
             signal,
             socketFactory: options.streamSocketFactory,
-            incomingQueueSize: options.streamQueueSize,
+            incomingQueueSize: options.binaryStreamQueueSize,
           },
         );
       },

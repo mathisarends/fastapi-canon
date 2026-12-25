@@ -13,11 +13,15 @@ from automation_client.internal import (
     WebSocketConnectError,
     WebSocketConnectionLostError,
     WebSocketError,
-    WebSocketNotificationOverflowHandler,
     WebSocketRequestTimeoutError,
+    WebSocketStreamOverflowHandler,
     WebSocketTransportError,
 )
-from automation_client.internal.transport import validate_request_metadata
+from automation_client.internal.transport import (
+    can_drop_payload,
+    validate_request_metadata,
+    validate_stream_options,
+)
 
 from .errors import error_from_response
 
@@ -52,25 +56,19 @@ class WebSocketTransport:
         socket: WebSocket,
         *,
         request_timeout: float | None = 30.0,
-        notification_queue_size: int = 100,
-        notification_overflow: str = "drop_oldest",
-        on_overflow: WebSocketNotificationOverflowHandler | None = None,
+        stream_queue_size: int = 100,
+        stream_overflow: str = "error",
+        on_stream_overflow: WebSocketStreamOverflowHandler | None = None,
     ) -> None:
-        if notification_queue_size <= 0:
-            raise ValueError("notification_queue_size must be positive")
-        if notification_overflow not in ("drop_oldest", "close"):
-            raise ValueError("notification_overflow must be 'drop_oldest' or 'close'")
+        validate_stream_options(stream_queue_size, stream_overflow)
         self._socket = socket
         self._request_timeout = request_timeout
-        self._notifications: asyncio.Queue[object] = asyncio.Queue(
-            notification_queue_size
-        )
-        self._notification_overflow = notification_overflow
-        self._notification_listener = False
-        self._overflow_warned = False
-        self._on_overflow = on_overflow
+        self._stream_messages: asyncio.Queue[object] = asyncio.Queue(stream_queue_size)
+        self._stream_overflow = stream_overflow
+        self._stream_listener = False
+        self._on_stream_overflow = on_stream_overflow
         self._overflow_callback_failed = False
-        self._dropped_notifications = 0
+        self._dropped_stream_messages = 0
         self._pending: dict[int, asyncio.Future[Any]] = {}
         self._sent: set[int] = set()
         self._next_request_id = 1
@@ -89,11 +87,11 @@ class WebSocketTransport:
         *,
         subprotocols: tuple[str, ...] = (),
         request_timeout: float | None = 30.0,
-        notification_queue_size: int = 100,
-        notification_overflow: str = "drop_oldest",
+        stream_queue_size: int = 100,
+        stream_overflow: str = "error",
         headers: Mapping[str, str] | None = None,
         socket_factory: WebSocketFactory | None = None,
-        on_overflow: WebSocketNotificationOverflowHandler | None = None,
+        on_stream_overflow: WebSocketStreamOverflowHandler | None = None,
     ) -> Self:
         if socket_factory is None:
             try:
@@ -136,9 +134,9 @@ class WebSocketTransport:
         return cls(
             socket,
             request_timeout=request_timeout,
-            notification_queue_size=notification_queue_size,
-            notification_overflow=notification_overflow,
-            on_overflow=on_overflow,
+            stream_queue_size=stream_queue_size,
+            stream_overflow=stream_overflow,
+            on_stream_overflow=on_stream_overflow,
         )
 
     async def request(
@@ -257,18 +255,20 @@ class WebSocketTransport:
         with suppress(Exception):
             await self.close()
 
-    def start_notifications(self) -> None:
-        self._notification_listener = True
+    def start_stream_messages(self) -> None:
+        self._stream_listener = True
 
     @property
-    def dropped_notifications(self) -> int:
-        return self._dropped_notifications
+    def dropped_stream_messages(self) -> int:
+        return self._dropped_stream_messages
 
     def _overflow(self) -> None:
-        self._dropped_notifications += 1
-        if self._on_overflow is not None:
+        self._dropped_stream_messages += 1
+        if self._on_stream_overflow is not None:
             try:
-                self._on_overflow(None, self._dropped_notifications, "transport")
+                self._on_stream_overflow(
+                    None, self._dropped_stream_messages, "transport"
+                )
             except Exception:
                 if not self._overflow_callback_failed:
                     logging.getLogger(__name__).exception(
@@ -276,17 +276,17 @@ class WebSocketTransport:
                     )
                     self._overflow_callback_failed = True
 
-    async def notifications(self) -> AsyncIterator[JsonObject]:
-        self._notification_listener = True
+    async def stream_messages(self) -> AsyncIterator[JsonObject]:
+        self._stream_listener = True
         while True:
-            item = await self._notifications.get()
+            item = await self._stream_messages.get()
             if item is _STREAM_ENDED:
                 return
             if isinstance(item, BaseException):
                 if isinstance(item, WebSocketError):
                     raise item
                 raise WebSocketTransportError(
-                    "The WebSocket notifications failed"
+                    "The WebSocket message stream failed"
                 ) from item
             assert isinstance(item, dict)
             yield item
@@ -336,35 +336,26 @@ class WebSocketTransport:
                 elif "id" in message:
                     self._resolve_response(message)
                 elif isinstance(message.get("method"), str):
-                    if not self._notification_listener:
+                    params = message.get("params")
+                    if (
+                        not self._stream_listener
+                        or not isinstance(params, dict)
+                        or not isinstance(params.get("streamId"), str)
+                    ):
                         continue
-                    try:
-                        self._notifications.put_nowait(message)
-                    except asyncio.QueueFull as error:
-                        if self._notification_overflow == "close":
-                            raise WebSocketTransportError(
-                                "The WebSocket notification queue overflowed"
-                            ) from error
-                        dropped = self._notifications.get_nowait()
+                    if self._stream_messages.full():
+                        oldest = self._stream_messages.get_nowait()
                         self._overflow()
-                        if any(
-                            isinstance(item, dict)
-                            and isinstance(item.get("params"), dict)
-                            and "streamId" in item["params"]
-                            for item in (dropped, message)
+                        if self._stream_overflow == "error" or not can_drop_payload(
+                            oldest
                         ):
-                            while not self._notifications.empty():
-                                self._notifications.get_nowait()
+                            while not self._stream_messages.empty():
+                                self._stream_messages.get_nowait()
                             raise WebSocketTransportError(
-                                "The message stream queue overflowed"
-                            ) from error
-                        self._notifications.put_nowait(message)
-                        if not self._overflow_warned:
-                            logging.getLogger(__name__).warning(
-                                "The WebSocket notification queue overflowed; "
-                                "dropping oldest notifications"
+                                "The message stream queue overflowed",
+                                code="stream_overflow",
                             )
-                            self._overflow_warned = True
+                    self._stream_messages.put_nowait(message)
                 else:
                     raise WebSocketTransportError("Invalid JSON-RPC message")
         except asyncio.CancelledError:
@@ -388,7 +379,7 @@ class WebSocketTransport:
                 )
                 with suppress(Exception):
                     await self._socket.close()
-            self._finish_notifications(failure)
+            self._finish_stream_messages(failure)
             if not self.closed.done():
                 self.closed.set_result(failure)
 
@@ -492,7 +483,7 @@ class WebSocketTransport:
         self._pending.clear()
         self._sent.clear()
 
-    def _finish_notifications(self, failure: BaseException | None) -> None:
-        if self._notifications.full():
-            self._notifications.get_nowait()
-        self._notifications.put_nowait(failure or _STREAM_ENDED)
+    def _finish_stream_messages(self, failure: BaseException | None) -> None:
+        if self._stream_messages.full():
+            self._stream_messages.get_nowait()
+        self._stream_messages.put_nowait(failure or _STREAM_ENDED)

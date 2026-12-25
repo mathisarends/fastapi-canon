@@ -26,10 +26,8 @@ from .ir import (
     BinaryStreamDecl,
     ClientIr,
     ErrorDecl,
-    NotificationDecl,
+    MessageStreamDecl,
     ParamDecl,
-    Primitive,
-    PrimitiveType,
     RouteDecl,
     SocketDecl,
     UnsupportedSchemaError,
@@ -45,6 +43,8 @@ _LEGACY_NAMES = {
     "raw-sockets": "sockets",
     "details-schema": "problem-schema",
     "subscriptions": "streams",
+    "notifications": "streams",
+    "notification-types": "streams",
 }
 _EXTENSION_CONTAINERS = frozenset(
     {
@@ -56,7 +56,6 @@ _EXTENSION_CONTAINERS = frozenset(
         "x-canon-binary-streams",
         "x-canon-sockets",
         "x-canon-streams",
-        "x-canon-notifications",
         "x-canon-request-cancellation",
     }
 )
@@ -68,6 +67,11 @@ def build_ir(document: dict[str, Any]) -> ClientIr:
             "x-rpc-client-methods is no longer supported: every method is "
             "implemented by the server"
         )
+    for key in ("x-canon-notifications", "x-canon-notification-types"):
+        if document.get(key):
+            raise UnsupportedSchemaError(
+                f"{key} is unsupported. Re-export message streams as x-canon-streams."
+            )
     _reject_legacy_extensions(document)
     schemas: dict[str, Any] = document.get("components", {}).get("schemas", {})
     for schema in schemas.values():
@@ -100,8 +104,8 @@ def build_ir(document: dict[str, Any]) -> ClientIr:
         (stream for stream in binary_streams if stream.path),
         (socket for socket in sockets if socket.path),
     )
-    notifications = _notifications(document, schemas)
-    validate_connection_references(routes, notifications, connections)
+    message_streams = _message_streams(document, schemas)
+    validate_connection_references(routes, message_streams, connections)
     declarations = (
         *discriminator_enums,
         *schema_declarations(schemas, discriminator_fields),
@@ -126,12 +130,12 @@ def build_ir(document: dict[str, Any]) -> ClientIr:
         connections=connections,
         declarations=reachable_declarations(
             declarations,
-            _roots(routes, notifications)
+            _roots(routes, message_streams)
             | set(chain.from_iterable(map(named_types, socket_messages))),
         ),
         root_operations=root_operations,
         api=api,
-        notifications=notifications,
+        message_streams=message_streams,
         binary_streams=binary_streams,
         sockets=sockets,
     )
@@ -224,36 +228,10 @@ def _error(error: Mapping[str, Any]) -> ErrorDecl:
     )
 
 
-def _notifications(
+def _message_streams(
     document: dict[str, Any], schemas: dict[str, Any]
-) -> tuple[NotificationDecl, ...]:
-    declarations: list[NotificationDecl] = []
-    for notification in document.get("x-canon-notifications", ()):
-        *path, operation_name = notification["name"].split(".")
-        summary = notification.get("summary", "")
-        overflow = notification.get("x-canon-event-overflow")
-        if overflow == "latest":
-            summary = f"{summary} Only the latest pending update is retained.".strip()
-        elif overflow == "drop_oldest":
-            summary = f"{summary} Older pending updates may be dropped.".strip()
-        declarations.append(
-            NotificationDecl(
-                wire_name=notification["name"],
-                operation_name=operation_name,
-                path=tuple(path),
-                payload=type_expression(notification["payload"]),
-                message=type_expression(notification["message"]),
-                summary=summary,
-                errors=tuple(_error(error) for error in notification.get("errors", ())),
-                connection=connection_reference(
-                    notification,
-                    owner=f"Notification {notification['name']!r}",
-                ),
-                session=_session(
-                    notification, owner=f"Notification {notification['name']!r}"
-                ),
-            )
-        )
+) -> tuple[MessageStreamDecl, ...]:
+    declarations: list[MessageStreamDecl] = []
     for subscription in document.get("x-canon-streams", ()):
         *path, operation_name = subscription["name"].split(".")
         params_schema = subscription.get("params")
@@ -267,18 +245,16 @@ def _notifications(
             else set(schemas[params_model].get("required", ()))
         )
         declarations.append(
-            NotificationDecl(
+            MessageStreamDecl(
                 wire_name=subscription["name"],
                 operation_name=operation_name,
                 path=tuple(path),
                 payload=type_expression(subscription["payload"]),
-                message=PrimitiveType(Primitive.ANY),
                 summary=subscription.get("summary", ""),
                 connection=connection_reference(
                     subscription,
                     owner=f"Message stream {subscription['name']!r}",
                 ),
-                subscription=True,
                 session=_session(
                     subscription, owner=f"Message stream {subscription['name']!r}"
                 ),
@@ -313,7 +289,7 @@ def _session(operation: Mapping[str, Any], *, owner: str) -> str | None:
 
 def _roots(
     operations: tuple[RouteDecl, ...],
-    notifications: tuple[NotificationDecl, ...],
+    message_streams: tuple[MessageStreamDecl, ...],
 ) -> set[str]:
     roots = {
         operation.params_model
@@ -326,14 +302,13 @@ def _roots(
             roots.update(named_types(parameter.type))
         for error in operation.errors:
             roots.update(named_types(error.data))
-    for notification in notifications:
-        for error in notification.errors:
+    for stream in message_streams:
+        for error in stream.errors:
             roots.update(named_types(error.details))
-        roots.update(named_types(notification.payload))
-        roots.update(named_types(notification.message))
-        if notification.params_model is not None:
-            roots.add(notification.params_model)
-        for parameter in notification.params:
+        roots.update(named_types(stream.payload))
+        if stream.params_model is not None:
+            roots.add(stream.params_model)
+        for parameter in stream.params:
             roots.update(named_types(parameter.type))
     return roots
 

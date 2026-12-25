@@ -48,7 +48,7 @@ def websocket_transport(
     )
     from fastapi_canon.websockets.codegen.ir import (
         BinaryStreamDecl,
-        NotificationDecl,
+        MessageStreamDecl,
         RouteDecl,
         SocketDecl,
         connect_variables,
@@ -61,7 +61,7 @@ def websocket_transport(
     )
 
     ir = websocket_ir(catalog.transport_document(document, websocket=True))
-    if not (ir.operations or ir.notifications or ir.binary_streams or ir.sockets):
+    if not (ir.operations or ir.message_streams or ir.binary_streams or ir.sockets):
         return
     if not ir.connections and not ir.dedicated_only:
         raise UnsupportedContractError(
@@ -95,13 +95,13 @@ def websocket_transport(
         d.name: pascal_case(d.name) for d in ir.declarations if d.name not in shared
     }
     transports.websocket_exports.update(exported)
-    for op in chain[RouteDecl | NotificationDecl | BinaryStreamDecl | SocketDecl](
-        ir.operations, ir.notifications, ir.binary_streams, ir.sockets
+    for op in chain[RouteDecl | MessageStreamDecl | BinaryStreamDecl | SocketDecl](
+        ir.operations, ir.message_streams, ir.binary_streams, ir.sockets
     ):
         path = python_path(op)
         session: tuple[str, ...] = ()
         connection = ""
-        if isinstance(op, RouteDecl | NotificationDecl) and op.session:
+        if isinstance(op, RouteDecl | MessageStreamDecl) and op.session:
             session = path[: len(op.session.split("."))]
             connection = op.connection or ""
             transports.flags.add("sessions")

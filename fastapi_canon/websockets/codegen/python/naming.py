@@ -4,7 +4,7 @@ import keyword
 
 from fastapi_canon.websockets.codegen.ir import (
     BinaryStreamDecl,
-    NotificationDecl,
+    MessageStreamDecl,
     RouteDecl,
     SocketDecl,
     TypeExpr,
@@ -79,6 +79,6 @@ def identifier(value: str) -> str:
 
 
 def python_path(
-    operation: RouteDecl | NotificationDecl | BinaryStreamDecl | SocketDecl,
+    operation: RouteDecl | MessageStreamDecl | BinaryStreamDecl | SocketDecl,
 ) -> tuple[str, ...]:
     return tuple(map(identifier, (*operation.path, operation.operation_name)))

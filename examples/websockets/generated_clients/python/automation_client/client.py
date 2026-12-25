@@ -3,7 +3,7 @@
 
 import asyncio
 from collections.abc import Awaitable, Callable, Iterable, Mapping
-from typing import Self
+from typing import Literal, Self
 
 from automation_client.endpoints import ConnectionName, Endpoint, resolve_endpoints
 from automation_client.internal import (
@@ -12,7 +12,7 @@ from automation_client.internal import (
     WebSocketClientCore,
     WebSocketClientMiddleware,
     WebSocketConnectionState,
-    WebSocketNotificationOverflowHandler,
+    WebSocketStreamOverflowHandler,
     WebSocketTransportPool,
     WebSocketTransportSource,
 )
@@ -45,8 +45,9 @@ class AutomationClient:
         *,
         close_transport: bool = True,
         middleware: Iterable[WebSocketClientMiddleware] = (),
-        notification_queue_size: int = 100,
-        on_overflow: WebSocketNotificationOverflowHandler | None = None,
+        stream_queue_size: int = 100,
+        stream_overflow: Literal["error", "drop_oldest"] = "error",
+        on_stream_overflow: WebSocketStreamOverflowHandler | None = None,
         retry_attempts: int = 0,
         retry_attempt_timeout: float | None = None,
         stream_opener: BinaryStreamOpener | None = None,
@@ -58,8 +59,9 @@ class AutomationClient:
             close_transport=close_transport,
             middleware=middleware,
             supports_metadata=True,
-            notification_queue_size=notification_queue_size,
-            on_overflow=on_overflow,
+            stream_queue_size=stream_queue_size,
+            stream_overflow=stream_overflow,
+            on_stream_overflow=on_stream_overflow,
             retry_attempts=retry_attempts,
             retry_attempt_timeout=retry_attempt_timeout,
             stream_opener=stream_opener,
@@ -82,8 +84,8 @@ class AutomationClient:
         return self._core.states
 
     @property
-    def dropped_notifications(self) -> int:
-        return self._core.dropped_notifications
+    def dropped_stream_messages(self) -> int:
+        return self._core.dropped_stream_messages
 
     @classmethod
     def with_transports(
@@ -92,8 +94,9 @@ class AutomationClient:
         *,
         close_transport: bool = True,
         middleware: Iterable[WebSocketClientMiddleware] = (),
-        notification_queue_size: int = 100,
-        on_overflow: WebSocketNotificationOverflowHandler | None = None,
+        stream_queue_size: int = 100,
+        stream_overflow: Literal["error", "drop_oldest"] = "error",
+        on_stream_overflow: WebSocketStreamOverflowHandler | None = None,
         retry_attempts: int = 0,
         retry_attempt_timeout: float | None = None,
         stream_opener: BinaryStreamOpener | None = None,
@@ -105,8 +108,9 @@ class AutomationClient:
             transports,
             close_transport=close_transport,
             middleware=middleware,
-            notification_queue_size=notification_queue_size,
-            on_overflow=on_overflow,
+            stream_queue_size=stream_queue_size,
+            stream_overflow=stream_overflow,
+            on_stream_overflow=on_stream_overflow,
             retry_attempts=retry_attempts,
             retry_attempt_timeout=retry_attempt_timeout,
             stream_opener=stream_opener,
@@ -121,9 +125,9 @@ class AutomationClient:
         base_url: str | None = None,
         connections: Mapping[ConnectionName, str | Endpoint] | None = None,
         request_timeout: float | None = 30.0,
-        notification_queue_size: int = 100,
-        notification_overflow: str = "drop_oldest",
-        on_overflow: WebSocketNotificationOverflowHandler | None = None,
+        stream_queue_size: int = 100,
+        stream_overflow: Literal["error", "drop_oldest"] = "error",
+        on_stream_overflow: WebSocketStreamOverflowHandler | None = None,
         retry_attempts: int = 0,
         retry_attempt_timeout: float | None = None,
         headers: (
@@ -163,18 +167,18 @@ class AutomationClient:
             *,
             subprotocols: tuple[str, ...],
             request_timeout: float | None,
-            notification_queue_size: int,
-            notification_overflow: str,
+            stream_queue_size: int,
+            stream_overflow: str,
         ) -> ClientTransport:
             return await WebSocketTransport.open(
                 endpoint_url,
                 subprotocols=subprotocols,
                 request_timeout=request_timeout,
-                notification_queue_size=notification_queue_size,
-                notification_overflow=notification_overflow,
+                stream_queue_size=stream_queue_size,
+                stream_overflow=stream_overflow,
                 headers=await resolve_headers(),
                 socket_factory=socket_factory,
-                on_overflow=on_overflow,
+                on_stream_overflow=on_stream_overflow,
             )
 
         async def open_stream(endpoint: BinaryStreamEndpoint) -> BinaryStreamTransport:
@@ -195,8 +199,8 @@ class AutomationClient:
             endpoints=resolve_endpoints(variables, connections),
             transport_factory=open_transport,
             request_timeout=request_timeout,
-            notification_queue_size=notification_queue_size,
-            notification_overflow=notification_overflow,
+            stream_queue_size=stream_queue_size,
+            stream_overflow=stream_overflow,
             reconnect=reconnect,
             lazy=lazy,
             reconnect_initial_delay=reconnect_initial_delay,
@@ -210,10 +214,11 @@ class AutomationClient:
             client_factory=lambda transports: cls(
                 transports,
                 middleware=middleware,
-                on_overflow=on_overflow,
+                on_stream_overflow=on_stream_overflow,
                 retry_attempts=retry_attempts,
                 retry_attempt_timeout=retry_attempt_timeout,
-                notification_queue_size=notification_queue_size,
+                stream_queue_size=stream_queue_size,
+                stream_overflow=stream_overflow,
                 stream_opener=open_stream,
                 socket_opener=open_socket_transport,
                 variables={

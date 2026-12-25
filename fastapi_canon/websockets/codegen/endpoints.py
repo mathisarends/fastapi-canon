@@ -10,7 +10,7 @@ from .ir import (
     BinaryStreamDecl,
     ConnectionDecl,
     ConnectionVariableDecl,
-    NotificationDecl,
+    MessageStreamDecl,
     ParamDecl,
     Primitive,
     PrimitiveType,
@@ -215,13 +215,13 @@ def parse_sockets(
 
 def validate_connection_references(
     routes: tuple[RouteDecl, ...],
-    notifications: tuple[NotificationDecl, ...],
+    message_streams: tuple[MessageStreamDecl, ...],
     connections: tuple[ConnectionDecl, ...],
 ) -> None:
     declared = {connection.name for connection in connections}
     missing = {
         item.connection
-        for item in chain[RouteDecl | NotificationDecl](routes, notifications)
+        for item in chain[RouteDecl | MessageStreamDecl](routes, message_streams)
         if item.connection is not None and item.connection not in declared
     }
     if missing:

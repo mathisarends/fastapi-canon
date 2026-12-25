@@ -98,7 +98,7 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
                 }
                 throw new Error(method);
               },
-              async *notifications(): AsyncIterable<unknown> {
+              async *streamMessages(): AsyncIterable<unknown> {
                 while (true) yield await new Promise<unknown>((resolve) => {
                   notify = resolve;
                 });
@@ -120,7 +120,7 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
                 async request(method: string): Promise<unknown> {
                   return method.endsWith(".open") ? { streamId: "1" } : null;
                 },
-                async *notifications(): AsyncIterable<unknown> {
+                async *streamMessages(): AsyncIterable<unknown> {
                   await new Promise((resolve) => setTimeout(resolve, 0));
                   yield {
                     method: "session.events",
@@ -365,7 +365,7 @@ def test_generated_typescript_streams_keep_the_name_of_a_union(tmp_path: Path) -
                 }), 0);
                 return { streamId: "1" };
               },
-              async *notifications(): AsyncIterable<unknown> {
+              async *streamMessages(): AsyncIterable<unknown> {
                 while (true) yield await new Promise<unknown>((resolve) => {
                   notify = resolve;
                 });

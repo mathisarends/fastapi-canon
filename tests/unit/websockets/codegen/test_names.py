@@ -65,7 +65,7 @@ def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
             "websocket_projects_project_id_session",
         )
     ]
-    for route in (*deployed["methods"], *deployed["x-canon-notifications"]):
+    for route in (*deployed["methods"], *deployed["x-canon-streams"]):
         route["servers"] = [{"name": "primary"}]
     files = render_typescript_client(deployed, TypeScriptClientOptions())
     endpoint_source = tmp_path / "endpoints.ts"
@@ -130,7 +130,7 @@ def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
 
 @pytest.mark.parametrize("language", ["python", "typescript"])
 @pytest.mark.parametrize(
-    "name", ["close", "closed", "state", "states", "droppedNotifications"]
+    "name", ["close", "closed", "state", "states", "droppedStreamMessages"]
 )
 def test_root_operations_cannot_shadow_client_lifecycle(
     document: dict[str, Any],
@@ -139,8 +139,8 @@ def test_root_operations_cannot_shadow_client_lifecycle(
 ) -> None:
     collision = deepcopy(document)
     collision["methods"][0]["name"] = (
-        "dropped_notifications"
-        if language == "python" and name == "droppedNotifications"
+        "dropped_stream_messages"
+        if language == "python" and name == "droppedStreamMessages"
         else name
     )
     collision["methods"] = [collision["methods"][0]]
@@ -160,7 +160,8 @@ def test_root_operations_cannot_shadow_client_lifecycle(
         "WebSocketConnectionLostError",
         "WebSocketRequestTimeoutError",
         "WebSocketConnectionState",
-        "WebSocketNotificationOverflowHandler",
+        "WebSocketStreamInfo",
+        "WebSocketStreamOverflowHandler",
     ],
 )
 def test_sdk_error_names_cannot_be_shadowed_by_models(document, language, name):

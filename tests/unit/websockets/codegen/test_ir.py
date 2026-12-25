@@ -65,7 +65,7 @@ def test_types_reachable_from_the_api_surface_are_kept(
     names = {declaration.name for declaration in build_ir(document).declarations}
 
     assert {"SayParams", "SayResult", "ForgetParams"} <= names
-    assert {"GreetingChangedNotification", "GreetingUpdate"} <= names
+    assert "GreetingUpdate" in names
     assert {"GreetingSaid", "GreetingForgotten"} <= names
 
 
@@ -80,43 +80,32 @@ def test_models_carry_their_fields(document: dict[str, Any]) -> None:
     assert [(f.name, f.required) for f in say_params.fields] == [("name", True)]
 
 
-def test_notifications_are_lowered(document: dict[str, Any]) -> None:
+def test_stream_messages_are_lowered(document: dict[str, Any]) -> None:
     ir = build_ir(document)
 
-    assert len(ir.notifications) == 1
-    assert ir.notifications[0].wire_name == "greeting.changed"
-    assert ir.notifications[0].message == NamedType("GreetingChangedNotification")
-    assert ir.notifications[0].payload == NamedType("GreetingUpdate")
+    assert len(ir.message_streams) == 1
+    assert ir.message_streams[0].wire_name == "greeting.changed"
+    assert ir.message_streams[0].payload == NamedType("GreetingUpdate")
 
 
-@pytest.mark.parametrize(
-    ("policy", "notice"),
-    [
-        ("latest", "Only the latest pending update is retained."),
-        ("drop_oldest", "Older pending updates may be dropped."),
-    ],
-)
-def test_client_event_summary_explains_server_side_loss(document, policy, notice):
-    deployed = deepcopy(document)
-    deployed["x-canon-notifications"][0].update(
-        {"summary": "Watch this event.", "x-canon-event-overflow": policy}
-    )
-    (event,) = build_ir(deployed).notifications
-    assert event.summary == f"Watch this event. {notice}"
+@pytest.mark.parametrize("key", ["x-canon-notifications", "x-canon-notification-types"])
+def test_removed_events_cannot_silently_disappear(document, key):
+    with pytest.raises(UnsupportedSchemaError, match="x-canon-streams"):
+        build_ir({**document, key: [{"name": "legacy"}]})
 
 
-def test_notification_server_metadata_is_preserved(
+def test_stream_connection_metadata_is_preserved(
     document: dict[str, Any],
 ) -> None:
     deployed = deepcopy(document)
-    deployed["x-canon-notifications"][0]["servers"] = [
+    deployed["x-canon-streams"][0]["servers"] = [
         {"name": "updates", "url": "wss://example.com/updates"}
     ]
     deployed["servers"] = [{"name": "updates", "url": "wss://example.com/updates"}]
 
-    notification = build_ir(deployed).notifications[0]
+    update = build_ir(deployed).message_streams[0]
 
-    assert notification.connection == "updates"
+    assert update.connection == "updates"
 
 
 def test_nested_routes_form_nested_api_nodes(document: dict[str, Any]) -> None:
@@ -306,7 +295,7 @@ def test_documents_with_client_methods_are_rejected(
             },
             "x-canon-max-bytes",
         ),
-        ({"x-rpc-notifications": []}, "x-canon-notifications"),
+        ({"x-rpc-notifications": []}, "x-canon-streams"),
         ({"methods": [{"x-rpc-request-schema": {}}]}, "x-canon-request-schema"),
         ({"servers": [{"x-rpckit-transport": {}}]}, "x-canon-transport"),
         ({"x-canon-sockets": [{"x-rpckit-protocol": {}}]}, "x-canon-protocol"),

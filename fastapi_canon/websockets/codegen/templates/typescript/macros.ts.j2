@@ -4,15 +4,10 @@
   }
 {% endmacro %}
 
-{% macro notification(event, root) %}{% if event.summary %}  /** {{ event.summary | comment }} */
-{% endif %}{% if event.subscription %}{{ event | message_signature }}
+{% macro message_stream(event, root) %}{% if event.summary %}  /** {{ event.summary | comment }} */
+{% endif %}{{ event | message_signature }}
 {{ event | message_call(root) }}
-{% else %}  {{ event.operation_name | identifier }}(): AsyncIterable<{{ event.payload | type }}> {
-{% if event | compact_notification(root) %}    return {{ "this.#core" }}.notifications(notifications.{{ event | route_key }});
-{% else %}    return {{ "this.#core" }}.notifications(
-      notifications.{{ event | route_key }},
-    );
-{% endif %}{% endif %}  }
+  }
 {% endmacro %}
 
 {% macro stream(item, root) %}{% set core = "this.#core" %}{% if item.summary %}  /** {{ item.summary | comment }} */

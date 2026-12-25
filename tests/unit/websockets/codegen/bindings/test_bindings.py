@@ -374,7 +374,7 @@ async function main(): Promise<void> {
   const client = EchoClient.withTransports(
     {
       request: async () => undefined,
-      notifications: async function* () {},
+      streamMessages: async function* () {},
       close: async () => undefined,
     },
     { socketOpener: async (endpoint) => transport(String(endpoint.url)) },
@@ -402,7 +402,7 @@ async function main(): Promise<void> {
       const core = new WebSocketClientCore(
         {
           request: async () => undefined,
-          notifications: async function* () {},
+          streamMessages: async function* () {},
           close: async () => undefined,
         },
         {

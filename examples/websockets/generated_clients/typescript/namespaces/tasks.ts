@@ -7,7 +7,7 @@ import type {
   WebSocketRequestOptions,
   WebSocketStream,
 } from "../core.js";
-import { routes, notifications } from "../routes.js";
+import { routes, messageStreams } from "../routes.js";
 import type {
   Task,
   TaskList,
@@ -49,7 +49,7 @@ export class Tasks {
     readonly onReopen?: () => void | Promise<void>;
   }): Promise<WebSocketStream<TaskUpdated>> {
     return this.#core.openMessageStream(
-      notifications.tasksUpdated,
+      messageStreams.tasksUpdated,
       undefined,
       options,
     );

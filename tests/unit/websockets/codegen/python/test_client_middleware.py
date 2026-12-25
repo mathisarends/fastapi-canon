@@ -276,19 +276,18 @@ async def test_subscription_control_calls_have_scopes(pool_runtime):
                 return {"streamId": "s"}
             return None
 
-        async def notifications(self):
+        async def stream_messages(self):
             while True:
                 yield await queue.get()
 
     core = pool_runtime.WebSocketClientCore(
         Adapter(), middleware=[recorder(events, calls, "metrics")]
     )
-    notification = pool_runtime.WebSocketNotificationInfo(
+    update = pool_runtime.WebSocketStreamInfo(
         method="updates",
-        message_adapter=TypeAdapter(dict[str, Any]),
         payload_adapter=TypeAdapter(dict[str, Any]),
     )
-    stream = core.open_message_stream(notification)
+    stream = core.open_message_stream(update)
     assert await anext(stream) == {"value": 1}
     await stream.aclose()
     assert [call.route.method for call in calls] == [

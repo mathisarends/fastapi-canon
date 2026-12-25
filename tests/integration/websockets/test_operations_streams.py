@@ -91,8 +91,9 @@ async def test_closing_stream_interrupts_a_pending_read_and_cleans_up(
             reading = asyncio.create_task(anext(stream))
             await asyncio.sleep(0)
             await stream.aclose()
-            with pytest.raises(asyncio.CancelledError):
+            with pytest.raises(StopAsyncIteration):
                 await reading
+            assert not reading.cancelled()
         await stopped.wait()
         assert stopped.is_set()
 
@@ -161,18 +162,19 @@ async def test_stream_overflow_reports_failure_and_keeps_diagnostics(
         observations.append((method, dropped, source))
         overflow.set()
 
-    options = {"notification_queue_size": 1, "on_overflow": record}
+    options = {"stream_queue_size": 1, "on_stream_overflow": record}
     async with (
         asyncio.timeout(5),
         _client(tmp_path, router, options=options) as client,
     ):
         sdk = importlib.import_module("stream_integration_client")
-        with pytest.raises(sdk.WebSocketTransportError, match="overflow"):
+        with pytest.raises(sdk.WebSocketTransportError, match="overflow") as error:
             async with client.jobs.progress() as stream:
                 await overflow.wait()
                 async for _value in stream:
                     pass
         await stopped.wait()
+        assert error.value.code == "stream_overflow"
         assert observations[0][1] == 1
         assert observations[0][2] in ("transport", "subscriber")
         assert stopped.is_set()
