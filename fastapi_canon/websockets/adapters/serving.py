@@ -51,7 +51,12 @@ class FastApiSocket:
         return self._handshake
 
     async def accept(self, subprotocol: str | None = None) -> None:
-        await self._websocket.accept(subprotocol=subprotocol)
+        try:
+            await self._websocket.accept(subprotocol=subprotocol)
+        except WebSocketDisconnect as error:
+            raise Disconnect(error.code, error.reason or "") from error
+        except OSError as error:
+            raise Disconnect(1006) from error
 
     async def receive(self) -> str | bytes:
         message = await self._websocket.receive()

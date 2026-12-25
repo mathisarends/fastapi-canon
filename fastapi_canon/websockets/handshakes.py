@@ -63,7 +63,7 @@ async def accept_connection[EndpointT: AnyEndpoint](
     options: ServeOptions,
     *,
     path_model: type[BaseModel] | None,
-) -> AcceptedConnection[EndpointT]:
+) -> AcceptedConnection[EndpointT] | None:
     endpoint.service.freeze()
     resolver = EmptyResolver() if options.resolver is None else options.resolver
     values = dict(options.context if options.context is not None else {})
@@ -88,7 +88,12 @@ async def accept_connection[EndpointT: AnyEndpoint](
         values[path_model] = path
     apply_value_expiry(values, connection)
     options.drain.ensure_open()
-    await socket.accept(endpoint.subprotocol)
+    try:
+        await socket.accept(endpoint.subprotocol)
+    except Disconnect as error:
+        connection.record_close(error.code, error.reason, error.raw_close_code)
+        connection.mark_closed()
+        return None
     connection.mark_accepted()
     if state is not None:
         state.accepted_at = time.perf_counter()
