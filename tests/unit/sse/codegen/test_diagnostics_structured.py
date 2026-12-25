@@ -319,11 +319,12 @@ def test_report_describes_actual_target_phases_and_stable_schema_content(
     save_contract(tmp_path, "openapi", document)
     assert run_generate(tmp_path, {"sdk": sdk}, "--check") == 1
     assert manifest_path.read_bytes() == manifest_bytes
+    assert report.read_bytes() == original
+    assert run_generate(tmp_path, {"sdk": sdk}) == 0
     assert (
         json.loads(report.read_bytes())["generation"]["schema_sha256"]
         != generation["schema_sha256"]
     )
-    assert run_generate(tmp_path, {"sdk": sdk}) == 0
     assert (
         json.loads(manifest_path.read_bytes())["generation"]
         == json.loads(report.read_bytes())["generation"]

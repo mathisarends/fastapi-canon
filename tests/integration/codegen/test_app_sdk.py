@@ -265,9 +265,18 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
     contract["paths"]["/projects/{project_id}/events"]["get"]["parameters"].append(
         {"name": "X-Stream-Tag", "in": "header", "required": True, "schema": _STRING}
     )
-    contract["paths"]["/projects/{project_id}"]["get"]["parameters"].append(
+    project = contract["paths"]["/projects/{project_id}"]["get"]
+    project["parameters"].append(
         {"name": "include_members", "in": "query", "schema": {"type": "boolean"}}
     )
+    project["responses"]["400"] = {
+        "description": "Bad request",
+        "content": {
+            "application/problem+json": {
+                "schema": {"$ref": "#/components/schemas/Problem"}
+            }
+        },
+    }
     stream = contract["paths"]["/projects/{project_id}/events"]["get"]
     content = stream["responses"]["200"]["content"]
     content["text/event-stream; charset=utf-8"] = content.pop("text/event-stream")
