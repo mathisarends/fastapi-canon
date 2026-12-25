@@ -72,6 +72,13 @@ All notable changes to `fastapi-canon` are documented in this file.
 - Replace `router.include_routers(a, b, tags=["shared"])` with
   `Router(include=[a, b], tags=["shared"])`. For options specific to just these
   children, put the new router in the parent's `include=` list.
+- Catch `fastapi_canon.errors.ConfigurationError` for declaration failures,
+  including invalid event streams, WebSocket options, handlers, dependency
+  signatures, job settings and binary media types. Replace catches of
+  `TypeError` for these checks. Catch `ResponseConfigurationError` for
+  `CanonResponse`. Feature, protocol, integration and response failures no longer
+  inherit from `ErrorConfigurationError`, which is specific to error declarations
+  and catalogs. Catch `MissingDependencyError` separately for missing extras.
 
 ### Added
 

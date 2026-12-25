@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Any, ClassVar, Protocol, runtime_checkable
 from dishka import Scope
 
 from .diagnostics import CheckIssue, CheckResult, McpEndpointInfo, McpOperationInfo
-from .errors import FeatureConfigurationError
+from .errors import ConfigurationError
 from .service import Service
 
 if TYPE_CHECKING:
@@ -176,7 +176,7 @@ class Installer:
     mcp_operations: tuple[McpOperationInfo, ...] = ()
 
 
-class IntegrationError(FeatureConfigurationError):
+class IntegrationError(ConfigurationError):
     def __init__(self, code: str, message: str, hint: str) -> None:
         super().__init__(message)
         self.code = code

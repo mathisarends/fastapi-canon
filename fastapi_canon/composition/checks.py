@@ -21,7 +21,7 @@ from fastapi_canon.diagnostics import (
 from fastapi_canon.error import ErrorRegistry
 from fastapi_canon.errors import (
     CanonStateError,
-    ErrorConfigurationError,
+    ConfigurationError,
     FeatureConfigurationError,
 )
 from fastapi_canon.integration import (
@@ -278,7 +278,7 @@ class _CheckComposition:
             before = len(self.checks)
             try:
                 step.action()
-            except (ErrorConfigurationError, ModuleNotFoundError) as error:
+            except (ConfigurationError, ModuleNotFoundError) as error:
                 self._record_failure(step, error)
             else:
                 results = self.checks[before:]
@@ -302,7 +302,7 @@ class _CheckComposition:
         )
 
     def _record_failure(
-        self, step: _CheckStep, error: ErrorConfigurationError | ModuleNotFoundError
+        self, step: _CheckStep, error: ConfigurationError | ModuleNotFoundError
     ) -> None:
         if isinstance(error, ModuleNotFoundError):
             self._missing_dependencies.append(error)

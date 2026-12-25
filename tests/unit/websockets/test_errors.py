@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 from fastapi_canon import Error
-from fastapi_canon.errors import ErrorConfigurationError
+from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.envelopes import CallFailure
 from fastapi_canon.websockets.errors import (
@@ -398,5 +398,6 @@ def test_raises_only_accepts_errors(raises) -> None:
 @pytest.mark.parametrize("owner", [ServiceDefinition, WebSocketNamespace])
 @pytest.mark.parametrize("removed", ["errors", "rejects", "error_mapper"])
 def test_error_mappings_beside_raises_are_removed(owner, removed) -> None:
-    with pytest.raises(TypeError, match=removed):
+    expected = TypeError if owner is WebSocketNamespace else ConfigurationError
+    with pytest.raises(expected, match=removed):
         owner(**{removed: ()})

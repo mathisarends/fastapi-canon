@@ -10,11 +10,11 @@ class ErrorConfigurationError(ConfigurationError):
     pass
 
 
-class FeatureConfigurationError(ErrorConfigurationError):
+class FeatureConfigurationError(ConfigurationError):
     pass
 
 
-class ResponseConfigurationError(ErrorConfigurationError):
+class ResponseConfigurationError(ConfigurationError):
     pass
 
 

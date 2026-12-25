@@ -7,11 +7,12 @@ from pydantic import BaseModel
 from starlette.responses import RedirectResponse
 
 from fastapi_canon import CanonResponse
-from fastapi_canon.error import ErrorConfigurationError, ErrorRegistry
+from fastapi_canon.error import ErrorRegistry
 from fastapi_canon.error.types import (
     JsonValue,
     OpenAPIHeader,
 )
+from fastapi_canon.errors import ResponseConfigurationError
 
 
 def registry() -> ErrorRegistry:
@@ -84,13 +85,15 @@ def test_response_convenience_constructors() -> None:
         lambda: CanonResponse(status=199, media_type="application/json"),
         lambda: CanonResponse(status=204, media_type="application/json"),
         lambda: CanonResponse(media_type="not-a-media-type"),
+        lambda: CanonResponse.json(schema={"example": float("inf")}),
+        lambda: CanonResponse.json(headers=["bad header"]),
         lambda: CanonResponse(media_type=None, schema={"type": "string"}),
         lambda: CanonResponse(media_type="application/json", description=""),
         lambda: CanonResponse.binary("application/pdf", headers=["Content-Type"]),
     ],
 )
 def test_response_rejects_invalid_contracts(response: object) -> None:
-    with pytest.raises(ErrorConfigurationError):
+    with pytest.raises(ResponseConfigurationError):
         response()  # type: ignore[operator]  # Non-callable contract under test.
 
 

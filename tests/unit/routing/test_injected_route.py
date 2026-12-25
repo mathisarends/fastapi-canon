@@ -7,6 +7,7 @@ import pytest
 from fastapi.routing import APIRoute
 
 from fastapi_canon import Inject, Router
+from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing.injected_route import (
     InjectedRoute,
     inject_endpoint,
@@ -40,7 +41,7 @@ def test_api_router_uses_injected_routes_unless_configured() -> None:
 
 
 def test_opaque_callable_reports_a_targeted_setup_error() -> None:
-    with pytest.raises(TypeError, match=r"(?i)endpoint 'attrgetter'"):
+    with pytest.raises(ConfigurationError, match=r"(?i)endpoint 'attrgetter'"):
         inject_endpoint(attrgetter("name"))
 
 
@@ -49,7 +50,7 @@ def test_variadic_callable_reports_a_targeted_setup_error() -> None:
         def __call__(self, *services: Inject[str]) -> str:
             return "value"
 
-    with pytest.raises(TypeError, match="needs named parameters"):
+    with pytest.raises(ConfigurationError, match="needs named parameters"):
         inject_endpoint(Variadic())
 
 
@@ -60,7 +61,9 @@ def test_endpoint_constructors_need_an_explicit_typed_adapter() -> None:
         def __init__(self, service: Inject[str]) -> None:
             calls.append(service)
 
-    with pytest.raises(TypeError, match="Endpoint constructors with injection"):
+    with pytest.raises(
+        ConfigurationError, match="Endpoint constructors with injection"
+    ):
         inject_endpoint(Constructor)
     assert calls == []
 

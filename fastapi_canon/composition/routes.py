@@ -21,7 +21,7 @@ from fastapi_canon.diagnostics import (
     qualified_name,
 )
 from fastapi_canon.error import ErrorCatalog
-from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
+from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.traversal import iter_contract_mounts, iter_contract_routes
 
 from .configuration import (
@@ -111,7 +111,7 @@ def check_installed(
         cached = app.openapi_schema
         try:
             document = app.openapi()
-        except ErrorConfigurationError as error:
+        except ConfigurationError as error:
             issues.append(
                 CheckIssue(
                     "canon.contracts.E001",

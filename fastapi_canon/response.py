@@ -13,8 +13,8 @@ from .error.types import (
     OpenAPIResponse,
     OpenAPIResponses,
 )
-from .errors import ErrorConfigurationError
-from .media_types import normalize_media_type as normalize_media_type
+from .errors import ConfigurationError, ResponseConfigurationError
+from .media_types import normalize_media_type
 
 type ResponseHeaders = Sequence[str] | Mapping[str, OpenAPIHeader]
 
@@ -39,10 +39,13 @@ class CanonResponse:
         headers: ResponseHeaders = (),
     ) -> None:
         normalized_status = _validate_status(status)
-        normalized_media_type = normalize_media_type(media_type)
         normalized_description = _validate_description(description)
-        normalized_schema = _normalize_schema(schema)
-        normalized_headers = _normalize_headers(headers)
+        try:
+            normalized_media_type = _response_media_type(media_type)
+            normalized_schema = _normalize_schema(schema)
+            normalized_headers = _normalize_headers(headers)
+        except ConfigurationError as error:
+            raise ResponseConfigurationError(str(error)) from error
         _validate_content(normalized_media_type, normalized_schema, status)
 
         object.__setattr__(self, "status", normalized_status)
@@ -153,8 +156,8 @@ class CanonResponse:
 
 def _validate_status(value: object) -> int:
     if not isinstance(value, int) or isinstance(value, bool) or not 200 <= value <= 399:
-        msg = "response status must be between 200 and 399"
-        raise ErrorConfigurationError(msg)
+        msg = "response status must be an integer between 200 and 399"
+        raise ResponseConfigurationError(msg)
     return value
 
 
@@ -166,8 +169,12 @@ def _validate_description(value: object) -> str:
         or "\n" in value
     ):
         msg = "response description must be a non-empty, single-line string"
-        raise ErrorConfigurationError(msg)
+        raise ResponseConfigurationError(msg)
     return value
+
+
+def _response_media_type(value: str | None) -> str | None:
+    return None if value is None else normalize_media_type(value)
 
 
 def _normalize_schema(
@@ -178,7 +185,7 @@ def _normalize_schema(
         return None
     if not isinstance(raw_value, Mapping):
         msg = "schema must be a mapping or None"
-        raise ErrorConfigurationError(msg)
+        raise ConfigurationError(msg)
     return freeze_json_mapping(raw_value, path="response schema")
 
 
@@ -186,7 +193,7 @@ def _normalize_headers(value: ResponseHeaders) -> Mapping[str, OpenAPIHeader]:
     raw_value: object = value
     if isinstance(raw_value, str) or not isinstance(raw_value, Mapping | Sequence):
         msg = "response headers must be a sequence of names or a mapping"
-        raise ErrorConfigurationError(msg)
+        raise ConfigurationError(msg)
 
     definitions: dict[str, OpenAPIHeader] = {}
     items: Sequence[_HeaderEntry]
@@ -203,11 +210,11 @@ def _normalize_headers(value: ResponseHeaders) -> Mapping[str, OpenAPIHeader]:
         normalized_name = header_name.lower()
         if normalized_name in seen:
             msg = f"response headers contain duplicate name {header_name!r}"
-            raise ErrorConfigurationError(msg)
+            raise ConfigurationError(msg)
         seen.add(normalized_name)
         if not isinstance(definition, Mapping):
             msg = f"response header {header_name!r} must be a mapping"
-            raise ErrorConfigurationError(msg)
+            raise ConfigurationError(msg)
         definitions[header_name] = freeze_json_mapping(
             definition,
             path=f"response headers.{header_name}",
@@ -230,10 +237,10 @@ def _validate_content(
 ) -> None:
     if media_type is None and schema is not None:
         msg = "schema requires a media_type"
-        raise ErrorConfigurationError(msg)
+        raise ResponseConfigurationError(msg)
     if media_type is not None and status in _NO_CONTENT_STATUSES:
         msg = f"status {status} must not define response content"
-        raise ErrorConfigurationError(msg)
+        raise ResponseConfigurationError(msg)
 
 
 class _HeaderEntry(NamedTuple):

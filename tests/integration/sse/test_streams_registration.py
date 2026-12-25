@@ -10,6 +10,7 @@ from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException
 from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from fastapi_canon import Composition, Feature, Router
+from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.sse.codegen import build_ir, export_schema, generate_python
 from pydantic import BaseModel, Field, TypeAdapter
 from tests.unit.sse.codegen.helpers import load_models
@@ -102,13 +103,13 @@ def test_invalid_annotations_and_options_fail_at_registration():
         return Event(value="bad")
 
     for endpoint in (untyped, ambiguous, aliased_any, coroutine):
-        with pytest.raises(TypeError):
+        with pytest.raises(ConfigurationError):
             router.get("/bad", response_class=EventSourceResponse)(endpoint)
-    with pytest.raises(ValueError, match="GET and POST"):
+    with pytest.raises(ConfigurationError, match="GET and POST"):
         router.api_route("/bad", methods=["DELETE"], response_class=EventSourceResponse)
-    with pytest.raises(ValueError, match="GET and POST"):
+    with pytest.raises(ConfigurationError, match="GET and POST"):
         router.api_route("/bad", methods=[], response_class=EventSourceResponse)
-    with pytest.raises(TypeError, match="infer"):
+    with pytest.raises(ConfigurationError, match="infer"):
         router.get("/bad", response_model=Event, response_class=EventSourceResponse)
 
 
@@ -130,7 +131,7 @@ def test_contract_changing_serialization_is_rejected(option, value):
     async def events() -> AsyncIterator[ContractEvent]:
         yield ContractEvent(**{"external-value": "ok", "secret": "s", "nullable": None})
 
-    with pytest.raises(TypeError, match=option):
+    with pytest.raises(ConfigurationError, match=option):
         router.get("/events", response_class=EventSourceResponse, **{option: value})(
             events
         )

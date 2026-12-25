@@ -59,10 +59,15 @@ def test_native_decorator_remains_available_beside_the_websocket_option() -> Non
     assert callable(Router(websocket=WebSocket("/session")).websocket)
 
 
+def test_websocket_path_is_bound_once() -> None:
+    options: dict[str, Any] = {"path": "/other"}
+    with pytest.raises(TypeError, match="path"):
+        WebSocket("/session", **options)
+
+
 @pytest.mark.parametrize(
     "name",
     [
-        "path",
         "strict_errors",
         "resolver",
         "hooks",
@@ -74,7 +79,7 @@ def test_native_decorator_remains_available_beside_the_websocket_option() -> Non
 )
 def test_adapter_options_are_rejected_before_registration(name: str) -> None:
     options: dict[str, Any] = {name: None}
-    with pytest.raises(TypeError, match=name):
+    with pytest.raises(ConfigurationError, match=name):
         WebSocket("/session", **options)
 
 

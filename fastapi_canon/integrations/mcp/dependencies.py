@@ -9,7 +9,7 @@ from dishka import AsyncContainer, Scope
 from fastapi import FastAPI, Request
 from starlette.requests import HTTPConnection
 
-from fastapi_canon.errors import ContainerUnavailableError
+from fastapi_canon.errors import ConfigurationError, ContainerUnavailableError
 from fastapi_canon.routing import (
     GateStep,
     GateValues,
@@ -73,16 +73,18 @@ def inject_handler(
     if not dependencies and not gates:
         return function
     if not iscoroutinefunction(function):
-        raise TypeError("MCP Inject[T] and requires= need an async handler")
+        raise ConfigurationError("MCP Inject[T] and requires= need an async handler")
     if "return" in dependencies:
-        raise TypeError("Inject[T] is only supported on parameters")
+        raise ConfigurationError("Inject[T] is only supported on parameters")
     parameters = [
         parameter.replace(annotation=hints.get(name, parameter.annotation))
         for name, parameter in sig.parameters.items()
         if name not in dependencies
     ]
     if any(parameter.kind is Parameter.POSITIONAL_ONLY for parameter in parameters):
-        raise TypeError("MCP handlers do not support positional-only parameters")
+        raise ConfigurationError(
+            "MCP handlers do not support positional-only parameters"
+        )
     admission = (
         GateAdmission(
             gates,

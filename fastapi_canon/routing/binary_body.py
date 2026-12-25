@@ -14,10 +14,7 @@ class BinaryBody:
     media_type: str
 
     def __post_init__(self) -> None:
-        normalized = normalize_media_type(self.media_type)
-        if normalized is None:
-            raise ConfigurationError("BinaryBody requires a media_type")
-        object.__setattr__(self, "media_type", normalized)
+        object.__setattr__(self, "media_type", normalize_media_type(self.media_type))
 
 
 # smelt: ignore-next[typing/untyped-dict-return] -- FastAPI openapi_extra fragment

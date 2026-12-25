@@ -51,7 +51,7 @@ scope.
 | Shared connection settings | `fastapi_canon.WebSocketOptions` | [Connection options](20-routers.md#share-websocket-connection-options) |
 | WebRTC signaling | `@webrtc`, `Peer`, `WebRTC`, `IceServer` and `signaling_peer` from `fastapi_canon.integrations.webrtc` | [WebRTC](11-webrtc.md) |
 | Contract export | `fastapi_canon.export_contracts`; `fastapi_canon.contracts.Contracts`, `ContractSelection`; `fastapi-canon contracts export` | [Application export](22-contracts.md) |
-| Canon errors | `fastapi_canon.errors.CanonError`; `ConfigurationError` for startup failures | [Checks and diagnostics](23-checks-and-diagnostics.md) |
+| Canon errors | `fastapi_canon.errors.CanonError` | [Canon exceptions](#canon-exceptions) |
 | Telemetry declarations | `fastapi_canon.integrations.opentelemetry.Telemetry`, `Instrumentation`, `ResourceInstrumentation`, `SdkProviders`, `SdkFactory`, `console`, `service_resource` | [Telemetry](10-observability.md) |
 | HTTP client and engine instrumentation | `HttpxClients`, `instrument_httpx` in `.opentelemetry.httpx`; `SqlAlchemyEngines`, `instrument_sqlalchemy` in `.opentelemetry.sqlalchemy` | [Resources](10-observability.md#useful-options) |
 | MCP operations and mounted servers | `router.mcp`, `fastapi_canon.integrations.mcp.McpRoutes` for annotations, `Mcp`, `McpMount`, `McpScope`, `DeclaredMcpError` | [MCP](12-mcp.md) |
@@ -77,6 +77,28 @@ See [composition](05-composition.md) and the integration guides for lifecycle ru
 
 Only `None` selects a default. Explicit empty values such as `message=""`
 keep their meaning.
+
+## Canon exceptions
+
+Import `CanonError` from `fastapi_canon.errors` to catch Canon failures.
+Catch `ConfigurationError` for invalid declarations and startup settings.
+
+```python
+from fastapi_canon.errors import ConfigurationError, MissingDependencyError
+
+try:
+    app = composition.build(app)
+except MissingDependencyError as exc:
+    raise SystemExit(f"Install the required extra. {exc}") from exc
+except ConfigurationError as exc:
+    raise SystemExit(f"Check application settings. {exc}") from exc
+```
+
+For a narrower check, catch `ErrorConfigurationError` for an `Error` or its
+catalog, `ResponseConfigurationError` for a response, or
+`FeatureConfigurationError` for feature assembly. Protocol definitions and
+integration settings also raise subclasses of `ConfigurationError`.
+`MissingDependencyError` also inherits from `ModuleNotFoundError`.
 
 ## Custom integrations
 
