@@ -790,14 +790,14 @@ class CheckContracts:
         self, router: ast.Call, operation: _CheckOperation
     ) -> list[tuple[str, ast.Call]]:
         ancestors, unresolved = self.source.router_ancestors(router)
-        for scope, line in unresolved:
+        for site in unresolved:
             operation.report(
                 _Diagnostic(
                     "CAN003",
-                    "router contracts inherited through include_router are outside "
+                    f"router contracts inherited through {site.form} are outside "
                     "source-declaration analysis",
-                    str(self.source.paths[scope]),
-                    line,
+                    str(self.source.paths[site.module]),
+                    site.line,
                 )
             )
         return ancestors

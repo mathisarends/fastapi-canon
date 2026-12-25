@@ -3,12 +3,11 @@ from collections import deque
 from collections.abc import Iterator
 
 type FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
-ROUTER_INCLUDES = frozenset({"include_router", "include_routers"})
 
 
 def mounts_router(node: ast.Call) -> bool:
     return (
-        isinstance(node.func, ast.Attribute) and node.func.attr in ROUTER_INCLUDES
+        isinstance(node.func, ast.Attribute) and node.func.attr == "include_router"
     ) or any(
         item.arg in {"router_factory", "routers", "include"} for item in node.keywords
     )

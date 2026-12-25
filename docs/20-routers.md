@@ -37,7 +37,7 @@ Register only the parent. Children inherit its prefix, tags, gates and errors.
 Only `/memories/settings` adds the two settings errors. For one operation,
 put `raises=` on its decorator.
 
-`router.include_routers(a, b, tags=["shared"])` includes both routers in order.
+Use `Router(include=[a, b], tags=["shared"])` to tag both children in order.
 
 ## Typed HTTP options
 

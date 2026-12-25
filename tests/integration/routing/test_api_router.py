@@ -221,8 +221,7 @@ def test_nested_routers_preserve_order_contracts_and_composition_prefix() -> Non
     variable = Router()
     fixed.get("/me", operation_id="current_user")(lambda: "current")
     variable.get("/{name}", operation_id="by_name")(lambda name: name)
-    users = Router(prefix="/users")
-    users.include_routers(fixed, variable, tags=["lookup"])
+    users = Router(prefix="/users", include=[fixed, variable], tags=["lookup"])
     app_routes = Router(include=[users], tags=["public"])
     composition = Composition(
         prefix="/api/v1", features=[Feature(name="people", routers=[app_routes])]

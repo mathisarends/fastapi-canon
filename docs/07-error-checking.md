@@ -115,8 +115,7 @@ Plain FastAPI routers and `FastMCP` servers are skipped.
 
 A single unconditional module-level mount passes the parent's `raises`,
 dependencies and `requires` to its HTTP children. Use `Router(include=[child])`
-with a resolvable list or tuple, `parent.include_router(child)` or
-`parent.include_routers(first, second)`.
+with a resolvable list or tuple.
 
 ## How the check works
 
