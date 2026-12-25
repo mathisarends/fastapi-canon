@@ -458,3 +458,145 @@ def named() -> None:
 
     assert [item["complete"] for item in report["operations"]] == [True, False, False]
     assert report["contract_gaps"] == 0
+
+
+CALL_FORMS = {
+    "tool": ("jobs.mcp.tool(handler)", "mcp", "message"),
+    "prompt": ("jobs.mcp.prompt(handler)", "mcp", "message"),
+    "named prompt": ('jobs.mcp.prompt("named")(handler)', "mcp", "message"),
+    "resource": ('jobs.mcp.resource("jobs://all")(handler)', "mcp", "message"),
+    "method": ("jobs.ws.method(handler)", "websocket", "message"),
+    "method factory": ("jobs.ws.method()(handler)", "websocket", "message"),
+    "message stream": ("jobs.ws.stream(handler)", "websocket", "stream"),
+    "stream factory": ("jobs.ws.stream()(handler)", "websocket", "stream"),
+    "binary stream": ('jobs.stream("/frames")(handler)', "websocket", "stream"),
+    "socket": ('jobs.socket("/ping")(handler)', "websocket", "message"),
+    "route": ('jobs.get("/")(handler)', "http", "message"),
+    "webrtc": ('session = webrtc("/video")(handler)', "webrtc", "stream"),
+}
+CALLED_HANDLERS = {
+    "message": """
+async def handler() -> str:
+    raise Missing()
+""",
+    "stream": """
+async def handler() -> AsyncIterator[str]:
+    raise Missing()
+    yield ""
+""",
+}
+
+
+@pytest.mark.parametrize("form", CALL_FORMS)
+def test_functions_registered_by_a_call_are_compared(
+    analyze: Callable[..., dict[str, Any]], form: str
+) -> None:
+    registration, transport, handler = CALL_FORMS[form]
+    report = analyze(f"{CALLED_HANDLERS[handler]}\n{registration}\n")
+
+    assert [item["function"] for item in report["operations"]] == ["api.handler"]
+    assert gaps(report) == [
+        (transport, "CAN001", "api.Missing: api.missing is missing from raises")
+    ]
+    assert report["incomplete_operations"] == 0
+
+
+def test_calls_in_another_module_use_its_aliases_and_errors(
+    analyze: Callable[..., dict[str, Any]], tmp_path: Path
+) -> None:
+    (tmp_path / "registrations.py").write_text(
+        "from api import handler, jobs, missing as declared\n\n"
+        "mcp = jobs.mcp\n"
+        "ws = jobs.ws\n"
+        "mcp.prompt(handler)\n"
+        "ws.method(handler)\n"
+        "ws.method(raises=[declared])(handler)\n",
+        encoding="utf-8",
+    )
+    report = analyze(CALLED_HANDLERS["message"])
+
+    assert [
+        (Path(item["path"]).name, [d["code"] for d in item["diagnostics"]])
+        for item in report["operations"]
+    ] == [("registrations.py", codes) for codes in (["CAN001"], ["CAN001"], [])]
+    assert report["incomplete_operations"] == 0
+
+
+@pytest.mark.parametrize(
+    "registration",
+    [
+        "jobs.mcp.prompt(partial(handler))",
+        'jobs.mcp.resource("jobs://all")(partial(handler))',
+        "jobs.ws.method(partial(handler))",
+        "jobs.ws.stream()(partial(handler))",
+        'jobs.get("/")(partial(handler))',
+        'webrtc("/video")(partial(handler))',
+        "register = jobs.ws.method()\nregister(handler)",
+        'register = jobs.mcp.resource("jobs://all")\nregister(handler)',
+        "create_router().ws.method(handler)",
+        'create_router().get("/")(handler)',
+        "for owner in unknown():\n    owner.ws.method(handler)",
+        "def register(owner: Router) -> None:\n    owner.ws.method(handler)",
+        'def register(owner: Router) -> None:\n    owner.get("/")(handler)',
+    ],
+)
+def test_unresolved_call_registrations_are_incomplete(
+    analyze: Callable[..., dict[str, Any]], registration: str
+) -> None:
+    report = analyze(f"""
+from functools import partial
+
+def create_router() -> Router:
+    return Router()
+
+async def handler() -> str:
+    raise Missing()
+
+{registration}
+""")
+
+    assert [item["complete"] for item in report["operations"]] == [False]
+    assert report["contract_gaps"] == 0
+
+
+def test_unrelated_calls_with_operation_names_are_ignored(
+    analyze: Callable[..., dict[str, Any]],
+) -> None:
+    report = analyze("""
+from fastapi import APIRouter
+from fastmcp import FastMCP
+
+class Registry:
+    def method(self, function): return function
+    def stream(self, function): return function
+    def prompt(self, function): return function
+    def resource(self, uri): return lambda function: function
+
+def handler() -> None:
+    raise Missing()
+
+registry = Registry()
+registry.method(handler)
+registry.stream(handler)
+registry.prompt(handler)
+registry.resource("a")(handler)
+{"a": print}.get("a")(handler)
+FastMCP("Plain").prompt(handler)
+APIRouter().get("/")(handler)
+
+def call(callbacks, client) -> None:
+    callbacks.get("a")(handler)
+    client.stream("GET", "/")
+""")
+
+    assert report["operations"] == []
+
+
+def test_options_dropped_by_the_direct_form_do_not_count_as_declared(
+    analyze: Callable[..., dict[str, Any]],
+) -> None:
+    report = analyze(
+        CALLED_HANDLERS["message"] + "\njobs.mcp.tool(handler, raises=[missing])\n"
+    )
+
+    assert [code for _, code, _ in gaps(report)] == ["CAN001"]

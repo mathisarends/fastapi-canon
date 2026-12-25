@@ -101,7 +101,17 @@ first. Use `--format json` for tools.
 | `@tasks.ws.method` and `@tasks.ws.stream` on a `Router` | Failures against connection, router and operation `raises=`. |
 | `@router.stream(...)` and `@router.socket(...)` | Handler failures against router and handler `raises=`. Handshake failures also against gates and parent routers. |
 | `@webrtc(...)` | Gate and session failures against its `raises=`. |
-| `@jobs.mcp.tool`, `resource`, `prompt` and `jobs.mcp.tool(f)` on a `Router` | Gate and handler failures against router and operation `raises=`. |
+| `@jobs.mcp.tool`, `resource` and `prompt` on a `Router` | Gate and handler failures against router and operation `raises=`. |
+
+Module-level calls on functions from the roots are checked:
+
+```python
+jobs.mcp.tool(load)  # also mcp.prompt, ws.method and ws.stream
+jobs.mcp.resource("jobs://all")(read)  # any decorator above
+```
+
+Nested calls, unresolved functions and stored decorators
+(`register = jobs.ws.method()`) report `CAN003`.
 
 Plain FastAPI routers and `FastMCP` servers are skipped.
 

@@ -18,7 +18,7 @@ from .analysis import (
     ExceptionFlow,
     UnknownValue,
 )
-from .source import SourceDefinition, SourceIndex, ToolRegistration
+from .source import CallRegistration, SourceDefinition, SourceIndex
 from .syntax import keyword_value
 
 _API_ROUTERS = frozenset(
@@ -184,6 +184,21 @@ def _error_class(node: ast.Call) -> ast.expr | None:
     return keyword_value(node, "error")
 
 
+@dataclass(frozen=True, slots=True)
+class _Declaration:
+    function: SourceDefinition
+    expression: ast.expr
+    module: str
+
+    @property
+    def call(self) -> ast.Call | None:
+        return self.expression if isinstance(self.expression, ast.Call) else None
+
+    @property
+    def target(self) -> ast.expr:
+        return self.call.func if self.call is not None else self.expression
+
+
 class CheckContracts:
     def __init__(self, source: SourceIndex, *, reviewed: Sequence[Review] = ()) -> None:
         self.source = source
@@ -209,8 +224,8 @@ class CheckContracts:
                 )
                 if operation is not None:
                     operations.append(operation)
-        for registration in self.source.tool_registrations:
-            operation = self._registered_tool(registration)
+        for registration in self.source.call_registrations:
+            operation = self._registered_operation(registration)
             if operation is not None:
                 operations.append(operation)
         incomplete = {item.function for item in operations if not item.complete}
@@ -222,56 +237,107 @@ class CheckContracts:
             tuple(item for item in unmatched if item.operation in incomplete),
         )
 
-    def _registered_tool(self, tool: ToolRegistration) -> _CheckOperation | None:
-        module = tool.module
+    def _registered_operation(
+        self, registration: CallRegistration
+    ) -> _CheckOperation | None:
+        module, declaration, handler, enclosing = registration
+        target = declaration.func if isinstance(declaration, ast.Call) else declaration
+        transport = self._registered_transport(registration, target)
+        if transport is None:
+            return None
+        subject = target.value if isinstance(target, ast.Attribute) else target
         self.source.reset_usage({module})
-        name = self.source.resolve(tool.handler, module)
+        name = self.source.resolve(handler, module) if handler is not None else None
         function = self.source.definition(name or "")
         operation = _CheckOperation(
-            name if function is not None and name else ast.unparse(tool.handler),
+            name
+            if function is not None and name
+            else ast.unparse(handler if handler is not None else declaration),
             str(self.source.paths[module]),
-            tool.call.lineno,
-            transport="mcp",
+            declaration.lineno,
+            transport=transport,
         )
-        scope, owner = self.source.value(tool.server, module)
-        router = (
-            self._operations_router(owner, scope, MCP_OPERATIONS)
-            if tool.enclosing is None
-            else None
-        )
-        if router is None:
-            if not self._mcp_routes(tool):
-                return None
+        if enclosing is not None:
             self._unknown(
                 operation,
-                f"unresolved or unsupported declaration of {ast.unparse(tool.server)}"
-                if tool.enclosing is None
-                else "nested handler declarations require runtime factory execution",
+                "nested handler declarations require runtime factory execution",
             )
         elif function is None or not isinstance(
             function.node, ast.FunctionDef | ast.AsyncFunctionDef
         ):
-            self._unknown(operation, "unresolved tool; pass a function from the roots")
-        else:
-            self.source.record_usage(frozenset({scope, router[0], function.module}))
-            routers = [*self._router_ancestors(router[1], operation), router]
-            self._operation(
-                operation,
-                function,
-                tool.call,
-                layers=routers,
-                admission=routers,
-                module=module,
-                iterated=True,
+            self._unknown(
+                operation, "unresolved handler; pass a function from the roots"
             )
+        else:
+            self.source.record_usage(frozenset({function.module}))
+            if not self._registered_contract(
+                operation, _Declaration(function, declaration, module)
+            ):
+                self._unknown(
+                    operation,
+                    f"unresolved or unsupported declaration of {ast.unparse(subject)}",
+                )
         return operation
 
-    def _mcp_routes(self, tool: ToolRegistration) -> bool:
-        subject, owners = tool.server, _MCP_ROUTES
-        if isinstance(subject, ast.Attribute) and subject.attr == MCP_OPERATIONS:
-            subject, owners = subject.value, _API_ROUTERS
-        receiver = self.source.receiver(subject, tool.module, tool.enclosing)
-        return bool(owners.intersection(self.source.mro(receiver) or ()))
+    def _registered_transport(
+        self, registration: CallRegistration, target: ast.expr
+    ) -> str | None:
+        module, declaration, handler, enclosing = registration
+        if self.source.resolve(target, module) in _WEBRTC_SESSIONS:
+            return "webrtc"
+        if not isinstance(target, ast.Attribute):
+            return None
+        if target.attr in _HANDLER_OWNERS:
+            owners = _HANDLER_OWNERS[target.attr]
+            transport = "mcp" if owners is _MCP_ROUTES else "websocket"
+        elif target.attr in HTTP_ROUTE_METHODS and isinstance(declaration, ast.Call):
+            owners = _API_ROUTERS
+            transport = "sse" if self._event_stream(declaration, module) else "http"
+        else:
+            return None
+        attribute = _router_operations(owners)
+        scope, owner = self.source.value(target.value, module)
+        if enclosing is None and self._operations_router(owner, scope, attribute):
+            return transport
+        order = self._owner_classes(target.value, module, enclosing, owners=owners)
+        if order is not None:
+            return transport if owners.intersection(order) else None
+        named = (
+            attribute is not None
+            and isinstance(target.value, ast.Attribute)
+            and target.value.attr == attribute
+        )
+        known = handler is not None and self.source.definition(
+            self.source.resolve(handler, module) or ""
+        )
+        return transport if named and known else None
+
+    def _registered_contract(
+        self, operation: _CheckOperation, declaration: _Declaration
+    ) -> bool:
+        call, target = declaration.call, declaration.target
+        if operation.transport == "webrtc":
+            self._operation(
+                operation,
+                declaration.function,
+                call,
+                layers=[],
+                module=declaration.module,
+                iterated=True,
+            )
+            return True
+        if not isinstance(target, ast.Attribute):
+            return False
+        if target.attr in _HANDLER_OWNERS:
+            return self._handler_contract(operation, declaration)
+        scope, router = self.source.value(target.value, declaration.module)
+        if (
+            not isinstance(router, ast.Call)
+            or self.source.resolve(router.func, scope) not in _API_ROUTERS
+        ):
+            return False
+        self._route_contract(operation, declaration, router=(scope, router))
+        return True
 
     def _declared_operation(
         self, function: SourceDefinition, decorator: ast.expr, *, nested: bool
@@ -318,17 +384,32 @@ class CheckContracts:
             self._unknown(operation, "unresolved or unsupported router declaration")
             return operation
         assert isinstance(router, ast.Call)
-        self.source.reset_usage({function.module, module})
-        layers = [*self._router_ancestors(router, operation), (module, router)]
-        self._operation(
+        self.source.reset_usage({function.module})
+        self._route_contract(
             operation,
-            function,
-            decorator,
-            layers=layers,
-            admission=layers,
-            iterated=transport == "sse",
+            _Declaration(function, decorator, function.module),
+            router=(module, router),
         )
         return operation
+
+    def _route_contract(
+        self,
+        operation: _CheckOperation,
+        declaration: _Declaration,
+        *,
+        router: tuple[str, ast.Call],
+    ) -> None:
+        self.source.record_usage(frozenset({router[0]}))
+        layers = [*self._router_ancestors(router[1], operation), router]
+        self._operation(
+            operation,
+            declaration.function,
+            declaration.call,
+            layers=layers,
+            admission=layers,
+            module=declaration.module,
+            iterated=operation.transport == "sse",
+        )
 
     def _handler(
         self,
@@ -344,28 +425,10 @@ class CheckContracts:
         operation = self._new_operation(
             function, decorator, "mcp" if mcp else "websocket"
         )
-        if not nested:
-            scope, owner = self.source.value(target.value, function.module)
-            router = self._operations_router(owner, scope, _router_operations(owners))
-            if router is not None:
-                self.source.record_usage(frozenset({scope, router[0]}))
-                if mcp:
-                    self._mcp_operation(operation, function, decorator, router=router)
-                else:
-                    self._websocket_operation(
-                        operation, function, decorator, router=router
-                    )
-                return operation
-            if (
-                not mcp
-                and isinstance(owner, ast.Call)
-                and self.source.resolve(owner.func, scope) in owners
-            ):
-                self.source.record_usage(frozenset({scope}))
-                self._websocket_route(
-                    operation, function, decorator, router=(scope, owner)
-                )
-                return operation
+        if not nested and self._handler_contract(
+            operation, _Declaration(function, decorator, function.module)
+        ):
+            return operation
         if self._foreign(target, function, owners):
             return None
         self._unknown(
@@ -376,6 +439,36 @@ class CheckContracts:
         )
         return operation
 
+    def _handler_contract(
+        self,
+        operation: _CheckOperation,
+        declaration: _Declaration,
+    ) -> bool:
+        target = declaration.target
+        if not isinstance(target, ast.Attribute):
+            return False
+        owners = _HANDLER_OWNERS[target.attr]
+        scope, owner = self.source.value(target.value, declaration.module)
+        router = self._operations_router(owner, scope, _router_operations(owners))
+        if router is not None:
+            self.source.record_usage(frozenset({scope, router[0]}))
+            contract = (
+                self._mcp_operation
+                if owners is _MCP_ROUTES
+                else self._websocket_operation
+            )
+            contract(operation, declaration, router=router)
+            return True
+        if (
+            owners is not _MCP_ROUTES
+            and isinstance(owner, ast.Call)
+            and self.source.resolve(owner.func, scope) in owners
+        ):
+            self.source.record_usage(frozenset({scope}))
+            self._websocket_route(operation, declaration, router=(scope, owner))
+            return True
+        return False
+
     def _foreign(
         self, target: ast.Attribute, function: SourceDefinition, owners: frozenset[str]
     ) -> bool:
@@ -383,28 +476,43 @@ class CheckContracts:
         definition = self.source.definition(name or "")
         if definition is not None and definition.owner is None:
             return True
-        subject = target.value
-        operations = _router_operations(owners)
-        if isinstance(subject, ast.Attribute) and subject.attr == operations:
-            subject, owners = subject.value, _API_ROUTERS
-        receiver = self.source.receiver(subject, function.module, function.enclosing)
-        order = self.source.mro(receiver) if receiver else None
+        order = self._owner_classes(
+            target.value, function.module, function.enclosing, owners=owners
+        )
         return order is not None and not owners.intersection(order)
+
+    def _owner_classes(
+        self,
+        subject: ast.expr,
+        module: str,
+        enclosing: ast.AST | None,
+        *,
+        owners: frozenset[str],
+    ) -> tuple[str, ...] | None:
+        attribute = _router_operations(owners)
+        if isinstance(subject, ast.Attribute) and subject.attr == attribute:
+            receiver = self.source.receiver(subject.value, module, enclosing)
+            order = self.source.mro(receiver) if receiver else None
+            if order is None:
+                return None
+            return tuple(owners) if _API_ROUTERS.intersection(order) else ()
+        receiver = self.source.receiver(subject, module, enclosing)
+        return self.source.mro(receiver) if receiver else None
 
     def _websocket_route(
         self,
         operation: _CheckOperation,
-        function: SourceDefinition,
-        decorator: ast.expr,
+        declaration: _Declaration,
         *,
         router: tuple[str, ast.Call],
     ) -> None:
         ancestors = self._router_ancestors(router[1], operation)
         self._operation(
             operation,
-            function,
-            decorator if isinstance(decorator, ast.Call) else None,
+            declaration.function,
+            declaration.call,
             layers=[router],
+            module=declaration.module,
             admission=[*ancestors, router],
             handshake=True,
             iterated=True,
@@ -427,17 +535,17 @@ class CheckContracts:
     def _mcp_operation(
         self,
         operation: _CheckOperation,
-        function: SourceDefinition,
-        decorator: ast.expr,
+        declaration: _Declaration,
         *,
         router: tuple[str, ast.Call],
     ) -> None:
         routers = [*self._router_ancestors(router[1], operation), router]
         self._operation(
             operation,
-            function,
-            decorator if isinstance(decorator, ast.Call) else None,
+            declaration.function,
+            declaration.call,
             layers=routers,
+            module=declaration.module,
             admission=routers,
             iterated=True,
         )
@@ -466,13 +574,11 @@ class CheckContracts:
     def _websocket_operation(
         self,
         operation: _CheckOperation,
-        function: SourceDefinition,
-        decorator: ast.expr,
+        declaration: _Declaration,
         *,
         router: tuple[str, ast.Call],
     ) -> None:
-        call = decorator if isinstance(decorator, ast.Call) else None
-        target = call.func if call is not None else decorator
+        call, target = declaration.call, declaration.target
         iterated = isinstance(target, ast.Attribute) and target.attr == MESSAGE_STREAM
         routers = [*self._router_ancestors(router[1], operation), router]
         owner = max(
@@ -486,21 +592,23 @@ class CheckContracts:
         if owner is None:
             self._operation(
                 operation,
-                function,
+                declaration.function,
                 call,
                 layers=routers,
+                module=declaration.module,
                 admission=routers,
                 inherited=self._shared_errors(operation),
                 iterated=iterated,
             )
             return
-        scope, declaration = routers[owner]
-        socket = self._socket(_declared(declaration, "websocket"), scope, operation)
+        scope, connected = routers[owner]
+        socket = self._socket(_declared(connected, "websocket"), scope, operation)
         self._operation(
             operation,
-            function,
+            declaration.function,
             call,
             layers=[*socket, *routers],
+            module=declaration.module,
             admission=routers[owner + 1 :],
             connection=[*routers[: owner + 1], *socket],
             iterated=iterated,
