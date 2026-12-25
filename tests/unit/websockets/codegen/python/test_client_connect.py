@@ -8,8 +8,9 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
+from fastapi_canon.websockets.codegen import PythonClientOptions
 
+from tests.fixtures.websocket_runtime import write_python_runtime
 from tests.unit.websockets.codegen.client_sockets import UnusedTransport
 from tests.unit.websockets.codegen.helpers import imported_package
 
@@ -276,7 +277,7 @@ async def test_single_connection_http_url_is_converted(
             "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
-    generate_python_client(
+    write_python_runtime(
         deployed,
         tmp_path / package,
         PythonClientOptions(package=package, client_name="SingleClient"),

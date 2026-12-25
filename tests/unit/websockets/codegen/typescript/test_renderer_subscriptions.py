@@ -7,15 +7,13 @@ from typing import Annotated, Literal
 
 import pytest
 from fastapi_canon import Error, Router
-from fastapi_canon.websockets.codegen import (
-    TypeScriptClientOptions,
-    generate_typescript_client,
-)
+from fastapi_canon.websockets.codegen import TypeScriptClientOptions
 from fastapi_canon.websockets.definition import ServiceDefinition
 from pydantic import Field
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import group_of
+from tests.fixtures.websocket_runtime import write_typescript_runtime
 from tests.fixtures.websockets import CamelModel
 
 
@@ -54,7 +52,7 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
 
     service = ServiceDefinition()
     service.socket("/ws", groups=[group_of(router)])
-    generate_typescript_client(
+    write_typescript_runtime(
         contract_of(service, title="Session", base_url="ws://localhost").to_openrpc(),
         tmp_path / "generated",
         TypeScriptClientOptions(client_name="SessionClient"),
@@ -337,7 +335,7 @@ def test_generated_typescript_streams_keep_the_name_of_a_union(tmp_path: Path) -
 
     service = ServiceDefinition()
     service.socket("/ws", groups=[group_of(router)])
-    generate_typescript_client(
+    write_typescript_runtime(
         contract_of(service, title="Home", base_url="ws://localhost").to_openrpc(),
         tmp_path / "generated",
         TypeScriptClientOptions(client_name="HomeClient"),

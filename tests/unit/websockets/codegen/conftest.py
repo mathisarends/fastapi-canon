@@ -12,12 +12,14 @@ import pytest
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
-    generate_python_client,
-    generate_typescript_client,
 )
 from fastapi_canon.websockets.openrpc import render_openrpc
 
 from tests.fixtures.contracts import WEBSOCKET_SERVER
+from tests.fixtures.websocket_runtime import (
+    write_python_runtime,
+    write_typescript_runtime,
+)
 from tests.unit.websockets.codegen.helpers import imported_package
 from tests.unit.websockets.conftest import greeting_protocol
 
@@ -47,7 +49,7 @@ def generated_client(
     tmp_path_factory: pytest.TempPathFactory,
 ) -> Iterator[ModuleType]:
     root = tmp_path_factory.mktemp("generated")
-    generate_python_client(document, root / PACKAGE, options)
+    write_python_runtime(document, root / PACKAGE, options)
     sys.path.insert(0, str(root))
     importlib.invalidate_caches()
     try:
@@ -77,7 +79,7 @@ def compiled_typescript_sdk(document, tmp_path_factory):
             "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
-    generate_typescript_client(
+    write_typescript_runtime(
         deployed,
         root / "generated",
         TypeScriptClientOptions(client_name="GreetingClient"),
@@ -176,7 +178,7 @@ def client_module(
     ]
     package = "connect_client"
     root = tmp_path_factory.mktemp("connect")
-    generate_python_client(
+    write_python_runtime(
         deployed,
         root / package,
         PythonClientOptions(

@@ -12,8 +12,6 @@ from fastapi_canon.websockets.codegen import (
     TypeScriptClientOptions,
     UnsupportedSchemaError,
     build_ir,
-    generate_python_client,
-    generate_typescript_client,
 )
 from fastapi_canon.websockets.codegen.bindings import bind_sockets
 from fastapi_canon.websockets.definition import ServiceDefinition
@@ -21,6 +19,10 @@ from pydantic import Field
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import socket_of
+from tests.fixtures.websocket_runtime import (
+    write_python_runtime,
+    write_typescript_runtime,
+)
 from tests.unit.websockets.codegen.client_sockets import LoopbackSocket, UnusedTransport
 from tests.unit.websockets.codegen.echo_binding import EchoBinding
 from tests.unit.websockets.codegen.echo_binding import session as raw_session
@@ -47,7 +49,7 @@ async def test_python_union_messages_round_trip(
 ) -> None:
     document = contract_of(app, title="Union", base_url="ws://h").to_openrpc()
     package_name = "union_client"
-    generate_python_client(
+    write_python_runtime(
         document,
         tmp_path / package_name,
         PythonClientOptions(package=package_name),
@@ -75,7 +77,7 @@ async def test_raw_protocol_binding_and_typed_connection_share_a_client(
     mixed.socket("/echo", raw_session)
     document = contract_of(mixed, title="Mixed", base_url="ws://h").to_openrpc()
     package_name = "mixed_client"
-    generate_python_client(
+    write_python_runtime(
         document,
         tmp_path / package_name,
         PythonClientOptions(package=package_name, bindings=(EchoBinding(),)),
@@ -129,7 +131,7 @@ def test_union_clients_pass_target_formatting_and_types(
 ) -> None:
     document = contract_of(app, title="Union", base_url="ws://h").to_openrpc()
     python_root = tmp_path / "python_client"
-    generate_python_client(
+    write_python_runtime(
         document,
         python_root,
         PythonClientOptions(package="python_client"),
@@ -163,7 +165,7 @@ def test_union_clients_pass_target_formatting_and_types(
             "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
-    generate_typescript_client(
+    write_typescript_runtime(
         document,
         target,
         TypeScriptClientOptions(),

@@ -5,15 +5,13 @@ from textwrap import dedent
 
 from fastapi_canon import Router
 from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
-from fastapi_canon.websockets.codegen import (
-    TypeScriptClientOptions,
-    render_typescript_client,
-)
+from fastapi_canon.websockets.codegen import TypeScriptClientOptions
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
 from tests.fixtures.websocket_calls import server_for
+from tests.fixtures.websocket_runtime import render_typescript_runtime
 
 
 async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
@@ -215,5 +213,5 @@ async def test_typescript_middleware_wire_metadata_server_parent_and_controls(
     provider.shutdown()
     old = deepcopy(document)
     old.pop("x-canon-request-metadata")
-    files = render_typescript_client(old, TypeScriptClientOptions())
+    files = render_typescript_runtime(old, TypeScriptClientOptions())
     assert "supportsMetadata: false" in files["client.ts"]

@@ -12,12 +12,12 @@ import httpx
 import pytest
 from examples.sse.agent_runs.generated_python import Client
 from examples.sse.agent_runs.generated_python.models import RunRequest
+from fastapi_canon.codegen import write_generated_files
 from fastapi_canon.sse.codegen import (
     build_ir,
     export_schema,
     generate_python,
     generate_typescript,
-    write_files,
 )
 from pydantic import ValidationError
 from tests.fixtures.sse.integration_app import app
@@ -124,7 +124,7 @@ def current_clients(tmp_path_factory):
         backend: generate_python(contract, http_client=backend)
         for backend in ("httpx", "httpx2")
     }
-    write_files(root / "generated", generate_typescript(contract))
+    write_generated_files(root / "generated", generate_typescript(contract))
     return root, python
 
 

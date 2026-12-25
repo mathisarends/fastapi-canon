@@ -6,10 +6,9 @@ from textwrap import dedent
 from typing import Any
 
 import pytest
-from fastapi_canon.websockets.codegen import (
-    TypeScriptClientOptions,
-    generate_typescript_client,
-)
+from fastapi_canon.websockets.codegen import TypeScriptClientOptions
+
+from tests.fixtures.websocket_runtime import write_typescript_runtime
 
 
 def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) -> None:
@@ -25,7 +24,7 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
             "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
-    generate_typescript_client(
+    write_typescript_runtime(
         deployed,
         tmp_path / "generated",
         TypeScriptClientOptions(),

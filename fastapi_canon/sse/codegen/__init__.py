@@ -24,10 +24,8 @@ from .openapi import (
 )
 from .python import STRING_FORMATS, PythonModels, generate_python
 from .typescript import generate_typescript, input_name
-from .writer import MANIFEST, write_files
 
 __all__ = [
-    "MANIFEST",
     "STRING_FORMATS",
     "Contract",
     "ContractError",
@@ -51,5 +49,4 @@ __all__ = [
     "resolve_ref",
     "review_diagnostics",
     "validate_contract",
-    "write_files",
 ]

@@ -7,16 +7,14 @@ from typing import Annotated, Any, Literal
 
 import pytest
 from fastapi_canon import Router
-from fastapi_canon.websockets.codegen import (
-    PythonClientOptions,
-    generate_python_client,
-)
+from fastapi_canon.websockets.codegen import PythonClientOptions
 from fastapi_canon.websockets.openrpc import render_openrpc
 from fastapi_canon.websockets.server import WebSocketServer
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
 from tests.fixtures.contracts import WEBSOCKET_SERVER
 from tests.fixtures.websocket_calls import group_of, server_for
+from tests.fixtures.websocket_runtime import write_python_runtime
 from tests.unit.websockets.conftest import GreetingState, greeting_app
 
 
@@ -138,7 +136,7 @@ async def test_generated_client_uses_validation_aliases_on_requests(
         protocol, title="Aliases", connections=(WEBSOCKET_SERVER,)
     )
     package = "alias_roundtrip_client"
-    generate_python_client(
+    write_python_runtime(
         document,
         tmp_path / package,
         PythonClientOptions(package=package, client_name="AliasClient"),
@@ -190,7 +188,7 @@ async def test_generated_websocket_preserves_open_models_and_aliased_union_tags(
 
     protocol = group_of(tasks).freeze()
     package = "open_models_client"
-    generate_python_client(
+    write_python_runtime(
         render_openrpc(protocol, title="Tasks", connections=(WEBSOCKET_SERVER,)),
         tmp_path / package,
         PythonClientOptions(package=package, client_name="TasksClient"),
@@ -235,7 +233,7 @@ async def test_generated_request_envelope_keeps_a_same_named_params_model(
     protocol = group_of(router).freeze()
     document = render_openrpc(protocol, title="Tasks", connections=(WEBSOCKET_SERVER,))
     package = "request_collision_client"
-    generate_python_client(
+    write_python_runtime(
         document,
         tmp_path / package,
         PythonClientOptions(package=package, client_name="TasksClient"),

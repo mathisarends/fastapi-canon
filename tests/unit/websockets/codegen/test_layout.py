@@ -8,8 +8,11 @@ from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
     UnsupportedSchemaError,
-    render_python_client,
-    render_typescript_client,
+)
+
+from tests.fixtures.websocket_runtime import (
+    render_python_runtime,
+    render_typescript_runtime,
 )
 
 
@@ -24,11 +27,11 @@ def test_nested_apis_share_top_level_namespace_modules(
     nested["methods"] = [first, second]
     nested["x-canon-streams"] = []
 
-    python_files = render_python_client(
+    python_files = render_python_runtime(
         nested,
         PythonClientOptions(package="task_client"),
     )
-    typescript_files = render_typescript_client(
+    typescript_files = render_typescript_runtime(
         nested,
         TypeScriptClientOptions(client_name="TaskClient"),
     )
@@ -103,7 +106,7 @@ def test_generated_python_modules_only_import_generated_modules(
 ) -> None:
     plain = _without_named_errors(document)
 
-    files = render_python_client(
+    files = render_python_runtime(
         plain,
         PythonClientOptions(package="plain_client"),
     )
@@ -124,7 +127,7 @@ def test_generated_typescript_modules_only_import_generated_modules(
 ) -> None:
     plain = _without_named_errors(document)
 
-    files = render_typescript_client(
+    files = render_typescript_runtime(
         plain,
         TypeScriptClientOptions(client_name="PlainClient"),
     )
@@ -162,8 +165,8 @@ def test_a_stream_that_shadows_a_namespace_is_rejected(
     ]
 
     for render, client_options in (
-        (render_python_client, PythonClientOptions(package="browser_client")),
-        (render_typescript_client, TypeScriptClientOptions(client_name="BrowserApi")),
+        (render_python_runtime, PythonClientOptions(package="browser_client")),
+        (render_typescript_runtime, TypeScriptClientOptions(client_name="BrowserApi")),
     ):
         with pytest.raises(UnsupportedSchemaError) as error:
             render(clashing, client_options)

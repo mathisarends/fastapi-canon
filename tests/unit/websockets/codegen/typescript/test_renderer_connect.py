@@ -6,10 +6,9 @@ from textwrap import dedent
 from typing import Any
 
 import pytest
-from fastapi_canon.websockets.codegen import (
-    TypeScriptClientOptions,
-    generate_typescript_client,
-)
+from fastapi_canon.websockets.codegen import TypeScriptClientOptions
+
+from tests.fixtures.websocket_runtime import write_typescript_runtime
 
 
 def test_generated_client_connect_behavior_in_node(
@@ -57,7 +56,7 @@ def test_generated_client_connect_behavior_in_node(
     ]
 
     output = tmp_path / "generated"
-    generate_typescript_client(
+    write_typescript_runtime(
         deployed,
         output,
         TypeScriptClientOptions(

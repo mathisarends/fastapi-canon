@@ -8,7 +8,7 @@ from copy import deepcopy
 import pytest
 from fastapi_canon import Router
 from fastapi_canon.websockets.adapters.opentelemetry import OpenTelemetry
-from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
+from fastapi_canon.websockets.codegen import PythonClientOptions
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from opentelemetry import propagate, trace
@@ -18,6 +18,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from pydantic import TypeAdapter
 
 from tests.fixtures.websocket_calls import group_of
+from tests.fixtures.websocket_runtime import write_python_runtime
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.transport_pool import Transport
 
@@ -110,7 +111,7 @@ async def test_contract_capability_and_current_transport_typing(
 ):
     old = deepcopy(document)
     old.pop("x-canon-request-metadata")
-    generate_python_client(old, tmp_path / "old", PythonClientOptions(package="old"))
+    write_python_runtime(old, tmp_path / "old", PythonClientOptions(package="old"))
     assert "supports_metadata=False" in (tmp_path / "old/client.py").read_text()
     consumer = tmp_path / "adapter_types.py"
     consumer.write_text(

@@ -3,8 +3,9 @@ from copy import deepcopy
 from types import ModuleType
 
 import pytest
-from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
+from fastapi_canon.websockets.codegen import PythonClientOptions
 
+from tests.fixtures.websocket_runtime import write_python_runtime
 from tests.unit.websockets.codegen.helpers import imported_package
 
 
@@ -20,7 +21,7 @@ def websocket_runtime(document, tmp_path_factory) -> Iterator[ModuleType]:
             "x-canon-transport": {"type": "websocket", "messageEncoding": "json"},
         }
     ]
-    generate_python_client(
+    write_python_runtime(
         deployed,
         root / package,
         PythonClientOptions(package=package),

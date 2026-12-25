@@ -11,11 +11,13 @@ from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
     UnsupportedSchemaError,
-    generate_python_client,
-    render_python_client,
-    render_typescript_client,
 )
 
+from tests.fixtures.websocket_runtime import (
+    render_python_runtime,
+    render_typescript_runtime,
+    write_python_runtime,
+)
 from tests.unit.websockets.codegen.helpers import imported_package
 
 
@@ -60,9 +62,9 @@ def test_connection_options_cannot_collide_with_url_variables(
     ]
     with pytest.raises(UnsupportedSchemaError, match="connect options"):
         if language == "python":
-            render_python_client(deployed, PythonClientOptions(package="client"))
+            render_python_runtime(deployed, PythonClientOptions(package="client"))
         else:
-            render_typescript_client(deployed, TypeScriptClientOptions())
+            render_typescript_runtime(deployed, TypeScriptClientOptions())
 
 
 def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
@@ -90,8 +92,8 @@ def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
     ]
     for route in (*deployed["methods"], *deployed["x-canon-streams"]):
         route["servers"] = [{"name": "primary"}]
-    files = render_typescript_client(deployed, TypeScriptClientOptions())
-    render_python_client(deployed, PythonClientOptions(package="client"))
+    files = render_typescript_runtime(deployed, TypeScriptClientOptions())
+    render_python_runtime(deployed, PythonClientOptions(package="client"))
     endpoint_source = tmp_path / "endpoints.ts"
     endpoint_source.write_text(files["endpoints.ts"], encoding="utf-8")
     (tmp_path / "package.json").write_text('{"type":"commonjs"}', encoding="utf-8")
@@ -178,9 +180,9 @@ def test_root_operations_cannot_shadow_client_lifecycle(
 
     with pytest.raises(UnsupportedSchemaError, match="root client"):
         if language == "python":
-            render_python_client(collision, PythonClientOptions(package="client"))
+            render_python_runtime(collision, PythonClientOptions(package="client"))
         else:
-            render_typescript_client(collision, TypeScriptClientOptions())
+            render_typescript_runtime(collision, TypeScriptClientOptions())
 
 
 @pytest.mark.parametrize("language", ["python", "typescript"])
@@ -199,11 +201,11 @@ def test_sdk_error_names_cannot_be_shadowed_by_models(document, language, name):
     contract = json.loads(json.dumps(document).replace("GreetedResult", name))
     with pytest.raises(UnsupportedSchemaError, match=name):
         if language == "python":
-            render_python_client(
+            render_python_runtime(
                 contract, PythonClientOptions(package="collision_client")
             )
         else:
-            render_typescript_client(contract, TypeScriptClientOptions())
+            render_typescript_runtime(contract, TypeScriptClientOptions())
 
 
 @pytest.mark.parametrize(
@@ -212,7 +214,7 @@ def test_sdk_error_names_cannot_be_shadowed_by_models(document, language, name):
 def test_typescript_model_cannot_shadow_package_export(document, name):
     contract = json.loads(json.dumps(document).replace("GreetedResult", name))
     with pytest.raises(UnsupportedSchemaError, match=name):
-        render_typescript_client(
+        render_typescript_runtime(
             contract, TypeScriptClientOptions(client_name="TasksClient")
         )
 
@@ -224,7 +226,7 @@ def test_python_wire_model_does_not_change_other_payloads(document, tmp_path):
         .replace("GreetingSaid", "Zulu")
     )
     options = PythonClientOptions(package="wire_client")
-    generate_python_client(contract, tmp_path / options.package, options)
+    write_python_runtime(contract, tmp_path / options.package, options)
     with imported_package(tmp_path, options.package) as client:
         assert client.WireModel(names=["Ada"]).names == ["Ada"]
         assert client.Zulu(text="hi").text == "hi"

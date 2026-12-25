@@ -28,10 +28,8 @@ from fastapi_canon import (
 from fastapi_canon.error import ErrorRegistry
 from fastapi_canon.sse.codegen import build_ir as stream_ir
 from fastapi_canon.sse.codegen import export_schema, generate_python
-from fastapi_canon.websockets.codegen import (
-    PythonClientOptions,
-    render_python_client,
-)
+from fastapi_canon.websockets.codegen import PythonClientOptions
+from tests.fixtures.websocket_runtime import render_python_runtime
 
 
 def test_empty_catalog_keeps_its_configured_internal_problem_identity() -> None:
@@ -542,7 +540,7 @@ def test_generated_python_websocket_error_uses_type_uri_and_preserves_extensions
     tmp_path: Path,
 ) -> None:
     files = dict(
-        render_python_client(
+        render_python_runtime(
             _example_openrpc(),
             PythonClientOptions(package="canonical_websocket_sdk"),
         )
@@ -607,10 +605,8 @@ def test_generated_typescript_clients_execute_problem_and_stream_lifecycle(
     import subprocess
 
     from fastapi_canon.sse.codegen import generate_typescript
-    from fastapi_canon.websockets.codegen import (
-        TypeScriptClientOptions,
-        render_typescript_client,
-    )
+    from fastapi_canon.websockets.codegen import TypeScriptClientOptions
+    from tests.fixtures.websocket_runtime import render_typescript_runtime
 
     node = shutil.which("node")
     compiler = Path(__file__).parents[2] / "node_modules/typescript/bin/tsc"
@@ -621,7 +617,7 @@ def test_generated_typescript_clients_execute_problem_and_stream_lifecycle(
             stream_ir(export_schema(create_app()), target="typescript")
         ),
         "websocket": dict(
-            render_typescript_client(
+            render_typescript_runtime(
                 _example_openrpc(),
                 TypeScriptClientOptions(client_name="ProjectsClient"),
             )

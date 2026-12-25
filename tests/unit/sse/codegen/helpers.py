@@ -10,7 +10,8 @@ from uuid import uuid4
 
 from fastapi import APIRouter, FastAPI
 from fastapi.sse import EventSourceResponse
-from fastapi_canon.sse.codegen import build_ir, export_schema, write_files
+from fastapi_canon.sse.codegen import build_ir, export_schema
+from tests.fixtures.generation import write_modules
 
 
 def event_contract(event_type):
@@ -59,7 +60,7 @@ def load_models(tmp_path, files):
 
 @contextmanager
 def load_package(tmp_path, files):
-    write_files(tmp_path, files)
+    write_modules(tmp_path, files)
     name = "generated_sdk_" + uuid4().hex
     spec = importlib.util.spec_from_file_location(
         name, tmp_path / "__init__.py", submodule_search_locations=[str(tmp_path)]
@@ -76,7 +77,7 @@ def load_package(tmp_path, files):
 
 
 def compile_typescript(tmp_path, files, consumer):
-    write_files(tmp_path, files)
+    write_modules(tmp_path, files)
     (tmp_path / "consumer.ts").write_text(consumer, encoding="utf-8")
     (tmp_path / "tsconfig.json").write_text(
         json.dumps(

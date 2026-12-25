@@ -10,8 +10,11 @@ import pytest
 from fastapi_canon.websockets.codegen import (
     TypeScriptClientOptions,
     UnsupportedSchemaError,
-    generate_typescript_client,
-    render_typescript_client,
+)
+
+from tests.fixtures.websocket_runtime import (
+    render_typescript_runtime,
+    write_typescript_runtime,
 )
 
 _RUNNER = """
@@ -253,7 +256,7 @@ def test_generated_typescript_sockets_pass_messages_through(
     select: Callable[[dict[str, Any]], dict[str, Any]],
 ) -> None:
     pnpm, node = _tools()
-    generate_typescript_client(
+    write_typescript_runtime(
         select(deployed),
         tmp_path / "generated",
         TypeScriptClientOptions(
@@ -306,7 +309,7 @@ def test_generated_typescript_sockets_are_prettier_formatted(
 ) -> None:
     pnpm, _ = _tools()
     output = tmp_path / "generated"
-    generate_typescript_client(deployed, output, TypeScriptClientOptions())
+    write_typescript_runtime(deployed, output, TypeScriptClientOptions())
 
     formatting = subprocess.run(
         [pnpm, "exec", "prettier", "--check", str(output)],
@@ -326,13 +329,13 @@ def test_socket_url_parameters_cannot_share_a_typescript_name(
     socket["url"] += "/{tabId}"
     socket["variables"]["tabId"] = {"default": "{tabId}"}
     with pytest.raises(UnsupportedSchemaError, match=r"tab_id.*tabId"):
-        render_typescript_client(deployed, TypeScriptClientOptions())
+        render_typescript_runtime(deployed, TypeScriptClientOptions())
 
 
 def test_sockets_are_exported_without_binary_streams(
     deployed: dict[str, Any],
 ) -> None:
-    files = render_typescript_client(deployed, TypeScriptClientOptions())
+    files = render_typescript_runtime(deployed, TypeScriptClientOptions())
 
     assert "streams.ts" not in files
     assert "export class WebSocketClosedError" in files["core.ts"]

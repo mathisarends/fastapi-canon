@@ -7,8 +7,6 @@ from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
     build_ir,
-    generate_python_client,
-    generate_typescript_client,
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
@@ -18,6 +16,10 @@ from pydantic import TypeAdapter
 
 from tests.fixtures.contracts import WEBSOCKET_SERVER
 from tests.fixtures.websocket_calls import group_of
+from tests.fixtures.websocket_runtime import (
+    write_python_runtime,
+    write_typescript_runtime,
+)
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.transport_pool import Clock, Transport
 
@@ -41,10 +43,10 @@ def test_idempotency_round_trips_contract_and_both_generated_metadata(tmp_path):
     assert "x-canon-idempotent" not in document["methods"][1]
     ir = build_ir(document)
     assert [route.idempotent for route in ir.operations] == [True, False]
-    generate_python_client(
+    write_python_runtime(
         document, tmp_path / "python", PythonClientOptions(package="reads_client")
     )
-    generate_typescript_client(
+    write_typescript_runtime(
         document, tmp_path / "typescript", TypeScriptClientOptions()
     )
     assert "idempotent=True" in (tmp_path / "python/routes.py").read_text()

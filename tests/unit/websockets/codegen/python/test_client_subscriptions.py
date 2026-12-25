@@ -7,13 +7,14 @@ from typing import Annotated, Any, Literal, get_args, get_type_hints
 
 import pytest
 from fastapi_canon import Error, Router
-from fastapi_canon.websockets.codegen import PythonClientOptions, generate_python_client
+from fastapi_canon.websockets.codegen import PythonClientOptions
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import Field
 
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import group_of
+from tests.fixtures.websocket_runtime import write_python_runtime
 from tests.fixtures.websockets import CamelModel, app_for
 from tests.unit.websockets.codegen.helpers import imported_package
 
@@ -70,7 +71,7 @@ async def test_generated_python_subscription_errors_are_typed(
         service = ServiceDefinition()
         service.socket("/ws", groups=[group_of(router)])
         package = f"failure_subscription_client_{code}"
-        generate_python_client(
+        write_python_runtime(
             contract_of(
                 service, title="Session", base_url="ws://localhost"
             ).to_openrpc(),
@@ -124,7 +125,7 @@ async def test_generated_python_streams_keep_the_name_of_a_union(
         service = ServiceDefinition()
         service.socket("/ws", groups=[group_of(router)])
         package = "named_union_client"
-        generate_python_client(
+        write_python_runtime(
             contract_of(service, title="Home", base_url="ws://localhost").to_openrpc(),
             tmp_path / package,
             PythonClientOptions(package=package, client_name="HomeClient"),
@@ -161,7 +162,7 @@ async def test_generated_python_subscription_roundtrip(tmp_path: Path) -> None:
         service = ServiceDefinition()
         service.socket("/ws", groups=[group_of(router)])
         package = "subscription_client"
-        generate_python_client(
+        write_python_runtime(
             contract_of(
                 service, title="Session", base_url="ws://localhost"
             ).to_openrpc(),
@@ -229,7 +230,7 @@ async def _reconnecting_client(
     service = ServiceDefinition()
     service.socket("/ws", groups=[group_of(router)])
     package = "reconnect_subscription_client"
-    generate_python_client(
+    write_python_runtime(
         contract_of(service, title="Session", base_url="ws://localhost").to_openrpc(),
         tmp_path / package,
         PythonClientOptions(package=package, client_name="SessionClient"),
