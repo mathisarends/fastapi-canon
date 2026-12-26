@@ -23,9 +23,12 @@ class Context:
         headers: Mapping[str, str] | None,
         http_client: httpx.AsyncClient | None,
         timeout_seconds: Timeout,
+        retry_attempts: int = 0,
     ) -> None:
         self._close_task: asyncio.Task[None] | None = None
-        self.http = Http(base_url, headers, http_client, auth, timeout_seconds)
+        self.http = Http(
+            base_url, headers, http_client, auth, timeout_seconds, retry_attempts
+        )
         self.auth = self.http.auth
         self.sse = StreamClient(
             base_url, headers=headers, http_client=self.http.client,

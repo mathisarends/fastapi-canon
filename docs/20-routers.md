@@ -54,6 +54,16 @@ router = Router(
 )
 ```
 
+## HTTP idempotence
+
+```python
+@router.put("/{task_id}", idempotent=True)
+async def rename(task_id: int, title: str) -> Task: ...
+```
+
+Your application guarantees that repeating the request is safe. OpenAPI exports
+`x-canon-idempotent: true` for [client retries](06-codegen.md#http-retries).
+
 ## Operation names
 
 ```python

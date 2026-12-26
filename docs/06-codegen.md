@@ -101,6 +101,25 @@ Parameters and fields are camelCase: `body: { paymentKind: "bank", bankId: 42 }`
 dictionary keys and wire names stay unchanged. See the
 [TypeScript client](26-typescript-client.md).
 
+## HTTP retries
+
+```python
+async with ProjectsClient(base_url, retry_attempts=2) as api:
+    await api.tasks.rename(task_id=42, title="Updated")
+```
+
+```ts
+const api = createClient({ baseUrl, retryAttempts: 2 });
+await api.tasks.rename({ taskId: 42, title: "Updated" });
+```
+
+| Setting | Effect |
+| --- | --- |
+| Default | Zero extra attempts, even for GET |
+| `2` | Up to two extra sends on network failure before a response, only for [declared operations](20-routers.md#http-idempotence) |
+| Streaming or multipart upload | No transport retries |
+| Credential refresh | Separate policy, same remaining transport budget |
+
 ## WebSocket connections
 
 Calls connect on first use. A

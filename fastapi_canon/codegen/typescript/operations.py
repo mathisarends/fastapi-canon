@@ -123,7 +123,7 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:  # n
         body=(
             call(
                 f"return Resource.context(this).http.{method}",
-                [target, options],
+                [target, options, "true"] if endpoint.idempotent else [target, options],
                 BODY_INDENT,
             ),
         ),

@@ -15,6 +15,15 @@ In the TypeScript SDK, pass IDs from results directly. Replace raw IDs with
 exported parser. Use ASCII names starting with an uppercase letter. Rename
 conflicting declarations or use `model-names` for conflicting models.
 
+Replace `openapi_extra={"x-canon-idempotent": True}` on Canon HTTP routes with
+`idempotent=True`. Use a boolean for this operation extension in saved OpenAPI documents.
+Re-export contracts and regenerate Python and TypeScript SDKs with
+`uv run fastapi-canon generate`. For offline builds, copy the updated contracts before
+running `uv run fastapi-canon generate --offline`.
+
+HTTP transport retries default to zero. Set `retry_attempts=2` or `retryAttempts: 2`
+on the client for two extra attempts on explicitly idempotent operations.
+
 ## 0.47.0 - 2026-12-25
 
 ### Breaking changes

@@ -221,9 +221,11 @@ class HttpRouter(APIRouter):
         raises: Sequence[AnyError] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
+        idempotent: bool = False,
         response: CanonResponse | None = None,
         **kwargs: Unpack[NativeAPIRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
+        _declare_idempotence(kwargs, idempotent=idempotent)
         local_raises = normalize_raises(raises, parameter="raises")
         gates = gate_requirements(requires, path=self.prefix + path)
         if gates.dependencies:
@@ -310,6 +312,7 @@ class HttpRouter(APIRouter):
         raises: Sequence[AnyError] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
+        idempotent: bool = False,
         response: CanonResponse | None = None,
         **kwargs: Unpack[NativeRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
@@ -319,6 +322,7 @@ class HttpRouter(APIRouter):
             raises,
             http_statuses=http_statuses,
             response=response,
+            idempotent=idempotent,
             requires=requires,
             kwargs=kwargs,
         )
@@ -330,6 +334,7 @@ class HttpRouter(APIRouter):
         raises: Sequence[AnyError] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
+        idempotent: bool = False,
         response: CanonResponse | None = None,
         **kwargs: Unpack[NativeRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
@@ -339,6 +344,7 @@ class HttpRouter(APIRouter):
             raises,
             http_statuses=http_statuses,
             response=response,
+            idempotent=idempotent,
             requires=requires,
             kwargs=kwargs,
         )
@@ -350,6 +356,7 @@ class HttpRouter(APIRouter):
         raises: Sequence[AnyError] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
+        idempotent: bool = False,
         response: CanonResponse | None = None,
         **kwargs: Unpack[NativeRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
@@ -359,6 +366,7 @@ class HttpRouter(APIRouter):
             raises,
             http_statuses=http_statuses,
             response=response,
+            idempotent=idempotent,
             requires=requires,
             kwargs=kwargs,
         )
@@ -370,6 +378,7 @@ class HttpRouter(APIRouter):
         raises: Sequence[AnyError] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
+        idempotent: bool = False,
         response: CanonResponse | None = None,
         **kwargs: Unpack[NativeRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
@@ -379,6 +388,7 @@ class HttpRouter(APIRouter):
             raises,
             http_statuses=http_statuses,
             response=response,
+            idempotent=idempotent,
             requires=requires,
             kwargs=kwargs,
         )
@@ -390,6 +400,7 @@ class HttpRouter(APIRouter):
         raises: Sequence[AnyError] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
+        idempotent: bool = False,
         response: CanonResponse | None = None,
         **kwargs: Unpack[NativeRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
@@ -399,6 +410,7 @@ class HttpRouter(APIRouter):
             raises,
             http_statuses=http_statuses,
             response=response,
+            idempotent=idempotent,
             requires=requires,
             kwargs=kwargs,
         )
@@ -410,6 +422,7 @@ class HttpRouter(APIRouter):
         raises: Sequence[AnyError] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
+        idempotent: bool = False,
         response: CanonResponse | None = None,
         **kwargs: Unpack[NativeRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
@@ -419,6 +432,7 @@ class HttpRouter(APIRouter):
             raises,
             http_statuses=http_statuses,
             response=response,
+            idempotent=idempotent,
             requires=requires,
             kwargs=kwargs,
         )
@@ -430,6 +444,7 @@ class HttpRouter(APIRouter):
         raises: Sequence[AnyError] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
+        idempotent: bool = False,
         response: CanonResponse | None = None,
         **kwargs: Unpack[NativeRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
@@ -439,6 +454,7 @@ class HttpRouter(APIRouter):
             raises,
             http_statuses=http_statuses,
             response=response,
+            idempotent=idempotent,
             requires=requires,
             kwargs=kwargs,
         )
@@ -450,6 +466,7 @@ class HttpRouter(APIRouter):
         raises: Sequence[AnyError] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
+        idempotent: bool = False,
         response: CanonResponse | None = None,
         **kwargs: Unpack[NativeRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
@@ -459,6 +476,7 @@ class HttpRouter(APIRouter):
             raises,
             http_statuses=http_statuses,
             response=response,
+            idempotent=idempotent,
             requires=requires,
             kwargs=kwargs,
         )
@@ -488,6 +506,7 @@ class HttpRouter(APIRouter):
         http_statuses: Sequence[int],
         response: CanonResponse | None,
         requires: Requirements,
+        idempotent: bool,
         kwargs: NativeRouteKwargs,
     ) -> Callable[[CallableT], CallableT]:
         return self.api_route(
@@ -497,6 +516,7 @@ class HttpRouter(APIRouter):
             raises=raises,
             http_statuses=http_statuses,
             response=response,
+            idempotent=idempotent,
             **kwargs,
         )
 
@@ -540,6 +560,16 @@ class HttpRouter(APIRouter):
 
 def distinct_errors(errors: Sequence[AnyError]) -> tuple[AnyError, ...]:
     return normalize_raises(errors, parameter="raises")
+
+
+def _declare_idempotence(options: NativeAPIRouteKwargs, *, idempotent: bool) -> None:
+    values = options.get("openapi_extra") or {}
+    if type(idempotent) is not bool:
+        raise ConfigurationError("idempotent must be a boolean")
+    if "x-canon-idempotent" in values:
+        raise ConfigurationError("Use idempotent= instead of x-canon-idempotent")
+    if idempotent:
+        options["openapi_extra"] = {**values, "x-canon-idempotent": True}
 
 
 class _RouteMetadata(dict[str, Any]):

@@ -3,6 +3,7 @@ import importlib
 import json
 import subprocess
 import sys
+from collections.abc import AsyncIterator
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import Enum, StrEnum
@@ -34,6 +35,7 @@ from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets, mixed
 from tests.fixtures.app_sdk_variables import app as variables
 from tests.fixtures.feature_errors import create_app as feature_app
+from tests.fixtures.http_retries import app as retry_app
 from tests.fixtures.http_statuses import app as reports
 from tests.fixtures.python_sdk import app
 from tests.fixtures.server import serve
@@ -754,6 +756,205 @@ async def test_declined_http_renewal_preserves_the_original_denial(
         assert raised.value.response.text == "Access denied"
         assert attempts == ["GET"]
         assert renewals == ["http"]
+
+
+@pytest.fixture(scope="module")
+def retry_sdk(tmp_path_factory: pytest.TempPathFactory) -> ModuleType:
+    return _http_sdk(tmp_path_factory.mktemp("retry"), retry_app, "retry_client")
+
+
+@pytest.mark.parametrize("library", ["httpx", "httpx2"])
+async def test_http_retry_budget_counts_extra_sends(
+    tmp_path: Path, library: str
+) -> None:
+    transport = importlib.import_module(library)
+    sdk = _http_sdk(
+        tmp_path, retry_app, f"retry_{library}", f'python-http-client = "{library}"'
+    )
+    bodies: list[bytes] = []
+    failures: list[Exception] = []
+
+    def send(request: Any) -> Any:
+        bodies.append(request.content)
+        if len(bodies) == 2:
+            return transport.Response(200, json="new")
+        failures.append(transport.ReadError("reset"))
+        raise failures[-1]
+
+    async with (
+        transport.AsyncClient(transport=transport.MockTransport(send)) as http,
+        sdk.Service("https://example.test", http_client=http, retry_attempts=2) as api,
+    ):
+        assert await api.tasks.rename(task_id=1, body="new") == "new"
+        assert bodies == [b'"new"'] * 2
+        with pytest.raises(sdk.TransportError) as exhausted:
+            await api.tasks.rename(task_id=1, body="again")
+        assert exhausted.value.__cause__ is failures[-1]
+        assert bodies[2:] == [b'"again"'] * 3
+
+
+@pytest.mark.parametrize("library", ["httpx", "httpx2"])
+async def test_http_retries_disconnect_before_response(
+    tmp_path: Path, library: str
+) -> None:
+    transport = importlib.import_module(library)
+    sdk = _http_sdk(
+        tmp_path,
+        retry_app,
+        f"disconnect_{library}",
+        f'python-http-client = "{library}"',
+    )
+    bodies: list[bytes] = []
+
+    async def receive(
+        reader: asyncio.StreamReader, writer: asyncio.StreamWriter
+    ) -> None:
+        try:
+            await reader.readuntil(b"\r\n\r\n")
+            bodies.append(await reader.readexactly(len(b'"new"')))
+            if len(bodies) == 2:
+                writer.write(
+                    b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n"
+                    b'Content-Length: 5\r\nConnection: close\r\n\r\n"new"'
+                )
+                await writer.drain()
+        finally:
+            writer.close()
+            await writer.wait_closed()
+
+    async with (
+        asyncio.timeout(10),
+        await asyncio.start_server(receive, "127.0.0.1", 0) as server,
+        transport.AsyncClient(trust_env=False) as http,
+        sdk.Service(
+            f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}",
+            http_client=http,
+            retry_attempts=1,
+        ) as api,
+    ):
+        assert await api.tasks.rename(task_id=1, body="new") == "new"
+    assert bodies == [b'"new"', b'"new"']
+
+
+async def test_http_retries_need_both_opt_ins_and_reusable_content(
+    retry_sdk: ModuleType,
+) -> None:
+    sent: list[bytes] = []
+
+    async def content() -> AsyncIterator[bytes]:
+        yield b"once"
+
+    def send(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request.content)
+        raise httpx2.ConnectError("offline")
+
+    sdk = retry_sdk
+    for invalid in (-1, 0.5, True):
+        with pytest.raises(ValueError, match="retry_attempts"):
+            sdk.Service("https://example.test", retry_attempts=invalid)
+    async with (
+        httpx2.AsyncClient(transport=httpx2.MockTransport(send)) as http,
+        sdk.Service("https://example.test", http_client=http) as default,
+        sdk.Service("https://example.test", http_client=http, retry_attempts=2) as api,
+    ):
+        with pytest.raises(sdk.TransportError):
+            await default.tasks.rename(task_id=1, body="new")
+        with pytest.raises(sdk.TransportError):
+            await api.tasks.create(body="create")
+        with pytest.raises(sdk.TransportError):
+            await api.tasks.upload(task_id=1, body=content())
+    assert sent == [b'"new"', b'"create"', b"once"]
+
+
+async def test_http_retries_stop_at_response_or_cancellation(
+    retry_sdk: ModuleType,
+) -> None:
+    sdk = retry_sdk
+    sent: list[str] = []
+    started = asyncio.Event()
+
+    async def cut() -> AsyncIterator[bytes]:
+        yield b'"par'
+        raise httpx2.ReadError("cut")
+
+    replies = [
+        httpx2.Response(503),
+        httpx2.Response(
+            409,
+            headers={"content-type": "application/problem+json"},
+            json={"type": "urn:busy", "code": "busy", "title": "Busy"},
+        ),
+        httpx2.Response(200, text="bad", headers={"content-type": "application/json"}),
+        httpx2.Response(
+            200, content=cut(), headers={"content-type": "application/json"}
+        ),
+    ]
+
+    async def send(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request.method)
+        if replies:
+            return replies.pop(0)
+        if len(sent) == 5:
+            raise httpx2.RemoteProtocolError("bad headers")
+        started.set()
+        await asyncio.Event().wait()
+        raise AssertionError
+
+    async with (
+        asyncio.timeout(5),
+        httpx2.AsyncClient(transport=httpx2.MockTransport(send)) as http,
+        sdk.Service("https://example.test", http_client=http, retry_attempts=2) as api,
+    ):
+        for error in (
+            sdk.HttpError,
+            sdk.ProblemError,
+            sdk.ProtocolError,
+            sdk.TransportError,
+        ):
+            with pytest.raises(error):
+                await api.tasks.rename(task_id=1, body="new")
+        with pytest.raises(sdk.TransportError) as protocol:
+            await api.tasks.rename(task_id=1, body="new")
+        assert isinstance(protocol.value.__cause__, httpx2.RemoteProtocolError)
+        pending = asyncio.create_task(api.tasks.rename(task_id=1, body="new"))
+        await started.wait()
+        pending.cancel()
+        with pytest.raises(asyncio.CancelledError):
+            await pending
+    assert sent == ["PUT"] * 6
+
+
+async def test_http_refresh_does_not_reset_retry_budget(retry_sdk: ModuleType) -> None:
+    sdk = retry_sdk
+    sent: list[str] = []
+    refreshed: list[str] = []
+
+    def send(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request.method)
+        if len(sent) in (1, 3):
+            raise httpx2.ConnectError("offline")
+        return httpx2.Response(401)
+
+    async def renew(context: Any) -> None:
+        refreshed.append(context.transport)
+
+    async with (
+        httpx2.AsyncClient(transport=httpx2.MockTransport(send)) as http,
+        sdk.Service(
+            "https://example.test",
+            http_client=http,
+            retry_attempts=1,
+            auth=sdk.ClientAuth(on_credentials_expired=renew),
+        ) as api,
+    ):
+        with pytest.raises(sdk.TransportError):
+            await api.tasks.read(task_id=1)
+        assert sent == ["GET"] * 3
+        with pytest.raises(sdk.HttpError) as denied:
+            await api.tasks.rename(task_id=1, body="new")
+        assert denied.value.status == 401
+    assert sent == ["GET", "GET", "GET", "PUT"]
+    assert refreshed == ["http", "http"]
 
 
 async def test_python_sdk_never_replays_a_write(tmp_path: Path) -> None:
