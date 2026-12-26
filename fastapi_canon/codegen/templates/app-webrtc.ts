@@ -122,7 +122,7 @@ function negotiate(
   signal: AbortSignal,
   options: ViewerOptions,
   timeoutMs: number,
-  renew: () => Promise<void>,
+  renew: () => Promise<boolean>,
 ): Promise<ViewerSession> {
   return new Promise((resolve, reject) => {
     const stream = new MediaStream();

@@ -28,6 +28,7 @@ from .endpoints import (
     MethodEndpoint,
     SocketEndpoint,
     StreamEndpoint,
+    mounted_errors,
 )
 from .groups import OperationGroup
 
@@ -166,7 +167,10 @@ def inspect_websockets(routes: Sequence[BaseRoute]) -> tuple[WebSocketInfo, ...]
     websockets: list[WebSocketInfo] = []
     for path, route in iter_contract_routes(routes):
         handler = getattr(route, "endpoint", None)
-        match getattr(handler, ENDPOINT_ATTRIBUTE, None):
+        endpoint = getattr(handler, ENDPOINT_ATTRIBUTE, None)
+        if isinstance(endpoint, (SocketEndpoint, StreamEndpoint)):
+            mounted_errors(endpoint, getattr(route, "dependencies", ()))
+        match endpoint:
             case SocketEndpoint():
                 websockets.append(WebSocketInfo(path, "socket"))
             case StreamEndpoint():

@@ -9,6 +9,7 @@ from fastapi_canon.configuration import configured_app, read_configuration
 from fastapi_canon.errors import ConfigurationError
 
 from .registry import (
+    DEFAULT_HTTP_CLIENT,
     HttpClient,
     SdkTransport,
     TargetConfig,
@@ -139,7 +140,7 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:  # noqa: C901
     transports = _transports(name, language, app_settings)
     include_operations = _selection(name, value, "include-operations", label="IDs")
     http = value.get(
-        "python-http-client", "httpx2" if generator == "app-sdk" else "httpx"
+        "python-http-client", DEFAULT_HTTP_CLIENT if generator == "app-sdk" else "httpx"
     )
     if http not in ("httpx", "httpx2"):
         raise ConfigurationError(

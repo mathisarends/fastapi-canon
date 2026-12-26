@@ -33,16 +33,19 @@ const api = createClient({
 
 | When credentials expire | What happens |
 | --- | --- |
-| HTTP and SSE | Concurrent requests share one refresh. GET and HEAD retry once. |
+| HTTP and SSE | Requests already in flight share one refresh. GET and HEAD retry once. |
+| HTTP started during refresh | Uses current credentials once. A 401 goes straight to the caller. |
 | Other HTTP methods | The original 401, unless `auth.allowWriteRetry(...)` returns `true` |
-| WebSocket closed with `credentials_expired` | The next call renews and reconnects |
-| WebSocket handshake refused | Renews and retries once |
+| WebSocket closed with `credentials_expired` | Reconnects after renewal. Returning `false` preserves the close reason. |
+| WebSocket handshake refused | Retries once after renewal. Returning `false` preserves the failure. |
 
-Return `false` to keep the original 401, for example for the login request:
+The callback can use the same HTTP client. Return `false` to keep the original 401.
 
 ```ts
-onCredentialsExpired: ({ url, signal }) =>
-  url.pathname.endsWith("/auth/login") ? false : renew(signal),
+async onCredentialsExpired({ url, signal }) {
+  if (url.pathname.endsWith("/auth/login")) return false;
+  await api.auth.refresh({ signal });
+},
 ```
 
 Browsers hide why a handshake failed. The callback then gets `confirmed: false`, even when the

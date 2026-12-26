@@ -14,7 +14,47 @@ from fastapi_canon import (
     ErrorOptions,
     Feature,
     Router,
+    inspect_app,
 )
+from tests.fixtures.feature_errors import create_app, missing, router
+
+
+def test_feature_errors_cover_dependencies_before_http_and_stream_responses() -> None:
+    app = create_app()
+    paths = app.openapi()["paths"]
+    with TestClient(app) as client:
+        for path in ("/jobs", "/events"):
+            response = client.get(path)
+            assert response.status_code == 404
+            assert response.json()["code"] == "missing"
+            assert "404" in paths[path]["get"]["responses"]
+    assert paths["/events"]["get"]["x-canon-stream"]["problems"] == []
+    for operation in inspect_app(app).operations:
+        (error,) = operation.errors
+        assert (error.code, error.origin) == ("missing", "feature")
+    other = Composition(features=[Feature(name="other", routers=[router])]).build(
+        FastAPI()
+    )
+    assert "404" not in other.openapi()["paths"]["/jobs"]["get"]["responses"]
+
+
+def test_feature_responses_stay_local_under_a_shared_prefix() -> None:
+    public = Router()
+
+    @public.get("/info")
+    async def info() -> str:
+        return "public"
+
+    app = Composition(
+        prefix="/api",
+        features=[
+            Feature(name="jobs", routers=[router], raises=[missing]),
+            Feature(name="public", routers=[public]),
+        ],
+    ).build(FastAPI())
+    paths = app.openapi()["paths"]
+    assert "404" in paths["/api/jobs"]["get"]["responses"]
+    assert "404" not in paths["/api/info"]["get"]["responses"]
 
 
 @pytest.mark.parametrize("inheritance", ["router", "composition"])

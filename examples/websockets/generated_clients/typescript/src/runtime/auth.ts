@@ -25,7 +25,7 @@ export interface ClientAuth {
    */
   onCredentialsExpired?(
     context: AuthContext & { readonly confirmed: boolean },
-  ): void | false | Promise<void | false>;
+  ): void | boolean | Promise<void | boolean>;
 }
 
 const CARRIERS = {
@@ -42,7 +42,8 @@ export function sessionAuth(
   let refreshing: Promise<boolean> | undefined;
   async function snapshot(context: AuthContext) {
     context.signal.throwIfAborted();
-    if (refreshing) await untilAbort(refreshing, context.signal);
+    if (refreshing && context.transport !== "http")
+      await untilAbort(refreshing, context.signal);
     const version = generation;
     const value: AuthCredentials = provider?.getCredentials
       ? await untilAbort(
@@ -61,7 +62,7 @@ export function sessionAuth(
   /** Resolves true once credentials newer than `version` are available. */
   async function expired(
     context: AuthContext,
-    version: number,
+    version = generation,
     confirmed = true,
   ) {
     if (!provider?.onCredentialsExpired) return false;
@@ -88,13 +89,7 @@ export function sessionAuth(
   }
   return {
     credentials: snapshot,
-    renew: async (
-      context: AuthContext,
-      version = generation,
-      confirmed = true,
-    ) => {
-      await expired(context, version, confirmed);
-    },
+    renew: expired,
   };
 }
 

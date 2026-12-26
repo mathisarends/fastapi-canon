@@ -4,6 +4,7 @@ from fastapi import APIRouter
 from starlette.types import ExceptionHandler
 
 from fastapi_canon.error.contributions import error_registries
+from fastapi_canon.error.openapi import InheritedContract
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
 from fastapi_canon.routing import (
@@ -11,6 +12,15 @@ from fastapi_canon.routing import (
     route_provenance,
 )
 from fastapi_canon.traversal import iter_contract_routes
+
+
+def with_feature_errors(router: APIRouter, errors: tuple[AnyError, ...]) -> APIRouter:
+    if not errors:
+        return router
+    wrapper = APIRouter()
+    marker = InheritedContract((), (), feature_errors=errors)
+    wrapper.include_router(router, callbacks=[marker])
+    return wrapper
 
 
 def declared_errors(errors: Sequence[AnyError], *, owner: str) -> tuple[AnyError, ...]:
