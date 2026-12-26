@@ -20,12 +20,50 @@ composition = Composition(features=[feature])
 app = composition.build(FastAPI())
 ```
 
-Jobs start and stop with the app. To run them in their own process:
+Jobs start and stop with the app.
+
+## Run jobs in their own process
+
+`worker()` derives an app that runs only the named groups:
 
 ```python
-app = composition.build(FastAPI(), background=False)  # API process
-await composition.run_background()  # worker process
+# composition.py
+composition = Composition(
+    service="browser-api",
+    features=[capacity, runs],  # with jobs=[capacity_jobs] and jobs=[reaper_jobs]
+)
+scheduler = composition.worker("browser-scheduler", jobs=[capacity_jobs, reaper_jobs])
 ```
+
+```python
+# app.py
+app = composition.build(FastAPI(), jobs=[capacity_jobs])
+```
+
+```python
+# worker.py
+app = scheduler.build(FastAPI())
+app.include_router(health_router)
+```
+
+```console
+uvicorn backend.app:app
+uvicorn backend.worker:app --port 8001
+fastapi-canon check composition --app backend.worker:app
+```
+
+| In the worker | Behavior |
+| --- | --- |
+| Feature routes, WebSockets, MCP, WebRTC | Not mounted |
+| Providers, integrations, middleware, feature lifespans | Same as in the API |
+| Routes you add, such as probes | Use the composition's errors and logging |
+| `check composition` | Checks the worker's own jobs and skips `Feature(checks=)` |
+| A failed `@background.task()` | Shuts down and exits with code 1. The API restarts it. |
+
+`build(app, jobs=False)` starts no jobs. `uvicorn --workers N` starts them N times, in workers
+and in an API with jobs.
+
+## Declare a job
 
 | Decorator | Runs | Dishka scope |
 | --- | --- | --- |
@@ -123,14 +161,13 @@ async def refresh(catalog: Inject[Catalog]) -> None:
 ## Failures and shutdown
 
 Failed passes and items are logged with a [`job_id`](16-logging.md#correlate-background-jobs)
-and the loop continues. In a worker process, a failed listener stops the process.
+and the loop continues. A failed listener restarts in the API and
+[stops a worker](#run-jobs-in-their-own-process).
 
 Running work gets five seconds to finish at shutdown:
 
 ```python
-from fastapi_canon import BackgroundOptions
-
-app = composition.build(FastAPI(), background=BackgroundOptions(grace_seconds=10))
+app = composition.build(FastAPI(), grace_seconds=10)
 ```
 
 Let `CancelledError` propagate.

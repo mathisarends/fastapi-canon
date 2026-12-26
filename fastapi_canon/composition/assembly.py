@@ -8,11 +8,10 @@ from starlette.types import Lifespan
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Installer
 
-from .background import BackgroundOptions
+from .background import BackgroundPlan, BackgroundRun
 from .checks import prepare_composition, raise_check_errors
 from .configuration import (
     CompositionConfig,
-    background_plan,
     gate_results,
     logging_context,
 )
@@ -35,7 +34,7 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
     composition: CompositionConfig,
     finalizers: IntegrationFinalizers,
     *,
-    background: BackgroundOptions | None,
+    background: BackgroundRun,
 ) -> bool:
     raw_app: object = app
     if not isinstance(raw_app, FastAPI):
@@ -88,11 +87,12 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
         app, composition.middleware, outer=composition.outer_middleware
     )
     background_lifespans: tuple[ApplicationLifespan, ...] = ()
-    if background is not None and any(
-        feature.jobs for feature in composition.all_features
-    ):
-        plan = background_plan(composition)
-        background_lifespans = (plan.lifespan(container, background),)
+    if background.groups:
+        plan = BackgroundPlan(background.groups)
+        running = plan.lifespan(
+            container, background.grace_seconds, exit_on_failure=composition.is_worker
+        )
+        background_lifespans = (running,)
     socket_lifespans: tuple[ApplicationLifespan, ...] = ()
     if container is not None and serves_websockets((app.router,)):
         socket_lifespans = (drain_lifespan(container),)

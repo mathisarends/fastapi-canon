@@ -20,7 +20,7 @@ def check_installation(app: FastAPI, installed: Installation) -> CheckReport:
         gate_types=installed.gate_types,
     )
     later = check_later_routes(app, installed)
-    logging = installed.logging
+    logging = None if installed.worker else installed.logging
     current = check_installed(
         app,
         description,

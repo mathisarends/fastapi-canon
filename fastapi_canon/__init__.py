@@ -6,7 +6,6 @@ from ._version import __version__
 if TYPE_CHECKING:
     from .composition import (
         Background,
-        BackgroundOptions,
         Bundle,
         Composition,
         ErrorOptions,
@@ -61,7 +60,6 @@ else:
 
 __all__ = [
     "Background",
-    "BackgroundOptions",
     "BinaryBody",
     "Bundle",
     "CanonResponse",

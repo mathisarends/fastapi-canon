@@ -33,6 +33,22 @@ running `uv run fastapi-canon generate --offline`.
 HTTP transport retries default to zero. Set `retry_attempts=2` or `retryAttempts: 2`
 on the client for two extra attempts on explicitly idempotent operations.
 
+Worker processes are [FastAPI apps](docs/13-background.md#run-jobs-in-their-own-process)
+derived from the shared composition. Declare every group in `Feature(jobs=[...])` and name
+the groups each process runs:
+
+| Replace | With |
+| --- | --- |
+| `build(app, background=False)` | `build(app, jobs=False)` or `jobs=[capacity_jobs]` |
+| `build(app, background=True)` | `build(app)` |
+| `build(app, background=BackgroundOptions(grace_seconds=10))` | `build(app, grace_seconds=10)` |
+| `asyncio.run(composition.run_background())` | `app = composition.worker("scheduler", jobs=[reaper_jobs]).build(FastAPI())` |
+| `python -m backend.scheduler` | `uvicorn backend.scheduler:app` |
+
+A worker runs feature lifespans, which `run_background()` did not. Move loops from a
+lifespan into `Feature(jobs=[...])`, so only the named process starts them. A worker keeps
+running after its listeners return. Use `composition.run(UseCase)` for work that ends.
+
 ### Fixed
 
 - The server log shows why a WebSocket connection closed with `internal_error` after a

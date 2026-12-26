@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import MetaData, Table
 
-from fastapi_canon import BackgroundOptions, Composition, ErrorOptions, Feature
+from fastapi_canon import Background, Composition, ErrorOptions, Feature
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
 from fastapi_canon.integrations import Database, Instrumentation, Mcp, Telemetry, WebRTC
@@ -118,9 +118,9 @@ def test_for_test_shares_an_automatic_integration_with_its_source() -> None:
     [
         pytest.param(
             "jobs",
-            BackgroundOptions(),
+            Background(),
             "jobs must be a sequence of Background",
-            id="job-options",
+            id="bare-jobs",
         ),
         pytest.param(
             "raises", ErrorOptions(), "raises must be a sequence", id="error-options"

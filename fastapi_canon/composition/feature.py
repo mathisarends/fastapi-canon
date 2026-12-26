@@ -215,6 +215,16 @@ def feature_for_test(
     )
 
 
+def feature_for_worker(feature: Feature, groups: Sequence[Background]) -> Feature:
+    return replace(
+        feature,
+        routers=(),
+        jobs=tuple(group for group in feature.jobs if group in groups),
+        mcp_mounts=(),
+        checks=(),
+    )
+
+
 def _validate_lifespan(
     lifespan: DeclaredLifespan | None, *, feature_name: str
 ) -> DeclaredLifespan | None:

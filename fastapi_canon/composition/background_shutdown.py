@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import sys
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager
 
@@ -9,6 +10,7 @@ logger = logging.getLogger(__name__)
 class BackgroundShutdown:
     def __init__(self, grace_seconds: float) -> None:
         self.stopping = False
+        self._exiting = False
         self._grace_seconds = grace_seconds
         self._tasks: set[asyncio.Task[object]] = set()
         self._active: set[asyncio.Task[object]] = set()
@@ -18,6 +20,14 @@ class BackgroundShutdown:
 
     def operation(self) -> AbstractContextManager[None]:
         return self._track(self._active)
+
+    async def exit_process(self) -> None:
+        running = self._tasks.copy()
+        await self.stop()
+        if running:
+            await asyncio.wait(running)
+        self._exiting = True
+        asyncio.get_running_loop().call_soon(sys.exit, 1)
 
     async def stop(self) -> None:
         self.stopping = True
@@ -34,6 +44,16 @@ class BackgroundShutdown:
                 "Cancelling %d unfinished background operations", len(self._active)
             )
             _cancel(self._active)
+
+    @contextmanager
+    def unwinding(self) -> Iterator[None]:
+        try:
+            yield
+        except asyncio.CancelledError:
+            task = asyncio.current_task()
+            if not self._exiting or task is None:
+                raise
+            task.uncancel()
 
     @contextmanager
     def _track(self, tasks: set[asyncio.Task[object]]) -> Iterator[None]:
