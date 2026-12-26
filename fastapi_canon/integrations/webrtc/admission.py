@@ -6,20 +6,19 @@ from typing import Annotated, Any
 
 from dishka import DependencyKey, Scope
 from fastapi import Depends, HTTPException, WebSocket, WebSocketException
-from fastapi.dependencies.models import Dependant
 from fastapi.dependencies.utils import (  # noqa: TID251 -- FastAPI has no public API for its dependency graph
     get_dependant,
-    get_parameterless_sub_dependant,
     solve_dependencies,
 )
 from fastapi.exceptions import WebSocketRequestValidationError
 from starlette.routing import compile_path
 
 from fastapi_canon.diagnostics import CheckIssue, CheckResult, qualified_name
-from fastapi_canon.integration import RouteContext
+from fastapi_canon.integration import EXTERNAL_CONTAINER, RouteContext
 from fastapi_canon.routing import (
+    admission_services,
     gate_scope,
-    injected_resolver_dependency,
+    injected_services,
 )
 
 from .peer import Peer
@@ -41,22 +40,21 @@ def check_session(
 ) -> None:
     check = session_check_name(context.feature, context.path)
     if context.external_container:
-        context.record(CheckResult(check, "skipped"))
+        context.record(CheckResult(check, "skipped", EXTERNAL_CONTAINER))
         return
     path = context.path
-    generator = get_dependant(path=path, call=factory)
-    issues = _missing_services(context, "session", generator, scope=Scope.SESSION)
-    for dependency in context.dependencies:
-        gate = get_parameterless_sub_dependant(depends=dependency, path=path)
-        issues.extend(
-            _missing_services(context, "gate or dependency", gate, scope=Scope.REQUEST)
-        )
+    session = injected_services(get_dependant(path=path, call=factory))
+    issues = _missing_services(context, "session", session, scope=Scope.SESSION)
+    gates = admission_services(context.dependencies, path=path)
+    issues.extend(
+        _missing_services(context, "gate or dependency", gates, scope=Scope.REQUEST)
+    )
     if servers is not None:
-        provider = get_dependant(path=path, call=servers)
+        provider = injected_services(get_dependant(path=path, call=servers))
         issues.extend(
             _missing_services(context, "ICE provider", provider, scope=Scope.REQUEST)
         )
-    for issue in dict.fromkeys(issues):
+    for issue in issues:
         context.report(issue)
     context.record(CheckResult(check, "failed" if issues else "passed"))
 
@@ -127,18 +125,13 @@ def credential_deadline(socket: WebSocket) -> float | None:
 
 
 def _missing_services(
-    context: RouteContext, owner: str, dependant: Dependant, *, scope: Scope
+    context: RouteContext, owner: str, services: tuple[Any, ...], *, scope: Scope
 ) -> list[CheckIssue]:
-    pending = [dependant]
-    missing: set[str] = set()
-    while pending:
-        current = pending.pop()
-        pending.extend(current.dependencies)
-        service = injected_resolver_dependency(current.call)
-        if service is not None and not context.available(
-            DependencyKey(service, ""), scope
-        ):
-            missing.add(qualified_name(service))
+    missing = {
+        qualified_name(service)
+        for service in services
+        if not context.available(DependencyKey(service, ""), scope)
+    }
     return [
         CheckIssue(
             "canon.providers.E004",

@@ -75,6 +75,11 @@ def test_feature_errors_accept_only_error_lists(errors: object, message: str) ->
         Feature(name="items", raises=errors)  # type: ignore[arg-type]  # Verify invalid runtime declarations.
 
 
+def test_feature_cannot_use_the_name_of_application_routes() -> None:
+    with pytest.raises(FeatureConfigurationError, match="reserved for routes added"):
+        Feature(name="<application>")
+
+
 def test_composition_rejects_duplicate_feature_names() -> None:
     with pytest.raises(FeatureConfigurationError, match=r"catalog.*duplicated"):
         Composition(
