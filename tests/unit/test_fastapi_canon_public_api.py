@@ -196,6 +196,7 @@ def test_guide_examples_use_public_imports() -> None:
             ),
         ),
         ("contracts", ("OPENAPI", "route_exporters", "export_contracts")),
+        ("diagnostics", ("CheckContext", "FeatureCheck")),
         ("integrations.database", ("Database", "AlembicMigrations")),
         ("integrations.mcp", ("Mcp", "McpMount")),
         ("integrations.opentelemetry", ("Instrumentation", "Telemetry")),
