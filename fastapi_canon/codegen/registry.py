@@ -7,7 +7,7 @@ from importlib.metadata import EntryPoint, entry_points
 from pathlib import Path
 from typing import Any, Literal, Protocol, cast, runtime_checkable
 
-from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.errors import ConfigurationError, MissingDependencyError
 
 GROUP = "fastapi_canon.generators"
 
@@ -135,7 +135,12 @@ def load_generator(name: str) -> Generator:
             f"Unknown generator {name!r}; installed generators: {available}. "
             "Install the extra or package that provides it."
         )
-    generator: object = registered[name].load()
+    try:
+        generator: object = registered[name].load()
+    except ImportError as error:
+        raise MissingDependencyError(
+            f"Cannot load generator {name!r}: {error}", name=error.name
+        ) from error
     if not isinstance(getattr(generator, "contract", None), str) or not callable(
         getattr(generator, "render", None)
     ):

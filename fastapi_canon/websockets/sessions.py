@@ -221,6 +221,7 @@ class CallSession:
         self._tasks.discard(task)
         if not task.cancelled() and (error := task.exception()) is not None:
             record_error(error)
+            logger.error("WebSocket response failed", exc_info=error)
             self.request_close(ConnectionClose.INTERNAL_ERROR, "internal_error")
 
     def _call_done(
@@ -244,8 +245,9 @@ class CallSession:
         except Disconnect as error:
             self.client_closed = True
             self.request_close(error.code, error.reason, error.raw_close_code)
-        except Exception as error:  # noqa: BLE001 -- adapter and request failures must close the connection
+        except Exception as error:
             record_error(error)
+            logger.exception("WebSocket reader failed")
             self.request_close(ConnectionClose.INTERNAL_ERROR, "internal_error")
 
     async def _read_frame(self, frame: str | bytes) -> bool:

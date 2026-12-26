@@ -120,11 +120,12 @@ class RegisteredRoute(IntegrationRoute):
         prefix = _provider_prefix(context.feature, context.path)
         try:
             requirements = tuple(self._roots())
-        except Exception:  # noqa: BLE001 -- user handler signatures may fail inspection
+        except Exception as error:  # noqa: BLE001 -- user handler signatures may fail inspection
             context.report(
                 CheckIssue(
                     "canon.providers.E002",
-                    f"Dependencies at {context.path!r} could not be inspected",
+                    f"Dependencies at {context.path!r} could not be inspected "
+                    f"({type(error).__name__})",
                     "Check the router operations and handler signatures.",
                     feature_names=(context.feature,),
                     locations=(f"WEBSOCKET {context.path}",),

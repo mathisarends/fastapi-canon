@@ -33,6 +33,14 @@ running `uv run fastapi-canon generate --offline`.
 HTTP transport retries default to zero. Set `retry_attempts=2` or `retryAttempts: 2`
 on the client for two extra attempts on explicitly idempotent operations.
 
+### Fixed
+
+- The server log shows why a WebSocket connection closed with `internal_error` after a
+  failed receive or a result that cannot be serialized.
+- `fastapi-canon generate` names the module that a generator could not import.
+- Checks that cannot complete name the exception type, for example
+  `canon.checks.E001` for a failing feature check.
+
 ## 0.47.0 - 2026-12-25
 
 ### Breaking changes
