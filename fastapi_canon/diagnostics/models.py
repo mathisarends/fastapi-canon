@@ -184,15 +184,6 @@ class CheckReport:
         )
 
 
-@dataclass(frozen=True, slots=True)
-class CheckContext:
-    composition: CompositionInfo
-    feature: FeatureInfo
-
-
-type FeatureCheck = Callable[[CheckContext], tuple[CheckIssue, ...] | list[CheckIssue]]
-
-
 def qualified_name(value: object) -> str:
     subject = value if hasattr(value, "__qualname__") else type(value)
     return (

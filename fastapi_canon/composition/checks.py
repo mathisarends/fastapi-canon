@@ -74,7 +74,6 @@ from .routes import (
     check_operation_ids,
     describe_features,
     prepare_feature_routers,
-    run_feature_checks,
     validated_schema,
 )
 
@@ -241,15 +240,6 @@ class _CheckComposition:
             self.checks.extend(
                 skipped_provider_checks(self.app, self.composition, self.routers)
             )
-        if self.description is not None:
-            run_feature_checks(
-                self.composition.all_features,
-                self.description,
-                self.issues,
-                checks=self.checks,
-            )
-        elif any(feature.checks for feature in self.composition.all_features):
-            self.checks.append(CheckResult("checks.feature", "skipped"))
         return self._preparation()
 
     @property
@@ -483,8 +473,6 @@ class _CheckComposition:
     @cached_property
     def _can_reuse_schema(self) -> bool:
         if self.container is not None or self.installers:
-            return False
-        if any(feature.checks for feature in self.composition.all_features):
             return False
         if type(self.app) is not FastAPI or type(self.app.router) is not APIRouter:
             return False
