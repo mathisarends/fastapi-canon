@@ -4,7 +4,7 @@ Apply the **Breaking changes** of each release in the [changelog](../CHANGELOG.m
 check the app and regenerate its clients:
 
 ```console
-uv add "fastapi-canon~=0.47.0"
+uv add "fastapi-canon~=0.48.0"
 fastapi-canon check composition --app app.main:app
 fastapi-canon check errors src --fail-on warning --require-complete
 fastapi-canon generate --check --diff
@@ -15,7 +15,20 @@ Keep old client manifests until the first generation finishes.
 
 ## Update an application
 
-[0.47.0](../CHANGELOG.md#0470---2026-12-25) at a glance:
+| Before | Now |
+| --- | --- |
+| `Feature(checks=[...])` | [Test `inspect_app(app)`](23-checks-and-diagnostics.md#test-which-operations-are-public) |
+| `build(app, background=False)` | `build(app, jobs=False)` |
+| `composition.run_background()` | [Build a worker app](13-background.md#run-jobs-in-their-own-process) |
+| `name="List tasks"` | `summary="List tasks"` |
+| `openapi_extra={"x-canon-idempotent": True}` | `idempotent=True` |
+| `api.tasks.get({ taskId: 42 })` | `api.tasks.get({ taskId: TaskId.parse(42) })` for [typed IDs](26-typescript-client.md#typed-ids) |
+| `onCredentialsExpired: () => api.auth.refresh()` | `onCredentialsExpired: ({ client, signal }) => client.auth.refresh({ signal })` |
+| `settings.retries is None` | `"retries" not in settings.model_fields_set` for an omitted field |
+
+### Earlier migrations
+
+[Router and feature changes](../CHANGELOG.md#0470---2026-12-25)
 
 | Before | Now |
 | --- | --- |

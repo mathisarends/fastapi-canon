@@ -3,7 +3,7 @@ import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from itertools import chain
-from typing import Any, Self
+from typing import Any, NamedTuple, Self
 
 from fastapi_canon.codegen.errors import UnsupportedContractError, located
 from fastapi_canon.codegen.http_contract import (
@@ -111,23 +111,22 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:  # n
     target = path_expression(path)
     options = {Code(text="...options"): None, **parts}
     arguments = (input_argument(inputs, required=required),) if inputs else ()
-    result = " | ".join(dict.fromkeys(result_types)) or "never"
     member = operation_path(source)
     imports = {"http", "path"} if target.startswith("path`") else {"http"}
     if types.references != referenced:
         imports.add("models")
+    statement = call(
+        f"return Resource.context(this).http.{method}",
+        [target, options, "true"] if endpoint.idempotent else [target, options],
+        BODY_INDENT,
+    )
+    result = _http_result(result_types, statement)
     return SdkOperation(
         path=tuple(map(identifier, member)),
         source="http:" + source,
         arguments=(*arguments, Argument(text="options?: HttpOptions")),
-        returns=f"Promise<{result}>",
-        body=(
-            call(
-                f"return Resource.context(this).http.{method}",
-                [target, options, "true"] if endpoint.idempotent else [target, options],
-                BODY_INDENT,
-            ),
-        ),
+        returns=f"Promise<{result.annotation}>",
+        body=(result.statement,),
         imports=frozenset(imports),
         doc=operation_doc(
             endpoint.summary,
@@ -164,6 +163,19 @@ def _template_part(index: int, part: str) -> str:
     return part.replace("`", "\\`").replace("${", "\\${")
 
 
+class _HttpResult(NamedTuple):
+    annotation: str
+    statement: str
+
+
+def _http_result(variants: list[str], statement: str) -> _HttpResult:
+    if "null" in variants and set(variants) <= {"null", "void"}:
+        return _HttpResult(
+            "void", statement.removesuffix(";") + ".then(() => undefined);"
+        )
+    return _HttpResult(" | ".join(dict.fromkeys(variants)) or "never", statement)
+
+
 def _response_types(
     types: SchemaTypes, responses: Mapping[str, tuple[HttpContent, ...]]
 ) -> tuple[list[str], dict[str, list[str]]]:
@@ -189,8 +201,6 @@ def _response_types(
                 else:
                     variants.append("Blob")
         statuses[status] = media
-    if set(variants) <= {"null", "void"}:
-        variants = ["void"] if variants else []
     return variants, statuses
 
 

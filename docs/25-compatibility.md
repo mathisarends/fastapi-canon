@@ -21,7 +21,7 @@ print(__version__)
 Before 1.0, a minor release can break. Bound the minor version you tested:
 
 ```console
-uv add "fastapi-canon~=0.47.0"
+uv add "fastapi-canon~=0.48.0"
 ```
 
 ## Verification scope

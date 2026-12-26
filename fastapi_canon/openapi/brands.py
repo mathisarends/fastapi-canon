@@ -1,5 +1,14 @@
 from types import NoneType, UnionType
-from typing import Annotated, Any, NamedTuple, NewType, Union, get_args, get_origin
+from typing import (
+    Annotated,
+    Any,
+    NamedTuple,
+    NewType,
+    TypeAliasType,
+    Union,
+    get_args,
+    get_origin,
+)
 from uuid import UUID
 
 from fastapi import FastAPI
@@ -24,16 +33,16 @@ def export_brands(app: FastAPI, document: dict[str, Any]) -> None:
                 annotate(route, operation)
 
 
-class _ModelUse(NamedTuple):
+class _SchemaUse(NamedTuple):
     reference: str
-    model: type[BaseModel]
+    declaration: type[BaseModel] | TypeAliasType
     output: bool
 
 
 class _AnnotateOperation:
     def __init__(self, schemas: dict[str, Any]) -> None:
         self._schemas = schemas
-        self._visited: set[_ModelUse] = set()
+        self._visited: set[_SchemaUse] = set()
         self._declarations: dict[str, NewType] = {}
 
     def __call__(self, route: APIRoute, operation: dict[str, Any]) -> None:
@@ -76,8 +85,10 @@ class _AnnotateOperation:
             self._union(args, schema, output=output)
         elif isinstance(annotation, NewType):
             self._scalar(annotation, schema)
-        elif isinstance(annotation, type) and issubclass(annotation, BaseModel):
-            self._model(annotation, schema, output=output)
+        elif isinstance(annotation, TypeAliasType) or (
+            isinstance(annotation, type) and issubclass(annotation, BaseModel)
+        ):
+            self._named(annotation, schema, output=output)
         elif args and "items" in schema:
             self._visit(args[0], schema["items"], output=output)
         elif len(args) == 2 and "additionalProperties" in schema:
@@ -100,20 +111,29 @@ class _AnnotateOperation:
             for member, variant in zip(members, variants, strict=True):
                 self._visit(member, variant, output=output)
 
-    def _model(
-        self, model: type[BaseModel], schema: dict[str, Any], *, output: bool
+    def _named(
+        self,
+        declaration: type[BaseModel] | TypeAliasType,
+        schema: dict[str, Any],
+        *,
+        output: bool,
     ) -> None:
         if ref := schema.get("$ref"):
-            use = _ModelUse(ref, model, output)
+            use = _SchemaUse(ref, declaration, output)
             if use in self._visited:
                 return
             self._visited.add(use)
             schema = self._schemas.get(ref.removeprefix("#/components/schemas/"), {})
-        if issubclass(model, RootModel):
-            self._visit(model.model_fields["root"].annotation, schema, output=output)
+        if isinstance(declaration, TypeAliasType):
+            self._visit(declaration.__value__, schema, output=output)
+            return
+        if issubclass(declaration, RootModel):
+            self._visit(
+                declaration.model_fields["root"].annotation, schema, output=output
+            )
             return
         properties = schema.get("properties", {})
-        for name, field in model.model_fields.items():
+        for name, field in declaration.model_fields.items():
             alias = field.serialization_alias if output else field.validation_alias
             key = alias if isinstance(alias, str) else name
             self._visit(field.annotation, properties.get(key), output=output)

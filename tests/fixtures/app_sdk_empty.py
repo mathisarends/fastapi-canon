@@ -35,6 +35,11 @@ async def cancel() -> None:
     received.append("cancel")
 
 
+@router.get("/current")
+async def current() -> str | None:
+    return None
+
+
 @router.ws.method()
 async def stop() -> None:
     received.append("stop")

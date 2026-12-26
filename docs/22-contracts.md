@@ -103,11 +103,20 @@ credentials.
 ```python
 from typing import NewType
 
+from fastapi_canon import Router
+
+tasks = Router(namespace="tasks")
 TaskId = NewType("TaskId", int)
+type TaskIds = list[TaskId]
+
+
+@tasks.get("/recent")
+async def recent() -> TaskIds:
+    return [TaskId(42)]
 ```
 
 ```json
-{"type": "integer", "x-canon-brand": "TaskId"}
+{"type": "array", "items": {"type": "integer", "x-canon-brand": "TaskId"}}
 ```
 
 Use unique names for `NewType` declarations over `int`, `str` or `UUID`. Canon preserves them
