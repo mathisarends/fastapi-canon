@@ -10,7 +10,12 @@ With cookies in a browser:
 const api = createClient({
   baseUrl: "/",
   credentials: "include",
-  auth: { onCredentialsExpired: renewSession },
+  auth: {
+    async onCredentialsExpired({ client, signal, url }) {
+      if (url.pathname.endsWith("/auth/login")) return false;
+      await client.auth.refresh({ signal });
+    },
+  },
 });
 ```
 
@@ -33,23 +38,19 @@ const api = createClient({
 
 | When credentials expire | What happens |
 | --- | --- |
-| HTTP and SSE | Requests already in flight share one refresh. GET and HEAD retry once. |
-| HTTP started during refresh | Uses current credentials once. A 401 goes straight to the caller. |
-| Other HTTP methods | The original 401, unless `auth.allowWriteRetry(...)` returns `true` |
-| WebSocket closed with `credentials_expired` | Reconnects after renewal. Returning `false` preserves the close reason. |
-| WebSocket handshake refused | Retries once after renewal. Returning `false` preserves the failure. |
+| GET, HEAD and SSE reads in flight | Share one renewal and retry once |
+| Other methods in flight | The original 401, unless `auth.allowWriteRetry(...)` returns `true` |
+| Any call started during renewal | Waits, then goes out with the new credentials |
+| Renewal exceeds `auth.renewalTimeoutMs` | `TransportError`. 30 seconds by default, `null` waits without limit. |
+| WebSocket closed with `credentials_expired`, or handshake refused | Connects again after renewal, a handshake once. `false` keeps the failure. |
 
-The callback can use the same HTTP client. Return `false` to keep the original 401.
+- Return `false` to decline one request. Other waiting calls then ask for themselves.
+- Throw to end the renewal for all. Waiting calls fail with their 401 and the error in `cause`.
 
-```ts
-async onCredentialsExpired({ url, signal }) {
-  if (url.pathname.endsWith("/auth/login")) return false;
-  await api.auth.refresh({ signal });
-},
-```
+Inside the callback, call only `client`. Calls on `api` fail, or never end with `null`.
 
-Browsers hide why a handshake failed. The callback then gets `confirmed: false`, even when the
-server is down, so do not sign the user out on that alone.
+Browsers hide why a handshake failed. With `confirmed: false` the server may be down, so do not
+sign the user out.
 
 ## Reconnect
 
@@ -65,6 +66,22 @@ for await (const event of await api.home.watch({ signal })) apply(event);
 - Set a limit for browsers. They also retry a server that always refuses.
 - Sent calls are never repeated.
 
+## Timeouts
+
+```ts
+const api = createClient({ baseUrl, timeoutMs: 15_000 });
+await api.projects.get({ projectId: 42 }, { timeoutMs: 3_000 });
+```
+
+| Transport | `timeoutMs` covers |
+| --- | --- |
+| HTTP | The whole call with renewal, retries and body. `null` disables it. |
+| SSE | Opening the stream. Override with `openTimeoutMs`. Limit quiet streams with `idleTimeoutMs`. |
+| WebSocket | Nothing. Set [`requestTimeoutMs`](websockets/08-clients.md#connection-options). |
+| WebRTC | Nothing. Pass [`timeoutMs`](11-webrtc.md) to the viewer. |
+
+Unlimited by default.
+
 ## HTTP
 
 | Response | Result |
@@ -77,8 +94,9 @@ for await (const event of await api.home.watch({ signal })) apply(event);
 | Other HTTP error response | `HttpError` |
 | Undeclared media type or invalid JSON | `ProtocolError` |
 | Connection failure | `TransportError` with the original error in `cause` |
+| Timeout | `HttpTimeoutError`, a `TransportError` with code `request_timeout` |
 
-Pass `headers`, `signal`, `keepalive` or `cache` for one request:
+Pass `headers`, `signal`, `timeoutMs`, `keepalive` or `cache` for one request:
 
 ```ts
 await api.sessions.end({ sessionId: id }, { keepalive: true });
@@ -86,6 +104,24 @@ await api.sessions.end({ sessionId: id }, { keepalive: true });
 
 For several request media types, pass `body: { contentType, value }`. Uploads accept `File` or
 `Blob`.
+
+A custom `fetch` can throw its own `ApiError`:
+
+```ts
+import { ApiError, createClient } from "@example/projects";
+
+class OfflineError extends ApiError {}
+
+const api = createClient({
+  baseUrl,
+  fetch: async (input, init) => {
+    if (!navigator.onLine) throw new OfflineError("You are offline");
+    return fetch(input, init);
+  },
+});
+```
+
+HTTP calls and SSE streams pass it on unchanged.
 
 ## Typed IDs
 
@@ -134,8 +170,7 @@ project.labels["external_id"]; // dictionary keys stay unchanged
 
 ## Problems
 
-Calls throw. Handle declared problems locally and rethrow authentication failures
-for a central handler if your app prefers.
+Calls throw. Handle declared problems locally and rethrow the rest:
 
 ```ts
 import { type TasksGetProblem, problemFrom } from "@example/projects";
@@ -169,6 +204,5 @@ switch (problem?.code) {
 }
 ```
 
-`problemFrom(error)` works across HTTP, SSE and WebSockets. Pass a code to narrow
-centrally, for example `problemFrom(error, "login_required")`.
-See the [error classes](06-codegen.md#errors-in-clients).
+`problemFrom(error)` works across HTTP, SSE and WebSockets. Pass a code to narrow:
+`problemFrom(error, "login_required")`. See the [error classes](06-codegen.md#errors-in-clients).

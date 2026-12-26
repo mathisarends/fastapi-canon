@@ -1,3 +1,4 @@
+import type { createClient } from "./client.js";
 import { sessionAuth, type ClientAuth, type ClientConfig } from "./runtime/auth.js";
 import { createClient as createStreams } from "./runtime/sse/client.js";
 
@@ -37,13 +38,27 @@ function resolveBaseUrl(value: string): string {
   return url.href;
 }
 
-export function makeContext(options: ClientOptions): Context {
+/** The options of the client that a credential renewal calls. */
+function renewalOptions({ auth, ...options }: ClientOptions): ClientOptions {
+  return {
+    ...options,
+    ...(auth?.getCredentials && {
+      auth: { getCredentials: context => auth.getCredentials?.(context) ?? {} },
+    }),
+  };
+}
+
+export function makeContext(options: ClientOptions, create: typeof createClient): Context {
   const config = {
     ...options,
     baseUrl: resolveBaseUrl(options.baseUrl),
   };
   const life = new AbortController();
-  const auth = sessionAuth(config, config.auth, life.signal);
+  const auth = sessionAuth(config, config.auth, life.signal, () => create(renewalOptions(options)));
+  function callSignal(signal?: AbortSignal): AbortSignal {
+    auth.checkCaller(signal);
+    return signal ? AbortSignal.any([life.signal, signal]) : life.signal;
+  }
   let closing: Promise<void> | undefined;
   function close(): Promise<void> {
     if (!closing) {
@@ -54,7 +69,7 @@ export function makeContext(options: ClientOptions): Context {
   }
   const context: Context = {
     close,
-    signal: signal => signal ? AbortSignal.any([life.signal, signal]) : life.signal,
+    signal: callSignal,
     sse: createStreams({...config, fetch: auth.fetchFor("sse")}),
   };
   return context;

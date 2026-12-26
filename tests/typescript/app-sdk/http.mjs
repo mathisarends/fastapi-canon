@@ -222,7 +222,7 @@ try {
         return Response.json({ base: "ok" });
       },
       auth: {
-        async onCredentialsExpired() {
+        async onCredentialsExpired({ client }) {
           await Promise.resolve();
           const renewal = client.wire.body({
             body: { contentType: "text/plain", value: "renew" },
@@ -260,10 +260,10 @@ try {
       return Response.json({ base: "ok" });
     },
     auth: {
-      async onCredentialsExpired() {
+      async onCredentialsExpired({ client }) {
         refreshing.resolve();
         await resume.promise;
-        await cancellable.wire.body({
+        await client.wire.body({
           body: { contentType: "text/plain", value: "renew" },
         });
         renewed.resolve();

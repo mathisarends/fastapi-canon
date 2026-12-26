@@ -93,6 +93,27 @@ running after its listeners return. Use `composition.run(UseCase)` for work that
   `null` results were `null`. A returned value other than a `Response` fails with 500:
   annotate the handler with its type.
 
+In the TypeScript SDK, call the API through the `client` that `onCredentialsExpired`
+receives. Regenerate, then replace the outer client in every callback:
+
+```ts
+// Before
+onCredentialsExpired: ({ signal }) => api.auth.refresh({ signal }),
+// After
+onCredentialsExpired: ({ client, signal }) => client.auth.refresh({ signal }),
+```
+
+- Set `renewalTimeoutMs: null` on `auth` when renewing can take longer than 30 seconds.
+- Calls started during a renewal wait for it. Remove a second refresh client or a `fetch`
+  that waits.
+- When the callback throws, calls now fail with their 401 and the error in `cause`. In
+  Python, catch the 401 instead of the error from `on_credentials_expired` and read
+  `__cause__`.
+- An `ApiError` from a custom `fetch` reaches SSE callers unchanged. Stop unwrapping `cause`.
+- `openTimeoutMs` and `idleTimeoutMs` throw `HttpTimeoutError` instead of a `DOMException`
+  named `TimeoutError`, and reject values that are not positive.
+- Rename models called `HttpTimeoutError` with `model-names`.
+
 ### Added
 
 - `CheckResult.reason` and `check composition` say why a check is `skipped`.
@@ -102,6 +123,8 @@ running after its listeners return. Use `composition.run(UseCase)` for work that
   operation whose finding passes through its function.
 - `Annotated[bytes, BinaryBody("image/jpeg")]` delivers the whole body. Set `max_body_size=`
   on the route or its router.
+- `timeoutMs` on the TypeScript client and on each HTTP call, reported as
+  [`HttpTimeoutError`](docs/26-typescript-client.md#timeouts).
 
 ### Fixed
 
@@ -123,6 +146,8 @@ running after its listeners return. Use `composition.run(UseCase)` for work that
   messages show an assignment that repairs an expression receiver.
 - `check errors` follows classes and callable instances in `Depends()` and `Security()`.
 - `BinaryBody` works inside a `type` alias.
+- TypeScript calls started during a credential renewal no longer fail with a false 401.
+- Generated clients read credentials again when a renewal finished during the lookup.
 
 ## 0.47.0 - 2026-12-25
 

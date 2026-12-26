@@ -9,7 +9,7 @@ export interface AutomationClient extends AsyncDisposable {
 }
 
 export function createClient(config: ClientOptions): AutomationClient {
-  const ctx = makeContext(config);
+  const ctx = makeContext(config, createClient);
   return {
     browser: new BrowserApi(ctx),
     tasks: new TasksApi(ctx),

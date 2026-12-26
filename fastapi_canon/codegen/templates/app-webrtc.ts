@@ -72,6 +72,7 @@ export function viewers(
     request: ViewerRequest,
     options: ViewerOptions = {},
   ): Promise<ViewerSession> => {
+    auth.checkCaller(options.signal);
     const { path, query } = request;
     const timeoutMs = options.timeoutMs ?? request.timeoutMs;
     checkTimeout(timeoutMs);
