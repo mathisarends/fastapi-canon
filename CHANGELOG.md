@@ -43,9 +43,13 @@ onCredentialsExpired: ({ signal }) => api.auth.refresh({ signal }),
 onCredentialsExpired: ({ client, signal }) => client.auth.refresh({ signal }),
 ```
 
+- Set `renewalTimeoutMs: null` on `auth` when renewing can take longer than 30 seconds.
 - Calls started during a renewal wait for it. Remove a second refresh client or a `fetch`
   that waits.
-- When the callback throws, reads now fail with their 401 and the error in `cause`.
+- When the callback throws, reads now fail with their 401 and the error in `cause`. In
+  Python, catch the 401 instead of the error from `on_credentials_expired` and read
+  `__cause__`.
+- An `ApiError` from a custom `fetch` reaches SSE callers unchanged. Stop unwrapping `cause`.
 - `openTimeoutMs` and `idleTimeoutMs` throw `HttpTimeoutError` instead of a `DOMException`
   named `TimeoutError`, and reject values that are not positive.
 - Rename models called `HttpTimeoutError` with `model-names`.

@@ -50,6 +50,16 @@ class AuthSession:
             raise RuntimeError("The client is closed")
         return headers, version
 
+    async def settle(self) -> Exception | None:
+        failure: Exception | None = None
+        while (pending := self._refreshing) and self._owner.get() is not pending:
+            failure = None
+            try:
+                await self._wait_for_refresh(pending)
+            except Exception as error:  # noqa: BLE001 -- the 401 reports it as its cause
+                failure = error
+        return failure
+
     async def renew(self, context: AuthContext, version: int) -> bool:
         callback = self.provider.on_credentials_expired
         if callback is None or (

@@ -40,15 +40,15 @@ const api = createClient({
 | --- | --- |
 | GET, HEAD and SSE reads in flight | Share one renewal and retry once |
 | Other methods in flight | The original 401, unless `auth.allowWriteRetry(...)` returns `true` |
-| Any call started during renewal | Waits up to 30 seconds, then goes out with the new credentials |
-| Renewal throws | Waiting calls fail with their 401. `error.cause` holds the reason. |
-| Renewal returns `false` | The original 401. Calls that waited may ask once for themselves. |
+| Any call started during renewal | Waits, then goes out with the new credentials |
+| Wait exceeds `auth.renewalTimeoutMs` | `TransportError`. The default is 30 seconds, `null` waits without a limit. |
 | WebSocket closed with `credentials_expired` | Reconnects after renewal. Returning `false` preserves the close reason. |
 | WebSocket handshake refused | Retries once after renewal. Returning `false` preserves the failure. |
 
-Inside the callback, call only `client`. It never waits or renews, and closes when the callback
-ends. Calls on `api` would wait for themselves. They fail at once with the callback's `signal`,
-otherwise after 30 seconds.
+- Return `false` to decline one request. Other waiting calls then ask for themselves.
+- Throw to end the renewal for all. Each waiting call fails with its 401 and the error in `cause`.
+
+Inside the callback, call only `client`. Calls on `api` fail, or never end with `null`.
 
 Browsers hide why a handshake failed. The callback then gets `confirmed: false`, even when the
 server is down, so do not sign the user out on that alone.

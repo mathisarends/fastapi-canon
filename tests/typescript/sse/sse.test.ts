@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createClient, HttpError, HttpTimeoutError, ProblemError, ProtocolError, EventStreamParseError, TransportError } from "../../../examples/sse/agent_runs/generated/src/index.js";
+import { ApiError, createClient, HttpError, HttpTimeoutError, ProblemError, ProtocolError, EventStreamParseError, TransportError } from "../../../examples/sse/agent_runs/generated/src/index.js";
 import { parseSSE, stream, appendQuery, setHeader } from "../../../examples/sse/agent_runs/generated/src/runtime/sse/transport/sse.js";
 
 const encoder = new TextEncoder();
@@ -233,6 +233,14 @@ test("unusable answers are protocol errors and network failures transport errors
   for (const [fetch, expected] of implementations) {
     await assert.rejects(collect(stream({ baseUrl: "http://example.test", fetch }, { path: "/", method: "GET" })), expected);
   }
+});
+
+test("an ApiError from a custom fetch reaches the caller unchanged", async () => {
+  class OfflineError extends ApiError {}
+  const offline = new OfflineError("offline");
+  const fetch: typeof globalThis.fetch = async () => { throw offline; };
+  const events = stream({ baseUrl: "http://example.test", fetch }, { path: "/", method: "GET" });
+  await assert.rejects(collect(events), (error) => error === offline);
 });
 
 test("a broken network stream preserves the transport error type", async () => {

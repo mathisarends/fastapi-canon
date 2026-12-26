@@ -73,7 +73,8 @@ async with ProjectsClient(base_url, http_client=http, auth=auth) as api:
 ```
 
 `read_headers` returns headers. `renew_session` may call HTTP methods on `api`.
-A nested 401 reaches the callback without another refresh. Return `False` to decline.
+A nested 401 reaches the callback without another refresh. Return `False` to decline one
+request. Raise to end the renewal: waiting reads fail with their 401 and the error as cause.
 
 ## One TypeScript package
 

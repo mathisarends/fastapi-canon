@@ -194,6 +194,7 @@ export function makeContext(options: ClientOptions, create: typeof createClient)
     ? openWebSocket(life.signal, { lazy: true })
     : undefined;
   async function websocket(): Promise<WebSocketClient> {
+    auth.checkCaller();
     life.signal.throwIfAborted();
     if (!opening) {
       const pending: Promise<WebSocketClient> = openWebSocket(life.signal, {lazy: true}).catch(error => {
@@ -216,6 +217,7 @@ export function makeContext(options: ClientOptions, create: typeof createClient)
   }
   const connections = new Set<WebSocketClient>();
   async function connect(names: ConnectionOptions["openConnections"], options: WebSocketConnectOptions = {}, pathVariables?: ConnectionOptions["pathVariables"]): Promise<Connection> {
+    auth.checkCaller(options.signal);
     life.signal.throwIfAborted();
     const ended = new AbortController();
     const lifetime = AbortSignal.any([life.signal, ended.signal, ...(options.signal ? [options.signal] : [])]);

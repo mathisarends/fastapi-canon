@@ -5,7 +5,7 @@ import { createClient, HttpError, TransportError } from "@example/api";
 const write = { body: { contentType: "text/plain", value: "data" } };
 
 /** A cookie session that only a POST to /body renews. */
-function application(onCredentialsExpired, { refreshStatus = 200 } = {}) {
+function application(onCredentialsExpired, { refreshStatus = 200, ...auth } = {}) {
   const sent = [];
   let current = false;
   let running = 0;
@@ -15,6 +15,7 @@ function application(onCredentialsExpired, { refreshStatus = 200 } = {}) {
     baseUrl: "https://example.test",
     credentials: "include",
     auth: {
+      ...auth,
       async onCredentialsExpired(context) {
         assert.equal(++running, 1);
         renewals++;
@@ -75,23 +76,29 @@ const unauthorized = (check = () => {}) => (error) => {
 
 // A failed renewal decides every request that waited for it.
 {
-  const failure = new Error("refresh failed");
   const resume = Promise.withResolvers();
-  const app = application(async () => {
-    await resume.promise;
-    throw failure;
-  });
+  const app = application(
+    async ({ client }) => {
+      await resume.promise;
+      await refresh(client);
+    },
+    { refreshStatus: 401 },
+  );
   const calls = [app.api.wire.shared()];
   await app.started;
   calls.push(app.api.wire.shared(), app.api.wire.body(write));
   const settled = Promise.all(
     calls.map((call) =>
-      assert.rejects(call, unauthorized((cause) => assert.equal(cause, failure))),
+      assert.rejects(
+        call,
+        unauthorized((cause) => assert.equal(cause.status, 401)),
+      ),
     ),
   );
   resume.resolve();
   await settled;
   assert.equal(app.renewals(), 1);
+  assert.equal(app.sent.filter((entry) => entry === "refresh").length, 1);
   await app.api.close();
 }
 
@@ -115,8 +122,14 @@ const unauthorized = (check = () => {}) => (error) => {
 }
 
 // Calling the outer client from the callback fails instead of deadlocking.
-{
-  const app = application((context, api) => refresh(api, { signal: context.signal }));
+for (const callback of [
+  (_, api) => refresh(api),
+  async ({ signal }, api) => {
+    await Promise.resolve();
+    await refresh(api, { signal });
+  },
+]) {
+  const app = application(callback);
   await assert.rejects(
     app.api.wire.shared(),
     unauthorized((cause) => {
@@ -126,23 +139,54 @@ const unauthorized = (check = () => {}) => (error) => {
   );
   await app.api.close();
 }
-{
+for (const [options, limit] of [
+  [{}, 30_000],
+  [{ renewalTimeoutMs: 5_000 }, 5_000],
+]) {
   mock.timers.enable({ apis: ["setTimeout"] });
-  const app = application((_, api) => refresh(api));
+  const app = application(async (_, api) => {
+    await Promise.resolve();
+    await refresh(api);
+  }, options);
   const call = assert.rejects(
     app.api.wire.shared(),
     unauthorized((cause) => {
       assert.ok(cause instanceof TransportError);
       assert.equal(cause.code, "credentials_renewal_timeout");
+      assert.match(cause.message, new RegExp(`${limit} ms`));
     }),
   );
   await app.started;
   await new Promise((resolve) => setImmediate(resolve));
-  mock.timers.tick(30_000);
+  mock.timers.tick(limit);
   await call;
   mock.timers.reset();
   await app.api.close();
 }
+
+// Without a limit, calls wait as long as the user needs to sign in.
+{
+  mock.timers.enable({ apis: ["setTimeout"] });
+  const signedIn = Promise.withResolvers();
+  const app = application(
+    async ({ client }) => {
+      await signedIn.promise;
+      await refresh(client);
+    },
+    { renewalTimeoutMs: null },
+  );
+  const first = app.api.wire.shared();
+  await app.started;
+  const late = app.api.wire.shared();
+  mock.timers.tick(600_000);
+  signedIn.resolve();
+  for (const { base } of await Promise.all([first, late]))
+    assert.equal(base, "ok");
+  mock.timers.reset();
+  await app.api.close();
+}
+for (const renewalTimeoutMs of [0, NaN, 2 ** 31])
+  assert.throws(() => application(() => {}, { renewalTimeoutMs }), RangeError);
 
 // Closing the client ends the calls of a running renewal.
 {

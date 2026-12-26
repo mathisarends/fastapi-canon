@@ -44,7 +44,8 @@ export interface ClientAuth {
   /**
    * Renew the credentials, or return `false` to report the original 401.
    * Call the API through `client`. Its calls neither wait for this renewal nor
-   * start another. Calls on any other client wait for the renewal to finish.
+   * start another, and it closes when the callback ends. Calls on any other
+   * client wait for the renewal to finish.
    * `confirmed` is false when a WebSocket handshake failed without a visible
    * status. The credentials may have expired, or the server may be down.
    */
@@ -54,6 +55,12 @@ export interface ClientAuth {
       readonly confirmed: boolean;
     },
   ): void | boolean | Promise<void | boolean>;
+  /**
+   * Limit for calls that wait for a running renewal, 30 seconds by default.
+   * `null` removes it, for example while the user signs in again.
+   * A callback that calls the outer client then waits for itself forever.
+   */
+  readonly renewalTimeoutMs?: number | null;
 {% if fetch %}
   /** Allow one retry of an otherwise non-retried method for a specific endpoint. */
   allowWriteRetry?(context: AuthContext & { readonly method: string }): boolean;
@@ -69,8 +76,6 @@ const CARRIERS = {
 {% endif %}
 } as const;
 
-const RENEWAL_WAIT_MS = 30_000;
-
 export function sessionAuth(
 {% if fetch %}
   config: ClientConfig,
@@ -83,25 +88,40 @@ export function sessionAuth(
   // Validates the default before the first call needs it.
   expireAfter(config.timeoutMs, () => {})();
 {% endif %}
+  const renewalTimeoutMs =
+    provider?.renewalTimeoutMs === undefined
+      ? 30_000
+      : provider.renewalTimeoutMs;
+  if (
+    renewalTimeoutMs !== null &&
+    !(renewalTimeoutMs > 0 && renewalTimeoutMs <= 2_147_483_647)
+  )
+    throw new RangeError(
+      "renewalTimeoutMs must be a positive timer duration or null",
+    );
   let generation = 0;
   let refreshing: Promise<boolean> | undefined;
   let renewalSignal: AbortSignal | undefined;
+  let invoking = false;
   /** Returns the error of a failed renewal, whose credentials stay in use. */
   async function settled(signal: AbortSignal) {
     let failure: { readonly error: unknown } | undefined;
     if (!refreshing) return failure;
     const limit = new AbortController();
-    const timer = setTimeout(
-      () =>
-        limit.abort(
-          new TransportError(
-            `The credential renewal did not finish within ${RENEWAL_WAIT_MS} ms. ` +
-              "Inside onCredentialsExpired, call the client it receives.",
-            { code: "credentials_renewal_timeout" },
-          ),
-        ),
-      RENEWAL_WAIT_MS,
-    );
+    const timer =
+      renewalTimeoutMs === null
+        ? undefined
+        : setTimeout(
+            () =>
+              limit.abort(
+                new TransportError(
+                  `The credential renewal did not finish within ${renewalTimeoutMs} ms. ` +
+                    "Inside onCredentialsExpired, call the client it receives.",
+                  { code: "credentials_renewal_timeout" },
+                ),
+              ),
+            renewalTimeoutMs,
+          );
     const waiting = AbortSignal.any([signal, limit.signal]);
     try {
       while (refreshing) {
@@ -135,6 +155,9 @@ export function sessionAuth(
       if (!refreshing) break;
       failure = await settled(context.signal);
     }
+    // Only HTTP responses can carry the failure. A handshake would renew again.
+    if (failure && context.transport !== "http" && context.transport !== "sse")
+      throw failure.error;
     const carriers: readonly string[] = CARRIERS[context.transport];
     for (const key of ["headers", "query", "subprotocols"] as const)
       if (value[key] !== undefined && !carriers.includes(key))
@@ -151,20 +174,27 @@ export function sessionAuth(
     const signal = AbortSignal.any([lifetime]);
     renewalSignal = signal;
     try {
-      return await provider?.onCredentialsExpired?.({
-        ...context,
-        client,
-        signal,
-        confirmed,
-      });
+      invoking = true;
+      let renewal: ReturnType<NonNullable<ClientAuth["onCredentialsExpired"]>>;
+      try {
+        renewal = provider?.onCredentialsExpired?.({
+          ...context,
+          client,
+          signal,
+          confirmed,
+        });
+      } finally {
+        invoking = false;
+      }
+      return await renewal;
     } finally {
       lifetime.removeEventListener("abort", end);
       end();
     }
   }
   /** Rejects calls that would wait for the renewal they are part of. */
-  function checkCaller(signal: AbortSignal | undefined) {
-    if (signal && signal === renewalSignal)
+  function checkCaller(signal?: AbortSignal) {
+    if (invoking || (signal && signal === renewalSignal))
       throw new TypeError(
         "Inside onCredentialsExpired, call the client it receives",
       );

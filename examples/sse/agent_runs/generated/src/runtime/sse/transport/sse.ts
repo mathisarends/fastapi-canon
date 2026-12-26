@@ -303,6 +303,7 @@ export async function* stream<T>(
       stopTimer();
     } catch (cause) {
       controller.signal.throwIfAborted();
+      if (cause instanceof ApiError) throw cause;
       throw new TransportError("Failed to fetch SSE stream", { cause });
     }
     if (!response.ok) {

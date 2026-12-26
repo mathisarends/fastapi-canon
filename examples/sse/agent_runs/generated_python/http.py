@@ -15,7 +15,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from .auth import AuthContext, AuthSession, ClientAuth
 from .http_errors import PROBLEMS
-from .problem import HttpError, ProtocolError, TransportError
+from .problem import ApiError, HttpError, ProtocolError, TransportError
 from .sse.runtime import DEFAULT_TIMEOUT
 
 Response = httpx.Response
@@ -157,6 +157,7 @@ class Http:
                 options["timeout"] = DEFAULT_TIMEOUT
         context = AuthContext(transport, url)
         for attempt in range(2):
+            failure = await self.auth.settle()
             credentials, version = await self.auth.credentials(context)
             request_headers = httpx.Headers(credentials)
             request_headers.update(headers)
@@ -184,17 +185,32 @@ class Http:
                             raise RuntimeError("The client is closed") from None
                 if self.closed:
                     raise RuntimeError("The client is closed")
-                expired = not attempt and response.status_code == 401 and self.auth.provider.on_credentials_expired
+                denied = response.status_code == 401
+                expired = (
+                    denied
+                    and not attempt
+                    and failure is None
+                    and self.auth.provider.on_credentials_expired is not None
+                )
                 if expired and method.upper() in ("GET", "HEAD"):
                     # Release the connection before the provider may reuse this pool.
                     await response.aread()
-                    if await self.auth.renew(context, version):
-                        continue
+                    try:
+                        if await self.auth.renew(context, version):
+                            continue
+                    except Exception as error:  # noqa: BLE001 -- the 401 reports it as its cause
+                        if self.auth.closed:
+                            raise
+                        failure = error
                     expired = False
                 self._responses.add(response)
                 try:
                     yield response
                     return
+                except ApiError as error:
+                    if denied and failure and error.__cause__ is None:
+                        raise error from failure
+                    raise
                 finally:
                     self._responses.discard(response)
                     if expired:

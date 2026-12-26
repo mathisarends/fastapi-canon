@@ -1878,6 +1878,47 @@ async def test_declined_refresh_only_decides_its_own_request(
     assert attempts.count("/projects/1") == 1 and attempts.count("/projects/2") == 2
 
 
+async def test_failed_refresh_reports_every_original_401(
+    auth_sdk: ModuleType,
+) -> None:
+    started = asyncio.Event()
+    release = asyncio.Event()
+    failure = OSError("refresh failed")
+    renewals: list[str] = []
+
+    async def renew(context: Any) -> None:
+        renewals.append(context.url)
+        started.set()
+        await release.wait()
+        raise failure
+
+    async def events() -> None:
+        async for _ in api.projects.events(project_id=3):
+            pass
+
+    auth = auth_sdk.ClientAuth(on_credentials_expired=renew)
+    async with (
+        asyncio.timeout(5),
+        httpx2.AsyncClient(
+            transport=httpx2.MockTransport(lambda req: httpx2.Response(401))
+        ) as http,
+        auth_sdk.Service("https://example.test", http_client=http, auth=auth) as api,
+    ):
+        calls = [asyncio.create_task(api.projects.get(project_id=1))]
+        await started.wait()
+        calls.append(asyncio.create_task(api.projects.get(project_id=2)))
+        calls.append(asyncio.create_task(events()))
+        await asyncio.sleep(0)
+        release.set()
+        errors = await asyncio.gather(*calls, return_exceptions=True)
+    assert [getattr(error, "status", None) for error in errors] == [401] * 3
+    assert all(
+        isinstance(error, BaseException) and error.__cause__ is failure
+        for error in errors
+    )
+    assert renewals == ["https://example.test/projects/1"]
+
+
 async def test_cancelling_a_request_leaves_the_shared_refresh_alive(
     auth_sdk: ModuleType,
 ) -> None:
