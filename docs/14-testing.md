@@ -102,7 +102,7 @@ app = composition.for_test(
 ).build(FastAPI())
 ```
 
-Only named features contribute routes, lifespans and checks. All features contribute
+Only named features contribute routes and lifespans. All features contribute
 providers and errors.
 
 Integrations you omit keep their settings, including the production database.

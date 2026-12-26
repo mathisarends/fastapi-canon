@@ -58,7 +58,7 @@ fastapi-canon check composition --app backend.worker:app
 | Feature routes, WebSockets, MCP, WebRTC | Not mounted |
 | Providers, integrations, middleware, feature lifespans | Same as in the API |
 | [Probes](05-composition.md#health-and-readiness-routes) you include | Use the composition's errors and logging |
-| `check composition` | Checks the worker's own jobs and skips `Feature(checks=)` |
+| `check composition` | Checks the dependencies of the worker's own jobs |
 | A failed `@background.task()` | The worker exits with code 1. In an API app, the listener restarts. |
 
 `build(app, jobs=False)` starts no jobs. `uvicorn --workers N` starts them N times, in workers

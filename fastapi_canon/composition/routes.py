@@ -2,15 +2,13 @@ from __future__ import annotations
 
 import re
 from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
-from inspect import iscoroutine
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple
 
 from fastapi import APIRouter, FastAPI
 from starlette.routing import Route, WebSocketRoute, compile_path
 
 from fastapi_canon.diagnostics import (
-    CheckContext,
     CheckIssue,
     CheckReport,
     CheckResult,
@@ -89,7 +87,6 @@ def validate_websocket_paths(
 def check_installed(
     app: FastAPI,
     description: CompositionInfo | None,
-    features: tuple[Feature, ...],
     *,
     exclude_success: Sequence[str] = (),
 ) -> CheckReport:
@@ -128,7 +125,6 @@ def check_installed(
             checks.append(CheckResult("contracts.http", "passed"))
         finally:
             app.openapi_schema = cached
-    run_feature_checks(features, description, issues, checks=checks)
     return CheckReport(tuple(issues), tuple(checks))
 
 
@@ -294,51 +290,6 @@ def check_http_paths(
             else:
                 seen[key] = _HttpClaim(owner, path)
     checks.append(CheckResult("routing.paths", "failed" if failed else "passed"))
-
-
-def run_feature_checks(
-    features: tuple[Feature, ...],
-    description: CompositionInfo,
-    issues: list[CheckIssue],
-    *,
-    checks: list[CheckResult],
-) -> None:
-    for feature, info in zip(features, description.features, strict=True):
-        for check in feature.checks:
-            name = f"checks.feature:{feature.name}:{qualified_name(check)}"
-            try:
-                result: object = check(CheckContext(description, info))
-                if iscoroutine(result):
-                    result.close()
-                    raise TypeError("checks must be synchronous")
-                if not isinstance(result, (list, tuple)) or not all(
-                    isinstance(issue, CheckIssue) for issue in result
-                ):
-                    raise TypeError("checks must return CheckIssue objects")
-                findings: tuple[CheckIssue, ...] = tuple(result)
-            except Exception as error:  # noqa: BLE001 -- one failing user check must not hide the remaining diagnostics
-                issues.append(
-                    CheckIssue(
-                        "canon.checks.E001",
-                        (
-                            f"Feature check {name!r} did not complete "
-                            f"({type(error).__name__})"
-                        ),
-                        (
-                            "Fix the check function; it must return a finite sequence "
-                            "of CheckIssue objects."
-                        ),
-                        feature_names=(feature.name,),
-                    )
-                )
-                checks.append(CheckResult(name, "incomplete"))
-                continue
-            issues.extend(
-                replace(issue, feature_names=issue.feature_names or (feature.name,))
-                for issue in findings
-            )
-            failed = any(issue.severity == "error" for issue in findings)
-            checks.append(CheckResult(name, "failed" if failed else "passed"))
 
 
 @dataclass(frozen=True, slots=True)

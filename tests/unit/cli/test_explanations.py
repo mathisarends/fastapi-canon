@@ -31,7 +31,7 @@ def test_every_guide_link_resolves_to_a_heading(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     codes = _explained_codes()
-    assert {"CAN001", "CANON-030-SKILL-NAME", "canon.checks.E001"} <= set(codes)
+    assert {"CAN001", "CANON-030-SKILL-NAME", "canon.composition.E001"} <= set(codes)
 
     broken = []
     for code in codes:
@@ -76,7 +76,6 @@ def test_every_guide_link_resolves_to_a_heading(
         "canon.description.E001",
         "canon.contracts.E001",
         "canon.logging.W001",
-        "canon.checks.E001",
     ],
 )
 def test_builtin_codes_have_versioned_meaning_example_repair_and_guide(

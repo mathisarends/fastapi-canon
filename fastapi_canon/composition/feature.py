@@ -2,17 +2,11 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, fields, replace
-from inspect import iscoroutinefunction
 
-from dishka import (
-    Provider,
-)
+from dishka import Provider
 from fastapi import APIRouter
 from starlette.types import ExceptionHandler
 
-from fastapi_canon.diagnostics import (
-    FeatureCheck,
-)
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
 from fastapi_canon.integration import (
@@ -61,7 +55,6 @@ class Feature:
     raises: tuple[AnyError, ...]
     exception_handlers: Mapping[type[Exception], ExceptionHandler]
     lifespan: DeclaredLifespan | None
-    checks: tuple[FeatureCheck, ...]
 
     # smelt: ignore-next[complexity/excess-constructor-parameters] -- expose typed feature contributions as named options
     def __init__(
@@ -74,13 +67,11 @@ class Feature:
         raises: Sequence[AnyError] = (),
         exception_handlers: Mapping[type[Exception], ExceptionHandler] | None = None,
         lifespan: DeclaredLifespan | None = None,
-        checks: Sequence[FeatureCheck] = (),
         tables: Sequence[type | SqlTable] = (),
         instrumentation: Sequence[type | Instrumentation] = (),
         mcp_mounts: Sequence[McpMount] = (),
         integrations: Sequence[IntegrationPart] = (),
     ) -> None:
-        object.__setattr__(self, "checks", _normalize_checks(checks))
         feature_name = single_line_name(name, "feature")
         owner = f"feature {feature_name!r}"
         declared_routers = unique_instances(routers, APIRouter, f"{owner} routers")
@@ -221,7 +212,6 @@ def feature_for_worker(feature: Feature, groups: Sequence[Background]) -> Featur
         routers=(),
         jobs=tuple(group for group in feature.jobs if group in groups),
         mcp_mounts=(),
-        checks=(),
     )
 
 
@@ -235,20 +225,6 @@ def _validate_lifespan(
     if lifespan is not None:
         lifespan_injection(lifespan, feature_name=feature_name)
     return lifespan
-
-
-def _normalize_checks(checks: Sequence[FeatureCheck]) -> tuple[FeatureCheck, ...]:
-    normalized_checks = tuple(checks)
-    if not all(
-        callable(check)
-        and not iscoroutinefunction(check)
-        and not iscoroutinefunction(type(check).__call__)
-        for check in normalized_checks
-    ):
-        raise FeatureConfigurationError(
-            "checks must contain synchronous callable functions"
-        )
-    return normalized_checks
 
 
 def unique_instances[ItemT](

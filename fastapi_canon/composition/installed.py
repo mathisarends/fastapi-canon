@@ -24,7 +24,6 @@ def check_installation(app: FastAPI, installed: Installation) -> CheckReport:
     current = check_installed(
         app,
         description,
-        installed.features,
         exclude_success=() if logging is None else logging.requests.exclude_success,
     )
     built = installed.report or CheckReport((), ())

@@ -29,7 +29,6 @@ from fastapi_canon import (
     inspect_app,
 )
 from fastapi_canon.cli import main
-from fastapi_canon.diagnostics import CheckContext, CheckIssue
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integrations import Logging, Mcp, Peer, RequestLogging
 
@@ -267,27 +266,6 @@ def test_worker_checks_the_dependencies_of_its_own_jobs() -> None:
     assert not composition.worker("one", jobs=[valid]).check(FastAPI()).has_errors
     (issue,) = composition.worker("two", jobs=[invalid]).check(FastAPI()).issues
     assert "listen" in issue.message
-
-
-def test_worker_leaves_checks_of_operations_to_the_source() -> None:
-    def requires_route(context: CheckContext) -> list[CheckIssue]:
-        context.composition.operation_by_id("tasks.list")
-        return []
-
-    router = Router(namespace="tasks")
-
-    @router.get("/tasks", name="list")
-    async def list_tasks() -> list[str]:
-        return []
-
-    composition = Composition(
-        features=[Feature(name="tasks", routers=[router], checks=[requires_route])]
-    )
-    names = {check.name for check in composition.check(FastAPI()).checks}
-    assert any(name.startswith("checks.feature:tasks") for name in names)
-    report = check_app(composition.worker("scheduler", jobs=[]).build(FastAPI()))
-    assert report.complete and not report.issues
-    assert not any(check.name.startswith("checks.feature") for check in report.checks)
 
 
 def test_undeclared_groups_are_rejected_by_name() -> None:
