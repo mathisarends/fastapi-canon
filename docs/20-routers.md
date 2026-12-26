@@ -40,7 +40,6 @@ Declare errors for generated or third-party routers:
 
 ```python
 from fastapi import APIRouter
-from fastapi_canon import Router
 
 generated_router = APIRouter()
 
@@ -203,14 +202,11 @@ async def changes(project_id: int) -> AsyncIterator[ProjectEvent]:
 ## Share WebSocket connection options
 
 ```python
-from fastapi_canon import Router, WebSocket
 from fastapi_canon.websockets import Limits
-
-limits = Limits()
 
 
 def connection(path: str) -> WebSocket:
-    return WebSocket(path, limits=limits, middleware=[audit])
+    return WebSocket(path, limits=Limits(), middleware=[audit])
 
 
 projects = Router(namespace="projects", websocket=connection("/session"))
