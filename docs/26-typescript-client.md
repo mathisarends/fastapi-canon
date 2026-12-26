@@ -50,8 +50,8 @@ const api = createClient({
 
 Inside the callback, call only `client`. Calls on `api` fail, or never end with `null`.
 
-Browsers hide why a handshake failed. The callback then gets `confirmed: false`, even when the
-server is down, so do not sign the user out on that alone.
+Browsers hide why a handshake failed. With `confirmed: false` the server may be down, so do not
+sign the user out.
 
 ## Reconnect
 
