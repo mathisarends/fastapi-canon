@@ -44,10 +44,13 @@ Python SDK models take the contract's defaults. Regenerate Python SDKs with
 - Replace `if settings.retries is None` with
   `if "retries" not in settings.model_fields_set` to detect a field that was left out.
 - Stop passing `None` to a defaulted field that is not nullable. Leave it out.
-- Correct a default that is not a member of its enum or has another type than its schema.
-  Generation now fails and names the field.
-- Leave out union tags that have a default: `Ping(value=3)` sends `type`. A received
-  model without that tag is now accepted outside a union.
+- Correct a default in an HTTP or SSE model that is not a member of its enum or has
+  another JSON type than its schema. Generation now fails and names the field. It does not
+  check WebSocket-only models, fields inside an object default, formats or limits.
+- Leave out constants that have a default, such as union tags: `Ping(value=3)` sends
+  `type`. A received model without that tag is now accepted outside a union.
+- Set a field explicitly if a typed socket's server must receive it. `socket.send()` no
+  longer sends defaults that you left out.
 
 ### Added
 

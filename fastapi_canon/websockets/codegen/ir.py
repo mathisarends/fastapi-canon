@@ -108,7 +108,10 @@ class ModelDecl:
     @property
     def always_sent(self) -> tuple[str, ...]:
         return tuple(
-            field.name for field in self.fields if field.required and field.has_default
+            field.name
+            for field in self.fields
+            if field.has_default
+            and (field.required or isinstance(field.type, LiteralType))
         )
 
 

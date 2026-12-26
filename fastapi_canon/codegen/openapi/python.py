@@ -154,14 +154,13 @@ class PythonModels:
                                 hint=name + schema_name(field.name),
                             )
                             default = self._default(name, field)
-                            if field.required and default.value != "...":
+                            if self._always_sent(field, default):
                                 always_sent.append(field_name)
                             if default.value == "None" and not self._nullable(
                                 field.type
                             ):
                                 annotation = f"{annotation} | None"
-                                if field.default is None:
-                                    nonnullable_optional.append(field_name)
+                                nonnullable_optional.append(field_name)
                             assignment = default.assignment(
                                 alias=field.name if field_name != field.name else None
                             )
@@ -347,6 +346,11 @@ class PythonModels:
             self._validated_defaults = True
             return _Default(f"_cast(_Any, {value!r})", validate=True)
         return _Default(expression)
+
+    def _always_sent(self, field: Field, default: _Default) -> bool:
+        constant = isinstance(field.type, LiteralType | EnumValue)
+        declared = field.default is not None and default.value != "..."
+        return declared and (field.required or constant)
 
     def _constant(self, type_: Type) -> str | None:
         match type_.members if isinstance(type_, Union) else (type_,):

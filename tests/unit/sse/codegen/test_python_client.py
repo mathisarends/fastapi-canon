@@ -206,7 +206,10 @@ def test_optional_literal_defaults_produce_valid_discriminator_models(tmp_path):
     with load_models(tmp_path, files) as module:
         event = module.RunStarted(run_id="default")
         assert event.type is module.RunEventType.RUN_STARTED
-        assert event.model_dump(exclude_unset=True) == {"run_id": "default"}
+        assert event.model_dump(mode="json", exclude_unset=True) == {
+            "type": "run.started",
+            "run_id": "default",
+        }
         parsed = TypeAdapter(module.RunEvent).validate_json(
             '{"type":"run.started","run_id":"ok"}'
         )

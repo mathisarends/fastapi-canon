@@ -17,11 +17,17 @@ class Ping(_WireModel):
     type: Literal["ping"] = "ping"
     value: int
 
+    def model_post_init(self, _: object, /) -> None:
+        self.__pydantic_fields_set__.update(("type",))
+
 
 class Pong(_WireModel):
     model_config = ConfigDict(extra="forbid")
     type: Literal["pong"] = "pong"
     value: int
+
+    def model_post_init(self, _: object, /) -> None:
+        self.__pydantic_fields_set__.update(("type",))
 
 
 Ping.model_rebuild()
