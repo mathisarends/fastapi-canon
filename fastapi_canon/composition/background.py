@@ -12,8 +12,9 @@ from collections.abc import (
     Hashable,
     Iterable,
 )
-from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from contextlib import AsyncExitStack, asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Concatenate
 
 from dishka import AsyncContainer, Scope
@@ -40,6 +41,7 @@ from .invocation import (
     wakeup_invocation,
 )
 from .lifespans import ApplicationLifespan
+from .worker_exit import WorkerExit
 
 logger = logging.getLogger(__name__)
 
@@ -182,11 +184,14 @@ class BackgroundRun:
 
 
 class BackgroundPlan:
-    def __init__(self, groups: Iterable[Background]) -> None:
+    def __init__(
+        self, groups: Iterable[Background], *, exits_on_failure: bool = False
+    ) -> None:
         jobs: list[_Declaration] = []
         for group in groups:
             jobs.extend(group._plan())
         self._jobs = tuple(jobs)
+        self._worker_exit = WorkerExit() if exits_on_failure else None
 
     def validate(self, container: AsyncContainer | None) -> None:
         if container is not None and container.scope is not Scope.APP:
@@ -200,19 +205,24 @@ class BackgroundPlan:
         self,
         container: AsyncContainer | None,
         grace_seconds: float,
-        *,
-        exit_on_failure: bool,
     ) -> ApplicationLifespan:
-        start = _Job.run_or_exit if exit_on_failure else _Job.run_restarting
+        worker_exit = self._worker_exit
+        start: _Start = _Job.run_restarting
+        if worker_exit is not None:
+            start = partial(_Job.run_or_exit, worker_exit=worker_exit)
 
         @asynccontextmanager
         async def running(_app: FastAPI) -> AsyncGenerator[None]:
             shutdown = BackgroundShutdown(grace_seconds)
-            with shutdown.unwinding():
+            with nullcontext() if worker_exit is None else worker_exit.supervise():
                 async with self._running(container, shutdown, start):
                     yield
 
         return running
+
+    def finish(self) -> None:
+        if self._worker_exit is not None:
+            self._worker_exit.finish()
 
     async def run(self, container: AsyncContainer, grace_seconds: float) -> None:
         shutdown = BackgroundShutdown(grace_seconds)
@@ -323,7 +333,11 @@ class _Job:
                     return
 
     async def run_or_exit(
-        self, container: AsyncContainer | None, shutdown: BackgroundShutdown
+        self,
+        container: AsyncContainer | None,
+        shutdown: BackgroundShutdown,
+        *,
+        worker_exit: WorkerExit,
     ) -> None:
         with jobs.job_context(self.name):
             try:
@@ -333,7 +347,7 @@ class _Job:
                     "Background task %s failed and stops the worker", self.name
                 )
                 if not shutdown.stopping:
-                    await shutdown.exit_process()
+                    worker_exit.request()
 
     async def run(
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown

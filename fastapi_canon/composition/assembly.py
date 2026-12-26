@@ -87,12 +87,9 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
         app, composition.middleware, outer=composition.outer_middleware
     )
     background_lifespans: tuple[ApplicationLifespan, ...] = ()
+    plan = BackgroundPlan(background.groups, exits_on_failure=composition.is_worker)
     if background.groups:
-        plan = BackgroundPlan(background.groups)
-        running = plan.lifespan(
-            container, background.grace_seconds, exit_on_failure=composition.is_worker
-        )
-        background_lifespans = (running,)
+        background_lifespans = (plan.lifespan(container, background.grace_seconds),)
     socket_lifespans: tuple[ApplicationLifespan, ...] = ()
     if container is not None and serves_websockets((app.router,)):
         socket_lifespans = (drain_lifespan(container),)
@@ -109,6 +106,7 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
         ),
         logging=partial(logging_context, composition.logging, composition.service),
         close=partial(finalizers.close, container),
+        finish=plan.finish,
     )
 
     install_request_records(app, composition)

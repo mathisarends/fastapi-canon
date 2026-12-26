@@ -5,8 +5,10 @@ import subprocess
 import sys
 from collections.abc import AsyncGenerator, AsyncIterator, Iterator
 from contextlib import asynccontextmanager, contextmanager
+from http.client import HTTPConnection
 from pathlib import Path
 from textwrap import dedent
+from threading import Timer
 from typing import NewType
 
 import pytest
@@ -149,22 +151,23 @@ def test_worker_mounts_no_feature_routes_and_keeps_the_error_catalog() -> None:
     source = inspect_app(composition.build(FastAPI()))
     assert source.operations and source.websockets and source.mcp_endpoints
 
-    app = composition.worker("scheduler", jobs=[]).build(FastAPI())
-    assert app.openapi()["paths"] == {}
-    description = inspect_app(app)
-    assert description.service == Service(name="scheduler", version="1.4.2")
-    assert description.operations == description.websockets == ()
-    assert description.mcp_endpoints == ()
-    (feature,) = description.features
-    assert feature.name == "tasks"
-    assert feature.websocket_operations == feature.mcp_operations == ()
     probes = APIRouter()
 
     @probes.get("/probe")
     async def probe() -> None:
         raise TaskMissing
 
+    app = FastAPI()
     app.include_router(probes)
+    composition.worker("scheduler", jobs=[]).build(app)
+    assert app.openapi()["paths"].keys() == {"/probe"}
+    description = inspect_app(app)
+    assert description.service == Service(name="scheduler", version="1.4.2")
+    assert {operation.path for operation in description.operations} <= {"/probe"}
+    assert description.websockets == description.mcp_endpoints == ()
+    (feature,) = description.features
+    assert feature.name == "tasks"
+    assert feature.websocket_operations == feature.mcp_operations == ()
 
     with TestClient(app) as client:
         assert entered == ["feature"]
@@ -220,12 +223,15 @@ def test_worker_replaces_the_service_and_logs_under_its_name(
     composition = Composition(
         service="api", logging=logs, features=[Feature(name="tasks", routers=[router])]
     )
-    app = composition.worker(Service(name="scheduler"), jobs=[]).build(FastAPI())
+    app = FastAPI()
 
     @app.get("/probe")
     async def probe() -> str:
         return "ok"
 
+    composition.worker(Service(name="scheduler"), jobs=[]).build(app)
+    assert app.openapi()["paths"].keys() == {"/probe"}
+    assert {operation.path for operation in inspect_app(app).operations} <= {"/probe"}
     assert check_app(app).issues == ()
     with TestClient(app) as client:
         client.get("/probe")
@@ -350,7 +356,7 @@ def test_worker_cannot_enable_mcp_for_a_test() -> None:
 def test_failed_listener_stops_the_process_after_an_orderly_shutdown() -> None:
     history: list[str] = []
     background = Background()
-    running, stopping = asyncio.Event(), asyncio.Event()
+    running, stopping, flushing = asyncio.Event(), asyncio.Event(), asyncio.Event()
 
     class Services(Provider):
         @provide(scope=Scope.APP)
@@ -359,9 +365,17 @@ def test_failed_listener_stops_the_process_after_an_orderly_shutdown() -> None:
             await asyncio.sleep(0)
             history.append("service closed")
 
+    async def flush() -> None:
+        await flushing.wait()
+        await asyncio.sleep(0)
+        history.append("flushed")
+
     @asynccontextmanager
     async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+        task = asyncio.create_task(flush())
         yield
+        flushing.set()
+        await task
         history.append("feature stopped")
 
     @background.every(seconds=60)
@@ -391,8 +405,11 @@ def test_failed_listener_stops_the_process_after_an_orderly_shutdown() -> None:
     app = composition.worker("worker", jobs=[background]).build(FastAPI())
 
     async def serve() -> None:
-        async with asyncio.timeout(5), app.router.lifespan_context(app):
-            await asyncio.Event().wait()
+        async with asyncio.timeout(5):
+            async with app.router.lifespan_context(app):
+                await asyncio.Event().wait()
+            await asyncio.sleep(0)
+            history.append("application stopped")
 
     with pytest.raises(SystemExit) as stopped:
         asyncio.run(serve())
@@ -400,8 +417,10 @@ def test_failed_listener_stops_the_process_after_an_orderly_shutdown() -> None:
     assert history == [
         "sibling stopped",
         "delivery finished",
+        "flushed",
         "feature stopped",
         "service closed",
+        "application stopped",
     ]
 
 
@@ -511,17 +530,120 @@ _BUSY_WORKER_MODULE = dedent(
 
 
 @contextmanager
-def running_uvicorn(target: str, directory: Path) -> Iterator[subprocess.Popen[str]]:
+def running_uvicorn(
+    target: str, directory: Path, *, seconds: float = 60
+) -> Iterator[subprocess.Popen[str]]:
     with subprocess.Popen(
         [sys.executable, "-m", "uvicorn", target, "--port", "0"],
         cwd=directory,
         stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
         text=True,
     ) as process:
+        watchdog = Timer(seconds, process.kill)
+        watchdog.start()
         try:
             yield process
         finally:
+            watchdog.cancel()
             process.kill()
+
+
+def output_until(process: subprocess.Popen[str], marker: str) -> str:
+    assert process.stdout is not None
+    output = ""
+    for line in process.stdout:
+        output += line
+        if marker in line:
+            return line
+    pytest.fail(f"uvicorn ended before it printed {marker!r}:\n{output}")
+
+
+def test_a_stalled_startup_fails_instead_of_hanging(tmp_path: Path) -> None:
+    (tmp_path / "stalled.py").write_text("import time\ntime.sleep(60)\n", "utf-8")
+    with (
+        running_uvicorn("stalled:app", tmp_path, seconds=2) as process,
+        pytest.raises(pytest.fail.Exception, match="before it printed 'started'"),
+    ):
+        output_until(process, "started")
+
+
+_PROBED_WORKER_MODULE = dedent(
+    """
+    import asyncio
+    from contextlib import asynccontextmanager
+
+    from fastapi import FastAPI
+
+    from fastapi_canon import Background, Composition, Feature
+
+    listeners = Background()
+    probing, stopping = asyncio.Event(), asyncio.Event()
+
+
+    @listeners.task()
+    async def listen() -> None:
+        await probing.wait()
+        raise RuntimeError("broker disconnected")
+
+
+    async def flush() -> None:
+        await stopping.wait()
+        await asyncio.sleep(0.01)
+        print("step: flushed", flush=True)
+
+
+    @asynccontextmanager
+    async def feature_lifespan(_app):
+        task = asyncio.create_task(flush())
+        yield
+        stopping.set()
+        await task
+        print("step: feature stopped", flush=True)
+
+
+    @asynccontextmanager
+    async def app_lifespan(_app):
+        yield
+        await asyncio.sleep(0.01)
+        print("step: application stopped", flush=True)
+
+
+    app = FastAPI(lifespan=app_lifespan)
+
+
+    @app.get("/probe")
+    async def probe() -> str:
+        probing.set()
+        await asyncio.sleep(0.5)
+        print("step: probe finished", flush=True)
+        return "ok"
+
+
+    feature = Feature(name="runs", jobs=[listeners], lifespan=feature_lifespan)
+    composition = Composition(features=[feature])
+    composition.worker("worker", jobs=[listeners]).build(app)
+    """
+)
+
+
+def test_failed_listener_finishes_requests_and_feature_tasks(tmp_path: Path) -> None:
+    (tmp_path / "probed_worker.py").write_text(_PROBED_WORKER_MODULE, encoding="utf-8")
+    with running_uvicorn("probed_worker:app", tmp_path) as process:
+        address = output_until(process, "running on").split("http://")[1].split()[0]
+        connection = HTTPConnection(address, timeout=30)
+        connection.request("GET", "/probe")
+        response = connection.getresponse()
+        assert (response.status, response.read()) == (200, b'"ok"')
+        output, _ = process.communicate()
+    steps = [line for line in output.splitlines() if line.startswith("step: ")]
+    assert steps == [
+        "step: probe finished",
+        "step: flushed",
+        "step: feature stopped",
+        "step: application stopped",
+    ]
+    assert process.returncode == 1
 
 
 @pytest.mark.skipif(
@@ -530,11 +652,11 @@ def running_uvicorn(target: str, directory: Path) -> Iterator[subprocess.Popen[s
 def test_sigterm_lets_a_running_job_finish(tmp_path: Path) -> None:
     (tmp_path / "busy_worker.py").write_text(_BUSY_WORKER_MODULE, encoding="utf-8")
     with running_uvicorn("busy_worker:app", tmp_path) as process:
-        assert process.stdout is not None
-        assert process.stdout.readline().strip() == "delivery started"
+        output_until(process, "delivery started")
         process.terminate()
-        output, _ = process.communicate(timeout=30)
-    assert output.splitlines() == ["delivery finished", "delivery released"]
+        output, _ = process.communicate()
+    steps = [line for line in output.splitlines() if line.startswith("delivery")]
+    assert steps == ["delivery finished", "delivery released"]
     assert process.returncode == -signal.SIGTERM
 
 
