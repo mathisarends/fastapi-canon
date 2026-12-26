@@ -50,7 +50,7 @@ class SchemaEmitter:
         *,
         error: type[ValueError] = ValueError,
         reference: Callable[[str], str] | None = None,
-        project: Callable[[dict[str, Any]], dict[str, Any]] | None = None,
+        project: Callable[[dict[str, Any]], dict[str, Any] | str] | None = None,
         binary: bool = False,
     ) -> None:
         self.error = error
@@ -79,6 +79,8 @@ class SchemaEmitter:
             raise self.error(f"Invalid JSON Schema: {schema!r}")
         if self._project is not None:
             schema = self._project(dict(schema))
+            if isinstance(schema, str):
+                return self.prefix + schema
         if "$ref" in schema:
             reference = schema["$ref"]
             if self.reference is not None:

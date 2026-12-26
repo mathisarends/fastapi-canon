@@ -28,6 +28,7 @@ from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from fastapi_canon.errors import CanonError
 from tests.fixtures.app_sdk_enums import app as enums
+from tests.fixtures.app_sdk_ids import app as tasks
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets, mixed
 from tests.fixtures.app_sdk_variables import app as variables
@@ -44,6 +45,22 @@ def records_sdk(tmp_path_factory: pytest.TempPathFactory) -> ModuleType:
     )
     generate(load_config(config))
     return _import(root, "records_client")
+
+
+async def test_python_sdk_keeps_newtype_wire_types(tmp_path: Path) -> None:
+    config = _project(tmp_path, "tests.fixtures.app_sdk_ids:app", "tasks_sdk", "")
+    generate(load_config(config))
+    sdk = _import(tmp_path, "tasks_sdk")
+    async with (
+        asyncio.timeout(15),
+        serve(tasks) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        hints = get_type_hints(api.tasks.get)
+        assert hints["task_id"] is int
+        task = await api.tasks.get(task_id=42, owner_id=9)
+        assert task.id == 42
+        assert task.owner_id == task.owner.id == 9
 
 
 async def test_python_sdk_round_trips_formatted_strings(
