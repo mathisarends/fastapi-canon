@@ -1,7 +1,7 @@
 from collections.abc import Container, Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass, field
 from itertools import chain
-from typing import Any
+from typing import Any, NamedTuple
 
 from fastapi.dependencies.models import Dependant
 from fastapi.dependencies.utils import get_flat_params  # noqa: TID251 -- FastAPI has no public API for its dependency graph
@@ -50,6 +50,34 @@ def iter_path_types(dependant: Dependant) -> Iterator[tuple[str, Any]]:
     for item in iter_dependants(dependant):
         for parameter in item.path_params:
             yield parameter.alias, parameter.field_info.rebuild_annotation()
+
+
+class ParameterType(NamedTuple):
+    location: str
+    name: str
+    annotation: Any
+
+
+def iter_parameter_types(dependant: Dependant) -> Iterator[ParameterType]:
+    for item in iter_dependants(dependant):
+        for location, fields in (
+            ("path", item.path_params),
+            ("query", item.query_params),
+            ("header", item.header_params),
+            ("cookie", item.cookie_params),
+        ):
+            for parent in fields:
+                if not getattr(parent.field_info, "include_in_schema", True):
+                    continue
+                for parameter in get_flat_params(Dependant(query_params=[parent])):
+                    name = parameter.validation_alias or parameter.alias
+                    if (
+                        location == "header"
+                        and name == parameter.name
+                        and getattr(parent.field_info, "convert_underscores", True)
+                    ):
+                        name = name.replace("_", "-")
+                    yield ParameterType(location, name, parameter.field_info.annotation)
 
 
 def query_inputs(*dependants: Dependant) -> dict[str, QueryInput]:

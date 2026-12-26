@@ -2,6 +2,14 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+Give distinct HTTP `NewType` declarations over `int`, `str` or `UUID` unique names.
+Reuse the same declaration for the same ID. Re-export OpenAPI and regenerate clients
+to pick up `x-canon-brand`. JSON values stay unchanged.
+
 ## 0.47.0 - 2026-12-25
 
 ### Breaking changes

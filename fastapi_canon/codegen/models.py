@@ -57,7 +57,15 @@ _RESERVED = frozenset(
 )
 _DEFAULT_NAMES = {"Problem": "HttpProblem"}
 _ANNOTATIONS = frozenset(
-    {"default", "deprecated", "description", "example", "examples", "title"}
+    {
+        "default",
+        "deprecated",
+        "description",
+        "example",
+        "examples",
+        "title",
+        "x-canon-brand",
+    }
 )
 _NAMED_SCHEMAS = frozenset({"$defs", "definitions", "patternProperties", "properties"})
 _LITERALS = frozenset({"const", "enum"})
