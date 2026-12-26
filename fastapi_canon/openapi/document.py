@@ -5,7 +5,9 @@ from urllib.parse import unquote
 
 from fastapi import FastAPI
 
-from .errors import ConfigurationError, ErrorConfigurationError
+from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
+
+from .brands import export_brands
 
 _OPERATIONS = dict.fromkeys(
     ("get", "put", "post", "delete", "options", "head", "patch", "trace"), "operation"
@@ -141,6 +143,7 @@ def export_openapi(
         raise ConfigurationError(f"Expected OpenAPI 3.1 or 3.2, got {version!r}")
     if select is not None:
         select(document)
+    export_brands(app, document)
     if version.startswith("3.1.") and not _fits_openapi_3_1(document, "document"):
         if (
             document.get("jsonSchemaDialect")

@@ -98,6 +98,23 @@ class AuthenticationProvider(Provider):
 `Database(url=...)` parses its URL immediately, so give that setting a default without
 credentials.
 
+## HTTP IDs
+
+```python
+from typing import NewType
+
+TaskId = NewType("TaskId", int)
+```
+
+```json
+{"type": "integer", "x-canon-brand": "TaskId"}
+```
+
+Use unique names for `NewType` declarations over `int`, `str` or `UUID`. Canon preserves them
+on HTTP parameters, JSON bodies and results, including Pydantic fields, optional values,
+array elements and dictionary values. Give each field one ID type. Unions that collapse
+to one scalar lose their distinction.
+
 ## Client generation
 
 [Generate an SDK](06-codegen.md), or run your own HTTP generator as a target:

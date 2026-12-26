@@ -2,6 +2,19 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+Give distinct HTTP `NewType` declarations over `int`, `str` or `UUID` unique names.
+Reuse the same declaration for the same ID. Re-export OpenAPI and regenerate clients
+to pick up `x-canon-brand`. JSON values stay unchanged.
+
+In the TypeScript SDK, pass IDs from results directly. Replace raw IDs with
+[`TaskId.parse(value)`](docs/26-typescript-client.md#typed-ids) or the corresponding
+exported parser. Use ASCII names starting with an uppercase letter. Rename
+conflicting declarations or use `model-names` for conflicting models.
+
 ## 0.47.0 - 2026-12-25
 
 ### Breaking changes
