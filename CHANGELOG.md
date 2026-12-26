@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Remove `checks=` from `Feature(...)` and drop imports of `FeatureCheck` and
+`CheckContext`. Move project rules into [tests with `inspect_app(app)`](docs/23-checks-and-diagnostics.md#test-which-operations-are-public)
+and run them in CI. Build and composition checks no longer run those rules.
+Remove report filters for `checks.feature` entries and `canon.checks.E001`.
+
 Regenerate both SDKs with `fastapi-canon generate`. Resolve new export collisions
 with `operation-names` or `model-names`. For example, `tasks.get` exports
 `TasksGetProblem` in TypeScript and `TasksGetErrors` in Python.
@@ -57,7 +62,7 @@ on the client for two extra attempts on explicitly idempotent operations.
   failed receive or a result that cannot be serialized.
 - `fastapi-canon generate` names the module that a generator could not import.
 - Checks that cannot complete name the exception type, for example
-  `canon.checks.E001` for a failing feature check.
+  `canon.providers.E003` for an endpoint whose dependencies cannot be read.
 
 ## 0.47.0 - 2026-12-25
 

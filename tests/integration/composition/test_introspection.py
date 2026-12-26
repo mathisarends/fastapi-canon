@@ -25,7 +25,7 @@ from fastapi_canon import (
     gate,
     inspect_app,
 )
-from fastapi_canon.diagnostics import CheckContext, CheckIssue, WebSocketInfo
+from fastapi_canon.diagnostics import WebSocketInfo
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.integrations import Peer
 
@@ -719,13 +719,7 @@ def test_native_websocket_routes_are_listed_without_gates() -> None:
     ] == [("raw", "/raw", ()), ("native", "/native", ())]
 
 
-def test_feature_checks_see_the_websocket_connections() -> None:
-    seen: list[tuple[WebSocketInfo, ...]] = []
-
-    def record(context: CheckContext) -> list[CheckIssue]:
-        seen.append(context.composition.websockets)
-        return []
-
+def test_inspection_lists_the_prefixed_websocket_connection() -> None:
     chat = Router(namespace="chat")
 
     @chat.ws.method()
@@ -734,9 +728,8 @@ def test_feature_checks_see_the_websocket_connections() -> None:
 
     app = Composition(
         prefix="/api",
-        features=[Feature(name="chat", routers=[chat], checks=[record])],
+        features=[Feature(name="chat", routers=[chat])],
     ).build(FastAPI())
 
     connection = WebSocketInfo("/api/ws", "connection", methods=("chat.read",))
-    assert seen == [(connection,)]
     assert inspect_app(app).websockets == (connection,)

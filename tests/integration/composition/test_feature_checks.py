@@ -24,12 +24,7 @@ from fastapi_canon import (
     check_app,
     gate,
 )
-from fastapi_canon.diagnostics import (
-    CheckContext,
-    CheckIssue,
-    CheckReport,
-    CheckResult,
-)
+from fastapi_canon.diagnostics import CheckReport, CheckResult
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
     CheckLog,
@@ -227,54 +222,6 @@ def test_duplicate_operation_ids_name_both_features_and_routes() -> None:
     assert not hasattr(app.state, "dishka_container")
 
 
-def test_feature_checks_receive_detached_context_and_run_during_validation() -> None:
-    calls: list[str] = []
-
-    def check_exports(context: CheckContext) -> list[CheckIssue]:
-        calls.append(context.feature.name)
-        assert context.composition.features == (context.feature,)
-        return [
-            CheckIssue(
-                "reports.W001",
-                "No export operation configured",
-                "Add an export operation.",
-                severity="warning",
-            )
-        ]
-
-    checks = [check_exports]
-    feature = Feature(name="reports", checks=checks)
-    checks.clear()
-    composition = Composition(features=(feature,))
-    app = FastAPI()
-
-    report = composition.check(app)
-    assert report.complete and not report.has_errors
-    assert report.issues[0].feature_names == ("reports",)
-    composition.build(app)
-    assert calls == ["reports", "reports"]
-    composition.build(app)
-    assert calls == ["reports", "reports", "reports"]
-
-
-def test_broken_feature_check_is_incomplete_and_blocks_installation() -> None:
-    def broken(context: CheckContext) -> list[CheckIssue]:
-        raise RuntimeError("secret must not appear in diagnostics")
-
-    composition = Composition(features=(Feature(name="reports", checks=[broken]),))
-    app = FastAPI()
-    report = composition.check(app)
-
-    assert report.has_errors and not report.complete
-    assert report.issues[0].code == "canon.checks.E001"
-    assert report.checks[-1].status == "incomplete"
-    assert report.checks[-1].name.startswith("checks.feature:")
-    assert "(RuntimeError)" in report.issues[0].message
-    assert "secret" not in report.issues[0].message
-    with pytest.raises(FeatureConfigurationError, match="did not complete"):
-        composition.build(app)
-
-
 def test_check_on_another_installed_composition_reports_conflict() -> None:
     app = Composition(features=(Feature(name="first"),)).build(FastAPI())
     report = Composition(features=(Feature(name="second"),)).check(app)
@@ -295,14 +242,6 @@ def test_check_includes_existing_application_operation_ids() -> None:
     assert issue.code == "canon.routing.E002"
     assert issue.feature_names == ("<application>", "projects")
     assert issue.locations == ("GET /existing", "GET /projects")
-
-
-def test_async_feature_checks_are_rejected_before_they_create_coroutines() -> None:
-    async def check(context: CheckContext) -> list[CheckIssue]:
-        return []
-
-    with pytest.raises(FeatureConfigurationError, match="synchronous"):
-        Feature(name="reports", checks=[check])  # type: ignore[list-item]  # Verify invalid runtime input.
 
 
 def test_check_detects_operation_ids_added_after_installation() -> None:

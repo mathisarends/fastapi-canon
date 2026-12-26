@@ -79,7 +79,6 @@ def describe_composition(
     return CompositionInfo(
         service=service,
         mcp_endpoints=mcp_endpoints,
-        websockets=describe_websockets(prepared_router.routes),
         features=tuple(
             FeatureInfo(
                 name,

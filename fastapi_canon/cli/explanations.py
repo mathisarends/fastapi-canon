@@ -639,22 +639,6 @@ _EXPLANATIONS = {
         ),
         _DOCS + "16-logging.md#structured-logging",
     ),
-    "canon.checks.E001": _Explanation(
-        (
-            "A synchronous feature check raised an exception or returned invalid "
-            "findings, leaving its result incomplete."
-        ),
-        (
-            "def check(context):\n    return None  # A list/tuple of CheckIssue "
-            "values is required."
-        ),
-        (
-            "Return a finite list or tuple of CheckIssue values from a deterministic "
-            "synchronous check. Keep resource probes and runtime work outside this "
-            "profile."
-        ),
-        _DOCS + "23-checks-and-diagnostics.md#add-a-feature-check",
-    ),
 }
 
 

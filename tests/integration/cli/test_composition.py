@@ -15,15 +15,12 @@ def application_module(tmp_path: Path) -> Path:
     (tmp_path / "diagnostic_app.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import Composition, Feature, Router
-        from fastapi_canon.diagnostics import CheckIssue
+        from fastapi_canon import Composition, Error, Feature, Router
 
-        def warning(context):
-            return [CheckIssue("projects.W001", "Optional export missing", "Declare an export.", severity="warning")]
-
-        router = Router(prefix="/projects")
+        invalid = Error(error=ValueError, status=422, code="invalid_input", detail=str)
+        router = Router(prefix="/projects", raises=[invalid])
         router.get("/{project_id}", operation_id="projects.get")(lambda project_id: project_id)
-        composition = Composition(features=(Feature(name="projects", routers=[router], checks=[warning]),))
+        composition = Composition(features=(Feature(name="projects", routers=[router]),))
 
         def create_app():
             return composition.build(FastAPI())
@@ -282,7 +279,7 @@ def test_cli_check_warning_exit_policy(
     document = _report(result)
     assert document["complete"] is True
     assert document["has_errors"] is False
-    assert document["issues"][0]["code"] == "projects.W001"
+    assert document["issues"][0]["code"] == "canon.errors.W001"
     assert document["issues"][0]["feature_names"] == ["projects"]
 
 
@@ -687,7 +684,9 @@ def test_cli_checks_configured_applications_in_separate_processes(
     assert document["schema_version"] == 1
     reports = {item["name"]: item["report"] for item in document["applications"]}
     assert list(reports) == ["warned", clean.name]
-    assert [issue["code"] for issue in reports["warned"]["issues"]] == ["projects.W001"]
+    assert [issue["code"] for issue in reports["warned"]["issues"]] == [
+        "canon.errors.W001"
+    ]
     assert reports[clean.name]["issues"] == []
     assert reports[clean.name]["complete"] is True
 
@@ -1081,7 +1080,7 @@ def test_app_override_keeps_configured_warning_policy(application_module: Path) 
     )
     result = _check_json(application_module, "diagnostic_app:app")
     assert result.returncode == 1, result.stdout + result.stderr
-    assert _report(result)["issues"][0]["code"] == "projects.W001"
+    assert _report(result)["issues"][0]["code"] == "canon.errors.W001"
     assert json.loads(result.stdout)["applications"][0]["name"] == "warned"
 
 
@@ -1121,15 +1120,26 @@ def test_runtime_failure_during_app_analysis_has_a_safe_json_report(
     assert "private-runtime-value" not in result.stdout + result.stderr
 
 
-def test_unserializable_finding_returns_a_json_error(application_module: Path) -> None:
-    module = application_module / "diagnostic_app.py"
-    module.write_text(
-        module.read_text().replace(
-            'severity="warning"', 'severity="warning", locations=(object(),)'
-        ),
+def test_unserializable_finding_returns_a_json_error(tmp_path: Path) -> None:
+    (tmp_path / "broken_report.py").write_text(
+        dedent("""
+        from fastapi import FastAPI
+        from fastapi_canon import Composition
+        from fastapi_canon.diagnostics import CheckIssue
+        from fastapi_canon.integration import Integration
+
+        class BrokenReport(Integration):
+            def prepare(self, context):
+                context.report(CheckIssue(
+                    "demo.W001", "Invalid location", "Use a string.",
+                    severity="warning", locations=(object(),),
+                ))
+
+        app = Composition(integrations=[BrokenReport()]).build(FastAPI())
+        """),
         encoding="utf-8",
     )
-    result = _check_json(application_module, "diagnostic_app:app")
+    result = _check_json(tmp_path, "broken_report:app")
     assert result.returncode == 2, result.stdout + result.stderr
     assert "TypeError" in _report(result)["error"]
     assert "Traceback" not in result.stderr
