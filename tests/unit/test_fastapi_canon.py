@@ -10,7 +10,6 @@ from fastapi_canon import websockets
 
 APPLICATION_NAMES = {
     "Background",
-    "BackgroundOptions",
     "BinaryBody",
     "Bundle",
     "CanonResponse",

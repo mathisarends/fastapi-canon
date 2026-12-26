@@ -149,6 +149,7 @@ class _CheckComposition:
         self.checks: list[CheckResult] = []
         self._missing_dependencies: list[ModuleNotFoundError] = []
         self.routers: tuple[APIRouter, ...] | None = None
+        self._contract_routers: tuple[APIRouter, ...] | None = None
         self.registry: ErrorRegistry | None = None
         self.container: AsyncContainer | None = None
         self.description: CompositionInfo | None = None
@@ -390,28 +391,31 @@ class _CheckComposition:
         validate_runtime_options(self._app, self.composition)
 
     def _prepare_routers(self) -> None:
-        self.routers = prepare_feature_routers(self.app, self.composition)
+        self._contract_routers = prepare_feature_routers(self.app, self.composition)
+        self.routers = () if self.composition.is_worker else self._contract_routers
 
     def _handlers(self) -> None:
         validate_handlers(self.app, self.composition)
 
     def _prepare_errors(self) -> None:
-        self.registry = prepare_registry(self._app, self.composition, self.routers)
-        self.issues.extend(broad_error_issues(self.registry, self.composition))
+        source = self.composition.contract_source
+        self.registry = prepare_registry(self._app, source, self._contract_routers)
+        self.issues.extend(broad_error_issues(self.registry, source))
 
     def _providers(self) -> None:
         reject_duplicate_contributions(
             self.composition.all_features, "jobs", "background group"
         )
+        source = self.composition.contract_source
         routers = (
-            self.routers
-            if self.routers is not None
-            else composition_routers(self.composition)
+            self._contract_routers
+            if self._contract_routers is not None
+            else composition_routers(source)
         )
         if self._app is not None:
             routers = (self.app.router, *routers)
         self._gate_types = gate_types(
-            self.composition, routers, root_router(self.composition, self.routers)
+            source, routers, root_router(source, self._contract_routers)
         )
         reject_unmatched_gates(self.composition, routers)
         prepared = prepare_container(

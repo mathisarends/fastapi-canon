@@ -207,6 +207,15 @@ def feature_for_test(
     )
 
 
+def feature_for_worker(feature: Feature, groups: Sequence[Background]) -> Feature:
+    return replace(
+        feature,
+        routers=(),
+        jobs=tuple(group for group in feature.jobs if group in groups),
+        mcp_mounts=(),
+    )
+
+
 def _feature_name(name: object) -> str:
     feature_name = single_line_name(name, "feature")
     if feature_name == APPLICATION:

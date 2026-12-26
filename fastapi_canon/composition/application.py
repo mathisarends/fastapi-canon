@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, fields, replace
+from functools import partial
 
 from dishka import AsyncContainer
 from fastapi import APIRouter, FastAPI
@@ -12,28 +13,33 @@ from fastapi_canon.diagnostics import CheckReport
 from fastapi_canon.integration import Integration
 from fastapi_canon.service import Service
 
-from .background import DEFAULT_GRACE_SECONDS, BackgroundOptions
+from .background import DEFAULT_GRACE_SECONDS, Background
 from .bundle import (
     Bundle,
-    ProjectSelection,
+    ProjectFeature,
     flatten_features,
     normalize_bundles,
+    project_bundle,
     select_bundles,
     selected_feature_names,
 )
 from .configuration import (
     CompositionConfig,
+    Derivation,
     OverrideSource,
-    TestSettings,
     composition_service,
     error_options,
     extend_overrides,
+    named_groups,
+    reject_transports,
     requested_integrations,
     root_factory,
+    worker_service,
 )
 from .feature import (
     ErrorOptions,
     Feature,
+    feature_for_worker,
     shared_connection,
     unique_instances,
     validate_bool,
@@ -43,13 +49,12 @@ from .runtime import (
     UseCase,
     build_app,
     check_composition,
-    run_background_jobs,
     run_use_case,
     standalone_container,
 )
 from .settings import AppSettings, Inherit, app_services, enabled_kinds
 
-_DEFAULT_TEST_SETTINGS = TestSettings()
+_NOT_DERIVED = Derivation()
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -74,7 +79,7 @@ class Composition(CompositionConfig):
         mcp: Mcp | None = None,
         webrtc: WebRTC | None = None,
         integrations: Sequence[Integration] = (),
-        _testing: TestSettings = _DEFAULT_TEST_SETTINGS,
+        _derivation: Derivation = _NOT_DERIVED,
     ) -> None:
         object.__setattr__(self, "service", composition_service(service, logging))
         object.__setattr__(self, "logging", logging)
@@ -107,7 +112,7 @@ class Composition(CompositionConfig):
             "router_factory",
             root_factory(prefix=prefix, router_factory=router_factory),
         )
-        object.__setattr__(self, "_testing", _testing)
+        object.__setattr__(self, "_derivation", _derivation)
         object.__setattr__(
             self, "middleware", unique_instances(middleware, Middleware, "middleware")
         )
@@ -118,9 +123,13 @@ class Composition(CompositionConfig):
         )
 
     def build(
-        self, app: FastAPI, *, background: bool | BackgroundOptions = True
+        self,
+        app: FastAPI,
+        *,
+        jobs: bool | Sequence[Background] = True,
+        grace_seconds: float = DEFAULT_GRACE_SECONDS,
     ) -> FastAPI:
-        return build_app(app, self, background=background)
+        return build_app(app, self, jobs=jobs, grace_seconds=grace_seconds)
 
     async def run[**Parameters, ResultT](
         self,
@@ -131,14 +140,25 @@ class Composition(CompositionConfig):
     ) -> ResultT:
         return await run_use_case(self, use_case, *args, **kwargs)
 
-    async def run_background(
-        self, *, grace_seconds: float = DEFAULT_GRACE_SECONDS
-    ) -> None:
-        await run_background_jobs(self, grace_seconds)
+    def worker(
+        self, service: str | Service, *, jobs: Sequence[Background]
+    ) -> Composition:
+        project = partial(feature_for_worker, groups=named_groups(self, jobs))
+        declared = self if self.declared is None else self.declared
+        return replace(
+            self,
+            service=worker_service(self.service, service),
+            bundles=tuple(project_bundle(bundle, project) for bundle in self.bundles),
+            features=tuple(map(project, self.features)),
+            websocket=None,
+            mcp=None,
+            webrtc=None,
+            _derivation=replace(self._derivation, declared=declared, worker=True),
+        )
 
     def override(self, *sources: OverrideSource) -> Composition:
         overrides = extend_overrides(self.overrides, sources)
-        return replace(self, _testing=replace(self._testing, overrides=overrides))
+        return replace(self, _derivation=replace(self._derivation, overrides=overrides))
 
     def for_test(
         self,
@@ -151,6 +171,8 @@ class Composition(CompositionConfig):
         webrtc: WebRTC | Inherit | None = Inherit.DEFAULT,
         integrations: Sequence[Integration] | Inherit = Inherit.DEFAULT,
     ) -> Composition:
+        if self.is_worker:
+            reject_transports(mcp, webrtc)
         groups = select_bundles(self.bundles, bundles)
         selected = selected_feature_names(self.all_features, groups, features)
         if integrations is Inherit.DEFAULT:
@@ -164,18 +186,18 @@ class Composition(CompositionConfig):
         )
         services = app_services(settings)
         enabled = enabled_kinds(services.all_integrations)
-        projection = ProjectSelection(selected, enabled)
+        project = ProjectFeature(selected, enabled)
         declared = self if self.declared is None else self.declared
         return replace(
             self,
-            bundles=tuple(map(projection.bundle, self.bundles)),
-            features=tuple(map(projection.feature, self.features)),
+            bundles=tuple(project_bundle(bundle, project) for bundle in self.bundles),
+            features=tuple(map(project, self.features)),
             database=services.database,
             telemetry=services.telemetry,
             mcp=services.mcp,
             webrtc=services.webrtc,
             integrations=services.integrations,
-            _testing=replace(self._testing, declared=declared),
+            _derivation=replace(self._derivation, declared=declared),
         )
 
     def container(self) -> AbstractAsyncContextManager[AsyncContainer]:

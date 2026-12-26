@@ -34,7 +34,7 @@ def check_installation(app: FastAPI, installed: Installation) -> CheckReport:
         available=Availability(installed.container, installed.gate_types),
         log=native,
     )
-    logging = installed.logging
+    logging = None if installed.worker else installed.logging
     current = check_installed(
         app,
         description,

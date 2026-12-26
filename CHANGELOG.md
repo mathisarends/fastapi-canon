@@ -41,6 +41,22 @@ on the client for two extra attempts on explicitly idempotent operations.
 Remove `[[checks.errors.reviewed]]` entries that accepted a class passed as an argument,
 such as `isinstance(value, Home)`. They match no finding now and fail the run as stale.
 
+Worker processes are [FastAPI apps](docs/13-background.md#run-jobs-in-their-own-process)
+derived from the shared composition. Declare every group in `Feature(jobs=[...])` and name
+the groups each process runs:
+
+| Replace | With |
+| --- | --- |
+| `build(app, background=False)` | `build(app, jobs=False)` or `jobs=[capacity_jobs]` |
+| `build(app, background=True)` | `build(app)` |
+| `build(app, background=BackgroundOptions(grace_seconds=10))` | `build(app, grace_seconds=10)` |
+| `asyncio.run(composition.run_background())` | `app = composition.worker("scheduler", jobs=[reaper_jobs]).build(FastAPI())` |
+| `python -m backend.scheduler` | `uvicorn backend.scheduler:app` |
+
+A worker runs feature lifespans, which `run_background()` did not. Move loops from a
+lifespan into `Feature(jobs=[...])`, so only the named process starts them. A worker keeps
+running after its listeners return. Use `composition.run(UseCase)` for work that ends.
+
 - `inspect_app()` and `fastapi-canon inspect` list HTTP and WebSocket routes added on the
   app under a feature named `<application>`. Protect these routes or add their operation IDs
   to your [public operations test](docs/23-checks-and-diagnostics.md#test-which-operations-are-public).

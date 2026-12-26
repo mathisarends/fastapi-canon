@@ -40,9 +40,10 @@ def prepare_feature_routers(
     app: FastAPI, composition: CompositionConfig
 ) -> tuple[APIRouter, ...]:
     reject_duplicate_contributions(composition.all_features, "routers", "router")
+    source = composition.contract_source
     return prepare_routers(
-        routers_with_feature_errors(owned_routers(composition)),
-        composition.router_factory,
+        routers_with_feature_errors(owned_routers(source)),
+        source.router_factory,
         lambda prefix: validate_websocket_paths(app, composition, prefix),
     )
 
