@@ -11,11 +11,44 @@ from .contracts import (
     AnyError,
     ErrorCatalog,
 )
-from .schemas import PROBLEM_MEDIA_TYPE, http_component_name, thaw
+from .schemas import (
+    PROBLEM_MEDIA_TYPE,
+    add_problem_component,
+    http_component_name,
+    http_problem_schema,
+    thaw,
+)
 from .types import OpenAPIResponse, OpenAPIResponses, http_problem_title
 
 if TYPE_CHECKING:
     from fastapi_canon.response import CanonResponse
+
+
+def add_body_limit_response(
+    path: str,
+    responses: dict[str, Any],
+    components: dict[str, Any],
+    *,
+    registry: ErrorCatalog,
+    declared: tuple[tuple[AnyError, ...], tuple[int, ...]],
+) -> None:
+    status = 413
+    component = http_component_name(status)
+    add_problem_component(components, component, http_problem_schema(status))
+    existing = responses.get(str(status))
+    if existing is None or _replaceable(existing, status):
+        compose_inherited_responses(
+            path, responses, registry, shared=((), (status,)), local=declared
+        )
+    else:
+        add_builtin_response(
+            components,
+            responses,
+            status,
+            code=f"http_{status}",
+            component=component,
+            title=http_problem_title(status),
+        )
 
 
 def compose_inherited_responses(

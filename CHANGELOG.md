@@ -33,8 +33,22 @@ running `uv run fastapi-canon generate --offline`.
 HTTP transport retries default to zero. Set `retry_attempts=2` or `retryAttempts: 2`
 on the client for two extra attempts on explicitly idempotent operations.
 
+- `name=` on an HTTP or SSE route sets the local operation name, as on other transports.
+  `@sessions.get("/", name="list")` in namespace `session` is now `session.list`. Remove
+  `name=` or set `operation_id=` to keep an ID. Re-export contracts and regenerate clients.
+- Operations with a `max_body_size` from the route, a router or the app document their 413
+  problem. Remove `http_statuses=[413]` beside it, re-export contracts and regenerate clients.
+- `-> None` routes with `BinaryBody` and callable instances export the schema `{}` like other
+  routes, not `{"type": "null"}`. Regenerate clients.
+
+### Added
+
+- `Annotated[bytes, BinaryBody("image/jpeg")]` delivers the whole body. Set `max_body_size=`
+  on the route or its router.
+
 ### Fixed
 
+- `BinaryBody` works inside a `type` alias.
 - The server log shows why a WebSocket connection closed with `internal_error` after a
   failed receive or a result that cannot be serialized.
 - `fastapi-canon generate` names the module that a generator could not import.

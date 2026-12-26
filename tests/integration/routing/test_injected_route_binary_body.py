@@ -1,10 +1,11 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from typing import Annotated
 
 import pytest
 from dishka import Provider, Scope
 from fastapi import Body, Depends, FastAPI, File, UploadFile
+from fastapi.sse import EventSourceResponse
 from httpx import ASGITransport, AsyncClient
 
 from fastapi_canon import BinaryBody, Composition, Feature, Inject, Router
@@ -12,6 +13,9 @@ from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.openapi import export_openapi
 
 BinaryChunks = Annotated[AsyncIterator[bytes], BinaryBody("application/octet-stream")]
+type ChunksAlias = Annotated[AsyncIterator[bytes], BinaryBody("image/jpeg")]
+type BytesAlias = Annotated[bytes, BinaryBody("image/jpeg")]
+type Data = bytes
 
 
 async def test_binary_body_streams_until_the_client_finishes_sending() -> None:
@@ -61,6 +65,87 @@ async def test_binary_body_streams_until_the_client_finishes_sending() -> None:
         )
     assert response.status_code == 200
     assert response.json() == {"id": "stored-report", "hex": "0066697273746c617374ff"}
+
+
+async def _joined(chunks: ChunksAlias) -> str:
+    return b"".join([chunk async for chunk in chunks]).hex()
+
+
+async def _whole(data: Annotated[bytes, BinaryBody("image/jpeg")]) -> str:
+    return data.hex()
+
+
+def _whole_sync(data: BytesAlias) -> str:
+    return data.hex()
+
+
+async def _nested(data: Annotated[Data, BinaryBody("image/jpeg")]) -> str:
+    return data.hex()
+
+
+@pytest.mark.parametrize("endpoint", [_joined, _whole, _whole_sync, _nested])
+async def test_binary_body_delivers_bytes_and_aliased_forms(
+    endpoint: Callable[..., object],
+) -> None:
+    router = Router(max_body_size=4)
+    router.put("/avatar")(endpoint)
+    app = Composition(features=[Feature(name="uploads", routers=[router])]).build(
+        FastAPI()
+    )
+
+    operation = export_openapi(app)["paths"]["/avatar"]["put"]
+    assert set(operation["requestBody"]["content"]) == {"image/jpeg"}
+    async with (
+        asyncio.timeout(5),
+        AsyncClient(transport=ASGITransport(app), base_url="http://test") as client,
+    ):
+        accepted = await client.put("/avatar", content=b"\x00\xff")
+        rejected = await client.put("/avatar", content=b"12345")
+    assert accepted.json() == "00ff"
+    assert rejected.status_code == 413
+
+
+async def test_event_stream_receives_the_whole_binary_body() -> None:
+    router = Router()
+
+    @router.post("/scans", max_body_size=8, response_class=EventSourceResponse)
+    async def scan(data: BytesAlias) -> AsyncIterator[int]:
+        yield len(data)
+
+    app = Composition(features=[Feature(name="scans", routers=[router])]).build(
+        FastAPI()
+    )
+    async with (
+        asyncio.timeout(5),
+        AsyncClient(transport=ASGITransport(app), base_url="http://test") as client,
+    ):
+        response = await client.post("/scans", content=b"123")
+    assert response.text.startswith("data: 3\n")
+
+
+def test_bytes_body_without_a_limit_names_the_fix() -> None:
+    router = Router()
+
+    with pytest.raises(ConfigurationError, match="Set max_body_size= on the route"):
+        router.put("/avatar")(_whole)
+
+
+def test_binary_body_keeps_the_schema_of_an_empty_result() -> None:
+    router = Router()
+
+    @router.put("/plain")
+    async def plain() -> None: ...
+
+    @router.put("/binary")
+    async def binary(chunks: BinaryChunks) -> None: ...
+
+    app = FastAPI()
+    app.include_router(router)
+    paths = app.openapi()["paths"]
+    assert (
+        paths["/binary"]["put"]["responses"]["200"]
+        == paths["/plain"]["put"]["responses"]["200"]
+    )
 
 
 def test_binary_body_rejects_two_stream_consumers() -> None:

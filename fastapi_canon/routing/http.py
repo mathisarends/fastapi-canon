@@ -10,7 +10,7 @@ from fastapi import APIRouter, params
 from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
 from fastapi.types import IncEx
-from starlette.routing import BaseRoute, get_name
+from starlette.routing import BaseRoute
 from starlette.types import ASGIApp, Lifespan
 
 from fastapi_canon.error.contracts import SUCCESS_EXTENSION
@@ -481,8 +481,9 @@ class HttpRouter(APIRouter):
         )
 
     def _generate_operation_id(self, route: APIRoute) -> str:
-        name = get_name(route.endpoint)
-        return f"{self.namespace}.{name}" if self.namespace is not None else name
+        if self.namespace is None:
+            return route.name
+        return f"{self.namespace}.{route.name}"
 
     def _register_errors(self, errors: Sequence[AnyError]) -> None:
         registry = self.error_registry

@@ -46,7 +46,9 @@ def test_callable_endpoint_names_retain_the_existing_namespace_policy(
 
 
 @pytest.mark.parametrize("namespace", [None, "projects", "organization.projects"])
-def test_http_and_sse_ids_follow_the_declaring_namespace(namespace: str | None) -> None:
+def test_http_and_sse_ids_join_the_declaring_namespace_and_route_name(
+    namespace: str | None,
+) -> None:
     router = Router(namespace=namespace, prefix="/unrelated")
 
     @router.get("/{project_id}", name="route_lookup")
@@ -70,12 +72,35 @@ def test_http_and_sse_ids_follow_the_declaring_namespace(namespace: str | None) 
     paths = app.openapi()["paths"]
     assert (
         paths["/v1/unrelated/{project_id}"]["get"]["operationId"]
-        == prefix + "get_project"
+        == prefix + "route_lookup"
     )
     assert (
         paths["/v1/unrelated/{project_id}/events"]["get"]["operationId"]
-        == prefix + "events"
+        == prefix + "route_subscription"
     )
+    assert [operation.operation_id for operation in inspect_app(app).operations] == [
+        prefix + "route_lookup",
+        prefix + "route_subscription",
+    ]
+
+
+def test_each_method_of_a_named_event_stream_extends_the_route_name() -> None:
+    router = Router(namespace="session")
+
+    @router.api_route(
+        "/updates",
+        methods=["GET", "POST"],
+        response_class=EventSourceResponse,
+        name="watch",
+    )
+    async def session_updates() -> AsyncIterator[int]:
+        yield 1
+
+    app = FastAPI()
+    app.include_router(router)
+    operations = app.openapi()["paths"]["/updates"]
+    assert operations["get"]["operationId"] == "session.watch_get"
+    assert operations["post"]["operationId"] == "session.watch_post"
 
 
 def test_explicit_operation_ids_override_automatic_http_and_sse_names() -> None:

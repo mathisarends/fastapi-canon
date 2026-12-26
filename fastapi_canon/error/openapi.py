@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import copy
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 from typing import TYPE_CHECKING, Any, NamedTuple, cast, override
 
 from fastapi import FastAPI
@@ -22,6 +22,7 @@ from .contracts import (
     iter_operations,
 )
 from .responses import (
+    add_body_limit_response,
     add_builtin_response,
     compose_inherited_responses,
     drop_unreferenced_validation_schemas,
@@ -113,6 +114,7 @@ def install_openapi(
             return app.openapi_schema
         document = previous_openapi()
         app.openapi_schema = None
+        body_limited = _body_limited_operations(app) if include_http_exceptions else ()
         compiled = _compile_document(
             registry,
             document,
@@ -120,6 +122,7 @@ def install_openapi(
             include_http_exceptions=include_http_exceptions,
             include_internal_error=include_internal_error,
             inherited=_inherited_operations(app),
+            body_limited=body_limited,
         )
         app.openapi_schema = compiled
         return compiled
@@ -137,6 +140,16 @@ def _inherited_operations(app: FastAPI) -> dict[str, InheritedResponses]:
     return result
 
 
+def _body_limited_operations(app: FastAPI) -> frozenset[str]:
+    result: set[str] = set()
+    for path, route in iter_contract_routes(app.routes, include_mounts=False):
+        limits = (app.max_body_size, getattr(route, "max_body_size", None))
+        if limits != (None, None):
+            methods = getattr(route, "methods", None) or ()
+            result.update(f"{method} {path}" for method in methods)
+    return frozenset(result)
+
+
 def _compile_document(  # noqa: C901, PLR0912, PLR0915 -- adds each document part in order
     registry: ErrorCatalog,
     document: dict[str, Any],
@@ -145,6 +158,7 @@ def _compile_document(  # noqa: C901, PLR0912, PLR0915 -- adds each document par
     include_http_exceptions: bool,
     include_internal_error: bool = False,
     inherited: Mapping[str, InheritedResponses] | None = None,
+    body_limited: Collection[str] = (),
 ) -> dict[str, JsonValue]:
     result = copy.deepcopy(document)
     components = result.setdefault("components", {}).setdefault("schemas", {})
@@ -237,6 +251,14 @@ def _compile_document(  # noqa: C901, PLR0912, PLR0915 -- adds each document par
             )
             _errors, http_statuses, _success = contracts_from_responses(
                 path, responses, lookup
+            )
+        if path in body_limited:
+            add_body_limit_response(
+                path,
+                responses,
+                components,
+                registry=registry,
+                declared=(_errors, http_statuses),
             )
         if http_statuses and not include_http_exceptions:
             msg = (

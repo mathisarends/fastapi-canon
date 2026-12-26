@@ -9,7 +9,14 @@ from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
 from starlette.responses import Response
 
-from fastapi_canon import BinaryBody, Composition, Feature, Router
+from fastapi_canon import (
+    BinaryBody,
+    Composition,
+    Error,
+    ErrorOptions,
+    Feature,
+    Router,
+)
 
 
 async def _chunks(*parts: bytes) -> AsyncIterator[bytes]:
@@ -22,10 +29,11 @@ def _upload_app(
     router_options: dict[str, Any] | None = None,
     route_options: dict[str, Any] | None = None,
     include_options: dict[str, Any] | None = None,
+    app_options: dict[str, Any] | None = None,
 ) -> FastAPI:
     files = Router(**(router_options or {}))
 
-    @files.put("/files", http_statuses=[413], **(route_options or {}))
+    @files.put("/files", **(route_options or {}))
     async def upload(
         chunks: Annotated[AsyncIterator[bytes], BinaryBody("application/octet-stream")],
     ) -> int:
@@ -34,13 +42,13 @@ def _upload_app(
     root = Router()
     root.include_router(files, **(include_options or {}))
     return Composition(features=(Feature(name="files", routers=[root]),)).build(
-        FastAPI()
+        FastAPI(**(app_options or {}))
     )
 
 
 @pytest.mark.parametrize(
     "declaration",
-    ["router_options", "route_options", "include_options"],
+    ["router_options", "route_options", "include_options", "app_options"],
 )
 async def test_body_over_the_limit_matches_the_canon_problem_contract(
     declaration: str,
@@ -55,13 +63,96 @@ async def test_body_over_the_limit_matches_the_canon_problem_contract(
         fixed = await client.put("/files", content=b"x" * 9)
 
     declared = app.openapi()["paths"]["/files"]["put"]["responses"]["413"]["content"]
-    assert set(declared) == {"application/problem+json"}
+    assert declared == {
+        "application/problem+json": {
+            "schema": {"$ref": "#/components/schemas/Http413Problem"}
+        }
+    }
     assert accepted.json() == 8
     assert streamed.status_code == fixed.status_code == 413
     assert streamed.headers["content-type"] == fixed.headers["content-type"]
     assert fixed.headers["content-type"] == "application/problem+json"
     assert streamed.json() == fixed.json()
     assert fixed.json()["code"] == "http_413"
+
+
+def test_body_limit_leaves_other_operations_and_plain_text_errors_undocumented() -> (
+    None
+):
+    router = Router()
+
+    @router.post("/limited", max_body_size=8)
+    async def limited() -> None: ...
+
+    @router.post("/unlimited")
+    async def unlimited() -> None: ...
+
+    def responses(errors: ErrorOptions) -> dict[str, Any]:
+        app = Composition(
+            features=[Feature(name="files", routers=[router])], errors=errors
+        ).build(FastAPI())
+        return {
+            path: set(item["post"]["responses"])
+            for path, item in app.openapi()["paths"].items()
+        }
+
+    assert responses(ErrorOptions()) == {
+        "/limited": {"200", "413", "500"},
+        "/unlimited": {"200", "500"},
+    }
+    assert responses(ErrorOptions(include_http_exceptions=False)) == {
+        "/limited": {"200", "500"},
+        "/unlimited": {"200", "500"},
+    }
+
+
+class _ArchiveTooLarge(Exception):
+    pass
+
+
+_archive_too_large = Error(
+    error=_ArchiveTooLarge, status=413, code="archive_too_large", title="Too large"
+)
+
+
+_LIMIT_SCHEMA = {"$ref": "#/components/schemas/Http413Problem"}
+_JOINED_SCHEMAS = [
+    {"$ref": f"#/components/schemas/{_archive_too_large.effective_schema_name}"},
+    _LIMIT_SCHEMA,
+]
+
+
+def _limited_schema(**declared: Any) -> dict[str, Any]:
+    router = Router()
+
+    @router.post("/files", max_body_size=8, **declared)
+    async def upload() -> None: ...
+
+    app = Composition(features=[Feature(name="files", routers=[router])]).build(
+        FastAPI()
+    )
+    response = app.openapi()["paths"]["/files"]["post"]["responses"]["413"]
+    schema: dict[str, Any] = response["content"]["application/problem+json"]["schema"]
+    return schema
+
+
+@pytest.mark.parametrize(
+    "declared",
+    [{"http_statuses": [413]}, {"responses": {413: {"description": "Too big"}}}],
+    ids=["http-status", "native-response"],
+)
+def test_body_limit_keeps_one_schema_beside_a_declared_413(
+    declared: dict[str, Any],
+) -> None:
+    assert _limited_schema(**declared) == _LIMIT_SCHEMA
+
+
+@pytest.mark.parametrize("http_statuses", [[], [413]], ids=["automatic", "repeated"])
+def test_body_limit_joins_a_domain_error_with_status_413(
+    http_statuses: list[int],
+) -> None:
+    schema = _limited_schema(raises=[_archive_too_large], http_statuses=http_statuses)
+    assert schema["oneOf"] == _JOINED_SCHEMAS
 
 
 async def test_form_limits_reject_extra_fields_with_a_canon_problem() -> None:

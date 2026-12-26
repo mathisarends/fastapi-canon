@@ -42,10 +42,11 @@ await api.files.upload(
 ## Limits
 
 ```python
-@router.post("/reports", max_body_size=10_000_000, form_limits={"max_files": 5}, http_statuses=[413])
+@router.post("/reports", max_body_size=10_000_000, form_limits={"max_files": 5})
 ```
 
-Oversized bodies return a 413 problem, too many files a 400.
+Oversized bodies return a 413 problem, too many files a 400. A limit on the route, a router
+or the app adds the 413 to the contract.
 
 For an app-wide limit with a cross-origin frontend, declare CORS in
 `outer_middleware` so early 413 responses include CORS headers.
@@ -69,14 +70,25 @@ app = Composition(
 ).build(FastAPI(max_body_size=10_000_000))
 ```
 
-## Streaming uploads
+## Raw bodies
 
-Consume a raw body as it arrives:
+Read a small body at once. The route or its router needs `max_body_size=`:
+
+```python
+from fastapi_canon import BinaryBody
+
+type Picture = Annotated[bytes, BinaryBody("image/jpeg")]
+
+
+@router.put("/avatar", max_body_size=2_000_000)
+async def upload_avatar(picture: Picture) -> int:
+    return len(picture)
+```
+
+Consume a large body as it arrives:
 
 ```python
 from collections.abc import AsyncIterator
-
-from fastapi_canon import BinaryBody
 
 
 @router.put("/files")

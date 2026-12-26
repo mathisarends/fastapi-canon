@@ -17,7 +17,7 @@ async def get(project_id: int, service: Inject[ProjectService]) -> Project:
 
 Omit these options when the defaults fit.
 
-- `operation_id` comes from the namespace and function name (`projects.get`).
+- `operation_id` comes from the namespace and `name=` or the function name (`projects.get`).
   Pin it to preserve a published ID across a rename.
 - `response_model` follows the JSON return type (`Project`). Override it
   only for a different public schema. SSE rejects `response_model`.
@@ -29,5 +29,6 @@ Omit these options when the defaults fit.
 - For shared access, put `requires=` on the parent router. Use `@authenticated(denied=...)`
   to supply a typed identity and `@gate()` to check permissions. A gate that
   returns a class instead of `bool` supplies it through `Inject[T]`.
-- Use FastAPI `UploadFile` for multipart, `BinaryBody` for raw request bodies and
+- Use FastAPI `UploadFile` for multipart, `BinaryBody` on `bytes` or
+  `AsyncIterator[bytes]` for raw request bodies and
   `response=CanonResponse.binary("application/pdf")` for a PDF download.

@@ -61,7 +61,7 @@ router = Router(
 async def rename(task_id: int, title: str) -> Task: ...
 ```
 
-Your application guarantees that repeating the request is safe. OpenAPI exports
+Make repeated requests safe. OpenAPI exports
 `x-canon-idempotent: true` for [client retries](06-codegen.md#http-retries).
 
 ## Operation names
@@ -75,20 +75,26 @@ async def get(project_id: int) -> int:
     return project_id
 
 
+@projects.get("/", name="list")
+async def list_projects() -> list[int]: ...
+
+
 @projects.ws.method(name="complete")
 async def finish() -> None: ...
 ```
 
+Public names join the namespace with `name=` or the function name. On HTTP and SSE,
+`operation_id=` sets the whole name.
+
 | Declaration | Public name |
 | --- | --- |
 | `@projects.get(...)` on `get` | `projects.get` |
+| `@projects.get("/", name="list")` | `projects.list` |
 | `@projects.ws.method(name="complete")` | `projects.complete` |
 | `@projects.webrtc("/live", name="video")` | `projects.video` |
 | `@projects.socket("/chat", name="talk")` | `projects.talk` |
 | `@projects.stream("/preview", name="frames")` | `projects.frames` |
 | `@projects.mcp.tool()` on `get` | `projects_get` |
-
-On HTTP and SSE routes, `operation_id=` sets the whole name.
 
 ## Give a router its own WebSocket
 
