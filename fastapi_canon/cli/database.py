@@ -45,7 +45,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             from fastapi_canon.integrations.database.database import Database  # noqa: PLC0415 -- load only the requested command
 
             with application_path(root):
-                value = resolve_reference(target)
+                value = resolve_reference(target, root=root)
                 if not isinstance(value, Database):
                     raise ConfigurationError(
                         "--database must refer to a Database instance"

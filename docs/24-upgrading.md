@@ -19,7 +19,9 @@ Keep old client manifests until the first generation finishes.
 
 | Before | Now |
 | --- | --- |
-| `Feature(errors=, mcp=, background=)` | `Feature(raises=, mcp_mounts=, jobs=)` |
+| `Feature(mcp=, background=)` | `Feature(mcp_mounts=, jobs=)` |
+| `Feature(errors=[...])` | Remove it when the routes [declare their errors](02-errors.md) with `raises=`. |
+| `Feature(errors=[...])` for errors every HTTP operation can return | `Feature(raises=[...])` |
 | `@webrtc(path)`, `Feature(webrtc=[video])` | `@router.webrtc(path)`, `Feature(routers=[router])` |
 | `@tasks.ws.method`, `@router.mcp.tool` | `@tasks.ws.method()`, `@router.mcp.tool()` |
 | `router.mcp.tool("read")(f)` | `router.mcp.tool(name="read")(f)` |

@@ -56,6 +56,9 @@ on the client for two extra attempts on explicitly idempotent operations.
   or declare the error with `Feature(raises=[...])`.
 - Every entry in `checks` of `check composition --format json` has a `reason`, a string or
   `null`. Accept the field in strict JSON consumers.
+- `fastapi-canon skill install --force` replaces only an installed `fastapi-canon` skill or
+  an empty directory. Pass the skill directory itself, for example
+  `--destination skills/fastapi-canon`. Move other content away first.
 
 ### Added
 
@@ -70,6 +73,10 @@ on the client for two extra attempts on explicitly idempotent operations.
 - `fastapi-canon generate` names the module that a generator could not import.
 - Checks that cannot complete name the exception type, for example
   `canon.providers.E003` for an endpoint whose dependencies cannot be read.
+- When an app module, attribute or factory fails to load, CLI commands show the missing
+  module or name, or Canon's configuration message, and the project-relative path of the
+  failing application line.
+- Pylint finds the names exported by `fastapi_canon.integrations`. They still load lazily.
 
 ## 0.47.0 - 2026-12-25
 

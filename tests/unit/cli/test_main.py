@@ -74,7 +74,8 @@ def test_skill_install_restores_previous_tree_when_replacement_fails(
     destination = tmp_path / "skill"
     destination.mkdir()
     existing = destination / "SKILL.md"
-    existing.write_text("Previous skill", encoding="utf-8")
+    previous = "---\nname: fastapi-canon\n---\nPrevious skill"
+    existing.write_text(previous, encoding="utf-8")
     rename = Path.rename
 
     def fail_install(path: Path, target: str | Path) -> Path:
@@ -90,7 +91,7 @@ def test_skill_install_restores_previous_tree_when_replacement_fails(
 
     assert result == 2
     assert "Destination is busy" in capsys.readouterr().err
-    assert existing.read_text("utf-8") == "Previous skill"
+    assert existing.read_text("utf-8") == previous
     assert list(destination.iterdir()) == [existing]
     assert list(tmp_path.iterdir()) == [destination]
 
