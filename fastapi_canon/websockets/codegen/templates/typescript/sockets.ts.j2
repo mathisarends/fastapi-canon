@@ -7,6 +7,7 @@ import {
   WebSocketTransportError,
   openConnection,
   resolveEndpointUrl,
+  type EndpointValues,
 } from "./core";
 
 {{ "SocketName" | union_alias(sockets | map(attribute="name")) }}
@@ -156,7 +157,7 @@ export const sockets = {
 {% endif %}  },
 {% endfor %}} as const satisfies Record<string, SocketInfo>;
 
-export type SocketVariables = Readonly<Record<string, string | undefined>>;
+export type SocketVariables = EndpointValues;
 
 /** Fill a socket URL from the call's values, then the client's connect values. */
 export function resolveSocketEndpoint(

@@ -11,6 +11,7 @@ import {
   WebSocketTransportError,
   openConnection,
   resolveEndpointUrl,
+  type EndpointValues,
 } from "./core.js";
 
 export type SocketName = "browser.cdp";
@@ -157,7 +158,7 @@ export const sockets = {
   },
 } as const satisfies Record<string, SocketInfo>;
 
-export type SocketVariables = Readonly<Record<string, string | undefined>>;
+export type SocketVariables = EndpointValues;
 
 /** Fill a socket URL from the call's values, then the client's connect values. */
 export function resolveSocketEndpoint(

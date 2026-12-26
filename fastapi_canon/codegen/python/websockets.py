@@ -65,9 +65,10 @@ def websocket_transport(
     )
     from fastapi_canon.websockets.codegen.options import load_binding
     from fastapi_canon.websockets.codegen.python import (
+        Imports,
         python_path,
         render_files,
-        variable_annotation,
+        type_annotation,
     )
 
     ir = websocket_ir(catalog.transport_document(document, websocket=True))
@@ -107,13 +108,7 @@ def websocket_transport(
         d.name: pascal_case(d.name) for d in ir.declarations if d.name not in shared
     }
     transports.websocket_exports.update(exported)
-    path_variables = {
-        connection.name: {
-            variable.name: variable_annotation(variable)
-            for variable in connection.call_variables
-        }
-        for connection in ir.connections
-    }
+    variables = {item.name: item.call_variables for item in ir.connections}
     for op in chain[RouteDecl | MessageStreamDecl | BinaryStreamDecl | SocketDecl](
         ir.operations, ir.message_streams, ir.binary_streams, ir.sockets
     ):
@@ -124,6 +119,11 @@ def websocket_transport(
             session = path[: len(op.session.split("."))]
             connection = op.connection or ""
             transports.flags.add("sessions")
+        imports = Imports(models_from="..websocket")
+        path_variables = {
+            variable.name: type_annotation(variable.type, imports)
+            for variable in variables.get(connection, ())
+        }
         transports.methods.append(
             PythonMethod(
                 source="websocket:" + op.wire_name,
@@ -132,7 +132,8 @@ def websocket_transport(
                 + ".".join(path),
                 session=session,
                 connection=connection,
-                path_variables=path_variables.get(connection, {}),
+                path_variables=path_variables,
+                annotations=imports.names,
                 url=_url_method(op, path) if isinstance(op, SocketDecl) else None,
             )
         )
@@ -140,23 +141,14 @@ def websocket_transport(
 
 def _url_method(op: SocketDecl, path: tuple[str, ...]) -> PythonMethod:
     from fastapi_canon.codegen import python_identifier as parameter
+    from fastapi_canon.websockets.codegen.ir import call_inputs
     from fastapi_canon.websockets.codegen.python import (
         Imports,
-        query_parameter,
-        variable_annotation,
+        input_parameter,
     )
 
-    imports = Imports()
-    if any(variable.enum for variable in op.call_variables):
-        imports.add("typing", "Literal")
-    signature = (
-        *(
-            f"{parameter(v.name)}: {variable_annotation(v)}"
-            + ("" if v.required else " | None = None")
-            for v in op.call_variables
-        ),
-        *(query_parameter(item, imports) for item in op.query),
-    )
+    imports = Imports(models_from="..websocket")
+    signature = tuple(input_parameter(item, imports) for item in call_inputs(op))
     groups = (op.call_variables, op.query) if op.query else (op.call_variables,)
     return PythonMethod(
         source="websocket:" + op.wire_name,

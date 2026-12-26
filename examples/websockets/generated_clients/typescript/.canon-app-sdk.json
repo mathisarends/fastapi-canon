@@ -12,6 +12,7 @@
     "src/runtime/auth.ts",
     "src/runtime/fields.ts",
     "src/runtime/problem.ts",
+    "src/runtime/url.ts",
     "src/runtime/websocket/client.ts",
     "src/runtime/websocket/core.ts",
     "src/runtime/websocket/endpoints.ts",
@@ -31,7 +32,7 @@
   "generation": {
     "generator": "fastapi-canon",
     "generator_version": "0.47.0",
-    "schema_sha256": "b4ccf9e55dff1285fb4a01e0fadf0961208c0c9245d15dad34f631f0e17da905",
+    "schema_sha256": "fd100753052fdc6bc9b1c8c264159fe13e05982b6d39189667707319322e92cd",
     "schema_hash_encoding": "canonical-json-v1",
     "target": "typescript",
     "python_http_client": null

@@ -157,7 +157,10 @@
           "url": "{baseUrl}/ws",
           "variables": {
             "baseUrl": {
-              "default": "{baseUrl}"
+              "default": "{baseUrl}",
+              "schema": {
+                "type": "string"
+              }
             }
           },
           "x-canon-transport": {
@@ -182,7 +185,10 @@
       "url": "{baseUrl}/ws",
       "variables": {
         "baseUrl": {
-          "default": "{baseUrl}"
+          "default": "{baseUrl}",
+          "schema": {
+            "type": "string"
+          }
         }
       },
       "x-canon-transport": {

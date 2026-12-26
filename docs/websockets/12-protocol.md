@@ -54,4 +54,15 @@ A request can carry tracing data in a top-level `meta` object. See
 | `x-canon-binary-streams` | [Binary streams](04-binary-streams.md) |
 | `x-canon-sockets` | [Sockets](05-sockets.md) |
 
+Connections, binary streams and sockets describe each URL variable:
+
+```json
+{
+  "url": "{baseUrl}/tasks/{task_id}/preview",
+  "variables": {"task_id": {"default": "{task_id}", "schema": {"type": "integer"}}}
+}
+```
+
+Clients treat a variable without `schema` as a string.
+
 [Back to documentation](../04-websockets.md)

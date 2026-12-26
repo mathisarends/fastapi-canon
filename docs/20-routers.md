@@ -124,17 +124,17 @@ Call both operations on `/projects/42/session`:
 [Generated clients](06-codegen.md#websocket-connections) open one connection per project:
 
 ```python
-async with api.projects.connect(project_id="42") as project:
+async with api.projects.connect(project_id=42) as project:
     await project.rename(title="Updated")
 ```
 
 ```ts
-await using project = await api.projects.connect({ projectId: "42" });
+await using project = await api.projects.connect({ projectId: 42 });
 await project.rename({ title: "Updated" });
 ```
 
 Included routers join the nearest parent's connection. Call their operations through
-`api.tasks.connect(project_id="42")`.
+`api.tasks.connect(project_id=42)`.
 
 ## Protect WebSocket operations
 

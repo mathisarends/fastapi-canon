@@ -81,5 +81,7 @@ def test_http_base_url_is_converted_and_contract_renders_itself() -> None:
     assert document["info"]["title"] == "Steuerung für Geräte"
     server = document["servers"][0]
     assert server["url"] == "wss://api.example.com/projects/{project_id}/ws"
-    assert server["variables"] == {"project_id": {"default": "{project_id}"}}
+    assert server["variables"] == {
+        "project_id": {"default": "{project_id}", "schema": {"type": "string"}}
+    }
     assert document["x-canon-binary-streams"][0]["name"] == "control.frames"
