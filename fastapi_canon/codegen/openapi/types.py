@@ -7,7 +7,13 @@ from typing import Any, Literal, cast
 
 from fastapi_canon.codegen.identifiers import schema_name
 
-from .document import ContractError, Document, problem_uri, resolve_pointer, resolve_ref
+from .document import (
+    ContractError,
+    Document,
+    http_problem_schemas,
+    resolve_pointer,
+    resolve_ref,
+)
 
 _REF_METADATA = {
     "title",
@@ -136,16 +142,8 @@ class OpenApiTypes:
         media_type: str,
         schema: Document | bool,  # noqa: FBT001 -- JSON Schema allows boolean schemas
     ) -> Iterator[tuple[str, Type]]:
-        media = media_type.partition(";")[0].strip().lower()
-        if media != "application/problem+json" or isinstance(schema, bool):
-            return
-        root = resolve_ref(self.document, schema)
-        for variant in root.get("oneOf") or root.get("anyOf") or [schema]:
-            if isinstance(variant, bool):
-                continue
-            uri = problem_uri(resolve_ref(self.document, variant))
-            if uri is not None:
-                yield uri, self.parse(variant)
+        for uri, variant in http_problem_schemas(self.document, media_type, schema):
+            yield uri, self.parse(variant)
 
     def parse(self, schema: Any) -> Type:  # noqa: C901, PLR0911, PLR0912, PLR0915 -- one branch per schema form
         if schema is True or schema == {}:

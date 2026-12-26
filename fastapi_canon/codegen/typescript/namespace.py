@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from fastapi_canon.codegen.errors import ClientNameError
 from fastapi_canon.codegen.operations import SdkOperations
@@ -18,22 +18,10 @@ def namespace(operations: list[SdkOperation], names: SdkOperations) -> Namespace
     tree: Namespace = {}
     for operation in operations:
         source = operation.source
-        path = names.resolve(source, operation.path, operation.session)
-        if not all(p.replace("$", "_").isidentifier() for p in path):
-            raise ClientNameError(
-                f"Invalid client name for {source}: {'.'.join(path)!r}"
-            )
-        if (
-            path[0] == "close"
-            or path[0].casefold() == "_root"
-            or any(
-                part in {"__proto__", "prototype", "constructor", "then"}
-                for part in path
-            )
-        ):
-            raise ClientNameError(
-                f"Reserved client path for {source}: {'.'.join(path)}"
-            )
+        path, problem_name = names.resolve(source, operation.path, operation.session)
+        _validate_path(path, source)
+        if problem_name:
+            operation = replace(operation, problem_type=problem_name + "Problem")
         node = tree
         local = path
         if root := operation.session:
@@ -71,6 +59,19 @@ def namespace(operations: list[SdkOperation], names: SdkOperations) -> Namespace
             "Client namespace file names collide on a case-insensitive filesystem"
         )
     return tree
+
+
+def _validate_path(path: tuple[str, ...], source: str) -> None:
+    if not all(p.replace("$", "_").isidentifier() for p in path):
+        raise ClientNameError(f"Invalid client name for {source}: {'.'.join(path)!r}")
+    if (
+        path[0] == "close"
+        or path[0].casefold() == "_root"
+        or any(
+            part in {"__proto__", "prototype", "constructor", "then"} for part in path
+        )
+    ):
+        raise ClientNameError(f"Reserved client path for {source}: {'.'.join(path)}")
 
 
 def _descend(

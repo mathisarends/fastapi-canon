@@ -1,4 +1,5 @@
 import { Resource } from "../context.js";
+import { operations } from "../problems.js";
 import type * as M from "../models.js";
 import type { WebSocketClient } from "../runtime/websocket/client.js";
 import { sockets } from "../runtime/websocket/sockets.js";
@@ -59,14 +60,14 @@ export class BrowserScreencastApi extends Resource {
    *
    * WebSocket browser.screencast.start
    */
-  start(
+  readonly start = Object.assign((
     params: M.BrowserScreencastStartParams = {},
     options?: WebSocketRequestOptions,
-  ): Promise<void> {
+  ): Promise<void> => {
     return Resource.context(this).websocket().then(
       (c) => c.browser.screencast.start(params, options),
     );
-  }
+  }, { problemFrom: operations.BrowserScreencastStartProblem });
 
   /**
    * Upload a recorded screencast as binary WebSocket messages.
@@ -88,12 +89,12 @@ export class BrowserTabsApi extends Resource {
    *
    * WebSocket browser.tabs.open
    */
-  open(
+  readonly open = Object.assign((
     params: M.BrowserTabsOpenParams,
     options?: WebSocketRequestOptions,
-  ): Promise<M.Tab> {
+  ): Promise<M.Tab> => {
     return Resource.context(this).websocket().then(
       (c) => c.browser.tabs.open(params, options),
     );
-  }
+  }, { problemFrom: operations.BrowserTabsOpenProblem });
 }

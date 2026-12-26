@@ -7,6 +7,7 @@ from typing import Any
 
 from .metadata import GenerationMetadata
 from .models import SdkModels, require_discriminator_tags
+from .operation_problems import operation_problems
 from .operations import SdkOperations
 from .registry import Rendering, TargetConfig
 from .streams import sdk_streams
@@ -56,6 +57,7 @@ class AppSdkGenerator:
             http_client=target.http_client,
         )
         models = SdkModels(documents, target.model_names)
+        names.problems = operation_problems(documents, models)
         streams = sdk_streams(
             target, models.transport_document(documents["openapi"]), generation
         )

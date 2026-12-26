@@ -6,21 +6,22 @@ from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.codegen.templating import template_environment
 
 from .fields import fields_module
-from .problems import http_problem_types, problems_module
+from .problems import problem_files
 
 
 def runtime_files(
-    flags: Set[str], models: SdkModels, documents: dict[str, Any]
+    flags: Set[str],
+    models: SdkModels,
+    documents: dict[str, Any],
+    *,
+    problems: dict[str, tuple[str, ...]],
 ) -> dict[str, str]:
     env = template_environment("fastapi_canon.codegen", trim_blocks=True)
     files = {
         "src/context.ts": env.get_template("app-context.ts.j2").render(flags=flags),
-        "src/problems.ts": problems_module(models),
+        **problem_files(models, problems),
         "src/runtime/auth.ts": env.get_template("app-auth.ts.j2").render(flags=flags),
         "src/runtime/fields.ts": fields_module(documents),
-        "src/runtime/problem.ts": env.get_template("problem.ts.j2").render(
-            http_problems=http_problem_types(models)
-        ),
     }
     if "http" in flags:
         files["src/runtime/http.ts"] = env.get_template("app-http.ts").render()

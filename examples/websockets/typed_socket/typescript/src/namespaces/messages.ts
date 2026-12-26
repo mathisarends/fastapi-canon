@@ -1,15 +1,18 @@
 import { Resource } from "../context.js";
+import { operations } from "../problems.js";
 import type { WebSocketClient } from "../runtime/websocket/client.js";
 import { sockets } from "../runtime/websocket/sockets.js";
 import type { WebSocketRequestOptions } from "../runtime/websocket/core.js";
 
 export class MessagesApi extends Resource {
   /** WebSocket messages.health */
-  health(options?: WebSocketRequestOptions): Promise<boolean> {
+  readonly health = Object.assign((
+    options?: WebSocketRequestOptions,
+  ): Promise<boolean> => {
     return Resource.context(this).websocket().then(
       (c) => c.messages.health(options),
     );
-  }
+  }, { problemFrom: operations.MessagesHealthProblem });
 
   /** WebSocket messages.ping */
   ping(

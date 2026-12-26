@@ -1,6 +1,6 @@
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 from pydantic import JsonValue
 
@@ -9,8 +9,14 @@ from fastapi_canon.openapi import retain_referenced_schemas
 
 from .errors import ClientNameError, GenerationError, UnsupportedContractError
 from .http_contract import HTTP_METHODS, success_media
+from .identifiers import schema_name
 from .openapi import ContractError, is_event_stream, resolve_ref, validate_contract
 from .registry import TargetConfig
+
+
+class ResolvedOperation(NamedTuple):
+    path: tuple[str, ...]
+    problem_name: str | None
 
 
 class SdkOperations:
@@ -20,6 +26,8 @@ class SdkOperations:
         self._members: dict[str, str] = {}
         self._namespaces: dict[str, str] = {}
         self.entries: dict[str, dict[str, str]] = {}
+        self.problems: dict[str, tuple[str, ...]] = {}
+        self.problem_names: dict[str, str] = {}
 
     def select(
         self, documents: dict[str, Any], target: TargetConfig, contracts: Path
@@ -104,7 +112,7 @@ class SdkOperations:
 
     def resolve(
         self, source: str, path: tuple[str, ...], session: tuple[str, ...] | None
-    ) -> tuple[str, ...]:
+    ) -> ResolvedOperation:
         if source in self.entries:
             raise UnsupportedContractError(f"Duplicate operation ID: {source}")
         if source in self._aliases:
@@ -124,8 +132,17 @@ class SdkOperations:
                 entry["route"] = route
         entry["client"] = member
         self.reserve(member, source)
+        name = None
+        if source in self.problems:
+            name = schema_name(".".join(path))
+            if name in self.problem_names:
+                raise ClientNameError(
+                    f"Operation problem name collision at {name}: "
+                    f"{self.problem_names[name]} and {source}; set operation-names"
+                )
+            self.problem_names[name] = source
         self.entries[source] = entry
-        return path
+        return ResolvedOperation(path, name)
 
     def validate(self) -> None:
         if missing := self._aliases.keys() - self.entries.keys():

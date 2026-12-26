@@ -20,6 +20,7 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
     models: SdkModels,
     brands: set[str],
     client_name: str,
+    problems: tuple[str, ...],
 ) -> str:
     if any(f"WebSocket{name}" == client_name for name in transports.websocket_errors):
         raise ClientNameError(
@@ -31,13 +32,14 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
     for name in (
         *sorted(brands),
         *viewer_types,
+        *problems,
         *transports.stream_types,
         *(f"WebSocket{name}" for name in transports.websocket_errors),
     ):
         if name in exports:
             raise ClientNameError(
-                f"Duplicate TypeScript SDK export: {name}. Set model-names to a "
-                "unique PascalCase name"
+                f"Duplicate TypeScript SDK export: {name}. Set model-names or "
+                "operation-names to avoid collisions"
             )
         exports.add(name)
         runtime.add(name)
@@ -67,7 +69,8 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
         'export * from "./models.js";'
         if brands
         else 'export type * from "./models.js";',
-        'export { problemFrom, type ProblemByCode } from "./problems.js";',
+        'export { problemFrom } from "./problems.js";',
+        *import_lines(["ProblemByCode", *problems], "./problems.js", "export type"),
         *import_lines(
             [
                 "ApiError",

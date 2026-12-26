@@ -31,6 +31,7 @@ from fastapi_canon.codegen.generate import generate
 from fastapi_canon.errors import CanonError
 from tests.fixtures.app_sdk_enums import app as enums
 from tests.fixtures.app_sdk_ids import app as tasks
+from tests.fixtures.app_sdk_problems import app as problem_app
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets, mixed
 from tests.fixtures.app_sdk_variables import app as variables
@@ -1003,7 +1004,11 @@ async def test_one_python_feature_shares_http_sse_and_websocket(tmp_path: Path) 
         events = [event async for event in api.projects.events(project_id=project.id)]
         assert events == [sdk.ProjectEvent(sequence=1)]
         assert await api.projects.cancel(project_id=project.id) is None
-        with pytest.raises(sdk.ProblemError) as websocket:
+        with pytest.raises(sdk.ProjectsGetErrors):
+            await api.projects.get(project_id=0)
+        with pytest.raises(sdk.ProjectsEventsErrors):
+            await anext(api.projects.events(project_id=0))
+        with pytest.raises(sdk.ProjectsCancelErrors) as websocket:
             await api.projects.cancel(project_id=0)
         assert websocket.value.code == websocket.value.problem.code == "project_missing"
         assert isinstance(websocket.value, sdk.WebSocketProjectMissingError)
@@ -1031,7 +1036,7 @@ async def test_one_python_feature_shares_http_sse_and_websocket(tmp_path: Path) 
         )
         assert remote.numeric_code == -32602
         assert remote.issues[0].path == ["params", "id"]
-        with pytest.raises(sdk.ProjectMissingError) as stream:
+        with pytest.raises(sdk.ProjectsEventsErrors) as stream:
             async for _ in api.projects.events(project_id=2):
                 pass
         assert stream.value.code == "project_missing"
@@ -1043,6 +1048,86 @@ async def test_one_python_feature_shares_http_sse_and_websocket(tmp_path: Path) 
         assert not http.is_closed
     with pytest.raises(RuntimeError, match="closed"):
         await api.projects.get(project_id=1)
+
+
+async def test_operation_error_tuples_catch_only_declared_classes(
+    tmp_path: Path,
+) -> None:
+    config = _project(
+        tmp_path, "tests.fixtures.app_sdk_problems:app", "problem_sdk", ""
+    )
+    generate(load_config(config))
+    assert (
+        generate(load_config(config), offline=True, check=True)[1].status == "current"
+    )
+    sdk = _import(tmp_path, "problem_sdk")
+    assert sdk.HealthErrors == ()
+    assert sdk.HistoryErrors == (sdk.TaskLockedError, sdk.TaskMissingError)
+    assert sdk.TasksGetErrors == (sdk.LoginRequiredError, sdk.TaskMissingError)
+    assert set(sdk.TasksDeleteErrors) == {*sdk.TasksGetErrors, sdk.TaskLockedError}
+    async with (
+        asyncio.timeout(15),
+        serve(problem_app) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        with pytest.raises(sdk.TasksGetErrors) as login:
+            await api.tasks.get(task_id=42)
+        assert isinstance(login.value, sdk.LoginRequiredError)
+        headers = {"authorization": "test"}
+        with pytest.raises(sdk.TasksGetErrors) as missing:
+            await api.tasks.get(task_id=42, headers=headers)
+        assert missing.value.problem.task_id == 42
+        with pytest.raises(sdk.TasksDeleteErrors) as locked:
+            await api.tasks.delete(task_id=1, headers=headers)
+        assert not isinstance(locked.value, sdk.TasksGetErrors)
+        with pytest.raises(sdk.TasksChangesErrors) as stream:
+            async with api.tasks.changes(task_id=1) as changes:
+                await anext(changes)
+        assert isinstance(stream.value, sdk.WebSocketLoginRequiredError)
+
+
+def test_python_error_tuples_follow_filters_and_aliases(tmp_path: Path) -> None:
+    config = _project(
+        tmp_path,
+        "tests.fixtures.app_sdk_problems:app",
+        "filtered_tasks",
+        'transports = ["http"]\ninclude-operations = ["tasks.get"]\n'
+        'operation-names = {"http:tasks.get" = "get_task"}\n'
+        'model-names = {TaskMissingProblem = "MissingProblem"}',
+    )
+    generate(load_config(config))
+    sdk = _import(tmp_path, "filtered_tasks")
+    assert sdk.GetTaskErrors == (sdk.LoginRequiredError, sdk.MissingError)
+    assert not hasattr(sdk, "TasksDeleteErrors")
+    assert not hasattr(sdk, "TasksGetErrors")
+    assert not hasattr(sdk, "TasksChangesErrors")
+
+
+def test_python_narrows_operation_errors(tmp_path: Path) -> None:
+    config = _project(tmp_path, "tests.fixtures.app_sdk_problems:app", "tasks_sdk", "")
+    generate(load_config(config))
+    checked = _type_check(
+        tmp_path / "clients",
+        """from typing import assert_type
+from tasks_sdk import (Service, TasksGetErrors, TasksDeleteErrors,
+    TaskMissingError, LoginRequiredError, TaskLockedError)
+
+async def use(api: Service) -> None:
+    try:
+        await api.tasks.get(task_id=1)
+    except TasksGetErrors as error:
+        assert_type(error, TaskMissingError | LoginRequiredError)
+        if isinstance(error, TaskMissingError):
+            assert_type(error.problem.task_id, int)
+        else:
+            assert_type(error, LoginRequiredError)
+    try:
+        await api.tasks.delete(task_id=1)
+    except TasksDeleteErrors as error:
+        assert_type(error, TaskMissingError | LoginRequiredError | TaskLockedError)
+""",
+    )
+    assert checked.returncode == 0, checked.stdout + checked.stderr
 
 
 def test_python_consumer_sees_concrete_types_across_transports(tmp_path: Path) -> None:

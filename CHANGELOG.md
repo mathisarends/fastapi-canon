@@ -6,6 +6,15 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Regenerate both SDKs with `fastapi-canon generate`. Resolve new export collisions
+with `operation-names` or `model-names`. For example, `tasks.get` exports
+`TasksGetProblem` in TypeScript and `TasksGetErrors` in Python.
+
+TypeScript operations are now callable properties with `problemFrom`. Update
+handwritten client doubles to supply that helper. Calls still throw. Handle
+`null` from the package helper when a known code has a different problem type,
+status or missing required fields.
+
 Give distinct HTTP `NewType` declarations over `int`, `str` or `UUID` unique names.
 Reuse the same declaration for the same ID. Re-export OpenAPI and regenerate clients
 to pick up `x-canon-brand`. JSON values stay unchanged.
