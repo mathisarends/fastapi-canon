@@ -152,6 +152,13 @@ def test_worker_mounts_no_feature_routes_and_keeps_the_error_catalog() -> None:
 
     app = composition.worker("scheduler", jobs=[]).build(FastAPI())
     assert app.openapi()["paths"] == {}
+    description = inspect_app(app)
+    assert description.service == Service(name="scheduler", version="1.4.2")
+    assert description.operations == description.websockets == ()
+    assert description.mcp_endpoints == ()
+    (feature,) = description.features
+    assert feature.name == "tasks"
+    assert feature.websocket_operations == feature.mcp_operations == ()
     probes = APIRouter()
 
     @probes.get("/probe")
@@ -160,13 +167,6 @@ def test_worker_mounts_no_feature_routes_and_keeps_the_error_catalog() -> None:
 
     app.include_router(probes)
 
-    description = inspect_app(app)
-    assert description.service == Service(name="scheduler", version="1.4.2")
-    assert description.operations == description.websockets == ()
-    assert description.mcp_endpoints == ()
-    (feature,) = description.features
-    assert feature.name == "tasks"
-    assert feature.websocket_operations == feature.mcp_operations == ()
     with TestClient(app) as client:
         assert entered == ["feature"]
         assert client.get("/api/tasks/1").status_code == 404
