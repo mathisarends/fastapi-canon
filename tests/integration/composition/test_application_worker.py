@@ -1,9 +1,10 @@
 import asyncio
 import json
+import signal
 import subprocess
 import sys
-from collections.abc import AsyncGenerator, AsyncIterator
-from contextlib import asynccontextmanager
+from collections.abc import AsyncGenerator, AsyncIterator, Iterator
+from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
 from textwrap import dedent
 from typing import NewType
@@ -172,6 +173,39 @@ def test_worker_mounts_no_feature_routes_and_keeps_the_error_catalog() -> None:
         response = client.get("/probe")
     assert response.status_code == 404
     assert response.json()["code"] == "task_missing"
+
+
+def test_worker_probe_injects_a_service_and_declares_a_feature_error() -> None:
+    class NotReady(Exception):
+        pass
+
+    class Broker:
+        async def ping(self) -> None:
+            raise NotReady
+
+    not_ready = Error(error=NotReady, status=503, code="service_not_ready")
+    provider = Provider(scope=Scope.APP)
+    provider.provide(Broker)
+    health = Router(namespace="health")
+
+    @health.get("/ready", raises=[not_ready])
+    async def ready(broker: Inject[Broker]) -> None:
+        await broker.ping()
+
+    composition = Composition(
+        features=[Feature(name="broker", providers=[provider], raises=[not_ready])]
+    )
+    app = FastAPI()
+    app.include_router(health)
+    composition.worker("scheduler", jobs=[]).build(app)
+
+    report = check_app(app)
+    assert report.complete and not report.issues
+    assert "503" in app.openapi()["paths"]["/ready"]["get"]["responses"]
+    with TestClient(app) as client:
+        response = client.get("/ready")
+    assert response.status_code == 503
+    assert response.json()["code"] == "service_not_ready"
 
 
 def test_worker_replaces_the_service_and_logs_under_its_name(
@@ -397,6 +431,7 @@ _WORKER_MODULE = dedent(
     """
     from contextlib import asynccontextmanager
 
+    from dishka import Provider, Scope
     from fastapi import FastAPI
 
     from fastapi_canon import Background, Composition, Feature, Inject
@@ -404,8 +439,17 @@ _WORKER_MODULE = dedent(
     listeners, broken = Background(), Background()
 
 
+    async def connection():
+        yield "connected"
+        print("service closed", flush=True)
+
+
+    services = Provider(scope=Scope.APP)
+    services.provide(connection, provides=str)
+
+
     @listeners.task()
-    async def listen() -> None:
+    async def listen(connection: Inject[str]) -> None:
         raise RuntimeError("broker disconnected")
 
 
@@ -421,7 +465,14 @@ _WORKER_MODULE = dedent(
 
 
     composition = Composition(
-        features=[Feature(name="runs", jobs=[listeners, broken], lifespan=lifespan)]
+        features=[
+            Feature(
+                name="runs",
+                providers=[services],
+                jobs=[listeners, broken],
+                lifespan=lifespan,
+            )
+        ]
     )
     worker = composition.worker("worker", jobs=[listeners])
     app = worker.build(FastAPI())
@@ -442,7 +493,71 @@ def test_failed_listener_ends_uvicorn_with_a_nonzero_exit_code(tmp_path: Path) -
     assert result.returncode == 1
     assert "listen failed and stops the worker" in result.stderr
     assert "broker disconnected" in result.stderr
-    assert "feature stopped" in result.stdout
+    assert result.stdout.splitlines() == ["feature stopped", "service closed"]
+
+
+_BUSY_WORKER_MODULE = dedent(
+    """
+    import asyncio
+
+    from fastapi import FastAPI
+
+    from fastapi_canon import Background, Composition, Feature
+
+    jobs = Background()
+    stopping = asyncio.Event()
+
+
+    @jobs.task()
+    async def listen() -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            stopping.set()
+
+
+    @jobs.every(seconds=60)
+    async def deliver() -> None:
+        print("delivery started", flush=True)
+        try:
+            await stopping.wait()
+            print("delivery finished", flush=True)
+        finally:
+            print("delivery released", flush=True)
+
+
+    composition = Composition(features=[Feature(name="runs", jobs=[jobs])])
+    app = composition.worker("worker", jobs=[jobs]).build(FastAPI())
+    """
+)
+
+
+@contextmanager
+def running_uvicorn(target: str, directory: Path) -> Iterator[subprocess.Popen[str]]:
+    with subprocess.Popen(
+        [sys.executable, "-m", "uvicorn", target, "--port", "0"],
+        cwd=directory,
+        stdout=subprocess.PIPE,
+        text=True,
+    ) as process:
+        try:
+            yield process
+        finally:
+            process.kill()
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32", reason="Windows ends a process on SIGTERM immediately"
+)
+def test_sigterm_lets_a_running_job_finish(tmp_path: Path) -> None:
+    (tmp_path / "busy_worker.py").write_text(_BUSY_WORKER_MODULE, encoding="utf-8")
+    with running_uvicorn("busy_worker:app", tmp_path) as process:
+        assert process.stdout is not None
+        assert process.stdout.readline().strip() == "delivery started"
+        process.terminate()
+        output, _ = process.communicate(timeout=30)
+    assert output.splitlines() == ["delivery finished", "delivery released"]
+    assert process.returncode == -signal.SIGTERM
 
 
 def test_cli_checks_and_inspects_a_worker_app(

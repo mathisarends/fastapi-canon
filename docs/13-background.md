@@ -42,8 +42,9 @@ app = composition.build(FastAPI(), jobs=[capacity_jobs])
 
 ```python
 # worker.py
-app = scheduler.build(FastAPI())
+app = FastAPI()
 app.include_router(health_router)
+scheduler.build(app)
 ```
 
 ```console
@@ -56,9 +57,9 @@ fastapi-canon check composition --app backend.worker:app
 | --- | --- |
 | Feature routes, WebSockets, MCP, WebRTC | Not mounted |
 | Providers, integrations, middleware, feature lifespans | Same as in the API |
-| Routes you add, such as probes | Use the composition's errors and logging |
+| [Probes](05-composition.md#health-and-readiness-routes) you include | Use the composition's errors and logging |
 | `check composition` | Checks the worker's own jobs and skips `Feature(checks=)` |
-| A failed `@background.task()` | Shuts down and exits with code 1. The API restarts it. |
+| A failed `@background.task()` | The worker exits with code 1. In an API app, the listener restarts. |
 
 `build(app, jobs=False)` starts no jobs. `uvicorn --workers N` starts them N times, in workers
 and in an API with jobs.
