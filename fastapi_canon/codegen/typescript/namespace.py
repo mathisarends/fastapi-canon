@@ -57,7 +57,8 @@ def namespace(operations: list[SdkOperation], names: SdkOperations) -> Namespace
         node = _descend(node, local[:-1], path=path, source=source)
         if local[-1] in node:
             raise ClientNameError(
-                f"Client member collision at {'.'.join(path)} ({source}); set operation-names"
+                f"Client member collision at {'.'.join(path)} ({source}); set "
+                "operation-names"
             )
         node[local[-1]] = operation
         if operation.url:

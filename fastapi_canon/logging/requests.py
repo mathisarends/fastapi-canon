@@ -32,9 +32,9 @@ class _RequestLogging:
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "websocket" and self._options is not None:
-            from fastapi_canon.websockets.adapters import add_websocket_middleware
+            from fastapi_canon.websockets.adapters import add_websocket_middleware  # noqa: PLC0415 -- load logging parts only when used
 
-            from .websockets import WebSocketLogging
+            from .websockets import WebSocketLogging  # noqa: PLC0415 -- load logging parts only when used
 
             add_websocket_middleware(scope, WebSocketLogging(self._options))
             with log_context():
@@ -51,7 +51,7 @@ class _RequestLogging:
         with log_context(request_id=request_id):
             await self._observe(scope, receive, send, request_id=request_id)
 
-    async def _observe(
+    async def _observe(  # noqa: C901 -- follows one request from start to end
         self, scope: Scope, receive: Receive, send: Send, *, request_id: str | None
     ) -> None:
         started = perf_counter()
@@ -88,7 +88,7 @@ class _RequestLogging:
                 "route": route,
                 "status": status,
                 "operation": operation,
-                "outcome": _outcome(completed, status),
+                "outcome": _outcome(status, completed=completed),
                 "duration_ms": duration_ms,
                 **correlation,
             }
@@ -136,7 +136,7 @@ def _route_fields(scope: Scope) -> _RouteFields:
     )
 
 
-def _outcome(completed: bool, status: int | None) -> str:
+def _outcome(status: int | None, *, completed: bool) -> str:
     if not completed:
         return "aborted"
     return "error" if status is not None and status >= 400 else "ok"

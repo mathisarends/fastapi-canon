@@ -5,17 +5,18 @@ import httpx2
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from fastapi_canon.integrations import Database, Telemetry
-from fastapi_canon.integrations.opentelemetry import SdkProviders
 from starlette.types import Lifespan
 from telemetry import SpanCapture
+
+from fastapi_canon.integrations import Database, Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders
 
 pytest.importorskip("opentelemetry.instrumentation.httpx")
 pytest.importorskip("opentelemetry.exporter.otlp.proto.http.trace_exporter")
 
-from opentelemetry.trace import SpanKind  # noqa: E402  # Follows the optional exporter guard.
+from opentelemetry.trace import SpanKind
 
-import app.telemetry_demo as demo  # noqa: E402  # Follows the optional exporter guard.
+import app.telemetry_demo as demo
 
 
 def test_cross_service_trace() -> None:

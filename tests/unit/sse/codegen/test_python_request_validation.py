@@ -1,8 +1,10 @@
 from copy import deepcopy
 
+import httpx
 import pytest
-from fastapi_canon.sse.codegen import build_ir, generate_python
 from pydantic import ValidationError
+
+from fastapi_canon.sse.codegen import build_ir, generate_python
 from tests.unit.sse.codegen.helpers import event_document, load_package
 
 
@@ -190,8 +192,6 @@ async def test_body_constraints_and_aliases_validate_at_call(tmp_path, backend):
 
 @pytest.mark.parametrize("explode", [False, True])
 async def test_query_array_explosion_and_path_encoding_are_preserved(tmp_path, explode):
-    import httpx
-
     document = deepcopy(request_document())
     document["components"]["schemas"]["RunId"]["pattern"] = "^run_.+$"
     document["paths"]["/runs/{run_id}"]["get"]["parameters"][3]["explode"] = explode

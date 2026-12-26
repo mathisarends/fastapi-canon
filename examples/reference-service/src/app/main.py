@@ -1,9 +1,10 @@
 from pathlib import Path
 
 from fastapi import FastAPI
+from starlette.types import Lifespan
+
 from fastapi_canon import Composition, ErrorOptions
 from fastapi_canon.integrations import AlembicMigrations, Database, Telemetry
-from starlette.types import Lifespan
 
 from .authentication.feature import authentication
 from .features.tasks.feature import tasks

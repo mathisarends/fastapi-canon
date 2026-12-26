@@ -41,7 +41,7 @@ from .types import JsonValue
 logger = logging.getLogger(__name__)
 
 
-def install_handlers(
+def install_handlers(  # noqa: C901, PLR0912, PLR0915 -- one nested handler per exception type
     registry: ErrorCatalog,
     app: FastAPI,
     *,
@@ -71,7 +71,8 @@ def install_handlers(
     if installed is registry:
         if getattr(app.state, INSTALLED_HANDLERS_STATE_KEY, None) != options:
             raise ErrorConfigurationError(
-                "the error catalog is already installed with different normalization options"
+                "the error catalog is already installed with different "
+                "normalization options"
             )
         return
     if installed is not None:
@@ -347,7 +348,7 @@ def _response_validation_handler(registry: ErrorCatalog) -> ExceptionHandler:
 
 
 def _unhandled_handler(registry: ErrorCatalog) -> ExceptionHandler:
-    async def handler(request: Request | WebSocket, exception: Exception) -> Response:
+    async def handler(request: Request | WebSocket, _exception: Exception) -> Response:
         return internal_error_response(registry, request)
 
     return cast(ExceptionHandler, handler)

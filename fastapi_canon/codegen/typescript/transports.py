@@ -2,8 +2,6 @@ from urllib.parse import unquote
 
 from fastapi_canon.codegen.identifiers import (
     schema_name,
-)
-from fastapi_canon.codegen.identifiers import (
     typescript_identifier as identifier,
 )
 from fastapi_canon.codegen.schema_emitter import SharedModels
@@ -27,7 +25,7 @@ class Transports:
 
 
 def sse_transport(result: Transports, streams: SdkStreams) -> None:
-    from fastapi_canon.sse.codegen import generate_typescript, input_name
+    from fastapi_canon.sse.codegen import generate_typescript, input_name  # noqa: PLC0415 -- load the generator only when used
 
     ir = streams.contract
     exports = {

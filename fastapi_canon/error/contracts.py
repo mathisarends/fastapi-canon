@@ -73,7 +73,7 @@ def errors_by_identity(registry: ErrorCatalog | None) -> Mapping[str, AnyError]:
     return {str(id(error)): error for error in registry.errors}
 
 
-def contracts_from_responses(
+def contracts_from_responses(  # noqa: C901, PLR0912 -- one branch per response form
     path: str, responses: Mapping[str, Any], by_identity: Mapping[str, AnyError]
 ) -> ResponseContracts:
     result: list[AnyError] = []

@@ -3,7 +3,7 @@ import sys
 from collections.abc import Iterator, Mapping
 from contextlib import ExitStack, contextmanager
 from threading import RLock
-from typing import TextIO
+from typing import TextIO, override
 
 import structlog
 from structlog.stdlib import ProcessorFormatter
@@ -98,6 +98,7 @@ def _install(config: LoggingConfig, service: Service, stack: ExitStack) -> None:
 
 
 class OutputHandler(logging.StreamHandler[TextIO]):
+    @override
     def handleError(self, record: logging.LogRecord) -> None:
         if logging.raiseExceptions and sys.stderr is not None:
             sys.stderr.write("Canon could not emit a log record\n")
@@ -135,7 +136,7 @@ class _OutputLevels(logging.Filter):
         return record.levelno >= self._levels[name]
 
 
-def _server_access(record: logging.LogRecord) -> bool:
+def _server_access(_record: logging.LogRecord) -> bool:
     return "request_id" not in structlog.contextvars.get_contextvars()
 
 

@@ -103,7 +103,7 @@ def test_router_composes_shared_and_operation_contracts() -> None:
 
 def test_auto_registration_preserves_inheritance_and_operation_local_errors() -> None:
     router = HttpRouter(raises=[AUTHENTICATION_REQUIRED])
-    router.get("/tasks", operation_id="tasks.list")(lambda: [])
+    router.get("/tasks", operation_id="tasks.list")(list)
     router.post(
         "/tasks/completion", operation_id="tasks.complete", raises=[SESSION_NOT_FOUND]
     )(lambda: None)

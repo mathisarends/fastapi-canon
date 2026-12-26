@@ -122,10 +122,7 @@ def response_for_contracts(
             "oneOf": [{"$ref": reference} for reference in references],
             "discriminator": {
                 "propertyName": "code",
-                "mapping": {
-                    code: reference
-                    for code, reference in zip(codes, references, strict=True)
-                },
+                "mapping": dict(zip(codes, references, strict=True)),
             },
         }
         description = "Possible problems: " + ", ".join(titles)

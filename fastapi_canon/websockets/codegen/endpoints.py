@@ -91,7 +91,9 @@ def connection_sessions(
     }
 
 
-def parse_binary_streams(document: dict[str, Any]) -> tuple[BinaryStreamDecl, ...]:
+def parse_binary_streams(  # noqa: C901, PLR0912 -- checks each contract field in order
+    document: dict[str, Any],
+) -> tuple[BinaryStreamDecl, ...]:
     values = document.get("x-canon-binary-streams", ())
     if not isinstance(values, list | tuple):
         raise UnsupportedSchemaError("x-canon-binary-streams must be an array")

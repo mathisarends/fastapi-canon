@@ -3,6 +3,8 @@ from dataclasses import dataclass
 
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
+from starlette.requests import HTTPConnection
+
 from fastapi_canon import (
     Composition,
     Error,
@@ -13,7 +15,6 @@ from fastapi_canon import (
     authenticated,
     gate,
 )
-from starlette.requests import HTTPConnection
 
 
 @dataclass(frozen=True)

@@ -2,10 +2,10 @@ from typing import Annotated
 
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from fastapi_canon import Inject, authenticated
 
 from app.application import CurrentUser
 from app.authentication.application import AuthenticationFailed, TokenVerifier
+from fastapi_canon import Inject, authenticated
 
 from .errors import authentication_required
 

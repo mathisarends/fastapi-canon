@@ -7,11 +7,11 @@ from textwrap import dedent
 from typing import Any
 
 import pytest
+
 from fastapi_canon.websockets.codegen import (
     TypeScriptClientOptions,
     UnsupportedSchemaError,
 )
-
 from tests.fixtures.websocket_runtime import (
     render_typescript_runtime,
     write_typescript_runtime,

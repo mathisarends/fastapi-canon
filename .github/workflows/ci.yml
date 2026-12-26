@@ -67,7 +67,6 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-checks
-      - run: uv run --locked python scripts/check.py architecture --report-dir dist/checks
       - run: uv run --locked python scripts/check.py lint --report-dir dist/checks
       - if: contains(fromJSON(needs.changes.outputs.checks), 'types')
         run: uv run --locked python scripts/check.py types --report-dir dist/checks

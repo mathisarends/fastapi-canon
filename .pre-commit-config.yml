@@ -1,14 +1,8 @@
 repos:
   - repo: local
     hooks:
-      - id: smelt
-        name: Smelt architecture and test policies
-        entry: uv run --locked smelt check
-        language: system
-        pass_filenames: false
-        always_run: true
       - id: canon-lint
-        name: Lint and format Canon
+        name: Check documentation, architecture, lint and format
         entry: uv run --locked python scripts/check.py lint
         language: system
         pass_filenames: false

@@ -240,7 +240,7 @@ class _Renderer:
             body += "\n\nexport type BoundSockets = {\n" + "\n".join(bound) + "\n};"
         return self.module(body)
 
-    def api(self, root_node: NamespaceViewNode) -> str:
+    def api(self, root_node: NamespaceViewNode) -> str:  # noqa: C901, PLR0912 -- renders one file from top to bottom
         root = "../"
         nodes = tuple(walk_namespaces((root_node,)))
         core_types = ["WebSocketClientCore"]
@@ -311,7 +311,7 @@ class _Renderer:
         )
         return self.module(body)
 
-    def client(self) -> str:
+    def client(self) -> str:  # noqa: C901, PLR0912 -- renders one file from top to bottom
         core_imports = [
             "WebSocketClientCore",
             "type WebSocketClientMiddleware",
@@ -603,7 +603,7 @@ class _Renderer:
             return None
         return self._bound.get(socket.protocol.name)
 
-    def _message_stream_call(self, event: MessageStreamDecl, root: bool) -> str:
+    def _message_stream_call(self, event: MessageStreamDecl) -> str:
         receiver = "this.#core"
         arguments = [
             f"messageStreams.{route_key(event)}",
@@ -620,7 +620,7 @@ class _Renderer:
             + "    );"
         )
 
-    def _operation_call(self, route: RouteDecl, root: bool) -> str:
+    def _operation_call(self, route: RouteDecl) -> str:
         core = "this.#core"
         prefix = "await" if is_null(route.result) else "return"
         params = "undefined"

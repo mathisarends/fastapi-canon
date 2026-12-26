@@ -6,8 +6,8 @@ from textwrap import dedent
 from typing import Any
 
 import pytest
-from fastapi_canon.websockets.codegen import TypeScriptClientOptions
 
+from fastapi_canon.websockets.codegen import TypeScriptClientOptions
 from tests.fixtures.websocket_runtime import write_typescript_runtime
 
 

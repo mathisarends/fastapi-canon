@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 
 import pytest
+
 from fastapi_canon import Router, gate
 from fastapi_canon.errors import ConfigurationError
 

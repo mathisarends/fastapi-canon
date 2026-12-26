@@ -4,7 +4,6 @@ import sys
 from pathlib import Path
 
 from fastapi_canon.websockets.codegen import PythonClientOptions
-
 from tests.fixtures.websocket_runtime import write_python_runtime
 
 

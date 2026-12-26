@@ -34,7 +34,7 @@ def shared_websocket(
     owners: dict[str, str] = {}
     for feature, routers in features:
         for router, guarded in canon_routers(routers):
-            for entry in _operations(router, guarded, gates=(), raises=()):
+            for entry in _operations(router, guarded=guarded, gates=(), raises=()):
                 operations.append(entry)
                 owners.update(dict.fromkeys(entry.names, feature))
     if not operations:
@@ -79,14 +79,16 @@ def _mount(owner: WebSocketRouter) -> None:
     if socket.session or bindings.has_operations:
         operations.append(RouterOperations(bindings.group, (), inherited))
     for child, guarded in bindings.children:
-        operations.extend(_operations(child, guarded, gates=(), raises=inherited))
+        operations.extend(
+            _operations(child, guarded=guarded, gates=(), raises=inherited)
+        )
     bindings.register(mount_websocket(owner, socket, operations))
 
 
 def _operations(
     router: WebSocketRouter,
-    guarded: bool,
     *,
+    guarded: bool,
     gates: tuple[GateStep, ...],
     raises: tuple[AnyError, ...],
 ) -> Iterator[RouterOperations]:
@@ -101,7 +103,9 @@ def _operations(
     guarded = guarded or bool(router.declared_dependencies)
     for child, dependencies in bindings.children:
         entries.extend(
-            _operations(child, guarded or dependencies, gates=gates, raises=raises)
+            _operations(
+                child, guarded=guarded or dependencies, gates=gates, raises=raises
+            )
         )
     if entries and guarded:
         names: list[str] = []

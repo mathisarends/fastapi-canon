@@ -54,7 +54,7 @@ _DEFAULT_TEST_SETTINGS = TestSettings()
 
 @dataclass(frozen=True, slots=True, init=False)
 class Composition(CompositionConfig):
-    # smelt: ignore-next[complexity/excess-constructor-parameters] -- keep integration defaults visible to callers
+    # smelt: ignore-next[complexity/excess-constructor-parameters] -- keep integration defaults visible to callers  # noqa: E501
     def __init__(
         self,
         *,
@@ -120,7 +120,7 @@ class Composition(CompositionConfig):
     def build(
         self, app: FastAPI, *, background: bool | BackgroundOptions = True
     ) -> FastAPI:
-        return build_app(app, self, background)
+        return build_app(app, self, background=background)
 
     async def run[**Parameters, ResultT](
         self,

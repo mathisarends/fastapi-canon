@@ -3,12 +3,12 @@ from collections.abc import AsyncIterator
 from enum import StrEnum
 from typing import Literal
 
-import fastapi_canon.websockets.connection as connection_module
 import pytest
-from fastapi_canon import Error, Inject, Router
-from fastapi_canon.websockets.protocol import ServiceProtocol
 from pydantic import BaseModel
 
+import fastapi_canon.websockets.connection as connection_module
+from fastapi_canon import Error, Inject, Router
+from fastapi_canon.websockets.protocol import ServiceProtocol
 from tests.fixtures.websocket_calls import group_of
 
 

@@ -46,8 +46,7 @@ def analyze(
         report: dict[str, Any] = json.loads(capsys.readouterr().out)["applications"][0][
             "report"
         ]
-        operations = {item["function"]: item for item in report["operations"]}
-        return operations
+        return {item["function"]: item for item in report["operations"]}
 
     return run
 

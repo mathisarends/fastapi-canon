@@ -10,9 +10,18 @@ from uuid import UUID
 
 import pytest
 from dishka import Provider, Scope, provide
-from fastapi import Depends, FastAPI, HTTPException, WebSocketDisconnect
-from fastapi import WebSocket as FastAPIWebSocket
+from fastapi import (
+    Depends,
+    FastAPI,
+    HTTPException,
+    WebSocket as FastAPIWebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.testclient import TestClient
+from pydantic import BaseModel
+from starlette.requests import HTTPConnection
+from starlette.testclient import WebSocketDenialResponse
+
 from fastapi_canon import (
     Composition,
     Error,
@@ -32,9 +41,6 @@ from fastapi_canon.websockets import (
     Socket,
 )
 from fastapi_canon.websockets.adapters.serving import FastApiSocket
-from pydantic import BaseModel
-from starlette.requests import HTTPConnection
-from starlette.testclient import WebSocketDenialResponse
 from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.websockets import app_with, drain_of
 

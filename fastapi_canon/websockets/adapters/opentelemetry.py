@@ -3,13 +3,12 @@ from collections.abc import AsyncGenerator, Callable, Generator, Mapping
 from contextlib import asynccontextmanager, contextmanager, nullcontext
 from contextvars import ContextVar
 from copy import copy
-from typing import Self
+from typing import Self, override
 
 from fastapi_canon.errors import MissingDependencyError
 
 try:
-    from opentelemetry import context, propagate, trace
-    from opentelemetry import metrics as otel_metrics
+    from opentelemetry import context, metrics as otel_metrics, propagate, trace
     from opentelemetry.baggage.propagation import W3CBaggagePropagator
     from opentelemetry.metrics import MeterProvider
     from opentelemetry.trace import (
@@ -57,7 +56,7 @@ _BAGGAGE = W3CBaggagePropagator()
 
 
 def _remote_context(
-    carrier: Mapping[str, str], include_baggage: bool
+    carrier: Mapping[str, str], *, include_baggage: bool
 ) -> context.Context:
     parent = _TRACE_CONTEXT.extract(dict(carrier), context=context.Context())
     if include_baggage:
@@ -161,7 +160,8 @@ class WebSocketTelemetry(Middleware):
         self._inherit_tracer = tracer_provider is None
         self._inherit_meter = meter_provider is None
 
-    def _with_defaults(self, installed: Middleware) -> Self:
+    @override
+    def _with_defaults(self, installed: Middleware, /) -> Self:
         if not isinstance(installed, WebSocketTelemetry):
             return self
         bound = copy(self)
@@ -205,14 +205,14 @@ class WebSocketTelemetry(Middleware):
         self,
         span: Span | None,
         error: BaseException | None,
-        cancelled: bool,
         *,
+        cancelled: bool,
         error_type: str | None,
     ) -> None:
         if span is None:
             return
         if cancelled:
-            span.set_attribute("canon.websocket.cancelled", True)
+            span.set_attribute("canon.websocket.cancelled", cancelled)
         if error_type is not None or (
             error is not None and not isinstance(error, asyncio.CancelledError)
         ):
@@ -222,7 +222,7 @@ class WebSocketTelemetry(Middleware):
                 span.record_exception(error)
 
     @asynccontextmanager
-    async def connection(self, scope: ConnectionScope) -> AsyncGenerator[None, None]:
+    async def connection(self, scope: ConnectionScope) -> AsyncGenerator[None, None]:  # noqa: C901, PLR0912 -- follows one call from start to end
         excluded = self._exclude is not None and self._exclude(scope)
         exclusion = self._excluded.set(excluded)
         attached = None
@@ -257,7 +257,7 @@ class WebSocketTelemetry(Middleware):
                         self._finish(
                             span,
                             outcome.error,
-                            outcome.cancelled,
+                            cancelled=outcome.cancelled,
                             error_type=error_type,
                         )
                         if outcome.code is not None:
@@ -285,7 +285,7 @@ class WebSocketTelemetry(Middleware):
             self._excluded.reset(exclusion)
 
     @asynccontextmanager
-    async def request(self, scope: RequestScope) -> AsyncGenerator[None, None]:
+    async def request(self, scope: RequestScope) -> AsyncGenerator[None, None]:  # noqa: C901, PLR0912 -- follows one call from start to end
         if self._excluded.get() or (self._exclude is not None and self._exclude(scope)):
             yield
             return
@@ -305,7 +305,9 @@ class WebSocketTelemetry(Middleware):
         parent = None
         links: tuple[Link, ...] = ()
         if scope.metadata is not None:
-            parent = _remote_context(scope.metadata, self._propagate_baggage)
+            parent = _remote_context(
+                scope.metadata, include_baggage=self._propagate_baggage
+            )
         elif scope.request.connection is not None:
             parent = trace.set_span_in_context(trace.INVALID_SPAN)
         connection_span = self._connection_span.get()
@@ -324,7 +326,7 @@ class WebSocketTelemetry(Middleware):
                     self._finish(
                         span,
                         outcome.error,
-                        outcome.cancelled,
+                        cancelled=outcome.cancelled,
                         error_type=outcome.code,
                     )
                     if span is not None and isinstance(outcome.response, CallFailure):
@@ -368,7 +370,7 @@ class WebSocketTelemetry(Middleware):
                     self._finish(
                         span,
                         outcome.error,
-                        outcome.cancelled,
+                        cancelled=outcome.cancelled,
                         error_type=_close_error(outcome.close_code),
                     )
                     if self._metrics:
@@ -378,22 +380,27 @@ class WebSocketTelemetry(Middleware):
                             outcome.duration_seconds, result
                         )
 
+    @override
     async def connection_opened(self, connection: Connection) -> None:
         state = current_serving()
         if self._metrics and not self._excluded.get() and state is not None:
             attributes = _endpoint_attributes(state.scope)
             self._instruments.opened(attributes)
 
+    @override
     async def stream_frame_sent(self, connection: Connection, size: int) -> None:
         await self._frame(size, "outbound")
 
+    @override
     async def stream_frame_received(self, connection: Connection, size: int) -> None:
         await self._frame(size, "inbound")
 
+    @override
     async def notification_sent(self, name: str, size: int) -> None:
         if self._metrics and not self._excluded.get():
             self._instruments.notification(name)
 
+    @override
     async def slow_consumer_closed(self, connection: Connection) -> None:
         state = current_serving()
         if self._metrics and not self._excluded.get() and state is not None:

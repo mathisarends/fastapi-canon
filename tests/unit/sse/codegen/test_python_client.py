@@ -4,6 +4,11 @@ from enum import StrEnum
 
 import httpx
 import pytest
+from fastapi import FastAPI
+from fastapi.sse import EventSourceResponse
+from pydantic import TypeAdapter, ValidationError
+
+from examples.sse.agent_runs import app
 from examples.sse.agent_runs.generated_python import (
     Client,
     EventStreamParseError,
@@ -15,12 +20,9 @@ from examples.sse.agent_runs.generated_python import (
 )
 from examples.sse.agent_runs.generated_python.models import RunEvent, RunRequest
 from examples.sse.agent_runs.generated_python.sse.runtime import iter_sse
-from fastapi import FastAPI
-from fastapi.sse import EventSourceResponse
 from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.sse.codegen import build_ir, generate_python
-from pydantic import TypeAdapter, ValidationError
 from tests.unit.sse.codegen.helpers import load_models, load_package
 
 
@@ -196,8 +198,6 @@ async def test_sdk_validates_stream_arguments_before_iteration():
 
 
 def test_optional_literal_defaults_produce_valid_discriminator_models(tmp_path):
-    from examples.sse.agent_runs import app
-
     document = export_schema(app)
     started = document["components"]["schemas"]["RunStarted"]
     started["required"].remove("type")
@@ -405,8 +405,6 @@ async def test_python_stream_close_cancellation_and_validation():
 
 
 def test_python_generation_is_deterministic():
-    from examples.sse.agent_runs import app
-
     contract = build_ir(export_schema(app))
     assert generate_python(contract) == generate_python(contract)
 

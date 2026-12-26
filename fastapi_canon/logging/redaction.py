@@ -33,7 +33,7 @@ class MaskSecrets:
         self._mask: _EventMask | None = None
 
     def __call__(
-        self, logger: WrappedLogger, method: str, event: EventDict
+        self, _logger: WrappedLogger, _method: str, event: EventDict
     ) -> EventDict:
         try:
             supplied = supplied_secrets(self._source)
@@ -86,7 +86,7 @@ class _EventMask:
         except Exception:  # noqa: BLE001 -- Application objects can raise anything.
             return _unreadable(value)
 
-    def _masked(self, value: object, parents: tuple[int, ...]) -> object:
+    def _masked(self, value: object, parents: tuple[int, ...]) -> object:  # noqa: C901, PLR0911 -- one branch per value type
         match value:
             case str():
                 return self._text(value)

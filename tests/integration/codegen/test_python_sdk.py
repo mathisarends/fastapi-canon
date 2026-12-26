@@ -29,8 +29,7 @@ from fastapi_canon.codegen.generate import generate
 from fastapi_canon.errors import CanonError
 from tests.fixtures.app_sdk_enums import app as enums
 from tests.fixtures.app_sdk_sessions import app as sessions
-from tests.fixtures.app_sdk_sockets import app as sockets
-from tests.fixtures.app_sdk_sockets import mixed
+from tests.fixtures.app_sdk_sockets import app as sockets, mixed
 from tests.fixtures.app_sdk_variables import app as variables
 from tests.fixtures.http_statuses import app as reports
 from tests.fixtures.python_sdk import app
@@ -68,8 +67,18 @@ async def test_python_sdk_round_trips_formatted_strings(
         hints = get_type_hints(api.records.save)
         assert hints["record_id"] is hints["owner"] is hints["x_trace"] is UUID
         assert hints["since"] is datetime
-        fields = dict(id=record_id, label="invalid", relatedIds=[owner], started_at=utc)
-        params = dict(record_id=record_id, owner=owner, x_trace=trace, since=offset)
+        fields = {
+            "id": record_id,
+            "label": "invalid",
+            "relatedIds": [owner],
+            "started_at": utc,
+        }
+        params = {
+            "record_id": record_id,
+            "owner": owner,
+            "x_trace": trace,
+            "since": offset,
+        }
         body = records_sdk.Record(**fields)
         saved = await api.records.save(**params, body=body)
         assert saved.id == record_id and saved.related_ids == [owner]
@@ -108,7 +117,7 @@ async def test_python_sdk_round_trips_formatted_strings(
             "finished_at": None,
         }
 
-        naive = datetime(2026, 12, 12)
+        naive = utc.replace(tzinfo=None)
         with pytest.raises(ValidationError, match="timezone"):
             records_sdk.Record(**{**fields, "started_at": naive})
         with pytest.raises(ValidationError, match="timezone"):
@@ -209,7 +218,7 @@ async def test_http_package_executes_typed_requests_and_releases_downloads(
         ) as api:
             assert not hasattr(api, "internal")
             note = sdk.Entry(item=sdk.Note(kind="note", text="Hello"))
-            args = dict(key="A #?", body=note, x_trace="trace", tags=["1", "2"])
+            args = {"key": "A #?", "body": note, "x_trace": "trace", "tags": ["1", "2"]}
             saved = await api.items.notes.save(**args, timeout_seconds=1.5)
             assert isinstance(saved, sdk.Entry)
             assert isinstance(saved.item, sdk.Note)
@@ -488,7 +497,7 @@ async def test_python_sdk_keeps_http_imports_distinct_from_contract_names(
         assert await api.timeouts.get(parameter=key) == sdk.Timeout(id=key)
 
 
-async def test_python_sdk_renews_a_shared_session(tmp_path: Path) -> None:
+async def test_python_sdk_renews_a_shared_session(tmp_path: Path) -> None:  # noqa: C901 -- one scenario with shared setup
     config = _project(
         tmp_path, "examples.canonical_errors.app:create_app", "session_client", ""
     )

@@ -11,6 +11,11 @@ from typing import Any
 import httpx
 import pytest
 from dishka import Scope, provide
+from fastapi import APIRouter, Depends, FastAPI
+from fastapi.sse import EventSourceResponse
+from fastapi.testclient import TestClient
+from starlette.types import Message, Receive, Scope as ASGIScope, Send
+
 from examples.streams.app import (
     RunCompleted,
     RunEvent,
@@ -24,9 +29,6 @@ from examples.streams.app import (
     router,
     run_not_found,
 )
-from fastapi import APIRouter, Depends, FastAPI
-from fastapi.sse import EventSourceResponse
-from fastapi.testclient import TestClient
 from fastapi_canon import (
     Composition,
     Error,
@@ -34,9 +36,8 @@ from fastapi_canon import (
     Feature,
     Router,
 )
+from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
-from starlette.types import Message, Receive, Send
-from starlette.types import Scope as ASGIScope
 from tests.fixtures.generation import run_generate, stream_sdk
 
 AUTH = {"Authorization": "Bearer demo"}
@@ -495,7 +496,6 @@ GENERATED_PROBLEM_MODELS = (
 
 def export_and_generate(root: Path, language: str) -> str:
     pytest.importorskip("jinja2")
-    from fastapi_canon.codegen.openapi import export_schema
 
     cached = copy.deepcopy(app.openapi())
     document = export_schema(app)

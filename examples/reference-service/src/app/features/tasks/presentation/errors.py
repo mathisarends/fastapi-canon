@@ -1,6 +1,5 @@
-from fastapi_canon import Error
-
 from app.features.tasks.application import TaskNotFound
+from fastapi_canon import Error
 
 task_not_found = Error(
     error=TaskNotFound,

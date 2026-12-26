@@ -360,7 +360,7 @@ class ContractAnalyzer:
         _, owner = self.source.aliased(owner, scope)
         return isinstance(owner, ast.Attribute) and owner.attr == operations
 
-    def _statement(
+    def _statement(  # noqa: C901, PLR0911, PLR0912 -- one branch per syntax form
         self,
         node: ast.stmt,
         function: SourceDefinition,
@@ -784,7 +784,7 @@ class ContractAnalyzer:
                     flow.extend(self._target(element, function, env, stack=stack))
         return flow
 
-    def _invocation(
+    def _invocation(  # noqa: C901, PLR0912 -- one branch per syntax form
         self,
         node: ast.Call,
         function: SourceDefinition,
@@ -875,7 +875,6 @@ class ContractAnalyzer:
             for candidate, receiver_type in dict(candidates).items():
                 flow.extend(
                     self._call(
-                        node,
                         candidate,
                         function,
                         stack=stack,
@@ -920,7 +919,6 @@ class ContractAnalyzer:
                 node, method, function, stack=stack, awaited=awaited, iterated=iterated
             )
         return self._call(
-            node,
             method,
             function,
             stack=stack,
@@ -929,7 +927,7 @@ class ContractAnalyzer:
             receiver=definition.name,
         )
 
-    def _library_call(
+    def _library_call(  # noqa: C901, PLR0912 -- one branch per syntax form
         self,
         node: ast.Call,
         function: SourceDefinition,
@@ -1000,7 +998,6 @@ class ContractAnalyzer:
                 for candidate, receiver_type in self._overrides(owner, func.attr):
                     flow.extend(
                         self._call(
-                            node,
                             candidate,
                             function,
                             stack=stack,
@@ -1143,7 +1140,6 @@ class ContractAnalyzer:
         for candidate, receiver_type in dict(candidates).items():
             flow.extend(
                 self._call(
-                    node,
                     candidate,
                     function,
                     stack=stack,
@@ -1188,7 +1184,10 @@ class ContractAnalyzer:
             if not candidates and not fields:
                 flow.add_unknown(
                     UnknownValue(
-                        f"abstract method without scanned implementation: {member.name}",
+                        (
+                            "abstract method without scanned implementation: "
+                            f"{member.name}"
+                        ),
                         function.name,
                         node.lineno,
                     )
@@ -1272,7 +1271,6 @@ class ContractAnalyzer:
                 flow.extend(self._callback(argument, function, env, stack=stack))
             return flow
         return self._call(
-            node,
             method,
             function,
             stack=stack,
@@ -1359,7 +1357,7 @@ class ContractAnalyzer:
                 )
         return flow
 
-    def _context_manager(
+    def _context_manager(  # noqa: C901, PLR0912 -- one branch per syntax form
         self,
         node: ast.With | ast.AsyncWith,
         function: SourceDefinition,
@@ -1557,7 +1555,6 @@ class ContractAnalyzer:
 
     def _call(
         self,
-        node: ast.Call,
         definition: SourceDefinition,
         function: SourceDefinition,
         *,
@@ -1737,7 +1734,7 @@ class ContractAnalyzer:
             )
         return flow
 
-    def _callback(
+    def _callback(  # noqa: C901, PLR0911 -- one branch per syntax form
         self,
         argument: ast.expr,
         function: SourceDefinition,
@@ -1850,7 +1847,6 @@ class ContractAnalyzer:
         )
         followed = (
             self._follow(
-                node,
                 provided,
                 function=function,
                 stack=stack,
@@ -1873,7 +1869,6 @@ class ContractAnalyzer:
         for candidate, implementation in candidates.items():
             flow.extend(
                 self._call(
-                    node,
                     candidate,
                     function,
                     stack=stack,
@@ -1932,7 +1927,6 @@ class ContractAnalyzer:
         if sources is None:
             return None
         return self._follow(
-            node,
             sources,
             function=function,
             stack=stack,
@@ -1940,9 +1934,8 @@ class ContractAnalyzer:
             iterated=iterated,
         )
 
-    def _follow(
+    def _follow(  # noqa: C901 -- one branch per syntax form
         self,
-        node: ast.Call,
         sources: Iterable[ValueSource],
         *,
         function: SourceDefinition,
@@ -1983,7 +1976,6 @@ class ContractAnalyzer:
                     self._closures.setdefault(definition.name, env)
                 flow.extend(
                     self._call(
-                        node,
                         definition,
                         function,
                         stack=stack,

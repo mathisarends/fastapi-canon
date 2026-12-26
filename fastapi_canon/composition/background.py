@@ -192,7 +192,7 @@ class BackgroundPlan:
         self, container: AsyncContainer | None, options: BackgroundOptions
     ) -> ApplicationLifespan:
         @asynccontextmanager
-        async def running(app: FastAPI) -> AsyncGenerator[None]:
+        async def running(_app: FastAPI) -> AsyncGenerator[None]:
             async with self._running(container, options, embedded=True):
                 yield
 

@@ -145,7 +145,7 @@ class WebSocketServer:
 
         return await self.run_bounded(raw_request, dispatch, admitted_at=admitted_at)
 
-    async def run_bounded(
+    async def run_bounded(  # noqa: C901 -- follows one call from start to end
         self,
         raw_request: object,
         operation: Callable[[RequestScope | None], Awaitable[CallResponse | None]],

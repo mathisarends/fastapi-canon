@@ -93,7 +93,7 @@ def _model(
         _field(
             field_name,
             field_schema,
-            field_name in required,
+            required=field_name in required,
             discriminator=discriminator,
         )
         for field_name, field_schema in _type_field_first(schema.get("properties", {}))
@@ -110,8 +110,8 @@ def _model(
 def _field(
     name: str,
     schema: dict[str, Any],
-    required: bool,
     *,
+    required: bool,
     discriminator: EnumLiteralType | None,
 ) -> FieldDecl:
     if discriminator is not None and name == "type":

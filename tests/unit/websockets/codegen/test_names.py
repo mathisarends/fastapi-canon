@@ -6,13 +6,13 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from fastapi_canon.codegen import pascal_case, snake_case, typescript_identifier
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
     UnsupportedSchemaError,
 )
-
 from tests.fixtures.websocket_runtime import (
     render_python_runtime,
     render_typescript_runtime,

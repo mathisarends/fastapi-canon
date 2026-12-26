@@ -44,7 +44,7 @@ class SdkOperations:
             selected["openapi"] = {"openapi": "3.1.0", "paths": {}}
         return selected
 
-    def _select_openapi(
+    def _select_openapi(  # noqa: C901, PLR0912 -- one branch per selection rule
         self, document: dict[str, Any], target: TargetConfig
     ) -> dict[str, JsonValue]:
         try:
@@ -80,7 +80,8 @@ class SdkOperations:
                         previous = self._routes.setdefault(source, route)
                         if previous != route:
                             raise UnsupportedContractError(
-                                f"Duplicate operation ID {source}: {previous} and {route}"
+                                f"Duplicate operation ID {source}: {previous} and "
+                                f"{route}"
                             )
                 item[key] = op
             if HTTP_METHODS.intersection(item):
@@ -141,6 +142,7 @@ class SdkOperations:
             self._namespaces.setdefault(prefix, source)
         if previous:
             raise ClientNameError(
-                f"Client member collision at {member}: {previous} and {source}; set operation-names"
+                f"Client member collision at {member}: {previous} and {source}; "
+                "set operation-names"
             )
         self._members[member] = source

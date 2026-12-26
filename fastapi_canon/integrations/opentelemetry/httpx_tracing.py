@@ -56,7 +56,7 @@ class _HttpTracer(trace.Tracer):
         self._tracer = tracer
         self._attributes = attributes
 
-    # smelt: ignore-next[typing/implicit-keyword-contract] -- OpenTelemetry Tracer.start_span signature
+    # smelt: ignore-next[typing/implicit-keyword-contract] -- OpenTelemetry Tracer.start_span signature  # noqa: E501
     def start_span(self, *args: Any, **kwargs: Any) -> Span:
         kwargs["attributes"] = {
             key: value
@@ -127,8 +127,11 @@ class _HttpSpan(Span):
     def update_name(self, name: str) -> None:
         self._span.update_name(name)
 
+    @override
     def set_status(
-        self, status: Status | StatusCode, description: str | None = None
+        self,
+        status: Status | StatusCode,
+        description: str | None = None,
     ) -> None:
         self._span.set_status(
             status.status_code if isinstance(status, Status) else status

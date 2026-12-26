@@ -6,13 +6,13 @@ from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
-from fastapi_canon.integrations import Database
-from fastapi_canon.testing import Services, running
 from httpx import ASGITransport, AsyncClient
 
 from app.application import CurrentUser
 from app.features.tasks.application import TaskService
 from app.main import composition, create_app
+from fastapi_canon.integrations import Database
+from fastapi_canon.testing import Services, running
 
 
 def test_composition_passes_preflight() -> None:

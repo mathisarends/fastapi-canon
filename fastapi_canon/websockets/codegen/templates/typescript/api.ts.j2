@@ -12,9 +12,9 @@
     this.#core = core;
   }
 {% endif %}{% for route in node.operations %}
-{{ operation(route, false) }}{% endfor %}{% for event in node.message_streams %}
-{{ message_stream(event, false) }}{% endfor %}{% for item in node.streams %}
-{{ stream(item, false) }}{% endfor %}{% for item in node.sockets %}
-{{ socket_method(item, false) }}{% endfor %}}{% if not loop.last %}
+{{ operation(route) }}{% endfor %}{% for event in node.message_streams %}
+{{ message_stream(event) }}{% endfor %}{% for item in node.streams %}
+{{ stream(item) }}{% endfor %}{% for item in node.sockets %}
+{{ socket_method(item) }}{% endfor %}}{% if not loop.last %}
 
 {% endif %}{% endfor %}

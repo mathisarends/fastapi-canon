@@ -27,10 +27,12 @@ from mcp.types import (
     Icon,
     InputRequiredResult,
 )
+from sqlalchemy import text
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from fastapi_canon import Composition, Error, Feature, Inject, Router
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import Mcp, McpMount
+from fastapi_canon.integrations import Database, Mcp, McpMount
 from fastapi_canon.integrations.mcp import McpScope
 from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.mcp import Service, Services, application, connected
@@ -503,11 +505,6 @@ async def test_cancelled_handler_closes_scope() -> None:
 
 
 async def test_shared_database_transactions_commit_and_rollback() -> None:
-    from sqlalchemy import text
-    from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
-
-    from fastapi_canon.integrations import Database
-
     class Store:
         def __init__(self, session: AsyncSession) -> None:
             self.session = session
@@ -576,7 +573,7 @@ async def test_root_http_auth_rejects_unauthenticated_requests() -> None:
         assert response.status_code == 401
 
 
-async def test_runtime_factories_borrow_each_app_container_without_opening_resources() -> (
+async def test_runtime_factories_borrow_each_app_container_without_opening_resources() -> (  # noqa: C901 -- one scenario with shared setup
     None
 ):
     events: list[str] = []

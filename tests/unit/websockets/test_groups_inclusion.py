@@ -1,6 +1,7 @@
 from collections.abc import AsyncIterator
 
 import pytest
+
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.groups import OperationGroup, combine_snapshots
 

@@ -1,16 +1,16 @@
-{% macro operation(route, root) %}{% if route.summary %}  /** {{ route.summary | comment }} */
+{% macro operation(route) %}{% if route.summary %}  /** {{ route.summary | comment }} */
 {% endif %}{{ route | operation_signature }}
-{{ route | operation_call(root) }}
+{{ route | operation_call }}
   }
 {% endmacro %}
 
-{% macro message_stream(event, root) %}{% if event.summary %}  /** {{ event.summary | comment }} */
+{% macro message_stream(event) %}{% if event.summary %}  /** {{ event.summary | comment }} */
 {% endif %}{{ event | message_signature }}
-{{ event | message_call(root) }}
+{{ event | message_call }}
   }
 {% endmacro %}
 
-{% macro stream(item, root) %}{% set core = "this.#core" %}{% if item.summary %}  /** {{ item.summary | comment }} */
+{% macro stream(item) %}{% set core = "this.#core" %}{% if item.summary %}  /** {{ item.summary | comment }} */
 {% endif %}{{ item | stream_signature }}
     return {{ core }}.openStream(
 {{ item | stream_endpoint(core) }}
@@ -20,7 +20,7 @@
   }
 {% endmacro %}
 
-{% macro socket_method(item, root) %}{% set core = "this.#core" %}{% if item.summary %}  /** {{ item.summary | comment }} */
+{% macro socket_method(item) %}{% set core = "this.#core" %}{% if item.summary %}  /** {{ item.summary | comment }} */
 {% endif %}{{ item | socket_handle_signature }}
     return {{ core }}.openSocket(
 {{ item | socket_handle_endpoint(core) }}

@@ -37,7 +37,8 @@ def application_from(
         value = _resolve_factory(value, reference)
     if not isinstance(value, FastAPI):
         raise TypeError(
-            f"{reference} must resolve to a FastAPI application or a zero-argument factory returning one"
+            f"{reference} must resolve to a FastAPI application or a "
+            "zero-argument factory returning one"
         )
     try:
         yield value
@@ -47,7 +48,8 @@ def application_from(
                 asyncio.run(close_factory(value))
             except (Exception, SystemExit) as error:  # noqa: BLE001 -- user-defined teardown can raise arbitrary errors
                 raise ConfigurationError(
-                    f"Cannot close app from factory {reference!r} ({type(error).__name__})"
+                    f"Cannot close app from factory {reference!r} "
+                    f"({type(error).__name__})"
                 ) from None
 
 
@@ -67,7 +69,8 @@ def resolve_reference(reference: str) -> Any:
         or not all(part.isidentifier() for part in attributes)
     ):
         raise ConfigurationError(
-            f"Invalid target {reference!r}; use an explicit module:attribute target with optional dotted attributes"
+            f"Invalid target {reference!r}; use an explicit module:attribute "
+            "target with optional dotted attributes"
         )
     try:
         value: Any = import_module(module)
@@ -81,7 +84,8 @@ def resolve_reference(reference: str) -> Any:
             value = getattr(value, part)
     except (Exception, SystemExit) as error:  # noqa: BLE001 -- attribute access runs application code
         raise ConfigurationError(
-            f"Cannot resolve attribute in {reference!r} ({type(error).__name__}); check each dotted attribute"
+            f"Cannot resolve attribute in {reference!r} ({type(error).__name__}); "
+            "check each dotted attribute"
         ) from None
     return value
 
@@ -130,7 +134,8 @@ def _resolve_factory(value: Any, reference: str) -> Any:
         result = value()
     except (Exception, SystemExit) as error:  # noqa: BLE001 -- application factories may fail arbitrarily
         raise ConfigurationError(
-            f"Cannot call factory {reference!r} ({type(error).__name__}); move runtime configuration into lifespan or runtime dependencies"
+            f"Cannot call factory {reference!r} ({type(error).__name__}); move "
+            "runtime configuration into lifespan or runtime dependencies"
         ) from None
     if inspect.isawaitable(result) or inspect.isasyncgen(result):
         if inspect.iscoroutine(result):

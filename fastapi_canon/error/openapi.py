@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any, cast, override
 
 from fastapi import FastAPI
 from starlette.routing import BaseRoute, Match, NoMatchFound
 from starlette.types import Receive, Scope, Send
 
 from fastapi_canon.errors import CanonStateError, ErrorConfigurationError
+from fastapi_canon.traversal import iter_contract_routes
 
 from .contracts import (
     ERRORS_EXTENSION,
@@ -56,12 +57,14 @@ class InheritedContract(BaseRoute):
         self.http_statuses = http_statuses
         self.include_in_schema = False
 
+    @override
     def matches(self, scope: Scope) -> tuple[Match, Scope]:
         return Match.NONE, {}
 
     def url_path_for(self, name: str, /, **path_params: Any) -> URLPath:
         raise NoMatchFound(name, path_params)
 
+    @override
     async def handle(self, scope: Scope, receive: Receive, send: Send) -> None:
         raise CanonStateError("An inherited error contract is not an endpoint")
 
@@ -112,8 +115,6 @@ def install_openapi(
 def _inherited_operations(
     app: FastAPI,
 ) -> dict[str, tuple[tuple[AnyError, ...], tuple[int, ...]]]:
-    from fastapi_canon.traversal import iter_contract_routes
-
     result: dict[str, tuple[tuple[AnyError, ...], tuple[int, ...]]] = {}
     for path, route in iter_contract_routes(app.routes, include_mounts=False):
         errors, statuses = inherited_contract(route)
@@ -123,7 +124,7 @@ def _inherited_operations(
     return result
 
 
-def _compile_document(
+def _compile_document(  # noqa: C901, PLR0912, PLR0915 -- adds each document part in order
     registry: ErrorCatalog,
     document: dict[str, Any],
     *,

@@ -4,7 +4,6 @@ from fastapi_canon import Error, Router
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.groups import binary_stream
 from fastapi_canon.websockets.openrpc import render_openrpc
-
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import CamelModel

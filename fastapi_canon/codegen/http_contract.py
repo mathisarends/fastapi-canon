@@ -114,7 +114,8 @@ def _endpoint(
     if any(map(is_event_stream, successes)):
         if len(successes) != 1:
             raise UnsupportedContractError(
-                "Mixed SSE and ordinary HTTP success representations need separate operations"
+                "Mixed SSE and ordinary HTTP success representations need "
+                "separate operations"
             )
         return None
     request = _request(resolve_ref(document, op.get("requestBody", {})))
@@ -211,7 +212,7 @@ def _media_kind(media: str) -> str:
     return "binary"
 
 
-def _parameters(
+def _parameters(  # noqa: C901 -- one branch per parameter form
     document: dict[str, Any],
     item: dict[str, Any],
     op: _HttpOperation,
@@ -257,7 +258,8 @@ def _parameters(
             or p.get("allowReserved")
         ):
             raise UnsupportedContractError(
-                f"Unsupported serialization of {loc} parameter {wire!r} in the Canon HTTP profile"
+                f"Unsupported serialization of {loc} parameter {wire!r} in the "
+                "Canon HTTP profile"
             )
         required = bool(p.get("required"))
         if not _wire_parameter(
@@ -279,7 +281,7 @@ def _parameters(
     return tuple(parameters)
 
 
-def _wire_parameter(
+def _wire_parameter(  # noqa: PLR0911 -- one branch per parameter form
     document: dict[str, Any],
     schema: Any,
     *,

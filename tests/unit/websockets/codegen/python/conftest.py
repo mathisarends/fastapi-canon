@@ -3,8 +3,8 @@ from copy import deepcopy
 from types import ModuleType
 
 import pytest
-from fastapi_canon.websockets.codegen import PythonClientOptions
 
+from fastapi_canon.websockets.codegen import PythonClientOptions
 from tests.fixtures.websocket_runtime import write_python_runtime
 from tests.unit.websockets.codegen.helpers import imported_package
 

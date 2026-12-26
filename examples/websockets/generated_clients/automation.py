@@ -2,6 +2,8 @@ import asyncio
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
+from pydantic import BaseModel
+
 from fastapi_canon import (
     Composition,
     Error,
@@ -16,7 +18,6 @@ from fastapi_canon.websockets import (
     SocketProtocol,
     TextSocket,
 )
-from pydantic import BaseModel
 
 
 class Task(BaseModel):
@@ -113,7 +114,9 @@ async def open(url: str) -> Tab:
 
 
 @screencast.ws.method(summary="Start the browser screencast.")
-async def start(quality: int = 80) -> None:
+async def start(
+    quality: int = 80,  # noqa: ARG001 -- the example shows the contract only
+) -> None:
     return None
 
 

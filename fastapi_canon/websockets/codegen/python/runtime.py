@@ -8,7 +8,7 @@ from .source import Imports, literal, render_module
 
 def render_runtime(ir: ClientIr, options: PythonClientOptions) -> dict[str, str]:
     files = {
-        "internal/__init__.py": _render_runtime_init(ir, options),
+        "internal/__init__.py": _render_runtime_init(options),
         "internal/core.py": _render_runtime_module(options, "core"),
         "internal/problem.py": render_module(
             options, Imports(), python_problem_runtime().split("\n", 1)[1]
@@ -33,7 +33,7 @@ def render_websocket_transport(options: PythonClientOptions) -> str:
     return render_module(options, Imports(), body)
 
 
-def _render_runtime_init(ir: ClientIr, options: PythonClientOptions) -> str:
+def _render_runtime_init(options: PythonClientOptions) -> str:
     imports = Imports()
     exported = [
         "UNSET",

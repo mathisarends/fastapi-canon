@@ -8,8 +8,8 @@ from types import ModuleType
 from typing import Any
 
 import pytest
-from fastapi_canon.websockets.codegen import PythonClientOptions
 
+from fastapi_canon.websockets.codegen import PythonClientOptions
 from tests.fixtures.websocket_runtime import write_python_runtime
 from tests.unit.websockets.codegen.client_sockets import UnusedTransport
 from tests.unit.websockets.codegen.helpers import auth_session, imported_package

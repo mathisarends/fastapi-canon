@@ -1,1 +1,0 @@
-extend = "../../../fastapi_canon/websockets/.ruff.toml"

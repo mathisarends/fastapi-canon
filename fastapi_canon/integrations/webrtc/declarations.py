@@ -101,7 +101,7 @@ class WebRTC(WebRTCIntegration):
             operations.append(part.describe(feature))
             _mount(router, part, self, feature=feature)
 
-        def install(app: FastAPI, container: AsyncContainer | None) -> None:
+        def install(app: FastAPI, _container: AsyncContainer | None) -> None:
             app.include_router(router)
 
         return Installer(install, websocket_operations=tuple(operations))

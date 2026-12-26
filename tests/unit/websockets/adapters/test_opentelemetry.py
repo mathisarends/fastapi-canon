@@ -1,4 +1,5 @@
 import asyncio
+import json
 import subprocess
 import sys
 from collections.abc import AsyncIterator
@@ -7,6 +8,15 @@ from contextlib import contextmanager
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
+from opentelemetry import baggage, trace
+from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics.export import InMemoryMetricReader
+from opentelemetry.sdk.trace import TracerProvider
+from opentelemetry.sdk.trace.export import SimpleSpanProcessor
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
+from opentelemetry.sdk.trace.sampling import ALWAYS_OFF
+from opentelemetry.trace import SpanKind, StatusCode
+
 from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket
 from fastapi_canon.integrations import Telemetry
 from fastapi_canon.integrations.opentelemetry import SdkProviders
@@ -20,14 +30,6 @@ from fastapi_canon.websockets import (
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.groups import binary_stream
-from opentelemetry import baggage, trace
-from opentelemetry.sdk.metrics import MeterProvider
-from opentelemetry.sdk.metrics.export import InMemoryMetricReader
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
-from opentelemetry.sdk.trace.sampling import ALWAYS_OFF
-from opentelemetry.trace import SpanKind, StatusCode
 from tests.fixtures.websocket_calls import group_of, server_for, socket_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.tasks import serve, served
@@ -150,8 +152,6 @@ async def test_per_request_contexts_are_remote_independent_and_detached(
 
 async def test_request_metadata_overrides_handshake_and_links_connection(providers):
     async with asyncio.timeout(10):
-        import json
-
         sdk, exporter, _ = providers
         router = Router(namespace="trace")
 
@@ -226,8 +226,6 @@ async def test_remote_handshake_baggage_requires_opt_in(providers, include_bagga
 
 async def test_subscription_metadata_parents_controls_and_generator(providers):
     async with asyncio.timeout(10):
-        import json
-
         sdk, exporter, _ = providers
         router = Router(namespace="updates")
         stream_parent = asyncio.get_running_loop().create_future()

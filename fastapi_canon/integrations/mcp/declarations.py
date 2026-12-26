@@ -20,15 +20,15 @@ from .options import McpOptions, MountOptions
 class Mcp(McpOptions):
     def prepare(self, context: IntegrationContext) -> Installer:
         try:
-            from .checks import (
+            from .checks import (  # noqa: PLC0415 -- load the optional dependency only when used
                 check_authentication,
                 check_dependencies,
                 check_errors,
                 check_names,
             )
-            from .configuration import prepare_runtime
-            from .operations import mounted_sources, router_sources
-            from .runtime import (
+            from .configuration import prepare_runtime  # noqa: PLC0415 -- load the optional dependency only when used
+            from .operations import mounted_sources, router_sources  # noqa: PLC0415 -- load the optional dependency only when used
+            from .runtime import (  # noqa: PLC0415 -- load the optional dependency only when used
                 install_mcp,
                 prepare_endpoint,
                 validate_mounts,
@@ -67,7 +67,10 @@ class Mcp(McpOptions):
             raise IntegrationError(
                 "canon.mcp.E001",
                 str(error),
-                "Reserve the reported HTTP method and path for MCP or its provider metadata.",
+                (
+                    "Reserve the reported HTTP method and path for MCP or its "
+                    "provider metadata."
+                ),
             ) from error
         name = self.name if self.name is not None else context.app.title
         try:
@@ -82,7 +85,10 @@ class Mcp(McpOptions):
             raise IntegrationError(
                 "canon.mcp.E003",
                 str(error),
-                "Use extensions with distinct identifiers that can produce an unbound clone.",
+                (
+                    "Use extensions with distinct identifiers that can produce an "
+                    "unbound clone."
+                ),
             ) from error
         mounted = mounted_sources(context)
         routed = router_sources(context, self)

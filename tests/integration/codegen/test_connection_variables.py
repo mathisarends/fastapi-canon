@@ -164,7 +164,8 @@ async def test_typescript_client_opens_one_connection_per_project(
             *("--ignoreConfig", "connection-variables-consumer.ts"),
         ),
     ):
-        compiled = subprocess.run(
+        compiled = await asyncio.to_thread(
+            subprocess.run,
             [node, str(compiler), *arguments],
             cwd=project,
             capture_output=True,

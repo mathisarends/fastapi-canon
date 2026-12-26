@@ -67,7 +67,7 @@ _MODEL_PREFIXES = {
 }
 
 
-def require_discriminator_tags(
+def require_discriminator_tags(  # noqa: C901 -- one branch per schema form
     documents: Mapping[str, Any],
 ) -> dict[str, dict[str, JsonValue]]:
     result = deepcopy(dict(documents))
@@ -200,7 +200,8 @@ class SdkModels:
         elif not _same_shape(self.schemas[name], schema):
             raise UnsupportedContractError(
                 f"Incompatible {source} definition for shared SDK model {name!r}: "
-                f"OpenAPI #/components/schemas/{name} and {source} #/components/schemas/{name}"
+                f"OpenAPI #/components/schemas/{name} and {source} "
+                f"#/components/schemas/{name}"
             )
 
 
@@ -217,11 +218,13 @@ def _model_names(
     for raw, name in sorted(names.items()):
         if isinstance(name, str) and name in owners:
             raise ClientNameError(
-                f"SDK model collision at {name!r}: {owners[name]!r} and {raw!r}; set model-names"
+                f"SDK model collision at {name!r}: {owners[name]!r} and {raw!r}; "
+                "set model-names"
             )
         if not _valid_model_name(name, alias=raw in aliases) or name in exported:
             raise ClientNameError(
-                f"SDK model {raw!r} collides with an export or has an invalid name {name!r}; set model-names to a unique PascalCase name"
+                f"SDK model {raw!r} collides with an export or has an invalid "
+                f"name {name!r}; set model-names to a unique PascalCase name"
             )
         owners[name] = raw
     return names
@@ -241,7 +244,7 @@ def _client_models(document: Mapping[str, Any]) -> dict[str, JsonValue]:
     schemas: dict[str, Any] = document.get("components", {}).get("schemas", {})
     if not schemas:
         return {}
-    from fastapi_canon.websockets.codegen import build_ir
+    from fastapi_canon.websockets.codegen import build_ir  # noqa: PLC0415 -- load the generator only when used
 
     declared = {
         declaration.name for declaration in build_ir(dict(document)).declarations

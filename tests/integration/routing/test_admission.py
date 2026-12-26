@@ -9,8 +9,7 @@ from fastapi import Depends, FastAPI, Header
 from fastapi.testclient import TestClient
 from starlette.requests import HTTPConnection
 from starlette.testclient import WebSocketDenialResponse
-from starlette.types import ASGIApp, Message, Receive, Send
-from starlette.types import Scope as ASGIScope
+from starlette.types import ASGIApp, Message, Receive, Scope as ASGIScope, Send
 
 from fastapi_canon import (
     Composition,
@@ -68,7 +67,7 @@ class ObservedAccepts:
 
 
 @pytest.mark.parametrize("kind", ["websocket", "stream", "socket"])
-def test_admission_runs_in_order_and_closes_resources_before_accepting(
+def test_admission_runs_in_order_and_closes_resources_before_accepting(  # noqa: C901 -- one scenario with shared setup
     kind: str,
 ) -> None:
     events: list[str] = []

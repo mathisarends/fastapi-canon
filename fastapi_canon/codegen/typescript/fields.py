@@ -190,7 +190,7 @@ class _Fields:
                         wires[field.wire] = None
                 typescript_fields(wires, owner="allOf")
 
-    def _shape(self, schema: object) -> int:
+    def _shape(self, schema: object) -> int:  # noqa: C901, PLR0912 -- one branch per schema form
         if not isinstance(schema, dict) or not schema:
             return 0
         if known := self._indices.get(id(schema)):

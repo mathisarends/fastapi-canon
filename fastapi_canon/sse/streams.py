@@ -78,7 +78,7 @@ def stream_operations(
     )
 
 
-def stream_endpoint(
+def stream_endpoint(  # noqa: C901, PLR0915 -- follows one stream from start to end
     endpoint: Callable[..., Any],
     registry: ErrorRegistry | None,
     errors: Sequence[AnyError],
@@ -105,7 +105,7 @@ def stream_endpoint(
         cleanup_name += "_"
 
     @wraps(endpoint)
-    async def wrapped(*args: Any, **kwargs: Any) -> AsyncIterator[Any]:
+    async def wrapped(*args: Any, **kwargs: Any) -> AsyncIterator[Any]:  # noqa: C901, PLR0912 -- follows one stream from start to end
         request: Request = kwargs[request_name]
         if existing_request is None:
             kwargs.pop(request_name)

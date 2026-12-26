@@ -109,7 +109,7 @@ class SubscriptionSession:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def _handle(self, request: RequestEnvelope) -> None:
+    async def _handle(self, request: RequestEnvelope) -> None:  # noqa: PLR0911 -- follows one call from start to end
         if not request.expects_response:
             return
         if isinstance(request.params, list):
@@ -126,7 +126,7 @@ class SubscriptionSession:
             definition = self._definitions[name[: -len(".open")]]
             try:
                 if len(self._tasks) + self._pending_subscriptions >= self._limit:
-                    raise StreamLimitError()
+                    raise StreamLimitError
                 params = (
                     definition.params_default()
                     if definition.params_default is not None

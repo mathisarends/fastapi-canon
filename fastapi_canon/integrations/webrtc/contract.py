@@ -4,7 +4,7 @@ from typing import Any
 
 from fastapi import FastAPI
 from fastapi.dependencies.models import Dependant
-from fastapi.dependencies.utils import get_dependant
+from fastapi.dependencies.utils import get_dependant  # noqa: TID251 -- FastAPI has no public API for its dependency graph
 from pydantic import BaseModel, Field, JsonValue, TypeAdapter
 from starlette.routing import compile_path
 
@@ -38,7 +38,11 @@ class WebRTCExporter:
     kind = "webrtc"
 
     def export(
-        self, app: FastAPI, routes: Sequence[tuple[str, Any]], *, base_url: str
+        self,
+        app: FastAPI,  # noqa: ARG002 -- the exporter protocol passes it
+        routes: Sequence[tuple[str, Any]],
+        *,
+        base_url: str,  # noqa: ARG002 -- the exporter protocol passes it
     ) -> dict[str, JsonValue]:
         sessions: list[JsonValue] = []
         for path, route in routes:

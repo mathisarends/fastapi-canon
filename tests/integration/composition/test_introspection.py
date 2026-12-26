@@ -8,8 +8,7 @@ from typing import Annotated
 import pytest
 from dishka import FromDishka, Provider, Scope, provide
 from dishka.integrations.fastapi import DishkaRoute
-from fastapi import APIRouter, Depends, FastAPI
-from fastapi import WebSocket as FastAPIWebSocket
+from fastapi import APIRouter, Depends, FastAPI, WebSocket as FastAPIWebSocket
 from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
@@ -130,7 +129,7 @@ def test_snapshot_records_effective_paths_dependencies_and_error_origins() -> No
 
 def test_nested_router_prefixes_and_hidden_routes_are_described() -> None:
     child = Router(prefix="/projects", dependencies=[Depends(require_project)])
-    child.get("", operation_id="projects.list")(lambda: [])
+    child.get("", operation_id="projects.list")(list)
     child.get("/internal", operation_id="projects.internal", include_in_schema=False)(
         lambda: "ok"
     )
@@ -181,7 +180,7 @@ def test_annotated_dependencies_keep_their_declaration_origins() -> None:
         "/projects",
         operation_id="projects.list",
         dependencies=[Annotated[None, Depends(require_project)]],
-    )(lambda: [])
+    )(list)
     app = FastAPI(dependencies=[Annotated[None, Depends(require_authenticated_user)]])
     Composition(features=[Feature(name="projects", routers=[router])]).build(app)
 
@@ -196,7 +195,7 @@ def test_annotated_dependencies_keep_their_declaration_origins() -> None:
 
 def test_application_and_factory_dependencies_keep_their_origins() -> None:
     router = Router()
-    router.get("/projects", operation_id="projects.list")(lambda: [])
+    router.get("/projects", operation_id="projects.list")(list)
     app = FastAPI(dependencies=[Depends(require_authenticated_user)])
     composition = Composition(
         features=(Feature(name="projects", routers=[router]),),
@@ -244,7 +243,7 @@ def test_mounted_applications_keep_their_own_ownership_boundary() -> None:
     external = FastAPI()
     external.get("/external", operation_id="external.get")(lambda: "external")
     router = Router()
-    router.get("/projects", operation_id="projects.list")(lambda: [])
+    router.get("/projects", operation_id="projects.list")(list)
     router.mount("/mounted", external)
     composition = Composition(features=(Feature(name="projects", routers=[router]),))
     app = composition.build(FastAPI())
@@ -335,7 +334,7 @@ def test_endpoint_lookup_keeps_the_declared_symbol_with_dishka_routes() -> None:
 @pytest.mark.parametrize("injected", [False, True])
 @pytest.mark.parametrize("synchronous", [False, True])
 @pytest.mark.parametrize("operation_id", [None, "stable.events"])
-def test_sse_lookup_keeps_declarations_across_inclusion_and_injection(
+def test_sse_lookup_keeps_declarations_across_inclusion_and_injection(  # noqa: C901, PLR0915 -- one scenario with shared setup
     injected: bool,
     synchronous: bool,
     operation_id: str | None,

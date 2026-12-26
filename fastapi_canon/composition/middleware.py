@@ -62,7 +62,7 @@ def install_middleware(
 def install_request_records(app: FastAPI, composition: CompositionConfig) -> None:
     if composition.logging is None and not composition.request_logging:
         return
-    from fastapi_canon.logging.requests import install_request_logging
+    from fastapi_canon.logging.requests import install_request_logging  # noqa: PLC0415 -- load the optional transport only when used
 
     requests = composition.logging.requests if composition.logging else None
     install_request_logging(app, requests)

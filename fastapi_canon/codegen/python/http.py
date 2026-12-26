@@ -354,7 +354,7 @@ class _HttpMethod:
             if node.get("format") in STRING_FORMATS:
                 yield STRING_FORMATS[node["format"]]
 
-    def _response(self, hint: str) -> _ResponseShape:
+    def _response(self, hint: str) -> _ResponseShape:  # noqa: C901, PLR0912 -- renders one file from top to bottom
         annotations = []
         cases = []
         downloads = False
@@ -388,7 +388,8 @@ class _HttpMethod:
         if downloads:
             if annotations:
                 raise UnsupportedContractError(
-                    "Streamed downloads need a separate operation from ordinary responses"
+                    "Streamed downloads need a separate operation from ordinary "
+                    "responses"
                 )
             self._imports.update(("AbstractAsyncContextManager", "Response"))
             annotations.append("AbstractAsyncContextManager[Response]")

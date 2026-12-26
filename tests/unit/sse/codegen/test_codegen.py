@@ -2,6 +2,7 @@ import json
 from pathlib import Path
 
 import pytest
+
 from examples.sse.agent_runs import app
 from fastapi_canon.codegen.cli import main
 from fastapi_canon.codegen.openapi import ContractError, Reference, Union, export_schema

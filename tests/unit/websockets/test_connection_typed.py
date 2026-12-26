@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+
 from fastapi_canon import Inject, Router
 from fastapi_canon.websockets import (
     ConnectionClose,
@@ -15,7 +16,6 @@ from fastapi_canon.websockets import (
 )
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
-
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import socket_of
 from tests.fixtures.websockets import app_for, provided

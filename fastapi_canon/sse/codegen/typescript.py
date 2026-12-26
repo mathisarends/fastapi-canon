@@ -4,8 +4,11 @@ from dataclasses import replace
 from importlib.resources import files
 from itertools import chain
 
-from fastapi_canon.codegen import SharedModels, schema_name
-from fastapi_canon.codegen import typescript_identifier as identifier
+from fastapi_canon.codegen import (
+    SharedModels,
+    schema_name,
+    typescript_identifier as identifier,
+)
 from fastapi_canon.codegen.openapi import (
     Array,
     ContractError,
@@ -38,7 +41,7 @@ def _intersection_member(part: Type, *, prefix: str) -> str:
     return _render_type(part, prefix=prefix)
 
 
-def _render_type(type_: Type, prefix: str = "") -> str:
+def _render_type(type_: Type, prefix: str = "") -> str:  # noqa: C901, PLR0911, PLR0912 -- one branch per schema form
     match type_:
         case Scalar(name="JsonValue"):
             return prefix + "JsonValue"
@@ -87,7 +90,7 @@ def _render_type(type_: Type, prefix: str = "") -> str:
             )
 
 
-def generate_typescript(
+def generate_typescript(  # noqa: C901, PLR0912, PLR0915 -- renders one file from top to bottom
     contract: Contract, *, shared_models: SharedModels | None = None
 ) -> dict[str, str]:
     public_names = {
@@ -230,13 +233,15 @@ def generate_typescript(
         directory = f"namespaces/{directories[keys]}" if keys else "_root"
         factory = factories[keys]
         if len(keys) == 1:
-            namespaces.append(dict(name=keys[0], factory=factory, directory=directory))
-        children = [
-            dict(
-                name=child[-1],
-                factory=factories[child],
-                directory=directories[child].rsplit("/", 1)[-1],
+            namespaces.append(
+                {"name": keys[0], "factory": factory, "directory": directory}
             )
+        children = [
+            {
+                "name": child[-1],
+                "factory": factories[child],
+                "directory": directories[child].rsplit("/", 1)[-1],
+            }
             for child in sorted(by_namespace)
             if len(child) > 1 and child[:-1] == keys
         ]
@@ -272,7 +277,7 @@ def input_name(operation: Operation) -> str:
     return schema_name(operation.operation_id) + "Params"
 
 
-def _event_policy(contract: Contract, operation: Operation) -> str | None:
+def _event_policy(contract: Contract, operation: Operation) -> str | None:  # noqa: C901 -- one branch per schema form
     types = {item.name: item.type for item in contract.declarations}
 
     def resolve(type_: Type) -> Type:
@@ -282,7 +287,7 @@ def _event_policy(contract: Contract, operation: Operation) -> str | None:
             type_ = types.get(type_.name, type_)
         return type_
 
-    def tags(type_: Type) -> list[str] | None:
+    def tags(type_: Type) -> list[str] | None:  # noqa: PLR0911 -- one branch per schema form
         match resolve(type_):
             case LiteralType(value=str(value)):
                 return [value]

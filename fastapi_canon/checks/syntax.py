@@ -79,7 +79,7 @@ def scope_nodes(statement: ast.stmt) -> Iterator[ast.AST]:
         pending.extend(ast.iter_child_nodes(node))
 
 
-def reference_positions(node: ast.AST) -> Iterator[ast.AST]:
+def reference_positions(node: ast.AST) -> Iterator[ast.AST]:  # noqa: C901 -- one branch per syntax form
     match node:
         case ast.Call(func=func):
             yield func
@@ -123,6 +123,19 @@ def nested_statements(body: list[ast.stmt]) -> Iterator[ast.stmt]:
                     yield from nested_statements([child])
                 else:
                     yield from nested_statements(child.body)
+
+
+def attribute_stores(
+    method: ast.FunctionDef | ast.AsyncFunctionDef, name: str
+) -> Iterator[ast.stmt]:
+    receiver = [*method.args.posonlyargs, *method.args.args][:1]
+    if not receiver:
+        return
+    for statement in ast.walk(method):
+        if isinstance(
+            statement, ast.Assign | ast.AnnAssign | ast.AugAssign
+        ) and name in assigned_names(statement, receiver[0].arg):
+            yield statement
 
 
 def assigned_names(statement: ast.stmt, receiver: str | None) -> list[str]:
@@ -238,7 +251,7 @@ def always_raises(node: ast.AST) -> bool:
     return False
 
 
-def exit_suppression(node: ast.AST) -> bool | None:
+def exit_suppression(node: ast.AST) -> bool | None:  # noqa: PLR0911 -- one branch per syntax form
     if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
         return None
     returns = [

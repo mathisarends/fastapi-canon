@@ -7,13 +7,14 @@ finding fails CI.
 
 ```console
 uv run --frozen smelt check --changed
-uv run --frozen smelt check
+uv run --frozen smelt verify
 uv run --frozen smelt explain tests/excess-patches
 ```
 
 ## What the policy expects
 
 `smelt explain <rule>` shows the reason and the fix.
+`smelt verify` checks the policy files, Ruff and Smelt.
 
 | Instead of | Write |
 | --- | --- |

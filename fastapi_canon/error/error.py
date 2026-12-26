@@ -45,7 +45,7 @@ class Error[ExceptionT: Exception]:
     example: Mapping[str, JsonValue] | None = None
     schema_name: str | None = None
 
-    # smelt: ignore-next[complexity/excess-constructor-parameters] -- documented public error contract
+    # smelt: ignore-next[complexity/excess-constructor-parameters] -- documented public error contract  # noqa: E501
     def __init__(
         self,
         *,
@@ -131,7 +131,7 @@ class Error[ExceptionT: Exception]:
             msg = "detail must be a string, callable, or None"
             raise ErrorConfigurationError(msg)
 
-    def _validate_extensions(self) -> None:
+    def _validate_extensions(self) -> None:  # noqa: C901 -- one branch per response form
         model: object = self.extensions_model
         extensions: object = self.extensions
 

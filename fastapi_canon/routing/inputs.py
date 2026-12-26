@@ -3,7 +3,7 @@ from typing import Annotated, Any, TypeAliasType, get_args, get_origin
 
 from fastapi import WebSocket
 from fastapi.dependencies.models import Dependant
-from fastapi.dependencies.utils import (
+from fastapi.dependencies.utils import (  # noqa: TID251 -- FastAPI has no public API for its dependency graph
     get_dependant,
     get_typed_signature,
     request_params_to_args,

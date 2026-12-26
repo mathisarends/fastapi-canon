@@ -14,7 +14,7 @@ _GREETING = (
 )
 
 
-_ENDED = ConnectionClosedOK(Close(1000, ""), Close(1000, ""), True)
+_ENDED = ConnectionClosedOK(Close(1000, ""), Close(1000, ""), rcvd_then_sent=True)
 _REFUSED = ConnectionClosedError(Close(1009, "message_too_large"), None)
 _LOST = ConnectionClosedError(None, None)
 

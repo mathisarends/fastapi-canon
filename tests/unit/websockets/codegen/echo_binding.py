@@ -3,7 +3,6 @@ from dataclasses import dataclass, field
 from fastapi_canon import Inject, Router
 from fastapi_canon.websockets import Socket, SocketProtocol, TextSocket
 from fastapi_canon.websockets.codegen.bindings import BindingContext, SocketBinding
-
 from tests.fixtures.websocket_calls import socket_of
 
 echo = Router(namespace="echo")

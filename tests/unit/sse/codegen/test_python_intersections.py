@@ -1,7 +1,8 @@
 import pytest
+from pydantic import TypeAdapter, ValidationError
+
 from fastapi_canon.codegen.openapi import ContractError
 from fastapi_canon.sse.codegen import generate_python
-from pydantic import TypeAdapter, ValidationError
 from tests.unit.sse.codegen.helpers import load_models, schema_contract
 
 

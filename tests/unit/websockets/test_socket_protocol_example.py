@@ -8,6 +8,7 @@ from types import ModuleType
 
 import pytest
 import uvicorn
+
 from examples.websockets.socket_protocol.calculator import app
 
 from .sdk import run_typescript_example

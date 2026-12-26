@@ -3,8 +3,7 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 import pytest
-from fastapi import APIRouter, FastAPI
-from fastapi import WebSocket as FastAPIWebSocket
+from fastapi import APIRouter, FastAPI, WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
 from starlette.requests import HTTPConnection
 from starlette.routing import WebSocketRoute

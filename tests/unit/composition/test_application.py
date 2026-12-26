@@ -7,7 +7,16 @@ import pytest
 from dishka import Provider, Scope
 from dishka.exceptions import NoFactoryError
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Composition, Feature, WebSocket
+from fastapi_canon.composition import inputs
+from fastapi_canon.integrations import (
+    Database,
+    Instrumentation,
+    Mcp,
+    McpMount,
+    Telemetry,
+    WebRTC,
+)
 
 
 @pytest.mark.parametrize(
@@ -108,17 +117,6 @@ def test_override_extends_a_test_fixture_without_mutating_it() -> None:
 
 
 def test_composition_keeps_concrete_integration_types() -> None:
-    from fastapi_canon import WebSocket
-    from fastapi_canon.composition import inputs
-    from fastapi_canon.integrations import (
-        Database,
-        Instrumentation,
-        Mcp,
-        McpMount,
-        Telemetry,
-        WebRTC,
-    )
-
     for declaration in (
         WebSocket,
         Database,

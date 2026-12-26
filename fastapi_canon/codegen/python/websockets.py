@@ -48,14 +48,12 @@ def websocket_transport(
     models: PythonModels,
     catalog: SdkModels,
 ) -> None:
-    from fastapi_canon.codegen import pascal_case
-    from fastapi_canon.websockets.codegen import (
+    from fastapi_canon.codegen import pascal_case  # noqa: PLC0415 -- load the generator only when used
+    from fastapi_canon.websockets.codegen import (  # noqa: PLC0415 -- load the generator only when used
         PythonClientOptions,
-    )
-    from fastapi_canon.websockets.codegen import (
         build_ir as websocket_ir,
     )
-    from fastapi_canon.websockets.codegen.ir import (
+    from fastapi_canon.websockets.codegen.ir import (  # noqa: PLC0415 -- load the generator only when used
         BinaryStreamDecl,
         MessageStreamDecl,
         RouteDecl,
@@ -63,8 +61,8 @@ def websocket_transport(
         connect_variables,
         named_error_codes,
     )
-    from fastapi_canon.websockets.codegen.options import load_binding
-    from fastapi_canon.websockets.codegen.python import (
+    from fastapi_canon.websockets.codegen.options import load_binding  # noqa: PLC0415 -- load the generator only when used
+    from fastapi_canon.websockets.codegen.python import (  # noqa: PLC0415 -- load the generator only when used
         Imports,
         python_path,
         render_files,
@@ -140,9 +138,9 @@ def websocket_transport(
 
 
 def _url_method(op: SocketDecl, path: tuple[str, ...]) -> PythonMethod:
-    from fastapi_canon.codegen import python_identifier as parameter
-    from fastapi_canon.websockets.codegen.ir import call_inputs
-    from fastapi_canon.websockets.codegen.python import (
+    from fastapi_canon.codegen import python_identifier as parameter  # noqa: PLC0415 -- load the generator only when used
+    from fastapi_canon.websockets.codegen.ir import call_inputs  # noqa: PLC0415 -- load the generator only when used
+    from fastapi_canon.websockets.codegen.python import (  # noqa: PLC0415 -- load the generator only when used
         Imports,
         input_parameter,
     )

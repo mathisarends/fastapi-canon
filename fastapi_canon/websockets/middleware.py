@@ -137,13 +137,22 @@ class StreamScope:
 
 
 class Middleware:
-    def connection(self, scope: ConnectionScope) -> AbstractAsyncContextManager[None]:
+    def connection(
+        self,
+        scope: ConnectionScope,  # noqa: ARG002 -- middleware overrides this hook
+    ) -> AbstractAsyncContextManager[None]:
         return nullcontext()
 
-    def request(self, scope: RequestScope) -> AbstractAsyncContextManager[None]:
+    def request(
+        self,
+        scope: RequestScope,  # noqa: ARG002 -- middleware overrides this hook
+    ) -> AbstractAsyncContextManager[None]:
         return nullcontext()
 
-    def stream(self, scope: StreamScope) -> AbstractAsyncContextManager[None]:
+    def stream(
+        self,
+        scope: StreamScope,  # noqa: ARG002 -- middleware overrides this hook
+    ) -> AbstractAsyncContextManager[None]:
         return nullcontext()
 
     async def connection_opened(self, connection: Connection) -> None:
@@ -161,12 +170,12 @@ class Middleware:
     async def stream_frame_received(self, connection: Connection, size: int) -> None:
         pass
 
-    def _with_defaults(self, installed: Middleware) -> Self:
+    def _with_defaults(self, _installed: Middleware, /) -> Self:
         return self
 
 
 @asynccontextmanager
-async def middleware_scope(
+async def middleware_scope(  # noqa: C901, PLR0912 -- follows one call from start to end
     middleware: Sequence[Middleware],
     kind: str,
     scope: ConnectionScope | RequestScope | StreamScope,

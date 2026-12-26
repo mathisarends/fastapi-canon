@@ -7,7 +7,7 @@ from typing import Annotated, Any
 from dishka import DependencyKey, Scope
 from fastapi import Depends, HTTPException, WebSocket, WebSocketException
 from fastapi.dependencies.models import Dependant
-from fastapi.dependencies.utils import (
+from fastapi.dependencies.utils import (  # noqa: TID251 -- FastAPI has no public API for its dependency graph
     get_dependant,
     get_parameterless_sub_dependant,
     solve_dependencies,
@@ -27,7 +27,9 @@ from .remote import SignalingPeer
 from .signaling import Hello
 
 _HINTS = {
-    Scope.SESSION: "Provide the service at APP or SESSION scope or inject a short service scope.",
+    Scope.SESSION: (
+        "Provide the service at APP or SESSION scope or inject a short service scope."
+    ),
     Scope.REQUEST: "Provide the service at APP, SESSION or REQUEST scope.",
 }
 

@@ -7,6 +7,9 @@ from typing import Self
 from uuid import UUID
 
 import pytest
+from websockets.exceptions import ConnectionClosedOK
+from websockets.frames import Close
+
 from fastapi_canon import Inject, Router
 from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets import (
@@ -20,9 +23,6 @@ from fastapi_canon.websockets.codegen import PythonClientOptions
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.groups import binary_stream
 from fastapi_canon.websockets.testing import InMemoryClientSocket
-from websockets.exceptions import ConnectionClosedOK
-from websockets.frames import Close
-
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websocket_runtime import write_python_runtime
@@ -395,7 +395,7 @@ async def test_upload_rejects_a_peer_going_away_before_acknowledgement(
 
         async def recv(self) -> bytes:
             close = Close(1001, "going away")
-            raise ConnectionClosedOK(close, close, True)
+            raise ConnectionClosedOK(close, close, rcvd_then_sent=True)
 
         async def close(self) -> None: ...
 

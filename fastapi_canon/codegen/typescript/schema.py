@@ -35,7 +35,10 @@ class SchemaTypes:
             if base := models.embedded.get(raw):
                 properties = typescript_fields(schema["properties"], owner=name)
                 keys = " | ".join(json.dumps(key) for key in properties.values())
-                shape = f"globalThis.Pick<{models.names[base]}, {keys}> & {{status?: never; [key: string]: unknown}}"
+                shape = (
+                    f"globalThis.Pick<{models.names[base]}, {keys}> & {{status?: "
+                    f"never; [key: string]: unknown}}"
+                )
             else:
                 shape = self.expression(schema, prefix="")
             lines.append(f"export type {name} = {shape};")

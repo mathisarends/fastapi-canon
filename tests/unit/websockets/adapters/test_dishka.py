@@ -6,9 +6,9 @@ from typing import Any, cast
 
 import pytest
 from dishka import Provider, Scope, from_context, provide
-from fastapi import FastAPI
-from fastapi import WebSocket as FastAPIWebSocket
+from fastapi import FastAPI, WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
+
 from fastapi_canon import Composition, Feature, Gate, Inject, Router, ServiceScope, gate
 from fastapi_canon.integration import SessionLock
 from fastapi_canon.websockets import Socket

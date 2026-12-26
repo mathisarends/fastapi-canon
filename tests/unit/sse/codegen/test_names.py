@@ -5,10 +5,11 @@ import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
+from pydantic import BaseModel
+
 from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.codegen.openapi import ContractError, export_schema
 from fastapi_canon.sse.codegen import build_ir, generate_python
-from pydantic import BaseModel
 from tests.unit.sse.codegen.helpers import (
     compile_typescript,
     load_package,

@@ -1,6 +1,8 @@
 import json
 
 from fastapi import FastAPI
+from pydantic import BaseModel
+
 from fastapi_canon import (
     Composition,
     Feature,
@@ -8,7 +10,6 @@ from fastapi_canon import (
     WebSocket,
     export_contracts,
 )
-from pydantic import BaseModel
 
 
 class SearchResult(BaseModel):
@@ -20,7 +21,11 @@ search = Router(namespace="search")
 
 
 @search.ws.method()
-async def run(project_id: str, query: str, max_results: int = 10) -> SearchResult:
+async def run(
+    project_id: str,  # noqa: ARG001 -- the example shows the contract only
+    query: str,  # noqa: ARG001 -- the example shows the contract only
+    max_results: int = 10,  # noqa: ARG001 -- the example shows the contract only
+) -> SearchResult:
     return SearchResult(items=[])
 
 

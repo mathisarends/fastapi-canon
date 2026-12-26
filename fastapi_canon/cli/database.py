@@ -42,7 +42,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             with installed_application(target, root=root) as app:
                 run_operation(app, args)
         else:
-            from fastapi_canon.integrations.database.database import Database
+            from fastapi_canon.integrations.database.database import Database  # noqa: PLC0415 -- load only the requested command
 
             with application_path(root):
                 value = resolve_reference(target)

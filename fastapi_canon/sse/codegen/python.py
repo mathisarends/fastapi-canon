@@ -30,7 +30,7 @@ from .ir import Contract, Operation, Parameter
 from .templating import add_filters, environment
 
 
-def generate_python(
+def generate_python(  # noqa: C901, PLR0912, PLR0915 -- renders one file from top to bottom
     contract: Contract,
     *,
     http_client: HttpClient = "httpx",
@@ -122,7 +122,7 @@ def generate_python(
         if not keys and "aclose" in members:
             raise ContractError("Reserved Python client operation: aclose")
         children = [
-            dict(name=child[-1], class_name=classes[child])
+            {"name": child[-1], "class_name": classes[child]}
             for child in sorted(by_namespace)
             if len(child) > 1 and child[:-1] == keys
         ]
@@ -134,11 +134,11 @@ def generate_python(
         directory = "/".join(("namespaces", *keys)) if keys else "_root"
         if len(keys) == 1:
             namespaces.append(
-                dict(
-                    name=keys[0],
-                    directory=".".join(("namespaces", *keys)),
-                    class_name=class_name,
-                )
+                {
+                    "name": keys[0],
+                    "directory": ".".join(("namespaces", *keys)),
+                    "class_name": class_name,
+                }
             )
         functions = ["Transport"]
         if operations:

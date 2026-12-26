@@ -23,8 +23,13 @@ from logging import ERROR, WARNING
 from threading import Event
 from typing import Any, get_type_hints
 
-from fastmcp.exceptions import FastMCPError, PromptError, ResourceError, ToolError
-from fastmcp.exceptions import ValidationError as ArgumentError
+from fastmcp.exceptions import (
+    FastMCPError,
+    PromptError,
+    ResourceError,
+    ToolError,
+    ValidationError as ArgumentError,
+)
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from mcp import MCPError
 from pydantic import ValidationError

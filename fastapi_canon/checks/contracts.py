@@ -292,7 +292,7 @@ class CheckContracts:
                 )
         return operation
 
-    def _registered_transport(
+    def _registered_transport(  # noqa: PLR0911 -- one branch per route kind
         self, registration: CallRegistration, target: ast.expr
     ) -> str | None:
         module, declaration, handler, enclosing = registration
@@ -652,7 +652,7 @@ class CheckContracts:
         self._expanded(socket[1], operation)
         return [socket]
 
-    def _operation(
+    def _operation(  # noqa: C901, PLR0912 -- one branch per route kind
         self,
         operation: _CheckOperation,
         function: SourceDefinition,
@@ -929,7 +929,10 @@ class CheckContracts:
             if exception_node is None:
                 self._unknown(
                     operation,
-                    f"pass the exception class as error= in the Error for {ast.unparse(element)}",
+                    (
+                        "pass the exception class as error= in the Error for "
+                        f"{ast.unparse(element)}"
+                    ),
                 )
                 continue
             exception = self.source.resolve(exception_node, scope)
@@ -1101,7 +1104,7 @@ class CheckContracts:
                     )
         return flow
 
-    def _compare(
+    def _compare(  # noqa: C901 -- one branch per route kind
         self,
         operation: _CheckOperation,
         flow: ExceptionFlow,
@@ -1119,7 +1122,10 @@ class CheckContracts:
                     operation.report(
                         _Diagnostic(
                             "CAN003",
-                            "WebSocketException may escape an HTTP operation; transport narrowing is unresolved",
+                            (
+                                "WebSocketException may escape an HTTP operation; "
+                                "transport narrowing is unresolved"
+                            ),
                             str(self.source.paths[origin.module]),
                             escape.line,
                             escape.trace,
@@ -1159,7 +1165,10 @@ class CheckContracts:
             message = (
                 f"{escape.exception}: {mapped} is missing from raises"
                 if mapped
-                else f"{escape.exception}: no Error mapping in raises or the application catalog"
+                else (
+                    f"{escape.exception}: no Error mapping in raises or the "
+                    "application catalog"
+                )
             )
             origin = self.source.definitions[escape.trace[-1]]
             operation.report(

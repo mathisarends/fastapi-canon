@@ -14,9 +14,9 @@ type SpanTree = str | tuple[str, Sequence[SpanTree]]
 
 class SpanCapture:
     def __init__(self) -> None:
-        from opentelemetry.sdk.trace import TracerProvider
-        from opentelemetry.sdk.trace.export import SimpleSpanProcessor
-        from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+        from opentelemetry.sdk.trace import TracerProvider  # noqa: PLC0415 -- the reference tests also run without the SDK
+        from opentelemetry.sdk.trace.export import SimpleSpanProcessor  # noqa: PLC0415 -- the reference tests also run without the SDK
+        from opentelemetry.sdk.trace.export.in_memory_span_exporter import (  # noqa: PLC0415 -- the reference tests also run without the SDK
             InMemorySpanExporter,
         )
 

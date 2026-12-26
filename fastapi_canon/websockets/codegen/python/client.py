@@ -30,7 +30,6 @@ from .source import Imports, collapse_blank_lines, render_module, runtime_module
 
 def render_api(
     root: NamespaceViewNode,
-    ir: ClientIr,
     options: PythonClientOptions,
     *,
     bound: Mapping[SocketProtocolName, SocketBinding],

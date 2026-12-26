@@ -185,9 +185,14 @@ def raw_get_response_issues(
         issues.append(
             CheckIssue(
                 "canon.contracts.W001",
-                f"GET {path} ({operation_id}) has no documented content for its raw {status} response",
-                f'Declare response=CanonResponse.binary("*/*", status={status}) with the actual media type or range, '
-                f"or use CanonResponse.empty(status={status}) for an intentionally bodyless response.",
+                (
+                    f"GET {path} ({operation_id}) has no documented content for its "
+                    f"raw {status} response"
+                ),
+                f'Declare response=CanonResponse.binary("*/*", status={status}) '
+                "with the actual media type or range, "
+                f"or use CanonResponse.empty(status={status}) for an "
+                "intentionally bodyless response.",
                 severity="warning",
                 locations=(f"GET {path}",),
             )

@@ -10,6 +10,7 @@ class Task(Aggregate):
         self,
         title: str,
         user_id: UUID,
+        *,
         completed: bool = False,
         id: UUID | None = None,
         created_time: datetime | None = None,

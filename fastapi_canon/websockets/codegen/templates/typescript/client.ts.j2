@@ -242,10 +242,10 @@
 {% endif %}    });
   }
 {% for route in operations %}
-{{ operation(route, true) }}{% endfor %}{% for event in message_streams %}
-{{ message_stream(event, true) }}{% endfor %}{% for item in streams %}
-{{ stream(item, true) }}{% endfor %}{% for item in root_sockets %}
-{{ socket_method(item, true) }}{% endfor %}
+{{ operation(route) }}{% endfor %}{% for event in message_streams %}
+{{ message_stream(event) }}{% endfor %}{% for item in streams %}
+{{ stream(item) }}{% endfor %}{% for item in root_sockets %}
+{{ socket_method(item) }}{% endfor %}
   close(): Promise<void> {
     return this.#core.close();
   }

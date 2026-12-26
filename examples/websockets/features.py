@@ -1,4 +1,6 @@
 from fastapi import FastAPI
+from pydantic import BaseModel
+
 from fastapi_canon import (
     Composition,
     Feature,
@@ -6,7 +8,6 @@ from fastapi_canon import (
     WebSocket,
     export_contracts,
 )
-from pydantic import BaseModel
 
 
 class StatusResult(BaseModel):

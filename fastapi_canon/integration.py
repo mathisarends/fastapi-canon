@@ -34,17 +34,26 @@ class Integration:
     __slots__ = ()
     auto_enable: ClassVar[bool] = False
 
-    def providers(self, context: ProviderContext) -> Sequence[Provider]:
+    def providers(
+        self,
+        context: ProviderContext,  # noqa: ARG002 -- integrations override this hook
+    ) -> Sequence[Provider]:
         return ()
 
-    def final_providers(self, context: ProviderContext) -> Sequence[Provider]:
+    def final_providers(
+        self,
+        context: ProviderContext,  # noqa: ARG002 -- integrations override this hook
+    ) -> Sequence[Provider]:
         return ()
 
-    def prepare(self, context: IntegrationContext) -> Installer | None:
+    def prepare(
+        self,
+        context: IntegrationContext,  # noqa: ARG002 -- integrations override this hook
+    ) -> Installer | None:
         return None
 
     def check_route(self, route: IntegrationRoute, context: RouteContext) -> None:
-        return None
+        pass
 
     def finalizer(self) -> Callable[[], None] | None:
         return None
@@ -68,7 +77,9 @@ class TelemetryIntegration(BuiltinIntegration):
     __slots__ = ()
 
     def uninstrumented_ports(
-        self, parts: Parts[Any], providers: Parts[Provider]
+        self,
+        parts: Parts[Any],  # noqa: ARG002 -- integrations override this hook
+        providers: Parts[Provider],  # noqa: ARG002 -- integrations override this hook
     ) -> Parts[type[Any]] | None:
         return None
 
@@ -231,11 +242,15 @@ class IntegrationRoute:
     def contract(self) -> ContractExporter | None:
         return None
 
-    def provider_checks(self, feature: str, path: str) -> tuple[str, ...]:
+    def provider_checks(
+        self,
+        feature: str,  # noqa: ARG002 -- integrations override this hook
+        path: str,  # noqa: ARG002 -- integrations override this hook
+    ) -> tuple[str, ...]:
         return ()
 
     def check(self, context: RouteContext) -> None:
-        return None
+        pass
 
 
 class CheckLog:

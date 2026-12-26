@@ -4,11 +4,11 @@ from collections.abc import AsyncIterator
 from contextlib import aclosing
 
 import pytest
+from pydantic import TypeAdapter
+
 from fastapi_canon import Router
 from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets.definition import ServiceDefinition
-from pydantic import TypeAdapter
-
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 from tests.unit.websockets.codegen.client_sockets import ControlledSocket
@@ -27,10 +27,11 @@ class StreamTransport:
         self.opened = 0
 
     async def request(self, method, params=None, *, metadata=None):
-        if method == "update.open":
-            self.opened += 1
-            return {"streamId": str(self.opened)}
-        assert method == "update.cancel"
+        if method == "update.cancel":
+            return None
+        assert method == "update.open"
+        self.opened += 1
+        return {"streamId": str(self.opened)}
 
     async def stream_messages(self):
         self.active += 1

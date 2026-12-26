@@ -2,13 +2,14 @@ import json
 
 import httpx
 import pytest
+from pydantic import TypeAdapter, ValidationError
+
 from fastapi_canon.codegen.openapi import (
     ContractError,
     export_schema,
     validate_contract,
 )
 from fastapi_canon.sse.codegen import build_ir
-from pydantic import TypeAdapter, ValidationError
 from tests.fixtures.sse.generated_python import Client
 from tests.fixtures.sse.generated_python.models import (
     FixtureEvent,

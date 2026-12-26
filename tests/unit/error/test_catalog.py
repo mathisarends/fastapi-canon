@@ -280,8 +280,6 @@ def test_ambiguous_about_blank_union_fails_without_caching() -> None:
 
 @pytest.mark.parametrize("status", [True, False, "404", 404.0])
 def test_problem_status_is_an_actual_json_integer(status: Any) -> None:
-    from fastapi_canon.error import Problem
-
     with pytest.raises(ValidationError):
         Problem(
             type="urn:example:missing",

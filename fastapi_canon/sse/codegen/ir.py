@@ -4,8 +4,11 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, cast
 
-from fastapi_canon.codegen import operation_path, schema_name
-from fastapi_canon.codegen import typescript_identifier as identifier
+from fastapi_canon.codegen import (
+    operation_path,
+    schema_name,
+    typescript_identifier as identifier,
+)
 from fastapi_canon.codegen.openapi import (
     Array,
     ContractError,
@@ -105,7 +108,7 @@ class Contract:
         )
 
 
-def build_ir(
+def build_ir(  # noqa: C901, PLR0912, PLR0915 -- one branch per operation form
     document: Document,
     *,
     target: ClientLanguage = "python",
@@ -342,11 +345,11 @@ def build_ir(
         SecurityScheme(name, scheme["type"], scheme.get("in"), scheme.get("name"))
         for name, scheme in resolved.items()
     )
-    from .diagnostics import (
+    from .diagnostics import (  # noqa: PLC0415 -- avoid an import cycle
         collect_diagnostics,
         emit_diagnostics,
     )
-    from .enums import with_enums
+    from .enums import with_enums  # noqa: PLC0415 -- avoid an import cycle
 
     contract = with_enums(Contract(tuple(operations), types.declarations(), schemes))
     if component_names is not None:

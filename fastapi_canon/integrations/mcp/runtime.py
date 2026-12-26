@@ -91,7 +91,8 @@ def validate_mounts(mounts: Sequence[MountOptions], *, masked: bool) -> None:
     for mount in mounts:
         if mount.server.auth is not None:
             raise FeatureConfigurationError(
-                "Configure MCP HTTP authentication on Mcp(auth=...), not on a mounted server"
+                "Configure MCP HTTP authentication on Mcp(auth=...), not on a "
+                "mounted server"
             )
         if masked and not mount.server._mask_error_details:
             raise FeatureConfigurationError(

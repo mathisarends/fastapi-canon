@@ -60,7 +60,7 @@ def export_websocket_contract(
     return document
 
 
-def application_websocket_contract(
+def application_websocket_contract(  # noqa: C901, PLR0912, PLR0915 -- adds each contract part in order
     app: FastAPI,
     *,
     base_url: str = "{baseUrl}",

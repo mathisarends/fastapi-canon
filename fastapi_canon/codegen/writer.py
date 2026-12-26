@@ -7,7 +7,7 @@ from pathlib import Path, PurePosixPath
 from .errors import GeneratedOutputError
 
 
-def write_generated_files(
+def write_generated_files(  # noqa: C901, PLR0912 -- checks each file before the first write
     output: Path,
     files: Mapping[str, str],
     *,
@@ -76,12 +76,12 @@ def write_generated_files(
             _replace(paths[name], files[name])
     for name in stale:
         if name not in legacy:
-            _remove(paths[name], output, remove_empty_directories)
+            _remove(paths[name], output, clean=remove_empty_directories)
     if manifest and manifest in updates:
         _replace(paths[manifest], files[manifest])
     for name in stale:
         if name in legacy:
-            _remove(paths[name], output, remove_empty_directories)
+            _remove(paths[name], output, clean=remove_empty_directories)
     if pending and pending.exists():
         pending.unlink()
     return changed
@@ -175,7 +175,7 @@ def _replace(path: Path, content: str) -> None:
             temporary.unlink(missing_ok=True)
 
 
-def _remove(path: Path, output: Path, clean: bool) -> None:
+def _remove(path: Path, output: Path, *, clean: bool) -> None:
     path.unlink()
     if clean:
         _remove_empty_parents(path.parent, output)
@@ -200,7 +200,8 @@ def require_regular_output(path: Path) -> None:
         part.is_symlink() or part.is_junction() for part in (path, *path.parents)
     ) or (path.exists() and not path.is_file()):
         raise GeneratedOutputError(
-            f"Generated output must be a regular file without symlinks or junctions: {path}"
+            "Generated output must be a regular file without symlinks or "
+            f"junctions: {path}"
         )
 
 

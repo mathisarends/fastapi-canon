@@ -60,7 +60,7 @@ class AppSdkGenerator:
             target, models.transport_document(documents["openapi"]), generation
         )
         if target.language == "python":
-            from .python import python_files
+            from .python import python_files  # noqa: PLC0415 -- load only the requested language
 
             files = python_files(
                 target,
@@ -71,7 +71,7 @@ class AppSdkGenerator:
                 names=names,
             )
         else:
-            from .typescript import typescript_files
+            from .typescript import typescript_files  # noqa: PLC0415 -- load only the requested language
 
             files = typescript_files(
                 target,

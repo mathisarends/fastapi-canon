@@ -3,6 +3,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 from fastapi import FastAPI
+
 from fastapi_canon import Composition, Error, Feature, Inject, Router
 from fastapi_canon.testing import WebSocketTestClient
 from fastapi_canon.websockets import Connection, ConnectionClose
@@ -42,7 +43,7 @@ def app(stopped: list[int]) -> FastAPI:
     @feed.ws.stream(raises=[MISSING])
     async def broken() -> AsyncIterator[int]:
         yield 1
-        raise Missing()
+        raise Missing
 
     @feed.ws.method()
     async def leave(connection: Inject[Connection]) -> None:

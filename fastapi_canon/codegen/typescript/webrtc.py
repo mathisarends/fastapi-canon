@@ -1,7 +1,9 @@
 from typing import Any
 
-from fastapi_canon.codegen.identifiers import typescript_fields
-from fastapi_canon.codegen.identifiers import typescript_identifier as identifier
+from fastapi_canon.codegen.identifiers import (
+    typescript_fields,
+    typescript_identifier as identifier,
+)
 
 from .layout import BODY_INDENT, Code, call
 from .operations import (

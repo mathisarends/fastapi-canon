@@ -6,7 +6,6 @@ from fastapi_canon import Router
 from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets import Limits, Middleware
 from fastapi_canon.websockets.definition import ServiceDefinition
-
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 

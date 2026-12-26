@@ -12,10 +12,11 @@ from importlib.metadata import version
 from pathlib import Path
 from typing import Literal
 
-import fastapi_canon.sse
 from fastapi import APIRouter, FastAPI
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
+
+import fastapi_canon.sse
 
 
 class SmokeEventType(StrEnum):
@@ -27,7 +28,7 @@ class Event(BaseModel):
     text: str
 
 
-def _main() -> None:
+def _main() -> None:  # noqa: PLR0915 -- runs its steps in order
     parser = argparse.ArgumentParser()
     parser.add_argument("--core-only", action="store_true")
     parser.add_argument("--expected-version", required=True)

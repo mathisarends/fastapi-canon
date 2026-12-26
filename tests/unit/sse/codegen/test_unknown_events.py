@@ -4,8 +4,9 @@ from contextlib import asynccontextmanager
 from typing import Annotated, Literal
 
 import pytest
-from fastapi_canon.sse.codegen import generate_python
 from pydantic import BaseModel, Field, create_model
+
+from fastapi_canon.sse.codegen import generate_python, generate_typescript
 from tests.unit.sse.codegen.helpers import event_contract, load_package
 
 
@@ -133,8 +134,6 @@ async def test_ignore_reuses_policy_across_requests_and_keeps_nested_validation(
 
 
 def _typescript_policy(event: object) -> str | None:
-    from fastapi_canon.sse.codegen import generate_typescript
-
     api = next(
         text
         for path, text in generate_typescript(event_contract(event)).items()

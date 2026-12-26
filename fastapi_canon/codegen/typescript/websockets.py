@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from fastapi_canon.websockets.codegen.ir import SocketDecl
 
 
-def websocket_transport(
+def websocket_transport(  # noqa: C901, PLR0912, PLR0915 -- renders one file from top to bottom
     result: Transports,
     document: dict[str, Any],
     types: SchemaTypes,
@@ -28,11 +28,11 @@ def websocket_transport(
     bindings: tuple[str, ...],
     contract: Path,
 ) -> None:
-    from fastapi_canon.websockets.codegen import (
+    from fastapi_canon.websockets.codegen import (  # noqa: PLC0415 -- load the generator only when used
         TypeScriptClientOptions,
         build_ir,
     )
-    from fastapi_canon.websockets.codegen.ir import (
+    from fastapi_canon.websockets.codegen.ir import (  # noqa: PLC0415 -- load the generator only when used
         BinaryStreamDecl,
         MessageStreamDecl,
         RouteDecl,
@@ -41,8 +41,8 @@ def websocket_transport(
         named_error_codes,
         named_types,
     )
-    from fastapi_canon.websockets.codegen.options import load_binding
-    from fastapi_canon.websockets.codegen.typescript import (
+    from fastapi_canon.websockets.codegen.options import load_binding  # noqa: PLC0415 -- load the generator only when used
+    from fastapi_canon.websockets.codegen.typescript import (  # noqa: PLC0415 -- load the generator only when used
         call_signature,
         render_files,
         ts_type,
@@ -148,7 +148,7 @@ def websocket_transport(
 
 
 def _socket_url(op: SocketDecl, path: tuple[str, ...]) -> SdkOperation:
-    from fastapi_canon.websockets.codegen.typescript import input_value
+    from fastapi_canon.websockets.codegen.typescript import input_value  # noqa: PLC0415 -- load the generator only when used
 
     inputs = (*op.call_variables, *op.query)
     required = any(variable.required for variable in op.call_variables)

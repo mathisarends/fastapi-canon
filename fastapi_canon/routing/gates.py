@@ -13,9 +13,8 @@ from time import time
 from types import NoneType
 from typing import Annotated, Any, get_type_hints
 
-from fastapi import Depends
-from fastapi import WebSocket as FastAPIWebSocket
-from fastapi.dependencies.utils import get_dependant
+from fastapi import Depends, WebSocket as FastAPIWebSocket
+from fastapi.dependencies.utils import get_dependant  # noqa: TID251 -- FastAPI has no public API for its dependency graph
 from fastapi.params import Depends as Dependency
 from starlette.requests import HTTPConnection
 from starlette.routing import compile_path
@@ -144,7 +143,8 @@ def authenticated(
         identity = _concrete_class(_return_type(authenticate))
         if identity is None:
             raise ConfigurationError(
-                f"@authenticated function {authenticate.__name__!r} must return a concrete identity class"
+                f"@authenticated function {authenticate.__name__!r} must return a "
+                "concrete identity class"
             )
 
         dependency = AuthenticationDependency(
@@ -331,7 +331,7 @@ def _distinct_steps(steps: Sequence[GateStep]) -> tuple[GateStep, ...]:
 
 def _enforcer(check: _Check, denied: AnyError) -> Callable[..., Awaitable[None]]:
     async def enforce(
-        valid: Annotated[None, Depends(input_validator(check))],
+        _valid: Annotated[None, Depends(input_validator(check))],
         result: Annotated[object, Depends(check)],
     ) -> None:
         if result is not True:
@@ -350,7 +350,7 @@ def _supplier(
 ) -> Callable[..., Awaitable[None]]:
     async def supply(
         connection: HTTPConnection,
-        valid: Annotated[None, Depends(input_validator(source))],
+        _valid: Annotated[None, Depends(input_validator(source))],
         value: Annotated[object, Depends(source)],
     ) -> None:
         gate_scope(connection).bind(value_type, source, value, expires_at=expires_at)

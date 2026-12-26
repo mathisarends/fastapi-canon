@@ -12,8 +12,7 @@ from dishka import (
     provide,
 )
 from dishka.integrations.fastapi import inject
-from fastapi import APIRouter, Depends, FastAPI
-from fastapi import WebSocket as FastAPIWebSocket
+from fastapi import APIRouter, Depends, FastAPI, WebSocket as FastAPIWebSocket
 from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient

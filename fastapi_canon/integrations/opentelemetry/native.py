@@ -38,11 +38,13 @@ _CONFIGURATION_FIELDS = frozenset(
 def validate_app(app: FastAPI) -> None:
     if not isinstance(getattr(app, "_telemetry", None), dict):
         raise FeatureConfigurationError(
-            "Canon telemetry requires the native telemetry configuration of FastAPI >=0.165"
+            "Canon telemetry requires the native telemetry configuration of "
+            "FastAPI >=0.165"
         )
     if not _CONFIGURATION_FIELDS.issubset(app._telemetry):
         raise FeatureConfigurationError(
-            "unsupported FastAPI telemetry configuration; the native telemetry fields changed"
+            "unsupported FastAPI telemetry configuration; the native telemetry "
+            "fields changed"
         )
     if app.middleware_stack is not None:
         raise FeatureConfigurationError("install telemetry before the app starts")
@@ -136,7 +138,7 @@ class _RequestContext:
         if not http and not skip:
             factory = getattr(scope["app"].state, "canon_websocket_telemetry", None)
             if factory is not None:
-                from fastapi_canon.websockets.adapters import add_websocket_middleware
+                from fastapi_canon.websockets.adapters import add_websocket_middleware  # noqa: PLC0415 -- load the optional dependency only when used
 
                 add_websocket_middleware(scope, factory())
         exclusion = excluded.set(skip)
@@ -179,7 +181,7 @@ class _ProblemTracer(trace.Tracer):
     def __init__(self, tracer: trace.Tracer) -> None:
         self.tracer = tracer
 
-    # smelt: ignore-next[typing/implicit-keyword-contract] -- OpenTelemetry Tracer.start_span signature
+    # smelt: ignore-next[typing/implicit-keyword-contract] -- OpenTelemetry Tracer.start_span signature  # noqa: E501
     def start_span(self, *args: Any, **kwargs: Any) -> Span:
         span = self.tracer.start_span(*args, **kwargs)
         kind = kwargs.get("kind", args[2] if len(args) > 2 else SpanKind.INTERNAL)

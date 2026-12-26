@@ -5,10 +5,14 @@ from contextlib import asynccontextmanager
 from typing import cast
 
 import pytest
+
 from fastapi_canon import Error, Router
 from fastapi_canon.websockets import Limits, Middleware
 from fastapi_canon.websockets.definition import ServiceDefinition
-
+from fastapi_canon.websockets.dependencies import EmptyResolver
+from fastapi_canon.websockets.envelopes import RequestEnvelope
+from fastapi_canon.websockets.server import CLIENT_CANCEL
+from fastapi_canon.websockets.subscriptions import SubscriptionSession
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.lifetimes import cancelling, closed_after
 from tests.fixtures.websocket_calls import group_of, server_for
@@ -26,13 +30,6 @@ from tests.unit.websockets.testing import (
 async def test_subscription_ack_is_not_followed_by_a_second_response(
     monkeypatch, interrupt
 ):
-    from fastapi_canon.websockets.dependencies import EmptyResolver
-    from fastapi_canon.websockets.envelopes import RequestEnvelope
-    from fastapi_canon.websockets.server import (
-        CLIENT_CANCEL,
-    )
-    from fastapi_canon.websockets.subscriptions import SubscriptionSession
-
     clock = ControlledDeadlines(monkeypatch)
     exiting, started, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
     responses = []
@@ -347,9 +344,6 @@ async def test_stream_limit_and_contract() -> None:
 
 
 def blocked_handshake_session(sending, release, responses):
-    from fastapi_canon.websockets.dependencies import EmptyResolver
-    from fastapi_canon.websockets.subscriptions import SubscriptionSession
-
     router = Router(namespace="session")
 
     @router.ws.stream()
@@ -373,8 +367,6 @@ def blocked_handshake_session(sending, release, responses):
 
 
 def open_envelope(request_id):
-    from fastapi_canon.websockets.envelopes import RequestEnvelope
-
     return RequestEnvelope(jsonrpc="2.0", id=request_id, method="session.events.open")
 
 
@@ -456,9 +448,6 @@ class RecordedScope:
     [("cancelled", []), ("send_fails", [False]), ("invalid_payload", [False])],
 )
 async def test_stream_cleanup_runs_before_its_scope_closes(exit_path, terminals):
-    from fastapi_canon.websockets.envelopes import RequestEnvelope
-    from fastapi_canon.websockets.subscriptions import SubscriptionSession
-
     order: list[str] = []
     sent = []
     settled = asyncio.Event()

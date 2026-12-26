@@ -1,9 +1,9 @@
 from typing import Literal
 
-from fastapi_canon import Inject, Router
-from fastapi_canon.websockets import Socket
 from pydantic import BaseModel, ConfigDict, Field
 
+from fastapi_canon import Inject, Router
+from fastapi_canon.websockets import Socket
 from tests.fixtures.websocket_calls import socket_of
 
 

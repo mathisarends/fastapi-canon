@@ -24,7 +24,9 @@ class Problem(BaseModel):
         extra="allow",
         frozen=True,
         json_schema_extra={
-            "description": "The stable Problem Details profile emitted by fastapi-canon."
+            "description": (
+                "The stable Problem Details profile emitted by fastapi-canon."
+            )
         },
     )
 

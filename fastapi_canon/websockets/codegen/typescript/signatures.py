@@ -170,7 +170,7 @@ def _socket_model(name: str) -> str:
     return f'import("./models.js").{schema_name(name)}'
 
 
-def ts_type(
+def ts_type(  # noqa: PLR0911 -- one branch per schema form
     expression: TypeExpr, model_name: Callable[[str], str] = schema_name
 ) -> str:
     match expression:

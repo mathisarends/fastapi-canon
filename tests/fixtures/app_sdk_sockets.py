@@ -24,6 +24,7 @@ class Voice:
 
 @gate()
 def voice(
+    *,
     loud: Annotated[bool, Query()] = False,
     tone: Annotated[Tone, Query()] = Tone.PLAIN,
 ) -> Voice:

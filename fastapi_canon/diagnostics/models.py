@@ -113,7 +113,8 @@ class CompositionInfo(_EndpointIndex):
     def operation(self, endpoint: Callable[..., object]) -> OperationInfo:
         if not callable(endpoint):
             raise TypeError(
-                "operation() requires an endpoint callable; use operation_by_id() for IDs"
+                "operation() requires an endpoint callable; use operation_by_id() "
+                "for IDs"
             )
         matches = tuple(
             operation

@@ -7,8 +7,7 @@ from typing import Any, NamedTuple, cast
 from urllib.parse import unquote
 
 from fastapi import FastAPI
-from pydantic_core import SchemaError as PatternError
-from pydantic_core import SchemaValidator, core_schema
+from pydantic_core import SchemaError as PatternError, SchemaValidator, core_schema
 
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.openapi import export_openapi
@@ -82,7 +81,7 @@ def export_schema(app: FastAPI) -> Document:
     return document
 
 
-def validate_contract(document: Document) -> None:
+def validate_contract(document: Document) -> None:  # noqa: C901 -- one branch per schema form
     try:
         from jsonschema import Draft4Validator, Draft202012Validator
         from jsonschema.exceptions import SchemaError

@@ -30,7 +30,7 @@ from fastapi_canon.integrations.database import MigrationError
         ("cleanup", ["enter", "query", "exit", "dispose"]),
     ],
 )
-async def test_engine_context_exits_before_disposal_even_on_failure(
+async def test_engine_context_exits_before_disposal_even_on_failure(  # noqa: C901 -- one scenario with shared setup
     outcome: str, expected: list[str]
 ) -> None:
     calls: list[str] = []
@@ -81,7 +81,7 @@ async def test_engine_context_exits_before_disposal_even_on_failure(
                 if outcome == "operation":
                     raise RuntimeError("operation failed")
                 if outcome == "cancel":
-                    raise asyncio.CancelledError()
+                    raise asyncio.CancelledError
     assert calls == expected
     assert observed_errors == (
         [asyncio.CancelledError]

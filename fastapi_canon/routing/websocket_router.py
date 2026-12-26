@@ -4,8 +4,7 @@ import re
 from collections.abc import Awaitable, Callable, Iterable, Iterator, Sequence
 from typing import TYPE_CHECKING, Any, NamedTuple, Unpack
 
-from fastapi import APIRouter as FastAPIRouter
-from fastapi import WebSocket as FastAPIWebSocket
+from fastapi import APIRouter as FastAPIRouter, WebSocket as FastAPIWebSocket
 from starlette.routing import WebSocketRoute
 
 from fastapi_canon.errors import ConfigurationError
@@ -42,7 +41,7 @@ class WebSocketRouter(HttpRouter):
     @property
     def ws(self) -> WebSocketRoutes:
         if self._websocket_routes is None:
-            from fastapi_canon.websockets import WebSocketRoutes
+            from fastapi_canon.websockets import WebSocketRoutes  # noqa: PLC0415 -- load the transport only when used
 
             self._websocket_routes = WebSocketRoutes(self._sockets.group)
         return self._websocket_routes
@@ -131,7 +130,7 @@ class WebSocketRouter(HttpRouter):
         if not isinstance(path, str):
             raise ConfigurationError('Use @router.stream("/path") with a string path.')
 
-        from fastapi_canon.websockets.adapters import RouterMount, mount_stream
+        from fastapi_canon.websockets.adapters import RouterMount, mount_stream  # noqa: PLC0415 -- load the transport only when used
 
         mount = RouterMount.declare(
             self,
@@ -172,7 +171,7 @@ class WebSocketRouter(HttpRouter):
         if not isinstance(path, str):
             raise ConfigurationError('Use @router.socket("/path") with a string path.')
 
-        from fastapi_canon.websockets.adapters import RouterMount, mount_socket
+        from fastapi_canon.websockets.adapters import RouterMount, mount_socket  # noqa: PLC0415 -- load the transport only when used
 
         mount = RouterMount.declare(
             self,
@@ -227,7 +226,7 @@ class WebSocketBindings:
     @property
     def group(self) -> OperationGroup:
         if self._group is None:
-            from fastapi_canon.websockets.groups import OperationGroup
+            from fastapi_canon.websockets.groups import OperationGroup  # noqa: PLC0415 -- load the transport only when used
 
             self._group = OperationGroup(
                 self._namespace or "",
@@ -297,7 +296,7 @@ def _declared_websocket(
 ) -> WebSocket | None:
     if websocket is None:
         return None
-    from fastapi_canon.websockets.websocket import WebSocket
+    from fastapi_canon.websockets.websocket import WebSocket  # noqa: PLC0415 -- load the transport only when used
 
     raw: object = websocket
     if not isinstance(raw, WebSocket):

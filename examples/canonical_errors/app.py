@@ -69,7 +69,10 @@ async def events(project: Inject[Project]) -> AsyncIterator[ProjectEvent]:
 
 
 @router.ws.method(requires=accessible_project)
-async def cancel(project_id: int, project: Inject[Project]) -> None:
+async def cancel(
+    project_id: int,  # noqa: ARG001 -- the gate reads this contract parameter
+    project: Inject[Project],
+) -> None:
     print(f"Cancelled project {project.id}")
 
 

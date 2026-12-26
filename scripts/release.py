@@ -213,7 +213,7 @@ class _GitHub:
         return json.loads(result.stdout)
 
 
-def validate_release(
+def validate_release(  # noqa: C901 -- runs its steps in order
     name: str,
     version: str,
     *,
@@ -363,7 +363,7 @@ def artifact_hashes(
     }
 
 
-def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
+def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:  # noqa: C901 -- runs its steps in order
     combinations = [
         (f"fastapi-canon{extras}=={report.version}",)
         for extras in (
@@ -451,7 +451,7 @@ def publication_state(report: ReleaseReport) -> str:
     return "complete" if published == expected else "partial"
 
 
-def _main() -> None:
+def _main() -> None:  # noqa: C901, PLR0912, PLR0915 -- runs its steps in order
     parser = argparse.ArgumentParser(description="Prepare and verify Canon releases")
     parser.add_argument(
         "command", choices=("validate", "artifacts", "state", "verify-pypi", "finish")

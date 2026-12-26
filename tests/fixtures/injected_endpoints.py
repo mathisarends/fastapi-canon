@@ -97,7 +97,7 @@ def sync_read(
     return f"{prefix}:{store.identifier}:{store is same}"
 
 
-def reader(kind: str) -> Callable[..., Any]:
+def reader(kind: str) -> Callable[..., Any]:  # noqa: C901, PLR0911 -- one branch per endpoint form
     match kind:
         case "async-object":
             return AsyncReader("async")

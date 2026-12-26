@@ -138,8 +138,14 @@ def check_lifespan_dependencies(
             log.report(
                 CheckIssue(
                     "canon.providers.E005",
-                    f"Feature {feature_name!r} lifespan injects {qualified} without an APP-scope binding",
-                    "Register this service at APP scope, or inject an APP-scoped ServiceScope factory for short REQUEST work.",
+                    (
+                        f"Feature {feature_name!r} lifespan injects {qualified} "
+                        "without an APP-scope binding"
+                    ),
+                    (
+                        "Register this service at APP scope, or inject an APP-scoped "
+                        "ServiceScope factory for short REQUEST work."
+                    ),
                     feature_names=(feature_name,),
                     locations=(qualified_name(lifespan), qualified),
                 )
@@ -177,8 +183,14 @@ def check_middleware_dependencies(
             log.report(
                 CheckIssue(
                     "canon.providers.E007",
-                    f"Middleware {owner} injects {qualified} without an APP-scope binding",
-                    "Register this service at APP scope, or inject an APP-scoped ServiceScope factory for short REQUEST work.",
+                    (
+                        f"Middleware {owner} injects {qualified} without an APP-scope "
+                        "binding"
+                    ),
+                    (
+                        "Register this service at APP scope, or inject an APP-scoped "
+                        "ServiceScope factory for short REQUEST work."
+                    ),
                     locations=(owner, qualified),
                 )
             )
@@ -267,16 +279,26 @@ def _check_endpoints(
             if key not in dependencies and not resolvable(key, Scope.REQUEST)
         ]
         repair = (
-            "Use APP services or an APP-scoped ServiceScope factory for event stream work; HTTP REQUEST resources close before streaming."
+            (
+                "Use APP services or an APP-scoped ServiceScope factory for event "
+                "stream work; HTTP REQUEST resources close before streaming."
+            )
             if stream
-            else "Register this endpoint service and component in a feature provider at APP/SESSION/REQUEST scope."
+            else (
+                "Register this endpoint service and component in a feature provider "
+                "at APP/SESSION/REQUEST scope."
+            )
         )
         for key in missing:
             qualified = qualified_name(key.type_hint)
             log.report(
                 CheckIssue(
                     "canon.providers.E003",
-                    f"{'SSE' if stream else 'HTTP'} endpoint {path!r} injects {qualified} without a binding available through {scope.name} scope (component {key.component!r})",
+                    (
+                        f"{'SSE' if stream else 'HTTP'} endpoint {path!r} injects "
+                        f"{qualified} without a binding available through "
+                        f"{scope.name} scope (component {key.component!r})"
+                    ),
                     repair,
                     feature_names=(owner,),
                     locations=(f"{'|'.join(route.methods)} {path}", qualified),

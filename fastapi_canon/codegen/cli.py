@@ -16,17 +16,21 @@ from .config import load_config
 from .generate import generate
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def main(argv: Sequence[str] | None = None) -> int:  # noqa: C901, PLR0912 -- one branch per option
     parser = argparse.ArgumentParser(
         prog="fastapi-canon generate",
-        description="Export contracts once and generate clients for the selected targets.",
+        description=(
+            "Export contracts once and generate clients for the selected targets."
+        ),
         epilog=(
             "Live sources import application code. The lifespan is never entered. "
             "--app overrides the project app, which overrides codegen.app. "
             "Without an app, saved contracts are read. "
-            "Exit codes: 0 success, 1 drift, 2 invalid configuration or generator error. "
+            "Exit codes: 0 success, 1 drift, 2 invalid configuration or generator "
+            "error. "
             "With several --config files, the highest status wins. "
-            "Check/diff never writes Canon-owned files. External check commands must be read-only."
+            "Check/diff never writes Canon-owned files. External check commands "
+            "must be read-only."
         ),
     )
     parser.add_argument(
@@ -35,7 +39,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=[],
         type=Path,
         dest="configs",
-        help="Version-2 configuration (default: fastapi-canon.toml, otherwise pyproject.toml); "
+        help="Version-2 configuration (default: fastapi-canon.toml, otherwise "
+        "pyproject.toml); "
         "one service each, generated in its own process when repeated",
     )
     parser.add_argument(
@@ -46,7 +51,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         "--target",
         action="append",
         default=[],
-        help="Select a target; repeat for several targets (default: all targets); needs a single --config",
+        help=(
+            "Select a target; repeat for several targets (default: all targets); "
+            "needs a single --config"
+        ),
     )
     parser.add_argument(
         "--offline",
@@ -101,7 +109,10 @@ def main(argv: Sequence[str] | None = None) -> int:
             case CanonError() | ValueError() | TypeError() | OSError():
                 message = str(error)
             case _:
-                message = f"Generation failed ({type(error).__name__}); check configuration and application export"
+                message = (
+                    f"Generation failed ({type(error).__name__}); check configuration "
+                    "and application export"
+                )
         return _fail(args, message, offline=offline, diagnostics=captured.getvalue())
     code = (
         2

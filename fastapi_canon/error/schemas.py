@@ -183,7 +183,7 @@ def schema_for_static_value(value: JsonValue) -> dict[str, JsonValue]:
     return {"const": thawed, "type": _json_type(thawed)}
 
 
-def _json_type(value: object) -> str:
+def _json_type(value: object) -> str:  # noqa: PLR0911 -- one branch per JSON type
     match value:
         case None:
             return "null"

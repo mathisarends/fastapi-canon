@@ -17,7 +17,7 @@ uv run --frozen python scripts/check.py all
 uv run --frozen pre-commit run --config .pre-commit-config.yml --all-files
 ```
 
-`all` runs `architecture`, `lint`, `types`, `test` and `clients`. Run one gate or path while
+`all` runs `lint`, `types`, `test` and `clients`. Run one gate or path while
 you work:
 
 ```console

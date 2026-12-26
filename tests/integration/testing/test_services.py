@@ -40,7 +40,7 @@ class Identity:
 class Authentication:
     def identify(self, token: str | None) -> Identity:
         if token != "Bearer secret":
-            raise LoginRequired()
+            raise LoginRequired
         return Identity(id=7)
 
 

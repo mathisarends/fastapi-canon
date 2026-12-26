@@ -6,11 +6,11 @@ from textwrap import dedent
 from typing import Annotated, Literal
 
 import pytest
+from pydantic import Field
+
 from fastapi_canon import Error, Router
 from fastapi_canon.websockets.codegen import TypeScriptClientOptions
 from fastapi_canon.websockets.definition import ServiceDefinition
-from pydantic import Field
-
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websocket_runtime import write_typescript_runtime

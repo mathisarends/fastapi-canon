@@ -9,11 +9,14 @@ from types import ModuleType, SimpleNamespace
 from typing import Any
 
 import pytest
-from fastapi_canon import Router
-from fastapi_canon.websockets.codegen import PythonClientOptions
-from fastapi_canon.websockets.definition import ServiceDefinition
 from pydantic import TypeAdapter
 
+from fastapi_canon import Inject, Router
+from fastapi_canon.testing import InMemorySocketFactory
+from fastapi_canon.websockets import Connection, ConnectionClose
+from fastapi_canon.websockets.codegen import PythonClientOptions
+from fastapi_canon.websockets.definition import ServiceDefinition
+from fastapi_canon.websockets.testing import InMemoryClientSocket
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websocket_runtime import write_python_runtime
 from tests.fixtures.websockets import app_for
@@ -348,8 +351,6 @@ async def test_abandoned_call_cancels_server_once_and_preserves_local_outcome(
     websocket_runtime, monkeypatch, abandon
 ):
     async with asyncio.timeout(10):
-        from fastapi_canon.testing import InMemorySocketFactory
-
         before = asyncio.all_tasks()
         clock = ClientDeadlines(monkeypatch, websocket_runtime)
         router = Router(namespace="cancellation")
@@ -493,8 +494,6 @@ async def test_late_response_from_a_served_endpoint_keeps_the_client_usable(
     websocket_runtime: ModuleType,
 ) -> None:
     async with asyncio.timeout(10):
-        from fastapi_canon.testing import InMemorySocketFactory
-
         baseline = asyncio.all_tasks()
         router = Router(namespace="resilience")
         entered, release = asyncio.Event(), asyncio.Event()
@@ -761,8 +760,6 @@ async def test_unserializable_params_do_not_register_a_pending_request(
 async def test_connect_errors_preserve_handshake_classification(
     websocket_runtime, status, code, permanent
 ):
-    from types import SimpleNamespace
-
     original = OSError("handshake failed")
     original.response = SimpleNamespace(status_code=status)
     original.rcvd = SimpleNamespace(code=code, reason="rejection")
@@ -785,10 +782,6 @@ async def test_served_close_preserves_code_in_requests_streams_and_closed(
     websocket_runtime,
 ):
     async with asyncio.timeout(10):
-        from fastapi_canon import Inject
-        from fastapi_canon.testing import InMemorySocketFactory
-        from fastapi_canon.websockets import Connection, ConnectionClose
-
         router = Router(namespace="disconnect")
 
         @router.ws.method()
@@ -823,10 +816,6 @@ async def test_served_close_preserves_code_in_requests_streams_and_closed(
 async def test_simultaneous_interrupted_sends_keep_their_own_delivery_state(
     websocket_runtime,
 ):
-    from fastapi_canon.testing import InMemorySocketFactory
-    from fastapi_canon.websockets import ConnectionClose
-    from fastapi_canon.websockets.testing import InMemoryClientSocket
-
     app = ServiceDefinition()
     app.socket("/ws", groups=[group_of(Router(namespace="pending"))])
     entered = asyncio.Queue()

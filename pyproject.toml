@@ -74,11 +74,11 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["fastapi_canon"]
-exclude = ["**/AGENTS.md", "**/.ruff.toml"]
+exclude = ["**/AGENTS.md"]
 
 [tool.hatch.build.targets.sdist]
 include = ["/fastapi_canon", "/README.md", "/CHANGELOG.md", "/LICENSE", "/pyproject.toml"]
-exclude = ["**/AGENTS.md", "**/.ruff.toml"]
+exclude = ["**/AGENTS.md"]
 
 [dependency-groups]
 dev = [
@@ -115,17 +115,36 @@ fastapi-canon = { workspace = true }
 app = "examples.database.app:app"
 
 [tool.ruff]
-target-version = "py312"
-line-length = 88
-extend-exclude = [
-    "fastapi_canon/sse",
-    "fastapi_canon/websockets",
-]
+extend = ".smelt/ruff.toml"
+src = [".", "examples/reference-service/src"]
+# Snapshots must match the unformatted generator output.
+extend-exclude = ["examples/sse/agent_runs/generated_python", "tests/fixtures/sse/generated_python"]
 
 [tool.ruff.lint]
 preview = true
 explicit-preview-rules = true
-select = ["B", "BLE", "E4", "E7", "E9", "F", "I", "PGH003", "RUF", "SIM", "UP", "PLC2701"]
+extend-select = ["PGH003", "PLC2701", "TID251", "TID253"]
+
+[tool.ruff.lint.flake8-tidy-imports]
+# Optional or slow packages stay out of the application import.
+banned-module-level-imports = ["alembic", "jinja2", "jsonschema"]
+
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"fastapi._compat".msg = "Use FastAPI's documented public API."
+"fastapi.dependencies.utils".msg = "Declare dependencies with the public Depends API."
+"fastapi.routing.APIWebSocketRoute".msg = "Register routes with APIRouter.websocket()."
+"starlette._utils".msg = "Use public Starlette APIs instead."
+
+[tool.ruff.lint.extend-per-file-ignores]
+# The generators own the shape of these files.
+"fastapi_canon/**/codegen/templates/**" = ["C901", "FBT", "PLC0415", "PLR0911", "PLR0912", "PLR0915"]
+"examples/websockets/{generated_clients,socket_protocol,typed_socket}/python/**" = ["C4", "C901", "E501", "FBT", "I001", "PLC0415", "PLR0911", "PLR0912", "PLR0915"]
+# Tests and migrations need these packages when they load.
+"**/{migrations/versions/*,test_*}.py" = ["TID253"]
+# These scripts first check or measure an environment, then import the package.
+"scripts/smoke/**" = ["PLC0415"]
+"scripts/{benchmark_server,check_telemetry,smoke_installed}.py" = ["PLC0415"]
+"scripts/sse/benchmark_runtime.py" = ["PLC0415"]
 
 [tool.mypy]
 python_version = "3.12"

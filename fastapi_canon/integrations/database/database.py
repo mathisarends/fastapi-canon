@@ -216,7 +216,7 @@ class Database(DatabaseIntegration):
             return None
 
         @asynccontextmanager
-        async def check_revisions(app: FastAPI) -> AsyncGenerator[None]:
+        async def check_revisions(_app: FastAPI) -> AsyncGenerator[None]:
             engine = await container.get(AsyncEngine)
             await migrations.require_current(engine)
             yield

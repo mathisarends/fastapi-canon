@@ -339,7 +339,7 @@ async def test_selected_tables_are_fresh_for_each_test_app() -> None:
             await connection.execute(text("INSERT INTO notes VALUES ('private')"))
         assert engine.url.database is not None
         path = Path(engine.url.database)
-        assert path.is_file()
+        assert await asyncio.to_thread(path.is_file)
         other = await second.state.dishka_container.get(AsyncEngine)
         async with other.connect() as connection:
             names = await connection.run_sync(
@@ -347,7 +347,7 @@ async def test_selected_tables_are_fresh_for_each_test_app() -> None:
             )
             assert names == ["notes"]
             assert await connection.scalar(text("SELECT count(*) FROM notes")) == 0
-    assert not path.exists()
+    assert not await asyncio.to_thread(path.exists)
 
 
 async def test_overlapping_sqlite_requests_isolate_uncommitted_writes() -> None:

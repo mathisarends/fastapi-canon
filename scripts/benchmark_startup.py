@@ -10,11 +10,12 @@ from pathlib import Path
 from time import perf_counter
 
 from fastapi import FastAPI
-from fastapi_canon import Composition, Error, Feature, Router
-from fastapi_canon.integrations import AlembicMigrations, Database
 from pydantic import BaseModel
 from sqlalchemy import Column, Integer, MetaData, String, Table, event
 from sqlalchemy.ext.asyncio import AsyncEngine
+
+from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon.integrations import AlembicMigrations, Database
 
 
 class _Item(BaseModel):
@@ -23,7 +24,10 @@ class _Item(BaseModel):
     tags: list[str]
 
 
-async def _read_item(item_id: int, limit: int = 5) -> _Item:
+async def _read_item(
+    item_id: int,
+    limit: int = 5,  # noqa: ARG001 -- the benchmark measures a query parameter
+) -> _Item:
     return _Item(name="example", id=item_id, tags=[])
 
 
@@ -133,7 +137,7 @@ async def _check_schema(
 ) -> None:
     statements = 0
 
-    def count(*args: object) -> None:
+    def count(*_args: object) -> None:
         nonlocal statements
         statements += 1
 

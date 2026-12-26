@@ -15,8 +15,7 @@ from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Provider, S
 from dishka.entities.factory_type import FactoryType
 from fastapi import APIRouter, Depends, FastAPI, Request, WebSocket
 from starlette.requests import HTTPConnection
-from starlette.types import ASGIApp, Receive, Send
-from starlette.types import Scope as ASGIScope
+from starlette.types import ASGIApp, Receive, Scope as ASGIScope, Send
 
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integration import (

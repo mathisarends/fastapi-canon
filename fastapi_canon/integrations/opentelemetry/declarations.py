@@ -7,6 +7,7 @@ from dataclasses import dataclass, replace
 from functools import partial
 from typing import (
     TYPE_CHECKING,
+    Annotated,
     Any,
     Protocol,
     Self,
@@ -88,7 +89,8 @@ def _validate_port(port: object) -> None:
         raise FeatureConfigurationError("Instrumentation port must be a class")
     if not instrumented_methods(port):
         raise FeatureConfigurationError(
-            f"{port.__name__}: Instrumentation requires public async methods or async __call__"
+            f"{port.__name__}: Instrumentation requires public async methods or "
+            "async __call__"
         )
 
 
@@ -141,7 +143,7 @@ class Telemetry(TelemetryIntegration):
     def provider(
         self, *, component: str = "", service: Service | None = None
     ) -> Provider:
-        from dishka import Provider, Scope
+        from dishka import Provider, Scope  # noqa: PLC0415 -- load the optional dependency only when used
 
         provider = Provider(component=component)
         if not callable(self.sdk):
@@ -174,7 +176,7 @@ class Telemetry(TelemetryIntegration):
                 raise FeatureConfigurationError(f"{name} must be a bool")
         if exclude is not None and not callable(exclude):
             raise FeatureConfigurationError("exclude must be callable or None")
-        from fastapi_canon.websockets.adapters.opentelemetry import WebSocketTelemetry
+        from fastapi_canon.websockets.adapters.opentelemetry import WebSocketTelemetry  # noqa: PLC0415 -- load the optional dependency only when used
 
         return WebSocketTelemetry(
             tracing=self.tracing,
@@ -230,7 +232,7 @@ class Telemetry(TelemetryIntegration):
             return None
         try:
             # smelt: ignore-next[architecture/import-cycle] -- factory cycle
-            from .native import (
+            from .native import (  # noqa: PLC0415 -- load the optional dependency only when used
                 install,
                 validate_app,
             )
@@ -286,7 +288,7 @@ class Telemetry(TelemetryIntegration):
         adapters = self._resource_adapters()
         if not adapters:
             return ()
-        from .resources import resource_providers
+        from .resources import resource_providers  # noqa: PLC0415 -- load the optional dependency only when used
 
         return resource_providers(providers, adapters)
 
@@ -295,7 +297,7 @@ class Telemetry(TelemetryIntegration):
             return ()
         if self.resources is not None:
             return self.resources
-        from .resources import default_resources
+        from .resources import default_resources  # noqa: PLC0415 -- load the optional dependency only when used
 
         return default_resources()
 
@@ -313,13 +315,14 @@ def instrumentation_providers(
         if key in seen:
             raise FeatureConfigurationError(
                 f"port {port.__name__} is instrumented more than once in "
-                f"component {spec.component!r} by features {seen[key]!r} and {feature!r}"
+                f"component {spec.component!r} by features {seen[key]!r} and "
+                f"{feature!r}"
             )
         seen[key] = feature
     port_spans = options.tracing and options.port_spans
     if not registrations or not (port_spans or options.port_metrics):
         return ()
-    from .ports import (
+    from .ports import (  # noqa: PLC0415 -- load the optional dependency only when used
         create_instrumentation_providers,
     )
 
@@ -388,9 +391,7 @@ def _sdk_resource(
 
 
 def _owned(options: Telemetry) -> Callable[[SdkProviders], Telemetry]:
-    from typing import Annotated
-
-    from dishka import FromComponent
+    from dishka import FromComponent  # noqa: PLC0415 -- load the optional dependency only when used
 
     def owned(providers: SdkProviders) -> Telemetry:
         return replace(options, sdk=providers)

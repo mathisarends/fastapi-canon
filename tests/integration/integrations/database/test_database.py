@@ -11,12 +11,13 @@ from fastapi import APIRouter, Depends, FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from httpx import ASGITransport, AsyncClient
 from sqlalchemy import Table, event, insert, select, text
+from sqlalchemy.dialects.postgresql import insert as pg_insert
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.exc import IntegrityError, InvalidRequestError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from sqlmodel import select as model_select
 from sqlmodel.ext.asyncio.session import AsyncSession as ModelSession
-from starlette.types import Message, Receive, Send
-from starlette.types import Scope as ASGIScope
+from starlette.types import Message, Receive, Scope as ASGIScope, Send
 
 from fastapi_canon import (
     Composition,
@@ -38,7 +39,7 @@ from fastapi_canon.integrations import Database
         ("invalid-response", 500, False),
     ],
 )
-async def test_http_scope_finishes_before_response_start(
+async def test_http_scope_finishes_before_response_start(  # noqa: C901 -- one scenario with shared setup
     database: Database, items: Table, outcome: str, status: int, persisted: bool
 ) -> None:
     class Rejected(Exception):
@@ -53,7 +54,7 @@ async def test_http_scope_finishes_before_response_start(
         sessions.append(session)
         await session.execute(insert(items).values(name=outcome))
         if outcome == "handled":
-            raise Rejected()
+            raise Rejected
         if outcome == "failure":
             raise RuntimeError("application failed")
         if outcome == "commit-failure":
@@ -181,7 +182,7 @@ async def test_cancellation_rolls_back_the_request(
     @router.post("/cancel")
     async def cancel(session: FromDishka[AsyncSession]) -> None:
         await session.execute(insert(items).values(name="cancelled"))
-        raise asyncio.CancelledError()
+        raise asyncio.CancelledError
 
     app = Composition(
         features=[Feature(name="cancel", routers=[router])],
@@ -438,9 +439,6 @@ async def test_savepoint_failure_preserves_the_outer_transaction(
 async def test_native_upserts_and_backend_row_locks_remain_available(
     database: Database, items: Table
 ) -> None:
-    from sqlalchemy.dialects.postgresql import insert as pg_insert
-    from sqlalchemy.dialects.sqlite import insert as sqlite_insert
-
     app = Composition(database=database).build(FastAPI())
     async with asyncio.timeout(15), app.router.lifespan_context(app):
         engine = await app.state.dishka_container.get(AsyncEngine)

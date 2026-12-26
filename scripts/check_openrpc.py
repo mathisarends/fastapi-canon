@@ -54,16 +54,23 @@ output = "typescript"
         )
         ruff = shutil.which("ruff")
         assert ruff, "Install Ruff in the consumer-check environment"
-        rules = str(_ROOT / "fastapi_canon/websockets/.ruff.toml")
+        isolated = ("--isolated", "--target-version", "py312")
         subprocess.run(
-            [ruff, "check", "--config", rules, str(python)],
+            [
+                ruff,
+                "check",
+                *isolated,
+                "--select",
+                "E,F,I,UP,B,BLE,SIM,PGH003,RUF",
+                str(python),
+            ],
             check=True,
-            cwd=_ROOT,
+            cwd=working,
         )
         subprocess.run(
-            [ruff, "format", "--config", rules, "--check", str(python)],
+            [ruff, "format", *isolated, "--check", str(python)],
             check=True,
-            cwd=_ROOT,
+            cwd=working,
         )
         node = shutil.which("node")
         compiler = _ROOT / "node_modules/typescript/bin/tsc"

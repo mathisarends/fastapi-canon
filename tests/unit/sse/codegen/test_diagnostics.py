@@ -3,12 +3,13 @@ from copy import deepcopy
 from typing import Annotated, Literal
 
 import pytest
+from pydantic import ConfigDict, Field, create_model
+
 from fastapi_canon.codegen.openapi import ContractError, Object
 from fastapi_canon.sse.codegen import build_ir
 from fastapi_canon.sse.codegen.diagnostics import (
     OptionalDiscriminatorWarning,
 )
-from pydantic import ConfigDict, Field, create_model
 from tests.unit.sse.codegen.helpers import event_contract, event_document
 
 

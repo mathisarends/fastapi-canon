@@ -15,6 +15,7 @@ import json
 from collections.abc import Callable
 
 from fastapi import FastAPI
+
 from fastapi_canon import (
     Composition,
     Feature,

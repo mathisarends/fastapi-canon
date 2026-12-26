@@ -60,7 +60,7 @@ class Dispatcher:
             try:
                 request = RequestEnvelope.model_validate(raw_request)
             except ValidationError as error:
-                raise InvalidRequestError() from error
+                raise InvalidRequestError from error
         method = self._protocol.method(request.method)
         params = (
             method.params_default()

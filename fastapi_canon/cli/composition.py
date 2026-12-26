@@ -10,11 +10,16 @@ from typing import Any
 
 from fastapi import FastAPI
 
-from fastapi_canon.checks import load_applications
+from fastapi_canon.checks import ApplicationConfig, load_applications
 from fastapi_canon.checks.cli import print_reports
 from fastapi_canon.composition import Composition, check_app, inspect_app
 from fastapi_canon.configuration import config_path
-from fastapi_canon.diagnostics import CheckReport, CompositionInfo, ErrorInfo
+from fastapi_canon.diagnostics import (
+    CheckReport,
+    CompositionInfo,
+    ErrorInfo,
+    FeatureInfo,
+)
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.targets import load_reference
 
@@ -24,24 +29,34 @@ from .application import application_target, installed_application
 def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
     command = "inspect" if inspect else "check composition"
     description = (
-        "Describe the installed composition of an application or synchronous app factory."
+        (
+            "Describe the installed composition of an application or synchronous app "
+            "factory."
+        )
         if inspect
         else "Check a Composition or the application selected by --app."
     )
     app_help = (
         "module:app or module:factory; dotted attributes are supported"
         if inspect
-        else "Check module:app or a synchronous factory called without arguments. With --composition only, the default is a fresh FastAPI app."
+        else (
+            "Check module:app or a synchronous factory called without arguments. With "
+            "--composition only, the default is a fresh FastAPI app."
+        )
     )
     parser = argparse.ArgumentParser(
         prog=f"fastapi-canon {command}",
         description=description,
         epilog=(
-            "Imports and synchronous app factories execute application code. The lifespan is never entered. "
+            (
+                "Imports and synchronous app factories execute application code. The "
+                "lifespan is never entered. "
+            )
             + (
                 "Exit codes: 0 success; 2 invalid target or unavailable snapshot."
                 if inspect
-                else "Exit codes: 0 success; 1 findings at the selected threshold or incomplete report when required; 2 invalid target. "
+                else "Exit codes: 0 success; 1 findings at the selected threshold or "
+                "incomplete report when required; 2 invalid target. "
                 "Passing these checks is not proof of runtime exception coverage."
             )
         ),
@@ -58,23 +73,35 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
             "--config",
             type=Path,
             action="append",
-            help="Read the project app or fall back to codegen.app in fastapi-canon.toml or pyproject.toml",
+            help=(
+                "Read the project app or fall back to codegen.app in "
+                "fastapi-canon.toml or pyproject.toml"
+            ),
         )
     else:
         parser.add_argument(
             "--composition",
-            help="module:composition resolving to a Composition instance; dotted attributes are supported",
+            help=(
+                "module:composition resolving to a Composition instance; dotted "
+                "attributes are supported"
+            ),
         )
         parser.add_argument(
             "--require-complete",
             action="store_true",
-            help="Exit 1 if a check is skipped or incomplete; does not execute unmodeled runtime behavior",
+            help=(
+                "Exit 1 if a check is skipped or incomplete; does not execute "
+                "unmodeled runtime behavior"
+            ),
         )
         parser.add_argument(
             "--fail-on",
             choices=("error", "warning"),
             default="error",
-            help="Finding threshold for exit 1: error (default), or warning to include warnings",
+            help=(
+                "Finding threshold for exit 1: error (default), or warning to include "
+                "warnings"
+            ),
         )
         parser.add_argument(
             "--config",
@@ -82,7 +109,8 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
             default=[],
             type=Path,
             dest="configs",
-            help="Use fastapi-canon.toml or pyproject.toml. Read checks.composition.app, then the project app, then codegen.app. "
+            help="Use fastapi-canon.toml or pyproject.toml. Read "
+            "checks.composition.app, then the project app, then codegen.app. "
             "Repeat for separate processes. --app overrides a single config.",
         )
     args = parser.parse_args(arguments)
@@ -124,6 +152,12 @@ def _check_configured(args: argparse.Namespace) -> int:
         return _run(
             args, inspect=False, root=application.path.parent, name=application.name
         )
+    return _check_separately(args, applications)
+
+
+def _check_separately(
+    args: argparse.Namespace, applications: Sequence[ApplicationConfig]
+) -> int:
     status = 0
     reports: list[tuple[str, dict[str, Any]]] = []
     for application in applications:
@@ -220,45 +254,58 @@ def _print_report(
 
 def _print_text(result: CompositionInfo | CheckReport) -> None:
     if isinstance(result, CompositionInfo):
-        for feature in result.features:
-            print(f"Feature {feature.name}")
-            for provider in feature.providers:
-                print(f"  provider source: {provider}")
-            for port in feature.uninstrumented_ports or ():
-                print(f"  port without instrumentation: {port}")
-            for operation in (*feature.operations, *feature.websocket_operations):
-                print(
-                    f"  {'|'.join(operation.methods)} {operation.path} [{operation.operation_id}]"
-                )
-                print(f"    gates: {', '.join(operation.gates) or 'none'}")
-                for dependency in operation.dependencies:
-                    print(f"    dependency: {dependency.name} ({dependency.origin})")
-                _print_errors(operation.errors)
-            for declared in feature.mcp_operations:
-                print(f"  MCP {declared.kind} {declared.name}")
-                print(f"    gates: {', '.join(declared.gates) or 'none'}")
-                _print_errors(declared.errors)
-        for websocket in result.websockets:
-            print(f"WebSocket {websocket.kind} {websocket.path}")
-            for method in websocket.methods:
-                print(f"  method: {method}")
-            for stream in websocket.streams:
-                print(f"  stream: {stream}")
-            for method in websocket.methods_added_late:
-                print(f"  not served, declared too late: {method}")
-        for endpoint in result.mcp_endpoints:
-            state = "authenticated" if endpoint.authenticated else "no authentication"
-            print(f"MCP endpoint {endpoint.path} ({state})")
+        _print_composition(result)
     else:
-        for issue in result.issues:
-            print(f"{issue.code}: {issue.message}")
-            if issue.feature_names:
-                print(f"  Features: {', '.join(issue.feature_names)}")
-            for location in issue.locations:
-                print(f"  {location}")
-            print(f"  Hint: {issue.hint}")
-        for check in result.checks:
-            print(f"{check.name}: {check.status}")
+        _print_issues(result)
+
+
+def _print_composition(result: CompositionInfo) -> None:
+    for feature in result.features:
+        _print_feature(feature)
+    for websocket in result.websockets:
+        print(f"WebSocket {websocket.kind} {websocket.path}")
+        for method in websocket.methods:
+            print(f"  method: {method}")
+        for stream in websocket.streams:
+            print(f"  stream: {stream}")
+        for method in websocket.methods_added_late:
+            print(f"  not served, declared too late: {method}")
+    for endpoint in result.mcp_endpoints:
+        state = "authenticated" if endpoint.authenticated else "no authentication"
+        print(f"MCP endpoint {endpoint.path} ({state})")
+
+
+def _print_feature(feature: FeatureInfo) -> None:
+    print(f"Feature {feature.name}")
+    for provider in feature.providers:
+        print(f"  provider source: {provider}")
+    for port in feature.uninstrumented_ports or ():
+        print(f"  port without instrumentation: {port}")
+    for operation in (*feature.operations, *feature.websocket_operations):
+        print(
+            f"  {'|'.join(operation.methods)} {operation.path} "
+            f"[{operation.operation_id}]"
+        )
+        print(f"    gates: {', '.join(operation.gates) or 'none'}")
+        for dependency in operation.dependencies:
+            print(f"    dependency: {dependency.name} ({dependency.origin})")
+        _print_errors(operation.errors)
+    for declared in feature.mcp_operations:
+        print(f"  MCP {declared.kind} {declared.name}")
+        print(f"    gates: {', '.join(declared.gates) or 'none'}")
+        _print_errors(declared.errors)
+
+
+def _print_issues(result: CheckReport) -> None:
+    for issue in result.issues:
+        print(f"{issue.code}: {issue.message}")
+        if issue.feature_names:
+            print(f"  Features: {', '.join(issue.feature_names)}")
+        for location in issue.locations:
+            print(f"  {location}")
+        print(f"  Hint: {issue.hint}")
+    for check in result.checks:
+        print(f"{check.name}: {check.status}")
 
 
 def _analyze(
