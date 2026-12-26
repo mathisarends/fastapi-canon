@@ -127,7 +127,14 @@ extend-select = ["PGH003", "PLC2701", "TID251", "TID253"]
 
 [tool.ruff.lint.flake8-tidy-imports]
 # Optional or slow packages stay out of the application import.
-banned-module-level-imports = ["alembic", "jinja2", "jsonschema"]
+banned-module-level-imports = [
+    "alembic",
+    "fastmcp",
+    "jinja2",
+    "jsonschema",
+    "mcp",
+    "opentelemetry",
+]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
 "fastapi._compat".msg = "Use FastAPI's documented public API."
@@ -139,8 +146,11 @@ banned-module-level-imports = ["alembic", "jinja2", "jsonschema"]
 # The generators own the shape of these files.
 "fastapi_canon/**/codegen/templates/**" = ["C901", "FBT", "PLC0415", "PLR0911", "PLR0912", "PLR0915"]
 "examples/websockets/{generated_clients,socket_protocol,typed_socket}/python/**" = ["C4", "C901", "E501", "FBT", "I001", "PLC0415", "PLR0911", "PLR0912", "PLR0915"]
-# Tests and migrations need these packages when they load.
-"**/{migrations/versions/*,test_*}.py" = ["TID253"]
+# These modules need the optional packages when they load.
+"{examples,scripts}/**" = ["TID253"]
+"tests/**/{conftest,mcp,test_*}.py" = ["TID253"]
+"fastapi_canon/integrations/mcp/{checks,component_validation,components,configuration,operations,runtime,tool_errors}.py" = ["TID253"]
+"fastapi_canon/integrations/opentelemetry/{httpx_tracing,native}.py" = ["TID253"]
 # These scripts first check or measure an environment, then import the package.
 "scripts/smoke/**" = ["PLC0415"]
 "scripts/{benchmark_server,check_telemetry,smoke_installed}.py" = ["PLC0415"]

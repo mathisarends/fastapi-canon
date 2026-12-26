@@ -149,7 +149,7 @@ class _EngineInstrumentation:
 
     # smelt: ignore-next[typing/implicit-keyword-contract] -- SQLAlchemy passes every event argument by name
     def _before(self, *, statement: str, context: Any, **_: Any) -> None:
-        from opentelemetry.instrumentation.utils import is_instrumentation_enabled  # noqa: PLC0415 -- load the optional dependency only when used
+        from opentelemetry.instrumentation.utils import is_instrumentation_enabled
 
         if not is_instrumentation_enabled():
             return
@@ -174,7 +174,7 @@ class _EngineInstrumentation:
 
     @contextmanager
     def _query(self, statement: str) -> Iterator[None]:
-        from opentelemetry.trace import SpanKind, StatusCode  # noqa: PLC0415 -- load the optional dependency only when used
+        from opentelemetry.trace import SpanKind, StatusCode
 
         attributes = dict(self._attributes)
         if self._capture_statement:
@@ -240,7 +240,7 @@ class _PoolState:
         return dict(self._attributes)
 
     def observe(self, _options: CallbackOptions) -> Iterator[Observation]:
-        from opentelemetry.metrics import Observation  # noqa: PLC0415 -- load the optional dependency only when used
+        from opentelemetry.metrics import Observation
 
         engine = self._engine()
         if not self.active or engine is None:
@@ -292,7 +292,7 @@ _POOL_LOCK = Lock()
 def _tracer(telemetry: Telemetry) -> Tracer | None:
     if not telemetry.tracing:
         return None
-    from opentelemetry import trace  # noqa: PLC0415 -- load the optional dependency only when used
+    from opentelemetry import trace
 
     return trace.get_tracer(
         "fastapi_canon.sqlalchemy",
@@ -303,7 +303,7 @@ def _tracer(telemetry: Telemetry) -> Tracer | None:
 def _meter(telemetry: Telemetry) -> Meter | None:
     if not telemetry.metrics:
         return None
-    from opentelemetry import metrics  # noqa: PLC0415 -- load the optional dependency only when used
+    from opentelemetry import metrics
 
     return metrics.get_meter(
         "fastapi_canon.sqlalchemy",

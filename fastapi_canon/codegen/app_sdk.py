@@ -9,8 +9,10 @@ from .metadata import GenerationMetadata
 from .models import SdkModels, require_discriminator_tags
 from .operation_problems import operation_problems
 from .operations import SdkOperations
+from .python import python_files
 from .registry import Rendering, TargetConfig
 from .streams import sdk_streams
+from .typescript import typescript_files
 from .writer import json_file, write_generated_files
 
 _MANIFEST = ".canon-app-sdk.json"
@@ -62,8 +64,6 @@ class AppSdkGenerator:
             target, models.transport_document(documents["openapi"]), generation
         )
         if target.language == "python":
-            from .python import python_files  # noqa: PLC0415 -- load only the requested language
-
             files = python_files(
                 target,
                 documents,
@@ -73,8 +73,6 @@ class AppSdkGenerator:
                 names=names,
             )
         else:
-            from .typescript import typescript_files  # noqa: PLC0415 -- load only the requested language
-
             files = typescript_files(
                 target,
                 documents,

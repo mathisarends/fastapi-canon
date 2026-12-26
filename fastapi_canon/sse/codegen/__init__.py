@@ -1,10 +1,11 @@
+from .builder import build_ir
 from .diagnostics import (
     GenerationDiagnostic,
     accepted_diagnostics,
     emit_diagnostics,
     review_diagnostics,
 )
-from .ir import Contract, build_ir
+from .ir import Contract
 from .python import generate_python
 from .typescript import generate_typescript, input_name
 

@@ -13,6 +13,8 @@ from fastapi_canon.routing import (
     is_scope_factory,
 )
 
+from .sockets import Socket
+
 
 class DependencyResolver(Protocol):
     async def resolve[DependencyT](
@@ -117,7 +119,6 @@ def injected_parameter(
 def _concrete_dependency(dependency: Any) -> bool:
     if inspect.isclass(dependency):
         return True
-    from .sockets import Socket  # noqa: PLC0415 -- avoid an import cycle
 
     while isinstance(dependency, TypeAliasType):
         dependency = dependency.__value__

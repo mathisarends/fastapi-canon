@@ -17,7 +17,6 @@ from fastapi_canon.codegen.openapi import (
     resolve_pointer,
 )
 
-# smelt: ignore-next[architecture/import-cycle] -- factory cycle
 from .ir import (
     Contract,
     Operation,

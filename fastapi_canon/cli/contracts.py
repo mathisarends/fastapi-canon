@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 from fastapi_canon.codegen import contract_kinds
+from fastapi_canon.codegen.openapi import validate_contract
 from fastapi_canon.contracts.export import Contracts, export_contracts
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.targets import open_application
@@ -51,8 +52,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         with open_application(reference, root=root) as app:
             contracts = export_contracts(app, kinds=kinds, base_url=args.base_url)
         if contracts.openapi is not None:
-            from fastapi_canon.codegen.openapi import validate_contract  # noqa: PLC0415 -- load only the requested command
-
             validate_contract(contracts.openapi)
         missing = set(args.kind or ()) - contracts.documents.keys()
         if missing:

@@ -6,6 +6,7 @@ from urllib.parse import unquote
 from pydantic import JsonValue
 
 from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.websockets.codegen import build_ir
 
 from .errors import ClientNameError, UnsupportedContractError
 from .identifiers import schema_name
@@ -252,7 +253,6 @@ def _client_models(document: Mapping[str, Any]) -> dict[str, JsonValue]:
     schemas: dict[str, Any] = document.get("components", {}).get("schemas", {})
     if not schemas:
         return {}
-    from fastapi_canon.websockets.codegen import build_ir  # noqa: PLC0415 -- load the generator only when used
 
     declared = {
         declaration.name for declaration in build_ir(dict(document)).declarations
