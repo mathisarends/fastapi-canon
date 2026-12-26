@@ -110,14 +110,12 @@ from fastapi_canon.contracts import ContractSelection, Contracts
 
 ```python
 from fastapi_canon.diagnostics import (
-    CheckContext,
     CheckIssue,
     CheckReport,
     CheckResult,
     CompositionInfo,
     DependencyInfo,
     ErrorInfo,
-    FeatureCheck,
     FeatureInfo,
     McpEndpointInfo,
     McpKind,
