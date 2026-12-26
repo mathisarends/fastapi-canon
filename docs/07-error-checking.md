@@ -44,8 +44,12 @@ def get(task_id: int) -> Task:
     raise TaskNotFound
 ```
 
-Errors that a Dishka provider raises count as raised. Declare an error that only a library
-raises on the router.
+Errors that a Dishka provider raises count as raised. `CAN004` is wrong only when an
+exception defined in the roots is raised by a package outside them. Add that package:
+
+```console
+fastapi-canon check errors src --reference-root ../shared/src --fail-on note
+```
 
 ## Reviewed findings
 
@@ -103,7 +107,9 @@ def register(jobs: Router, tools: McpRoutes, sockets: WebSocketRoutes) -> None:
 It follows every call and assumes that:
 
 - Every branch may run and annotations are true.
-- Libraries raise no application exceptions, except through your callbacks.
+- Installed code outside the roots raises no application exceptions, except through your
+  callbacks. `--require-complete` does not report it, so add first-party packages to the
+  roots or as `--reference-root`.
 - The roots contain every application class.
 
 Calls to a Dishka port follow the implementations that providers bind:

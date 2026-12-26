@@ -183,6 +183,11 @@ class ContractAnalyzer:
                 )
             return flow
 
+    def construct(
+        self, definition: SourceDefinition, function: SourceDefinition, *, line: int
+    ) -> ExceptionFlow:
+        return self._construct(definition, function, (), line=line)
+
     def expression(
         self,
         node: ast.expr,

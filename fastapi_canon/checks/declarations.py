@@ -17,6 +17,11 @@ class SymbolValue:
     awaits: SymbolValue | None = None
 
 
+class Dependency(NamedTuple):
+    value: SymbolValue
+    line: int
+
+
 class ProviderBinding(NamedTuple):
     implementation: str | None
     module: str

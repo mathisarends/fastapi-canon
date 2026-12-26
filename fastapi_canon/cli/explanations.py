@@ -78,8 +78,9 @@ _EXPLANATIONS = {
         ),
         (
             "Remove the Error from the operation's raises= and regenerate clients. "
-            "If a library raises it, declare it on the Router instead. Errors of "
-            "gates, Router, Feature and Dishka providers are never reported."
+            "If installed code outside the roots raises it, add that package as a "
+            "reference root. Errors of gates, Router, Feature and Dishka providers "
+            "are never reported."
         ),
         _DOCS + "07-error-checking.md#findings-and-ci",
     ),

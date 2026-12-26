@@ -159,6 +159,15 @@ def assigned_names(statement: ast.stmt, receiver: str | None) -> list[str]:
     return names
 
 
+def parsed_annotation(node: ast.expr) -> ast.expr | None:
+    if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+        return node
+    try:
+        return ast.parse(node.value, mode="eval").body
+    except SyntaxError:
+        return None
+
+
 def subscript_items(node: ast.Subscript) -> list[ast.expr]:
     return node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
 

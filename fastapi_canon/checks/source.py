@@ -1453,6 +1453,40 @@ class SourceIndex:
             default=(defaults.get(name), constructor.module),
         )
 
+    def signatures(self, definition: SourceDefinition) -> list[SourceDefinition]:
+        constructor = self.method(definition.name, "__init__")
+        if constructor is not None:
+            return [constructor]
+        lineage = self.lineage(definition.name)
+        result: list[SourceDefinition] = []
+        for owner in lineage[0] if lineage else [definition.name]:
+            declared = self._definitions[owner]
+            assert isinstance(declared.node, ast.ClassDef)
+            fields = list(self._declared_fields(declared.node, declared.module))
+            parameters = [
+                ast.arg(arg=item.name, annotation=item.statement.annotation)
+                for item in fields
+            ]
+            defaults = [item.statement.value for item in fields]
+            signature = ast.FunctionDef(
+                name="__init__",
+                args=ast.arguments(
+                    posonlyargs=[],
+                    args=[],
+                    kwonlyargs=parameters,
+                    kw_defaults=defaults,
+                    defaults=[],
+                ),
+                body=[],
+                decorator_list=[],
+                type_params=[],
+            )
+            signature.lineno = declared.node.lineno
+            result.append(
+                SourceDefinition(f"{owner}.__init__", declared.module, signature, owner)
+            )
+        return result
+
     def lineage(self, name: str) -> tuple[list[str], bool] | None:
         order = self.mro(name)
         if order is None:

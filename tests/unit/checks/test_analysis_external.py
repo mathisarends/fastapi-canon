@@ -247,6 +247,55 @@ def test_classes_passed_as_values_are_not_constructed(
 @pytest.mark.parametrize(
     "body",
     [
+        "httpx.unlisted(fetch)",
+        "httpx.unlisted(anything=fetch)",
+        "httpx.unlisted(refresh)",
+        "httpx.unlisted(Worker().run)",
+        "httpx.unlisted(Worker())",
+        "httpx.Client().unlisted(fetch)",
+        "asyncio.to_thread(print, fetch)",
+    ],
+    ids=[
+        "function",
+        "keyword",
+        "coroutine-function",
+        "bound-method",
+        "callable-instance",
+        "library-method",
+        "other-position",
+    ],
+)
+def test_functions_are_followed_into_every_library_call(
+    analyze: Callable[..., dict[str, dict[str, Any]]], body: str
+) -> None:
+    source = """
+    import asyncio
+    import httpx
+
+    def fetch() -> None:
+        fail()
+
+    async def refresh() -> None:
+        fail()
+
+    class Worker:
+        def run(self) -> None:
+            fail()
+
+        def __call__(self) -> None:
+            fail()
+    """
+
+    operation = analyze(body, source)["api.endpoint"]
+
+    [finding] = operation["diagnostics"]
+    assert finding["code"] == "CAN001"
+    assert finding["trace"][-1] == "api.fail"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
         "list(map(Home, [1]))",
         "sorted([1], key=Home)",
         "partial(Home)()",

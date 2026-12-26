@@ -715,6 +715,60 @@ async def unknown(name: str) -> None:
     assert [item["complete"] for item in report["operations"]] == [True, True, False]
 
 
+def test_installed_code_outside_the_roots_is_assumed_to_raise_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source, shared = tmp_path / "src", tmp_path / "shared"
+    source.mkdir()
+    shared.mkdir()
+    monkeypatch.syspath_prepend(str(shared))
+    (shared / "first_party_store.py").write_text(
+        "from api_errors import Missing\n\n"
+        "class Store:\n    def get(self) -> None:\n        raise Missing()\n",
+        encoding="utf-8",
+    )
+    (source / "api_errors.py").write_text(
+        "class Missing(Exception): pass\n", encoding="utf-8"
+    )
+    (source / "api.py").write_text(
+        dedent("""
+        from typing import Protocol
+        from dishka import Provider, Scope, provide
+        from fastapi_canon import Error, Inject, Router
+        from api_errors import Missing
+        from first_party_store import Store
+
+        missing = Error(error=Missing, status=404, code="missing")
+        router = Router()
+
+        class Port(Protocol):
+            def get(self) -> None: ...
+
+        class AppProvider(Provider):
+            store = provide(Store, provides=Port, scope=Scope.REQUEST)
+
+        @router.get("/direct", raises=[missing])
+        def direct() -> None:
+            Store().get()
+
+        @router.get("/port", raises=[missing])
+        def port(store: Inject[Port]) -> None:
+            store.get()
+        """),
+        encoding="utf-8",
+    )
+
+    def found(*references: Path) -> list[list[str]]:
+        report = analyze_error_contracts([source], references)
+        return [
+            [item.code for item in operation.diagnostics]
+            for operation in report.operations
+        ]
+
+    assert found() == [["CAN004"], ["CAN004"]]
+    assert found(shared) == [[], []]
+
+
 @pytest.mark.parametrize(
     "provider",
     [

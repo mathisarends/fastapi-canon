@@ -54,6 +54,7 @@ such as `isinstance(value, Home)`. They match no finding now and fail the run as
   `isinstance(value, Home)`, as a constructor call. It resolves the result of
   `Callable[..., R]` values and Dishka `alias(source=..., provides=...)`, and its CAN003
   messages show an assignment that repairs an expression receiver.
+- `check errors` follows classes and callable instances in `Depends()` and `Security()`.
 
 ## 0.47.0 - 2026-12-25
 
