@@ -27,6 +27,7 @@ from tests.fixtures.app_sdk_fields import app as projects
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets, mixed
 from tests.fixtures.app_sdk_variables import app as variables
+from tests.fixtures.http_retries import app as tasks
 from tests.fixtures.http_statuses import app as reports
 from tests.fixtures.server import serve
 
@@ -229,6 +230,15 @@ def test_recursive_fields_union_variants_and_form_media_round_trip(
     generate(load_config(config), offline=True)
     _build(tmp_path)
     runtime = _node(tmp_path, "tree.mjs")
+    assert runtime.returncode == 0, runtime.stderr
+
+
+def test_http_retries_from_offline_openapi(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    (tmp_path / "contracts/openapi.json").write_text(json.dumps(tasks.openapi()))
+    generate(load_config(config), offline=True)
+    _build(tmp_path)
+    runtime = _node(tmp_path, "http-retries.mjs")
     assert runtime.returncode == 0, runtime.stderr
 
 
@@ -598,6 +608,7 @@ def test_websocket_model_alias_cannot_overwrite_internal_envelope(
         ("header-array", "Unsupported wire shape"),
         ("required-nullable", "Unsupported wire shape"),
         ("nullable-items", "Unsupported wire shape"),
+        ("idempotent", "x-canon-idempotent must be a boolean"),
         ("shared-input", "names both a path parameter and a query parameter"),
         ("camel-intersection", r"alias-id.*alias_id"),
         ("camel-model", r"screen-name.*screen_name"),
@@ -618,7 +629,9 @@ def test_invalid_http_contract_leaves_prior_output_intact(  # noqa: C901, PLR091
     generate(load_config(config), offline=True)
     before = {p: p.read_bytes() for p in (tmp_path / "sdk").rglob("*") if p.is_file()}
     paths = document["paths"]
-    if change == "placeholder":
+    if change == "idempotent":
+        paths["/shared"]["get"]["x-canon-idempotent"] = "false"
+    elif change == "placeholder":
         paths["/unexpected/{extra}"] = paths.pop("/shared")
     elif change in {"collision", "duplicate"}:
         paths["/other"] = {

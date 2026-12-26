@@ -1,4 +1,4 @@
-import type { ClientConfig } from "./auth.js";
+import type { ClientConfig, sessionAuth } from "./auth.js";
 import { queryString, scalar, type HttpPath } from "./url.js";
 import { decodeFields, encodeFields } from "./fields.js";
 import { HttpError, httpFailure } from "./http-errors.js";
@@ -33,7 +33,16 @@ export type Http = ReturnType<typeof createHttp>;
 const JSON_MEDIA = "application/json";
 const REDIRECTS = [301, 302, 303, 307, 308];
 
-export function createHttp(config: ClientConfig, lifetime: AbortSignal) {
+export function createHttp(
+  config: ClientConfig,
+  lifetime: AbortSignal,
+  fetchFor: ReturnType<typeof sessionAuth>["fetchFor"],
+) {
+  const { retryAttempts = 0 } = config;
+  if (!Number.isSafeInteger(retryAttempts) || retryAttempts < 0)
+    throw new RangeError("retryAttempts must be a nonnegative integer");
+  const fetch = config.fetch ?? globalThis.fetch;
+  const sendOnce = fetchFor("http", fetch);
   const base = new URL(config.baseUrl);
   if (
     !["http:", "https:"].includes(base.protocol) ||
@@ -50,6 +59,7 @@ export function createHttp(config: ClientConfig, lifetime: AbortSignal) {
     method: string,
     target: HttpPath,
     request: HttpRequest = {},
+    idempotent = false,
   ): Promise<T> {
     const signal = request.signal
       ? AbortSignal.any([lifetime, request.signal])
@@ -70,7 +80,11 @@ export function createHttp(config: ClientConfig, lifetime: AbortSignal) {
     url.pathname = base.pathname.replace(/\/+$/, "") + path;
     url.search = queryString(request.query ?? {});
     const body = requestBody(request, headers);
-    const response = await (config.fetch ?? globalThis.fetch)(url, {
+    const sendRequest =
+      idempotent && retryAttempts && replayable(body)
+        ? fetchFor("http", retryFetch(fetch, retryAttempts))
+        : sendOnce;
+    const response = await sendRequest(url, {
       method,
       headers,
       signal,
@@ -119,8 +133,8 @@ export function createHttp(config: ClientConfig, lifetime: AbortSignal) {
   }
   const verb =
     (method: string) =>
-    <T>(path: HttpPath, request?: HttpRequest) =>
-      send<T>(method, path, request);
+    <T>(path: HttpPath, request?: HttpRequest, idempotent = false) =>
+      send<T>(method, path, request, idempotent);
   return {
     get: verb("GET"),
     head: verb("HEAD"),
@@ -130,6 +144,56 @@ export function createHttp(config: ClientConfig, lifetime: AbortSignal) {
     delete: verb("DELETE"),
     options: verb("OPTIONS"),
   };
+}
+
+function replayable(body: BodyInit | undefined): boolean {
+  return (
+    body === undefined ||
+    typeof body === "string" ||
+    body instanceof Blob ||
+    body instanceof ArrayBuffer ||
+    ArrayBuffer.isView(body) ||
+    body instanceof URLSearchParams
+  );
+}
+
+function retryFetch(
+  fetch: typeof globalThis.fetch,
+  remaining: number,
+): typeof globalThis.fetch {
+  return async (input, init) => {
+    for (;;) {
+      init?.signal?.throwIfAborted();
+      try {
+        return await fetch(input, init);
+      } catch (error) {
+        init?.signal?.throwIfAborted();
+        if (!remaining || !networkFailure(error)) throw error;
+        remaining--;
+      }
+    }
+  };
+}
+
+function networkFailure(error: unknown): boolean {
+  if (!(error instanceof TypeError) || error.name !== "TypeError") return false;
+  // Browsers report network failures as TypeError without a cause.
+  const cause = error.cause;
+  if (cause === undefined) return true;
+  return (
+    isObject(cause) &&
+    typeof cause.code === "string" &&
+    [
+      "ECONNRESET",
+      "ECONNREFUSED",
+      "EPIPE",
+      "ETIMEDOUT",
+      "EAI_AGAIN",
+      "UND_ERR_SOCKET",
+      "UND_ERR_CONNECT_TIMEOUT",
+      "UND_ERR_HEADERS_TIMEOUT",
+    ].includes(cause.code)
+  );
 }
 
 async function decoded(

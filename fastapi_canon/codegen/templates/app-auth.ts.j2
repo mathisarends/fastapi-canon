@@ -5,6 +5,10 @@ import { ApiError, TransportError } from "./problem.js";
 {% endif %}
 export interface ClientConfig {
   baseUrl: string;
+{% if "http" in flags %}
+  /** Additional sends for idempotent HTTP operations on network failure. Defaults to zero. */
+  retryAttempts?: number;
+{% endif %}
 {% if fetch %}
   headers?: HeadersInit;
   credentials?: RequestCredentials;
@@ -107,8 +111,10 @@ export function sessionAuth(
     return true;
   }
 {% if fetch %}
-  function fetchFor(transport: "http" | "sse"): typeof globalThis.fetch {
-    const request = config.fetch ?? globalThis.fetch;
+  function fetchFor(
+    transport: "http" | "sse",
+    request = config.fetch ?? globalThis.fetch,
+  ): typeof globalThis.fetch {
     const fetch: typeof globalThis.fetch = async (input, init) => {
       try {
         return await request(input, init);
