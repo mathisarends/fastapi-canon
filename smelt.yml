@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.36.0/docs/schema/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.37.0/docs/schema/smelt.schema.json
 version: 5
 extends: [.smelt/base.yml]
 project:
@@ -445,9 +445,6 @@ rules:
   docs/excess-paragraph-words: {max: 50}
   tests/excess-patches: {max: 1}
 ignore:
-  - rule: layout/file-name-convention
-    paths: [fastapi_canon/skills/fastapi-canon/agents/openai.yaml]
-    reason: The agent skill format requires this exact filename.
   - rule: layout/module-name-convention
     paths: [fastapi_canon/_version.py]
     reason: The version literal is the documented input to release.toml and the release tooling.

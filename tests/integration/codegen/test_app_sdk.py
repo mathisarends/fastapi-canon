@@ -14,6 +14,7 @@ from starlette.websockets import WebSocket
 
 from examples.canonical_errors.app import create_app
 from examples.websockets.generated_clients.automation import app as automation
+from fastapi_canon import export_contracts
 from fastapi_canon.codegen import (
     ClientNameError,
     GeneratedOutputError,
@@ -24,10 +25,11 @@ from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from tests.fixtures.app_sdk_bindings import app as rooms
 from tests.fixtures.app_sdk_fields import app as projects
+from tests.fixtures.app_sdk_ids import app as tasks
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets, mixed
 from tests.fixtures.app_sdk_variables import app as variables
-from tests.fixtures.http_retries import app as tasks
+from tests.fixtures.http_retries import app as retry_app
 from tests.fixtures.http_statuses import app as reports
 from tests.fixtures.server import serve
 
@@ -98,6 +100,44 @@ async def test_typescript_converts_only_declared_fields_across_transports(
             _node, tmp_path, "fields.mjs", base.replace("ws://", "http://")
         )
         assert runtime.returncode == 0, runtime.stderr
+
+
+async def test_offline_sdk_preserves_newtype_ids(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    document = export_contracts(tasks).openapi
+    (tmp_path / "contracts/openapi.json").write_text(json.dumps(document))
+    generate(load_config(config), offline=True)
+    _build(tmp_path, "ids-consumer.ts")
+    async with asyncio.timeout(30), serve(tasks) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "ids.mjs", base.replace("ws://", "http://")
+        )
+        assert runtime.returncode == 0, runtime.stderr
+
+
+@pytest.mark.parametrize(
+    ("brand", "kind", "error"),
+    [
+        pytest.param("Echo", "integer", ClientNameError, id="model"),
+        pytest.param("ApiClient", "integer", ClientNameError, id="client"),
+        pytest.param("HttpError", "integer", ClientNameError, id="runtime"),
+        pytest.param("bad-name", "integer", ClientNameError, id="identifier"),
+        pytest.param("Record", "integer", ClientNameError, id="builtin"),
+        pytest.param("ItemId", "boolean", UnsupportedContractError, id="unsupported"),
+        pytest.param("ItemId", "string", UnsupportedContractError, id="inconsistent"),
+    ],
+)
+def test_offline_sdk_rejects_ambiguous_brands(
+    tmp_path: Path, brand: str, kind: str, error: type[GenerationError]
+) -> None:
+    config = _project(tmp_path, 'client-name = "ApiClient"')
+    document = _http_contract()
+    fields = document["components"]["schemas"]["Echo"]["properties"]
+    fields["first"] = {"type": "integer", "x-canon-brand": "ItemId"}
+    fields["second"] = {"type": kind, "x-canon-brand": brand}
+    (tmp_path / "contracts/openapi.json").write_text(json.dumps(document))
+    with pytest.raises(error, match=brand):
+        generate(load_config(config), offline=True)
 
 
 def test_recursive_fields_union_variants_and_form_media_round_trip(
@@ -235,7 +275,7 @@ def test_recursive_fields_union_variants_and_form_media_round_trip(
 
 def test_http_retries_from_offline_openapi(tmp_path: Path) -> None:
     config = _project(tmp_path)
-    (tmp_path / "contracts/openapi.json").write_text(json.dumps(tasks.openapi()))
+    (tmp_path / "contracts/openapi.json").write_text(json.dumps(retry_app.openapi()))
     generate(load_config(config), offline=True)
     _build(tmp_path)
     runtime = _node(tmp_path, "http-retries.mjs")

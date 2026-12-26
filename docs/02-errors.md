@@ -106,7 +106,8 @@ async def cancel(project_id: int) -> None: ...
 
 - Shared by a router: `Router(raises=[...])`
 - Raised by an access check: [`@gate(raises=[...])`](15-authentication.md)
-- Raised by global dependencies: `Feature(raises=[...])`
+- For global HTTP dependencies, set `Feature(raises=[...])` on each affected feature.
+  This covers HTTP responses, including SSE setup. Declare generator errors on the router or operation.
 
 Set the problem type prefix once:
 
@@ -168,11 +169,11 @@ Mount it [outside the shared prefix](05-composition.md#health-and-readiness-rout
 
 | Where it fails | What is sent |
 | --- | --- |
-| HTTP, or SSE before the first event | `application/problem+json` response |
-| SSE after it started | A final `canon.problem` event |
+| HTTP handler, gate or dependency, including SSE setup | `application/problem+json` response |
+| SSE generator, even before its first `yield` | A final `canon.problem` event |
 | WebSocket handshake | The problem response, or a close with `code` as the reason |
 | WebSocket call | JSON-RPC error with `error.data.problem` |
-| Socket or binary stream | [Close](websockets/03-connections-and-lifecycle.md#report-connection-failures) with `code` as the reason |
+| Socket or binary stream | [Close](websockets/03-connections-and-lifecycle.md#report-connection-failures) with `code` as the reason, up to 123 UTF-8 bytes |
 | [MCP tool](12-mcp.md#errors) | Tool error with `code` and `detail` |
 
 Branch on `code`. Titles and details can change. [Generated clients](06-codegen.md#errors-in-clients)

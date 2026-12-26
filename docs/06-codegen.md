@@ -72,7 +72,8 @@ async with ProjectsClient(base_url, http_client=http, auth=auth) as api:
     project = await api.projects.get(project_id=1)
 ```
 
-`read_headers` returns a header mapping. `renew_session` returns `False` to decline.
+`read_headers` returns headers. `renew_session` may call HTTP methods on `api`.
+A nested 401 reaches the callback without another refresh. Return `False` to decline.
 
 ## One TypeScript package
 

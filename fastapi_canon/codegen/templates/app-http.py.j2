@@ -174,8 +174,13 @@ class Http:
                     except (
                         httpx.ConnectError, httpx.ReadError, httpx.WriteError,
                         httpx.ConnectTimeout, httpx.ReadTimeout, httpx.WriteTimeout,
-                    ):
+                        httpx.RemoteProtocolError,
+                    ) as exc:
                         if not retries:
+                            raise
+                        if isinstance(exc, httpx.RemoteProtocolError) and str(exc) != (
+                            "Server disconnected without sending a response."
+                        ):
                             raise
                         retries -= 1
                         await asyncio.sleep(0)

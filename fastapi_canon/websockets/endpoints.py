@@ -13,6 +13,7 @@ from pydantic import BaseModel
 from fastapi_canon.error import AnyError
 from fastapi_canon.routing import AdmissionDependency
 
+from .closing import MAX_CLOSE_REASON_BYTES
 from .connection import Limits
 from .errors import ProtocolDefinitionError
 from .groups import OperationGroup
@@ -146,7 +147,16 @@ def mounted_errors(
     for dependency in dependencies:
         if isinstance(dependency, AdmissionDependency):
             inherited.extend(dependency.operation_errors)
-    return tuple(dict.fromkeys((*inherited, *endpoint.raises)))
+    errors = tuple(dict.fromkeys((*inherited, *endpoint.raises)))
+    if isinstance(endpoint, (StreamEndpoint, SocketEndpoint)):
+        for error in errors:
+            if len(error.code.encode("utf-8")) > MAX_CLOSE_REASON_BYTES:
+                msg = (
+                    f"WebSocket close reason {error.code!r} on {endpoint.path!r} "
+                    f"exceeds {MAX_CLOSE_REASON_BYTES} UTF-8 bytes"
+                )
+                raise ProtocolDefinitionError(msg)
+    return errors
 
 
 def route_name(endpoint: AnyEndpoint) -> str:

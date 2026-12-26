@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
+from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Literal
 
@@ -26,6 +27,9 @@ class AuthSession:
         self.provider = auth or ClientAuth()
         self.version = 0
         self._refreshing: asyncio.Task[bool] | None = None
+        self._owner: ContextVar[asyncio.Task[object] | None] = ContextVar(
+            "refresh_owner", default=None
+        )
         self.closed = False
 
     async def aclose(self) -> None:
@@ -35,7 +39,7 @@ class AuthSession:
             await asyncio.gather(pending, return_exceptions=True)
 
     async def credentials(self, context: AuthContext) -> tuple[Mapping[str, str], int]:
-        if self._refreshing:
+        if self._refreshing and self._owner.get() is not self._refreshing:
             await self._wait_for_refresh(self._refreshing)
         if self.closed:
             raise RuntimeError("The client is closed")
@@ -48,7 +52,9 @@ class AuthSession:
 
     async def renew(self, context: AuthContext, version: int) -> bool:
         callback = self.provider.on_credentials_expired
-        if callback is None:
+        if callback is None or (
+            self._refreshing and self._owner.get() is self._refreshing
+        ):
             return False
         while version == self.version:
             if self.closed:
@@ -65,8 +71,12 @@ class AuthSession:
         context: AuthContext,
         callback: Callable[[AuthContext], Awaitable[bool | None]],
     ) -> bool:
-        if await callback(context) is False:
-            return False
+        token = self._owner.set(asyncio.current_task())
+        try:
+            if await callback(context) is False:
+                return False
+        finally:
+            self._owner.reset(token)
         self.version += 1
         return True
 

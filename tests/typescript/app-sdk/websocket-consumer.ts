@@ -28,6 +28,7 @@ const websocket: WebSocketOptions = {
 };
 const options: ClientOptions = {
   baseUrl: "https://example.test",
+  auth: { onCredentialsExpired: async () => false },
   websocket,
   // @ts-expect-error This target never performs an HTTP fetch.
   credentials: "include",

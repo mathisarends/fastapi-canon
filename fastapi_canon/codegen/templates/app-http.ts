@@ -15,6 +15,7 @@ export type HttpOptions = {
 /** The caller's options with what a generated method adds to them. */
 export interface HttpRequest extends HttpOptions {
   operation?: string;
+  responses?: Readonly<Record<number, readonly string[]>>;
   /** Query parameters by wire name; an array repeats its name. */
   query?: Record<string, unknown>;
   /** Header parameters by wire name; they replace the caller's headers. */
@@ -98,11 +99,16 @@ export function createHttp(
         ? {}
         : { credentials: config.credentials }),
     });
-    if (
-      request.redirect === "manual" &&
-      (response.type === "opaqueredirect" ||
-        REDIRECTS.includes(response.status))
-    )
+    if (request.redirect === "manual" && response.type === "opaqueredirect")
+      return response as T;
+    const declared = request.responses?.[response.status];
+    if (request.responses && !declared && response.status < 400) {
+      await response.body?.cancel();
+      throw new ProtocolError(`Undeclared HTTP status ${response.status}`, {
+        status: response.status,
+      });
+    }
+    if (request.redirect === "manual" && REDIRECTS.includes(response.status))
       return response as T;
     if (!response.ok && response.status !== 304) {
       const media = mediaType(response);
@@ -123,7 +129,14 @@ export function createHttp(
       }
       throw httpFailure(response, details);
     }
-    const value = await decoded(method, response, { accept, signal });
+    const value = await decoded(method, response, {
+      accepted:
+        declared ??
+        accept
+          .split(",")
+          .map((entry) => entry.split(";")[0]!.trim().toLowerCase()),
+      signal,
+    });
     return decodeFields(
       "response",
       request.operation ?? "",
@@ -199,27 +212,28 @@ function networkFailure(error: unknown): boolean {
 async function decoded(
   method: string,
   response: Response,
-  { accept, signal }: { accept: string; signal: AbortSignal },
+  { accepted, signal }: { accepted: readonly string[]; signal: AbortSignal },
 ): Promise<unknown> {
   const media = mediaType(response);
-  // A success without a media type has no body to decode.
   if (
     method === "HEAD" ||
     [204, 205, 304].includes(response.status) ||
-    !media
+    !accepted.length
   ) {
     await response.body?.cancel();
     return undefined;
   }
-  const accepted = accept
-    .split(",")
-    .map((entry) => entry.split(";")[0]!.trim().toLowerCase());
   const match = [media, media.split("/")[0] + "/*", "*/*"].find((key) =>
     accepted.includes(key),
   );
-  if (!match) {
+  if (!media || !match) {
     await response.body?.cancel();
-    throw new ProtocolError(`Undeclared response media type ${media}`);
+    throw new ProtocolError(
+      media
+        ? `Undeclared response media type ${media}`
+        : "Missing response Content-Type",
+      { status: response.status },
+    );
   }
   const kind = mediaKind(match);
   if (kind === "json") {
