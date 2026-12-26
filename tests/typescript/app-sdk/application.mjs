@@ -124,14 +124,15 @@ try {
   );
   await session.projects.cancel({ projectId: 1 });
   assert.equal(renewals, 1);
-  for (const [run, status] of [
-    [() => api.projects.get({ projectId: 0 }), 404],
-    [() => events(0), 404],
-    [() => events(2), undefined],
-    [() => api.projects.cancel({ projectId: 0 }), undefined],
+  for (const [run, operation, status] of [
+    [() => api.projects.get({ projectId: 0 }), api.projects.get, 404],
+    [() => events(0), api.projects.events, 404],
+    [() => events(2), api.projects.events, undefined],
+    [() => api.projects.cancel({ projectId: 0 }), api.projects.cancel, undefined],
   ]) {
     await assert.rejects(run, (error) => {
       const problem = problemFrom(error);
+      assert.deepEqual(operation.problemFrom(error), problem);
       assert.ok(error instanceof ApiError);
       assert.equal(error.code, problemCodes.projectMissing);
       assert.equal(error.status, status);
@@ -190,6 +191,12 @@ for (const [body, media, kind, code] of [
         assert.equal(error.status, 404);
         assert.equal(error.code, code);
         if (error instanceof ProblemError) assert.equal(error.problem.status, 404);
+        const local = parity.projects.get.problemFrom(error);
+        if (kind === ProblemError && body.type === missing.type) {
+          assert.equal(local?.status, 404);
+        } else {
+          assert.equal(local, null);
+        }
         return true;
       });
     }

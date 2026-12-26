@@ -7,6 +7,7 @@ from typing import Any
 import pytest
 from fastapi import APIRouter
 from fastapi.routing import APIRoute
+from fastapi.sse import EventSourceResponse
 
 from fastapi_canon import Background, CanonResponse, Router, WebSocket, gate
 from fastapi_canon.errors import ConfigurationError
@@ -46,6 +47,19 @@ def test_router_rejects_a_websocket_of_another_type() -> None:
 def test_socket_handlers_support_admission(decorator: Callable[..., Any]) -> None:
     assert {"raises", "requires"} <= _keywords(decorator)
     assert "dependencies" not in _keywords(decorator)
+
+
+def test_http_idempotence_requires_an_explicit_boolean() -> None:
+    options: dict[str, Any] = {"idempotent": "false"}
+    with pytest.raises(ConfigurationError, match="idempotent"):
+        Router().put("/", **options)
+    with pytest.raises(ConfigurationError, match="idempotent"):
+        Router().put("/", openapi_extra={"x-canon-idempotent": True})
+
+
+def test_event_streams_cannot_opt_in_to_http_retries() -> None:
+    with pytest.raises(ConfigurationError, match="idempotent"):
+        Router().get("/", response_class=EventSourceResponse, idempotent=True)
 
 
 def test_router_accepts_canon_and_native_settings() -> None:

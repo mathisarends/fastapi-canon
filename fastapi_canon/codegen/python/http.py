@@ -252,6 +252,8 @@ class _HttpMethod:
             ]
         )
         response = self._response(hint)
+        if endpoint.idempotent:
+            arguments.append("idempotent=True")
         if response.stream:
             arguments.insert(0, python_string(endpoint.method.upper()))
         arguments.extend(

@@ -34,10 +34,13 @@ from .websocket.client import WebSocketAdapter as WebSocketAdapter
 from .websocket.client import WebSocketOptions as WebSocketOptions
 from .websocket.client import WebSocketStateHandler as WebSocketStateHandler
 
+CalculatorOperationsErrors = ()
+
 __all__ = [
     "ApiError",
     "AuthContext",
     "CalculatorClient",
+    "CalculatorOperationsErrors",
     "ClientAuth",
     "ClientTransport",
     "ConnectionName",

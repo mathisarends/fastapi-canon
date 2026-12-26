@@ -47,6 +47,21 @@ def test_a_saved_contract_generates_both_languages_without_an_application(
     assert run_generate(project, targets, "--check") == 0
 
 
+@pytest.mark.parametrize("field", ["x-canon-code", "x-canon-problem-type"])
+def test_saved_problem_identity_must_match_the_referenced_schema(
+    project: Path, field: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    document = json.loads((project / "contracts/openrpc.json").read_bytes())
+    document["methods"][0]["errors"][0][field] = "unrelated"
+    save_contract(project, "openrpc", document)
+    assert run_generate(project, {"typescript": TYPESCRIPT}) == 2
+    assert (
+        "Conflicting problem identity for WebSocket projects.cancel"
+        in capsys.readouterr().err
+    )
+    assert not (project / "typescript").exists()
+
+
 def test_a_missing_contract_names_the_expected_file(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

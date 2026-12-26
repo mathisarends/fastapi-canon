@@ -26,6 +26,8 @@ from .sse import EventStreamError as EventStreamError
 from .sse import EventStreamParseError as EventStreamParseError
 from .sse import RequestOptions as RequestOptions
 
+NestedEventsErrors = ()
+
 __all__ = [
     "ApiError",
     "AuthContext",
@@ -44,6 +46,7 @@ __all__ = [
     "NestedEvent",
     "NestedEventsError",
     "NestedEventsErrorBody",
+    "NestedEventsErrors",
     "NestedEventsLabels",
     "NestedEventsXTrace",
     "Problem",

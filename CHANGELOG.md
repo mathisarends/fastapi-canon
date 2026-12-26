@@ -6,6 +6,15 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Regenerate both SDKs with `fastapi-canon generate`. Resolve new export collisions
+with `operation-names` or `model-names`. For example, `tasks.get` exports
+`TasksGetProblem` in TypeScript and `TasksGetErrors` in Python.
+
+TypeScript operations are now callable properties with `problemFrom`. Update
+handwritten client doubles to supply that helper. Calls still throw. Handle
+`null` from the package helper when a known code has a different problem type,
+status or missing required fields.
+
 Give distinct HTTP `NewType` declarations over `int`, `str` or `UUID` unique names.
 Reuse the same declaration for the same ID. Re-export OpenAPI and regenerate clients
 to pick up `x-canon-brand`. JSON values stay unchanged.
@@ -14,6 +23,15 @@ In the TypeScript SDK, pass IDs from results directly. Replace raw IDs with
 [`TaskId.parse(value)`](docs/26-typescript-client.md#typed-ids) or the corresponding
 exported parser. Use ASCII names starting with an uppercase letter. Rename
 conflicting declarations or use `model-names` for conflicting models.
+
+Replace `openapi_extra={"x-canon-idempotent": True}` on Canon HTTP routes with
+`idempotent=True`. Use a boolean for this operation extension in saved OpenAPI documents.
+Re-export contracts and regenerate Python and TypeScript SDKs with
+`uv run fastapi-canon generate`. For offline builds, copy the updated contracts before
+running `uv run fastapi-canon generate --offline`.
+
+HTTP transport retries default to zero. Set `retry_attempts=2` or `retryAttempts: 2`
+on the client for two extra attempts on explicitly idempotent operations.
 
 ## 0.47.0 - 2026-12-25
 

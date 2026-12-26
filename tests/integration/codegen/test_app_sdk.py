@@ -26,17 +26,16 @@ from fastapi_canon.codegen.generate import generate
 from tests.fixtures.app_sdk_bindings import app as rooms
 from tests.fixtures.app_sdk_fields import app as projects
 from tests.fixtures.app_sdk_ids import app as tasks
+from tests.fixtures.app_sdk_problems import app as problem_app
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets, mixed
 from tests.fixtures.app_sdk_variables import app as variables
+from tests.fixtures.http_retries import app as retry_app
 from tests.fixtures.http_statuses import app as reports
 from tests.fixtures.server import serve
 
 _ROOT = Path(__file__).parents[3]
 _STRING = {"type": "string"}
-_STREAM_OPTIONS = (
-    "{ readonly signal?: AbortSignal; readonly onReopen?: () => void | Promise<void>; }"
-)
 
 
 @pytest.mark.parametrize("filename", ["package.json", "tsconfig.json"])
@@ -79,6 +78,63 @@ def test_sdk_maps_selected_operations_to_public_methods(
         },
         "websocket:projects.cancel": {"client": "projects.cancel"},
     }
+    if language == "typescript":
+        _build(tmp_path, "filtered-problems.ts")
+
+
+@pytest.mark.parametrize(
+    ("language", "export"),
+    [("python", "ProjectsGetErrors"), ("typescript", "ProjectsGetProblem")],
+)
+def test_operation_exports_cannot_shadow_models(
+    tmp_path: Path, language: str, export: str
+) -> None:
+    config = _project(tmp_path, f'model-names = {{ Project = "{export}" }}')
+    if language == "python":
+        config.write_text(
+            config.read_text().replace(
+                'package-name="@example/api"',
+                'language="python"\npackage="example_api"',
+            )
+        )
+    with pytest.raises(ClientNameError, match=export):
+        generate(load_config(config))
+    assert not (tmp_path / "sdk").exists()
+
+
+def test_problem_names_must_distinguish_flat_and_nested_operations(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text() + '"websocket:projects.cancel" = "projectsGet"\n'
+    )
+    with pytest.raises(ClientNameError, match=r"ProjectsGet.*operation-names"):
+        generate(load_config(config))
+    assert not (tmp_path / "sdk").exists()
+
+
+async def test_typescript_operation_problems_from_saved_contracts(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.app_sdk_problems:app",
+        ),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    assert (
+        generate(load_config(config), offline=True, check=True)[1].status == "current"
+    )
+    _build(tmp_path, "problems-consumer.ts")
+    async with asyncio.timeout(30), serve(problem_app) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "problems.mjs", base.replace("ws://", "http://")
+        )
+        assert runtime.returncode == 0, runtime.stderr
 
 
 async def test_typescript_converts_only_declared_fields_across_transports(
@@ -272,6 +328,15 @@ def test_recursive_fields_union_variants_and_form_media_round_trip(
     assert runtime.returncode == 0, runtime.stderr
 
 
+def test_http_retries_from_offline_openapi(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    (tmp_path / "contracts/openapi.json").write_text(json.dumps(retry_app.openapi()))
+    generate(load_config(config), offline=True)
+    _build(tmp_path)
+    runtime = _node(tmp_path, "http-retries.mjs")
+    assert runtime.returncode == 0, runtime.stderr
+
+
 def test_http_sdk_executes_documented_wire_formats(tmp_path: Path) -> None:
     config = _project(tmp_path)
     (config.parent / "contracts/openapi.json").write_text(
@@ -421,22 +486,6 @@ async def test_dedicated_channels_run_on_session_connections(tmp_path: Path) -> 
     config = _sessions_project(tmp_path)
     generate(load_config(config))
     _build(tmp_path, "sessions-consumer.ts")
-    namespaces = tmp_path / "sdk/dist/namespaces"
-    terminal = " ".join((namespaces / "terminal.d.ts").read_text().split())
-    jobs = " ".join((namespaces / "jobs.d.ts").read_text().split())
-    assert (
-        "write(params: M.TerminalInput, options?: WebSocketRequestOptions): Promise<string>;"
-        in terminal
-    )
-    assert (
-        f"output(options?: {_STREAM_OPTIONS}): Promise<WebSocketStream<M.TerminalIOFrame>>;"
-        in terminal
-    )
-    assert "list(options?: WebSocketRequestOptions): Promise<string[]>;" in jobs
-    assert (
-        f"updates(params?: M.JobsUpdatesParams, options?: {_STREAM_OPTIONS}): "
-        "Promise<WebSocketStream<M.TerminalIOFrame>>;" in jobs
-    )
     async with asyncio.timeout(30), serve(sessions) as base:
         runtime = await asyncio.to_thread(
             _node, tmp_path, "sessions.mjs", base.replace("ws://", "http://")
@@ -638,6 +687,7 @@ def test_websocket_model_alias_cannot_overwrite_internal_envelope(
         ("header-array", "Unsupported wire shape"),
         ("required-nullable", "Unsupported wire shape"),
         ("nullable-items", "Unsupported wire shape"),
+        ("idempotent", "x-canon-idempotent must be a boolean"),
         ("shared-input", "names both a path parameter and a query parameter"),
         ("camel-intersection", r"alias-id.*alias_id"),
         ("camel-model", r"screen-name.*screen_name"),
@@ -658,7 +708,9 @@ def test_invalid_http_contract_leaves_prior_output_intact(  # noqa: C901, PLR091
     generate(load_config(config), offline=True)
     before = {p: p.read_bytes() for p in (tmp_path / "sdk").rglob("*") if p.is_file()}
     paths = document["paths"]
-    if change == "placeholder":
+    if change == "idempotent":
+        paths["/shared"]["get"]["x-canon-idempotent"] = "false"
+    elif change == "placeholder":
         paths["/unexpected/{extra}"] = paths.pop("/shared")
     elif change in {"collision", "duplicate"}:
         paths["/other"] = {

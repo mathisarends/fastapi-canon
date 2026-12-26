@@ -45,12 +45,21 @@ from .websocket.models import TasksCreateParams as TasksCreateParams
 from .websocket.models import TasksDeleteParams as TasksDeleteParams
 from .websocket.models import TaskUpdated as TaskUpdated
 
+BrowserScreencastStartErrors = ()
+BrowserTabsOpenErrors = ()
+TasksCreateErrors = ()
+TasksDeleteErrors = ()
+TasksListErrors = ()
+TasksUpdatedErrors = ()
+
 __all__ = [
     "ApiError",
     "AuthContext",
     "AutomationClient",
     "BinaryStreamTimeoutError",
+    "BrowserScreencastStartErrors",
     "BrowserScreencastStartParams",
+    "BrowserTabsOpenErrors",
     "BrowserTabsOpenParams",
     "ClientAuth",
     "ClientTransport",
@@ -63,8 +72,12 @@ __all__ = [
     "Task",
     "TaskList",
     "TaskUpdated",
+    "TasksCreateErrors",
     "TasksCreateParams",
+    "TasksDeleteErrors",
     "TasksDeleteParams",
+    "TasksListErrors",
+    "TasksUpdatedErrors",
     "TransportError",
     "ValidationIssue",
     "WebSocketAdapter",

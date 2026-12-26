@@ -1,15 +1,15 @@
 from pathlib import Path
 from typing import Any
 
-from fastapi_canon.codegen import TargetConfig
+from fastapi_canon.codegen import TargetConfig, UnsupportedContractError, schema_name
 from fastapi_canon.codegen.models import SdkModels
-from fastapi_canon.codegen.openapi import PythonModels
+from fastapi_canon.codegen.openapi import PythonModels, problem_uri
 from fastapi_canon.codegen.operations import SdkOperations
 from fastapi_canon.codegen.problems import python_problem_runtime
 from fastapi_canon.codegen.templating import template_environment
 from fastapi_canon.sse.codegen import Contract
 
-from .http import PythonHttp, problem_types, python_string
+from .http import ProblemType, PythonHttp, problem_types, python_string
 from .namespaces import namespace_modules, package_exports
 from .websockets import render_transports
 
@@ -79,6 +79,36 @@ def python_files(
         websocket_exports=transports.websocket_exports,
         websocket_problems=transports.websocket_errors,
         errors=error_names,
+        operation_errors=_operation_errors(names, catalog, problems),
     )
     package = target.package.replace(".", "/")
     return {f"{package}/{name}": text for name, text in files.items()}
+
+
+def _operation_errors(
+    names: SdkOperations, catalog: SdkModels, problems: list[ProblemType]
+) -> dict[str, str]:
+    http = {problem.uri: problem.name for problem in problems}
+    result = {}
+    for name, source in sorted(names.problem_names.items()):
+        errors = set()
+        for raw in names.problems[source]:
+            schema = catalog.schemas[raw]
+            if source.startswith("websocket:"):
+                code = schema["properties"]["code"]["const"]
+                errors.add("WebSocket" + schema_name(code) + "Error")
+            elif (uri := problem_uri(schema)) and uri in http:
+                errors.add(http[uri])
+            else:
+                raise UnsupportedContractError(f"No exception for {raw} on {source}")
+        export = name + "Errors"
+        result[export] = _error_tuple(export, sorted(errors))
+    return result
+
+
+def _error_tuple(name: str, members: list[str]) -> str:
+    values = ", ".join(members) + ("," if len(members) == 1 else "")
+    line = f"{name} = ({values})"
+    if len(line) > 88:
+        line = f"{name} = (\n" + "".join(f"    {v},\n" for v in members) + ")"
+    return line + "\n"

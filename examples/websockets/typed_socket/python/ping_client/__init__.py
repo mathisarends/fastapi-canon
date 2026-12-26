@@ -36,6 +36,8 @@ from .websocket.client import WebSocketStateHandler as WebSocketStateHandler
 from .websocket.models import Ping as Ping
 from .websocket.models import Pong as Pong
 
+MessagesHealthErrors = ()
+
 __all__ = [
     "ApiError",
     "AuthContext",
@@ -43,6 +45,7 @@ __all__ = [
     "ClientTransport",
     "ConnectionName",
     "Endpoint",
+    "MessagesHealthErrors",
     "Ping",
     "Pong",
     "Problem",

@@ -160,7 +160,7 @@ export function makeContext(options: ClientOptions): Context {
   const life = new AbortController();
   const auth = sessionAuth({{ "config, " if "http" in flags or "sse" in flags }}config.auth, life.signal);
 {% if "http" in flags %}
-  const http = createHttp({...config, fetch: auth.fetchFor("http")}, life.signal);
+  const http = createHttp(config, life.signal, auth.fetchFor);
 {% endif %}
 {% if "websocketBase" in flags %}
   const socketBase = { baseUrl: config.baseUrl.replace(/^http/i, "ws").replace(/\/$/, "") };
