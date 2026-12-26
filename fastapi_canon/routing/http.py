@@ -7,10 +7,11 @@ from types import MappingProxyType, NoneType
 from typing import TYPE_CHECKING, Any, TypedDict, Unpack, cast
 
 from fastapi import APIRouter, params
+from fastapi.datastructures import DefaultPlaceholder
 from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
 from fastapi.types import IncEx
-from starlette.routing import BaseRoute
+from starlette.routing import BaseRoute, get_name
 from starlette.types import ASGIApp, Lifespan
 
 from fastapi_canon.error.contracts import BODY_LIMIT_EXTENSION, SUCCESS_EXTENSION
@@ -25,7 +26,7 @@ from fastapi_canon.errors import (
 )
 from fastapi_canon.response import CanonResponse
 
-from .declarations import answers_null, local_operation_name, normalize_raises
+from .declarations import answers_null, declared_operation_name, normalize_raises
 from .gates import Requirements, gate_requirements, gate_steps
 from .mcp_routes import McpRoutes
 
@@ -164,7 +165,7 @@ class HttpRouter(APIRouter):
             ]
         self._register_errors(self.raises)
         generate_id = kwargs.pop(
-            "generate_unique_id_function", self._generate_operation_id
+            "generate_unique_id_function", self._included_operation_id
         )
         super().__init__(**cast(FastAPIRouterKwargs[params.Depends], kwargs))
         self.generate_unique_id_function = generate_id
@@ -206,6 +207,9 @@ class HttpRouter(APIRouter):
     ) -> None:
         if answers_null(endpoint, kwargs):
             kwargs["response_model"] = NoneType
+        kwargs["generate_unique_id_function"] = self._operation_id_generator(
+            kwargs.get("generate_unique_id_function")
+        )
         super().add_api_route(path, endpoint, **kwargs)
 
     def add_api_websocket_route(
@@ -496,8 +500,22 @@ class HttpRouter(APIRouter):
             kwargs=kwargs,
         )
 
-    def _generate_operation_id(self, route: APIRoute) -> str:
-        name = local_operation_name(route)
+    def _operation_id_generator(
+        self, configured: Callable[[APIRoute], str] | DefaultPlaceholder | None
+    ) -> Callable[[APIRoute], str]:
+        if configured is not None and not isinstance(configured, DefaultPlaceholder):
+            return configured
+        if self.generate_unique_id_function == self._included_operation_id:
+            return self._declared_operation_id
+        return self.generate_unique_id_function
+
+    def _declared_operation_id(self, route: APIRoute) -> str:
+        return self._qualified(declared_operation_name(route))
+
+    def _included_operation_id(self, route: APIRoute) -> str:
+        return self._qualified(get_name(route.endpoint))
+
+    def _qualified(self, name: str) -> str:
         return f"{self.namespace}.{name}" if self.namespace is not None else name
 
     def _register_errors(self, errors: Sequence[AnyError]) -> None:

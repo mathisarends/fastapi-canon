@@ -50,8 +50,8 @@ on the client for two extra attempts on explicitly idempotent operations.
   contracts and regenerate clients.
 - `-> None` routes on a Canon `Router` export `{"type": "null"}`, not `{}`. Re-export contracts
   and regenerate clients: results are `None` in Python and `void` in TypeScript, where JSON
-  `null` results were `null`. Annotate handlers that return a value with its type, or the
-  request fails with 500.
+  `null` results were `null`. A returned value other than a `Response` fails with 500:
+  annotate the handler with its type.
 
 ### Added
 

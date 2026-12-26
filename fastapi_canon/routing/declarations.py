@@ -84,14 +84,11 @@ def _declares_schema(response: Mapping[str, Any]) -> bool:
     )
 
 
-def local_operation_name(route: Any) -> str:
-    name: str = route.name
-    function = get_name(route.endpoint)
-    if name == function or is_operation_name(name):
+def declared_operation_name(route: APIRoute) -> str:
+    name = route.name
+    if name == get_name(route.endpoint) or is_operation_name(name):
         return name
-    if isinstance(route, APIRoute):
-        raise ConfigurationError(
-            f"Route {route.path!r}: {operation_name_error(name)}. Use summary= for a "
-            "title or operation_id= for the whole name"
-        )
-    return function
+    raise ConfigurationError(
+        f"Route {route.path!r}: {operation_name_error(name)}. Use summary= for a "
+        "title or operation_id= for the whole name"
+    )

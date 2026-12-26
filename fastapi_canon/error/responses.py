@@ -33,10 +33,14 @@ def add_body_limit_response(
     declared: tuple[tuple[AnyError, ...], tuple[int, ...]],
 ) -> None:
     status = 413
+    existing = responses.get(str(status))
+    replaceable = existing is None or _replaceable(existing, status)
+    declared_media = (existing or {}).get("content", {}).get(PROBLEM_MEDIA_TYPE, {})
+    if not replaceable and "schema" in declared_media:
+        return
     component = http_component_name(status)
     add_problem_component(components, component, http_problem_schema(status))
-    existing = responses.get(str(status))
-    if existing is None or _replaceable(existing, status):
+    if replaceable:
         compose_inherited_responses(
             path, responses, registry, shared=((), (status,)), local=declared
         )
@@ -266,8 +270,8 @@ def add_builtin_response(
     if "$ref" in response:
         return
     content = response.setdefault("content", {})
-    problem = content.setdefault(PROBLEM_MEDIA_TYPE, {"schema": {"$ref": reference}})
-    schema = problem["schema"]
+    problem = content.setdefault(PROBLEM_MEDIA_TYPE, {})
+    schema = problem.setdefault("schema", {"$ref": reference})
     if schema == {"$ref": reference}:
         return
     discriminator = schema.get("discriminator", {})

@@ -135,16 +135,28 @@ def test_operation_id_allows_a_title_as_route_name() -> None:
     assert operation["operationId"] == "session.list"
 
 
-def test_included_native_route_with_a_foreign_name_keeps_its_function_name() -> None:
+@pytest.mark.parametrize("name", ["auth:jwt.login", "same"])
+def test_included_native_routes_keep_their_function_names(name: str) -> None:
     child = APIRouter()
 
-    @child.post("/login", name="auth:jwt.login")
+    @child.post("/login", name=name)
     def login() -> str:
         return "token"
 
-    app = FastAPI()
-    app.include_router(Router(namespace="auth", include=[child]))
-    assert app.openapi()["paths"]["/login"]["post"]["operationId"] == "auth.login"
+    @child.post("/logout", name=name)
+    def logout() -> None: ...
+
+    nested = APIRouter()
+    nested.include_router(child)
+    parent = Router(namespace="auth", include=[nested])
+    app = Composition(features=[Feature(name="auth", routers=[parent])]).build(
+        FastAPI()
+    )
+    paths = app.openapi()["paths"]
+    assert [paths[path]["post"]["operationId"] for path in ("/login", "/logout")] == [
+        "auth.login",
+        "auth.logout",
+    ]
 
 
 def test_explicit_operation_ids_override_automatic_http_and_sse_names() -> None:

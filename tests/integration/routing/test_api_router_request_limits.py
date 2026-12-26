@@ -187,6 +187,45 @@ def test_body_limit_keeps_one_schema_beside_a_declared_413(
     assert _limited_schema(**declared) == _LIMIT_SCHEMA
 
 
+def _declared_413(**media: Any) -> dict[str, Any]:
+    router = Router()
+    content = {"application/problem+json": media}
+
+    @router.post(
+        "/files",
+        max_body_size=8,
+        responses={413: {"description": "Too big", "content": content}},
+    )
+    async def upload() -> None: ...
+
+    app = Composition(features=[Feature(name="files", routers=[router])]).build(
+        FastAPI()
+    )
+    response = app.openapi()["paths"]["/files"]["post"]["responses"]["413"]
+    exported: dict[str, Any] = response["content"]["application/problem+json"]
+    return exported
+
+
+def test_declared_413_example_gains_the_problem_schema() -> None:
+    example = {"code": "oversize"}
+    assert _declared_413(example=example) == {
+        "example": example,
+        "schema": _LIMIT_SCHEMA,
+    }
+
+
+@pytest.mark.parametrize(
+    "schema",
+    [
+        {"type": "object", "required": ["limit"]},
+        {"$ref": "#/components/schemas/InternalServerProblem"},
+    ],
+    ids=["inline", "reference"],
+)
+def test_declared_413_schema_stays_as_written(schema: dict[str, Any]) -> None:
+    assert _declared_413(schema=schema) == {"schema": schema}
+
+
 @pytest.mark.parametrize("http_statuses", [[], [413]], ids=["automatic", "repeated"])
 def test_body_limit_joins_a_domain_error_with_status_413(
     http_statuses: list[int],
