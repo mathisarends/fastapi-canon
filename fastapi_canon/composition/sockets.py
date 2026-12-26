@@ -35,6 +35,14 @@ def describe_websockets(routes: Sequence[BaseRoute]) -> tuple[WebSocketInfo, ...
     return inspect_websockets(routes)
 
 
+def reject_long_close_reasons(routes: Sequence[BaseRoute]) -> None:
+    if not websockets_imported():
+        return
+    from fastapi_canon.websockets.routes import validate_close_reasons  # noqa: PLC0415 -- load the optional transport only when used
+
+    validate_close_reasons(routes)
+
+
 def websockets_imported() -> bool:
     return "fastapi_canon.websockets" in sys.modules
 

@@ -715,6 +715,160 @@ async def unknown(name: str) -> None:
     assert [item["complete"] for item in report["operations"]] == [True, True, False]
 
 
+def test_installed_code_outside_the_roots_is_assumed_to_raise_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source, shared = tmp_path / "src", tmp_path / "shared"
+    source.mkdir()
+    shared.mkdir()
+    monkeypatch.syspath_prepend(str(shared))
+    (shared / "first_party_store.py").write_text(
+        "from api_errors import Missing\n\n"
+        "class Store:\n    def get(self) -> None:\n        raise Missing()\n",
+        encoding="utf-8",
+    )
+    (source / "api_errors.py").write_text(
+        "class Missing(Exception): pass\n", encoding="utf-8"
+    )
+    (source / "api.py").write_text(
+        dedent("""
+        from typing import Protocol
+        from dishka import Provider, Scope, provide
+        from fastapi_canon import Error, Inject, Router
+        from api_errors import Missing
+        from first_party_store import Store
+
+        missing = Error(error=Missing, status=404, code="missing")
+        router = Router()
+
+        class Port(Protocol):
+            def get(self) -> None: ...
+
+        class AppProvider(Provider):
+            store = provide(Store, provides=Port, scope=Scope.REQUEST)
+
+        @router.get("/direct", raises=[missing])
+        def direct() -> None:
+            Store().get()
+
+        @router.get("/port", raises=[missing])
+        def port(store: Inject[Port]) -> None:
+            store.get()
+        """),
+        encoding="utf-8",
+    )
+
+    def found(*references: Path) -> list[list[str]]:
+        report = analyze_error_contracts([source], references)
+        return [
+            [item.code for item in operation.diagnostics]
+            for operation in report.operations
+        ]
+
+    assert found() == [["CAN004"], ["CAN004"]]
+    assert found(shared) == [[], []]
+
+
+@pytest.mark.parametrize(
+    "provider",
+    [
+        """
+class AppProvider(Provider):
+    @provide(scope=Scope.REQUEST)
+    def client(self) -> Client:
+        raise Invalid()
+""",
+        """
+class Connected(Client):
+    def __init__(self) -> None:
+        raise Invalid()
+
+class AppProvider(Provider):
+    client = provide(Connected, provides=Client, scope=Scope.REQUEST)
+""",
+        """
+def connect() -> Client:
+    raise Invalid()
+
+provider = Provider(scope=Scope.REQUEST)
+provider.provide(connect)
+""",
+    ],
+    ids=["method", "class", "function"],
+)
+def test_errors_raised_by_providers_are_not_noted(
+    analyze: Callable[..., dict[str, Any]], provider: str
+) -> None:
+    report = analyze(
+        UNUSED
+        + """
+from dishka import Provider, Scope, provide
+
+class Client:
+    pass
+"""
+        + provider
+        + """
+@router.get("/items", raises=[invalid, protected])
+async def read(client: Inject[Client]) -> None:
+    return None
+"""
+    )
+
+    assert unused(report) == [
+        "api.protected is declared but no analyzed path raises it"
+    ]
+
+
+def test_review_without_operation_covers_every_path_through_its_function(
+    tmp_path: Path,
+) -> None:
+    source = """
+def notify() -> None:
+    raise Missing()
+
+@router.get("/first")
+def first() -> None:
+    notify()
+
+@router.get("/second")
+def second() -> None:
+    notify()
+
+@router.get("/third")
+def third() -> None:
+    raise Missing()
+"""
+    (tmp_path / "api.py").write_text(dedent(PRELUDE + source), encoding="utf-8")
+    review = Review(None, "api.Missing", "api.notify", "Reviewed.")
+    stale = Review(None, "api.Unmapped", "api.notify", "Reviewed.")
+
+    report = analyze_error_contracts([tmp_path], reviewed=[review, stale])
+
+    assert [
+        [item.code for item in operation.diagnostics] for operation in report.operations
+    ] == [[], [], ["CAN001"]]
+    assert [item.operation for item in report.reviewed] == ["api.first", "api.second"]
+    assert report.stale == (stale,)
+
+
+def test_review_without_operation_is_unsettled_while_an_operation_is_incomplete(
+    tmp_path: Path,
+) -> None:
+    source = """
+@router.get("/items")
+def read(name: str) -> None:
+    getattr(router, name)()
+"""
+    (tmp_path / "api.py").write_text(dedent(PRELUDE + source), encoding="utf-8")
+    review = Review(None, "api.Missing", "api.notify", "Reviewed.")
+
+    report = analyze_error_contracts([tmp_path], reviewed=[review])
+
+    assert report.unverified == (review,)
+    assert report.stale == ()
+
+
 def test_review_accepts_only_its_operation_error_and_path(tmp_path: Path) -> None:
     source = """
 def first_helper() -> None:

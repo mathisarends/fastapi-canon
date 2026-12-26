@@ -220,7 +220,7 @@ def background_dependency_available(
 def install_scopes(app: FastAPI, container: AsyncContainer) -> None:
     app.state.dishka_container = container
     app.add_middleware(_SocketScopeMiddleware)
-    dependency = Depends(_http_request_scope, scope="function")
+    dependency = Depends(http_request_scope, scope="function")
     existing = APIRouter()
     existing.routes.extend(app.router.routes)
     dependencies = app.router.dependencies
@@ -228,6 +228,29 @@ def install_scopes(app: FastAPI, container: AsyncContainer) -> None:
     app.router.routes.clear()
     app.include_router(existing)
     app.router.dependencies = [dependency, *dependencies]
+
+
+async def http_request_scope(
+    connection: HTTPConnection,
+) -> AsyncGenerator[None]:
+    if not isinstance(connection, Request):
+        yield
+        return
+    values = gate_scope(connection)
+    async with connection.app.state.dishka_container(
+        {
+            Request: connection,
+            HTTPConnection: connection,
+            GateValues: values,
+            SessionGateValues: values,
+        },
+        scope=Scope.REQUEST,
+    ) as container:
+        connection.state.dishka_container = container
+        try:
+            yield
+        finally:
+            connection.state.dishka_container = connection.app.state.dishka_container
 
 
 class _SocketScopeMiddleware:
@@ -261,29 +284,6 @@ def _supplied_type(container: AsyncContainer, value: object) -> type:
     raise ConfigurationError(
         f"No gate of this application supplies {type(value).__name__}"
     )
-
-
-async def _http_request_scope(
-    connection: HTTPConnection,
-) -> AsyncGenerator[None]:
-    if not isinstance(connection, Request):
-        yield
-        return
-    values = gate_scope(connection)
-    async with connection.app.state.dishka_container(
-        {
-            Request: connection,
-            HTTPConnection: connection,
-            GateValues: values,
-            SessionGateValues: values,
-        },
-        scope=Scope.REQUEST,
-    ) as container:
-        connection.state.dishka_container = container
-        try:
-            yield
-        finally:
-            connection.state.dishka_container = connection.app.state.dishka_container
 
 
 @dataclass(frozen=True, slots=True)

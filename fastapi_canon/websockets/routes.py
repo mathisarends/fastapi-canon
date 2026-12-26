@@ -16,10 +16,12 @@ from fastapi_canon.diagnostics import (
 )
 from fastapi_canon.error import AnyError
 from fastapi_canon.integration import (
+    EXTERNAL_CONTAINER,
     IntegrationRoute,
     RouteContext,
     attached_route,
 )
+from fastapi_canon.routing import AdmissionDependency, admission_services
 from fastapi_canon.traversal import iter_contract_routes
 
 from .endpoints import (
@@ -33,7 +35,7 @@ from .endpoints import (
 from .groups import OperationGroup
 from .schema import export_websocket_contract
 
-type DependencyRoots = Iterable[tuple[str, Sequence[Any] | None]]
+type DependencyRoots = Iterable[tuple[str, Sequence[Any]]]
 type StreamDependencies = tuple[tuple[str, tuple[type, ...]], ...]
 
 
@@ -132,31 +134,87 @@ class RegisteredRoute(IntegrationRoute):
             )
             context.record(CheckResult(prefix, "incomplete"))
             return
+        first = _admission_index(context.dependencies)
+        early = admission_services(context.dependencies[:first], path=context.path)
+        gates = admission_services(context.dependencies[first:], path=context.path)
+        injected = bool(early or gates)
+        closed = False
+        if not context.external_container:
+            missing_early = _missing(context, early, scope=Scope.SESSION)
+            missing_gates = _missing(context, gates)
+            closed = bool(missing_early or missing_gates)
+            _report_unbound(
+                context,
+                missing_early,
+                scopes="APP/SESSION",
+                hint="Register the service at APP or SESSION scope, or move the "
+                "dependency into a gate in requires=.",
+            )
+            _report_unbound(
+                context,
+                missing_gates,
+                scopes="APP/SESSION/REQUEST",
+                hint=_PROVIDER_HINT,
+            )
         for method, dependencies in requirements:
             name = f"{prefix}:{method}"
-            if dependencies is None or (dependencies and context.external_container):
-                context.record(CheckResult(name, "skipped"))
+            if (dependencies or injected) and context.external_container:
+                context.record(CheckResult(name, "skipped", EXTERNAL_CONTAINER))
                 continue
-            missing = [
-                dependency
-                for dependency in dependencies
-                if not context.available(DependencyKey(dependency, ""), Scope.REQUEST)
-            ]
+            missing = _missing(context, dependencies)
             for dependency in missing:
                 qualified = qualified_name(dependency)
                 context.report(
                     CheckIssue(
                         "canon.providers.E002",
-                        f"WebSocket method {method!r} injects {qualified} without an "
-                        "APP/SESSION/REQUEST binding",
-                        "Register the default-component service in a feature provider.",
+                        f"WebSocket operation {method!r} injects {qualified} without "
+                        "an APP/SESSION/REQUEST binding",
+                        _PROVIDER_HINT,
                         feature_names=(
                             self.operation_owners.get(method, context.feature),
                         ),
                         locations=(f"WEBSOCKET {context.path} ({method})", qualified),
                     )
                 )
-            context.record(CheckResult(name, "failed" if missing else "passed"))
+            failed = closed or missing
+            context.record(CheckResult(name, "failed" if failed else "passed"))
+
+
+_PROVIDER_HINT = "Register the default-component service in a feature provider."
+
+
+def _admission_index(dependencies: Sequence[Depends]) -> int:
+    for index, dependency in enumerate(dependencies):
+        if isinstance(dependency, AdmissionDependency):
+            return index
+    return len(dependencies)
+
+
+def _missing(
+    context: RouteContext, services: Sequence[Any], *, scope: Scope = Scope.REQUEST
+) -> list[Any]:
+    return [
+        service
+        for service in services
+        if not context.available(DependencyKey(service, ""), scope)
+    ]
+
+
+def _report_unbound(
+    context: RouteContext, services: Sequence[Any], *, scopes: str, hint: str
+) -> None:
+    for service in services:
+        qualified = qualified_name(service)
+        context.report(
+            CheckIssue(
+                "canon.providers.E002",
+                f"WebSocket gate or dependency at {context.path!r} injects "
+                f"{qualified} without an {scopes} binding",
+                hint,
+                feature_names=(context.feature,),
+                locations=(f"WEBSOCKET {context.path}", qualified),
+            )
+        )
 
 
 def _provider_prefix(feature: str, path: str) -> str:
@@ -164,12 +222,11 @@ def _provider_prefix(feature: str, path: str) -> str:
 
 
 def inspect_websockets(routes: Sequence[BaseRoute]) -> tuple[WebSocketInfo, ...]:
+    validate_close_reasons(routes)
     websockets: list[WebSocketInfo] = []
     for path, route in iter_contract_routes(routes):
         handler = getattr(route, "endpoint", None)
         endpoint = getattr(handler, ENDPOINT_ATTRIBUTE, None)
-        if isinstance(endpoint, (SocketEndpoint, StreamEndpoint)):
-            mounted_errors(endpoint, getattr(route, "dependencies", ()))
         match endpoint:
             case SocketEndpoint():
                 websockets.append(WebSocketInfo(path, "socket"))
@@ -191,6 +248,13 @@ def inspect_websockets(routes: Sequence[BaseRoute]) -> tuple[WebSocketInfo, ...]
                     )
                 )
     return tuple(websockets)
+
+
+def validate_close_reasons(routes: Sequence[BaseRoute]) -> None:
+    for _, route in iter_contract_routes(routes):
+        endpoint = getattr(getattr(route, "endpoint", None), ENDPOINT_ATTRIBUTE, None)
+        if isinstance(endpoint, (SocketEndpoint, StreamEndpoint)):
+            mounted_errors(endpoint, getattr(route, "dependencies", ()))
 
 
 def _method_names(namespace: OperationGroup) -> Iterable[str]:

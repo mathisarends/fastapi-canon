@@ -490,7 +490,7 @@ async def test_standalone_run_shuts_down_after_app_services(
     assert events == ["ready", "released", "shutdown"]
 
 
-async def test_background_shutdown_after_cancellation() -> None:
+async def test_telemetry_shuts_down_after_the_jobs() -> None:
     background = Background()
     started = asyncio.Event()
     events: list[str] = []
@@ -507,10 +507,9 @@ async def test_background_shutdown_after_cancellation() -> None:
         features=[Feature(name="jobs", jobs=[background])],
         telemetry=Telemetry(shutdown=lambda: events.append("shutdown")),
     )
-    async with asyncio.timeout(5), asyncio.TaskGroup() as group:
-        task = group.create_task(composition.run_background(grace_seconds=0))
+    app = composition.build(FastAPI(), grace_seconds=0)
+    async with asyncio.timeout(5), app.router.lifespan_context(app):
         await started.wait()
-        task.cancel()
     assert events == ["stopped", "shutdown"]
 
 

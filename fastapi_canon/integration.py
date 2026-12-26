@@ -27,6 +27,10 @@ if TYPE_CHECKING:
     from starlette.types import Lifespan
 
 
+EXTERNAL_CONTAINER = (
+    "The app has its own Dishka container. Canon checks only the providers of features."
+)
+
 type Parts[PartT] = tuple[tuple[str, PartT], ...]
 
 

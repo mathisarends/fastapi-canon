@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 from fastapi_canon.errors import FeatureConfigurationError
@@ -102,25 +102,24 @@ def selected_feature_names(
     return selected
 
 
-class ProjectSelection:
+class ProjectFeature:
     def __init__(
         self, selected: set[str], enabled: frozenset[type[Integration]]
     ) -> None:
         self._selected = selected
         self._enabled = enabled
 
-    def feature(self, feature: Feature) -> Feature:
+    def __call__(self, feature: Feature) -> Feature:
         return feature_for_test(
             feature, selected=feature.name in self._selected, enabled=self._enabled
         )
 
-    def bundle(self, bundle: Bundle) -> Bundle:
-        members = tuple(map(self.feature, bundle.features))
-        if all(
-            left is right for left, right in zip(members, bundle.features, strict=True)
-        ):
-            return bundle
-        return Bundle(name=bundle.name, features=members)
+
+def project_bundle(bundle: Bundle, project: Callable[[Feature], Feature]) -> Bundle:
+    members = tuple(map(project, bundle.features))
+    if all(left is right for left, right in zip(members, bundle.features, strict=True)):
+        return bundle
+    return Bundle(name=bundle.name, features=members)
 
 
 def _selected_bundle(installed: Sequence[Bundle], item: Bundle | str) -> Bundle:

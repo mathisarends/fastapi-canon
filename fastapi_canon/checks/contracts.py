@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from collections.abc import Iterator, Mapping, Sequence
+from dataclasses import asdict, dataclass, replace
 from itertools import chain
 from pathlib import Path
 from types import MappingProxyType
@@ -18,8 +18,14 @@ from .analysis import (
     ExceptionFlow,
     UnknownValue,
 )
+from .declarations import Dependency, SymbolValue
 from .source import CallRegistration, SourceDefinition, SourceIndex
-from .syntax import keyword_value
+from .syntax import (
+    keyword_value,
+    parameter_defaults,
+    parsed_annotation,
+    subscript_items,
+)
 
 _API_ROUTERS = frozenset(
     {
@@ -28,7 +34,11 @@ _API_ROUTERS = frozenset(
     }
 )
 _FASTAPI_ROUTERS = frozenset(
-    {"fastapi.APIRouter", "fastapi.routing.APIRouter", "fastapi.FastAPI"}
+    {
+        "fastapi.APIRouter",
+        "fastapi.routing.APIRouter",
+        "fastapi.FastAPI",
+    }
 )
 _MCP_ROUTES = frozenset(
     {
@@ -90,17 +100,21 @@ class _Operation:
     def gaps(self) -> int:
         return sum(item.code in _GAPS for item in self.diagnostics)
 
+    @property
+    def unused(self) -> int:
+        return sum(item.code == "CAN004" for item in self.diagnostics)
+
 
 @dataclass(frozen=True, slots=True)
 class Review:
-    operation: str
+    operation: str | None
     error: str
     through: str
     reason: str
 
     def accepts(self, operation: str, error: str, trace: Sequence[str]) -> bool:
         return (
-            self.operation == operation
+            self.operation in {None, operation}
             and self.error == error
             and self.through in trace
         )
@@ -124,6 +138,10 @@ class ContractReport:
     @property
     def gaps(self) -> int:
         return sum(operation.gaps for operation in self.operations)
+
+    @property
+    def unused(self) -> int:
+        return sum(operation.unused for operation in self.operations)
 
     @property
     def incomplete(self) -> int:
@@ -165,6 +183,12 @@ class ContractReport:
             "unverified_reviews": [asdict(item) for item in self.unverified],
             "root_causes": [asdict(item) for item in self.root_causes],
         }
+
+
+def _unsettled(review: Review, incomplete: set[str]) -> bool:
+    if review.operation is None:
+        return bool(incomplete)
+    return review.operation in incomplete
 
 
 def _declared(node: ast.Call, name: str) -> ast.expr | None:
@@ -218,7 +242,7 @@ class CheckContracts:
         for review in self._reviews:
             watched.setdefault(review.error, set()).add(review.through)
         self._analyzer = ContractAnalyzer(source, watched=watched)
-        self._accepted: set[Review] = set()
+        self._accepted: dict[Review, dict[str, None]] = {}
 
     def __call__(self) -> ContractReport:
         operations: list[_CheckOperation] = []
@@ -239,12 +263,16 @@ class CheckContracts:
             if operation is not None:
                 operations.append(operation)
         incomplete = {item.function for item in operations if not item.complete}
+        reviewed: list[Review] = []
+        for item in self._reviews:
+            covered = self._accepted.get(item, ())
+            reviewed.extend(replace(item, operation=name) for name in covered)
         unmatched = [item for item in self._reviews if item not in self._accepted]
         return ContractReport(
             tuple(operation.snapshot() for operation in operations),
-            tuple(item for item in self._reviews if item in self._accepted),
-            tuple(item for item in unmatched if item.operation not in incomplete),
-            tuple(item for item in unmatched if item.operation in incomplete),
+            tuple(reviewed),
+            tuple(item for item in unmatched if not _unsettled(item, incomplete)),
+            tuple(item for item in unmatched if _unsettled(item, incomplete)),
         )
 
     def _registered_operation(
@@ -721,12 +749,12 @@ class CheckContracts:
             self.source.uncertainties(scope) for scope in self.source.touched
         )
         reported: set[_Finding] = set()
-        for part, accepted in ((flow, declared), (gate_flow, admitted)):
+        for part, known in ((flow, declared), (gate_flow, admitted)):
             self._compare(
                 operation,
                 part,
                 catalog,
-                declared=accepted,
+                declared=known,
                 reported=reported if contracts_known else None,
             )
         flow.extend(gate_flow)
@@ -736,7 +764,7 @@ class CheckContracts:
                     _Diagnostic("CAN003", message, str(self.source.paths[scope]), 1)
                 )
         if operation.complete:
-            self._unused(operation, flow, own=own, gated=gated)
+            self._unused(operation, flow, own=own, gated={**accepted, **gated})
 
     def _unused(
         self,
@@ -746,20 +774,17 @@ class CheckContracts:
         own: Mapping[str, str],
         gated: Mapping[str, str],
     ) -> None:
-        definitions = self.source.definitions
-        escaping = {escape.exception for escape in flow.escapes}.intersection(
-            definitions
-        )
-        raised = set(
-            chain.from_iterable(self.source.mro(name) or (name,) for name in escaping)
-        )
-        for exception, error in own.items():
-            if exception not in definitions or exception in raised:
-                continue
-            if error in gated.values() or escaping.intersection(
-                self.source.mro(exception) or ()
-            ):
-                continue
+        candidates = {
+            exception: error
+            for exception, error in own.items()
+            if exception in self.source.definitions and error not in gated.values()
+        }
+        unused = self._unraised(candidates, flow)
+        if unused:
+            touched = set(self.source.touched)
+            unused = self._unraised(unused, self._analyzer.providers())
+            self.source.reset_usage(touched)
+        for error in unused.values():
             operation.report(
                 _Diagnostic(
                     "CAN004",
@@ -768,6 +793,24 @@ class CheckContracts:
                     operation.line,
                 )
             )
+
+    def _unraised(
+        self, declared: Mapping[str, str], flow: ExceptionFlow
+    ) -> dict[str, str]:
+        escaping = {
+            escape.exception
+            for escape in flow.escapes
+            if escape.exception in self.source.definitions
+        }
+        raised = set(
+            chain.from_iterable(self.source.mro(name) or (name,) for name in escaping)
+        )
+        return {
+            exception: error
+            for exception, error in declared.items()
+            if exception not in raised
+            and escaping.isdisjoint(self.source.mro(exception) or ())
+        }
 
     def _router_ancestors(
         self, router: ast.Call, operation: _CheckOperation
@@ -1048,61 +1091,95 @@ class CheckContracts:
                 )
             )
             return flow
+        seen = seen | {function.name}
+        for dependency in self._declared_dependencies(function):
+            if isinstance(dependency, UnknownValue):
+                flow.add_unknown(dependency)
+                continue
+            called, signatures = self._dependency(
+                dependency, function, transport=transport
+            )
+            flow.extend(called)
+            for signature in signatures:
+                flow.extend(self._dependencies(signature, seen, transport=transport))
+        return flow
+
+    def _declared_dependencies(
+        self, function: SourceDefinition
+    ) -> Iterator[Dependency | UnknownValue]:
         node = function.node
         assert isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
-        args = [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]
-        values: list[ast.expr] = [arg.annotation for arg in args if arg.annotation]
-        values.extend(node.args.defaults)
-        values.extend(value for value in node.args.kw_defaults if value is not None)
-        for expression in values:
-            if isinstance(expression, ast.Constant) and isinstance(
-                expression.value, str
-            ):
-                try:
-                    expression = ast.parse(expression.value, mode="eval").body
-                except SyntaxError:
-                    flow.add_unknown(
-                        UnknownValue(
-                            "unresolved dependency annotation",
-                            function.name,
-                            node.lineno,
-                        )
+        defaults = parameter_defaults(node.args)
+        for arg in [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]:
+            for expression in filter(None, (arg.annotation, defaults.get(arg.arg))):
+                parsed = parsed_annotation(expression)
+                if parsed is None:
+                    yield UnknownValue(
+                        "unresolved dependency annotation", function.name, node.lineno
                     )
                     continue
-            module, expression = self.source.value(expression, function.module)
-            for child in ast.walk(expression):
-                if (
-                    not isinstance(child, ast.Call)
-                    or self.source.resolve(child.func, module) not in _DEPENDENCIES
-                ):
-                    continue
-                target = (
-                    child.args[0] if child.args else keyword_value(child, "dependency")
+                module, value = self.source.value(parsed, function.module)
+                annotated = (
+                    (function.module, arg.annotation)
+                    if arg.annotation is not None
+                    else None
                 )
-                name = self.source.resolve(target, module) if target else None
-                dependency = self.source.definition(name or "")
-                if dependency and isinstance(
-                    dependency.node, ast.FunctionDef | ast.AsyncFunctionDef
-                ):
-                    flow.extend(
-                        self._analyzer.function(
-                            dependency, dependency_transport=transport
-                        )
-                    )
-                    flow.extend(
-                        self._dependencies(
-                            dependency, seen | {function.name}, transport=transport
-                        )
-                    )
-                elif target is not None and self.source.origin(target, module):
-                    continue
-                else:
-                    flow.add_unknown(
-                        UnknownValue(
-                            "unresolved FastAPI dependency", function.name, child.lineno
-                        )
-                    )
-        return flow
+                if expression is arg.annotation and isinstance(value, ast.Subscript):
+                    annotated = (module, subscript_items(value)[0])
+                for call in ast.walk(value):
+                    if (
+                        isinstance(call, ast.Call)
+                        and self.source.resolve(call.func, module) in _DEPENDENCIES
+                    ):
+                        target = self._dependency_value(call, module, annotated)
+                        yield Dependency(target, call.lineno)
+
+    def _dependency_value(
+        self, call: ast.Call, module: str, annotated: tuple[str, ast.expr] | None
+    ) -> SymbolValue:
+        target = call.args[0] if call.args else keyword_value(call, "dependency")
+        if target is None:
+            if annotated is None:
+                return SymbolValue()
+            return SymbolValue(self.source.annotation(annotated[1], annotated[0]) or "")
+        value = self.source.infer(target, module, {})
+        if self.source.definition(value.name) is not None:
+            return value
+        if isinstance(target, ast.Attribute) and value.receiver:
+            method = self.source.method(value.receiver, target.attr)
+            if method is not None:
+                return replace(value, name=method.name)
+        return SymbolValue(self.source.origin(target, module) or "")
+
+    def _dependency(
+        self,
+        dependency: Dependency,
+        function: SourceDefinition,
+        *,
+        transport: str | None,
+    ) -> tuple[ExceptionFlow, list[SourceDefinition]]:
+        value, line = dependency
+        definition = self.source.definition(value.name)
+        if definition is None and value.name:
+            return ExceptionFlow(), []
+        receiver = value.receiver
+        if definition is not None and isinstance(definition.node, ast.ClassDef):
+            if not value.instance:
+                return (
+                    self._analyzer.construct(definition, function, line=line),
+                    self.source.signatures(definition),
+                )
+            receiver = definition.name
+            definition = self.source.method(receiver, "__call__")
+        if definition is None or self.source.abstract(definition):
+            unknown = UnknownValue("unresolved FastAPI dependency", function.name, line)
+            return ExceptionFlow(unknowns=[unknown]), []
+        flow = self._analyzer.function(
+            definition,
+            receiver=receiver if definition.owner else None,
+            dependency_transport=transport,
+        )
+        return flow, [definition]
 
     def _compare(  # noqa: C901 -- one branch per route kind
         self,
@@ -1156,7 +1233,8 @@ class CheckContracts:
                 if review.accepts(operation.function, escape.exception, escape.trace)
             ]
             if accepted:
-                self._accepted.update(accepted)
+                for review in accepted:
+                    self._accepted.setdefault(review, {})[operation.function] = None
                 continue
             key = _Finding(code, escape.exception)
             if key in reported:

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, NamedTuple
 
@@ -40,9 +40,10 @@ def prepare_feature_routers(
     app: FastAPI, composition: CompositionConfig
 ) -> tuple[APIRouter, ...]:
     reject_duplicate_contributions(composition.all_features, "routers", "router")
+    source = composition.contract_source
     return prepare_routers(
-        routers_with_feature_errors(owned_routers(composition)),
-        composition.router_factory,
+        routers_with_feature_errors(owned_routers(source)),
+        source.router_factory,
         lambda prefix: validate_websocket_paths(app, composition, prefix),
     )
 
@@ -100,12 +101,16 @@ def check_installed(
         app.router, None, (), known=description.operations, issues=issues, checks=checks
     )
     issues.extend(_unmatched_exclusions(app.router, exclude_success))
-    if any(
-        check.name in {"routing.operation_ids", "routing.paths"}
-        and check.status == "failed"
+    ambiguous = [
+        check.name
         for check in checks
-    ):
-        checks.append(CheckResult("contracts.http", "skipped"))
+        if check.name in {"routing.operation_ids", "routing.paths"}
+        and check.status == "failed"
+    ]
+    if ambiguous:
+        checks.append(
+            CheckResult("contracts.http", "skipped", unmet_prerequisites(ambiguous))
+        )
     else:
         cached = app.openapi_schema
         try:
@@ -289,6 +294,10 @@ def check_http_paths(
             else:
                 seen[key] = _HttpClaim(owner, path)
     checks.append(CheckResult("routing.paths", "failed" if failed else "passed"))
+
+
+def unmet_prerequisites(names: Iterable[str]) -> str:
+    return f"Did not pass: {', '.join(names)}"
 
 
 @dataclass(frozen=True, slots=True)

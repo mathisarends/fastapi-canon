@@ -8,11 +8,13 @@ from collections.abc import (
     AsyncIterator,
     Awaitable,
     Callable,
+    Coroutine,
     Hashable,
     Iterable,
 )
-from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from contextlib import AsyncExitStack, asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass
+from functools import partial
 from typing import Any, Concatenate
 
 from dishka import AsyncContainer, Scope
@@ -39,6 +41,7 @@ from .invocation import (
     wakeup_invocation,
 )
 from .lifespans import ApplicationLifespan
+from .worker_exit import WorkerExit
 
 logger = logging.getLogger(__name__)
 
@@ -49,16 +52,6 @@ type _Handler[**P] = Callable[P, Awaitable[None]]
 type _Consumer[T, **P] = Callable[Concatenate[T, P], Awaitable[None]]
 type _Source[T] = Callable[..., Awaitable[T | None] | AsyncIterator[T | None]]
 type _Wakeup = Callable[..., asyncio.Event]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class BackgroundOptions:
-    grace_seconds: float = DEFAULT_GRACE_SECONDS
-
-    def __post_init__(self) -> None:
-        seconds = self.grace_seconds
-        if isinstance(seconds, bool) or not math.isfinite(seconds) or seconds < 0:
-            raise ConfigurationError("grace_seconds must be finite and nonnegative")
 
 
 class Background:
@@ -82,6 +75,12 @@ class Background:
             concurrency=concurrency,
             wakeup=wakeup,
         )
+
+    def __repr__(self) -> str:
+        calls = [*(job.handler.name for job in self._jobs)]
+        for handlers in self._handlers.values():
+            calls.extend(handler.name for handler in handlers)
+        return f"Background({', '.join(dict.fromkeys(calls)) or 'no handlers'})"
 
     def on[T, **P](
         self,
@@ -151,10 +150,10 @@ class Background:
     async def run(
         self, container: AsyncContainer, *, grace_seconds: float = DEFAULT_GRACE_SECONDS
     ) -> None:
-        options = BackgroundOptions(grace_seconds=grace_seconds)
-        plan = BackgroundPlan([self])
+        selected = BackgroundRun((self,), grace_seconds)
+        plan = BackgroundPlan(selected.groups)
         plan.validate(container)
-        await plan.run(container, options)
+        await plan.run(container, selected.grace_seconds)
 
     def _plan(self) -> Iterable[_Declaration]:
         yield from self._jobs
@@ -173,12 +172,26 @@ class Background:
         )
 
 
+@dataclass(frozen=True, slots=True)
+class BackgroundRun:
+    groups: tuple[Background, ...]
+    grace_seconds: float
+
+    def __post_init__(self) -> None:
+        seconds = self.grace_seconds
+        if isinstance(seconds, bool) or not math.isfinite(seconds) or seconds < 0:
+            raise ConfigurationError("grace_seconds must be finite and nonnegative")
+
+
 class BackgroundPlan:
-    def __init__(self, groups: Iterable[Background]) -> None:
+    def __init__(
+        self, groups: Iterable[Background], *, exits_on_failure: bool = False
+    ) -> None:
         jobs: list[_Declaration] = []
         for group in groups:
             jobs.extend(group._plan())
         self._jobs = tuple(jobs)
+        self._worker_exit = WorkerExit() if exits_on_failure else None
 
     def validate(self, container: AsyncContainer | None) -> None:
         if container is not None and container.scope is not Scope.APP:
@@ -189,17 +202,31 @@ class BackgroundPlan:
             job.validate(container)
 
     def lifespan(
-        self, container: AsyncContainer | None, options: BackgroundOptions
+        self,
+        container: AsyncContainer | None,
+        grace_seconds: float,
     ) -> ApplicationLifespan:
+        worker_exit = self._worker_exit
+        start: _Start = _Job.run_restarting
+        if worker_exit is not None:
+            start = partial(_Job.run_or_exit, worker_exit=worker_exit)
+
         @asynccontextmanager
         async def running(_app: FastAPI) -> AsyncGenerator[None]:
-            async with self._running(container, options, embedded=True):
-                yield
+            shutdown = BackgroundShutdown(grace_seconds)
+            with nullcontext() if worker_exit is None else worker_exit.supervise():
+                async with self._running(container, shutdown, start):
+                    yield
 
         return running
 
-    async def run(self, container: AsyncContainer, options: BackgroundOptions) -> None:
-        async with self._running(container, options, embedded=False) as tasks:
+    def finish(self) -> None:
+        if self._worker_exit is not None:
+            self._worker_exit.finish()
+
+    async def run(self, container: AsyncContainer, grace_seconds: float) -> None:
+        shutdown = BackgroundShutdown(grace_seconds)
+        async with self._running(container, shutdown, _Job.run) as tasks:
             if tasks:
                 await asyncio.wait(tasks)
 
@@ -207,17 +234,15 @@ class BackgroundPlan:
     async def _running(
         self,
         container: AsyncContainer | None,
-        options: BackgroundOptions,
-        *,
-        embedded: bool,
+        shutdown: BackgroundShutdown,
+        start: _Start,
     ) -> AsyncGenerator[list[asyncio.Task[None]]]:
-        shutdown = BackgroundShutdown(options.grace_seconds)
         jobs = [await declared.job(container) for declared in self._jobs]
         tasks = []
         async with asyncio.TaskGroup() as group:
             for job in filter(None, jobs):
-                run = job.run_restarting if embedded else job.run
-                tasks.append(group.create_task(run(container, shutdown), name=job.name))
+                run = start(job, container, shutdown)
+                tasks.append(group.create_task(run, name=job.name))
             try:
                 yield tasks
             finally:
@@ -307,6 +332,23 @@ class _Job:
                 else:
                     return
 
+    async def run_or_exit(
+        self,
+        container: AsyncContainer | None,
+        shutdown: BackgroundShutdown,
+        *,
+        worker_exit: WorkerExit,
+    ) -> None:
+        with jobs.job_context(self.name):
+            try:
+                await self._start(container, shutdown)
+            except Exception:
+                logger.exception(
+                    "Background task %s failed and stops the worker", self.name
+                )
+                if not shutdown.stopping:
+                    worker_exit.request()
+
     async def run(
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown
     ) -> None:
@@ -360,6 +402,11 @@ class _Job:
                     logger.exception("Periodic task %s failed", self.name)
             if not shutdown.stopping:
                 await _wait(signal, self.delay_seconds)
+
+
+type _Start = Callable[
+    [_Job, AsyncContainer | None, BackgroundShutdown], Coroutine[Any, Any, None]
+]
 
 
 class _Pump:
