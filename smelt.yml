@@ -156,7 +156,7 @@ architecture:
     mcp:
       may_depend_on: [values, responses, adapters, routing, extension]
       third_party:
-        allow: [dishka, fastapi, starlette, pydantic, fastmcp, mcp, key_value]
+        allow: [dishka, fastapi, starlette, pydantic, typing_extensions, fastmcp, mcp, key_value]
       modules:
         - fastapi_canon.integrations.mcp
     sse:
@@ -316,10 +316,8 @@ architecture:
   importers:
     pydantic_settings:
       only: [fastapi_canon.integrations.environment, app.settings, app.authentication.infrastructure.settings]
-      indirect: allow
     typing_extensions:
       only: [fastapi_canon.routing.http, fastapi_canon.websockets.sockets]
-      indirect: allow
   optional_imports:
     default_entries:
       - fastapi_canon
@@ -417,12 +415,12 @@ tests:
   layout: mirror
   mirror_suffixes: true
   forbidden_mock_paths: [tests/integration/**, tests/contract/**, tests/unit/error/**]
-  mirror_exclude: [tests/unit/integrations/**, tests/integration/integrations/**,
+  mirror_exclude: [tests/integration/integrations/**,
     tests/integration/test_canonical_errors.py, tests/integration/test_opentelemetry.py,
     tests/integration/test_optional_streams.py, tests/integration/codegen/**,
-    tests/integration/test_stack.py, tests/unit/test_release.py,
+    tests/integration/test_stack.py,
     tests/integration/scripts/test_benchmark_tests.py, examples/reference-service/tests/**,
-    tests/integration/sse/test_end_to_end.py, tests/integration/sse/test_streams.py,
+    tests/integration/sse/test_end_to_end.py,
     tests/unit/sse/codegen/test_contract_boundaries.py,
     tests/unit/sse/codegen/test_error_contracts.py,
     tests/unit/sse/codegen/test_literal_fields.py,
