@@ -47,6 +47,13 @@ class MissingService:
     pass
 
 
+class Gone(Exception):
+    pass
+
+
+GONE = Error(error=Gone, status=410, code="gone")
+
+
 class BrokenProvider(Provider):
     @provide(scope=Scope.APP)
     def service(self, missing: MissingService) -> str:
@@ -796,6 +803,57 @@ def test_native_websocket_route_accepts_session_but_not_request_services(
         assert CheckResult(f"providers.websocket:{owner}:/raw:raw", "failed") in (
             result.checks
         )
+
+
+async def request_service(service: Inject[MissingService]) -> None:
+    return None
+
+
+async def session_service(value: Inject[GateValue]) -> None:
+    return None
+
+
+def echoing(**options: Any) -> Composition:
+    router = Router(namespace="live", **options)
+
+    @router.socket("/live")
+    async def echo(message: str) -> str:
+        return message
+
+    feature = Feature(name="live", routers=[router], providers=[scoped_provider()])
+    return Composition(features=[feature])
+
+
+def test_router_dependency_that_runs_before_admission_rejects_request_services() -> (
+    None
+):
+    composition = echoing(dependencies=[Depends(request_service)])
+
+    [issue] = composition.check(FastAPI()).issues
+
+    assert issue.code == "canon.providers.E002"
+    assert "without an APP/SESSION binding" in issue.message
+    assert issue.locations[1].endswith("MissingService")
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        {"dependencies": [Depends(session_service)]},
+        {"dependencies": [Depends(request_service)], "raises": [GONE]},
+        {"requires": needs_missing_service},
+    ],
+    ids=["session", "after-admission", "gate"],
+)
+def test_router_dependencies_that_resolve_on_connect_pass_the_check(
+    options: dict[str, Any],
+) -> None:
+    app = echoing(**options).build(FastAPI())
+
+    assert check_app(app).issues == ()
+    with TestClient(app) as client, client.websocket_connect("/live") as socket:
+        socket.send_text('"hello"')
+        assert socket.receive_text() == '"hello"'
 
 
 def test_native_websocket_routes_are_part_of_a_complete_report() -> None:

@@ -21,7 +21,7 @@ from fastapi_canon.integration import (
     RouteContext,
     attached_route,
 )
-from fastapi_canon.routing import admission_services
+from fastapi_canon.routing import AdmissionDependency, admission_services
 from fastapi_canon.traversal import iter_contract_routes
 
 from .endpoints import (
@@ -134,26 +134,31 @@ class RegisteredRoute(IntegrationRoute):
             )
             context.record(CheckResult(prefix, "incomplete"))
             return
-        gates = admission_services(context.dependencies, path=context.path)
+        first = _admission_index(context.dependencies)
+        early = admission_services(context.dependencies[:first], path=context.path)
+        gates = admission_services(context.dependencies[first:], path=context.path)
+        injected = bool(early or gates)
         closed = False
         if not context.external_container:
+            missing_early = _missing(context, early, scope=Scope.SESSION)
             missing_gates = _missing(context, gates)
-            closed = bool(missing_gates)
-            for service in missing_gates:
-                qualified = qualified_name(service)
-                context.report(
-                    CheckIssue(
-                        "canon.providers.E002",
-                        f"WebSocket gate or dependency at {context.path!r} injects "
-                        f"{qualified} without an APP/SESSION/REQUEST binding",
-                        _PROVIDER_HINT,
-                        feature_names=(context.feature,),
-                        locations=(f"WEBSOCKET {context.path}", qualified),
-                    )
-                )
+            closed = bool(missing_early or missing_gates)
+            _report_unbound(
+                context,
+                missing_early,
+                scopes="APP/SESSION",
+                hint="Register the service at APP or SESSION scope, or move the "
+                "dependency into a gate in requires=.",
+            )
+            _report_unbound(
+                context,
+                missing_gates,
+                scopes="APP/SESSION/REQUEST",
+                hint=_PROVIDER_HINT,
+            )
         for method, dependencies in requirements:
             name = f"{prefix}:{method}"
-            if (dependencies or gates) and context.external_container:
+            if (dependencies or injected) and context.external_container:
                 context.record(CheckResult(name, "skipped", EXTERNAL_CONTAINER))
                 continue
             missing = _missing(context, dependencies)
@@ -178,12 +183,38 @@ class RegisteredRoute(IntegrationRoute):
 _PROVIDER_HINT = "Register the default-component service in a feature provider."
 
 
-def _missing(context: RouteContext, services: Sequence[Any]) -> list[Any]:
+def _admission_index(dependencies: Sequence[Depends]) -> int:
+    for index, dependency in enumerate(dependencies):
+        if isinstance(dependency, AdmissionDependency):
+            return index
+    return len(dependencies)
+
+
+def _missing(
+    context: RouteContext, services: Sequence[Any], *, scope: Scope = Scope.REQUEST
+) -> list[Any]:
     return [
         service
         for service in services
-        if not context.available(DependencyKey(service, ""), Scope.REQUEST)
+        if not context.available(DependencyKey(service, ""), scope)
     ]
+
+
+def _report_unbound(
+    context: RouteContext, services: Sequence[Any], *, scopes: str, hint: str
+) -> None:
+    for service in services:
+        qualified = qualified_name(service)
+        context.report(
+            CheckIssue(
+                "canon.providers.E002",
+                f"WebSocket gate or dependency at {context.path!r} injects "
+                f"{qualified} without an {scopes} binding",
+                hint,
+                feature_names=(context.feature,),
+                locations=(f"WEBSOCKET {context.path}", qualified),
+            )
+        )
 
 
 def _provider_prefix(feature: str, path: str) -> str:

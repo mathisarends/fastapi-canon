@@ -29,6 +29,7 @@ from .errors import (
 )
 from .inputs import Instrumentation, McpMount, WebSocket
 from .lifespans import DeclaredLifespan, lifespan_injection
+from .operations import APPLICATION
 from .routers import prepare_connections, router_sessions, shared_socket
 from .settings import (
     SharedWebSocket,
@@ -72,7 +73,7 @@ class Feature:
         mcp_mounts: Sequence[McpMount] = (),
         integrations: Sequence[IntegrationPart] = (),
     ) -> None:
-        feature_name = single_line_name(name, "feature")
+        feature_name = _feature_name(name)
         owner = f"feature {feature_name!r}"
         declared_routers = unique_instances(routers, APIRouter, f"{owner} routers")
         prepare_connections(declared_routers)
@@ -204,6 +205,16 @@ def feature_for_test(
         raises=tuple(registry) if registry is not None else (),
         exception_handlers=feature.exception_handlers,
     )
+
+
+def _feature_name(name: object) -> str:
+    feature_name = single_line_name(name, "feature")
+    if feature_name == APPLICATION:
+        raise FeatureConfigurationError(
+            f"feature name {APPLICATION!r} is reserved for routes added on the app; "
+            "choose another name"
+        )
+    return feature_name
 
 
 def _validate_lifespan(

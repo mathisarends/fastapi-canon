@@ -100,7 +100,8 @@ Inject [`ServiceScope[T]`](09-database.md#short-scopes-for-workers-and-streams) 
 ## WebSocket method dependency checks
 
 Methods, message streams, `@router.socket`, `@router.stream` and gates accept APP, SESSION and
-REQUEST. Native `@router.websocket` routes accept APP and SESSION.
+REQUEST. Native `@router.websocket` routes and `Router(dependencies=[...])` accept APP
+and SESSION.
 
 ## WebRTC dependency checks
 

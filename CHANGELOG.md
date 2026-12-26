@@ -45,10 +45,17 @@ on the client for two extra attempts on explicitly idempotent operations.
 - `Composition.build()` rejects `@router.socket`, `@router.stream`, native WebSocket routes
   and WebSocket connection gates that inject a service without a binding
   (`canon.providers.E002`). Register the service on a feature. Native
-  `@router.websocket` routes need APP or SESSION scope.
+  `@router.websocket` routes and `Router(dependencies=[...])` on sockets need APP or
+  SESSION scope. Move a dependency that needs REQUEST into a gate in `requires=`.
 - `operation_by_id()` also finds WebSocket and WebRTC operations. It raises
   `OperationLookupError` when an HTTP and a WebSocket operation share the ID. Look the
   HTTP one up with `operation(endpoint)`.
+- `Feature(name="<application>")` raises `FeatureConfigurationError`. Rename the feature.
+- `inspect_app()` raises `ErrorConfigurationError` for a route added after `build()` that
+  declares an error missing from the catalog. Add its router to a feature before building,
+  or declare the error with `Feature(raises=[...])`.
+- Every entry in `checks` of `check composition --format json` has a `reason`, a string or
+  `null`. Accept the field in strict JSON consumers.
 
 ### Added
 
