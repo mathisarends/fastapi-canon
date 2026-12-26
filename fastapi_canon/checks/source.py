@@ -30,6 +30,7 @@ from .syntax import (
     parameter_defaults,
     reference_positions,
     scope_nodes,
+    skips_constructor,
     subscript_items,
     union_members,
     walk_executed,
@@ -209,6 +210,27 @@ _PROVIDE = frozenset(
     }
 )
 _ALIASES = frozenset({"dishka.alias", "dishka.provider.alias"})
+_CONSTRUCTOR_DECORATORS = frozenset(
+    {
+        "attr.attrs",
+        "attr.dataclass",
+        "attr.s",
+        "dataclasses.dataclass",
+        "pydantic.dataclasses.dataclass",
+        *(
+            f"{module}.{name}"
+            for module, name in product(
+                ("attr", "attrs"), ("define", "frozen", "mutable")
+            )
+        ),
+    }
+)
+_CONSTRUCTOR_BASES = (
+    "msgspec.Struct",
+    "pydantic.BaseModel",
+    "pydantic_settings.BaseSettings",
+    "sqlmodel.SQLModel",
+)
 _PROTOCOLS = frozenset({"typing.Protocol", "typing_extensions.Protocol"})
 _MARKER_BASES = _PROTOCOLS | {"abc.ABC", "typing.Generic", "typing_extensions.Generic"}
 _ITERATORS = frozenset(
@@ -1454,15 +1476,29 @@ class SourceIndex:
         )
 
     def signatures(self, definition: SourceDefinition) -> list[SourceDefinition]:
-        constructor = self.method(definition.name, "__init__")
-        if constructor is not None:
-            return [constructor]
         lineage = self.lineage(definition.name)
+        owners = lineage[0] if lineage else [definition.name]
+        generated = [owner for owner in owners if self._generates_constructor(owner)]
+        for owner in owners:
+            constructor = self._definitions.get(f"{owner}.__init__")
+            if constructor is not None:
+                return [constructor]
+            if owner in generated:
+                break
         result: list[SourceDefinition] = []
-        for owner in lineage[0] if lineage else [definition.name]:
+        overridden: set[str] = set()
+        for owner in generated:
             declared = self._definitions[owner]
             assert isinstance(declared.node, ast.ClassDef)
-            fields = list(self._declared_fields(declared.node, declared.module))
+            own = [
+                item
+                for item in self._declared_fields(declared.node, declared.module)
+                if item.name not in overridden
+            ]
+            overridden.update(item.name for item in own)
+            fields = [
+                item for item in own if not skips_constructor(item.statement.value)
+            ]
             parameters = [
                 ast.arg(arg=item.name, annotation=item.statement.annotation)
                 for item in fields
@@ -1486,6 +1522,17 @@ class SourceIndex:
                 SourceDefinition(f"{owner}.__init__", declared.module, signature, owner)
             )
         return result
+
+    def _generates_constructor(self, owner: str) -> bool:
+        definition = self._definitions[owner]
+        assert isinstance(definition.node, ast.ClassDef)
+        for decorator in definition.node.decorator_list:
+            target = decorator.func if isinstance(decorator, ast.Call) else decorator
+            if self.resolve(target, definition.module) in _CONSTRUCTOR_DECORATORS:
+                return not skips_constructor(decorator)
+        return "typing.NamedTuple" in (self.mro(owner) or ()) or (
+            self.library_subclass(owner, _CONSTRUCTOR_BASES)
+        )
 
     def lineage(self, name: str) -> tuple[list[str], bool] | None:
         order = self.mro(name)
@@ -2402,10 +2449,12 @@ class SourceIndex:
         node: ast.expr,
         module: str,
         bindings: Mapping[str, str] | None = None,
+        *,
+        seen: frozenset[int] = frozenset(),
     ) -> SymbolValue:
         name = self.annotation(node, module, bindings=bindings)
         if not name:
-            returns = self._callable_result(node, module, bindings=bindings)
+            returns = self._callable_result(node, module, seen, bindings=bindings)
             return SymbolValue(returns=returns)
         return SymbolValue(
             name,
@@ -2425,10 +2474,10 @@ class SourceIndex:
         self,
         node: ast.expr,
         module: str,
+        seen: frozenset[int],
         *,
         bindings: Mapping[str, str] | None = None,
     ) -> SymbolValue | None:
-        seen: set[int] = set()
         step: GenericAlias | None = GenericAlias(module, node, bindings)
         while step is not None:
             module, node, parameters = step
@@ -2440,8 +2489,8 @@ class SourceIndex:
             module, node = self.value(node, module)
             if id(node) in seen:
                 return None
-            seen.add(id(node))
-            step = self._unwrapped(node, module, parameters)
+            seen = seen | {id(node)}
+            step = self._unwrapped(node, module, parameters, seen=seen)
         if not isinstance(node, ast.Subscript) or (
             self.resolve(node.value, module) not in _CALLABLES
         ):
@@ -2449,14 +2498,19 @@ class SourceIndex:
         items = subscript_items(node)
         if len(items) != 2:
             return None
-        return self._called_result(items[1], module, parameters)
+        return self._called_result(items[1], module, parameters, seen=seen)
 
     def _unwrapped(
-        self, node: ast.expr, module: str, bindings: Mapping[str, str] | None
+        self,
+        node: ast.expr,
+        module: str,
+        bindings: Mapping[str, str] | None,
+        *,
+        seen: frozenset[int],
     ) -> GenericAlias | None:
         members = union_members(node)
         if isinstance(node, ast.Subscript):
-            alias = self._generic_alias(node, module, bindings=bindings)
+            alias = self._generic_alias(node, module, seen, bindings=bindings)
             if alias is not None:
                 return alias
             wrapper = self.resolve(node.value, module)
@@ -2474,7 +2528,12 @@ class SourceIndex:
         return GenericAlias(module, required[0], bindings)
 
     def _called_result(
-        self, node: ast.expr, module: str, bindings: Mapping[str, str] | None
+        self,
+        node: ast.expr,
+        module: str,
+        bindings: Mapping[str, str] | None,
+        *,
+        seen: frozenset[int],
     ) -> SymbolValue | None:
         scope, result = self.value(node, module)
         awaitable = isinstance(result, ast.Subscript) and (
@@ -2482,7 +2541,7 @@ class SourceIndex:
         )
         if isinstance(result, ast.Subscript) and awaitable:
             module, node = scope, subscript_items(result)[-1]
-        value = self.typed(node, module, bindings)
+        value = self.typed(node, module, bindings, seen=seen)
         if not value.name and value.returns is None:
             return None
         return SymbolValue(awaits=value) if awaitable else value
@@ -2491,6 +2550,7 @@ class SourceIndex:
         self,
         node: ast.Subscript,
         module: str,
+        seen: frozenset[int],
         *,
         bindings: Mapping[str, str] | None,
     ) -> GenericAlias | None:
@@ -2510,7 +2570,7 @@ class SourceIndex:
                 if self._type_parameter(parameter, scope)
             ]
         supplied = {
-            parameter: self._type_argument(item, module, bindings=bindings)
+            parameter: self._type_argument(item, module, seen, bindings=bindings)
             for parameter, item in zip(parameters, subscript_items(node), strict=False)
         }
         return GenericAlias(scope, target, supplied)
@@ -2603,11 +2663,16 @@ class SourceIndex:
         )
 
     def _type_argument(
-        self, item: ast.expr, module: str, *, bindings: Mapping[str, str] | None
+        self,
+        item: ast.expr,
+        module: str,
+        seen: frozenset[int] = frozenset(),
+        *,
+        bindings: Mapping[str, str] | None,
     ) -> str:
         if isinstance(item, ast.Constant) and item.value is Ellipsis:
             return "..."
-        return self.annotation(item, module, bindings=bindings) or ""
+        return self.annotation(item, module, seen, bindings=bindings) or ""
 
     def annotation(  # noqa: PLR0911 -- one branch per syntax form
         self,
@@ -2638,7 +2703,7 @@ class SourceIndex:
                     )
                 if wrapper in _UNIONS:
                     return self._union(arguments, module, seen, bindings=bindings)
-                alias = self._generic_alias(node, module, bindings=bindings)
+                alias = self._generic_alias(node, module, seen, bindings=bindings)
                 if alias is not None:
                     return self.annotation(
                         alias.value, alias.module, seen, bindings=alias.parameters

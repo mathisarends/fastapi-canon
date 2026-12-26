@@ -108,6 +108,11 @@ def reference_positions(node: ast.AST) -> Iterator[ast.AST]:  # noqa: C901 -- on
             yield matched
 
 
+def skips_constructor(node: ast.expr | None) -> bool:
+    value = keyword_value(node, "init") if isinstance(node, ast.Call) else None
+    return isinstance(value, ast.Constant) and value.value is False
+
+
 def keyword_value(node: ast.Call, name: str) -> ast.expr | None:
     return next((item.value for item in node.keywords if item.arg == name), None)
 

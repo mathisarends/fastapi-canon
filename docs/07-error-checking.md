@@ -44,8 +44,9 @@ def get(task_id: int) -> Task:
     raise TaskNotFound
 ```
 
-Errors that a Dishka provider raises count as raised. `CAN004` is wrong only when an
-exception defined in the roots is raised by a package outside them. Add that package:
+`CAN004` is a hint. An error that any provider in the scanned code raises counts as
+raised for every operation. An error raised only outside the scanned code is reported as
+unused. Add that package:
 
 ```console
 fastapi-canon check errors src --reference-root ../shared/src --fail-on note
@@ -131,6 +132,7 @@ A class passed as an argument counts as constructed only where the callee calls 
 ```python
 isinstance(value, Home)  # not constructed
 rows = list(map(Home, names))  # constructed, like default_factory=Home
+plugin.register(Home)  # unknown library callable: CAN003 if Home() can raise
 
 
 def build(factory: type[Home]) -> Home:
@@ -145,6 +147,7 @@ def build(factory: type[Home]) -> Home:
 | --- | --- |
 | Receiver of unknown type | Annotate it, or assign the expression first: `payload: dict[str, object] = response.json()` |
 | `getattr(obj, name)()`, `eval`, `exec` | Call the function directly |
+| Class passed to an unknown library callable | Pass `lambda: Home()` if it constructs the class |
 | Application decorators | Move the wrapped call out of the decorator |
 | Import that is neither scanned nor installed | Pass its root |
 | Abstract method without implementation | Add the root that implements it |

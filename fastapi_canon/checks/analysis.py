@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import NamedTuple
 
-from .called import calls_argument
+from .called import ArgumentUse, argument_use
 from .declarations import SymbolValue
 from .source import (
     CONTEXT_MANAGERS,
@@ -1089,7 +1089,7 @@ class ContractAnalyzer:
                     function,
                     env,
                     stack=stack,
-                    constructs=calls_argument(name, position),
+                    use=argument_use(name, position),
                 )
             )
         return flow
@@ -1800,7 +1800,7 @@ class ContractAnalyzer:
         env: SymbolEnvironment,
         *,
         stack: tuple[str, ...],
-        constructs: bool = False,
+        use: ArgumentUse = ArgumentUse.KEPT,
     ) -> ExceptionFlow:
         if isinstance(argument, ast.Starred):
             argument = argument.value
@@ -1842,9 +1842,9 @@ class ContractAnalyzer:
                     if method is not None
                     else ExceptionFlow()
                 )
-            if not constructs:
-                return ExceptionFlow()
-            return self._construct(definition, function, stack, line=argument.lineno)
+            return self._class_argument(
+                definition, function, stack, use=use, line=argument.lineno
+            )
         if definition.owner and self.source.abstract(definition):
             implementations = self._implementations(definition)
             if not implementations and not self._library_port(definition):
@@ -1880,6 +1880,37 @@ class ContractAnalyzer:
                 iterated=is_generator(definition.node),
                 receiver=inferred.receiver,
             ),
+        )
+
+    def _class_argument(
+        self,
+        definition: SourceDefinition,
+        function: SourceDefinition,
+        stack: tuple[str, ...],
+        *,
+        use: ArgumentUse,
+        line: int,
+    ) -> ExceptionFlow:
+        if use is ArgumentUse.KEPT:
+            return ExceptionFlow()
+        constructed = self._construct(definition, function, stack, line=line)
+        if use is ArgumentUse.CALLED or not self._reportable(constructed):
+            return constructed
+        return ExceptionFlow(
+            unknowns=[
+                UnknownValue(
+                    f"unknown whether the call constructs {definition.name}",
+                    function.name,
+                    line,
+                )
+            ]
+        )
+
+    def _reportable(self, flow: ExceptionFlow) -> bool:
+        return bool(flow.unknowns) or any(
+            not escape.exception.startswith("builtins.")
+            and not self.source.framework_exception(escape.exception)
+            for escape in flow.escapes
         )
 
     def _traced(

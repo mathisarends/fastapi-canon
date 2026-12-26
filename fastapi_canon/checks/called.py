@@ -1,4 +1,5 @@
 from collections.abc import Mapping
+from enum import Enum, auto
 from types import MappingProxyType
 
 _ARGUMENTS: Mapping[str, frozenset[int | str]] = MappingProxyType(
@@ -9,6 +10,9 @@ _ARGUMENTS: Mapping[str, frozenset[int | str]] = MappingProxyType(
         "add_job": frozenset({0}),
         "add_task": frozenset({0}),
         "apply_async": frozenset({0}),
+        "bisect": frozenset({"key"}),
+        "bisect_left": frozenset({"key"}),
+        "bisect_right": frozenset({"key"}),
         "builtins.filter": frozenset({0}),
         "call_at": frozenset({1}),
         "call_later": frozenset({1}),
@@ -26,6 +30,9 @@ _ARGUMENTS: Mapping[str, frozenset[int | str]] = MappingProxyType(
         "functools.cache": frozenset({0}),
         "functools.lru_cache": frozenset({0}),
         "groupby": frozenset({1, "key"}),
+        "insort": frozenset({"key"}),
+        "insort_left": frozenset({"key"}),
+        "insort_right": frozenset({"key"}),
         "map": frozenset({0}),
         "max": frozenset({"key"}),
         "min": frozenset({"key"}),
@@ -60,12 +67,43 @@ _KEYWORDS = frozenset(
     }
 )
 _KEYWORD_SUFFIXES = ("_factory", "_hook")
+_KNOWN_PACKAGES = frozenset(
+    {
+        "bisect",
+        "builtins",
+        "collections",
+        "contextlib",
+        "copy",
+        "dataclasses",
+        "heapq",
+        "inspect",
+        "itertools",
+        "logging",
+        "sqlalchemy",
+        "sqlmodel",
+        "structlog",
+        "typing",
+        "typing_extensions",
+    }
+)
+_UNTYPED_RECEIVER = "builtins.object."
 
 
-def calls_argument(name: str, position: int | str | None) -> bool:
+class ArgumentUse(Enum):
+    CALLED = auto()
+    KEPT = auto()
+    UNKNOWN = auto()
+
+
+def argument_use(name: str, position: int | str | None) -> ArgumentUse:
     if isinstance(position, str) and (
         position in _KEYWORDS or position.endswith(_KEYWORD_SUFFIXES)
     ):
-        return True
+        return ArgumentUse.CALLED
     called = _ARGUMENTS.get(name) or _ARGUMENTS.get(name.rpartition(".")[2])
-    return called is not None and position in called
+    if called is not None and position in called:
+        return ArgumentUse.CALLED
+    known = name.partition(".")[0] in _KNOWN_PACKAGES
+    if known and not name.startswith(_UNTYPED_RECEIVER):
+        return ArgumentUse.KEPT
+    return ArgumentUse.UNKNOWN

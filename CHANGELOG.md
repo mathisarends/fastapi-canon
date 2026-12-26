@@ -56,7 +56,8 @@ such as `isinstance(value, Home)`. They match no finding now and fail the run as
 - Checks that cannot complete name the exception type, for example
   `canon.checks.E001` for a failing feature check.
 - `check errors` no longer treats a class passed as an argument, such as
-  `isinstance(value, Home)`, as a constructor call. It resolves the result of
+  `isinstance(value, Home)`, as a constructor call. A class passed to an unknown library
+  callable is CAN003 if its constructor can raise. It resolves the result of
   `Callable[..., R]` values and Dishka `alias(source=..., provides=...)`, and its CAN003
   messages show an assignment that repairs an expression receiver.
 - `check errors` follows classes and callable instances in `Depends()` and `Security()`.
