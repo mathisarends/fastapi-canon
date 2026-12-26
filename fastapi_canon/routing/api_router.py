@@ -80,6 +80,7 @@ class Router(WebRTCRouter):
         raises: Sequence[AnyError] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
+        idempotent: bool = False,
         response: CanonResponse | None = None,
         **kwargs: Unpack[NativeAPIRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
@@ -93,9 +94,12 @@ class Router(WebRTCRouter):
                 raises=raises,
                 http_statuses=http_statuses,
                 response=response,
+                idempotent=idempotent,
                 requires=requires,
                 **kwargs,
             )
+        if idempotent is not False:
+            raise ConfigurationError("idempotent is unavailable for event streams")
         if response is not None:
             raise ResponseConfigurationError(
                 f"event stream {path!r} infers its event contract; remove response="
