@@ -1,13 +1,15 @@
 import type { ClientConfig, sessionAuth } from "./auth.js";
 import { queryString, scalar, type HttpPath } from "./url.js";
 import { decodeFields, encodeFields } from "./fields.js";
-import { HttpError, httpFailure } from "./http-errors.js";
+import { HttpError, expireAfter, httpFailure } from "./http-errors.js";
 export { HttpError } from "./http-errors.js";
 import { ProtocolError, TransportError } from "./problem.js";
 
 export type HttpOptions = {
   headers?: HeadersInit;
   signal?: AbortSignal;
+  /** Limit for the whole call. It replaces the client's; `null` disables it. */
+  timeoutMs?: number | null;
   /** Let the request outlive the page, for example on unload. */
   keepalive?: boolean;
   cache?: RequestCache;
@@ -36,7 +38,7 @@ const REDIRECTS = [301, 302, 303, 307, 308];
 
 export function createHttp(
   config: ClientConfig,
-  lifetime: AbortSignal,
+  callSignal: (signal?: AbortSignal) => AbortSignal,
   fetchFor: ReturnType<typeof sessionAuth>["fetchFor"],
 ) {
   const { retryAttempts = 0 } = config;
@@ -62,9 +64,27 @@ export function createHttp(
     request: HttpRequest = {},
     idempotent = false,
   ): Promise<T> {
-    const signal = request.signal
-      ? AbortSignal.any([lifetime, request.signal])
-      : lifetime;
+    const signal = callSignal(request.signal);
+    const deadline = new AbortController();
+    const stop = expireAfter(
+      request.timeoutMs === undefined ? config.timeoutMs : request.timeoutMs,
+      (error) => deadline.abort(error),
+    );
+    try {
+      return await exchange<T>(method, target, request, {
+        idempotent,
+        signal: AbortSignal.any([signal, deadline.signal]),
+      });
+    } finally {
+      stop();
+    }
+  }
+  async function exchange<T>(
+    method: string,
+    target: HttpPath,
+    request: HttpRequest,
+    { idempotent, signal }: { idempotent: boolean; signal: AbortSignal },
+  ): Promise<T> {
     signal.throwIfAborted();
     const headers = new Headers(config.headers);
     new Headers(request.headers).forEach((value, key) =>

@@ -10,7 +10,12 @@ With cookies in a browser:
 const api = createClient({
   baseUrl: "/",
   credentials: "include",
-  auth: { onCredentialsExpired: renewSession },
+  auth: {
+    async onCredentialsExpired({ client, signal, url }) {
+      if (url.pathname.endsWith("/auth/login")) return false;
+      await client.auth.refresh({ signal });
+    },
+  },
 });
 ```
 
@@ -33,20 +38,17 @@ const api = createClient({
 
 | When credentials expire | What happens |
 | --- | --- |
-| HTTP and SSE | Requests already in flight share one refresh. GET and HEAD retry once. |
-| HTTP started during refresh | Uses current credentials once. A 401 goes straight to the caller. |
-| Other HTTP methods | The original 401, unless `auth.allowWriteRetry(...)` returns `true` |
+| GET, HEAD and SSE reads in flight | Share one renewal and retry once |
+| Other methods in flight | The original 401, unless `auth.allowWriteRetry(...)` returns `true` |
+| Any call started during renewal | Waits up to 30 seconds, then goes out with the new credentials |
+| Renewal throws | Waiting calls fail with their 401. `error.cause` holds the reason. |
+| Renewal returns `false` | The original 401. Calls that waited may ask once for themselves. |
 | WebSocket closed with `credentials_expired` | Reconnects after renewal. Returning `false` preserves the close reason. |
 | WebSocket handshake refused | Retries once after renewal. Returning `false` preserves the failure. |
 
-The callback can use the same HTTP client. Return `false` to keep the original 401.
-
-```ts
-async onCredentialsExpired({ url, signal }) {
-  if (url.pathname.endsWith("/auth/login")) return false;
-  await api.auth.refresh({ signal });
-},
-```
+Inside the callback, call only `client`. It never waits or renews, and closes when the callback
+ends. Calls on `api` would wait for themselves. They fail at once with the callback's `signal`,
+otherwise after 30 seconds.
 
 Browsers hide why a handshake failed. The callback then gets `confirmed: false`, even when the
 server is down, so do not sign the user out on that alone.
@@ -65,6 +67,29 @@ for await (const event of await api.home.watch({ signal })) apply(event);
 - Set a limit for browsers. They also retry a server that always refuses.
 - Sent calls are never repeated.
 
+## Timeouts
+
+```ts
+import { createClient, HttpTimeoutError } from "@example/projects";
+
+const api = createClient({ baseUrl, timeoutMs: 15_000 });
+try {
+  await api.projects.get({ projectId: 42 }, { timeoutMs: 3_000 });
+} catch (error) {
+  if (error instanceof HttpTimeoutError) retryLater(error.timeoutMs);
+  else throw error;
+}
+```
+
+| Transport | `timeoutMs` covers |
+| --- | --- |
+| HTTP | The whole call with renewal, retries and body. `null` disables it. |
+| SSE | Opening the stream. Override with `openTimeoutMs`. Limit quiet streams with `idleTimeoutMs`. |
+| WebSocket | Nothing. Set [`requestTimeoutMs`](websockets/08-clients.md#connection-options). |
+| WebRTC | Nothing. Pass [`timeoutMs`](11-webrtc.md) to the viewer. |
+
+There is no limit by default.
+
 ## HTTP
 
 | Response | Result |
@@ -77,8 +102,9 @@ for await (const event of await api.home.watch({ signal })) apply(event);
 | Other HTTP error response | `HttpError` |
 | Undeclared media type or invalid JSON | `ProtocolError` |
 | Connection failure | `TransportError` with the original error in `cause` |
+| Timeout | `HttpTimeoutError`, a `TransportError` with code `request_timeout` |
 
-Pass `headers`, `signal`, `keepalive` or `cache` for one request:
+Pass `headers`, `signal`, `timeoutMs`, `keepalive` or `cache` for one request:
 
 ```ts
 await api.sessions.end({ sessionId: id }, { keepalive: true });

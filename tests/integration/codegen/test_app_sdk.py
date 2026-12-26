@@ -356,6 +356,18 @@ def test_http_sdk_executes_documented_wire_formats(tmp_path: Path) -> None:
     assert runtime.returncode == 0, runtime.stderr
 
 
+@pytest.mark.parametrize("script", ["renewal.mjs", "timeouts.mjs"])
+def test_http_calls_wait_for_renewals_and_respect_limits(
+    tmp_path: Path, script: str
+) -> None:
+    config = _project(tmp_path)
+    (tmp_path / "contracts/openapi.json").write_text(json.dumps(_http_contract()))
+    generate(load_config(config), offline=True)
+    _build(tmp_path)
+    runtime = _node(tmp_path, script)
+    assert runtime.returncode == 0, runtime.stderr
+
+
 @pytest.mark.asyncio
 async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
     tmp_path: Path,

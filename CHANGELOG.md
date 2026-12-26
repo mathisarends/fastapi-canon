@@ -33,8 +33,31 @@ running `uv run fastapi-canon generate --offline`.
 HTTP transport retries default to zero. Set `retry_attempts=2` or `retryAttempts: 2`
 on the client for two extra attempts on explicitly idempotent operations.
 
+In the TypeScript SDK, call the API through the `client` that `onCredentialsExpired`
+receives. Regenerate, then replace the outer client in every callback:
+
+```ts
+// Before
+onCredentialsExpired: ({ signal }) => api.auth.refresh({ signal }),
+// After
+onCredentialsExpired: ({ client, signal }) => client.auth.refresh({ signal }),
+```
+
+- Calls started during a renewal wait for it. Remove a second refresh client or a `fetch`
+  that waits.
+- When the callback throws, reads now fail with their 401 and the error in `cause`.
+- `openTimeoutMs` and `idleTimeoutMs` throw `HttpTimeoutError` instead of a `DOMException`
+  named `TimeoutError`, and reject values that are not positive.
+- Rename models called `HttpTimeoutError` with `model-names`.
+
+### Added
+
+- `timeoutMs` on the TypeScript client and on each HTTP call, reported as
+  [`HttpTimeoutError`](docs/26-typescript-client.md#timeouts).
+
 ### Fixed
 
+- TypeScript calls started during a credential renewal no longer fail with a false 401.
 - The server log shows why a WebSocket connection closed with `internal_error` after a
   failed receive or a result that cannot be serialized.
 - `fastapi-canon generate` names the module that a generator could not import.

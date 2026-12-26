@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createClient, HttpError, ProblemError, ProtocolError, EventStreamParseError, TransportError } from "../../../examples/sse/agent_runs/generated/src/index.js";
+import { createClient, HttpError, HttpTimeoutError, ProblemError, ProtocolError, EventStreamParseError, TransportError } from "../../../examples/sse/agent_runs/generated/src/index.js";
 import { parseSSE, stream, appendQuery, setHeader } from "../../../examples/sse/agent_runs/generated/src/runtime/sse/transport/sse.js";
 
 const encoder = new TextEncoder();
@@ -410,4 +410,27 @@ test("HTTP problems use ProblemError and validate status without changing non-pr
     await assert.rejects(collect(stream({baseUrl:"https://test",fetch:async()=>new Response(JSON.stringify(payload),{status:404,headers:{"Content-Type":"application/problem+json"}})},{path:"/events",method:"GET"})),error=>error instanceof ProblemError && error.problem.type === problem.type && error.problem.replacement === null);
   }
   await assert.rejects(collect(stream({baseUrl:"https://test",fetch:async()=>new Response(JSON.stringify({...problem,status:403}),{status:404,headers:{"Content-Type":"application/problem+json"}})},{path:"/events",method:"GET"})),ProtocolError);
+});
+
+test("client and call limits bound opening a stream, never its idle reads", async () => {
+  const slow: typeof globalThis.fetch = (_url, init) => new Promise((_resolve, reject) => {
+    init?.signal?.addEventListener("abort", () => reject(init.signal?.reason));
+  });
+  const request = { path: "/", method: "GET" };
+  const timedOut = (timeoutMs: number) => (error: unknown) =>
+    error instanceof HttpTimeoutError && error instanceof TransportError
+    && error.code === "request_timeout" && error.timeoutMs === timeoutMs;
+  const client = { baseUrl: "http://example.test", timeoutMs: 10 };
+  await assert.rejects(collect(stream({ ...client, fetch: slow }, request)), timedOut(10));
+  await assert.rejects(collect(stream({ ...client, fetch: slow }, request, { openTimeoutMs: 5 })), timedOut(5));
+  const quiet: typeof globalThis.fetch = async () => new Response(new ReadableStream({
+    async start(controller) {
+      await new Promise((resolve) => setTimeout(resolve, 60));
+      controller.enqueue(encoder.encode("data: 1\n\n"));
+      controller.close();
+    },
+  }), { headers: { "Content-Type": "text/event-stream" } });
+  assert.deepEqual(await collect(stream({ ...client, fetch: quiet }, request)), [1]);
+  await assert.rejects(collect(stream({ ...client, fetch: quiet }, request, { idleTimeoutMs: 20 })), timedOut(20));
+  await assert.rejects(collect(stream({ ...client, fetch: quiet }, request, { idleTimeoutMs: -1 })), RangeError);
 });

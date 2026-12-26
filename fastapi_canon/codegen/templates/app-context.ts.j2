@@ -1,3 +1,4 @@
+import type { createClient } from "./client.js";
 import { sessionAuth, type ClientAuth, type ClientConfig } from "./runtime/auth.js";
 {% if "http" in flags %}
 import { createHttp, type Http } from "./runtime/http.js";
@@ -144,7 +145,24 @@ function resolveBaseUrl(value: string): string {
   return url.href;
 }
 
-export function makeContext(options: ClientOptions): Context {
+/** The options of the client that a credential renewal calls. */
+function renewalOptions({ auth, ...options }: ClientOptions): ClientOptions {
+  return {
+    ...options,
+    ...(auth?.getCredentials && {
+      auth: { getCredentials: context => auth.getCredentials?.(context) ?? {} },
+    }),
+{% if "websocket" in flags %}
+    ...(options.websocket && {
+      websocket: "transports" in options.websocket
+        ? { ...options.websocket, closeTransport: false }
+        : { ...options.websocket, reconnect: false, onStateChange: undefined },
+    }),
+{% endif %}
+  };
+}
+
+export function makeContext(options: ClientOptions, create: typeof createClient): Context {
 {% if "websocket" in flags %}
   const adapter = options.websocket && "transports" in options.websocket
     ? options.websocket : undefined;
@@ -158,9 +176,13 @@ export function makeContext(options: ClientOptions): Context {
 {% endif %}
   };
   const life = new AbortController();
-  const auth = sessionAuth({{ "config, " if "http" in flags or "sse" in flags }}config.auth, life.signal);
+  const auth = sessionAuth({{ "config, " if "http" in flags or "sse" in flags }}config.auth, life.signal, () => create(renewalOptions(options)));
+  function callSignal(signal?: AbortSignal): AbortSignal {
+    auth.checkCaller(signal);
+    return signal ? AbortSignal.any([life.signal, signal]) : life.signal;
+  }
 {% if "http" in flags %}
-  const http = createHttp(config, life.signal, auth.fetchFor);
+  const http = createHttp(config, callSignal, auth.fetchFor);
 {% endif %}
 {% if "websocketBase" in flags %}
   const socketBase = { baseUrl: config.baseUrl.replace(/^http/i, "ws").replace(/\/$/, "") };
@@ -303,7 +325,7 @@ export function makeContext(options: ClientOptions): Context {
 {% if "webrtc" in flags %}
     view: viewers(config.baseUrl, auth, life.signal),
 {% endif %}
-    signal: signal => signal ? AbortSignal.any([life.signal, signal]) : life.signal,
+    signal: callSignal,
 {% if "websocket" in flags %}
     websocket, connect,{{ " socketUrl," if "sockets" in flags }}
 {% endif %}

@@ -1,3 +1,4 @@
+import type { createClient } from "./client.js";
 import { sessionAuth, type ClientAuth, type ClientConfig } from "./runtime/auth.js";
 import { connectionVariables, WebSocketClient } from "./runtime/websocket/client.js";
 import { WebSocketRenewals } from "./runtime/websocket/core.js";
@@ -102,7 +103,22 @@ function resolveBaseUrl(value: string): string {
   return url.href;
 }
 
-export function makeContext(options: ClientOptions): Context {
+/** The options of the client that a credential renewal calls. */
+function renewalOptions({ auth, ...options }: ClientOptions): ClientOptions {
+  return {
+    ...options,
+    ...(auth?.getCredentials && {
+      auth: { getCredentials: context => auth.getCredentials?.(context) ?? {} },
+    }),
+    ...(options.websocket && {
+      websocket: "transports" in options.websocket
+        ? { ...options.websocket, closeTransport: false }
+        : { ...options.websocket, reconnect: false, onStateChange: undefined },
+    }),
+  };
+}
+
+export function makeContext(options: ClientOptions, create: typeof createClient): Context {
   const adapter = options.websocket && "transports" in options.websocket
     ? options.websocket : undefined;
   const config = {
@@ -112,7 +128,11 @@ export function makeContext(options: ClientOptions): Context {
       ? options.websocket : undefined,
   };
   const life = new AbortController();
-  const auth = sessionAuth(config.auth, life.signal);
+  const auth = sessionAuth(config.auth, life.signal, () => create(renewalOptions(options)));
+  function callSignal(signal?: AbortSignal): AbortSignal {
+    auth.checkCaller(signal);
+    return signal ? AbortSignal.any([life.signal, signal]) : life.signal;
+  }
   const socketBase = { baseUrl: config.baseUrl.replace(/^http/i, "ws").replace(/\/$/, "") };
   function socketUrl(socket: SocketInfo, values?: SocketVariables, query?: Readonly<Record<string, unknown>>): string {
     const connected = adapter
@@ -242,7 +262,7 @@ export function makeContext(options: ClientOptions): Context {
   }
   const context: Context = {
     close,
-    signal: signal => signal ? AbortSignal.any([life.signal, signal]) : life.signal,
+    signal: callSignal,
     websocket, connect, socketUrl,
   };
   return context;
