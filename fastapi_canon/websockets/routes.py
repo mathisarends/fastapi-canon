@@ -191,12 +191,11 @@ def _provider_prefix(feature: str, path: str) -> str:
 
 
 def inspect_websockets(routes: Sequence[BaseRoute]) -> tuple[WebSocketInfo, ...]:
+    validate_close_reasons(routes)
     websockets: list[WebSocketInfo] = []
     for path, route in iter_contract_routes(routes):
         handler = getattr(route, "endpoint", None)
         endpoint = getattr(handler, ENDPOINT_ATTRIBUTE, None)
-        if isinstance(endpoint, (SocketEndpoint, StreamEndpoint)):
-            mounted_errors(endpoint, getattr(route, "dependencies", ()))
         match endpoint:
             case SocketEndpoint():
                 websockets.append(WebSocketInfo(path, "socket"))
@@ -218,6 +217,13 @@ def inspect_websockets(routes: Sequence[BaseRoute]) -> tuple[WebSocketInfo, ...]
                     )
                 )
     return tuple(websockets)
+
+
+def validate_close_reasons(routes: Sequence[BaseRoute]) -> None:
+    for _, route in iter_contract_routes(routes):
+        endpoint = getattr(getattr(route, "endpoint", None), ENDPOINT_ATTRIBUTE, None)
+        if isinstance(endpoint, (SocketEndpoint, StreamEndpoint)):
+            mounted_errors(endpoint, getattr(route, "dependencies", ()))
 
 
 def _method_names(namespace: OperationGroup) -> Iterable[str]:

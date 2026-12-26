@@ -28,7 +28,7 @@ from .operations import (
     http_routes,
     websocket_routes,
 )
-from .sockets import describe_websockets
+from .sockets import describe_websockets, reject_long_close_reasons
 
 
 class FeatureSource(NamedTuple):
@@ -72,6 +72,7 @@ def describe_composition(
         )
         for (name, router, source), route in zip(sources, effective, strict=True)
     ]
+    reject_long_close_reasons(prepared_router.routes)
     sockets = (
         *_websocket_operations(features, prepared_router, shared_websocket),
         *websocket_operations,
