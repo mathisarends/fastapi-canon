@@ -72,11 +72,14 @@ class Context:
         headers: Mapping[str, str] | None,
         http_client: httpx.AsyncClient | None,
         timeout_seconds: Timeout,
+        retry_attempts: int = 0,
 {% endif %}
     ) -> None:
         self._close_task: asyncio.Task[None] | None = None
 {% if "http" in flags %}
-        self.http = Http(base_url, headers, http_client, auth, timeout_seconds)
+        self.http = Http(
+            base_url, headers, http_client, auth, timeout_seconds, retry_attempts
+        )
         self.auth = self.http.auth
 {% else %}
         self.auth = AuthSession(auth)
@@ -244,6 +247,9 @@ class {{ target.client_name }}{% if root %}(_Root){% endif %}:
         http_client: httpx.AsyncClient | None = None,
         timeout_seconds: Timeout = DEFAULT,
 {% endif %}
+{% if "http" in target.sdk_transports %}
+        retry_attempts: int = 0,
+{% endif %}
     ) -> None:
         self._ctx = Context(
             base_url,
@@ -253,6 +259,9 @@ class {{ target.client_name }}{% if root %}(_Root){% endif %}:
 {% endif %}
 {% if "http" in flags %}
             headers=headers, http_client=http_client, timeout_seconds=timeout_seconds,
+{% endif %}
+{% if "http" in target.sdk_transports %}
+            retry_attempts=retry_attempts,
 {% endif %}
         )
 {% if root %}
