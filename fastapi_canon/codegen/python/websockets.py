@@ -2,18 +2,41 @@ from __future__ import annotations
 
 from itertools import chain
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
-from fastapi_canon.codegen import TargetConfig, UnsupportedContractError
+from fastapi_canon.codegen import (
+    TargetConfig,
+    UnsupportedContractError,
+    pascal_case,
+    python_identifier as parameter,
+)
 from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.codegen.openapi import PythonModels
 from fastapi_canon.sse.codegen import Contract
+from fastapi_canon.websockets.codegen import (
+    PythonClientOptions,
+    build_ir as websocket_ir,
+)
+from fastapi_canon.websockets.codegen.ir import (
+    BinaryStreamDecl,
+    MessageStreamDecl,
+    RouteDecl,
+    SocketDecl,
+    call_inputs,
+    connect_variables,
+    named_error_codes,
+)
+from fastapi_canon.websockets.codegen.options import load_binding
+from fastapi_canon.websockets.codegen.python import (
+    Imports,
+    input_parameter,
+    python_path,
+    render_files,
+    type_annotation,
+)
 
 from .http import PythonMethod, mapping, python_string
 from .transports import PROBLEM_EXPORTS, PythonTransports, exports, stream_transport
-
-if TYPE_CHECKING:
-    from fastapi_canon.websockets.codegen.ir import SocketDecl
 
 
 def render_transports(
@@ -48,26 +71,6 @@ def websocket_transport(
     models: PythonModels,
     catalog: SdkModels,
 ) -> None:
-    from fastapi_canon.codegen import pascal_case  # noqa: PLC0415 -- load the generator only when used
-    from fastapi_canon.websockets.codegen import (  # noqa: PLC0415 -- load the generator only when used
-        PythonClientOptions,
-        build_ir as websocket_ir,
-    )
-    from fastapi_canon.websockets.codegen.ir import (  # noqa: PLC0415 -- load the generator only when used
-        BinaryStreamDecl,
-        MessageStreamDecl,
-        RouteDecl,
-        SocketDecl,
-        connect_variables,
-        named_error_codes,
-    )
-    from fastapi_canon.websockets.codegen.options import load_binding  # noqa: PLC0415 -- load the generator only when used
-    from fastapi_canon.websockets.codegen.python import (  # noqa: PLC0415 -- load the generator only when used
-        Imports,
-        python_path,
-        render_files,
-        type_annotation,
-    )
 
     ir = websocket_ir(catalog.transport_document(document, websocket=True))
     if ir.empty:
@@ -138,12 +141,6 @@ def websocket_transport(
 
 
 def _url_method(op: SocketDecl, path: tuple[str, ...]) -> PythonMethod:
-    from fastapi_canon.codegen import python_identifier as parameter  # noqa: PLC0415 -- load the generator only when used
-    from fastapi_canon.websockets.codegen.ir import call_inputs  # noqa: PLC0415 -- load the generator only when used
-    from fastapi_canon.websockets.codegen.python import (  # noqa: PLC0415 -- load the generator only when used
-        Imports,
-        input_parameter,
-    )
 
     imports = Imports(models_from="..websocket")
     signature = tuple(input_parameter(item, imports) for item in call_inputs(op))

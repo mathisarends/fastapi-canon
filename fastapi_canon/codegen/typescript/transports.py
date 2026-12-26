@@ -6,6 +6,7 @@ from fastapi_canon.codegen.identifiers import (
 )
 from fastapi_canon.codegen.schema_emitter import SharedModels
 from fastapi_canon.codegen.streams import SdkStreams
+from fastapi_canon.sse.codegen import generate_typescript, input_name
 
 from .layout import BODY_INDENT, Code, call
 from .operations import Argument, SdkOperation, operation_doc
@@ -25,7 +26,6 @@ class Transports:
 
 
 def sse_transport(result: Transports, streams: SdkStreams) -> None:
-    from fastapi_canon.sse.codegen import generate_typescript, input_name  # noqa: PLC0415 -- load the generator only when used
 
     ir = streams.contract
     exports = {

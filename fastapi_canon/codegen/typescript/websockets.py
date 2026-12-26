@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from itertools import chain
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any
 
 from fastapi_canon.codegen import (
     SharedModels,
@@ -10,17 +10,31 @@ from fastapi_canon.codegen import (
     schema_name,
     typescript_identifier,
 )
+from fastapi_canon.websockets.codegen import TypeScriptClientOptions, build_ir
+from fastapi_canon.websockets.codegen.ir import (
+    BinaryStreamDecl,
+    MessageStreamDecl,
+    RouteDecl,
+    SocketDecl,
+    connect_variables,
+    named_error_codes,
+    named_types,
+)
+from fastapi_canon.websockets.codegen.options import load_binding
+from fastapi_canon.websockets.codegen.typescript import (
+    call_signature,
+    input_value,
+    render_files,
+    ts_type,
+)
 
 from .layout import BODY_INDENT, Code, call
 from .operations import Argument, SdkOperation, operation_doc
 from .schema import SchemaTypes
 from .transports import MODELS, Transports, include_runtime
 
-if TYPE_CHECKING:
-    from fastapi_canon.websockets.codegen.ir import SocketDecl
 
-
-def websocket_transport(  # noqa: C901, PLR0912, PLR0915 -- renders one file from top to bottom
+def websocket_transport(  # noqa: C901, PLR0912 -- renders one file from top to bottom
     result: Transports,
     document: dict[str, Any],
     types: SchemaTypes,
@@ -28,25 +42,6 @@ def websocket_transport(  # noqa: C901, PLR0912, PLR0915 -- renders one file fro
     bindings: tuple[str, ...],
     contract: Path,
 ) -> None:
-    from fastapi_canon.websockets.codegen import (  # noqa: PLC0415 -- load the generator only when used
-        TypeScriptClientOptions,
-        build_ir,
-    )
-    from fastapi_canon.websockets.codegen.ir import (  # noqa: PLC0415 -- load the generator only when used
-        BinaryStreamDecl,
-        MessageStreamDecl,
-        RouteDecl,
-        SocketDecl,
-        connect_variables,
-        named_error_codes,
-        named_types,
-    )
-    from fastapi_canon.websockets.codegen.options import load_binding  # noqa: PLC0415 -- load the generator only when used
-    from fastapi_canon.websockets.codegen.typescript import (  # noqa: PLC0415 -- load the generator only when used
-        call_signature,
-        render_files,
-        ts_type,
-    )
 
     document = types.models.transport_document(document, websocket=True)
     ir = build_ir(document)
@@ -148,7 +143,6 @@ def websocket_transport(  # noqa: C901, PLR0912, PLR0915 -- renders one file fro
 
 
 def _socket_url(op: SocketDecl, path: tuple[str, ...]) -> SdkOperation:
-    from fastapi_canon.websockets.codegen.typescript import input_value  # noqa: PLC0415 -- load the generator only when used
 
     inputs = (*op.call_variables, *op.query)
     required = any(variable.required for variable in op.call_variables)
