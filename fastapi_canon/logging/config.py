@@ -13,6 +13,7 @@ from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.validation import is_positive_number
 
 from .literals import SecretSource, checked_secrets
+from .names import SecretNames
 
 if TYPE_CHECKING:
     from .redaction import MaskSecrets
@@ -75,7 +76,6 @@ class Redaction:
         object.__setattr__(self, "patterns", _patterns(self.patterns))
 
     def processor(self) -> MaskSecrets:
-        from .names import SecretNames  # noqa: PLC0415 -- load logging parts only when used
         from .redaction import MaskSecrets  # noqa: PLC0415 -- load logging parts only when used
 
         return MaskSecrets(

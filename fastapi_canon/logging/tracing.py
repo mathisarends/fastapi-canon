@@ -1,6 +1,6 @@
 def trace_fields() -> dict[str, str]:
     try:
-        from opentelemetry import trace  # noqa: PLC0415 -- load logging parts only when used
+        from opentelemetry import trace
     except ImportError:
         return {}
     context = trace.get_current_span().get_span_context()

@@ -32,6 +32,7 @@ from .endpoints import (
     StreamEndpoint,
 )
 from .errors import ProtocolDefinitionError
+from .openrpc import render_openrpc
 from .path_params import WebSocketPathParams, iter_input_types
 from .protocol import ServiceProtocol
 from .sockets import SocketProtocol
@@ -59,7 +60,6 @@ class WebSocketContract:
 
     # smelt: ignore-next[typing/untyped-dict-return] -- public OpenRPC document
     def to_openrpc(self) -> dict[str, Any]:
-        from .openrpc import render_openrpc  # noqa: PLC0415 -- load contract rendering only for an export
 
         return render_openrpc(
             self.protocol,

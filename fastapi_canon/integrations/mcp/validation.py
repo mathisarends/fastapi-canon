@@ -59,7 +59,7 @@ def middleware_items(middleware: Iterable[Any]) -> tuple[Any, ...]:
     items = tuple(middleware)
     if not items:
         return items
-    from fastmcp.server.middleware import Middleware  # noqa: PLC0415 -- load the optional dependency only when used
+    from fastmcp.server.middleware import Middleware
 
     if any(not isinstance(item, Middleware) for item in items):
         raise FeatureConfigurationError(
@@ -71,7 +71,7 @@ def middleware_items(middleware: Iterable[Any]) -> tuple[Any, ...]:
 def validate_request_state_security(security: object) -> None:
     if security is None:
         return
-    from mcp.server.request_state import RequestStateSecurity  # noqa: PLC0415 -- load the optional dependency only when used
+    from mcp.server.request_state import RequestStateSecurity
 
     if not isinstance(security, RequestStateSecurity):
         raise FeatureConfigurationError(
@@ -97,7 +97,7 @@ def extension_items(extensions: Iterable[Any]) -> tuple[Any, ...]:
     items = tuple(extensions)
     if not items:
         return items
-    from fastmcp.server.extensions import ServerExtension  # noqa: PLC0415 -- load the optional dependency only when used
+    from fastmcp.server.extensions import ServerExtension
 
     if any(not isinstance(item, ServerExtension) for item in items):
         raise FeatureConfigurationError(
@@ -110,7 +110,7 @@ def icon_items(icons: Iterable[Any]) -> tuple[Any, ...]:
     items = tuple(icons)
     if not items:
         return items
-    from mcp.types import Icon  # noqa: PLC0415 -- load the optional dependency only when used
+    from mcp.types import Icon
 
     if any(not isinstance(item, Icon) for item in items):
         raise FeatureConfigurationError("MCP icons must contain Icon instances")
@@ -135,7 +135,7 @@ def validate_namespace(namespace: object) -> None:
 
 def validate_server(server: object) -> None:
     try:
-        from fastmcp import FastMCP  # noqa: PLC0415 -- load the optional dependency only when used
+        from fastmcp import FastMCP
     except ModuleNotFoundError as error:
         if error.name != "fastmcp":
             raise

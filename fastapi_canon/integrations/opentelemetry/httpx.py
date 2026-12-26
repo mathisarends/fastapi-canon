@@ -26,8 +26,8 @@ def instrument_httpx[T](
     if not telemetry.tracing and not telemetry.metrics:
         yield client
         return
-    from opentelemetry.metrics import NoOpMeterProvider  # noqa: PLC0415 -- load the optional dependency only when used
-    from opentelemetry.trace import NoOpTracerProvider  # noqa: PLC0415 -- load the optional dependency only when used
+    from opentelemetry.metrics import NoOpMeterProvider
+    from opentelemetry.trace import NoOpTracerProvider
 
     from .httpx_tracing import (  # noqa: PLC0415 -- load the optional dependency only when used
         HttpInstrumentationProvider,

@@ -14,6 +14,7 @@ from typing import (
     runtime_checkable,
 )
 
+from dishka import FromComponent, Provider, Scope
 from starlette.types import Scope as ASGIScope
 
 from fastapi_canon.errors import FeatureConfigurationError, MissingDependencyError
@@ -33,7 +34,6 @@ from .factories import takes_service
 from .listing import undeclared_ports
 
 if TYPE_CHECKING:
-    from dishka import Provider
     from opentelemetry._logs import LoggerProvider
     from opentelemetry.metrics import MeterProvider
     from opentelemetry.trace import TracerProvider
@@ -143,7 +143,6 @@ class Telemetry(TelemetryIntegration):
     def provider(
         self, *, component: str = "", service: Service | None = None
     ) -> Provider:
-        from dishka import Provider, Scope  # noqa: PLC0415 -- load the optional dependency only when used
 
         provider = Provider(component=component)
         if not callable(self.sdk):
@@ -391,7 +390,6 @@ def _sdk_resource(
 
 
 def _owned(options: Telemetry) -> Callable[[SdkProviders], Telemetry]:
-    from dishka import FromComponent  # noqa: PLC0415 -- load the optional dependency only when used
 
     def owned(providers: SdkProviders) -> Telemetry:
         return replace(options, sdk=providers)
