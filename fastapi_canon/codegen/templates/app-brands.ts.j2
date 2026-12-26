@@ -1,0 +1,41 @@
+{% if "integer" in brands.values() %}
+function parseInteger(value: unknown, name: string): number {
+  if (typeof value === "string" && /^-?(0|[1-9][0-9]*)$/.test(value)) {
+    value = globalThis.Number(value);
+  }
+  if (typeof value !== "number" || !globalThis.Number.isSafeInteger(value)) {
+    throw new globalThis.TypeError(`Invalid ${name}`);
+  }
+  return value;
+}
+{% endif %}
+{% if "string" in brands.values() %}
+function parseString(value: unknown, name: string): string {
+  if (typeof value !== "string" || !value.trim()) {
+    throw new globalThis.TypeError(`Invalid ${name}`);
+  }
+  return value;
+}
+{% endif %}
+{% if "uuid" in brands.values() %}
+function parseUuid(value: unknown, name: string): string {
+  const pattern = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+  if (typeof value !== "string" || !pattern.test(value)) {
+    throw new globalThis.TypeError(`Invalid ${name}`);
+  }
+  return value;
+}
+{% endif %}
+
+declare const brand: unique symbol;
+{% for name, kind in brands|dictsort(case_sensitive=true) %}
+
+export type {{ name }} = {{ "number" if kind == "integer" else "string" }} & {
+  readonly [brand]: "{{ name }}";
+};
+export const {{ name }} = {
+  parse(value: unknown): {{ name }} {
+    return parse{{ kind|capitalize }}(value, "{{ name }}") as {{ name }};
+  },
+};
+{% endfor %}

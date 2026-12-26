@@ -18,6 +18,7 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
     transports: Transports,
     *,
     models: SdkModels,
+    brands: set[str],
     client_name: str,
 ) -> str:
     if any(f"WebSocket{name}" == client_name for name in transports.websocket_errors):
@@ -28,6 +29,7 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
     runtime = exports - set(models.names.values())
     viewer_types = VIEWER_TYPES if "webrtc" in transports.flags else ()
     for name in (
+        *sorted(brands),
         *viewer_types,
         *transports.stream_types,
         *(f"WebSocket{name}" for name in transports.websocket_errors),
@@ -62,7 +64,9 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
             "./runtime/auth.js",
             "export type",
         ),
-        'export type * from "./models.js";',
+        'export * from "./models.js";'
+        if brands
+        else 'export type * from "./models.js";',
         'export { problemFrom, type ProblemByCode } from "./problems.js";',
         *import_lines(
             [
