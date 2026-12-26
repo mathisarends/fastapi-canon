@@ -31,6 +31,9 @@ from .sse import EventStreamError as EventStreamError
 from .sse import EventStreamParseError as EventStreamParseError
 from .sse import RequestOptions as RequestOptions
 
+StreamPromptErrors = ()
+StreamRunEventsErrors = ()
+
 __all__ = [
     "ApiError",
     "AuthContext",
@@ -56,9 +59,11 @@ __all__ = [
     "RunStarted",
     "StreamPromptError",
     "StreamPromptErrorBody",
+    "StreamPromptErrors",
     "StreamRunEventsDelay",
     "StreamRunEventsError",
     "StreamRunEventsErrorBody",
+    "StreamRunEventsErrors",
     "TokenDelta",
     "TransportError",
     "ValidationIssue",

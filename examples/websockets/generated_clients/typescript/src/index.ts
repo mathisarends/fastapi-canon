@@ -11,7 +11,16 @@ export type {
   AuthCredentials,
 } from "./runtime/auth.js";
 export type * from "./models.js";
-export { problemFrom, type ProblemByCode } from "./problems.js";
+export { problemFrom } from "./problems.js";
+export type {
+  ProblemByCode,
+  BrowserScreencastStartProblem,
+  BrowserTabsOpenProblem,
+  TasksCreateProblem,
+  TasksDeleteProblem,
+  TasksListProblem,
+  TasksUpdatedProblem,
+} from "./problems.js";
 export {
   ApiError,
   ProblemError,

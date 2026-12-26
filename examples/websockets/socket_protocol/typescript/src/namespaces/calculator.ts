@@ -1,4 +1,5 @@
 import { Resource } from "../context.js";
+import { operations } from "../problems.js";
 import type { WebSocketClient } from "../runtime/websocket/client.js";
 import { sockets } from "../runtime/websocket/sockets.js";
 import type { WebSocketRequestOptions } from "../runtime/websocket/core.js";
@@ -9,11 +10,13 @@ export class CalculatorApi extends Resource {
    *
    * WebSocket calculator.operations
    */
-  operations(options?: WebSocketRequestOptions): Promise<string[]> {
+  readonly operations = Object.assign((
+    options?: WebSocketRequestOptions,
+  ): Promise<string[]> => {
     return Resource.context(this).websocket().then(
       (c) => c.calculator.operations(options),
     );
-  }
+  }, { problemFrom: operations.CalculatorOperationsProblem });
 
   /**
    * Evaluate calc commands.
