@@ -12,7 +12,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from time import perf_counter
 
-# smelt: ignore-next[api/forbidden-module-import] -- Timing phases.
+# smelt: ignore-next[api/forbidden-module-import] -- times indexing and checking apart
 from fastapi_canon.checks import CheckContracts, SourceIndex
 
 _ROOT = Path(__file__).resolve().parents[1]

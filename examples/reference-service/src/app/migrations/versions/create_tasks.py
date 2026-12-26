@@ -7,7 +7,6 @@ branch_labels = None
 depends_on = None
 
 
-# smelt: ignore-next[complexity/unused-definition] -- Alembic loads this by path.
 def upgrade() -> None:
     op.create_table(
         "tasks",
@@ -20,6 +19,5 @@ def upgrade() -> None:
     op.create_index("ix_tasks_user_id", "tasks", ["user_id"])
 
 
-# smelt: ignore-next[complexity/unused-definition] -- Alembic loads this by path.
 def downgrade() -> None:
     op.drop_table("tasks")

@@ -230,7 +230,7 @@ class Telemetry(TelemetryIntegration):
         if not any((self.tracing, self.metrics, self.logs, self.port_metrics)):
             return None
         try:
-            # smelt: ignore-next[architecture/import-cycle] -- factory cycle
+            # smelt: ignore-next[architecture/import-cycle] -- native reads Telemetry
             from .native import (  # noqa: PLC0415 -- load the optional dependency only when used
                 install,
                 validate_app,

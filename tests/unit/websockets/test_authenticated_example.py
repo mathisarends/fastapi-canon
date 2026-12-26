@@ -1,12 +1,10 @@
 import time
-from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketDenialResponse
 from starlette.websockets import WebSocketDisconnect
 
-import fastapi_canon.websockets.connection as connection_module
 from examples.websockets.authenticated import Login, Sessions, create_app
 
 
@@ -24,18 +22,9 @@ def test_authentication_rejects_before_accept(headers, status):
         assert denied.value.status_code == status
 
 
-def test_authenticated_calls_and_expiry(monkeypatch):
-    timers = []
-
-    def schedule(timestamp, callback):
-        timers.append((timestamp, callback))
-        return SimpleNamespace(cancel=lambda: None)
-
-    # smelt: ignore-next[tests/private-access] -- fires expiry on demand
-    monkeypatch.setattr(connection_module, "_schedule_expiry", schedule)
-    expiry = (
-        time.time() + 3600
-    )  # smelt: ignore[tests/nondeterministic-data] -- logins expire by wall clock
+def test_authenticated_calls_and_expiry(expiry_clock):
+    # smelt: ignore-next[tests/nondeterministic-data] -- logins expire by wall clock
+    expiry = time.time() + 3600
     app = create_app()
     with TestClient(app) as client:
         sessions = client.portal.call(app.state.dishka_container.get, Sessions)
@@ -47,8 +36,9 @@ def test_authenticated_calls_and_expiry(monkeypatch):
         ) as socket:
             socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "account.whoami"})
             assert socket.receive_json()["result"] == "grace"
-            assert timers[-1][0] == login.expires_at
-            client.portal.call(timers[-1][1])
+            timer = expiry_clock.get_nowait()
+            assert timer.timestamp == login.expires_at
+            client.portal.call(timer.callback)
             with pytest.raises(WebSocketDisconnect) as closed:
                 socket.receive_json()
             assert closed.value.code == 1008

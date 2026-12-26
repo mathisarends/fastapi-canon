@@ -380,7 +380,7 @@ def test_github_release_requires_successful_ci_for_exact_commit(
         )
 
 
-# smelt: ignore-next[tests/excess-patches] -- GitHub and PyPI
+# smelt: ignore-next[tests/excess-patches] -- replaces the GitHub and PyPI requests
 def test_existing_pypi_version(
     release_repo: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
