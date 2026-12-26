@@ -431,9 +431,8 @@ def _validate_polling(
     concurrency: Option[int],
     wakeup: _Wakeup | None,
 ) -> None:
-    if source is None and (
-        poll_seconds != 1.0 or concurrency != 1 or wakeup is not None
-    ):
+    polls = poll_seconds != 1.0 or concurrency != 1
+    if source is None and (polls or wakeup is not None):
         raise FeatureConfigurationError("Background polling options require a source")
 
 

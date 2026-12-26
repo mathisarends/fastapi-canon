@@ -163,14 +163,15 @@ def validation_issues(
             and location[:1] == ("body",)
             and error.get("type") != "json_invalid"
         ):
-            path.append("body")
-            path.extend(
+            body_location = (
                 location[1:]
                 if inputs is None
                 else _input_location(
                     location[1:], inputs, error, missing=code == "required"
                 )
             )
+            path.append("body")
+            path.extend(body_location)
         elif (
             source is None
             and location
@@ -222,11 +223,9 @@ def _location(error: Mapping[str, object]) -> tuple[str | int, ...]:
 
 def _is_schema_label(part: str) -> bool:
     label, separator, _ = part.partition("[")
-    return (
-        bool(separator)
-        and part.endswith("]")
-        and (label in _SCHEMA_LABELS or "function-" in part)
-    )
+    if not separator or not part.endswith("]"):
+        return False
+    return label in _SCHEMA_LABELS or "function-" in part
 
 
 def _description(error: Mapping[str, object]) -> _IssueDescription:

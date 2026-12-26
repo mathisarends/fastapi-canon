@@ -98,17 +98,18 @@ def _load(path: Path, override: str | None) -> ApplicationConfig:
             f"{path}: checks.composition.app must be a nonempty string"
         )
     fail_on_warning = _threshold(composition, "composition", path)
-    return ApplicationConfig(
-        name=name,
-        path=path,
-        errors=None if errors is None else _errors(errors, path),
-        composition=None
+    error_check = None if errors is None else _errors(errors, path)
+    composition_check = (
+        None
         if app is None
         else CompositionCheckConfig(
             app=app,
             require_complete=_flag(composition, "require-complete", path),
             fail_on_warning=fail_on_warning,
-        ),
+        )
+    )
+    return ApplicationConfig(
+        name=name, path=path, errors=error_check, composition=composition_check
     )
 
 

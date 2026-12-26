@@ -3,7 +3,7 @@ repos:
     hooks:
       - id: smelt
         name: Smelt architecture and test policies
-        entry: uv run --locked smelt check --config smelt.yml --fail-on warning
+        entry: uv run --locked smelt check
         language: system
         pass_filenames: false
         always_run: true

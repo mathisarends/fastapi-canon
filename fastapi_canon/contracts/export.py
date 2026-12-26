@@ -57,6 +57,12 @@ class Contracts:
         return self.documents.get("openrpc")
 
 
+def _distinct_kinds(kinds: tuple[object, ...]) -> bool:
+    if not kinds or len(set(kinds)) != len(kinds):
+        return False
+    return all(isinstance(kind, str) and bool(kind) for kind in kinds)
+
+
 def export_contracts(
     app: FastAPI,
     *,
@@ -67,11 +73,7 @@ def export_contracts(
     if not isinstance(app, FastAPI):
         raise TypeError("export_contracts requires a FastAPI application")
     selected = None if kinds is None else tuple(kinds)
-    if selected is not None and (
-        not selected
-        or len(set(selected)) != len(selected)
-        or any(not isinstance(kind, str) or not kind for kind in selected)
-    ):
+    if selected is not None and not _distinct_kinds(selected):
         raise ConfigurationError(
             "kinds must contain unique, nonempty contract kind names"
         )

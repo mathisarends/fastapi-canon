@@ -72,7 +72,7 @@ def websocket_transport(
     )
 
     ir = websocket_ir(catalog.transport_document(document, websocket=True))
-    if not (ir.operations or ir.message_streams or ir.binary_streams or ir.sockets):
+    if ir.empty:
         return
     if not ir.connections and not ir.dedicated_only:
         raise UnsupportedContractError(

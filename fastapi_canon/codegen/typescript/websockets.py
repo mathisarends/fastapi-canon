@@ -50,7 +50,7 @@ def websocket_transport(
 
     document = types.models.transport_document(document, websocket=True)
     ir = build_ir(document)
-    if not (ir.operations or ir.message_streams or ir.binary_streams or ir.sockets):
+    if ir.empty:
         return
     if not ir.connections and not ir.dedicated_only:
         raise UnsupportedContractError(
@@ -121,13 +121,16 @@ def websocket_transport(
         path_variables = {
             variable.name: ts_type(variable.type, _model) for variable in variables
         }
+        session_path = (
+            None
+            if session is None
+            else tuple(map(typescript_identifier, session.split(".")))
+        )
         result.operations.append(
             SdkOperation(
                 path=path,
                 source="websocket:" + op.wire_name,
-                session=None
-                if session is None
-                else tuple(map(typescript_identifier, session.split("."))),
+                session=session_path,
                 connection=connection,
                 path_variables=path_variables,
                 arguments=arguments,

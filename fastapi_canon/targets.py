@@ -59,11 +59,11 @@ def load_reference(reference: str, *, root: Path) -> Any:
 def resolve_reference(reference: str) -> Any:
     module, separator, attribute = reference.partition(":")
     attributes = attribute.split(".")
+    is_path = "/" in module or "\\" in module
+    importable = not is_path and all(module.split("."))
     if (
         not separator
-        or "/" in module
-        or "\\" in module
-        or not all(module.split("."))
+        or not importable
         or not all(part.isidentifier() for part in attributes)
     ):
         raise ConfigurationError(
@@ -87,11 +87,8 @@ def resolve_reference(reference: str) -> Any:
 
 
 def _import_hint(module: str, error: BaseException) -> str:
-    if (
-        isinstance(error, ModuleNotFoundError)
-        and error.name
-        and (module == error.name or module.startswith(error.name + "."))
-    ):
+    missing = error.name if isinstance(error, ModuleNotFoundError) else None
+    if missing and (module == missing or module.startswith(missing + ".")):
         return "Check the module path and the configured project directory."
     if isinstance(error, SyntaxError) and error.filename:
         location = f"{Path(error.filename).name}:{error.lineno}"
@@ -118,11 +115,9 @@ def _resolve_factory(value: Any, reference: str) -> Any:
     call = inspect.getattr_static(type(value), "__call__", None)
     if inspect.iscoroutinefunction(value) or inspect.iscoroutinefunction(call):
         raise TypeError(f"{reference!r} must use a synchronous app factory")
-    if (
-        inspect.isgeneratorfunction(value)
-        or inspect.isasyncgenfunction(value)
-        or inspect.isgeneratorfunction(call)
-        or inspect.isasyncgenfunction(call)
+    if any(
+        inspect.isgeneratorfunction(item) or inspect.isasyncgenfunction(item)
+        for item in (value, call)
     ):
         raise TypeError(f"{reference!r} cannot use a generator factory")
     try:

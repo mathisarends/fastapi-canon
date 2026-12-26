@@ -69,13 +69,7 @@ def call_gates(
                         "Use HTTPConnection or Inject[T]."
                     )
                 inputs.append(name)
-            elif (
-                name not in hints
-                or injected_parameter(name, hints[name]) is not None
-                or isinstance(parameter.default, Depends)
-                or any(isinstance(item, Depends) for item in get_args(annotation))
-                or _base_type(annotation) != _base_type(hints[name])
-            ):
+            elif not _binds_argument(parameter, annotation, hints):
                 raise ProtocolDefinitionError(
                     f"Gate for {operation!r} cannot bind {name!r}. "
                     "Use Inject[T] or a matching typed operation argument."
@@ -84,6 +78,19 @@ def call_gates(
                 inputs.append(name)
         gates.append(CallGate(step, tuple(inputs), tuple(injected)))
     return tuple(gates)
+
+
+def _binds_argument(
+    parameter: inspect.Parameter, annotation: object, hints: Mapping[str, Any]
+) -> bool:
+    name = parameter.name
+    if name not in hints or injected_parameter(name, hints[name]) is not None:
+        return False
+    if isinstance(parameter.default, Depends) or any(
+        isinstance(item, Depends) for item in get_args(annotation)
+    ):
+        return False
+    return bool(_base_type(annotation) == _base_type(hints[name]))
 
 
 async def authorize(

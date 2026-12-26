@@ -23,6 +23,7 @@ from fastapi_canon.integration import (
     WebRTCIntegration,
     integration_kind,
 )
+from fastapi_canon.validation import is_single_line
 
 if TYPE_CHECKING:
     from .inputs import Database, Mcp, Telemetry, WebRTC
@@ -222,6 +223,14 @@ def sequence_items[ItemT](
         expected = f" of {kind} instances" if kind else ""
         raise FeatureConfigurationError(f"{name} must be a sequence{expected}")
     return tuple(values)
+
+
+def single_line_name(value: object, owner: str) -> str:
+    if not is_single_line(value):
+        raise FeatureConfigurationError(
+            f"{owner} name must be a non-empty, single-line string"
+        )
+    return value
 
 
 def _instrumentation(

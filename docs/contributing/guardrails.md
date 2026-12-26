@@ -1,19 +1,19 @@
 # Guardrails
 
-[smelt.yml](../../smelt.yml) extends Smelt's House Policy. Warnings fail CI.
+[smelt.yml](../../smelt.yml) extends the shared [Smelt Policy](../../.smelt/base.yml). Every
+finding fails CI.
 
 ## Run the policy
 
 ```console
-uv run --frozen smelt context fastapi_canon.error.registry
-uv run --frozen smelt check --config smelt.yml --changed --fail-on warning
-uv run --frozen smelt check --config smelt.yml --fail-on warning
+uv run --frozen smelt check --changed
+uv run --frozen smelt check
 uv run --frozen smelt explain tests/excess-patches
 ```
 
 ## What the policy expects
 
-`smelt context <path>` lists the rules for a file. `smelt explain <rule>` shows the fix.
+`smelt explain <rule>` shows the reason and the fix.
 
 | Instead of | Write |
 | --- | --- |
@@ -49,12 +49,14 @@ broad exclusions or weaker rules. Every suppression and test skip needs a reason
 
 ## Upgrade Smelt
 
-1. Pin `smelt-cli` and `house-policy` in `pyproject.toml` and update the schema URL in
-   `smelt.yml`.
-2. Follow the [Smelt upgrade guide](https://github.com/mathisarends/smelt/blob/v0.34.0/docs/upgrading.md).
-3. Refresh the skill and run the full policy:
+1. Pin `smelt-cli[policy]` in `pyproject.toml` and run `uv lock`.
+2. Follow the [Smelt upgrade guide](https://github.com/mathisarends/smelt/blob/v0.36.0/docs/upgrading.md).
+3. Refresh the managed files and remove settings that repeat the policy:
 
 ```console
+uv run --frozen smelt policy sync
 uv run --frozen smelt skill install --force
-uv run --frozen smelt rules --unconfigured --counts
+uv run --frozen smelt policy show
 ```
+
+Never edit `.smelt/` or `.agents/skills/smelt` by hand. Keep Canon's rules in `smelt.yml`.

@@ -94,12 +94,9 @@ class SchemaTypes:
         ]
         if not constraints:
             return node
-        if (
-            len(constraints) > 1
-            or "properties" in node
-            or "items" in node
-            or ("type" in node and constraints[0] not in {"const", "enum"})
-        ):
+        nested = "properties" in node or "items" in node
+        typed = "type" in node and constraints[0] not in {"const", "enum"}
+        if len(constraints) > 1 or nested or typed:
             parts: list[JsonValue] = [{key: node.pop(key)} for key in constraints]
             return {"allOf": [*parts, node]}
         return node

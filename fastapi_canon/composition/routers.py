@@ -34,12 +34,8 @@ def validate_root_router(router: APIRouter) -> None:
             "or declare the connection on a feature router."
         )
     has_mcp = isinstance(router, HttpRouter) and router.mcp.operations
-    if (
-        router.routes
-        or any(webrtc_sessions((router,)))
-        or has_mcp
-        or (sockets is not None and sockets.has_operations)
-    ):
+    has_operations = has_mcp or (sockets is not None and sockets.has_operations)
+    if router.routes or any(webrtc_sessions((router,))) or has_operations:
         raise FeatureConfigurationError(
             "router_factory must return a fresh APIRouter without routes or "
             "operations. Declare them on a feature router."

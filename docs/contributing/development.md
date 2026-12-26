@@ -7,13 +7,12 @@ Use Python 3.12–3.15, uv 0.9.2 or newer, Node.js 24 and pnpm 12.14.0.
 ```console
 uv sync --frozen --all-groups
 pnpm install --frozen-lockfile --ignore-scripts
-uv run --frozen smelt context <module-or-path>
 ```
 
 ## Check changes
 
 ```console
-uv run --frozen smelt check --config smelt.yml --changed --fail-on warning --format json
+uv run --frozen smelt check --changed
 uv run --frozen python scripts/check.py all
 uv run --frozen pre-commit run --config .pre-commit-config.yml --all-files
 ```

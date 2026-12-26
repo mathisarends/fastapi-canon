@@ -21,6 +21,7 @@ from .syntax import (
     executed_nodes,
     exit_suppression,
     exits,
+    has_two_arguments,
     is_generator,
     is_super_call,
     pattern_names,
@@ -457,14 +458,12 @@ class ContractAnalyzer:
             ]
         narrowed = env
         for item in tests:
-            if not (
-                isinstance(item, ast.Call)
-                and len(item.args) == 2
-                and not item.keywords
-                and isinstance(item.args[0], ast.Name | ast.Attribute)
-                and self.source.resolve(item.func, function.module, env)
-                == "builtins.isinstance"
-            ):
+            if not isinstance(item, ast.Call) or not has_two_arguments(item):
+                continue
+            if not isinstance(item.args[0], ast.Name | ast.Attribute):
+                continue
+            called = self.source.resolve(item.func, function.module, env)
+            if called != "builtins.isinstance":
                 continue
             name = self.source.resolve(item.args[1], function.module, env)
             if not name:
@@ -559,11 +558,9 @@ class ContractAnalyzer:
             self.source.resolve(exception.func, function.module, env) == value.name
         )
         name = value.name
-        if (
-            name
-            and not (value.instance and not constructed and name in _BROAD_EXCEPTIONS)
-            and self.source.exception(name)
-        ):
+        caught = value.instance and not constructed
+        broad = caught and name in _BROAD_EXCEPTIONS
+        if name and not broad and self.source.exception(name):
             flow.add_escape(_Escape(name, (function.name,), node.lineno))
         elif not (name and self.source.library(name)):
             flow.add_unknown(
@@ -965,12 +962,7 @@ class ContractAnalyzer:
             owner = self._receiver_class(func.value, function, env)
             receiver = self.source.infer(func.value, function.module, env)
             method = self.source.method(owner, func.attr) if owner else None
-            if (
-                owner is not None
-                and method is not None
-                and isinstance(method.node, ast.FunctionDef | ast.AsyncFunctionDef)
-                and not self.source.getter(method)
-            ):
+            if owner is not None and method is not None and self._plain_method(method):
                 flow.extend(
                     self._method_call(
                         node,
@@ -1045,6 +1037,11 @@ class ContractAnalyzer:
             flow.extend(self._callback(argument, function, env, stack=stack))
         return flow
 
+    def _plain_method(self, method: SourceDefinition) -> bool:
+        return isinstance(
+            method.node, ast.FunctionDef | ast.AsyncFunctionDef
+        ) and not self.source.getter(method)
+
     def _accepting(self, node: ast.Call, name: str) -> list[str]:
         result = []
         for candidate in self.source.candidates(name):
@@ -1052,19 +1049,18 @@ class ContractAnalyzer:
             if definition is None:
                 owner = candidate.rpartition(".")[0]
                 field = self.source.fields(owner).get(name)
-                held = self.source.definition(field.name) if field else None
-                if (
-                    field is not None
-                    and field.instance
-                    and held is not None
-                    and isinstance(held.node, ast.ClassDef)
-                    and self.source.method(held.name, "__call__") is None
-                ):
+                if field is not None and self._uncallable_instance(field):
                     continue
             elif not _accepts(definition, node, bound=not self._unbound(definition)):
                 continue
             result.append(candidate)
         return result
+
+    def _uncallable_instance(self, field: SymbolValue) -> bool:
+        held = self.source.definition(field.name)
+        if held is None or not isinstance(held.node, ast.ClassDef):
+            return False
+        return field.instance and self.source.method(held.name, "__call__") is None
 
     def _unbound(self, definition: SourceDefinition) -> bool:
         node = definition.node
@@ -1110,19 +1106,20 @@ class ContractAnalyzer:
             assert isinstance(definition.node, ast.ClassDef)
             for member in definition.node.body:
                 getter = definitions.get(f"{name}.{getattr(member, 'name', '')}")
-                if (
-                    getter is None
-                    or self.source.abstract(getter)
-                    or not (
-                        self.source.getter(getter)
-                        or getter.node.name in {"__getattr__", "__getattribute__"}
-                    )
-                ):
+                if getter is None or not self._computes_attribute(getter):
                     continue
                 flow.extend(
                     self._traced(function, self.function(getter, stack, receiver=name))
                 )
         return flow
+
+    def _computes_attribute(self, definition: SourceDefinition) -> bool:
+        if self.source.abstract(definition):
+            return False
+        return self.source.getter(definition) or definition.node.name in {
+            "__getattr__",
+            "__getattribute__",
+        }
 
     def _method_call(
         self,
@@ -1617,12 +1614,9 @@ class ContractAnalyzer:
                 if self.source.infer(target, function.module, env).instance:
                     return None
                 return definition.name if not awaited else None
-            if (
-                isinstance(definition.node, ast.FunctionDef | ast.AsyncFunctionDef)
-                and isinstance(definition.node, ast.AsyncFunctionDef) == awaited
-                and not is_generator(definition.node)
-                and definition.node.returns
-            ):
+            if isinstance(definition.node, ast.AsyncFunctionDef) != awaited:
+                return None
+            if definition.node.returns and not is_generator(definition.node):
                 returned = self.source.annotation(
                     definition.node.returns, definition.module
                 )

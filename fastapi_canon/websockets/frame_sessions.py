@@ -42,11 +42,12 @@ def request_session_close(
     *,
     raw_close_code: int | None,
 ) -> None:
-    if not session.close_event.is_set() or (
+    fails_after_normal_close = (
         not session.client_closed
         and session.close_value[0] == ConnectionClose.NORMAL
-        and (code != ConnectionClose.NORMAL)
-    ):
+        and code != ConnectionClose.NORMAL
+    )
+    if fails_after_normal_close or not session.close_event.is_set():
         session.close_value = (code, reason)
         session.connection.record_close(code, reason, raw_close_code)
         session.close_event.set()

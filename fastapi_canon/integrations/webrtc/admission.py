@@ -103,10 +103,10 @@ async def opening(timeout_seconds: float) -> AsyncGenerator[float, None]:
 
 
 async def accept_peer(socket: WebSocket, peer: Peer, hello: Hello) -> float | None:
-    if isinstance(peer, SignalingPeer) and (
-        peer.offerer != hello.offerer
-        or peer.audio != hello.audio
-        or peer.video != hello.video
+    requested = (hello.offerer, hello.audio, hello.video)
+    if (
+        isinstance(peer, SignalingPeer)
+        and (peer.offerer, peer.audio, peer.video) != requested
     ):
         raise HTTPException(502, "Incompatible upstream WebRTC session")
     expires_at = credential_deadline(socket)

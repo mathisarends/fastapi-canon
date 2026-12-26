@@ -259,10 +259,13 @@ class CheckContracts:
         self.source.reset_usage({module})
         name = self.source.resolve(handler, module) if handler is not None else None
         function = self.source.definition(name or "")
-        operation = _CheckOperation(
+        label = (
             name
             if function is not None and name
-            else ast.unparse(handler if handler is not None else declaration),
+            else ast.unparse(handler if handler is not None else declaration)
+        )
+        operation = _CheckOperation(
+            label,
             str(self.source.paths[module]),
             declaration.lineno,
             transport=transport,
@@ -435,12 +438,12 @@ class CheckContracts:
             return operation
         if self._foreign(target, function, owners):
             return None
-        self._unknown(
-            operation,
+        reason = (
             "nested handler declarations require runtime factory execution"
             if nested
-            else f"unresolved or unsupported declaration of {ast.unparse(target.value)}",
+            else f"unresolved or unsupported declaration of {ast.unparse(target.value)}"
         )
+        self._unknown(operation, reason)
         return operation
 
     def _handler_contract(
@@ -511,15 +514,15 @@ class CheckContracts:
         router: tuple[str, ast.Call],
     ) -> None:
         ancestors = self._router_ancestors(router[1], operation)
+        admission = [*ancestors, router]
+        layers = admission if operation.transport == "webrtc" else [router]
         self._operation(
             operation,
             declaration.function,
             declaration.call,
-            layers=[*ancestors, router]
-            if operation.transport == "webrtc"
-            else [router],
+            layers=layers,
             module=declaration.module,
-            admission=[*ancestors, router],
+            admission=admission,
             handshake=True,
             iterated=True,
         )
@@ -751,11 +754,10 @@ class CheckContracts:
             chain.from_iterable(self.source.mro(name) or (name,) for name in escaping)
         )
         for exception, error in own.items():
-            if (
-                exception not in definitions
-                or exception in raised
-                or error in gated.values()
-                or escaping.intersection(self.source.mro(exception) or ())
+            if exception not in definitions or exception in raised:
+                continue
+            if error in gated.values() or escaping.intersection(
+                self.source.mro(exception) or ()
             ):
                 continue
             operation.report(

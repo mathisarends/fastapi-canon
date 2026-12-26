@@ -15,6 +15,7 @@ from .error.types import (
 )
 from .errors import ConfigurationError, ResponseConfigurationError
 from .media_types import normalize_media_type
+from .validation import is_single_line
 
 type ResponseHeaders = Sequence[str] | Mapping[str, OpenAPIHeader]
 
@@ -162,12 +163,7 @@ def _validate_status(value: object) -> int:
 
 
 def _validate_description(value: object) -> str:
-    if (
-        not isinstance(value, str)
-        or not value.strip()
-        or "\r" in value
-        or "\n" in value
-    ):
+    if not is_single_line(value):
         msg = "response description must be a non-empty, single-line string"
         raise ResponseConfigurationError(msg)
     return value

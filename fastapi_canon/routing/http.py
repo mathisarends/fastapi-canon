@@ -276,6 +276,12 @@ class HttpRouter(APIRouter):
         for error in self.gate_errors:
             error_origins[str(id(error))] = "router.requires"
 
+        empty_response_status = (
+            response.status
+            if response is not None and response.media_type is None
+            else None
+        )
+
         def register(endpoint: CallableT) -> CallableT:
             configured: NativeAPIRouteKwargs = {
                 **kwargs,
@@ -285,11 +291,7 @@ class HttpRouter(APIRouter):
                     error_origins,
                     endpoint,
                     self.error_registry,
-                    empty_response_status=(
-                        response.status
-                        if response is not None and response.media_type is None
-                        else None
-                    ),
+                    empty_response_status=empty_response_status,
                 ),
             }
             return super(HttpRouter, self).api_route(

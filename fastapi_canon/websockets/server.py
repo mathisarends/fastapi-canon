@@ -164,11 +164,9 @@ class WebSocketServer:
                 return None
             if waiting is not None and waiting.expired():
                 return RequestTimeoutError()
-            if (
-                error.args
-                and error.args[0] is CLIENT_CANCEL
-                and (self._connection is None or self._connection.close_code is None)
-            ):
+            if not error.args or error.args[0] is not CLIENT_CANCEL:
+                return None
+            if self._connection is None or self._connection.close_code is None:
                 return RequestCancelledError()
             return None
 
@@ -388,9 +386,8 @@ def _request_method(raw_request: object) -> str | None:
 
 
 def _looks_like_notification(raw_request: object) -> bool:
-    return (
-        isinstance(raw_request, dict)
-        and "id" not in raw_request
-        and raw_request.get("jsonrpc") == "2.0"
-        and isinstance(raw_request.get("method"), str)
+    if not isinstance(raw_request, dict) or "id" in raw_request:
+        return False
+    return raw_request.get("jsonrpc") == "2.0" and isinstance(
+        raw_request.get("method"), str
     )

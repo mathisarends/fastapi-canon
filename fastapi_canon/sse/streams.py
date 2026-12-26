@@ -238,12 +238,16 @@ def _check_options(options: Mapping[str, object]) -> None:
             f"{changed} would change the event stream's exported contract"
         )
     status = options.get("status_code")
-    if status is not None and (
-        not isinstance(status, int) or not 200 <= status < 300 or status in (204, 205)
-    ):
+    if status is not None and not _allows_body(status):
         raise ConfigurationError(
             "Event stream status_code must be a successful integer status with a body"
         )
+
+
+def _allows_body(status: object) -> bool:
+    if not isinstance(status, int) or status in (204, 205):
+        return False
+    return 200 <= status < 300
 
 
 def _changed_serialization(options: Mapping[str, object]) -> str | None:

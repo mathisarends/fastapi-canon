@@ -17,11 +17,7 @@ def validate_factories(*, auth_factory: object, middleware_factory: object) -> N
         ("middleware_factory", middleware_factory),
     )
     for parameter, factory in factories:
-        if factory is not None and (
-            not callable(factory)
-            or iscoroutinefunction(factory)
-            or iscoroutinefunction(type(factory).__call__)
-        ):
+        if factory is not None and not _is_synchronous(factory):
             raise FeatureConfigurationError(
                 f"MCP {parameter} must be a synchronous callable or None"
             )
@@ -53,6 +49,12 @@ def validate_texts(
             )
 
 
+def _is_synchronous(factory: object) -> bool:
+    return callable(factory) and not (
+        iscoroutinefunction(factory) or iscoroutinefunction(type(factory).__call__)
+    )
+
+
 def middleware_items(middleware: Iterable[Any]) -> tuple[Any, ...]:
     items = tuple(middleware)
     if not items:
@@ -78,9 +80,8 @@ def validate_request_state_security(security: object) -> None:
 
 
 def validate_cache(ttl: Any, scope: Any) -> None:
-    if ttl is not None and (
-        isinstance(ttl, bool) or not isinstance(ttl, int) or ttl <= 0
-    ):
+    valid_ttl = isinstance(ttl, int) and not isinstance(ttl, bool) and ttl > 0
+    if ttl is not None and not valid_ttl:
         raise FeatureConfigurationError(
             "MCP cache_ttl_seconds must be a positive number of seconds or None"
         )
@@ -117,12 +118,8 @@ def icon_items(icons: Iterable[Any]) -> tuple[Any, ...]:
 
 
 def endpoint_path(path: str) -> str:
-    if (
-        not isinstance(path, str)
-        or not path.startswith("/")
-        or path == "/"
-        or _has_invalid_segments(path)
-    ):
+    absolute = isinstance(path, str) and path.startswith("/")
+    if not absolute or path == "/" or _has_invalid_segments(path):
         raise FeatureConfigurationError(
             "MCP path must be an absolute non-root URL path"
         )

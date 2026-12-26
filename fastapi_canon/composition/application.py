@@ -153,14 +153,14 @@ class Composition(CompositionConfig):
     ) -> Composition:
         groups = select_bundles(self.bundles, bundles)
         selected = selected_feature_names(self.all_features, groups, features)
+        if integrations is Inherit.DEFAULT:
+            integrations = self.integrations
         settings = AppSettings(
             database=self.database if database is Inherit.DEFAULT else database,
             telemetry=self.telemetry if telemetry is Inherit.DEFAULT else telemetry,
             mcp=self.mcp if mcp is Inherit.DEFAULT else mcp,
             webrtc=self.webrtc if webrtc is Inherit.DEFAULT else webrtc,
-            integrations=self.integrations
-            if integrations is Inherit.DEFAULT
-            else integrations,
+            integrations=integrations,
         )
         services = app_services(settings)
         enabled = enabled_kinds(services.all_integrations)

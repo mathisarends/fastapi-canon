@@ -20,8 +20,19 @@ def is_dotted(node: ast.expr) -> bool:
 
 
 def has_parameters(args: ast.arguments) -> bool:
-    return bool(
-        args.posonlyargs or args.args or args.kwonlyargs or args.vararg or args.kwarg
+    named = [*args.posonlyargs, *args.args, *args.kwonlyargs]
+    return bool(named or args.vararg or args.kwarg)
+
+
+def has_two_arguments(node: ast.Call) -> bool:
+    return len(node.args) == 2 and not node.keywords
+
+
+def is_docstring(statement: ast.stmt) -> bool:
+    return (
+        isinstance(statement, ast.Expr)
+        and isinstance(statement.value, ast.Constant)
+        and isinstance(statement.value.value, str)
     )
 
 

@@ -23,6 +23,7 @@ _FULL = {
     [
         pytest.param(["README.md"], {"static"}, id="readme"),
         pytest.param(["AGENTS.md"], {"static"}, id="agent-instructions"),
+        pytest.param([".smelt/ruff.toml"], {"static"}, id="shared-policy"),
         pytest.param(["docs/01-start.md"], {"static"}, id="first-guide"),
         pytest.param(["docs/12-mcp.md"], {"static"}, id="mcp-guide"),
         pytest.param(["docs/sse/01-clients.md"], {"static"}, id="nested-guide"),

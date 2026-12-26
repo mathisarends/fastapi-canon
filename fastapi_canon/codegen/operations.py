@@ -95,7 +95,8 @@ class SdkOperations:
                 + ", ".join(sorted(remaining))
             )
         result = {**document, "paths": paths}
-        if (wanted or selected or target.transports) and "components" in document:
+        filtered = wanted or selected or target.transports
+        if filtered and "components" in document:
             result["components"] = dict(document["components"])
             retain_referenced_schemas(result)
         return result

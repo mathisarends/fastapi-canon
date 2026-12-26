@@ -198,6 +198,8 @@ def requested_installation(
     finalizers: IntegrationFinalizers,
     background: BackgroundOptions | None,
 ) -> Installation:
+    router_factory = composition.router_factory
+    router_factory_id = id(router_factory) if router_factory is not None else None
     return Installation(
         background=background,
         integration_ids=tuple(
@@ -211,12 +213,8 @@ def requested_installation(
         features=composition.all_features,
         feature_ids=tuple(id(feature) for feature in composition.all_features),
         errors=composition.errors,
-        router_factory=composition.router_factory,
-        router_factory_id=(
-            id(composition.router_factory)
-            if composition.router_factory is not None
-            else None
-        ),
+        router_factory=router_factory,
+        router_factory_id=router_factory_id,
         override_ids=tuple(id(source) for source in composition.overrides),
         middleware_ids=tuple(id(entry) for entry in composition.middleware),
         outer_middleware_ids=tuple(id(entry) for entry in composition.outer_middleware),

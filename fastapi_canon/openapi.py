@@ -209,12 +209,12 @@ def _fits_fields(node: dict[str, object], shape: str) -> bool:
     if shape == "response":
         return "description" in node
     if shape == "parameter":
+        if node.get("style") == "cookie":
+            return False
         location = node.get("in")
         only_query = {"allowEmptyValue", "allowReserved"} & node.keys()
-        return (
-            location in ("query", "header", "path", "cookie")
-            and (location == "query" or not only_query)
-            and node.get("style") != "cookie"
+        return location == "query" or (
+            location in ("header", "path", "cookie") and not only_query
         )
     return True
 

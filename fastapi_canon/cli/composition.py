@@ -23,13 +23,19 @@ from .application import application_target, installed_application
 
 def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
     command = "inspect" if inspect else "check composition"
+    description = (
+        "Describe the installed composition of an application or synchronous app factory."
+        if inspect
+        else "Check a Composition or the application selected by --app."
+    )
+    app_help = (
+        "module:app or module:factory; dotted attributes are supported"
+        if inspect
+        else "Check module:app or a synchronous factory called without arguments. With --composition only, the default is a fresh FastAPI app."
+    )
     parser = argparse.ArgumentParser(
         prog=f"fastapi-canon {command}",
-        description=(
-            "Describe the installed composition of an application or synchronous app factory."
-            if inspect
-            else "Check a Composition or the application selected by --app."
-        ),
+        description=description,
         epilog=(
             "Imports and synchronous app factories execute application code. The lifespan is never entered. "
             + (
@@ -40,14 +46,7 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
             )
         ),
     )
-    parser.add_argument(
-        "--app",
-        help=(
-            "module:app or module:factory; dotted attributes are supported"
-            if inspect
-            else "Check module:app or a synchronous factory called without arguments. With --composition only, the default is a fresh FastAPI app."
-        ),
-    )
+    parser.add_argument("--app", help=app_help)
     parser.add_argument(
         "--format",
         choices=("text", "json"),

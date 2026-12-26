@@ -60,14 +60,13 @@ def instrument_httpx[T](
         if telemetry.tracing
         else NoOpTracerProvider()
     )
+    meter_provider = (
+        providers.meter_provider if telemetry.metrics else NoOpMeterProvider()
+    )
     with claim_resource(client):
         try:
             instrumentor.instrument_client(
-                client,
-                tracer_provider=provider,
-                meter_provider=providers.meter_provider
-                if telemetry.metrics
-                else NoOpMeterProvider(),
+                client, tracer_provider=provider, meter_provider=meter_provider
             )
             yield client
         finally:

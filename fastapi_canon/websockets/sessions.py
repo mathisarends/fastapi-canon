@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from contextlib import suppress
 from functools import partial
 from typing import Any, TypeGuard
@@ -436,15 +436,11 @@ class CallSession:
         try:
             return await call.task
         except asyncio.CancelledError:
-            if (
-                call.started
-                or not call.cancel_requested
-                or self.close_event.is_set()
-                or (
-                    (current := asyncio.current_task()) is not None
-                    and current.cancelling()
-                )
-            ):
+            current = asyncio.current_task()
+            cancelling = current is not None and current.cancelling()
+            if cancelling or self.close_event.is_set():
+                raise
+            if call.started or not call.cancel_requested:
                 raise
             return await self.server.handle_failure(
                 call.message, RequestCancelledError()
@@ -463,22 +459,14 @@ class CallSession:
             return False
         if "id" in item:
             return False
-        params = item.get("params")
-        if (
-            item.get("jsonrpc") == "2.0"
-            and set(item) == {"jsonrpc", "method", "params"}
-            and isinstance(params, dict)
-            and (set(params) == {"id"})
-            and (type(params["id"]) in (str, int))
-        ):
-            call = self.requests.get((type(params["id"]), params["id"]))
-            if (
-                call is not None
-                and call.reservation is not None
-                and (not call.cancel_requested)
-                and (not call.task.done())
-            ):
-                call.cancel(CLIENT_CANCEL)
+        request_id = _cancelled_request_id(item)
+        if request_id is None:
+            return True
+        call = self.requests.get((type(request_id), request_id))
+        if call is None or call.reservation is None:
+            return True
+        if not call.cancel_requested and not call.task.done():
+            call.cancel(CLIENT_CANCEL)
         return True
 
     async def _graceful(self) -> None:
@@ -490,3 +478,13 @@ class CallSession:
         )
         await flush(self._outgoing, self._writer_task, None)
         self.request_close(ConnectionClose.SERVICE_RESTART, "Server restarting")
+
+
+def _cancelled_request_id(item: Mapping[str, object]) -> str | int | None:
+    params = item.get("params")
+    if not isinstance(params, dict) or set(params) != {"id"}:
+        return None
+    if item.get("jsonrpc") != "2.0" or set(item) != {"jsonrpc", "method", "params"}:
+        return None
+    request_id = params["id"]
+    return request_id if type(request_id) in (str, int) else None

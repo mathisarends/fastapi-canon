@@ -28,7 +28,11 @@ def _main() -> None:
 
 def _checks_for(path: PurePosixPath) -> set[str]:
     parts = path.parts
-    if parts in {("README.md",), ("AGENTS.md",), ("smelt.yml",)}:
+    if parts[0] == ".smelt" or parts in {
+        ("README.md",),
+        ("AGENTS.md",),
+        ("smelt.yml",),
+    }:
         return {"static"}
     if parts[0] == "docs" and path.suffix == ".md":
         return {"static"}
@@ -53,12 +57,8 @@ def _checks_for(path: PurePosixPath) -> set[str]:
         return {"static", "types", "python", "clients"}
     if parts[:2] == ("tests", "typescript"):
         return {"static", "clients", "python"}
-    if (
-        parts[0] == "tests"
-        and len(parts) > 2
-        and parts[1] in {"unit", "integration", "contract"}
-        and path.match("test_*.py")
-    ):
+    suites = {("tests", name) for name in ("unit", "integration", "contract")}
+    if parts[:2] in suites and path.match("test_*.py"):
         checks = {"static", "types", "python"}
         if parts[:4] == ("tests", "integration", "integrations", "database"):
             checks.add("postgres")
