@@ -19,12 +19,10 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from fastapi_canon import Composition, Feature, Router
-from fastapi_canon.integrations.database import Database
+from fastapi_canon.integrations import Database, Instrumentation, Telemetry
 from fastapi_canon.integrations.opentelemetry import (
-    Instrumentation,
     ResourceInstrumentation,
     SdkProviders,
-    Telemetry,
 )
 from fastapi_canon.integrations.opentelemetry.httpx import (
     HttpxClients,

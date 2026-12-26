@@ -116,21 +116,6 @@ class NativeAPIRouteKwargs(_APIRouteKwargs[RouteDependency]):
     pass
 
 
-class _OperationKwargs(TypedDict, total=False):
-    raises: Sequence[AnyError]
-    http_statuses: Sequence[int]
-    requires: Requirements
-    response: CanonResponse | None
-
-
-class RouteKwargs(NativeRouteKwargs, _OperationKwargs):
-    pass
-
-
-class APIRouteKwargs(NativeAPIRouteKwargs, _OperationKwargs):
-    pass
-
-
 @dataclass(frozen=True, slots=True)
 class RouteProvenance:
     dependency_origins: Mapping[int, str]

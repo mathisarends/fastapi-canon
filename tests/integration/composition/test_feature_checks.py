@@ -25,7 +25,7 @@ from fastapi_canon import (
 from fastapi_canon.diagnostics import CheckContext, CheckIssue, CheckReport
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Installer, Integration, IntegrationContext
-from fastapi_canon.logging import Logging, RequestLogging
+from fastapi_canon.integrations import Logging, RequestLogging
 
 
 class MissingService:

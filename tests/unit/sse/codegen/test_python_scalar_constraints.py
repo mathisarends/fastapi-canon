@@ -13,6 +13,8 @@ from tests.unit.sse.codegen.helpers import load_models, schema_contract
     ("schema", "valid", "invalid"),
     [
         ({"type": "string", "pattern": "^run_[A-Za-z0-9_-]+$"}, "run_abc", "bad"),
+        ({"type": "string", "pattern": r"^\p{L}+$"}, "Größe", "a1"),
+        ({"type": "string", "pattern": r"^(?<prefix>[a-z]+)-\d$"}, "a-1", "a"),
         ({"type": "string", "minLength": 2, "maxLength": 4}, "abc", "a"),
         ({"type": "string", "maxLength": 4}, "abc", "abcde"),
         ({"type": "number", "minimum": 2, "maximum": 4}, 3, 1),

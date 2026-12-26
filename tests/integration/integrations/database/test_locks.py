@@ -8,10 +8,8 @@ from fastapi import FastAPI
 from sqlalchemy import text
 
 from fastapi_canon import Composition
-from fastapi_canon.integrations.database import (
-    AcquireTransactionLock,
-    Database,
-)
+from fastapi_canon.integrations import Database
+from fastapi_canon.integrations.database import AcquireTransactionLock
 
 
 @pytest.mark.parametrize("outcome", ["commit", "rollback", "cancel"])

@@ -13,7 +13,7 @@ from fastmcp.utilities.asgi_transport import StreamingASGITransport
 from starlette.types import Receive, Scope as AsgiScope, Send
 
 from fastapi_canon import Composition, Feature, Router
-from fastapi_canon.integrations.mcp import Mcp, McpMount
+from fastapi_canon.integrations import Mcp, McpMount
 
 
 class Service:

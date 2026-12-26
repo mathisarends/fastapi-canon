@@ -10,7 +10,8 @@ from uuid import UUID
 import pytest
 from pydantic import BaseModel, Field, SecretBytes, SecretStr
 
-from fastapi_canon.logging import Redaction, register_secrets
+from fastapi_canon.integrations import Redaction
+from fastapi_canon.logging import register_secrets
 
 SECRET = "s3cr3tValue99"
 MASK = "[REDACTED]"

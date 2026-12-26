@@ -90,6 +90,8 @@
 {% endif %}      readonly lazy?: boolean | undefined;
       /** Connections to open up front instead of all of them. */
       readonly openConnections?: readonly {{ "ConnectionName" if connections else "string" }}[] | undefined;
+      /** Values for the URL paths of the connections to open. */
+      readonly pathVariables?: Readonly<Record<string, string>> | undefined;
       /** Cancels eager connection establishment. */
       readonly signal?: AbortSignal | undefined;
       readonly requestTimeoutMs?: number | null | undefined;
@@ -142,7 +144,10 @@
       overrides[{{ connections[0].name | literal }}] ??= options.url;
     }
 {% endif %}    const pool = new WebSocketTransportPool({
-      endpoints: [...resolveEndpoints(variables, {{ "overrides" if connections | length == 1 else "options.connections" }})],
+      endpoints: resolveEndpoints(
+        { ...variables, ...options.pathVariables },
+        {{ "overrides" if connections | length == 1 else "options.connections" }},
+      ),
       reconnect: options.reconnect,
       lazy: options.lazy,
       onCredentialsExpired: options.onCredentialsExpired,

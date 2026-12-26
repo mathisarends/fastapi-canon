@@ -8,10 +8,7 @@ from sqlalchemy import MetaData, Table
 from fastapi_canon import BackgroundOptions, Composition, ErrorOptions, Feature
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
-from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.mcp import Mcp
-from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
-from fastapi_canon.integrations.webrtc import WebRTC
+from fastapi_canon.integrations import Database, Instrumentation, Mcp, Telemetry, WebRTC
 
 
 class Service:

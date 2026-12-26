@@ -13,6 +13,7 @@ from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 import fastapi_canon.websockets.drain as module
 from fastapi_canon import Error, Inject, Router, authenticated
+from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets import (
     ConnectionClose,
     Disconnect,
@@ -23,11 +24,7 @@ from fastapi_canon.websockets import (
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.groups import binary_stream
 from fastapi_canon.websockets.options import ServeOptions
-from fastapi_canon.websockets.testing import (
-    HandshakeRejected,
-    InMemorySocket,
-    InMemorySocketFactory,
-)
+from fastapi_canon.websockets.testing import HandshakeRejected, InMemorySocket
 from tests.fixtures.lifetimes import cancelling, uvicorn_running
 from tests.fixtures.websocket_calls import group_of, socket_of
 from tests.fixtures.websockets import app_for, app_with, drain_of, router_for

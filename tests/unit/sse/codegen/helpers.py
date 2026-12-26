@@ -11,8 +11,7 @@ from uuid import uuid4
 from fastapi import APIRouter, FastAPI
 from fastapi.sse import EventSourceResponse
 
-import fastapi_canon.codegen.generators as generators
-from fastapi_canon import export_contracts
+from fastapi_canon import codegen, export_contracts
 from fastapi_canon.sse.codegen import build_ir
 from tests.fixtures.generation import write_modules
 
@@ -83,9 +82,9 @@ def load_package(tmp_path, files):
                 sys.modules.pop(key)
 
 
-def typescript_sdk(path: Path, document: dict[str, Any]) -> generators.Rendering:
-    target = generators.TargetConfig(name="streams", output=path, transports=("sse",))
-    return generators.load_generator("app-sdk").render(target, document, path)
+def typescript_sdk(path: Path, document: dict[str, Any]) -> codegen.Rendering:
+    target = codegen.TargetConfig(name="streams", output=path, transports=("sse",))
+    return codegen.load_generator("app-sdk").render(target, document, path)
 
 
 def compile_typescript(tmp_path, document, consumer):

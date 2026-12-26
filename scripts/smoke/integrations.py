@@ -29,14 +29,14 @@ def _main() -> None:
 
 
 def _settings_check(selected: set[str]) -> None:
-    from fastapi_canon.logging import Redaction
+    from fastapi_canon.integrations import Redaction
 
     if "pydantic_settings" in sys.modules:
         raise SystemExit("Core imports loaded pydantic-settings")
     if "--settings" not in selected and selected != {"fastapi-canon"}:
         return
     try:
-        from fastapi_canon.integrations.settings import Settings
+        from fastapi_canon.integrations import Settings
     except ModuleNotFoundError as error:
         assert "--settings" not in selected
         assert "fastapi-canon[settings]" in str(error)
@@ -107,7 +107,7 @@ def _uploads_check() -> None:
 
 
 def _mcp_check(selected: set[str]) -> None:
-    from fastapi_canon.integrations.mcp import Mcp
+    from fastapi_canon.integrations import Mcp
 
     assert Mcp().path == "/mcp"
     if "--mcp" not in selected:
@@ -174,7 +174,7 @@ def _database_check(selected: set[str]) -> None:
         return
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    from fastapi_canon.integrations.database import Database
+    from fastapi_canon.integrations import Database
 
     session_class: type[AsyncSession] = AsyncSession
     if "--sqlmodel" in selected:
@@ -191,7 +191,7 @@ def _database_check(selected: set[str]) -> None:
         from sqlalchemy import Column, MetaData, String, Table, insert, select
 
         from fastapi_canon import Composition
-        from fastapi_canon.integrations.database import AlembicMigrations
+        from fastapi_canon.integrations import AlembicMigrations
 
         with tempfile.TemporaryDirectory(prefix="canon-db-smoke-") as directory:
             path = Path(directory)

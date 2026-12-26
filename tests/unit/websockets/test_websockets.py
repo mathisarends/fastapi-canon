@@ -46,12 +46,9 @@ def test_only_testing_helpers_and_binding_declarations_are_public() -> None:
         "HandshakeRejected",
         "InMemoryClientSocket",
         "InMemorySocket",
-        "InMemorySocketFactory",
         "MessageStream",
         "SocketClosed",
-        "SocketFaults",
         "StreamCompleted",
-        "WebSocketTestClient",
     }
     assert set(bindings.__all__) == {
         "BindingContext",

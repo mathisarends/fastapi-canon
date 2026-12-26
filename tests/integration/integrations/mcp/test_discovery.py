@@ -11,7 +11,7 @@ from starlette.routing import Route
 
 from fastapi_canon import Composition, Feature
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.mcp import Mcp
+from fastapi_canon.integrations import Mcp
 from tests.fixtures.mcp import Services
 
 _ORIGIN = "https://portfolio.example.test"

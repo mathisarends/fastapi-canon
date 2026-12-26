@@ -13,10 +13,11 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from pydantic import TypeAdapter
 
 from fastapi_canon import Router
-from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
+from fastapi_canon.integrations import Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders
+from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets.codegen import PythonClientOptions
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.testing import InMemorySocketFactory
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websocket_runtime import write_python_runtime
 from tests.fixtures.websockets import app_for

@@ -122,7 +122,7 @@ _EXPLANATIONS = {
         (
             "Import EventSourceResponse from fastapi.sse. Use @router.post('/events', "
             "response_class=EventSourceResponse) for POST or router.get() for GET. "
-            "Replace StreamOptions with APIRouteKwargs."
+            "Pass route options directly to the decorator."
         ),
         _UPGRADE_029,
     ),

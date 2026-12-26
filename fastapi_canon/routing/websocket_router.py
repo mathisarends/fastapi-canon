@@ -24,11 +24,6 @@ if TYPE_CHECKING:
     from fastapi_canon.websockets.websocket import WebSocket
 
 
-class RouterKwargs(HttpRouterKwargs, total=False):
-    include: Sequence[FastAPIRouter]
-    websocket: WebSocket | None
-
-
 class WebSocketRouter(HttpRouter):
     def __init__(
         self,

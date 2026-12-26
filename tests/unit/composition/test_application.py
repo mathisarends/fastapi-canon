@@ -9,10 +9,14 @@ from dishka.exceptions import NoFactoryError
 
 from fastapi_canon import Composition, Feature, WebSocket
 from fastapi_canon.composition import inputs
-from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.mcp import Mcp, McpMount
-from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
-from fastapi_canon.integrations.webrtc import WebRTC
+from fastapi_canon.integrations import (
+    Database,
+    Instrumentation,
+    Mcp,
+    McpMount,
+    Telemetry,
+    WebRTC,
+)
 
 
 @pytest.mark.parametrize(
@@ -91,11 +95,17 @@ def test_integration_parameters_name_the_public_types(
         assert public in re.findall(r"\w+", str(parameters[name].annotation))
 
 
+def test_overrides_are_only_added_to_an_existing_composition() -> None:
+    assert "overrides" not in signature(Composition).parameters
+    assert Composition().overrides == ()
+
+
 def test_override_extends_a_test_fixture_without_mutating_it() -> None:
     initial = Provider()
     extra = Provider()
     feature = Feature(name="accounts")
-    base = Composition(features=[feature], overrides=[initial])
+    original = Composition(features=[feature])
+    base = original.override(initial)
     selected = base.override(extra).for_test(features=[feature])
     assert (
         selected.overrides
@@ -103,6 +113,7 @@ def test_override_extends_a_test_fixture_without_mutating_it() -> None:
         == (initial, extra)
     )
     assert base.overrides == (initial,)
+    assert original.overrides == ()
 
 
 def test_composition_keeps_concrete_integration_types() -> None:

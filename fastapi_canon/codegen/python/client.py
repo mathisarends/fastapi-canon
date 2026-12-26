@@ -1,7 +1,7 @@
 from pathlib import Path
 from typing import Any
 
-from fastapi_canon.codegen.generators import TargetConfig
+from fastapi_canon.codegen import TargetConfig
 from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.codegen.openapi import PythonModels
 from fastapi_canon.codegen.operations import SdkOperations
@@ -65,6 +65,8 @@ def python_files(
             problems=problems
         )
         files["formats.py"] = env.get_template("app-formats.py.j2").render()
+    if http.forms:
+        files["forms.py"] = env.get_template("app-forms.py.j2").render(forms=http.forms)
     files["problem.py"] = python_problem_runtime()
     files["namespaces/__init__.py"] = ""
     files["py.typed"] = ""
@@ -72,6 +74,7 @@ def python_files(
     files["__init__.py"] = package_exports(
         target.client_name,
         models=models.declarations,
+        forms=http.forms,
         flags=transports.flags,
         websocket_exports=transports.websocket_exports,
         websocket_problems=transports.websocket_errors,

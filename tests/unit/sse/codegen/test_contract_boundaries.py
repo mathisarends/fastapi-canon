@@ -23,16 +23,6 @@ from tests.unit.sse.codegen.helpers import event_document, schema_contract
         ),
         ({"type": "array", "prefixItems": [{"type": "integer"}]}, {}, "Tuple schemas"),
         ({"const": {"x": 1}}, {}, "Object and array"),
-        (
-            {"$ref": "#/components/schemas/Event"},
-            {
-                "Event": {
-                    "type": "object",
-                    "properties": {"kind": {"enum": ["a-b", "a_b"]}},
-                }
-            },
-            "Enum member names collide",
-        ),
     ],
 )
 def test_unsupported_schema_contracts_fail_explicitly(schema, components, message):

@@ -1,12 +1,14 @@
 import json
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from typing import Any
 
 from fastapi_canon.codegen.errors import ClientNameError
+from fastapi_canon.codegen.identifiers import typescript_fields
 from fastapi_canon.codegen.schema_emitter import typescript_doc
 
-from .layout import BODY_INDENT, WIDTH, call
+from .layout import BODY_INDENT, WIDTH, Code, call
 from .namespace import Namespace, SessionNamespace
-from .operations import Argument, SdkOperation
+from .operations import Argument, SdkOperation, input_argument
 
 _IMPORTS = {
     "webrtc": (
@@ -145,17 +147,28 @@ def _connect(
         name=name,
         base="Session",
     )
+    connections: set[str] = set()
+    variables: dict[str, str] = {}
+    for operation in _session_operations(session.members):
+        connections.update(filter(None, [operation.connection]))
+        variables.update(operation.path_variables)
+    connected: list[Any] = ["this", json.dumps(sorted(connections)), "options"]
+    arguments = [Argument(text="options?: WebSocketConnectOptions")]
+    if variables:
+        fields = typescript_fields(variables, owner=".".join((*path, "connect")))
+        inputs = [f"{fields[name]}: {kind}" for name, kind in variables.items()]
+        arguments.insert(0, input_argument(inputs, required=True))
+        values = {name: Code(text=f"input?.{fields[name]}") for name in variables}
+        connected.append(values)
+    opened = call("return Resource.connection", connected, BODY_INDENT)
     return SdkOperation(
         path=(*path, "connect"),
         source="",
-        arguments=(Argument(text="options?: WebSocketConnectOptions"),),
+        arguments=tuple(arguments),
         returns=f"Promise<{name}>",
         body=(
             call(
-                (
-                    "return Resource.connection(this, "
-                    f"{_connections(session.members)}, options).then"
-                ),
+                opened.removesuffix(";") + ".then",
                 [f"(c) => new {name}(c)"],
                 BODY_INDENT,
             ),
@@ -165,23 +178,15 @@ def _connect(
     )
 
 
-def _connections(members: Namespace) -> str:
-    return json.dumps(sorted(_session_connections(members)))
-
-
-def _session_connections(members: Namespace) -> set[str]:
-    connections: set[str] = set()
+def _session_operations(members: Namespace) -> Iterator[SdkOperation]:
     for member in members.values():
         match member:
             case SessionNamespace():
-                connections |= _session_connections(member.members)
-            case SdkOperation(connection=str(connection)):
-                connections.add(connection)
+                yield from _session_operations(member.members)
             case SdkOperation():
-                continue
+                yield member
             case _:
-                connections |= _session_connections(member)
-    return connections
+                yield from _session_operations(member)
 
 
 def _class_name(path: tuple[str, ...]) -> str:

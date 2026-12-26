@@ -5,7 +5,7 @@ import asyncio
 {% if "sessions" in flags %}
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import AbstractAsyncContextManager, aclosing, asynccontextmanager
-{% elif "http" in flags or "sockets" in flags %}
+{% elif "http" in flags or "websocket" in flags %}
 from collections.abc import Mapping
 {% endif %}
 {% if "sse" in flags %}
@@ -135,11 +135,13 @@ class Context:
         *,
         lazy: bool,
         open_connections: tuple[{{ "str" if "dedicated_only" in flags else "ConnectionName" }}, ...] | None = None,
+        path_variables: Mapping[str, str] | None = None,
     ) -> ClientConnection[WebSocketClient, {{ "str" if "dedicated_only" in flags else "ConnectionName" }}]:
         return WebSocketClient.connect(
             lazy=lazy,
             auth=self.auth,
             open_connections=open_connections,
+            path_variables=path_variables,
             **options,
         )
 {% endif %}
@@ -166,6 +168,7 @@ class Context:
     async def session(
         self,
         connections: tuple[str, ...],
+        path_variables: Mapping[str, str],
         *,
         reconnect: bool,
         on_state_change: WebSocketStateHandler | None,
@@ -191,7 +194,12 @@ class Context:
 {% else %}
             names = tuple(ConnectionName(name) for name in connections)
 {% endif %}
-            scope = self._connect(options, lazy=False, open_connections=names)
+            scope = self._connect(
+                options,
+                lazy=False,
+                open_connections=names,
+                path_variables=path_variables,
+            )
         async with scope as websocket:
             if self.auth.closed:
                 raise RuntimeError("The client is closed")

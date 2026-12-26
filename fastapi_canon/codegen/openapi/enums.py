@@ -1,7 +1,13 @@
 from dataclasses import replace
+from itertools import count
 from typing import NamedTuple
+from unicodedata import normalize
 
-from fastapi_canon.codegen.identifiers import python_identifier, schema_name
+from fastapi_canon.codegen.identifiers import (
+    python_identifier,
+    schema_name,
+    snake_case,
+)
 
 from .document import ContractError
 from .types import (
@@ -178,14 +184,26 @@ def _discriminator_models(
 
 
 def _members(values: set[str]) -> tuple[EnumMember, ...]:
-    result = tuple(
-        EnumMember(name=python_identifier(value).upper(), value=value)
-        for value in sorted(values)
-    )
-    member_names = {member.name for member in result}
-    if len(member_names) != len(result):
-        raise ContractError(f"Enum member names collide: {sorted(values)}")
-    return result
+    names: dict[str, str] = {}
+    taken = {""}
+    collisions: dict[str, str] = {}
+    for value in sorted(
+        values, key=lambda value: (snake_case(value) != value.lower(), value)
+    ):
+        name = python_identifier(value).upper() if snake_case(value) else ""
+        python_name = normalize("NFKC", name)
+        if python_name in taken:
+            collisions[value] = python_name or "VALUE"
+        else:
+            taken.add(python_name)
+            names[value] = name
+    for value, base in collisions.items():
+        name = next(
+            name for index in count(1) if (name := f"{base}_{index}") not in taken
+        )
+        taken.add(name)
+        names[value] = name
+    return tuple(EnumMember(name=names[value], value=value) for value in sorted(values))
 
 
 def _enum_field(

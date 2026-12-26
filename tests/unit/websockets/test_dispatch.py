@@ -4,6 +4,7 @@ import pytest
 from pydantic import BaseModel, Field
 
 from fastapi_canon import Router
+from fastapi_canon.testing import WebSocketTestClient
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.dispatch import Dispatcher
 from fastapi_canon.websockets.errors import (
@@ -11,7 +12,6 @@ from fastapi_canon.websockets.errors import (
     MethodNotFoundError,
 )
 from fastapi_canon.websockets.protocol import ServiceProtocol
-from fastapi_canon.websockets.testing import WebSocketTestClient
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import Services, app_for
 from tests.unit.websockets.conftest import (

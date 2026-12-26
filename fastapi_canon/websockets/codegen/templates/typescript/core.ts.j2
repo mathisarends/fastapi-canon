@@ -21,12 +21,13 @@ import type { ClientTransport as BaseClientTransport } from "./transport";
 } from "./sockets";
 {% endif %}
 
-{% if sockets or binary_streams %}type EndpointValues = Readonly<Record<string, string | undefined>>;
+type EndpointValues = Readonly<Record<string, string | undefined>>;
 type EndpointVariable = {
   readonly default: string;
   readonly enum?: readonly string[] | undefined;
 };
 
+/** Fill one URL template, percent-encoding values after its origin. */
 export function resolveEndpointUrl(
   template: string,
   variables: Readonly<Record<string, EndpointVariable>> | undefined,
@@ -42,24 +43,30 @@ export function resolveEndpointUrl(
     }
   }
   const suffix = String(search);
-  const url = template.replace(/\{([^{}]+)\}/g, (token, name: string) => {
+  const origin = `${template}/`.indexOf("/", template.indexOf("//") + 2);
+  const fill = (token: string, name: string, offset: number) => {
     const variable = variables?.[name];
     const supplied = values[name] ?? connected[name];
-    const value = supplied ?? variable?.default;
-    if (value === undefined || (supplied === undefined && value === token))
-      throw new TypeError(`Missing URL variable ${name}`);
-    if (variable?.enum && !variable.enum.includes(value))
-      throw new TypeError(`Invalid value for URL variable ${name}: ${value}`);
-    if (!Object.hasOwn(values, name)) return value;
-    if (value === "." || value === "..")
+    if (supplied === undefined) {
+      if (variable === undefined || variable.default === token)
+        throw new TypeError(`Missing URL variable ${name}`);
+      return variable.default;
+    }
+    if (variable?.enum && !variable.enum.includes(supplied))
+      throw new TypeError(
+        `Invalid value for URL variable ${name}: ${supplied}`,
+      );
+    if (offset < origin) return supplied;
+    if (supplied === "." || supplied === "..")
       throw new TypeError(`Invalid path segment for ${name}`);
-    return encodeURIComponent(value);
-  });
+    return encodeURIComponent(supplied);
+  };
+  const url = template.replace(/\{([^{}]+)\}/g, fill);
   if (!suffix) return url;
   return `${url}${url.includes("?") ? "&" : "?"}${suffix}`;
 }
 
-{% endif %}const streamOpened = Symbol("stream opened");
+const streamOpened = Symbol("stream opened");
 
 export class WebSocketStream<Payload>
   implements AsyncIterableIterator<Payload>, AsyncDisposable
@@ -673,7 +680,8 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
   #start(name: string): Promise<ClientTransport> {
     let transport = this.#transports.get(name);
     if (transport === undefined) {
-      transport = this.#connect(name);
+      const { url, subprotocols } = this.#endpoints.get(name) as PoolEndpoint;
+      transport = this.#connect({ connection: name, url, subprotocols });
       this.#transports.set(name, transport);
       void transport.catch((error) => {
         if (!this.#closed && !this.#failures.has(name))
@@ -708,12 +716,12 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     );
   }
 
-  async #connect(name: string): Promise<ClientTransport> {
+  async #connect(endpoint: PoolEndpoint): Promise<ClientTransport> {
+    const name = endpoint.connection;
     const closing = new AbortController();
     this.#controllers.set(name, closing);
     const recovering = this.#everConnected.has(name);
     if (!recovering) this.#transition(name, "connecting", undefined, true);
-    const endpoint = this.#endpoints.get(name) as PoolEndpoint;
     let delay = this.#initialDelayMs;
     let attempts = 0;
     try {

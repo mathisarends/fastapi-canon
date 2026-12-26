@@ -1,7 +1,6 @@
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
-from .declarations import Mcp, McpMount
 from .dependencies import McpScope
 
 if TYPE_CHECKING:
@@ -11,8 +10,6 @@ if TYPE_CHECKING:
 
 __all__ = [
     "DeclaredMcpError",
-    "Mcp",
-    "McpMount",
     "McpRoutes",
     "McpScope",
 ]

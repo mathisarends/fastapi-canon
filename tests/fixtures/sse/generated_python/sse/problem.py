@@ -8,3 +8,4 @@ from ..problem import TransportError as TransportError
 from ..problem import ValidationIssue as ValidationIssue
 from ..problem import close_error_code as close_error_code
 from ..problem import parse_problem as parse_problem
+from ..problem import problem_uri as problem_uri

@@ -117,11 +117,12 @@ class ProblemTypes:
                 problem = parse_problem(details)
             if problem.status != status:
                 raise ProtocolError("Problem status differs from HTTP response")
-            binding = self._bindings.get(problem.type)
+            uri = problem_uri(problem)
+            binding = self._bindings.get(uri)
             if binding is not None:
                 error, adapter = binding
                 return error(adapter.validate_python(details))
-            if adapters and (decoder := adapters.get(problem.type)):
+            if adapters and (decoder := adapters.get(uri)):
                 return ProblemError(decoder.validate_python(details))
             return ProblemError(problem)
         except (ValueError, ProtocolError) as exc:
@@ -133,6 +134,12 @@ class ProblemTypes:
 
 
 PROBLEMS = ProblemTypes({})
+
+
+def problem_uri(problem: Problem) -> str:
+    if problem.type == "about:blank":
+        return f"about:blank#{problem.code}"
+    return problem.type
 
 
 def parse_problem(value: Any, *, embedded: bool = False) -> Problem:

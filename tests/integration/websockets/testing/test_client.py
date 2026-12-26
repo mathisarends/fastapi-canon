@@ -24,11 +24,8 @@ from fastapi_canon import (
     authenticated,
     gate,
 )
-from fastapi_canon.websockets.testing import (
-    CallFailed,
-    HandshakeRejected,
-    WebSocketTestClient,
-)
+from fastapi_canon.testing import WebSocketTestClient
+from fastapi_canon.websockets.testing import CallFailed, HandshakeRejected
 from tests.fixtures.websockets import app_with
 
 

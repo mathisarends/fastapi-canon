@@ -15,7 +15,7 @@ from sqlalchemy import Column, Integer, MetaData, String, Table, event
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from fastapi_canon import Composition, Error, Feature, Router
-from fastapi_canon.integrations.database import AlembicMigrations, Database
+from fastapi_canon.integrations import AlembicMigrations, Database
 
 
 class _Item(BaseModel):

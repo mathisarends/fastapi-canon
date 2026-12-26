@@ -10,6 +10,7 @@ from fastapi import FastAPI, WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
 
 from fastapi_canon import Composition, Feature, Gate, Inject, Router, ServiceScope, gate
+from fastapi_canon.integration import SessionLock
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.adapters.dishka import DishkaResolver
 from fastapi_canon.websockets.definition import ServiceDefinition
@@ -83,7 +84,13 @@ async def test_dishka_resolver_maps_connection_and_call_scopes_to_containers() -
         assert session.exited
     assert root.exited
 
-    assert root.calls == [{"context": {Connection: connection}, "scope": Scope.SESSION}]
+    assert root.calls == [
+        {
+            "context": {Connection: connection},
+            "lock_factory": SessionLock,
+            "scope": Scope.SESSION,
+        }
+    ]
     assert session.calls == [{}]
 
 
@@ -228,3 +235,114 @@ async def test_service_session_stays_with_its_app_and_expires_on_disconnect() ->
             delayed = group.create_task(detached())
         resume.set()
     assert delayed.result() is not direct
+
+
+async def test_session_providers_open_scopes_in_child_tasks() -> None:
+    opened: list[Tenant] = []
+
+    @dataclass(frozen=True)
+    class Reader:
+        tenant: Tenant
+
+    @dataclass(frozen=True)
+    class Report:
+        tenants: tuple[Tenant, Tenant]
+
+    class Resources(Provider):
+        reader = provide(Reader, scope=Scope.REQUEST)
+
+        @provide(scope=Scope.SESSION)
+        async def tenant(self) -> Tenant:
+            opened.append(Tenant("first"))
+            await asyncio.sleep(0)
+            return opened[-1]
+
+        @provide(scope=Scope.SESSION)
+        async def report(self, readers: ServiceScope[Reader]) -> Report:
+            async def read() -> Tenant:
+                async with readers() as reader:
+                    return reader.tenant
+
+            first, second = await asyncio.gather(read(), read())
+            return Report((first, second))
+
+    application = Composition(features=[Feature(name="chat", providers=[Resources])])
+    async with (
+        asyncio.timeout(5),
+        application.container() as root,
+        DishkaResolver(root).enter_connection({}) as connected,
+    ):
+        report, tenant = await asyncio.gather(
+            connected.resolve(Report), connected.resolve(Tenant)
+        )
+    assert all(item is tenant for item in report.tenants)
+    assert len(opened) == 1
+
+
+@pytest.mark.parametrize("interruption", ["failure", "cancellation"])
+async def test_waiting_call_opens_the_service_after_an_interrupted_call(
+    interruption: str,
+) -> None:
+    started = asyncio.Event()
+    interrupt = asyncio.Event()
+    lifecycle: list[str] = []
+
+    class Resources(Provider):
+        @provide(scope=Scope.SESSION)
+        async def service(self) -> AsyncIterator[Service]:
+            lifecycle.append("opening")
+            if not started.is_set():
+                started.set()
+                await interrupt.wait()
+                raise ConnectionError
+            yield Service()
+            lifecycle.append("closed")
+
+    application = Composition(features=[Feature(name="chat", providers=[Resources])])
+    async with (
+        asyncio.timeout(5),
+        application.container() as root,
+        DishkaResolver(root).enter_connection({}) as connected,
+    ):
+        first = asyncio.create_task(connected.resolve(Service))
+        await started.wait()
+        waiting = asyncio.create_task(connected.resolve(Service))
+        await asyncio.sleep(0)
+        assert lifecycle == ["opening"]
+        if interruption == "failure":
+            interrupt.set()
+        else:
+            first.cancel()
+        with pytest.raises((ConnectionError, asyncio.CancelledError)):
+            await first
+        assert await waiting is await connected.resolve(Service)
+    assert lifecycle == ["opening", "opening", "closed"]
+
+
+async def test_connections_open_their_services_independently() -> None:
+    started = asyncio.Event()
+    resume = asyncio.Event()
+
+    class Resources(Provider):
+        connection = from_context(Connection, scope=Scope.SESSION)
+
+        @provide(scope=Scope.SESSION)
+        async def tenant(self, connection: Connection) -> Tenant:
+            if connection.identifier == "slow":
+                started.set()
+                await resume.wait()
+            return Tenant(connection.identifier)
+
+    application = Composition(features=[Feature(name="chat", providers=[Resources])])
+    async with (
+        asyncio.timeout(5),
+        application.container() as root,
+        DishkaResolver(root).enter_connection({Connection: Connection("slow")}) as slow,
+        DishkaResolver(root).enter_connection({Connection: Connection("fast")}) as fast,
+    ):
+        waiting = asyncio.create_task(slow.resolve(Tenant))
+        await started.wait()
+        assert await fast.resolve(Tenant) == Tenant("fast")
+        assert not waiting.done()
+        resume.set()
+        assert await waiting == Tenant("slow")

@@ -8,8 +8,8 @@ from fastapi.testclient import TestClient
 from starlette.types import Lifespan
 from telemetry import SpanCapture
 
-from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
+from fastapi_canon.integrations import Database, Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders
 
 pytest.importorskip("opentelemetry.instrumentation.httpx")
 pytest.importorskip("opentelemetry.exporter.otlp.proto.http.trace_exporter")

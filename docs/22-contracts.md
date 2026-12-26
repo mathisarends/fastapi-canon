@@ -116,7 +116,7 @@ Register it under the `fastapi_canon.generators` entry-point group:
 ```python
 from functools import partial
 
-from fastapi_canon.codegen.generators import Generator, Rendering, TargetConfig
+from fastapi_canon.codegen import Generator, Rendering, TargetConfig
 
 
 class MarkdownGenerator(Generator):

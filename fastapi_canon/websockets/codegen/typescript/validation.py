@@ -40,6 +40,7 @@ _CONNECT_OPTIONS = (
     "requestTimeoutMs",
     "connections",
     "openConnections",
+    "pathVariables",
     "renewals",
     "transports",
     "socketFactory",

@@ -7,7 +7,7 @@ from typing import Any, Literal, cast
 
 from fastapi_canon.codegen.identifiers import schema_name
 
-from .document import ContractError, Document, resolve_pointer, resolve_ref
+from .document import ContractError, Document, problem_uri, resolve_pointer, resolve_ref
 
 _REF_METADATA = {
     "title",
@@ -143,12 +143,8 @@ class OpenApiTypes:
         for variant in root.get("oneOf") or root.get("anyOf") or [schema]:
             if isinstance(variant, bool):
                 continue
-            shape = resolve_ref(self.document, variant)
-            type_field = shape.get("properties", {}).get("type")
-            if not isinstance(type_field, dict):
-                continue
-            uri = cast(Document, type_field).get("const")
-            if isinstance(uri, str):
+            uri = problem_uri(resolve_ref(self.document, variant))
+            if uri is not None:
                 yield uri, self.parse(variant)
 
     def parse(self, schema: Any) -> Type:  # noqa: C901, PLR0911, PLR0912, PLR0915 -- one branch per schema form

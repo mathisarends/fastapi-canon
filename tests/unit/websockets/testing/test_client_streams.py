@@ -5,13 +5,9 @@ import pytest
 from fastapi import FastAPI
 
 from fastapi_canon import Composition, Error, Feature, Inject, Router
+from fastapi_canon.testing import WebSocketTestClient
 from fastapi_canon.websockets import Connection, ConnectionClose
-from fastapi_canon.websockets.testing import (
-    CallFailed,
-    SocketClosed,
-    StreamCompleted,
-    WebSocketTestClient,
-)
+from fastapi_canon.websockets.testing import CallFailed, SocketClosed, StreamCompleted
 
 
 class Missing(Exception):

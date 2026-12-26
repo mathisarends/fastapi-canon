@@ -30,6 +30,7 @@ from .naming import api_class_name, constant, model_field_name
 
 _CONNECT_OPTIONS = (
     "open_connections",
+    "path_variables",
     "auth",
     "transports",
     "middleware",

@@ -19,8 +19,8 @@ from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
 from starlette.types import Lifespan
 
 from fastapi_canon import Composition, Feature, Inject, Router
-from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
+from fastapi_canon.integrations import Database, Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders
 
 from .main import composition, create_app
 from .telemetry_logging import export_python_logs

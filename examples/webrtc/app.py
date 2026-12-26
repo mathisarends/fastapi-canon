@@ -8,12 +8,12 @@ from fastapi.responses import FileResponse
 from starlette.requests import HTTPConnection
 
 from fastapi_canon import Composition, Feature, Inject, Router, gate
+from fastapi_canon.integrations import Peer
 from fastapi_canon.integrations.webrtc import (
     Answer,
     IceCandidate,
     IceComplete,
     Offer,
-    Peer,
     PeerEvent,
 )
 from fastapi_canon.websockets import ConnectionClose, Socket

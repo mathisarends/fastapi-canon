@@ -6,7 +6,7 @@ One transaction per request on async SQLAlchemy or SQLModel. Install
 ## Configuration and ownership
 
 ```python
-from fastapi_canon.integrations.database import AlembicMigrations, Database
+from fastapi_canon.integrations import AlembicMigrations, Database
 
 database = Database(
     url=settings.database_url,

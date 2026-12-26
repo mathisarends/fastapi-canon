@@ -2,6 +2,7 @@ from collections.abc import Iterable, Mapping
 from typing import NamedTuple
 
 from pydantic import BaseModel, ConfigDict
+from starlette.datastructures import FormData
 
 
 class ValidationIssue(BaseModel):
@@ -162,10 +163,15 @@ def validation_issues(
             and location[:1] == ("body",)
             and error.get("type") != "json_invalid"
         ):
-            path.append("body")
-            path.extend(
-                _input_location(location[1:], inputs, error, missing=code == "required")
+            body_location = (
+                location[1:]
+                if inputs is None
+                else _input_location(
+                    location[1:], inputs, error, missing=code == "required"
+                )
             )
+            path.append("body")
+            path.extend(body_location)
         elif (
             source is None
             and location
@@ -197,7 +203,7 @@ def _input_location(
         if isinstance(value, Mapping) and key in value:
             if location[-1] in value and value[location[-1]] is rejected:
                 sibling = [*path, location[-1]]
-            value = value.get(key)
+            value = value.getlist(key) if isinstance(value, FormData) else value[key]
         elif isinstance(value, list) and isinstance(key, int) and 0 <= key < len(value):
             value = value[key]
         elif not (missing and index == len(location) - 1):

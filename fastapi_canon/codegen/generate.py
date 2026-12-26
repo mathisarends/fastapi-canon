@@ -18,7 +18,7 @@ from fastapi_canon.targets import application_path, open_application
 
 from .config import Configuration
 from .errors import GenerationError
-from .generators import (
+from .registry import (
     ApplicationGenerator,
     TargetConfig,
     contract_kinds,

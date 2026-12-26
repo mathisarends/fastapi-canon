@@ -23,7 +23,7 @@ Keep old client manifests until the first generation finishes.
 | `@webrtc(path)`, `Feature(webrtc=[video])` | `@router.webrtc(path)`, `Feature(routers=[router])` |
 | `@tasks.ws.method`, `@router.mcp.tool` | `@tasks.ws.method()`, `@router.mcp.tool()` |
 | `router.mcp.tool("read")(f)` | `router.mcp.tool(name="read")(f)` |
-| `RouterOptions`, `RouteOptions`, `WebSocketOptions` | `RouterKwargs`, `RouteKwargs`, `WebSocketKwargs` |
+| Router and WebSocket options dictionaries | Pass keywords directly or define a local `TypedDict`. |
 | `router.include_routers(a, b, tags=tags)` | `Router(include=[a, b], tags=tags)` |
 | `@authenticated(error=...)` | `@authenticated(denied=...)` |
 | `WebSocket(path, connection="dedicated")` | `WebSocket(path, session=True)` |

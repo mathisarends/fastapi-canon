@@ -12,6 +12,7 @@ from fastapi import Depends, FastAPI
 import fastapi_canon.websockets.sessions as sessions_module
 from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket, gate
 from fastapi_canon.errors import ErrorConfigurationError
+from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets import (
     Connection,
     ConnectionClose,
@@ -31,10 +32,7 @@ from fastapi_canon.websockets.errors import (
 )
 from fastapi_canon.websockets.groups import binary_stream
 from fastapi_canon.websockets.options import ServeOptions
-from fastapi_canon.websockets.testing import (
-    HandshakeRejected,
-    InMemorySocketFactory,
-)
+from fastapi_canon.websockets.testing import HandshakeRejected
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import CamelModel, app_for
 from tests.unit.websockets.deadlines import ControlledDeadlines

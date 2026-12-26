@@ -26,6 +26,7 @@ from tests.fixtures.app_sdk_bindings import app as rooms
 from tests.fixtures.app_sdk_fields import app as projects
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets, mixed
+from tests.fixtures.http_statuses import app as reports
 from tests.fixtures.server import serve
 
 _ROOT = Path(__file__).parents[3]
@@ -334,6 +335,23 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
     generate(load_config(config), offline=True)
     assert not (tmp_path / "sdk/src/runtime/websocket").exists()
     assert handwritten.read_text(encoding="utf-8") == "keep"
+
+
+@pytest.mark.asyncio
+async def test_http_statuses_share_the_blank_problem_type(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    text = config.read_text(encoding="utf-8")
+    source = "examples.canonical_errors.app:create_app"
+    config.write_text(
+        text.replace(source, "tests.fixtures.http_statuses:app"), encoding="utf-8"
+    )
+    generate(load_config(config))
+    _build(tmp_path)
+    async with asyncio.timeout(30), serve(reports) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "statuses.mjs", base.replace("ws://", "http://")
+        )
+    assert runtime.returncode == 0, runtime.stderr
 
 
 @pytest.mark.asyncio
@@ -1038,6 +1056,21 @@ def test_recursive_union_work_and_forward_compatible_enums(tmp_path: Path) -> No
     generate(load_config(config), offline=True)
     _build(tmp_path)
     runtime = _node(tmp_path, "projection.mjs")
+    assert runtime.returncode == 0, runtime.stdout + runtime.stderr
+
+
+def test_untagged_unions_select_the_variant_that_fits(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.app_sdk_unions:app",
+        ),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    _build(tmp_path)
+    runtime = _node(tmp_path, "unions.mjs")
     assert runtime.returncode == 0, runtime.stdout + runtime.stderr
 
 

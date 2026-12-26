@@ -11,6 +11,7 @@ from websockets.exceptions import ConnectionClosedOK
 from websockets.frames import Close
 
 from fastapi_canon import Inject, Router
+from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
@@ -21,10 +22,7 @@ from fastapi_canon.websockets import (
 from fastapi_canon.websockets.codegen import PythonClientOptions
 from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.groups import binary_stream
-from fastapi_canon.websockets.testing import (
-    InMemoryClientSocket,
-    InMemorySocketFactory,
-)
+from fastapi_canon.websockets.testing import InMemoryClientSocket
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websocket_runtime import write_python_runtime

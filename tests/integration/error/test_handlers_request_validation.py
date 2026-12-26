@@ -1,8 +1,10 @@
 import datetime as dt
+import json
 from typing import Annotated, Any, Literal
 
 import pytest
-from fastapi import Cookie, FastAPI, Header, Path, Query
+from fastapi import Cookie, FastAPI, Form, Header, Path, Query
+from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
 from pydantic import AfterValidator, BaseModel, EmailStr, Field
 
@@ -31,6 +33,10 @@ def make_app() -> FastAPI:
     @app.get("/repeated")
     async def repeated(ids: Annotated[list[int], Query()]) -> None:
         del ids
+
+    @app.post("/form")
+    async def form(tags: Annotated[list[int], Form()]) -> None:
+        del tags
 
     @app.get("/header")
     async def header(request_id: Annotated[str, Header(alias="X-Request-ID")]) -> None:
@@ -83,6 +89,16 @@ def make_app() -> FastAPI:
             {},
             {
                 "path": ["query", "ids", 1],
+                "code": "invalid_integer",
+                "message": "Expected an integer",
+            },
+        ),
+        (
+            "post",
+            "/form",
+            {"data": {"tags": ["1", "private input"]}},
+            {
+                "path": ["body", "tags", 1],
                 "code": "invalid_integer",
                 "message": "Expected an integer",
             },
@@ -258,7 +274,28 @@ def test_query_union_paths_keep_repeated_wire_aliases_and_hide_type_names() -> N
     }
 
 
-def test_scalar_body_rejected_by_a_union_has_no_model_in_the_path() -> None:
+def test_errors_raised_by_the_application_keep_their_declared_location() -> None:
+    location = ["body", "items", 3, "list[id]"]
+    app = FastAPI()
+
+    @app.post("/orders")
+    def create(body: dict[str, Any]) -> None:
+        raise RequestValidationError(
+            [{"type": "value_error", "loc": location, "msg": "secret", "input": None}]
+        )
+
+    ErrorRegistry(errors=[], type_base="https://example.test/problems").install(app)
+    with TestClient(app) as client:
+        rejected = client.post("/orders", json={"items": []})
+    assert rejected.status_code == 422
+    assert "secret" not in rejected.text
+    assert [issue["path"] for issue in rejected.json()["issues"]] == [location]
+
+
+@pytest.mark.parametrize("submitted", ["private-input", None])
+def test_scalar_body_rejected_by_a_union_has_no_model_in_the_path(
+    submitted: str | None,
+) -> None:
     class PrivateOwner(BaseModel):
         name: str
 
@@ -273,6 +310,10 @@ def test_scalar_body_rejected_by_a_union_has_no_model_in_the_path() -> None:
 
     ErrorRegistry(errors=[], type_base="https://example.test/problems").install(app)
     with TestClient(app) as client:
-        rejected = client.post("/items", json="private-input")
+        rejected = client.post(
+            "/items",
+            content=json.dumps(submitted),
+            headers={"content-type": "application/json"},
+        )
     assert rejected.status_code == 422
     assert {tuple(i["path"]) for i in rejected.json()["issues"]} == {("body",)}

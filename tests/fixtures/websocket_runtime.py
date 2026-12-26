@@ -2,7 +2,7 @@ from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
 
-import fastapi_canon.codegen.generators as generators
+from fastapi_canon import codegen
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
@@ -26,9 +26,9 @@ def render_typescript_runtime(
 
 
 def shared_runtime(document: dict[str, Any], language: str) -> Mapping[str, str]:
-    generator = generators.load_generator("app-sdk")
-    assert isinstance(generator, generators.ApplicationGenerator)
-    target = generators.TargetConfig(
+    generator = codegen.load_generator("app-sdk")
+    assert isinstance(generator, codegen.ApplicationGenerator)
+    target = codegen.TargetConfig(
         name="shared",
         language=language,
         transports=("websocket",),

@@ -3,16 +3,17 @@ import importlib
 import json
 import subprocess
 import sys
-from datetime import datetime
-from enum import StrEnum
+from datetime import UTC, date, datetime
+from decimal import Decimal
+from enum import Enum, StrEnum
 from pathlib import Path
 from types import ModuleType
-from typing import Any, get_type_hints
+from typing import Annotated, Any, get_type_hints
 from uuid import UUID
 
 import httpx2
 import pytest
-from fastapi import FastAPI
+from fastapi import FastAPI, Form, UploadFile
 from pydantic import BaseModel, ValidationError
 from starlette.requests import Request
 from starlette.responses import JSONResponse, PlainTextResponse, Response
@@ -26,8 +27,10 @@ from fastapi_canon.codegen.cli import main
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from fastapi_canon.errors import CanonError
+from tests.fixtures.app_sdk_enums import app as enums
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets, mixed
+from tests.fixtures.http_statuses import app as reports
 from tests.fixtures.python_sdk import app
 from tests.fixtures.server import serve
 
@@ -300,6 +303,131 @@ async def test_python_sdk_distinguishes_json_strings_from_plain_text(
     ):
         for mode in ("json", "text"):
             assert await api.documents.read(str="{mode}", mode=mode) == "{mode}"
+
+
+class Shade(Enum):
+    DARK = "dark"
+
+
+def _upload_server() -> FastAPI:
+    server = FastAPI()
+
+    @server.post("/files", operation_id="files.upload")
+    async def upload(
+        files: list[UploadFile],
+        title: Annotated[str, Form()],
+        tags: Annotated[list[str] | None, Form()] = None,
+        cover: UploadFile | None = None,
+    ) -> list[str | None]:
+        parts = [
+            f"{file.filename}:{file.content_type}:{(await file.read()).decode()}"
+            for file in files
+        ]
+        return [*parts, title, ",".join(tags or ()), cover and cover.filename]
+
+    @server.post("/values", operation_id="files.values")
+    async def values(
+        file: UploadFile,
+        public: Annotated[bool, Form()],
+        ratio: Annotated[float, Form()],
+        shade: Annotated[Shade, Form()],
+        days: Annotated[list[date], Form()],
+        at: Annotated[datetime, Form()],
+        price: Annotated[Decimal, Form()],
+        owner: Annotated[UUID, Form(alias="owner-id")],
+    ) -> list[str]:
+        scalars = (public, ratio, shade.value, *days, at.isoformat(), price, owner)
+        return [str(value) for value in scalars]
+
+    return server
+
+
+@pytest.mark.parametrize("http_client", ["httpx2", "httpx"])
+async def test_python_sdk_repeats_listed_form_fields_and_omits_none(
+    tmp_path: Path, http_client: str
+) -> None:
+    server = _upload_server()
+    sdk = _http_sdk(
+        tmp_path,
+        server,
+        f"uploads_{http_client}",
+        settings=f'python-http-client = "{http_client}"',
+    )
+    named = ("a.txt", b"a", "text/plain")
+    first, second = "a.txt:text/plain:a", "upload:application/octet-stream:b"
+    async with (
+        serve(server) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        for files, sent in [
+            (b"b", [second]),
+            (named, [first]),
+            ([named, b"b"], [first, second]),
+            ((b"b", named), [second, first]),
+        ]:
+            body = {"files": files, "title": "t", "tags": None, "cover": None}
+            assert await api.files.upload(body=body) == [*sent, "t", "", None]
+        body = {"files": b"b", "title": "t", "tags": ("x", "y"), "cover": named}
+        assert await api.files.upload(body=body) == [second, "t", "x,y", "a.txt"]
+
+
+async def test_python_sdk_sends_native_values_in_forms(tmp_path: Path) -> None:
+    server = _upload_server()
+    sdk = _http_sdk(tmp_path, server, "values_client")
+    body = {
+        "file": b"",
+        "public": False,
+        "ratio": 1e-7,
+        "shade": Shade.DARK,
+        "days": [date(2026, 1, 2), date(2026, 1, 3)],
+        "at": datetime(2026, 1, 2, 3, 4, tzinfo=UTC),
+        "price": Decimal("1.10"),
+        "owner-id": UUID(int=1),
+    }
+    async with (
+        serve(server) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        assert await api.files.values(body=body) == [
+            "False",
+            "1e-07",
+            "dark",
+            "2026-01-02",
+            "2026-01-03",
+            "2026-01-02T03:04:00+00:00",
+            "1.10",
+            str(UUID(int=1)),
+        ]
+
+
+def test_python_consumer_sees_the_fields_of_a_form(tmp_path: Path) -> None:
+    _http_sdk(tmp_path, _upload_server(), "typed_uploads")
+    calls = """from uuid import UUID
+from typed_uploads import FilesUploadForm, Service
+
+async def use(api: Service, contents: list[bytes], key: UUID) -> None:
+    form: FilesUploadForm = {"files": contents, "title": "t"}
+    await api.files.upload(body=form)
+    await api.files.upload(body={"files": b"a", "title": "t", "tags": None})
+    await api.files.upload(
+        body={"files": [("a.txt", b"a", "text/plain"), b"b"], "title": "t"}
+    )
+    await api.files.values(
+        body={"file": b"", "public": True, "ratio": 1, "shade": "dark",
+              "days": ["2026-01-02"], "at": "2026-01-02T03:04:00Z",
+              "price": "1.10", "owner-id": key}
+    )
+"""
+    checked = _type_check(tmp_path / "clients", calls)
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+    wrong = """    await api.files.upload(body={"files": b"a"})
+    await api.files.upload(body={"files": b"a", "title": "t", "tag": "x"})
+    await api.files.upload(body={"files": "a.txt", "title": "t"})
+"""
+    checked = _type_check(tmp_path / "clients", calls + wrong)
+    assert "Missing required key 'title'" in checked.stdout, checked.stdout
+    assert 'Unknown key "tag"' in checked.stdout, checked.stdout
+    assert 'value of type `Literal["a.txt"]`' in checked.stdout, checked.stdout
 
 
 async def test_python_sdk_separates_answers_from_connection_failures(
@@ -1041,8 +1169,10 @@ def _type_check(root: Path, source: str) -> subprocess.CompletedProcess[str]:
     )
 
 
-def _http_sdk(root: Path, server: FastAPI, package: str) -> ModuleType:
-    config = _project(root, package=package, settings="")
+def _http_sdk(
+    root: Path, server: FastAPI, package: str, settings: str = ""
+) -> ModuleType:
+    config = _project(root, package=package, settings=settings)
     contracts = root / "contracts"
     contracts.mkdir()
     (contracts / "openapi.json").write_text(json.dumps(server.openapi()), "utf-8")
@@ -1162,6 +1292,41 @@ async def test_http_problem_class_and_response_status_are_shared(
                     assert caught.value.problem.status == 404
     assert replies == []
     assert issubclass(sdk.ProjectMissingError, sdk.ProblemError)
+
+
+async def test_http_statuses_share_the_blank_problem_type(tmp_path: Path) -> None:
+    name = "statuses_client"
+    config = _project(tmp_path, "tests.fixtures.http_statuses:app", name, "")
+    generate(load_config(config))
+    sdk = _import(tmp_path, name)
+    problem = {"type": "about:blank", "title": "Forbidden", "code": "http_401"}
+    malformed = httpx2.MockTransport(
+        lambda _: httpx2.Response(
+            403, json=problem, headers={"content-type": "application/problem+json"}
+        )
+    )
+    async with (
+        httpx2.AsyncClient(transport=httpx2.ASGITransport(app=reports)) as http,
+        httpx2.AsyncClient(transport=malformed) as broken,
+        sdk.Service("https://example.test", http_client=http) as api,
+        sdk.Service("https://example.test", http_client=broken) as other,
+    ):
+        for client, status, kind, code in [
+            (api, 401, sdk.Http401Error, "http_401"),
+            (api, 403, sdk.Http403Error, "http_403"),
+            (api, 404, sdk.ReportMissingError, "report_missing"),
+            (api, 409, sdk.ProblemError, "http_409"),
+            (api, 413, sdk.Http413Error, "http_413"),
+            (other, 403, sdk.ProtocolError, "protocol_error"),
+        ]:
+            for call in (
+                client.reports.get(status=status),
+                anext(client.reports.events(status=status)),
+            ):
+                with pytest.raises(sdk.ApiError) as caught:
+                    await call
+                assert type(caught.value) is kind
+                assert (caught.value.status, caught.value.code) == (status, code)
 
 
 @pytest.fixture(scope="module")
@@ -1329,6 +1494,53 @@ def test_http_string_enums_have_the_same_type_with_and_without_sse(
     assert project.status is sdk.ProjectStatus.READY
     assert project.visibility is sdk.ProjectVisibility.PUBLIC
     assert project.model_dump(mode="json") == body
+
+
+async def test_python_sdk_names_every_string_enum_value(tmp_path: Path) -> None:
+    config = _project(
+        tmp_path, "tests.fixtures.app_sdk_enums:app", "enum_names_client", ""
+    )
+    generate(load_config(config))
+    sdk = _import(tmp_path, "enum_names_client")
+    expected = {
+        "order": {"CREATED_AT": "created_at", "CREATED_AT_1": "-created_at"},
+        "reverse": {"CREATED_AT": "created_at", "CREATED_AT_1": "-created_at"},
+        "operator": {"VALUE_1": "1", "VALUE_2": "<", "VALUE_3": ">"},
+        "unit": {"MB": "MB", "MB_1": "mb"},
+        "style": {"A_B": "a_b", "A_B_1": "a_b_1", "A_B_2": "a-b"},
+        "prefix": {"VALUE": "value", "VALUE_1": ""},
+        "special": {
+            "CLASS_": "class",
+            "CLASS__1": "-class",
+            "MRO": "mro",
+            "NAME": "_name_",
+            "VALUE_1o": "1º",
+            "SS": "ss",
+            "SS_1": "ß",
+            "A": "A",
+            "A_1": "\uff21",
+        },
+    }
+    async with (
+        asyncio.timeout(15),
+        serve(enums) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        for field, members in expected.items():
+            enum = getattr(sdk, f"Search{field.title()}")
+            assert {member.name: member.value for member in enum} == members
+            for member in enum:
+                search = sdk.Search(**{field: member})
+                assert search.model_dump(mode="json", exclude_unset=True) == {
+                    field: member.value
+                }
+                saved = await api.searches.run(sort=sdk.Sort.NAME_1, body=search)
+                assert getattr(saved["-name"], field) is member
+                stream = api.searches.events(sort=sdk.Sort.NAME, body=search)
+                assert [getattr(event, field) async for event in stream] == [member]
+        defaults = (await api.searches.run(body=sdk.Search()))["name"]
+        assert defaults.order is sdk.SearchOrder.CREATED_AT
+        assert defaults.reverse is sdk.SearchReverse.CREATED_AT_1
 
 
 def test_http_field_enum_cannot_silently_adopt_a_different_stream_enum(

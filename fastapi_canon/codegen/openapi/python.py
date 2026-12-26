@@ -3,14 +3,10 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import replace
-from typing import Annotated
-
-from pydantic import Field as PydanticField, TypeAdapter
-from pydantic_core import SchemaError
 
 from fastapi_canon.codegen.identifiers import python_identifier, schema_name
 
-from .document import ContractError
+from .document import ContractError, requires_python_regex
 from .types import (
     Array,
     Declaration,
@@ -286,15 +282,7 @@ class PythonModels:
                     ):
                         pattern = dict(constraints)["pattern"]
                         assert isinstance(pattern, str)
-                        try:
-                            TypeAdapter(Annotated[str, PydanticField(pattern=pattern)])
-                        except SchemaError:
-                            try:
-                                re.compile(pattern)
-                            except re.error as exc:
-                                raise ContractError(
-                                    f"Unsupported string pattern: {exc}"
-                                ) from exc
+                        if requires_python_regex(pattern):
                             self._python_patterns.add(pattern)
                     arguments = ", ".join(
                         self._constraint(key, value) for key, value in constraints

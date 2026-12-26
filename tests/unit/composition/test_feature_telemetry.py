@@ -3,7 +3,7 @@ from fastapi import FastAPI
 
 from fastapi_canon import Composition
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations import Telemetry
 
 
 def test_telemetry_requires_native_fastapi_support(

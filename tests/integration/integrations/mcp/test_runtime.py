@@ -32,12 +32,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from fastapi_canon import Composition, Error, Feature, Inject, Router
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.mcp import (
-    Mcp,
-    McpMount,
-    McpScope,
-)
+from fastapi_canon.integrations import Database, Mcp, McpMount
+from fastapi_canon.integrations.mcp import McpScope
 from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.mcp import Service, Services, application, connected
 

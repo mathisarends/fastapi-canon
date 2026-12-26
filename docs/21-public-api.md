@@ -1,6 +1,8 @@
 # 21. Public API
 
-Import from these paths only. Every other module is internal.
+Build features with `fastapi_canon`, configure infrastructure with
+`fastapi_canon.integrations` and test the app with `fastapi_canon.testing`.
+Only the imports listed below are public.
 
 ## Import paths
 
@@ -17,17 +19,7 @@ from fastapi_canon import Gate, Inject, authenticated, gate
 [Routers](20-routers.md)
 
 ```python
-from fastapi_canon import (
-    APIRouteKwargs,
-    IncludeRouterKwargs,
-    RouteKwargs,
-    Router,
-    RouterKwargs,
-    SocketRouteKwargs,
-    StreamRouteKwargs,
-    WebSocket,
-    WebSocketKwargs,
-)
+from fastapi_canon import Router, WebSocket
 ```
 
 [Errors](02-errors.md) · [streaming](03-streaming.md) · [uploads](08-file-transfers.md)
@@ -40,7 +32,6 @@ from fastapi_canon import (
     ErrorOptions,
     ResponseHeaders,
 )
-from fastapi_canon.error import AnyError, ErrorCatalog, Problem, installed_catalog
 ```
 
 [Scopes](09-database.md) · [jobs](13-background.md) · [service name](16-logging.md)
@@ -49,10 +40,46 @@ from fastapi_canon.error import AnyError, ErrorCatalog, Problem, installed_catal
 from fastapi_canon import Background, BackgroundOptions, Scoped, Service, ServiceScope
 ```
 
-[Tests](14-testing.md)
+[Contracts](22-contracts.md) · [checks](23-checks-and-diagnostics.md) ·
+[version](25-compatibility.md)
 
 ```python
-from fastapi_canon.testing import Services, running
+from fastapi_canon import __version__, check_app, export_contracts, inspect_app
+```
+
+### Integrations
+
+[Database](09-database.md) · [migrations](17-database-migrations.md) ·
+[logging and settings](16-logging.md) · [tracing](10-observability.md) ·
+[MCP](12-mcp.md) · [WebRTC](11-webrtc.md)
+
+```python
+from fastapi_canon.integrations import AlembicMigrations, Database
+from fastapi_canon.integrations import Logging, Redaction, RequestLogging, Settings
+from fastapi_canon.integrations import Instrumentation, Telemetry
+from fastapi_canon.integrations import IceServer, Mcp, McpMount, Peer, WebRTC
+```
+
+### Testing
+
+[App fixtures](14-testing.md) · [WebSocket tests](websockets/13-deployment-and-testing.md)
+
+```python
+from fastapi_canon.testing import (
+    InMemorySocketFactory,
+    Services,
+    SocketFaults,
+    WebSocketTestClient,
+    running,
+)
+```
+
+### Error handling
+
+[Error mappings](02-errors.md)
+
+```python
+from fastapi_canon.error import AnyError, ErrorCatalog, Problem, installed_catalog
 ```
 
 [Exceptions](#canon-exceptions)
@@ -75,15 +102,13 @@ from fastapi_canon.errors import (
 [Contract export](22-contracts.md) · [compatibility](25-compatibility.md)
 
 ```python
-from fastapi_canon import __version__, export_contracts
-from fastapi_canon.codegen.generators import Generator, Rendering, TargetConfig
+from fastapi_canon.codegen import Generator, Rendering, TargetConfig
 from fastapi_canon.contracts import ContractSelection, Contracts
 ```
 
 [Checks and inspection](23-checks-and-diagnostics.md)
 
 ```python
-from fastapi_canon import check_app, inspect_app
 from fastapi_canon.diagnostics import (
     CheckContext,
     CheckIssue,
@@ -147,12 +172,9 @@ from fastapi_canon.websockets.testing import (
     HandshakeRejected,
     InMemoryClientSocket,
     InMemorySocket,
-    InMemorySocketFactory,
     MessageStream,
     SocketClosed,
-    SocketFaults,
     StreamCompleted,
-    WebSocketTestClient,
 )
 ```
 
@@ -166,15 +188,13 @@ from fastapi_canon.websockets.codegen.bindings import (
 )
 ```
 
-### Integrations
+### Integration details
 
 [Database](09-database.md) · [migrations](17-database-migrations.md)
 
 ```python
 from fastapi_canon.integrations.database import (
     AcquireTransactionLock,
-    AlembicMigrations,
-    Database,
     DatabaseStateError,
     InstalledDatabase,
     MigrationError,
@@ -188,11 +208,7 @@ from fastapi_canon.integrations.database import (
 [Logging and settings](16-logging.md)
 
 ```python
-from fastapi_canon.integrations.settings import Settings
 from fastapi_canon.logging import (
-    Logging,
-    Redaction,
-    RequestLogging,
     UvicornConfig,
     register_secrets,
     uvicorn_config,
@@ -203,11 +219,9 @@ from fastapi_canon.logging import (
 
 ```python
 from fastapi_canon.integrations.opentelemetry import (
-    Instrumentation,
     ResourceInstrumentation,
     SdkFactory,
     SdkProviders,
-    Telemetry,
     console,
     service_resource,
 )
@@ -226,8 +240,6 @@ from fastapi_canon.integrations.opentelemetry.sqlalchemy import (
 ```python
 from fastapi_canon.integrations.mcp import (
     DeclaredMcpError,
-    Mcp,
-    McpMount,
     McpRoutes,
     McpScope,
 )
@@ -241,12 +253,9 @@ from fastapi_canon.integrations.webrtc import (
     ConnectionState,
     IceCandidate,
     IceComplete,
-    IceServer,
     Offer,
-    Peer,
     PeerEvent,
     SignalingPeer,
-    WebRTC,
     signaling_peer,
 )
 ```

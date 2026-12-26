@@ -4,8 +4,7 @@ from fastapi import FastAPI
 from starlette.types import Lifespan
 
 from fastapi_canon import Composition, ErrorOptions
-from fastapi_canon.integrations.database import AlembicMigrations, Database
-from fastapi_canon.integrations.opentelemetry import Telemetry
+from fastapi_canon.integrations import AlembicMigrations, Database, Telemetry
 
 from .authentication.feature import authentication
 from .features.tasks.feature import tasks
