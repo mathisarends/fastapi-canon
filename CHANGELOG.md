@@ -2,30 +2,6 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
-
-### Breaking changes
-
-Update [public imports](docs/21-public-api.md). Move only the names in this table.
-Other specialized imports stay where they are.
-
-| Import these names | From |
-| --- | --- |
-| `Database`, `AlembicMigrations`, `Settings` | `fastapi_canon.integrations` |
-| `Logging`, `RequestLogging`, `Redaction`, `Telemetry`, `Instrumentation` | `fastapi_canon.integrations` |
-| `Mcp`, `McpMount`, `WebRTC`, `Peer`, `IceServer` | `fastapi_canon.integrations` |
-| `WebSocketTestClient`, `InMemorySocketFactory`, `SocketFaults` | `fastapi_canon.testing` |
-| `Generator`, `Rendering`, `TargetConfig` | `fastapi_canon.codegen` |
-
-Replace `Composition(features=features, overrides=[FakeProvider])` with
-`Composition(features=features).override(FakeProvider)`. For a dynamic sequence,
-call `composition.override(*sources)` only when `sources` is nonempty.
-
-Remove imports of `RouterKwargs`, `RouteKwargs`, `APIRouteKwargs`,
-`IncludeRouterKwargs`, `WebSocketKwargs`, `SocketRouteKwargs` and `StreamRouteKwargs`.
-Pass keywords directly. In wrappers, declare the accepted parameters or use a
-local `TypedDict` for shared options.
-
 ## 0.47.0 - 2026-12-25
 
 ### Breaking changes
@@ -46,15 +22,14 @@ streams on `router.ws`. Use sequences for `include=` and `raises=`.
 | `router.include_routers(a, b, tags=tags)` | `Router(include=[a, b], tags=tags)`. Nest it in the parent's `include=` for child-only options. |
 | `feature.all_routers` and WebSocket mount state | `feature.routers` and exported contracts |
 | `Feature(errors=..., mcp=..., background=...)` and its attributes | `raises`, `mcp_mounts` and `jobs`. Keep `Composition(errors=..., mcp=...)` and `build(app, background=...)`. |
-| `RouterOptions`, `RouteOptions`, `APIRouteOptions`, `IncludeRouterOptions`, `WebSocketOptions` | `RouterKwargs`, `RouteKwargs`, `APIRouteKwargs`, `IncludeRouterKwargs`, `WebSocketKwargs`. |
+| `RouterOptions`, `RouteOptions`, `APIRouteOptions`, `IncludeRouterOptions`, `WebSocketOptions` | Pass keywords directly. In wrappers, declare the accepted parameters or use a local `TypedDict`. |
+| `Composition(features=features, overrides=[FakeProvider])` | `Composition(features=features).override(FakeProvider)`. Call `override(*sources)` only when `sources` is nonempty. |
 | `@authenticated(error=...)` | `@authenticated(denied=...)`. Keep `Error(error=...)`. |
 | `WebSocket(path, connection="dedicated")` | `WebSocket(path, session=True)` |
 | `@webrtc(path)` and `Feature(webrtc=[video])` | [`@router.webrtc(path)`](docs/11-webrtc.md) on an async generator yielding one peer. Include its router before composition. Remove duplicate prefixes, gates, errors and sessions. |
 | WebRTC group from `Feature.name` | Set `Router(namespace=...)`. Read session `name` from `webrtc.json`. |
 | Binary `content_type` and `input_content_type` on `router.stream` and Python endpoints | `media_type` and `input_media_type`. Replace `contentType` and `inputContentType` with `mediaType` and `inputMediaType` in `x-canon-binary-streams` and TypeScript. |
 
-- Use `WebSocketKwargs` for `WebSocket`, `SocketRouteKwargs` for `router.socket` and
-  `StreamRouteKwargs` for `router.stream`. Keep `ErrorOptions` and `BackgroundOptions`.
 - Call `@gate()`, `@router.ws.method()`, `@router.ws.stream()`, `@router.mcp.tool()`
   and `@router.mcp.prompt()`. Pass options before handlers, e.g.
   `router.mcp.tool(requires=gate)(f)` or `router.ws.method()(handler)`. Replace positional names with `name="read"`.
@@ -82,6 +57,15 @@ streams on `router.ws`. Use sequences for `include=` and `raises=`.
 
 #### Configuration and imports
 
+Update [public imports](docs/21-public-api.md). Other specialized imports stay where they are.
+
+| Import these names | From |
+| --- | --- |
+| `Database`, `AlembicMigrations` | `fastapi_canon.integrations` |
+| `Logging`, `RequestLogging`, `Redaction`, `Telemetry`, `Instrumentation` | `fastapi_canon.integrations` |
+| `Mcp`, `McpMount`, `WebRTC`, `Peer`, `IceServer` | `fastapi_canon.integrations` |
+| `WebSocketTestClient`, `InMemorySocketFactory`, `SocketFaults` | `fastapi_canon.testing` |
+
 - Catch `fastapi_canon.errors.ConfigurationError` in place of `TypeError` for invalid declarations,
   including handlers, dependencies, jobs, streams and WebSocket options.
   Use `ResponseConfigurationError` for `CanonResponse`, `ErrorConfigurationError`
@@ -97,7 +81,7 @@ streams on `router.ws`. Use sequences for `include=` and `raises=`.
 - Read `Error.error` in place of `Error.exception`. In `ErrorOptions` rename
   `registry_name` to `catalog_name`, `include_validation_error`
   to `include_validation_errors` and `include_unhandled_error` to `include_unhandled_errors`.
-- Import `Disconnect` and `InputEnded` from `fastapi_canon.websockets` and test
+- Import `Disconnect` and `InputEnded` from `fastapi_canon.websockets` and other test
   helpers from its `testing` module. Replace `MessageType` with `TextSocket` or `BinarySocket`.
 - Use `BindingContext`, `ProtocolBinding` and `SocketBinding` from `fastapi_canon.websockets.codegen.bindings`
   and `str` for names. Replace `bind_sockets` and `load_binding` with target `bindings`.
@@ -127,12 +111,12 @@ streams on `router.ws`. Use sequences for `include=` and `raises=`.
 #### Logging and telemetry
 
 - Replace `activate_logging(logs, service=service)` with [`logs.activate(service)`](docs/16-logging.md#workers-and-commands)
-  in context managers. Pass a name or a `Service`. Replace `MaskSecrets` with `fastapi_canon.logging.Redaction(...).processor()`
+  in context managers. Pass a name or a `Service`. Replace `MaskSecrets` with `Redaction(...).processor()`
   after `format_exc_info` and before rendering.
 - Query `operation` and `outcome` in [access logs](docs/16-logging.md#request-logging).
   WebSocket `method` is `WEBSOCKET`. Only HTTP carries `status`. Rename custom
   `operation`, `outcome`, `job_id` and `job_name` fields, including `include_extra`.
-- Import `Telemetry` and `SdkProviders` from `fastapi_canon.integrations.opentelemetry`.
+- Import `SdkProviders` from `fastapi_canon.integrations.opentelemetry`.
   Move `tracer_provider`, `meter_provider` and `logger_provider` into the instance
   `Telemetry(sdk=SdkProviders(...))`. Read `telemetry.sdk`. Keep `shutdown=` for cleanup
   outside factories. Remove duplicate shutdown in `container()`, `run()` and `run_background()`.
@@ -348,7 +332,7 @@ Import [SDK errors](docs/06-codegen.md#errors-in-clients) from the package root.
   another provider. Use `async with services() as service:` to share one
   request scope across calls. Explicit scope providers still take precedence.
 - Install `fastapi-canon[settings]` and inherit from
-  [`fastapi_canon.integrations.settings.Settings`](docs/16-logging.md#protect-application-events)
+  [`fastapi_canon.integrations.Settings`](docs/16-logging.md#protect-application-events)
   to register `SecretStr` and `SecretBytes` values automatically. Validation
   messages hide inputs by default.
 - [Register settings secrets](docs/16-logging.md#protect-application-events)
