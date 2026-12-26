@@ -10,7 +10,7 @@ from fastapi_canon.error import AnyError
 from fastapi_canon.error.error import Error
 from fastapi_canon.error.validation import unique_instances
 from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
-from fastapi_canon.validation import is_operation_name
+from fastapi_canon.validation import is_operation_name, operation_name_error
 
 
 def normalize_raises(
@@ -60,7 +60,7 @@ def local_operation_name(route: Any) -> str:
         return name
     if isinstance(route, APIRoute):
         raise ConfigurationError(
-            f"Route {route.path!r}: name={name!r} is not an operation name. Use "
-            "summary= for a title or operation_id= for the whole name"
+            f"Route {route.path!r}: {operation_name_error(name)}. Use summary= for a "
+            "title or operation_id= for the whole name"
         )
     return function

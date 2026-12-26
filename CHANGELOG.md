@@ -38,6 +38,8 @@ on the client for two extra attempts on explicitly idempotent operations.
   `name=` or set `operation_id=` to keep an ID. Re-export contracts and regenerate clients.
 - `name="List sessions"` on an HTTP or SSE route raises `ConfigurationError`. Use `summary=`
   for a title or `operation_id=` for a whole name.
+- `@router.webrtc()` names follow the same rule. Replace non-ASCII names such as `vidéo`,
+  or pass `name="video"` when the function has one, then regenerate clients.
 - Operations that accept a body under a `max_body_size` limit, or set `max_body_size=`
   themselves, document their 413 problem. Remove `http_statuses=[413]` beside it, re-export
   contracts and regenerate clients.

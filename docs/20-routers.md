@@ -8,7 +8,7 @@
 | `@router.stream(path)` | A binary stream on its own WebSocket; the signature sets the direction |
 | `@router.socket(path)` | A typed or raw message socket on its own WebSocket |
 | `@router.webrtc(path)` | [WebRTC session](11-webrtc.md) |
-| `@router.websocket(...)` | Native FastAPI WebSocket handler and application protocol |
+| `@router.websocket(...)` | Native FastAPI WebSocket |
 | `@router.mcp.tool()`, `@router.mcp.resource(uri)`, `@router.mcp.prompt()` | [MCP](12-mcp.md) operations |
 
 ## Include several routers
@@ -277,12 +277,12 @@ success = CanonResponse(
 )
 ```
 
-| Constructor | Default contract |
+| Constructor | Default contract and status |
 | --- | --- |
-| `CanonResponse.json()` | `application/json` with status 200 |
-| `CanonResponse.empty()` | No response content with status 204 |
-| `CanonResponse.stream(media_type)` | Streamed text with status 200 |
-| `CanonResponse.binary(media_type)` | Binary body with status 200 |
+| `CanonResponse.json()` | `application/json`, 200 |
+| `CanonResponse.empty()` | No response content, 204 |
+| `CanonResponse.stream(media_type)` | Streamed text, 200 |
+| `CanonResponse.binary(media_type)` | Binary body, 200 |
 
 A redirect is an empty response with a 3xx status:
 
@@ -294,4 +294,4 @@ A redirect is an empty response with a 3xx status:
 async def elsewhere() -> RedirectResponse: ...
 ```
 
-For PDFs and other downloads, see [file transfers](08-file-transfers.md#downloads).
+See also [downloads](08-file-transfers.md#downloads).

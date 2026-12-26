@@ -16,6 +16,13 @@ def is_operation_name(value: object) -> TypeGuard[str]:
     )
 
 
+def operation_name_error(value: object) -> str:
+    return (
+        f"{value!r} is not an operation name. Use letters, digits, '_' and '-', and "
+        "start each dotted part with a letter or '_'"
+    )
+
+
 def is_positive_number(value: object) -> TypeGuard[float]:
     if not isinstance(value, int | float) or isinstance(value, bool):
         return False

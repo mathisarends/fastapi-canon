@@ -43,7 +43,7 @@ from .admission import (
     resolver_after_gates,
     session_check_name,
 )
-from .contract import MountedSession
+from .contract import MountedSession, session_name
 from .peer import Peer
 from .signaling import (
     Direction,
@@ -187,11 +187,7 @@ def declare_session(
             "A WebRTC session must yield one Peer from an async generator"
         )
     local = factory.__name__ if name is None else name
-    if not isinstance(local, str) or not local.isidentifier() or local.startswith("_"):
-        raise FeatureConfigurationError(
-            "A WebRTC session name must be a public identifier"
-        )
-    operation = f"{router.namespace}.{local}" if router.namespace else local
+    operation = session_name(router.namespace, local)
     path = router.prefix + path
     gates = admission_requirements(
         requires, path=path, inherited=router.raises, raises=raises

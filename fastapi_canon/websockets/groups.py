@@ -17,7 +17,11 @@ from fastapi_canon.routing import (
     gate_steps,
     normalize_raises,
 )
-from fastapi_canon.validation import is_operation_name, is_positive_number
+from fastapi_canon.validation import (
+    is_operation_name,
+    is_positive_number,
+    operation_name_error,
+)
 
 from .access import call_gates
 from .errors import ProtocolDefinitionError
@@ -504,7 +508,9 @@ def _validate_timeout(timeout_seconds: object) -> None:
 
 def _name(value: object, kind: str) -> str:
     if not is_operation_name(value):
-        raise ProtocolDefinitionError(f"Invalid WebSocket {kind}: {value!r}")
+        raise ProtocolDefinitionError(
+            f"Invalid WebSocket {kind}: {operation_name_error(value)}"
+        )
     return value
 
 
