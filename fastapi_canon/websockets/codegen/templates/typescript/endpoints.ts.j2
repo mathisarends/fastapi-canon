@@ -1,5 +1,6 @@
-import { resolveEndpointUrl } from "./core";
-
+import { resolveEndpointUrl, type EndpointValues } from "./core";
+{% if model_import %}{{ model_import }}
+{% endif %}
 export type WebSocketTransportDescriptor =
   | {
       readonly type: "websocket";
@@ -36,7 +37,7 @@ export type Endpoint = {
   readonly subprotocols?: readonly string[] | undefined;
 };
 
-export type ConnectionVariables = Readonly<Record<string, string | undefined>>;
+export type ConnectionVariables = EndpointValues;
 
 export type EndpointOverrides = Partial<
   Record<ConnectionName, string | URL | Endpoint>
@@ -73,7 +74,7 @@ export const connections = {
 export const endpoints = {
 {% for connection in connections %}  {{ connection.name | identifier }}({% if connection.variables %}
     variables: {
-{% for variable in connection.variables %}      {{ variable.name | identifier }}?: {{ variable | connection_variable_type }} | undefined;
+{% for variable in connection.variables %}      {{ variable.name | identifier }}?: {{ variable.type | type }} | undefined;
 {% endfor %}    } = {},
   {% endif %}): Endpoint {
     return endpoint({{ connection.name | literal }}{% if connection.variables %}, {

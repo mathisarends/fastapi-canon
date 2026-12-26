@@ -4,7 +4,7 @@ import re
 from collections.abc import Iterable, Mapping
 
 from fastapi_canon.codegen import schema_name
-from fastapi_canon.websockets.codegen.ir import ConnectionDecl, ConnectionVariableDecl
+from fastapi_canon.websockets.codegen.ir import ConnectionDecl
 
 
 def esm_imports(content: str, path: str, files: Mapping[str, str]) -> str:
@@ -66,12 +66,6 @@ def enum_type_alias(name: str) -> str:
     target = f"(typeof {name})[keyof typeof {name}];"
     inline = f"{prefix} {target}"
     return inline if len(inline) <= TS_WIDTH else f"{prefix}\n  {target}"
-
-
-def connection_variable_type(variable: ConnectionVariableDecl) -> str:
-    if variable.enum:
-        return " | ".join(ts_literal(value) for value in variable.enum)
-    return "string"
 
 
 def connection_subprotocols(connection: ConnectionDecl) -> str:

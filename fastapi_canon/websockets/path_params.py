@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from typing import Annotated, Any, TypeAliasType, get_origin
 
 from fastapi import params as fastapi_params
@@ -31,6 +31,12 @@ class WebSocketPathParams(BaseModel):
             if supplied.isdisjoint(inputs):
                 missing.update(inputs)
         return missing
+
+
+def iter_input_types(model: type[BaseModel]) -> Iterator[tuple[str, Any]]:
+    for name, field in model.model_fields.items():
+        for alias in path_input_names(name, field):
+            yield alias, field.rebuild_annotation()
 
 
 def path_input_names(name: str, field: FieldInfo) -> tuple[str, ...]:

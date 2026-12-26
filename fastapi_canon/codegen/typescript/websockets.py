@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from fastapi_canon.websockets.codegen.ir import SocketDecl
 
 
-def websocket_transport(  # noqa: C901, PLR0912 -- renders one file from top to bottom
+def websocket_transport(  # noqa: C901, PLR0912, PLR0915 -- renders one file from top to bottom
     result: Transports,
     document: dict[str, Any],
     types: SchemaTypes,
@@ -44,8 +44,8 @@ def websocket_transport(  # noqa: C901, PLR0912 -- renders one file from top to 
     from fastapi_canon.websockets.codegen.options import load_binding  # noqa: PLC0415 -- load the generator only when used
     from fastapi_canon.websockets.codegen.typescript import (  # noqa: PLC0415 -- load the generator only when used
         call_signature,
-        connection_variable_type,
         render_files,
+        ts_type,
     )
 
     document = types.models.transport_document(document, websocket=True)
@@ -77,13 +77,7 @@ def websocket_transport(  # noqa: C901, PLR0912 -- renders one file from top to 
         result.flags.add("sockets")
     if ir.binary_streams:
         result.flags.add("binary")
-    path_variables = {
-        item.name: {
-            variable.name: connection_variable_type(variable)
-            for variable in item.call_variables
-        }
-        for item in ir.connections
-    }
+    connections = {item.name: item.call_variables for item in ir.connections}
     for op in chain[RouteDecl | MessageStreamDecl | BinaryStreamDecl | SocketDecl](
         ir.operations, ir.message_streams, ir.binary_streams, ir.sockets
     ):
@@ -91,7 +85,7 @@ def websocket_transport(  # noqa: C901, PLR0912 -- renders one file from top to 
         member = ".".join(path)
         imports: set[str] = set()
         if isinstance(op, RouteDecl | MessageStreamDecl):
-            signature = call_signature(op, model_name=lambda name: f"M.{name}")
+            signature = call_signature(op, model_name=_model)
             if isinstance(op, RouteDecl):
                 imports.add("WebSocketRequestOptions")
                 payload = op.result
@@ -121,6 +115,12 @@ def websocket_transport(  # noqa: C901, PLR0912 -- renders one file from top to 
         session = connection = None
         if isinstance(op, RouteDecl | MessageStreamDecl) and op.session:
             session, connection = op.session, op.connection
+        variables = connections.get(connection or "", ())
+        if any(named_types(variable.type) for variable in variables):
+            imports.add("models")
+        path_variables = {
+            variable.name: ts_type(variable.type, _model) for variable in variables
+        }
         session_path = (
             None
             if session is None
@@ -132,7 +132,7 @@ def websocket_transport(  # noqa: C901, PLR0912 -- renders one file from top to 
                 source="websocket:" + op.wire_name,
                 session=session_path,
                 connection=connection,
-                path_variables=path_variables.get(connection or "", {}),
+                path_variables=path_variables,
                 arguments=arguments,
                 returns=returns,
                 body=(body,),
@@ -175,6 +175,10 @@ def _socket_url(op: SocketDecl, path: tuple[str, ...]) -> SdkOperation:
         imports=frozenset({"sockets", *(["websocket"] if inputs else [])}),
         doc=f"URL of the WebSocket {op.wire_name}, for a connection you own",
     )
+
+
+def _model(name: str) -> str:
+    return f"M.{name}"
 
 
 def _client_method(path: tuple[str, ...]) -> str:

@@ -33,7 +33,8 @@ export function scalar(value: unknown): string {
     return String(value);
   throw new TypeError("Expected a finite number, boolean or string");
 }
-function encoded(value: unknown): string {
+
+export function encoded(value: unknown): string {
   return encodeURIComponent(scalar(value)).replace(
     /[!'()*]/g,
     (char) => "%" + char.charCodeAt(0).toString(16).toUpperCase(),

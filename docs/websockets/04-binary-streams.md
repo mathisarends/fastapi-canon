@@ -102,6 +102,13 @@ async def media(
 ) -> None: ...
 ```
 
+Clients pass the declared type and percent-encode it:
+
+```python
+async with client.voice.media(voice_session_id=UUID(session_id)) as channel:
+    ...
+```
+
 ## Query inputs
 
 Read them in a [gate](../15-authentication.md):
@@ -118,7 +125,8 @@ def preview_options(
 async def preview(options: Inject[PreviewOptions]) -> AsyncIterator[bytes]: ...
 ```
 
-Clients call `client.media.preview(quality="high")`.
+Python clients call `client.media.preview(quality=Quality.HIGH)`, TypeScript clients
+`client.media.preview({ quality: "high" })`.
 
 ## Lifecycle
 

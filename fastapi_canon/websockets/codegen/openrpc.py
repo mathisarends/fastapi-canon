@@ -27,6 +27,7 @@ from .ir import (
     ApiNode,
     BinaryStreamDecl,
     ClientIr,
+    ConnectionVariableDecl,
     ErrorDecl,
     MessageStreamDecl,
     ParamDecl,
@@ -122,6 +123,12 @@ def build_ir(document: dict[str, Any]) -> ClientIr:
         )
         if message is not None
     ]
+    dedicated: tuple[BinaryStreamDecl | SocketDecl, ...] = (*binary_streams, *sockets)
+    inputs = chain[ConnectionVariableDecl | ParamDecl](
+        chain.from_iterable(item.variables for item in connections),
+        chain.from_iterable(item.variables for item in dedicated),
+        chain.from_iterable(item.query for item in dedicated),
+    )
     return ClientIr(
         title=info.get("title", "WebSocket"),
         version=str(info.get("version", "0.0.0")),
@@ -135,7 +142,7 @@ def build_ir(document: dict[str, Any]) -> ClientIr:
         connections=connections,
         declarations=reachable_declarations(
             declarations,
-            _roots(routes, message_streams)
+            _roots(routes, message_streams, inputs)
             | set(chain.from_iterable(map(named_types, socket_messages))),
         ),
         root_operations=root_operations,
@@ -295,12 +302,15 @@ def _session(operation: Mapping[str, Any], *, owner: str) -> str | None:
 def _roots(
     operations: tuple[RouteDecl, ...],
     message_streams: tuple[MessageStreamDecl, ...],
+    inputs: Iterable[ConnectionVariableDecl | ParamDecl],
 ) -> set[str]:
     roots = {
         operation.params_model
         for operation in operations
         if operation.params_model is not None
     }
+    for item in inputs:
+        roots.update(named_types(item.type))
     for operation in operations:
         roots.update(named_types(operation.result))
         for parameter in operation.params:

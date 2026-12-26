@@ -78,7 +78,7 @@ class _DeclaredEndpoint:
 
     connection: ConnectionName
     info: WebSocketConnectionInfo
-    values: Mapping[str, str | None]
+    values: Mapping[str, object]
 
     @property
     def url(self) -> str:
@@ -96,7 +96,7 @@ class _DeclaredEndpoint:
 
 
 def endpoint(
-    connection: ConnectionName, values: Mapping[str, str | None] | None = None
+    connection: ConnectionName, values: Mapping[str, object] | None = None
 ) -> Endpoint:
     """Resolve one declared connection, ignoring variables it does not declare."""
     declared = _DeclaredEndpoint(connection, _CONNECTIONS[connection], values or {})
@@ -140,7 +140,7 @@ def streaming(
 
 
 def resolve_endpoints(
-    variables: Mapping[str, str | None] | None = None,
+    variables: Mapping[str, object] | None = None,
     overrides: Mapping[ConnectionName, str | Endpoint] | None = None,
 ) -> tuple[Endpoint | _DeclaredEndpoint, ...]:
     """Describe every declared connection, then apply the caller's overrides."""

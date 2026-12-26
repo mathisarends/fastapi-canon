@@ -24,7 +24,7 @@ def runtime_files(
     }
     if "http" in flags:
         files["src/runtime/http.ts"] = env.get_template("app-http.ts").render()
-    if "http" in flags or "webrtc" in flags:
+    if flags & {"http", "webrtc", "websocket"}:
         files["src/runtime/url.ts"] = env.get_template("app-url.ts").render()
     if "http" in flags or "sse" in flags:
         files["src/runtime/http-errors.ts"] = (

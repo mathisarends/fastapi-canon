@@ -1,5 +1,5 @@
 from collections.abc import Container, Iterable, Iterator, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from itertools import chain
 from typing import Any
 
@@ -43,31 +43,39 @@ def iter_contract_mounts(
 class QueryInput:
     schema: Mapping[str, JsonValue]
     required: bool
+    annotation: Any = field(compare=False)
+
+
+def iter_path_types(dependant: Dependant) -> Iterator[tuple[str, Any]]:
+    for item in iter_dependants(dependant):
+        for parameter in item.path_params:
+            yield parameter.alias, parameter.field_info.rebuild_annotation()
 
 
 def query_inputs(*dependants: Dependant) -> dict[str, QueryInput]:
     declared = Dependant()
     for dependant in chain.from_iterable(map(iter_dependants, dependants)):
         declared.query_params.extend(
-            field
-            for field in dependant.query_params
-            if getattr(field.field_info, "include_in_schema", True)
+            parameter
+            for parameter in dependant.query_params
+            if getattr(parameter.field_info, "include_in_schema", True)
         )
     inputs: dict[str, QueryInput] = {}
-    for field in get_flat_params(declared):
-        info = field.field_info
+    for parameter in get_flat_params(declared):
+        info = parameter.field_info
         if not getattr(info, "include_in_schema", True):
             continue
-        adapter = TypeAdapter[Any](info.rebuild_annotation())
+        annotation = info.rebuild_annotation()
+        adapter = TypeAdapter[Any](annotation)
         document = adapter.json_schema()
         schema: dict[str, JsonValue] = _inlined(document, document.get("$defs", {}))
         default = info.get_default()
         required = info.is_required() or default is ...
         if not required and default is not None:
             schema["default"] = adapter.dump_python(default, mode="json")
-        declaration = QueryInput(schema, required)
-        if inputs.setdefault(field.alias, declaration) != declaration:
-            raise ConfigurationError(f"Ambiguous query input {field.alias!r}")
+        declaration = QueryInput(schema, required, annotation)
+        if inputs.setdefault(parameter.alias, declaration) != declaration:
+            raise ConfigurationError(f"Ambiguous query input {parameter.alias!r}")
     return inputs
 
 

@@ -250,8 +250,8 @@ def _class(  # noqa: C901, PLR0912 -- renders one file from top to bottom
                     ("sessions", "AsyncIterator", "asynccontextmanager")
                 )
                 lines.append("        self._ctx = ctx")
-                if any("Literal[" in item for item in _path_variables(entry).values()):
-                    imports.used.add("Literal")
+                for method in _session_methods(entry):
+                    imports.add(method)
                 methods.extend(_connect_method(".".join(path), entry, session=child))
             else:
                 lines.append(f"        self.{key} = {child}({arg})")

@@ -4,17 +4,30 @@ import json
 from collections.abc import Mapping, Set
 from typing import Any
 
-from fastapi_canon.codegen import python_import
+from fastapi_canon.codegen import python_import, schema_name
 from fastapi_canon.websockets.codegen.options import PythonClientOptions
 from fastapi_canon.websockets.codegen.templating import render_template
 
 
 class Imports:
-    def __init__(self, relative_to: str | None = None, *, level: int = 1) -> None:
+    def __init__(
+        self,
+        relative_to: str | None = None,
+        *,
+        level: int = 1,
+        models_from: str = "",
+    ) -> None:
         self._modules: dict[str, set[str]] = {}
         self._plain: set[str] = set()
         self._relative_to = relative_to
         self._prefix = "." * level
+        self._models_from = models_from
+
+    def model(self, name: str) -> str:
+        if not self._models_from:
+            return schema_name(name)
+        self.add(self._models_from, "models as _socket_models")
+        return f"_socket_models.{schema_name(name)}"
 
     def add(self, module: str, *names: str) -> None:
         if names:

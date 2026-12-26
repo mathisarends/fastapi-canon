@@ -169,6 +169,7 @@ class ConnectionVariableDecl:
     default: str
     description: str = ""
     enum: tuple[str, ...] = ()
+    type: TypeExpr = PrimitiveType(Primitive.STRING)
 
     @property
     def required(self) -> bool:
@@ -372,6 +373,12 @@ def ref_name(schema: Mapping[str, Any]) -> str:
     return str(schema["$ref"].rsplit("/", 1)[-1])
 
 
+def call_inputs(
+    operation: BinaryStreamDecl | SocketDecl,
+) -> tuple[ConnectionVariableDecl | ParamDecl, ...]:
+    return (*operation.call_variables, *operation.query)
+
+
 def connect_variables(ir: ClientIr) -> tuple[ConnectionVariableDecl, ...]:
     merged: dict[str, ConnectionVariableDecl] = {}
     for declaration in chain[ConnectionDecl | BinaryStreamDecl | SocketDecl](
@@ -383,8 +390,10 @@ def connect_variables(ir: ClientIr) -> tuple[ConnectionVariableDecl, ...]:
             previous = merged.get(variable.name)
             if previous is None:
                 merged[variable.name] = variable
-            elif previous.enum != variable.enum:
-                merged[variable.name] = replace(previous, enum=())
+            elif previous.type != variable.type:
+                merged[variable.name] = replace(
+                    previous, enum=(), type=PrimitiveType(Primitive.STRING)
+                )
     return tuple(merged.values())
 
 

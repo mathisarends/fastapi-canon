@@ -10,6 +10,7 @@ import {
   type WebSocketStreamOverflowHandler,
   type ClientTransport,
   type WebSocketTransportSource,
+  type EndpointValues,
 } from "./core.js";
 import {
   BinaryWebSocketStream,
@@ -36,7 +37,7 @@ import { BrowserNamespace, TasksNamespace } from "./namespaces.js";
 
 export function connectionVariables(
   options: NonNullable<Parameters<typeof WebSocketClient.connect>[0]>,
-): Record<string, string | undefined> {
+): EndpointValues {
   return {
     baseUrl: options.baseUrl,
   };
@@ -78,7 +79,7 @@ export class WebSocketClient {
       readonly onStreamOverflow?: WebSocketStreamOverflowHandler | undefined;
       readonly streamOpener?: BinaryStreamOpener | undefined;
       readonly socketOpener?: SocketOpener | undefined;
-      readonly variables?: Readonly<Record<string, string>> | undefined;
+      readonly variables?: EndpointValues | undefined;
     },
   ) {
     this.#core = new WebSocketClientCore(transport, {
@@ -105,7 +106,7 @@ export class WebSocketClient {
       readonly onStreamOverflow?: WebSocketStreamOverflowHandler | undefined;
       readonly streamOpener?: BinaryStreamOpener | undefined;
       readonly socketOpener?: SocketOpener | undefined;
-      readonly variables?: Readonly<Record<string, string>> | undefined;
+      readonly variables?: EndpointValues | undefined;
     },
   ): WebSocketClient {
     return new WebSocketClient(transports, options);
@@ -120,7 +121,7 @@ export class WebSocketClient {
       /** Connections to open up front instead of all of them. */
       readonly openConnections?: readonly ConnectionName[] | undefined;
       /** Values for the URL paths of the connections to open. */
-      readonly pathVariables?: Readonly<Record<string, string>> | undefined;
+      readonly pathVariables?: EndpointValues | undefined;
       /** Cancels eager connection establishment. */
       readonly signal?: AbortSignal | undefined;
       readonly requestTimeoutMs?: number | null | undefined;
@@ -259,7 +260,7 @@ export class WebSocketClient {
           },
         );
       },
-      variables: definedVariables(variables),
+      variables,
     });
   }
 
@@ -270,12 +271,4 @@ export class WebSocketClient {
   [Symbol.asyncDispose](): Promise<void> {
     return this.close();
   }
-}
-
-function definedVariables(
-  values: Readonly<Record<string, string | undefined>>,
-): Readonly<Record<string, string>> {
-  return Object.fromEntries(
-    Object.entries(values).filter(([, value]) => value !== undefined),
-  ) as Record<string, string>;
 }

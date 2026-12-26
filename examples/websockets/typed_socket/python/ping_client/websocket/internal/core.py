@@ -342,7 +342,7 @@ class WebSocketClientCore:
         supports_metadata: bool = False,
         stream_opener: Any = None,
         socket_opener: Any = None,
-        variables: Mapping[str, str] | None = None,
+        variables: Mapping[str, object] | None = None,
         stream_queue_size: int = 100,
         stream_overflow: str = "error",
         on_stream_overflow: WebSocketStreamOverflowHandler | None = None,

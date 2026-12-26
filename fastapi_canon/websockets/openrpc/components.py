@@ -10,7 +10,11 @@ from pydantic import AliasChoices, BaseModel, TypeAdapter, create_model
 from pydantic.json_schema import GenerateJsonSchema, JsonSchemaMode, JsonSchemaValue
 from pydantic_core import core_schema
 
-from fastapi_canon.websockets.documents import JsonObject, SchemaReference
+from fastapi_canon.websockets.documents import (
+    InputKey,
+    JsonObject,
+    SchemaReference,
+)
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.protocol import (
     MethodDefinition,
@@ -25,7 +29,7 @@ EMPTY_PARAMS_SCHEMA: dict[str, Any] = {
 
 
 type EnvelopeKey = tuple[Literal["method", "client", "server"], str]
-type SchemaKey = str | EnvelopeKey | tuple[Literal["stream"], str]
+type SchemaKey = str | EnvelopeKey | InputKey | tuple[Literal["stream"], str]
 
 
 _SOCKET_MODES: tuple[tuple[Literal["client", "server"], JsonSchemaMode], ...] = (
@@ -39,9 +43,12 @@ class SchemaComponents(NamedTuple):
     params: dict[str, str]
     outputs: dict[SchemaKey, JsonObject]
     envelopes: dict[EnvelopeKey, str]
+    inputs: dict[InputKey, JsonObject]
 
 
-def components(protocol: ServiceProtocol) -> SchemaComponents:
+def components(
+    protocol: ServiceProtocol, input_types: Mapping[InputKey, Any]
+) -> SchemaComponents:
     annotations = _output_annotations(protocol)
     adapters: list[_SchemaInput] = [
         _SchemaInput(name, "serialization", TypeAdapter(annotation))
@@ -82,6 +89,10 @@ def components(protocol: ServiceProtocol) -> SchemaComponents:
                     ),
                 ]
             )
+    adapters.extend(
+        _SchemaInput(key, "validation", TypeAdapter(annotation))
+        for key, annotation in input_types.items()
+    )
     roots, root = TypeAdapter.json_schemas(adapters, schema_generator=_WireJsonSchema)
     definitions: dict[str, Any] = root.get("$defs", {})
     params_names = {
@@ -104,7 +115,8 @@ def components(protocol: ServiceProtocol) -> SchemaComponents:
             for direction, mode in _SOCKET_MODES:
                 key = (direction, socket.name)
                 definitions[envelopes[key]] = roots[(key, mode)]
-    return SchemaComponents(definitions, params_names, outputs, envelopes)
+    inputs = {key: roots[(key, "validation")] for key in input_types}
+    return SchemaComponents(definitions, params_names, outputs, envelopes, inputs)
 
 
 # smelt: ignore-next[typing/untyped-dict-return] -- Python annotations as values

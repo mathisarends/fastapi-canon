@@ -57,20 +57,17 @@ def test_export_lists_query_inputs_of_gates_and_router_dependencies(
         async def live(room: str, socket: Inject[Socket]) -> None:
             await socket.send(room)
 
-    (endpoint,) = _openrpc(router)[section]
+    document = _openrpc(router)
+    (endpoint,) = document[section]
     assert set(endpoint["variables"]) == {"baseUrl", "room"}
     assert endpoint["query"] == {
         "tenant": {"schema": {"type": "integer"}, "required": True},
         "mode": {
-            "schema": {
-                "title": "Mode",
-                "type": "string",
-                "enum": ["jpeg", "png"],
-                "default": "jpeg",
-            },
+            "schema": {"$ref": "#/components/schemas/Mode", "default": "jpeg"},
             "required": False,
         },
     }
+    assert document["components"]["schemas"]["Mode"]["enum"] == ["jpeg", "png"]
 
 
 def test_export_rejects_one_query_name_with_two_declarations() -> None:

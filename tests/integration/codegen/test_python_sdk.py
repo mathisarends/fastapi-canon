@@ -30,6 +30,7 @@ from fastapi_canon.errors import CanonError
 from tests.fixtures.app_sdk_enums import app as enums
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets, mixed
+from tests.fixtures.app_sdk_variables import app as variables
 from tests.fixtures.http_statuses import app as reports
 from tests.fixtures.python_sdk import app
 from tests.fixtures.server import serve
@@ -877,16 +878,92 @@ def test_python_socket_urls_type_their_query_inputs(tmp_path: Path) -> None:
     checked = _type_check(
         tmp_path / "clients",
         """from typing import assert_type
-from chat_urls import Service
+from chat_urls import Service, Tone
 
 def use(api: Service) -> None:
-    url = api.sessions.chat_url(room="lobby", loud=True, tone="asking")
+    url = api.sessions.chat_url(room="lobby", loud=True, tone=Tone("asking"))
     assert_type(url, str)
     api.sessions.chat_url(room="lobby", tone="unknown")
 """,
     )
     assert checked.returncode == 1
     assert "Found 1 diagnostic" in checked.stdout, checked.stdout
+
+
+async def test_url_variables_are_typed_and_sent_like_http_parameters(
+    tmp_path: Path,
+) -> None:
+    config = _project(
+        tmp_path, "tests.fixtures.app_sdk_variables:app", "variables_sdk", ""
+    )
+    generate(load_config(config))
+    sdk = _import(tmp_path, "variables_sdk")
+    paths: list[str] = []
+
+    async def recorded(scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "lifespan":
+            paths.append(scope["raw_path"].decode().rpartition("/")[0])
+        await variables(scope, receive, send)
+
+    task = {
+        "task_id": 4,
+        "ratio": 1.5,
+        "owner": UUID(int=7),
+        "day": "2026-12-25",
+        "at": datetime(2026, 12, 25, 9, 30, tzinfo=UTC),
+        "mode": sdk.Mode("wide open!"),
+        "size": "s",
+        "label": "a?#b (1)",
+    }
+    project = {"project_id": 42, "owner": task["owner"], "at": task["at"]}
+    async with (
+        asyncio.timeout(15),
+        serve(recorded) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        details = await api.tasks.details(**task)
+        async with api.tasks.preview(**task) as frames:
+            assert await frames.receive() == details.encode()
+        async with api.tasks.chat(**task, theme=sdk.Theme("light")) as socket:
+            assert await socket.receive() == details
+        assert len(set(paths)) == 1
+        assert api.tasks.chat_url(**task) == f"{base}{paths[0]}/chat"
+        async with (
+            api.board.connect(project_id=7, layout=sdk.Layout("grid")) as session,
+            api.projects.connect(**project) as opened,
+        ):
+            assert await session.describe() == "(7, <Layout.GRID: 'grid'>)"
+            assert await opened.rename(title="t") == "43 7 2026-12-25T09:30:00+00:00: t"
+
+
+def test_python_consumer_passes_declared_url_variable_types(tmp_path: Path) -> None:
+    config = _project(
+        tmp_path, "tests.fixtures.app_sdk_variables:app", "typed_variables", ""
+    )
+    generate(load_config(config))
+    checked = _type_check(
+        tmp_path / "clients",
+        """from datetime import datetime
+from uuid import UUID
+from typed_variables import Layout, Mode, Service, Theme
+
+def use(api: Service, owner: UUID, at: datetime, mode: Mode, theme: Theme) -> None:
+    for call in (api.tasks.chat, api.tasks.chat_url, api.tasks.preview):
+        call(
+            task_id=4, ratio=1.5, owner=owner, day="2026-12-25", at=at,
+            mode=mode, size="s", label="x", theme=theme,
+        )
+    api.tasks.chat_url(
+        task_id="4", ratio=1.5, owner=owner, day="2026-12-25", at=at,
+        mode=mode, size="s", label="x",
+    )
+    api.board.connect(project_id=7, layout=Layout("grid"))
+    api.projects.connect(project_id=42, owner=owner, at=at)
+    api.projects.connect(project_id="42", owner=owner, at=at)
+""",
+    )
+    assert checked.returncode == 1
+    assert "Found 2 diagnostics" in checked.stdout, checked.stdout
 
 
 async def test_socket_only_python_sdk_uses_the_app_base_url(tmp_path: Path) -> None:

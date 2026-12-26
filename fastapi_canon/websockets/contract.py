@@ -16,6 +16,7 @@ from .documents import (
     ConnectionDetails,
     ConnectionDocument,
     HandshakeError,
+    InputKey,
     JsonObject,
     QueryDocument,
     SocketDetails,
@@ -31,7 +32,7 @@ from .endpoints import (
     StreamEndpoint,
 )
 from .errors import ProtocolDefinitionError
-from .path_params import WebSocketPathParams
+from .path_params import WebSocketPathParams, iter_input_types
 from .protocol import ServiceProtocol
 from .sockets import SocketProtocol
 from .streams import StreamDirection
@@ -49,6 +50,7 @@ class WebSocketContract:
     # smelt: ignore-next[typing/untyped-dict-field] -- public, callers may add keys
     sockets: tuple[Mapping[str, Any], ...] = ()
     registry: ErrorCatalog | None = field(default=None, repr=False, compare=False)
+    input_types: Mapping[InputKey, Any] = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
         if not self.title:
@@ -67,6 +69,7 @@ class WebSocketContract:
             binary_streams=self.binary_streams,
             sockets=self.sockets,
             registry=self.registry,
+            input_types=self.input_types,
         )
 
     def _freeze_documents(self) -> None:
@@ -86,6 +89,7 @@ def contract_from_endpoints(  # noqa: C901, PLR0912 -- adds each contract part i
     description: str,
     handshakes: Mapping[str, tuple[AnyError, ...]] | None = None,
     query: Mapping[str, Mapping[str, QueryDocument]] = {},
+    declared_types: Mapping[str, Mapping[str, Any]] = {},
     registry: ErrorCatalog | None = None,
 ) -> WebSocketContract:
     if (
@@ -104,6 +108,7 @@ def contract_from_endpoints(  # noqa: C901, PLR0912 -- adds each contract part i
     connections: list[ConnectionDocument] = []
     streams: list[BinaryStreamDocument] = []
     sockets: list[SocketDocument] = []
+    input_types: dict[InputKey, Any] = {}
     for endpoint in endpoints:
         match endpoint:
             case MethodEndpoint():
@@ -128,6 +133,11 @@ def contract_from_endpoints(  # noqa: C901, PLR0912 -- adds each contract part i
             name: {"default": f"{{{name}}}"} for name in names
         }
         inputs = _query(endpoint.path, names, query.get(endpoint.path, {}))
+        types = dict(declared_types.get(endpoint.path, {}))
+        if path_model is not None:
+            types.update(iter_input_types(path_model))
+        for name in (*names, *inputs):
+            input_types[InputKey(url, name)] = types.get(name, str)
         document: ConnectionDocument | BinaryStreamDocument | SocketDocument
         match endpoint:
             case MethodEndpoint():
@@ -153,6 +163,7 @@ def contract_from_endpoints(  # noqa: C901, PLR0912 -- adds each contract part i
         tuple(streams),
         tuple(sockets),
         registry,
+        input_types,
     )
 
 
