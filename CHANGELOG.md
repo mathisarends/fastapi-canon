@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Remove `checks=` from `Feature(...)` and drop imports of `FeatureCheck` and
+`CheckContext`. Move project rules into [tests with `inspect_app(app)`](docs/23-checks-and-diagnostics.md#test-which-operations-are-public)
+and run them in CI. Build and composition checks no longer run those rules.
+Remove report filters for `checks.feature` entries and `canon.checks.E001`.
+
 Regenerate both SDKs with `fastapi-canon generate`. Resolve new export collisions
 with `operation-names` or `model-names`. For example, `tasks.get` exports
 `TasksGetProblem` in TypeScript and `TasksGetErrors` in Python.

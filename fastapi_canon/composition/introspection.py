@@ -39,8 +39,6 @@ from fastapi_canon.routing import (
 from fastapi_canon.service import Service
 from fastapi_canon.traversal import iter_contract_routes
 
-from .sockets import describe_websockets
-
 
 class FeatureSource(NamedTuple):
     name: str
@@ -129,7 +127,6 @@ def describe_composition(
     return CompositionInfo(
         service=service,
         mcp_endpoints=mcp_endpoints,
-        websockets=describe_websockets(prepared_router.routes),
         features=tuple(
             FeatureInfo(
                 name,

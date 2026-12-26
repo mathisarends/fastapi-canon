@@ -1,13 +1,11 @@
 from .errors import OperationLookupError
 from .models import (
-    CheckContext,
     CheckIssue,
     CheckReport,
     CheckResult,
     CompositionInfo,
     DependencyInfo,
     ErrorInfo,
-    FeatureCheck,
     FeatureInfo,
     McpEndpointInfo,
     McpKind,
@@ -18,14 +16,12 @@ from .models import (
 )
 
 __all__ = [
-    "CheckContext",
     "CheckIssue",
     "CheckReport",
     "CheckResult",
     "CompositionInfo",
     "DependencyInfo",
     "ErrorInfo",
-    "FeatureCheck",
     "FeatureInfo",
     "McpEndpointInfo",
     "McpKind",
