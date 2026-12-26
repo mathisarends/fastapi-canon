@@ -25,30 +25,28 @@ from .naming import discriminator_field, model_field_name
 from .source import Imports, literal, runtime_module
 
 
-def field_line(field: FieldDecl, imports: Imports, enums: set[str]) -> str:
+def field_line(field: FieldDecl, imports: Imports) -> str:
     annotation = type_annotation(field.type, imports)
     name = model_field_name(field.name)
+    options = [] if name == field.name else [f"alias={literal(field.name)}"]
+    default = "None"
     if isinstance(field.type, EnumLiteralType):
         default = f"{schema_name(field.type.enum)}.{field.type.member}"
-    elif field.has_default:
+    elif field.default is not None:
         default = literal(field.default)
-    elif field.required:
-        if name == field.name:
-            return f"    {name}: {annotation}"
+        if not _accepts_json(field.type):
+            imports.add("typing", "Any", "cast")
+            default = f"cast(Any, {default})"
+            options.insert(0, "validate_default=True")
+    elif field.required and not field.has_default:
+        default = ""
+    elif not _allows_none(field.type):
+        annotation = _union((annotation, "None"))
+    if options:
         imports.add("pydantic", "Field")
-        return f"    {name}: {annotation} = Field(alias={literal(field.name)})"
-    else:
-        if not _allows_none(field.type):
-            annotation = _union((annotation, "None"))
-        default = "None"
-    has_value = field.has_default and field.default is not None
-    if has_value and isinstance(field.type, NamedType) and field.type.name in enums:
-        imports.add("pydantic", "Field")
-        alias = f", alias={literal(field.name)}" if name != field.name else ""
-        default = f"Field(default_factory=lambda: {annotation}({default}){alias})"
-    elif name != field.name:
-        imports.add("pydantic", "Field")
-        default = f"Field({default}, alias={literal(field.name)})"
+        default = f"Field({', '.join(filter(None, (default, *options)))})"
+    if not default:
+        return f"    {name}: {annotation}"
     assignment = f"    {name}: {annotation} = {default}"
     if len(assignment) <= 88:
         return assignment
@@ -139,6 +137,22 @@ def _primitive_annotation(primitive: Primitive, imports: Imports) -> str:
         Primitive.BOOLEAN: "bool",
         Primitive.NULL: "None",
     }[primitive]
+
+
+def _accepts_json(expression: TypeExpr) -> bool:
+    match expression:
+        case PrimitiveType():
+            return expression.primitive not in {Primitive.UUID, Primitive.DATETIME}
+        case LiteralType():
+            return True
+        case ListType():
+            return _accepts_json(expression.item)
+        case MapType():
+            return _accepts_json(expression.value)
+        case UnionType():
+            return all(map(_accepts_json, expression.members))
+        case _:
+            return False
 
 
 def _allows_none(expression: TypeExpr) -> bool:

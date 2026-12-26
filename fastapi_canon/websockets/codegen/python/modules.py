@@ -41,15 +41,15 @@ def render_models(
                 pass
     declarations = [d for d in ir.declarations if d.name not in shared]
     models = [m for m in ir.models if m.name not in shared]
-    enums = {d.name for d in declarations if isinstance(d, EnumDecl)}
     body = render_template(
         "python/models.py.j2",
         filters={
             **template_filters(imports, options).mapping(),
-            "field_line": lambda field: field_line(field, imports, enums),
+            "field_line": lambda field: field_line(field, imports),
         },
         declarations=declarations,
         models=models,
+        keep_unknown_fields=options.keep_unknown_fields,
     )
     body = collapse_blank_lines(body)
     return render_module(options, imports, body, future_annotations=True)

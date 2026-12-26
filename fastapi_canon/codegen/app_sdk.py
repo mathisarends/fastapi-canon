@@ -5,6 +5,8 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
+from fastapi_canon.errors import ConfigurationError
+
 from .metadata import GenerationMetadata
 from .models import SdkModels, require_discriminator_tags
 from .operation_problems import operation_problems
@@ -38,7 +40,7 @@ class AppSdkGenerator:
     )
     settings: Mapping[str, frozenset[str]] = {
         "typescript": _common | {"package-name"},
-        "python": _common | {"package", "python-http-client"},
+        "python": _common | {"package", "python-http-client", "unknown-fields"},
     }
 
     def render(
@@ -49,6 +51,11 @@ class AppSdkGenerator:
     def render_application(
         self, target: TargetConfig, documents: dict[str, Any], contracts: Path
     ) -> Rendering:
+        if target.language != "python" and target.unknown_fields != "ignore":
+            raise ConfigurationError(
+                f"Target {target.name} does not accept unknown_fields for "
+                f"{target.language} app-sdk clients"
+            )
         names = SdkOperations(target.operation_names)
         documents = require_discriminator_tags(
             names.select(documents, target, contracts)

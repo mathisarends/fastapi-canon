@@ -24,7 +24,11 @@ def python_files(
     names: SdkOperations,
 ) -> dict[str, str]:
     document = catalog.transport_document(documents["openapi"])
-    models = PythonModels(streams.declarations, native_formats=True)
+    models = PythonModels(
+        streams.declarations,
+        native_formats=True,
+        keep_unknown_fields=target.unknown_fields == "keep",
+    )
     http = PythonHttp(document, models)
     transports = render_transports(
         target,

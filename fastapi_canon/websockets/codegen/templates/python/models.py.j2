@@ -1,5 +1,5 @@
 {% if models %}class _WireModel(BaseModel):
-    model_config = ConfigDict(validate_by_name=True)
+    model_config = ConfigDict({{ 'extra="allow", ' if keep_unknown_fields }}validate_by_name=True)
 {% if declarations %}
 
 

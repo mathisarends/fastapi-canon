@@ -49,3 +49,21 @@ def test_required_undeclared_keys_validate_with_the_additional_value_type(
 def test_maps_without_required_keys_still_allow_empty_objects(tmp_path, schema):
     with load_models(tmp_path, generate_python(schema_contract(schema))) as models:
         assert TypeAdapter(models.EventsEvent).validate_python({}) == {}
+
+
+def test_a_null_default_makes_null_a_valid_value(tmp_path):
+    schema = {"type": "object", "properties": {"n": {"type": "integer"}}}
+    schema["properties"]["n"]["default"] = None
+    with load_models(tmp_path, generate_python(schema_contract(schema))) as models:
+        for received in ({}, {"n": None}):
+            event = TypeAdapter(models.EventsEvent).validate_python(received)
+            assert event.model_dump() == {"n": None}
+
+
+def test_combined_schemas_keep_the_declared_default(tmp_path):
+    parts = [{"type": "integer", "default": 3}, {"type": "integer"}]
+    schema = {
+        "allOf": [{"type": "object", "properties": {"n": part}} for part in parts]
+    }
+    with load_models(tmp_path, generate_python(schema_contract(schema))) as models:
+        assert models.EventsEvent().n == 3

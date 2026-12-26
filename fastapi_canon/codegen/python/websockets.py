@@ -99,6 +99,7 @@ def websocket_transport(
             client_name="WebSocketClient",
             bindings=tuple(map(load_binding, target.bindings)),
             contract=contract,
+            keep_unknown_fields=target.unknown_fields == "keep",
         ),
         shared_models=shared,
     )

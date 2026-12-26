@@ -25,6 +25,7 @@ class PythonClientOptions:
     source: str = "the OpenRPC document"
     bindings: tuple[ProtocolBinding, ...] = ()
     contract: str | Path | None = None
+    keep_unknown_fields: bool = False
 
 
 @dataclass(frozen=True, slots=True)

@@ -37,15 +37,8 @@ class Metadata(BaseModel):
     model_config = ConfigDict(populate_by_name=True)
     labels: list[str]
     limits: MetadataLimits
-    mode: MetadataMode | None = None
+    mode: MetadataMode = MetadataMode.FAST
     note: (str | None) = None
-
-    @field_validator('mode', mode='before')
-    @classmethod
-    def _reject_explicit_null(cls, value: object) -> object:
-        if value is None:
-            raise ValueError('Field may be omitted but cannot be null')
-        return value
 
 type MetadataLimits = dict[str, int]
 

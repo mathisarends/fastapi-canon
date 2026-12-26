@@ -13,6 +13,7 @@ from .registry import (
     HttpClient,
     SdkTransport,
     TargetConfig,
+    UnknownFields,
     load_generator,
     supported_transports,
 )
@@ -146,6 +147,9 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:  # noqa: C901
         raise ConfigurationError(
             f"Target {name} python-http-client must be httpx or httpx2"
         )
+    unknown_fields = app_settings.get("unknown-fields", "ignore")
+    if unknown_fields not in ("ignore", "keep"):
+        raise ConfigurationError(f"Target {name} unknown-fields must be ignore or keep")
     bindings = value.get("bindings", [])
     if not isinstance(bindings, list) or any(
         not isinstance(item, str) or not item.strip() for item in bindings
@@ -194,6 +198,7 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:  # noqa: C901
         model_names=_aliases(app_settings, "model-names"),
         client_name=client,
         http_client=cast(HttpClient, http),
+        unknown_fields=cast(UnknownFields, unknown_fields),
         strict=strict,
         diagnostics=diagnostics,
         allow_diagnostics=allow_diagnostics,
@@ -211,6 +216,7 @@ _SDK_KEYS = frozenset(
         "include-tags",
         "operation-names",
         "model-names",
+        "unknown-fields",
     }
 )
 _COMMON_KEYS = frozenset(

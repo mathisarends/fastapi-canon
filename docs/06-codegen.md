@@ -23,18 +23,13 @@ output = "clients/web"
 package-name = "@example/projects"
 ```
 
-```console
-uv run fastapi-canon generate --target web
-uv run fastapi-canon generate --offline
-uv run fastapi-canon generate --check --diff
-```
-
 | Target option | Effect |
 | --- | --- |
 | `transports = ["http", "sse"]` | Only these transports. The default is all. |
 | `include-tags`, `include-operations` | Filter HTTP and SSE operations. Both must match. |
 | `include-bundles = ["sales"]` | Only these [bundles](05-composition.md#bundles) |
 | `python-http-client = "httpx"` | HTTPX instead of HTTPX2 |
+| `unknown-fields = "keep"` | [Unknown fields](#defaults-and-unknown-fields) in Python models |
 | `bindings = ["room_binding:BINDING"]` | [Typed socket sessions](websockets/05-sockets.md#configure-a-typescript-session) |
 
 ## One Python package
@@ -74,6 +69,26 @@ async with ProjectsClient(base_url, http_client=http, auth=auth) as api:
 
 `read_headers` returns headers. `renew_session` may call HTTP methods on `api`.
 A nested 401 reaches the callback without another refresh. Return `False` to decline.
+
+### Defaults and unknown fields
+
+Omitted fields take their default and are not sent.
+
+```python
+settings = Settings(title="Home")
+settings.retries  # 3
+await api.settings.save(body=settings)  # {"title": "Home"}
+
+settings.tags = ["new"]  # append() on an unset default is not sent
+await api.settings.save(body=settings)  # {"title": "Home", "tags": ["new"]}
+```
+
+`unknown-fields = "keep"` keeps undeclared fields unless the schema forbids them:
+
+```python
+settings = Settings.model_validate({"title": "Home", "future": 1})
+settings.model_dump(exclude_unset=True)  # "ignore" drops "future"
+```
 
 ## One TypeScript package
 
@@ -151,8 +166,7 @@ await project.rename({ title: "Updated" });
 Shared connections reconnect with `websocket=WebSocketOptions(reconnect=True)` or
 `websocket: { reconnect: true }`.
 
-Get a [socket](websockets/05-sockets.md) URL for another library. Path variables keep their
-declared type. You own that connection.
+Get a [socket](websockets/05-sockets.md) URL for another library. You own that connection.
 
 ```python
 url = api.browser.rfb_url(browser_id=4)
@@ -209,6 +223,7 @@ SSE loop and `ProjectsCancelErrors` for the WebSocket call.
 ## Run
 
 ```console
+uv run fastapi-canon generate --target web
 uv run fastapi-canon generate --check --diff
 uv run fastapi-canon generate --offline
 ```

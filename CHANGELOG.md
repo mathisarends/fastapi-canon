@@ -33,6 +33,20 @@ running `uv run fastapi-canon generate --offline`.
 HTTP transport retries default to zero. Set `retry_attempts=2` or `retryAttempts: 2`
 on the client for two extra attempts on explicitly idempotent operations.
 
+Python SDK models take the contract's defaults. Regenerate Python SDKs with
+`uv run fastapi-canon generate`, then:
+
+- Replace `if settings.retries is None` with
+  `if "retries" not in settings.model_fields_set` to detect a field that was left out.
+- Stop passing `None` to a defaulted field that is not nullable. Leave it out.
+- Correct a default that is not a member of its enum or has another type than its schema.
+  Generation now fails and names the field.
+
+### Added
+
+- `unknown-fields = "keep"` on a Python target keeps undeclared fields in
+  [generated models](docs/06-codegen.md#defaults-and-unknown-fields).
+
 ### Fixed
 
 - The server log shows why a WebSocket connection closed with `internal_error` after a
