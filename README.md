@@ -22,9 +22,9 @@ uv add --dev "fastapi-canon[codegen]~=0.47.0"
 
 ## Build your API
 
-Start a render over a [WebSocket](https://github.com/mathisarends/fastapi-canon/blob/main/docs/04-websockets.md),
-follow its progress over [SSE](https://github.com/mathisarends/fastapi-canon/blob/main/docs/03-streaming.md),
-then fetch the result over HTTP. All three operations use your existing `RenderService` and Pydantic models.
+Declare [WebSocket methods](https://github.com/mathisarends/fastapi-canon/blob/main/docs/04-websockets.md),
+[SSE streams](https://github.com/mathisarends/fastapi-canon/blob/main/docs/03-streaming.md)
+and HTTP routes on one router. `Inject` gives each of them the same service.
 
 ```python
 from collections.abc import AsyncIterator
@@ -72,7 +72,7 @@ jobs = Feature(name="jobs", routers=[router], providers=[RenderProvider])
 app = Composition(features=[jobs]).build(FastAPI())
 ```
 
-You can also pass your existing FastAPI app to `build()`. Its routes and `Depends` keep working.
+`build()` also accepts an existing FastAPI app. Its routes and `Depends` keep working.
 
 ## Generate typed clients
 
@@ -152,8 +152,8 @@ uv run fastapi-canon generate --check --diff
 
 ## Share access rules
 
-If your [authentication dependency](https://github.com/mathisarends/fastapi-canon/blob/main/docs/15-authentication.md)
-`signed_in` returns an `Account`, use it to check the `render` permission across the router.
+A [gate](https://github.com/mathisarends/fastapi-canon/blob/main/docs/15-authentication.md)
+decides who may call an operation. Here `signed_in` authenticates the caller and returns the `Account`.
 
 ```python
 from fastapi_canon import gate
@@ -167,12 +167,12 @@ def can_render(user: Inject[Account]) -> bool:
 router = Router(prefix="/jobs", namespace="jobs", requires=can_render)
 ```
 
-The gate runs on every WebSocket call, progress subscription and result request.
+`requires=` applies the gate to every operation of the router.
 
 ## Handle errors consistently
 
-If your service raises `JobMissing`, [declare it](https://github.com/mathisarends/fastapi-canon/blob/main/docs/02-errors.md)
-on the result endpoint. Canon documents the 404 in OpenAPI and returns
+Raise a plain exception and [declare](https://github.com/mathisarends/fastapi-canon/blob/main/docs/02-errors.md)
+what clients see. Canon documents the 404 in OpenAPI and returns
 [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html) Problem Details.
 
 ```python
