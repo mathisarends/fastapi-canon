@@ -112,8 +112,8 @@ class Router(WebRTCRouter):
         operations = stream_operations(
             kwargs,
             errors,
-            generate_id=kwargs.get(
-                "generate_unique_id_function", self.generate_unique_id_function
+            generate_id=self._operation_id_generator(
+                kwargs.get("generate_unique_id_function")
             ),
         )
         self._register_errors(errors)

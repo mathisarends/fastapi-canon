@@ -7,7 +7,7 @@ export interface CalculatorClient extends AsyncDisposable {
 }
 
 export function createClient(config: ClientOptions): CalculatorClient {
-  const ctx = makeContext(config);
+  const ctx = makeContext(config, createClient);
   return {
     calculator: new CalculatorApi(ctx),
     close: ctx.close,

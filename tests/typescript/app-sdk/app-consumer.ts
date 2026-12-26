@@ -36,6 +36,8 @@ export async function useApplication(
     { projectId: project.id, xStreamTag: "test" },
     { signal },
   );
+  // @ts-expect-error Streams bound opening and idle reads separately.
+  api.projects.events({ projectId: 1, xStreamTag: "test" }, { timeoutMs: 1 });
   const params: CancelPayload = { projectId: project.id };
   await api.projects.cancel(params, { signal });
   const code: "project_missing" = problemCodes.projectMissing;

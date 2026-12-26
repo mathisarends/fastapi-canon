@@ -10,6 +10,7 @@ from .error import Error
 type AnyError = Error[Any]
 
 DEFAULT_TYPE_BASE = "urn:fastapi-canon:problem"
+BODY_LIMIT_EXTENSION = "x-fastapi-canon-body-limit"
 ERRORS_EXTENSION = "x-fastapi-canon-errors"
 HTTP_STATUSES_EXTENSION = "x-fastapi-canon-http-statuses"
 SUCCESS_EXTENSION = "x-fastapi-canon-success"
@@ -96,11 +97,7 @@ def contracts_from_responses(  # noqa: C901, PLR0912 -- one branch per response 
             for identity in identities:
                 error = by_identity.get(identity)
                 if error is None:
-                    msg = (
-                        f"route {path!r} declares an error whose exact "
-                        "definition is missing from the installed catalog"
-                    )
-                    raise ErrorConfigurationError(msg)
+                    raise undeclared_error(path)
                 if id(error) not in seen:
                     seen.add(id(error))
                     result.append(error)
@@ -139,3 +136,11 @@ def contracts_from_responses(  # noqa: C901, PLR0912 -- one branch per response 
             success = (status, media_type or None)
 
     return ResponseContracts(tuple(result), tuple(http_statuses), success)
+
+
+def undeclared_error(path: str) -> ErrorConfigurationError:
+    return ErrorConfigurationError(
+        f"route {path!r} declares an error whose exact definition is missing from "
+        "the installed catalog. Add its router to a Feature or declare the error "
+        "with Feature(raises=[...])."
+    )

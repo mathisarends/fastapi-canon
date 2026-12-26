@@ -32,6 +32,8 @@ def test_endpoint_prose_is_preserved_without_changing_generated_python_source():
     assert "unknown_events='ignore'" in doc
     assert "AbortSignal" not in doc
     assert "Opens the HTTP request when iteration begins." in doc
+    assert "repeat the request once, before the stream opens" in doc
+    assert "never reconnects or replays events" in doc
 
 
 def test_generated_jsdoc_documents_runtime_limits_and_escapes_comment_endings():
@@ -44,7 +46,8 @@ def test_generated_jsdoc_documents_runtime_limits_and_escapes_comment_endings():
     assert "Read events. *\\/ This must remain documentation." in api
     assert "@deprecated" in api
     assert "HTTP GET /events." in api
-    assert "Does not automatically reconnect, retry, or replay events." in api
+    assert "repeat the request once, before the stream opens" in api
+    assert "never reconnects or replays events" in api
     assert "Caller cancellation propagates the AbortSignal reason." in api
     assert "are not validated at runtime." in api
     assert "contextlib.aclosing" not in api

@@ -4,7 +4,7 @@ import pytest
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI, WebSocket
 
-from fastapi_canon import Composition, Feature, Inject, Router, gate
+from fastapi_canon import Composition, Feature, Inject, Router, gate, inspect_app
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import IceServer, Peer, WebRTC
 
@@ -89,10 +89,22 @@ def test_session_names_must_be_unique_across_features() -> None:
         production.build(FastAPI())
 
 
-@pytest.mark.parametrize("name", ["", "one.two", "has space"])
-def test_name_override_is_a_local_identifier(name: str) -> None:
-    with pytest.raises(FeatureConfigurationError, match="identifier"):
+@pytest.mark.parametrize("name", ["", "has space", "one..two", "vidéo"])
+def test_invalid_session_name_fails_at_declaration(name: str) -> None:
+    with pytest.raises(FeatureConfigurationError, match="is not an operation name"):
         Router().webrtc("/live", name=name)(no_viewers)
+
+
+@pytest.mark.parametrize("name", ["front.door", "front-door", "_door"])
+def test_session_name_accepts_the_names_of_other_transports(name: str) -> None:
+    router = Router(namespace="cameras")
+    router.webrtc("/live", name=name)(no_viewers)
+    app = Composition(features=[Feature(name="cameras", routers=[router])]).build(
+        FastAPI()
+    )
+    (feature,) = inspect_app(app).features
+    (operation,) = feature.websocket_operations
+    assert operation.operation_id == f"cameras.{name}"
 
 
 def test_missing_peer_dependency_fails_at_build_time() -> None:

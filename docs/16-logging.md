@@ -58,7 +58,8 @@ app = Composition(service=service, logging=logs).build(FastAPI())
 
 ## Protect application events
 
-Install `fastapi-canon[settings]`. Loading `Settings` masks its secrets in every log record:
+Install `fastapi-canon[settings]`. Creating a `Settings` instance masks its secrets in every
+later log record:
 
 ```python
 from pydantic import SecretStr
@@ -70,6 +71,16 @@ class BrokerSettings(Settings, env_prefix="BROKER_"):
 
 
 settings = BrokerSettings()
+```
+
+Register the settings of a library that uses Pydantic's own `BaseSettings`:
+
+```python
+from fastapi_canon.logging import register_secrets
+from vendor_sdk import VendorSettings
+
+vendor = VendorSettings()
+register_secrets(vendor)
 ```
 
 Canon also masks authorization headers, cookies, URL passwords, JWTs and private keys. Secrets

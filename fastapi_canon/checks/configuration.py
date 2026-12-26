@@ -2,6 +2,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import product
 from pathlib import Path
+from typing import Literal, get_args
 
 from fastapi_canon.configuration import (
     DatabaseTargetKind,
@@ -12,12 +13,15 @@ from fastapi_canon.errors import ConfigurationError
 
 from .contracts import Review
 
+type Threshold = Literal["error", "warning", "note"]
+THRESHOLDS: tuple[Threshold, ...] = get_args(Threshold.__value__)
+
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class ErrorCheckConfig:
     roots: tuple[Path, ...]
     references: tuple[Path, ...]
-    fail_on_warning: bool
+    fail_on: Threshold
     require_complete: bool
     reviewed: tuple[Review, ...]
 
@@ -98,7 +102,7 @@ def _load(path: Path, override: str | None) -> ApplicationConfig:
         raise ConfigurationError(
             f"{path}: checks.composition.app must be a nonempty string"
         )
-    fail_on_warning = _threshold(composition, "composition", path)
+    fail_on = _threshold(composition, "composition", path, allowed=THRESHOLDS[:2])
     error_check = None if errors is None else _errors(errors, path)
     composition_check = (
         None
@@ -106,7 +110,7 @@ def _load(path: Path, override: str | None) -> ApplicationConfig:
         else CompositionCheckConfig(
             app=app,
             require_complete=_flag(composition, "require-complete", path),
-            fail_on_warning=fail_on_warning,
+            fail_on_warning=fail_on == "warning",
         )
     )
     return ApplicationConfig(
@@ -132,7 +136,7 @@ def _errors(value: object, path: Path) -> ErrorCheckConfig:
         references=_directories(
             value.get("reference-roots", []), "reference-roots", path
         ),
-        fail_on_warning=_threshold(value, "errors", path),
+        fail_on=_threshold(value, "errors", path, allowed=THRESHOLDS),
         require_complete=_flag(value, "require-complete", path),
         reviewed=_reviewed(value.get("reviewed", []), path),
     )
@@ -151,7 +155,11 @@ def _reviewed(value: object, path: Path) -> tuple[Review, ...]:
             owner="checks.errors.reviewed",
             path=path,
         )
-        operations = _names(entry.get("operations"), "reviewed.operations", path)
+        operations: list[str] | list[None] = (
+            _names(entry["operations"], "reviewed.operations", path)
+            if "operations" in entry
+            else [None]
+        )
         errors = _names(entry.get("errors"), "reviewed.errors", path)
         through = _text(entry.get("through"), "through", path)
         reason = _text(entry.get("reason"), "reason", path)
@@ -202,13 +210,19 @@ def _names(value: object, key: str, path: Path) -> list[str]:
     return names
 
 
-def _threshold(table: dict[str, object], check: str, path: Path) -> bool:
-    threshold = table.get("fail-on", "error")
-    if threshold not in ("error", "warning"):
-        raise ConfigurationError(
-            f"{path}: checks.{check}.fail-on must be error or warning"
-        )
-    return threshold == "warning"
+def _threshold(
+    table: dict[str, object],
+    check: str,
+    path: Path,
+    *,
+    allowed: tuple[Threshold, ...],
+) -> Threshold:
+    value = table.get("fail-on", "error")
+    for threshold in allowed:
+        if value == threshold:
+            return threshold
+    names = f"{', '.join(allowed[:-1])} or {allowed[-1]}"
+    raise ConfigurationError(f"{path}: checks.{check}.fail-on must be {names}")
 
 
 def _flag(table: dict[str, object], key: str, path: Path) -> bool:

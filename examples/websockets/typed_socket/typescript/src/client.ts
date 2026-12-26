@@ -7,7 +7,7 @@ export interface TypedSocketClient extends AsyncDisposable {
 }
 
 export function createClient(config: ClientOptions): TypedSocketClient {
-  const ctx = makeContext(config);
+  const ctx = makeContext(config, createClient);
   return {
     messages: new MessagesApi(ctx),
     close: ctx.close,

@@ -89,6 +89,8 @@ You close an injected client yourself.
 | Client override | `ApiClient(url, timeout_seconds=seconds)` |
 | One request | `RequestOptions(timeout_seconds=seconds)`, or `None` to disable it |
 
+In TypeScript, see [timeouts](../26-typescript-client.md#timeouts).
+
 <a id="http-error-contracts"></a>
 
 ## Handle errors
@@ -100,6 +102,7 @@ You close an injected client yourself.
 | `ProtocolError` | The answer is malformed, for example the wrong media type. |
 | `EventStreamParseError` | A `ProtocolError` for an event that is not valid JSON or does not match its model. |
 | `TransportError` | The network failed, or the event stream ended without `canon.complete`. |
+| `HttpTimeoutError` (TypeScript) | A `TransportError` for an exceeded open or idle limit |
 | `ApiError` | Base of all errors above. |
 | Pydantic `ValidationError` (Python) | You passed invalid arguments. Raised by the method call. |
 

@@ -1,5 +1,7 @@
 import {
   createClient,
+  HttpTimeoutError,
+  TransportError,
   type Echo,
   type Record as PublicRecord,
 } from "@example/api";
@@ -32,6 +34,19 @@ export async function upload(
     // @ts-expect-error A write-only field is required on the input side.
     body: { contentType: "application/vnd.test+json", value: { id: 42 } },
   });
+  const limited = createClient({
+    baseUrl: "https://example.test",
+    timeoutMs: 15_000,
+    auth: {
+      onCredentialsExpired: async ({ client, signal }) => {
+        const renewed: Echo = await client.wire.shared({ signal });
+        return renewed !== undefined;
+      },
+    },
+  });
+  await limited.wire.shared({ timeoutMs: null });
+  const timeout: TransportError = new HttpTimeoutError(3_000);
+  void timeout;
   const read: PublicRecord = { id: 42 };
   // @ts-expect-error Read models omit write-only properties.
   void read.secret;

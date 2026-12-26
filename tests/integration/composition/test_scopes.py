@@ -150,6 +150,7 @@ async def test_scoped_worker_uses_the_overridden_use_case() -> None:
 
     background = Background()
     results: list[str] = []
+    finished = asyncio.Event()
 
     @background.task()
     async def listen(
@@ -158,6 +159,7 @@ async def test_scoped_worker_uses_the_overridden_use_case() -> None:
         results.append(await read())
         async with services() as service:
             results.append(await service())
+        finished.set()
 
     services = Provider(scope=Scope.REQUEST)
     services.provide(Read)
@@ -165,8 +167,9 @@ async def test_scoped_worker_uses_the_overridden_use_case() -> None:
     replacement.provide(Replacement, provides=Read)
     feature = Feature(name="jobs", providers=[services], jobs=[background])
     composition = Composition(features=[feature])
-    async with asyncio.timeout(5):
-        await composition.override(replacement).run_background()
+    app = composition.override(replacement).build(FastAPI())
+    async with asyncio.timeout(5), app.router.lifespan_context(app):
+        await finished.wait()
     assert results == ["replacement", "replacement"]
 
 

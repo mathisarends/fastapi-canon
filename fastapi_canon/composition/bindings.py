@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from functools import partial
 from inspect import unwrap
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 from dishka.integrations.base import is_dishka_injected
@@ -20,7 +20,7 @@ from fastapi_canon.diagnostics import (
     CompositionInfo,
     qualified_name,
 )
-from fastapi_canon.integration import CheckLog
+from fastapi_canon.integration import EXTERNAL_CONTAINER, CheckLog
 from fastapi_canon.routing import (
     injected_resolver_dependency,
     route_provenance,
@@ -28,9 +28,9 @@ from fastapi_canon.routing import (
 )
 from fastapi_canon.routing.injected_route import InjectedRoute, endpoint_dependencies
 
-from .introspection import HttpRoute, http_routes
 from .lifespans import DeclaredLifespan, lifespan_injection
 from .middleware import middleware_dependencies
+from .operations import APPLICATION, HttpRoute, http_routes
 from .scopes import dependency_available
 
 ENDPOINT_DEPENDENCIES = "providers.http"
@@ -61,8 +61,7 @@ def check_http_dependencies(
     log: CheckLog,
 ) -> None:
     entries = [
-        _Endpoint("<application>", route.path, route)
-        for route in http_routes(app.router)
+        _Endpoint(APPLICATION, route.path, route) for route in http_routes(app.router)
     ]
     prepared: list[HttpRoute] = []
     for router in routers:
@@ -91,7 +90,7 @@ def check_installed_dependencies(
         _Endpoint(
             owners.get(
                 (route.operation_id or route.unique_id, route.path, route.methods),
-                "<application>",
+                APPLICATION,
             ),
             route.path,
             route,
@@ -122,7 +121,7 @@ def check_lifespan_dependencies(
             continue
         name = f"providers.lifespan:{feature_name}"
         if external:
-            log.record(CheckResult(name, "skipped"))
+            log.record(CheckResult(name, "skipped", EXTERNAL_CONTAINER))
             continue
         missing = [
             dependency
@@ -167,7 +166,7 @@ def check_middleware_dependencies(
         owner = qualified_name(declared.cls)
         name = f"providers.middleware:{owner}"
         if external:
-            log.record(CheckResult(name, "skipped"))
+            log.record(CheckResult(name, "skipped", EXTERNAL_CONTAINER))
             continue
         missing = [
             dependency
@@ -201,6 +200,13 @@ def uses_external_container(app: FastAPI, container: AsyncContainer | None) -> b
     return (
         container is None and getattr(app.state, "dishka_container", None) is not None
     )
+
+
+def websocket_injections(route: Any) -> tuple[DependencyKey, ...]:
+    injected = nested_injections(getattr(route, "dependant", None))
+    if is_dishka_injected(route.endpoint):
+        injected = (*endpoint_dependencies(route.endpoint), *injected)
+    return tuple(dict.fromkeys(injected))
 
 
 def nested_injections(dependant: Dependant | None) -> tuple[DependencyKey, ...]:
@@ -248,7 +254,11 @@ def _check_endpoints(
             dependencies = endpoint_dependencies(endpoint) if custom or injected else ()
         except Exception as error:  # noqa: BLE001 -- user endpoint wrappers may fail during inspection
             if custom:
-                log.record(CheckResult(name, "skipped"))
+                reason = (
+                    f"The dependencies of {qualified_name(type(original))} could not "
+                    f"be inspected ({type(error).__name__})"
+                )
+                log.record(CheckResult(name, "skipped", reason))
                 continue
             log.report(
                 CheckIssue(
@@ -270,7 +280,13 @@ def _check_endpoints(
             continue
         own_injection = not injected and any(key not in nested for key in dependencies)
         if external or own_injection:
-            log.record(CheckResult(name, "skipped"))
+            reason = (
+                EXTERNAL_CONTAINER
+                if external
+                else f"{qualified_name(type(original))} resolves these dependencies "
+                "itself"
+            )
+            log.record(CheckResult(name, "skipped", reason))
             continue
         stream = bool(route.openapi_extra and "x-canon-stream" in route.openapi_extra)
         scope = Scope.APP if stream else Scope.REQUEST

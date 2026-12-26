@@ -3,17 +3,18 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from types import MappingProxyType
+from types import MappingProxyType, NoneType
 from typing import TYPE_CHECKING, Any, TypedDict, Unpack, cast
 
 from fastapi import APIRouter, params
+from fastapi.datastructures import DefaultPlaceholder
 from fastapi.responses import JSONResponse, Response
 from fastapi.routing import APIRoute
 from fastapi.types import IncEx
 from starlette.routing import BaseRoute, get_name
 from starlette.types import ASGIApp, Lifespan
 
-from fastapi_canon.error.contracts import SUCCESS_EXTENSION
+from fastapi_canon.error.contracts import BODY_LIMIT_EXTENSION, SUCCESS_EXTENSION
 from fastapi_canon.error.contributions import attach_error_registries, error_registries
 from fastapi_canon.error.openapi import InheritedContract
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
@@ -25,7 +26,7 @@ from fastapi_canon.errors import (
 )
 from fastapi_canon.response import CanonResponse
 
-from .declarations import normalize_raises
+from .declarations import answers_null, declared_operation_name, normalize_raises
 from .gates import Requirements, gate_requirements, gate_steps
 from .mcp_routes import McpRoutes
 
@@ -111,6 +112,11 @@ class _APIRouteKwargs[DependencyT](_RouteKwargs[DependencyT], total=False):
     methods: list[str] | None
 
 
+class _AddAPIRouteKwargs(_APIRouteKwargs[params.Depends], total=False):
+    route_class_override: type[APIRoute] | None
+    strict_content_type: bool
+
+
 class NativeAPIRouteKwargs(_APIRouteKwargs[RouteDependency]):
     pass
 
@@ -159,7 +165,7 @@ class HttpRouter(APIRouter):
             ]
         self._register_errors(self.raises)
         generate_id = kwargs.pop(
-            "generate_unique_id_function", self._generate_operation_id
+            "generate_unique_id_function", self._included_operation_id
         )
         super().__init__(**cast(FastAPIRouterKwargs[params.Depends], kwargs))
         self.generate_unique_id_function = generate_id
@@ -193,6 +199,19 @@ class HttpRouter(APIRouter):
         else:
             self._included_error_registries.extend(error_registries(router))
 
+    def add_api_route(  # type: ignore[override]  # FastAPI also accepts its own default placeholders.
+        self,
+        path: str,
+        endpoint: Callable[..., Any],
+        **kwargs: Unpack[_AddAPIRouteKwargs],
+    ) -> None:
+        if answers_null(endpoint, kwargs):
+            kwargs["response_model"] = NoneType
+        kwargs["generate_unique_id_function"] = self._operation_id_generator(
+            kwargs.get("generate_unique_id_function")
+        )
+        super().add_api_route(path, endpoint, **kwargs)
+
     def add_api_websocket_route(
         self,
         path: str,
@@ -225,6 +244,7 @@ class HttpRouter(APIRouter):
         **kwargs: Unpack[NativeAPIRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
         _declare_idempotence(kwargs, idempotent=idempotent)
+        _declare_body_limit(kwargs)
         local_raises = normalize_raises(raises, parameter="raises")
         gates = gate_requirements(requires, path=self.prefix + path)
         if gates.dependencies:
@@ -480,8 +500,22 @@ class HttpRouter(APIRouter):
             kwargs=kwargs,
         )
 
-    def _generate_operation_id(self, route: APIRoute) -> str:
-        name = get_name(route.endpoint)
+    def _operation_id_generator(
+        self, configured: Callable[[APIRoute], str] | DefaultPlaceholder | None
+    ) -> Callable[[APIRoute], str]:
+        if configured is not None and not isinstance(configured, DefaultPlaceholder):
+            return configured
+        if self.generate_unique_id_function == self._included_operation_id:
+            return self._declared_operation_id
+        return self.generate_unique_id_function
+
+    def _declared_operation_id(self, route: APIRoute) -> str:
+        return self._qualified(declared_operation_name(route))
+
+    def _included_operation_id(self, route: APIRoute) -> str:
+        return self._qualified(get_name(route.endpoint))
+
+    def _qualified(self, name: str) -> str:
         return f"{self.namespace}.{name}" if self.namespace is not None else name
 
     def _register_errors(self, errors: Sequence[AnyError]) -> None:
@@ -569,6 +603,12 @@ def _declare_idempotence(options: NativeAPIRouteKwargs, *, idempotent: bool) -> 
         raise ConfigurationError("Use idempotent= instead of x-canon-idempotent")
     if idempotent:
         options["openapi_extra"] = {**values, "x-canon-idempotent": True}
+
+
+def _declare_body_limit(options: NativeAPIRouteKwargs) -> None:
+    if options.get("max_body_size") is not None:
+        values = options.get("openapi_extra") or {}
+        options["openapi_extra"] = {**values, BODY_LIMIT_EXTENSION: True}
 
 
 class _RouteMetadata(dict[str, Any]):

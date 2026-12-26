@@ -16,7 +16,11 @@ export {
   type Problem,
   type ValidationIssue,
 } from "./runtime/problem.js";
-export { HttpError, isHttpError } from "./runtime/http-errors.js";
+export {
+  HttpError,
+  HttpTimeoutError,
+  isHttpError,
+} from "./runtime/http-errors.js";
 export {
   EventStreamError,
   EventStreamParseError,

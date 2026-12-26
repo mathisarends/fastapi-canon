@@ -128,6 +128,50 @@ try {
   await recovering.close();
 }
 
+// A handshake refused during an HTTP renewal waits for it and connects again.
+{
+  const refusing = Promise.withResolvers();
+  let handshakes = 0;
+  let healthChecks = 0;
+  let shared = 0;
+  const mixed = createClient({
+    baseUrl: process.argv[2],
+    fetch: async (url, init) =>
+      healthChecks++ ? fetch(url, init) : new Response(null, { status: 401 }),
+    auth: {
+      async onCredentialsExpired({ client }) {
+        shared++;
+        refusing.resolve();
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        // Its own connection works while the shared one waits.
+        assert.equal(await client.ping(), "pong");
+      },
+    },
+    websocket: {
+      socketFactory: (url, protocols) => {
+        if (handshakes++) return new WebSocket(url, protocols);
+        const socket = Object.assign(new EventTarget(), {
+          readyState: 0,
+          close() {},
+        });
+        void refusing.promise.then(() => socket.dispatchEvent(new Event("error")));
+        return socket;
+      },
+    },
+  });
+  try {
+    const pong = mixed.ping();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    assert.equal(handshakes, 1);
+    assert.equal(await mixed.health(), "available");
+    assert.equal(await pong, "pong");
+    assert.equal(shared, 1);
+    assert.equal(handshakes, 3);
+  } finally {
+    await mixed.close();
+  }
+}
+
 for (const closeTransport of [undefined, true]) {
   let closes = 0;
   const custom = createClient({

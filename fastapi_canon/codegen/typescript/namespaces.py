@@ -62,7 +62,7 @@ def namespaces(tree: Namespace, *, client_name: str) -> dict[str, str]:
             "}",
             "",
             f"export function createClient(config: ClientOptions): {client_name} {{",
-            "  const ctx = makeContext(config);",
+            "  const ctx = makeContext(config, createClient);",
             *(["  const root = new Root(ctx);"] if root else []),
             "  return {",
             *members,

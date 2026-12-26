@@ -111,7 +111,7 @@ TypeScript clients with cookies can renew the session first:
 const client = createClient({
   baseUrl,
   websocket: { reconnect: true },
-  auth: { onCredentialsExpired: ({ signal }) => renewSession(signal) },
+  auth: { onCredentialsExpired: ({ client, signal }) => client.auth.refresh({ signal }) },
 });
 ```
 

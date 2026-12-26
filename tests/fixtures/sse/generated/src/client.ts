@@ -7,7 +7,7 @@ export interface Client extends AsyncDisposable {
 }
 
 export function createClient(config: ClientOptions): Client {
-  const ctx = makeContext(config);
+  const ctx = makeContext(config, createClient);
   const root = new Root(ctx);
   return {
     nestedEvents: root.nestedEvents,

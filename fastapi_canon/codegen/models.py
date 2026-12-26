@@ -37,6 +37,7 @@ _RESERVED = frozenset(
         "AuthCredentials",
         "HttpError",
         "HttpOptions",
+        "HttpTimeoutError",
         "Problem",
         "ProblemByCode",
         "ProblemError",

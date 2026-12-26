@@ -8,11 +8,20 @@ from fastapi.dependencies.utils import get_dependant  # noqa: TID251 -- FastAPI 
 from pydantic import BaseModel, Field, JsonValue, TypeAdapter
 from starlette.routing import compile_path
 
-from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.integration import IntegrationRoute, attached_route
 from fastapi_canon.traversal import query_inputs
+from fastapi_canon.validation import is_operation_name, operation_name_error
 
 from .signaling import Direction, Offerer
+
+
+def session_name(namespace: str | None, name: str) -> str:
+    if not is_operation_name(name):
+        raise FeatureConfigurationError(
+            f"Invalid WebRTC session name: {operation_name_error(name)}"
+        )
+    return f"{namespace}.{name}" if namespace else name
 
 
 class QueryInput(BaseModel):

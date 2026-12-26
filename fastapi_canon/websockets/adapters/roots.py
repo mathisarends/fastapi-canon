@@ -2,17 +2,26 @@ from collections.abc import Callable
 from typing import Any
 
 from fastapi.params import Depends
+from pydantic import BaseModel
 
 from fastapi_canon.integration import attach_route
 from fastapi_canon.websockets.connection import Connection
-from fastapi_canon.websockets.endpoints import AnyEndpoint, MethodEndpoint, route_name
+from fastapi_canon.websockets.endpoints import (
+    AnyEndpoint,
+    MethodEndpoint,
+    SocketEndpoint,
+    StreamEndpoint,
+    route_name,
+)
 from fastapi_canon.websockets.protocol import (
     MethodDefinition,
     SubscriptionDefinition,
 )
 from fastapi_canon.websockets.routes import RegisteredRoute, StreamDependencies
+from fastapi_canon.websockets.sockets import Socket
+from fastapi_canon.websockets.streams import BinaryInput, BinaryOutput
 
-type _Roots = tuple[tuple[str, tuple[type[Any], ...] | None], ...]
+type _Roots = tuple[tuple[str, tuple[type[Any], ...]], ...]
 type _Operation = MethodDefinition | SubscriptionDefinition
 
 
@@ -32,18 +41,32 @@ def attach_dependency_roots(handler: Callable[..., Any], endpoint: AnyEndpoint) 
 
 
 def _dependency_roots(endpoint: AnyEndpoint) -> _Roots:
-    if not isinstance(endpoint, MethodEndpoint):
-        return ((route_name(endpoint), None),)
-    path_model = endpoint.path_model
-    available: frozenset[type[Any]] = (
-        frozenset({Connection})
-        if path_model is None
-        else frozenset({Connection, path_model})
-    )
+    match endpoint:
+        case SocketEndpoint(socket=handler):
+            supplied = _connection_types(handler.path_model) | {Socket}
+        case StreamEndpoint(stream=handler):
+            supplied = _connection_types(handler.path_model) | {
+                BinaryInput,
+                BinaryOutput,
+            }
+        case MethodEndpoint():
+            return _method_roots(endpoint)
+    injected = (item.dependency for item in handler.injected_parameters)
+    roots = tuple(dict.fromkeys(item for item in injected if item not in supplied))
+    return ((handler.name, roots),)
+
+
+def _method_roots(endpoint: MethodEndpoint) -> _Roots:
+    available = _connection_types(endpoint.path_model)
     return tuple(
         (operation.name, _operation_roots(operation, available))
         for operation in _operations(endpoint)
     )
+
+
+def _connection_types(path_model: type[BaseModel] | None) -> frozenset[type[Any]]:
+    supplied: tuple[type[Any], ...] = (Connection,)
+    return frozenset(supplied if path_model is None else (*supplied, path_model))
 
 
 def _stream_dependencies(endpoint: AnyEndpoint) -> StreamDependencies:

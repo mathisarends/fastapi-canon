@@ -10,7 +10,8 @@ def operation_doc(operation: Operation, language: ClientLanguage) -> str:
             f"HTTP {operation.method} {operation.path}.",
             "Opens the HTTP request when iteration begins. "
             "Parameter and body preparation may fail at the method call.",
-            "Does not automatically reconnect, retry, or replay events.",
+            f"{_credential_retry(operation.method, language)} "
+            "The SDK never reconnects or replays events after that.",
             "HTTP failures raise HttpError; reading or decoding failures raise "
             "TransportError or EventStreamParseError. Application error events "
             "remain events.",
@@ -68,3 +69,17 @@ def operation_doc(operation: Operation, language: ClientLanguage) -> str:
     if language == "typescript":
         return text.replace("*/", "*\\/")
     return text.replace("\\", "\\\\").replace('"', '\\"').replace("\x00", "\\x00")
+
+
+def _credential_retry(method: str, language: ClientLanguage) -> str:
+    if method in ("GET", "HEAD"):
+        return (
+            "After a 401, a configured credential renewal can repeat the request once, "
+            "before the stream opens."
+        )
+    if language == "typescript":
+        return (
+            "After a 401, a configured credential renewal can repeat the request once, "
+            "before the stream opens, if allowWriteRetry returns true."
+        )
+    return "After a 401, the request is not repeated."

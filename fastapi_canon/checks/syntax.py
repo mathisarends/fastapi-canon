@@ -108,6 +108,11 @@ def reference_positions(node: ast.AST) -> Iterator[ast.AST]:  # noqa: C901 -- on
             yield matched
 
 
+def skips_constructor(node: ast.expr | None) -> bool:
+    value = keyword_value(node, "init") if isinstance(node, ast.Call) else None
+    return isinstance(value, ast.Constant) and value.value is False
+
+
 def keyword_value(node: ast.Call, name: str) -> ast.expr | None:
     return next((item.value for item in node.keywords if item.arg == name), None)
 
@@ -157,6 +162,19 @@ def assigned_names(statement: ast.stmt, receiver: str | None) -> list[str]:
             ):
                 names.append(name)
     return names
+
+
+def parsed_annotation(node: ast.expr) -> ast.expr | None:
+    if not isinstance(node, ast.Constant) or not isinstance(node.value, str):
+        return node
+    try:
+        return ast.parse(node.value, mode="eval").body
+    except SyntaxError:
+        return None
+
+
+def subscript_items(node: ast.Subscript) -> list[ast.expr]:
+    return node.slice.elts if isinstance(node.slice, ast.Tuple) else [node.slice]
 
 
 def union_members(node: ast.expr) -> list[ast.expr]:

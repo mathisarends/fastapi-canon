@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager, nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
+from itertools import chain
 
 from dishka import Provider
 from fastapi import APIRouter
@@ -18,25 +19,33 @@ from fastapi_canon.integration import (
 from fastapi_canon.routing import Gate, GateResult, declares_mcp
 from fastapi_canon.service import Service, as_service
 
-from .background import Background, BackgroundPlan
+from .background import Background, BackgroundPlan, BackgroundRun
 from .bundle import Bundle
-from .feature import ErrorOptions, Feature, unique_provider_sources
+from .feature import (
+    ErrorOptions,
+    Feature,
+    unique_instances,
+    unique_provider_sources,
+)
 from .inputs import Database, Logging, Mcp, Telemetry, WebRTC, WebSocket
 from .routers import prefixed_router, validate_root_router
 from .settings import (
+    Inherit,
     SharedWebSocket,
     contribution_name,
     enabled_kinds,
     missing_integration_hint,
+    sequence_items,
 )
 
 type OverrideSource = Provider | Callable[[], Provider] | GateResult
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class TestSettings:
+class Derivation:
     overrides: tuple[OverrideSource, ...] = ()
     declared: CompositionConfig | None = field(default=None, repr=False, compare=False)
+    worker: bool = False
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -61,15 +70,25 @@ class CompositionConfig:
     request_logging: bool
     middleware: tuple[Middleware, ...]
     outer_middleware: tuple[Middleware, ...]
-    _testing: TestSettings
+    _derivation: Derivation
 
     @property
     def overrides(self) -> tuple[OverrideSource, ...]:
-        return self._testing.overrides
+        return self._derivation.overrides
 
     @property
     def declared(self) -> CompositionConfig | None:
-        return self._testing.declared
+        return self._derivation.declared
+
+    @property
+    def is_worker(self) -> bool:
+        return self._derivation.worker
+
+    @property
+    def contract_source(self) -> CompositionConfig:
+        if self.is_worker and self.declared is not None:
+            return self.declared
+        return self
 
 
 def composition_routers(composition: CompositionConfig) -> tuple[APIRouter, ...]:
@@ -121,10 +140,47 @@ def provider_overrides(
 
 
 def background_plan(composition: CompositionConfig) -> BackgroundPlan:
-    groups: list[Background] = []
-    for feature in composition.all_features:
-        groups.extend(feature.jobs)
-    return BackgroundPlan(groups)
+    return BackgroundPlan(background_groups(composition))
+
+
+def background_run(
+    composition: CompositionConfig,
+    *,
+    jobs: bool | Sequence[Background],
+    grace_seconds: float,
+) -> BackgroundRun:
+    if isinstance(jobs, bool):
+        groups = background_groups(composition) if jobs else ()
+    else:
+        groups = named_groups(composition, jobs)
+    return BackgroundRun(groups, grace_seconds)
+
+
+def named_groups(
+    composition: CompositionConfig, jobs: Sequence[Background]
+) -> tuple[Background, ...]:
+    named = unique_instances(
+        sequence_items(jobs, "jobs", kind="Background"), Background, "jobs"
+    )
+    available = background_groups(composition)
+    for index, group in enumerate(named):
+        if group in available:
+            continue
+        declared = composition.declared
+        if declared is not None and group in background_groups(declared):
+            raise FeatureConfigurationError(
+                f"jobs[{index}] is {group!r}, which this composition leaves out. "
+                "Name it in worker(jobs=...) and select its feature in for_test()."
+            )
+        raise FeatureConfigurationError(
+            f"jobs[{index}] is {group!r}, which no feature of the composition "
+            "declares. Add it to Feature(jobs=[...])."
+        )
+    return tuple(group for group in available if group in named)
+
+
+def background_groups(composition: CompositionConfig) -> tuple[Background, ...]:
+    return tuple(chain.from_iterable(item.jobs for item in composition.all_features))
 
 
 def logging_context(
@@ -147,6 +203,20 @@ def composition_service(
             "Composition requires service when logging is enabled"
         )
     return None
+
+
+def worker_service(source: Service | None, value: str | Service) -> Service:
+    if source is not None and isinstance(value, str):
+        return replace(source, name=value)
+    return as_service(value)
+
+
+def reject_transports(*settings: Integration | Inherit | None) -> None:
+    if any(isinstance(value, Integration) for value in settings):
+        raise FeatureConfigurationError(
+            "A worker serves no MCP endpoints or WebRTC sessions. Pass mcp= and "
+            "webrtc= to for_test() on the composition it derives from."
+        )
 
 
 def error_options(value: ErrorOptions | None) -> ErrorOptions:

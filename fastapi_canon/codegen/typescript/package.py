@@ -88,7 +88,9 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
         lines.append('export type { HttpOptions } from "./runtime/http.js";')
     if transports.flags.intersection({"http", "sse"}):
         lines += import_lines(
-            ["HttpError", "isHttpError"], "./runtime/http-errors.js", "export"
+            ["HttpError", "HttpTimeoutError", "isHttpError"],
+            "./runtime/http-errors.js",
+            "export",
         )
     if "sse" in transports.flags:
         lines += import_lines(

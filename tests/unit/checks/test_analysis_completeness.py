@@ -313,5 +313,5 @@ def test_fields_assigned_different_types_stay_ambiguous(
     operation = analyze("await Guarded(True)._mixed.current()", PORTS)
 
     assert [item["code"] for item in operation["diagnostics"]] == ["CAN003"]
-    assert "candidates api.Session.current" in operation["diagnostics"][0]["message"]
+    assert "candidate api.Session.current" in operation["diagnostics"][0]["message"]
     assert not operation["complete"]

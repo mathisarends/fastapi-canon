@@ -11,6 +11,7 @@ import pytest
 import uvicorn
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
+from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from starlette.background import BackgroundTask
 from starlette.responses import Response
@@ -125,6 +126,27 @@ def test_included_router_logs_complete_template_without_telemetry(
     assert len(records) == 1
     assert records[0].route == "/api/v1/tasks/{task_id}"
     assert records[0].operation == "tasks.task"
+
+
+def test_event_stream_records_use_the_declared_route_name(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO, logger="fastapi_canon.access")
+    router = Router(namespace="session")
+
+    @router.get("/updates", name="watch", response_class=EventSourceResponse)
+    async def session_updates() -> AsyncIterator[int]:
+        yield 1
+        raise TaskNotFound
+
+    app = Composition(
+        features=[Feature(name="session", routers=[router])], request_logging=True
+    ).build(FastAPI())
+    with TestClient(app) as client:
+        assert client.get("/updates").status_code == 200
+    (access,) = [r for r in caplog.records if r.name == "fastapi_canon.access"]
+    assert access.operation == "session.watch"
+    assert "SSE operation session.watch failed" in caplog.messages
 
 
 def test_stream_duration_stops_before_background_tasks(

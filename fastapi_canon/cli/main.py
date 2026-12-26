@@ -56,6 +56,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 COMMANDS = "fastapi_canon.commands"
+_SKILL_NAME = "fastapi-canon"
 
 
 def _describe(load: Callable[[], object]) -> str:
@@ -124,7 +125,7 @@ def _skill_main(argv: Sequence[str]) -> int:
     install.add_argument(
         "--force",
         action="store_true",
-        help="Replace existing skill directories, including obsolete resources",
+        help="Replace an installed fastapi-canon skill, including obsolete resources",
     )
     args = parser.parse_args(argv)
     destinations = (
@@ -183,11 +184,45 @@ def _check_destinations(
             raise ConfigurationError(
                 f"Skill destination contains the project or bundle: {target}"
             )
-        if destination.exists() and (not force or not destination.is_dir()):
+        if not destination.exists():
+            continue
+        if not destination.is_dir():
+            raise ConfigurationError(f"{destination} is not a directory")
+        if not _is_replaceable(destination):
+            raise ConfigurationError(
+                f"{destination} is not a {_SKILL_NAME} skill. {_repair(destination)}"
+            )
+        if not force:
             raise ConfigurationError(
                 f"{destination} already exists; use --force to replace a skill "
                 "directory"
             )
+
+
+def _repair(destination: Path) -> str:
+    skills = destination
+    if (destination / "SKILL.md").exists():
+        skills = destination.parent
+    suggestion = skills / _SKILL_NAME
+    if _SKILL_NAME in {destination.name, skills.name}:
+        return "Move it away first."
+    return f"Did you mean --destination {suggestion.as_posix()}?"
+
+
+def _is_replaceable(directory: Path) -> bool:
+    if not any(directory.iterdir()):
+        return True
+    skill = next(
+        (path for path in directory.iterdir() if path.name == "SKILL.md"), None
+    )
+    if skill is None or not skill.is_file():
+        return False
+    first, *lines = skill.read_text("utf-8", errors="replace").split("\n")
+    if first != "---" or "---" not in lines:
+        return False
+    header = lines[: lines.index("---")]
+    names = [line for line in header if line.startswith("name:")]
+    return names == [f"name: {_SKILL_NAME}"]
 
 
 class _StagedSkill(NamedTuple):

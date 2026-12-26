@@ -4,7 +4,7 @@ from __future__ import annotations
 import asyncio
 import re
 from collections.abc import AsyncGenerator, Mapping, Sequence
-from contextlib import AsyncExitStack, asynccontextmanager, suppress
+from contextlib import AsyncExitStack, asynccontextmanager
 from enum import Enum
 from functools import cache, partialmethod
 from typing import Any, Literal, cast
@@ -15,7 +15,7 @@ from pydantic import TypeAdapter, ValidationError
 
 from .auth import AuthContext, AuthSession, ClientAuth
 from .http_errors import PROBLEMS
-from .problem import HttpError, ProtocolError, TransportError
+from .problem import ApiError, HttpError, ProtocolError, TransportError
 from .sse.runtime import DEFAULT_TIMEOUT
 
 Response = httpx.Response
@@ -157,7 +157,7 @@ class Http:
                 options["timeout"] = DEFAULT_TIMEOUT
         context = AuthContext(transport, url)
         for attempt in range(2):
-            credentials, version = await self.auth.credentials(context)
+            credentials, version, failure = await self.auth.credentials(context)
             request_headers = httpx.Headers(credentials)
             request_headers.update(headers)
             async with AsyncExitStack() as stack:
@@ -184,24 +184,34 @@ class Http:
                             raise RuntimeError("The client is closed") from None
                 if self.closed:
                     raise RuntimeError("The client is closed")
-                expired = not attempt and response.status_code == 401 and self.auth.provider.on_credentials_expired
-                if expired and method.upper() in ("GET", "HEAD"):
+                denied = response.status_code == 401
+                if (
+                    denied
+                    and not attempt
+                    and failure is None
+                    and self.auth.provider.on_credentials_expired is not None
+                ):
+                    # Other methods renew for later calls and keep their 401.
+                    repeatable = method.upper() in ("GET", "HEAD")
                     # Release the connection before the provider may reuse this pool.
                     await response.aread()
-                    if await self.auth.renew(context, version):
-                        continue
-                    expired = False
+                    try:
+                        if await self.auth.renew(context, version) and repeatable:
+                            continue
+                    except Exception as error:  # noqa: BLE001 -- the 401 reports it as its cause
+                        if self.auth.closed and repeatable:
+                            raise
+                        failure = error
                 self._responses.add(response)
                 try:
                     yield response
                     return
+                except ApiError as error:
+                    if denied and failure and error.__cause__ is None:
+                        raise error from failure
+                    raise
                 finally:
                     self._responses.discard(response)
-                    if expired:
-                        await response.aclose()
-                        # The write's original 401 takes precedence over a failed refresh.
-                        with suppress(Exception):
-                            await self.auth.renew(context, version)
 
     async def _request(
         self, method: str, path: str, *, responses: dict[int, Any], **kwargs: Any

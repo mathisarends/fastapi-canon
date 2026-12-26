@@ -31,7 +31,7 @@ export function createApi(client: ClientOptions) {
      *
      * Opens the HTTP request when iteration begins. Parameter and body preparation may fail at the method call.
      *
-     * Does not automatically reconnect, retry, or replay events.
+     * After a 401, a configured credential renewal can repeat the request once, before the stream opens, if allowWriteRetry returns true. The SDK never reconnects or replays events after that.
      *
      * HTTP failures raise HttpError; reading or decoding failures raise TransportError or EventStreamParseError. Application error events remain events.
      *
@@ -67,7 +67,7 @@ export function createApi(client: ClientOptions) {
      *
      * Opens the HTTP request when iteration begins. Parameter and body preparation may fail at the method call.
      *
-     * Does not automatically reconnect, retry, or replay events.
+     * After a 401, a configured credential renewal can repeat the request once, before the stream opens. The SDK never reconnects or replays events after that.
      *
      * HTTP failures raise HttpError; reading or decoding failures raise TransportError or EventStreamParseError. Application error events remain events.
      *
