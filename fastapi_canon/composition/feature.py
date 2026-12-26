@@ -63,7 +63,7 @@ class Feature:
     lifespan: DeclaredLifespan | None
     checks: tuple[FeatureCheck, ...]
 
-    # smelt: ignore-next[complexity/excess-constructor-parameters] -- expose typed feature contributions as named options  # noqa: E501
+    # smelt: ignore-next[complexity/excess-constructor-parameters] -- expose typed feature contributions as named options
     def __init__(
         self,
         *,
