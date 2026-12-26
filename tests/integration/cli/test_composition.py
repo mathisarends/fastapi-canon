@@ -7,6 +7,8 @@ from typing import Any
 
 import pytest
 
+from fastapi_canon.cli.composition import main
+
 
 @pytest.fixture
 def application_module(tmp_path: Path) -> Path:
@@ -757,31 +759,14 @@ def test_invalid_pyproject_check_returns_a_json_diagnostic(
 @pytest.mark.parametrize(
     "target",
     [
-        pytest.param(["--composition", "skipped_app:composition"], id="composition"),
-        pytest.param(["--app", "skipped_app:create_app"], id="app"),
+        pytest.param(["--composition", "opaque_app:composition"], id="composition"),
+        pytest.param(["--app", "opaque_app:create_app"], id="app"),
     ],
 )
 def test_cli_reports_the_same_coverage_for_a_composition_and_its_app(
     tmp_path: Path, target: list[str]
 ) -> None:
-    (tmp_path / "skipped_app.py").write_text(
-        dedent("""
-        from fastapi import FastAPI
-        from fastapi_canon import Composition, Feature, Router
-
-        router = Router(prefix="/projects")
-
-        @router.socket("/messages", name="messages")
-        async def messages(message: str) -> str:
-            return message
-
-        composition = Composition(features=[Feature(name="projects", routers=[router])])
-
-        def create_app():
-            return composition.build(FastAPI())
-        """),
-        encoding="utf-8",
-    )
+    _write_opaque_app(tmp_path)
     result = subprocess.run(
         [
             sys.executable,
@@ -804,9 +789,98 @@ def test_cli_reports_the_same_coverage_for_a_composition_and_its_app(
     report = _report(result)
     assert report["complete"] is False
     assert {
-        "name": "providers.websocket:projects:/projects/messages:messages",
+        "name": "providers.http:projects:GET:/projects/messages",
         "status": "skipped",
+        "reason": "opaque_app.OpaqueRoute resolves these dependencies itself",
     } in report["checks"]
+
+
+def test_cli_accepts_sockets_with_complete_checks(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "socket_app.py").write_text(
+        dedent("""
+        from fastapi import FastAPI
+        from fastapi_canon import Composition, Feature, Inject, Router
+        from fastapi_canon.websockets import Socket
+
+        router = Router(namespace="things")
+
+        @router.socket("/feed")
+        async def feed(socket: Inject[Socket]) -> None:
+            await socket.send("x")
+
+        feature = Feature(name="things", routers=[router])
+        app = Composition(features=[feature]).build(FastAPI())
+        """),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["--app", "socket_app:app", "--require-complete"]) == 0
+    assert "providers.websocket:things:/feed:things.feed: passed" in (
+        capsys.readouterr().out
+    )
+
+
+def test_cli_prints_why_a_check_is_skipped(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "blocked_app.py").write_text(
+        dedent("""
+        from dishka import Provider, Scope
+        from fastapi_canon import Composition, Feature
+
+        class Broken(Provider):
+            scope = Scope.APP
+
+        def build(missing: int) -> str:
+            return str(missing)
+
+        provider = Broken()
+        provider.provide(build)
+        composition = Composition(features=[Feature(name="a", providers=[provider])])
+        """),
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+
+    assert main(["--composition", "blocked_app:composition"]) == 1
+    assert (
+        "providers.lifespan: skipped (Did not pass: providers)\n"
+        in capsys.readouterr().out
+    )
+
+
+def _write_opaque_app(directory: Path) -> None:
+    (directory / "opaque_app.py").write_text(
+        dedent("""
+        from inspect import Signature
+
+        from fastapi import APIRouter, FastAPI
+        from fastapi.routing import APIRoute
+        from fastapi_canon import Composition, Feature, Inject
+
+        class OpaqueRoute(APIRoute):
+            def __init__(self, path, endpoint, **options):
+                async def resolved(): ...
+                resolved.__signature__ = Signature()
+                resolved.__wrapped__ = endpoint
+                super().__init__(path, resolved, **options)
+
+        router = APIRouter(prefix="/projects", route_class=OpaqueRoute)
+
+        @router.get("/messages")
+        async def messages(service: Inject[int]) -> str:
+            return "message"
+
+        composition = Composition(features=[Feature(name="projects", routers=[router])])
+
+        def create_app():
+            return composition.build(FastAPI())
+        """),
+        encoding="utf-8",
+    )
 
 
 def _inspect_gated_app(tmp_path: Path, output: str) -> str:
@@ -1016,22 +1090,8 @@ def test_app_override_keeps_configured_completion_policy(tmp_path: Path) -> None
         'app = "missing:app"\nrequire-complete = true\n',
         encoding="utf-8",
     )
-    (tmp_path / "socket_app.py").write_text(
-        dedent("""
-        from fastapi import FastAPI
-        from fastapi_canon import Composition, Feature, Router
-
-        router = Router(prefix="/projects")
-
-        @router.socket("/messages", name="messages")
-        async def messages(message: str) -> str:
-            return message
-
-        app = Composition(features=[Feature(name="projects", routers=[router])]).build(FastAPI())
-        """),
-        encoding="utf-8",
-    )
-    result = _check_json(tmp_path, "socket_app:app")
+    _write_opaque_app(tmp_path)
+    result = _check_json(tmp_path, "opaque_app:create_app")
     assert result.returncode == 1, result.stdout + result.stderr
     assert not _report(result)["complete"]
 

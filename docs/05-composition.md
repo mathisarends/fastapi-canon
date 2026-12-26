@@ -72,10 +72,18 @@ instead of `prefix=`.
 
 ### Health and readiness routes
 
-Include probes on the app to keep them outside the prefix and gates:
+Include probes on the app to keep them outside the prefix and gates. Include them before
+`build()`, which does not check or document routes added later:
 
 ```python
 health = Router(namespace="health")
+
+
+@health.get("/ready", raises=[service_not_ready])  # also in a feature's raises=
+async def ready(database: Inject[ProjectDatabase]) -> None:
+    await database.ping()
+
+
 app = FastAPI()
 app.include_router(health)
 composition.build(app)
@@ -147,7 +155,7 @@ app = Composition(features=[projects], telemetry=Telemetry()).build(FastAPI())
 | Setting | On `Feature` | On `Composition` |
 | --- | --- | --- |
 | [Errors](02-errors.md) | `raises=[missing]` | `errors=ErrorOptions(...)` |
-| [Background](13-background.md) | `jobs=[background]` | `build(app, background=False)` |
+| [Background](13-background.md) | `jobs=[background]` | `build(app, jobs=...)`, `worker(...)` |
 | [Database](09-database.md) | `tables=`, optional | `database=`, required |
 | [Telemetry](10-observability.md) | `instrumentation=`, optional | `telemetry=`, required |
 | [MCP](12-mcp.md) | `@router.mcp.*` or `mcp_mounts=` | `mcp=`, required |

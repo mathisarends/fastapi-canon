@@ -1,16 +1,23 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from functools import partial
 from typing import Any, NamedTuple
 
-from dishka import AsyncContainer
+from dishka import AsyncContainer, Scope
 from fastapi import APIRouter, FastAPI
 from fastapi.params import Depends
 
-from fastapi_canon.diagnostics import CheckReport, CheckResult
+from fastapi_canon.diagnostics import (
+    CheckIssue,
+    CheckReport,
+    CheckResult,
+    CompositionInfo,
+    qualified_name,
+)
 from fastapi_canon.integration import (
+    EXTERNAL_CONTAINER,
     CheckLog,
     Integration,
     IntegrationError,
@@ -27,7 +34,7 @@ from fastapi_canon.routing import (
 )
 from fastapi_canon.traversal import iter_contract_routes
 
-from .bindings import Availability, uses_external_container
+from .bindings import Availability, uses_external_container, websocket_injections
 from .configuration import (
     CompositionConfig,
     composition_routers,
@@ -35,6 +42,7 @@ from .configuration import (
     owned_routers,
 )
 from .installation import Installation
+from .operations import APPLICATION, websocket_routes
 
 
 def check_integration_routes(
@@ -69,6 +77,8 @@ def skipped_provider_checks(
     app: FastAPI,
     composition: CompositionConfig,
     routers: tuple[APIRouter, ...],
+    *,
+    reason: str,
 ) -> tuple[CheckResult, ...]:
     names: list[str] = []
     for entry in _attached_entries(app, composition, routers):
@@ -79,7 +89,7 @@ def skipped_provider_checks(
                 f"providers.mcp:{feature.name}:{namespace}"
                 for namespace in mcp_namespaces((router,))
             )
-    return tuple(CheckResult(name, "skipped") for name in dict.fromkeys(names))
+    return tuple(CheckResult(name, "skipped", reason) for name in dict.fromkeys(names))
 
 
 def check_later_routes(app: FastAPI, installed: Installation) -> CheckReport:
@@ -94,7 +104,7 @@ def check_later_routes(app: FastAPI, installed: Installation) -> CheckReport:
         dependencies = getattr(route, "dependencies", ())
         supplied = supplied_types(dependencies, operation=path)
         _check_route(
-            _AttachedEntry("<application>", path, route),
+            _AttachedEntry(APPLICATION, path, route),
             installed.integrations,
             dependencies=dependencies,
             container=installed.container,
@@ -105,6 +115,53 @@ def check_later_routes(app: FastAPI, installed: Installation) -> CheckReport:
             log=log,
         )
     return CheckReport(tuple(log.issues), tuple(log.results))
+
+
+def declares_native_sockets(routers: Sequence[APIRouter]) -> bool:
+    return any(any(_native_routes(router)) for router in routers)
+
+
+def check_native_sockets(
+    routers: Sequence[APIRouter],
+    description: CompositionInfo,
+    *,
+    external: bool,
+    available: Availability,
+    log: CheckLog,
+) -> None:
+    owners: dict[str, str] = {}
+    for feature in description.features:
+        owners.update((op.path, feature.name) for op in feature.websocket_operations)
+    for router in routers:
+        for path, route in _native_routes(router):
+            owner = owners.get(path, APPLICATION)
+            name = f"providers.websocket:{owner}:{path}:{route.name}"
+            dependencies = websocket_injections(route)
+            if dependencies and external:
+                log.record(CheckResult(name, "skipped", EXTERNAL_CONTAINER))
+                continue
+            supplied = supplied_types(
+                getattr(route, "dependencies", ()), operation=path
+            )
+            missing = [
+                qualified_name(key.type_hint)
+                for key in dependencies
+                if not available(supplied, key, Scope.SESSION)
+            ]
+            for qualified in missing:
+                log.report(
+                    CheckIssue(
+                        "canon.providers.E002",
+                        f"Native WebSocket route {path!r} injects {qualified} without "
+                        "an APP/SESSION binding",
+                        "Register the service at APP or SESSION scope, inject a "
+                        "ServiceScope factory, or declare the route with "
+                        "@router.socket for REQUEST services.",
+                        feature_names=(owner,),
+                        locations=(f"WEBSOCKET {path} ({route.name})", qualified),
+                    )
+                )
+            log.record(CheckResult(name, "failed" if missing else "passed"))
 
 
 def root_router(
@@ -215,7 +272,7 @@ def _attached_entries(
     app: FastAPI, composition: CompositionConfig, routers: tuple[APIRouter, ...]
 ) -> list[_AttachedEntry]:
     entries = [
-        _AttachedEntry("<application>", path, route)
+        _AttachedEntry(APPLICATION, path, route)
         for path, route in iter_contract_routes(app.router.routes, include_mounts=False)
         if attached_route(getattr(route, "endpoint", None)) is not None
     ]
@@ -290,3 +347,9 @@ def _check_route(
     route.check(context)
     for integration in integrations:
         integration.check_route(route, context)
+
+
+def _native_routes(router: APIRouter) -> Iterator[tuple[str, Any]]:
+    for path, route in websocket_routes(router):
+        if attached_route(getattr(route, "endpoint", None)) is None:
+            yield path, route

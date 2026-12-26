@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from typing import Any
 
 import pytest
 from dishka import Provider, Scope, provide
@@ -7,7 +8,7 @@ from fastapi.routing import APIRoute
 from fastapi.sse import EventSourceResponse
 
 from fastapi_canon import Composition, Feature, Router, inspect_app
-from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from tests.fixtures.injected_endpoints import EndpointStore, reader
 
 
@@ -46,7 +47,9 @@ def test_callable_endpoint_names_retain_the_existing_namespace_policy(
 
 
 @pytest.mark.parametrize("namespace", [None, "projects", "organization.projects"])
-def test_http_and_sse_ids_follow_the_declaring_namespace(namespace: str | None) -> None:
+def test_http_and_sse_ids_join_the_declaring_namespace_and_route_name(
+    namespace: str | None,
+) -> None:
     router = Router(namespace=namespace, prefix="/unrelated")
 
     @router.get("/{project_id}", name="route_lookup")
@@ -70,12 +73,90 @@ def test_http_and_sse_ids_follow_the_declaring_namespace(namespace: str | None) 
     paths = app.openapi()["paths"]
     assert (
         paths["/v1/unrelated/{project_id}"]["get"]["operationId"]
-        == prefix + "get_project"
+        == prefix + "route_lookup"
     )
     assert (
         paths["/v1/unrelated/{project_id}/events"]["get"]["operationId"]
-        == prefix + "events"
+        == prefix + "route_subscription"
     )
+    assert [operation.operation_id for operation in inspect_app(app).operations] == [
+        prefix + "route_lookup",
+        prefix + "route_subscription",
+    ]
+
+
+def test_each_method_of_a_named_event_stream_extends_the_route_name() -> None:
+    router = Router(namespace="session")
+
+    @router.api_route(
+        "/updates",
+        methods=["GET", "POST"],
+        response_class=EventSourceResponse,
+        name="watch",
+    )
+    async def session_updates() -> AsyncIterator[int]:
+        yield 1
+
+    app = FastAPI()
+    app.include_router(router)
+    operations = app.openapi()["paths"]["/updates"]
+    assert operations["get"]["operationId"] == "session.watch_get"
+    assert operations["post"]["operationId"] == "session.watch_post"
+
+
+@pytest.mark.parametrize(
+    "options", [{}, {"response_class": EventSourceResponse}], ids=["http", "sse"]
+)
+@pytest.mark.parametrize("name", ["List sessions", "", "session:list", "1st"])
+def test_route_name_that_is_not_an_operation_name_fails_at_declaration(
+    name: str, options: dict[str, Any]
+) -> None:
+    router = Router(namespace="session")
+
+    async def updates() -> AsyncIterator[int]:
+        yield 1
+
+    with pytest.raises(
+        ConfigurationError, match="summary= for a title or operation_id="
+    ):
+        router.get("/sessions", name=name, **options)(updates)
+
+
+def test_operation_id_allows_a_title_as_route_name() -> None:
+    router = Router(namespace="session")
+
+    @router.get("/sessions", name="List sessions", operation_id="session.list")
+    def sessions() -> list[int]:
+        return []
+
+    app = FastAPI()
+    app.include_router(router)
+    operation = app.openapi()["paths"]["/sessions"]["get"]
+    assert operation["operationId"] == "session.list"
+
+
+@pytest.mark.parametrize("name", ["auth:jwt.login", "same"])
+def test_included_native_routes_keep_their_function_names(name: str) -> None:
+    child = APIRouter()
+
+    @child.post("/login", name=name)
+    def login() -> str:
+        return "token"
+
+    @child.post("/logout", name=name)
+    def logout() -> None: ...
+
+    nested = APIRouter()
+    nested.include_router(child)
+    parent = Router(namespace="auth", include=[nested])
+    app = Composition(features=[Feature(name="auth", routers=[parent])]).build(
+        FastAPI()
+    )
+    paths = app.openapi()["paths"]
+    assert [paths[path]["post"]["operationId"] for path in ("/login", "/logout")] == [
+        "auth.login",
+        "auth.logout",
+    ]
 
 
 def test_explicit_operation_ids_override_automatic_http_and_sse_names() -> None:

@@ -389,14 +389,21 @@ def endpoint():
 
 
 @pytest.mark.parametrize(
-    "expression,definition",
+    "expression,definition,repair",
     [
-        ("Manager", ""),
-        ("make()", "async def make() -> Manager: return Manager()"),
+        ("Manager", "", "annotate the receiver"),
+        (
+            "make()",
+            "async def make() -> Manager: return Manager()",
+            "assign it first: value: Manager = make()",
+        ),
     ],
 )
 def test_unknown_manager_names_its_candidates(
-    analyze: Callable[..., tuple[int, dict[str, Any]]], expression: str, definition: str
+    analyze: Callable[..., tuple[int, dict[str, Any]]],
+    expression: str,
+    definition: str,
+    repair: str,
 ) -> None:
     status, report = analyze(f"""
 class Manager:
@@ -411,8 +418,9 @@ def endpoint():
     assert status == 1 and not operation["complete"]
     assert any(
         d["code"] == "CAN003"
-        and d["message"].startswith(f"ambiguous context manager {expression}")
+        and d["message"].startswith(f"unresolved context manager {expression}")
         and "api.Manager.__enter__" in d["message"]
+        and d["message"].endswith(repair)
         for d in operation["diagnostics"]
     )
     assert any(

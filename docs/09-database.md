@@ -32,7 +32,7 @@ app = Composition(features=[orders], database=database).build(FastAPI())
 Canon opens the engine on demand and disposes it at shutdown. Startup checks
 [migrations](17-database-migrations.md) without applying them.
 
-If a worker installs only some features, declare all table owners:
+If another app installs only some features, declare all table owners:
 
 ```python
 database = Database(
@@ -40,7 +40,7 @@ database = Database(
     schema_features=[accounts, orders, payments],
     migrations=migrations,
 )
-worker = Composition(features=[payments], database=database)
+payments_only = Composition(features=[payments], database=database)
 ```
 
 ## One transaction per request

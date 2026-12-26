@@ -336,6 +336,80 @@ def review(application: Path, *, through: str, name: str = "fastapi-canon.toml")
     return str(application / name)
 
 
+@pytest.mark.parametrize(
+    ("setting", "arguments", "status"),
+    [
+        ("", [], 0),
+        ('fail-on = "warning"', [], 0),
+        ('fail-on = "note"', [], 1),
+        ('fail-on = "note"', ["--fail-on", "warning"], 1),
+        ("", ["--fail-on", "note"], 1),
+    ],
+)
+def test_unused_declarations_fail_only_at_the_note_threshold(
+    repository: Path,
+    capsys: pytest.CaptureFixture[str],
+    setting: str,
+    arguments: list[str],
+    status: int,
+) -> None:
+    application = repository / "alpha"
+    source = application / "src" / "alpha_app.py"
+    source.write_text(
+        source.read_text(encoding="utf-8")
+        .replace("import Conflict,", "import conflict, Conflict,")
+        .replace("@router.get('/')", "@router.get('/', raises=[conflict])"),
+        encoding="utf-8",
+    )
+    config = application / "fastapi-canon.toml"
+    config.write_text(config.read_text(encoding="utf-8") + setting, encoding="utf-8")
+
+    assert (
+        canon_cli.main(["check", "errors", "--config", str(config), *arguments])
+        == status
+    )
+    assert "CAN004 [alpha_app.endpoint] shared.conflict is declared" in (
+        capsys.readouterr().out
+    )
+
+
+@pytest.mark.parametrize(
+    ("through", "status", "line"),
+    [
+        (
+            "beta_app.BetaRepository.get",
+            0,
+            "beta_app.endpoint shared.Conflict (Conflicts are retried by the caller.)",
+        ),
+        (
+            "beta_app.BetaRepository.removed",
+            1,
+            "Stale reviewed entry matches no finding: any operation shared.Conflict "
+            "through beta_app.BetaRepository.removed",
+        ),
+    ],
+    ids=["matching", "stale"],
+)
+def test_reviewed_entry_may_leave_out_its_operations(
+    repository: Path,
+    capsys: pytest.CaptureFixture[str],
+    through: str,
+    status: int,
+    line: str,
+) -> None:
+    config = Path(review(repository / "beta", through=through))
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            'operations = ["beta_app.endpoint"]\n', ""
+        ),
+        encoding="utf-8",
+    )
+    arguments = ["check", "errors", "--config", str(config), "--fail-on", "warning"]
+
+    assert canon_cli.main(arguments) == status
+    assert line in capsys.readouterr().out
+
+
 @pytest.mark.parametrize("name", ["fastapi-canon.toml", "pyproject.toml"])
 def test_reviewed_entry_accepts_exactly_the_matching_finding(
     repository: Path, capsys: pytest.CaptureFixture[str], name: str

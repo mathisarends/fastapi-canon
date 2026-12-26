@@ -50,6 +50,8 @@ from .configuration import (
 from .integration_routes import (
     GateTypes,
     check_integration_routes,
+    check_native_sockets,
+    declares_native_sockets,
     gate_types,
     reject_unmatched_gates,
     root_router,
@@ -74,6 +76,7 @@ from .routes import (
     check_operation_ids,
     describe_features,
     prepare_feature_routers,
+    unmet_prerequisites,
     validated_schema,
 )
 
@@ -146,6 +149,7 @@ class _CheckComposition:
         self.checks: list[CheckResult] = []
         self._missing_dependencies: list[ModuleNotFoundError] = []
         self.routers: tuple[APIRouter, ...] | None = None
+        self._contract_routers: tuple[APIRouter, ...] | None = None
         self.registry: ErrorRegistry | None = None
         self.container: AsyncContainer | None = None
         self.description: CompositionInfo | None = None
@@ -213,6 +217,16 @@ class _CheckComposition:
                 ("description.http", "providers"),
             ),
             _CheckStep(
+                "providers.websocket",
+                self._native_sockets,
+                ("description.http", "providers"),
+                code="canon.providers.E002",
+                hint="Check endpoint injection annotations and wrapper metadata.",
+                enabled=lambda: declares_native_sockets(
+                    (self.app.router, *(self.routers or ()))
+                ),
+            ),
+            _CheckStep(
                 "providers.lifespan",
                 self._lifespan_dependencies,
                 ("providers",),
@@ -238,7 +252,12 @@ class _CheckComposition:
         passed = self._run_steps(steps)
         if self.routers is not None and "providers" not in passed:
             self.checks.extend(
-                skipped_provider_checks(self.app, self.composition, self.routers)
+                skipped_provider_checks(
+                    self.app,
+                    self.composition,
+                    self.routers,
+                    reason=unmet_prerequisites(["providers"]),
+                )
             )
         return self._preparation()
 
@@ -289,8 +308,10 @@ class _CheckComposition:
         for step in steps:
             if not step.enabled():
                 continue
-            if not all(name in passed for name in step.prerequisites):
-                self.checks.append(CheckResult(step.name, "skipped"))
+            unmet = [name for name in step.prerequisites if name not in passed]
+            if unmet:
+                reason = unmet_prerequisites(unmet)
+                self.checks.append(CheckResult(step.name, "skipped", reason))
                 continue
             before = len(self.checks)
             try:
@@ -370,28 +391,31 @@ class _CheckComposition:
         validate_runtime_options(self._app, self.composition)
 
     def _prepare_routers(self) -> None:
-        self.routers = prepare_feature_routers(self.app, self.composition)
+        self._contract_routers = prepare_feature_routers(self.app, self.composition)
+        self.routers = () if self.composition.is_worker else self._contract_routers
 
     def _handlers(self) -> None:
         validate_handlers(self.app, self.composition)
 
     def _prepare_errors(self) -> None:
-        self.registry = prepare_registry(self._app, self.composition, self.routers)
-        self.issues.extend(broad_error_issues(self.registry, self.composition))
+        source = self.composition.contract_source
+        self.registry = prepare_registry(self._app, source, self._contract_routers)
+        self.issues.extend(broad_error_issues(self.registry, source))
 
     def _providers(self) -> None:
         reject_duplicate_contributions(
             self.composition.all_features, "jobs", "background group"
         )
+        source = self.composition.contract_source
         routers = (
-            self.routers
-            if self.routers is not None
-            else composition_routers(self.composition)
+            self._contract_routers
+            if self._contract_routers is not None
+            else composition_routers(source)
         )
         if self._app is not None:
             routers = (self.app.router, *routers)
         self._gate_types = gate_types(
-            self.composition, routers, root_router(self.composition, self.routers)
+            source, routers, root_router(source, self._contract_routers)
         )
         reject_unmatched_gates(self.composition, routers)
         prepared = prepare_container(
@@ -464,6 +488,7 @@ class _CheckComposition:
                 default_response_class=application.default_response_class,
                 responses=application.responses,
                 include_in_schema=application.include_in_schema,
+                max_body_size=self.app.max_body_size,
             )
             validation.router.prefix = application.prefix
         for router in self._require_routers():
@@ -525,6 +550,15 @@ class _CheckComposition:
         check_http_dependencies(
             self.app,
             self._require_routers(),
+            self._require_description(),
+            external=self._uses_external_container(),
+            available=self._availability,
+            log=self._log,
+        )
+
+    def _native_sockets(self) -> None:
+        check_native_sockets(
+            (self.app.router, self._validation_app.router),
             self._require_description(),
             external=self._uses_external_container(),
             available=self._availability,

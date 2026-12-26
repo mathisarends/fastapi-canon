@@ -26,12 +26,13 @@ def run_migrations(target: str, *arguments: str) -> None:
     from .database import Database  # noqa: PLC0415 -- load the database only when used
 
     args = parser.parse_args(arguments)
-    with application_path(Path.cwd()):
-        value = resolve_reference(target)
+    root = Path.cwd()
+    with application_path(root):
+        value = resolve_reference(target, root=root)
         if isinstance(value, Database):
             run_operation(value, args)
         else:
-            with application_from(value, target) as app:
+            with application_from(value, target, root=root) as app:
                 run_operation(app, args)
 
 

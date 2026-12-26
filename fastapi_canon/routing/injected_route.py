@@ -5,6 +5,7 @@ import inspect
 from collections.abc import AsyncIterator, Callable, Coroutine
 from contextlib import aclosing
 from inspect import Parameter
+from types import NoneType
 from typing import (
     Annotated,
     Any,
@@ -28,7 +29,15 @@ from starlette.routing import get_name
 
 from fastapi_canon.errors import ConfigurationError, ContainerUnavailableError
 
-from .binary_body import BinaryBody, binary_body_openapi, request_chunks
+from .binary_body import (
+    BinaryBody,
+    BinaryBodyParameter,
+    binary_body_openapi,
+    request_bytes,
+    request_chunks,
+    require_body_limit,
+    unwrap_annotation,
+)
 from .injection import (
     bind_gate_values,
     gate_scope,
@@ -41,8 +50,9 @@ class InjectedRoute(APIRoute):
     def __init__(self, path: str, endpoint: Callable[..., Any], **kwargs: Any) -> None:
         declared = _endpoint_signature(endpoint)
         body = _binary_body_parameter(declared)
-        self._streams_request_body = body is not None
+        self._reads_raw_body = body is not None
         if body is not None:
+            require_body_limit(path, body, kwargs.get("max_body_size"))
             endpoint = _adapt_binary_endpoint(endpoint, declared, body)
             declared = _endpoint_signature(endpoint)
             kwargs["openapi_extra"] = binary_body_openapi(
@@ -51,7 +61,7 @@ class InjectedRoute(APIRoute):
         super().__init__(path, _inject_endpoint(endpoint, declared), **kwargs)
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
-        if self._streams_request_body:
+        if self._reads_raw_body:
             effective = _effective_route_context_var.get()
             route = (
                 effective
@@ -143,13 +153,17 @@ def _endpoint_signature(
 def _adapt_binary_endpoint(
     endpoint: Callable[..., Any],
     declared: _EndpointSignature,
-    body: _BinaryBodyParameter,
+    body: BinaryBodyParameter,
 ) -> Callable[..., Any]:
-    if not inspect.iscoroutinefunction(declared.source):
-        raise ConfigurationError("BinaryBody requires an async handler")
+    if body.streams and not inspect.iscoroutinefunction(declared.source):
+        raise ConfigurationError(
+            "BinaryBody requires an async handler for AsyncIterator[bytes]"
+        )
     hints = {
         **declared.hints,
-        body.name: Annotated[AsyncIterator[bytes], Depends(request_chunks)],
+        body.name: Annotated[AsyncIterator[bytes], Depends(request_chunks)]
+        if body.streams
+        else Annotated[bytes, Depends(request_bytes)],
     }
     return _adapt_endpoint(endpoint, declared.signature, hints, source=declared.source)
 
@@ -204,6 +218,8 @@ def _adapt_endpoint(  # noqa: C901 -- one branch per endpoint form
         for name, parameter in signature.parameters.items()
     ]
     result = hints.get("return", signature.return_annotation)
+    if result is NoneType:
+        result = None
     adapted.__annotations__ = {
         parameter.name: parameter.annotation
         for parameter in parameters
@@ -296,38 +312,39 @@ def _inject_parameters[EndpointT: Callable[..., Any]](  # noqa: C901 -- one bran
     return cast(EndpointT, wrapper)
 
 
-def _binary_body_parameter(declared: _EndpointSignature) -> _BinaryBodyParameter | None:
+def _binary_body_parameter(declared: _EndpointSignature) -> BinaryBodyParameter | None:
     body = None
     for name, parameter in declared.signature.parameters.items():
         hint = declared.hints.get(name, parameter.annotation)
         if isinstance(parameter.default, BinaryBody):
             raise ConfigurationError(
-                "Use BinaryBody in Annotated[AsyncIterator[bytes], ...]"
+                "Use BinaryBody in Annotated[bytes, ...] or "
+                "Annotated[AsyncIterator[bytes], ...]"
             )
-        if get_origin(hint) is not Annotated:
-            continue
-        annotation, *metadata = get_args(hint)
+        annotation, metadata = unwrap_annotation(hint)
         markers = [value for value in metadata if isinstance(value, BinaryBody)]
         if not markers:
             continue
         if body is not None or len(markers) > 1:
             raise ConfigurationError("An operation can declare only one BinaryBody")
-        if get_origin(annotation) is not AsyncIterator or get_args(annotation) != (
+        streams = get_origin(annotation) is AsyncIterator and get_args(annotation) == (
             bytes,
-        ):
+        )
+        if not streams and annotation is not bytes:
             raise ConfigurationError(
-                "BinaryBody requires an AsyncIterator[bytes] annotation"
+                "BinaryBody requires a bytes or AsyncIterator[bytes] annotation"
             )
         if (
             parameter.default is not Parameter.empty
             or any(isinstance(value, Body | DependsParam | Param) for value in metadata)
-            or _parse_dependency(parameter, hint) is not None
+            or _parse_dependency(parameter, Annotated[annotation, *metadata])
+            is not None
         ):
             raise ConfigurationError(
                 "BinaryBody cannot be combined with another parameter declaration "
                 "or a default"
             )
-        body = _BinaryBodyParameter(name, markers[0])
+        body = BinaryBodyParameter(name, markers[0], streams)
     return body
 
 
@@ -372,8 +389,3 @@ class _EndpointSignature(NamedTuple):
             for name, parameter in self.signature.parameters.items()
         )
         return tuple(dict.fromkeys(key for key in keys if key is not None))
-
-
-class _BinaryBodyParameter(NamedTuple):
-    name: str
-    marker: BinaryBody

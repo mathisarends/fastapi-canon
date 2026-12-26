@@ -50,11 +50,13 @@ def compose_lifespan(
     *,
     logging: Callable[[], AbstractContextManager[None]],
     close: Callable[[], Awaitable[None]],
+    finish: Callable[[], None],
 ) -> Lifespan[FastAPI]:
     @asynccontextmanager
     # smelt: ignore-next[typing/untyped-dict-return] -- Starlette lifespan state
     async def composed(app: FastAPI) -> AsyncGenerator[Mapping[str, Any], None]:
         async with AsyncExitStack() as stack:
+            stack.callback(finish)
             try:
                 stack.enter_context(logging())
             finally:

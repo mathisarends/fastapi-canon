@@ -11,11 +11,48 @@ from .contracts import (
     AnyError,
     ErrorCatalog,
 )
-from .schemas import PROBLEM_MEDIA_TYPE, http_component_name, thaw
+from .schemas import (
+    PROBLEM_MEDIA_TYPE,
+    add_problem_component,
+    http_component_name,
+    http_problem_schema,
+    thaw,
+)
 from .types import OpenAPIResponse, OpenAPIResponses, http_problem_title
 
 if TYPE_CHECKING:
     from fastapi_canon.response import CanonResponse
+
+
+def add_body_limit_response(
+    path: str,
+    responses: dict[str, Any],
+    components: dict[str, Any],
+    *,
+    registry: ErrorCatalog,
+    declared: tuple[tuple[AnyError, ...], tuple[int, ...]],
+) -> None:
+    status = 413
+    existing = responses.get(str(status))
+    replaceable = existing is None or _replaceable(existing, status)
+    declared_media = (existing or {}).get("content", {}).get(PROBLEM_MEDIA_TYPE, {})
+    if not replaceable and "schema" in declared_media:
+        return
+    component = http_component_name(status)
+    add_problem_component(components, component, http_problem_schema(status))
+    if replaceable:
+        compose_inherited_responses(
+            path, responses, registry, shared=((), (status,)), local=declared
+        )
+    else:
+        add_builtin_response(
+            components,
+            responses,
+            status,
+            code=f"http_{status}",
+            component=component,
+            title=http_problem_title(status),
+        )
 
 
 def compose_inherited_responses(
@@ -233,8 +270,8 @@ def add_builtin_response(
     if "$ref" in response:
         return
     content = response.setdefault("content", {})
-    problem = content.setdefault(PROBLEM_MEDIA_TYPE, {"schema": {"$ref": reference}})
-    schema = problem["schema"]
+    problem = content.setdefault(PROBLEM_MEDIA_TYPE, {})
+    schema = problem.setdefault("schema", {"$ref": reference})
     if schema == {"$ref": reference}:
         return
     discriminator = schema.get("discriminator", {})

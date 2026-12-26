@@ -7,7 +7,7 @@ from pathlib import Path
 from fastapi_canon.configuration import config_path
 from fastapi_canon.errors import ConfigurationError
 
-from .configuration import load_applications
+from .configuration import THRESHOLDS, Threshold, load_applications
 from .contracts import ContractReport, analyze_error_contracts
 
 _ROOT_CAUSES = 10
@@ -60,11 +60,11 @@ def main(arguments: Sequence[str] | None = None) -> int:
     )
     parser.add_argument(
         "--fail-on",
-        choices=("error", "warning"),
+        choices=THRESHOLDS,
         default="error",
         help=(
-            "Use warning to exit 1 for CAN001/CAN002 missing mappings or declarations "
-            "(default: error)"
+            "Use warning to exit 1 for CAN001/CAN002 missing mappings or declarations, "
+            "note to exit 1 for CAN004 unused declarations as well (default: error)"
         ),
     )
     parser.add_argument(
@@ -108,7 +108,7 @@ def _check_roots(parser: argparse.ArgumentParser, args: argparse.Namespace) -> i
         _print(report)
     return _status(
         report,
-        fail_on_warning=args.fail_on == "warning",
+        fail_on=args.fail_on,
         complete=args.require_complete,
     )
 
@@ -144,7 +144,7 @@ def _check_applications(
             status,
             _status(
                 report,
-                fail_on_warning=args.fail_on == "warning" or settings.fail_on_warning,
+                fail_on=max(args.fail_on, settings.fail_on, key=THRESHOLDS.index),
                 complete=args.require_complete or settings.require_complete,
             ),
         )
@@ -168,10 +168,11 @@ def _fail(parser: argparse.ArgumentParser, output: str, message: str) -> int:
     return parser.exit(2, f"{parser.prog}: {message}\n")
 
 
-def _status(report: ContractReport, *, fail_on_warning: bool, complete: bool) -> int:
+def _status(report: ContractReport, *, fail_on: Threshold, complete: bool) -> int:
     return int(
         bool(
-            (fail_on_warning and report.gaps)
+            (fail_on != "error" and report.gaps)
+            or (fail_on == "note" and report.unused)
             or (complete and (report.incomplete or not report.operations))
             or report.stale
         )
@@ -215,12 +216,18 @@ def _print_reviews(report: ContractReport) -> None:
     for review in report.reviewed:
         print(f"  {review.operation} {review.error} ({review.reason})")
     for review in report.unverified:
+        subject = (
+            f"{review.operation} is incomplete"
+            if review.operation is not None
+            else f"{report.incomplete} operations are incomplete"
+        )
         print(
-            f"Reviewed entry not checked, {review.operation} is incomplete: "
+            f"Reviewed entry not checked, {subject}: "
             f"{review.error} through {review.through}"
         )
     for review in report.stale:
         print(
-            f"Stale reviewed entry matches no finding: {review.operation} "
-            f"{review.error} through {review.through}"
+            "Stale reviewed entry matches no finding: "
+            f"{review.operation or 'any operation'} {review.error} "
+            f"through {review.through}"
         )

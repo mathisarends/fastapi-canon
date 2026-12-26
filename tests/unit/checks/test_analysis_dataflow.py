@@ -415,7 +415,7 @@ def test_library_values_are_complete(
                 task = asyncio.ensure_future(asyncio.sleep(1))
                 task.cancel(1)
             """,
-            "ambiguous call task.cancel",
+            "unresolved call task.cancel: candidate api.Controller.cancel; annotate",
             id="matching-signature",
         ),
         pytest.param(
@@ -454,3 +454,116 @@ def test_unknown_values_stay_incomplete(
         for item in operation["diagnostics"]
     )
     assert not operation["complete"]
+
+
+CALLABLES = """
+from typing import TypeVar
+
+class Light:
+    def towards(self) -> None:
+        fail()
+
+class Lamp:
+    def towards(self) -> None:
+        pass
+
+ResultT = TypeVar("ResultT")
+LightOf = Callable[[str], Light]
+type Lights = Callable[[str], Light]
+type Maker[T] = Callable[[str], T]
+LegacyMaker = Callable[[str], ResultT]
+
+def unannotated(name):
+    return Light()
+"""
+
+
+@pytest.mark.parametrize(
+    ("annotation", "use"),
+    [
+        ("Callable[[str], Light]", "light_of('x').towards()"),
+        ("Callable[[str], Light | None]", "light_of('x').towards()"),
+        ("Callable[[str], Light] | None", "light_of('x').towards()"),
+        ("LightOf", "light_of('x').towards()"),
+        ("Lights", "light_of('x').towards()"),
+        ("Maker[Light]", "light_of('x').towards()"),
+        ("LegacyMaker[Light]", "light_of('x').towards()"),
+        ("Callable[[], list[Light]]", "[item.towards() for item in light_of()]"),
+        ("Callable[[str], Awaitable[Light]]", "(await light_of('x')).towards()"),
+    ],
+)
+@pytest.mark.parametrize("argument", ["lambda *names: None", "unannotated"])
+def test_calls_of_annotated_callables_have_the_declared_result(
+    analyze: Callable[[str], dict[str, Any]], annotation: str, use: str, argument: str
+) -> None:
+    operation = analyze(
+        CALLABLES
+        + f"""
+async def pick(light_of: {annotation}) -> None:
+    {use}
+
+@router.get("/")
+async def endpoint() -> None:
+    await pick({argument})
+"""
+    )
+
+    [finding] = operation["diagnostics"]
+    assert finding["code"] == "CAN001"
+    assert finding["trace"] == [
+        "api.endpoint",
+        "api.pick",
+        "api.Light.towards",
+        "api.fail",
+    ]
+    assert operation["complete"]
+
+
+def test_calls_of_unknown_callables_stay_incomplete(
+    analyze: Callable[[str], dict[str, Any]],
+) -> None:
+    operation = analyze(
+        CALLABLES
+        + """
+@router.get("/")
+async def endpoint(light_of: LightOf) -> None:
+    light_of("x").towards()
+"""
+    )
+
+    assert [(item["code"], item["message"]) for item in operation["diagnostics"]] == [
+        ("CAN001", "api.Missing: api.missing is missing from raises"),
+        ("CAN003", "unresolved call: light_of"),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("receiver", "message"),
+    [
+        (
+            "httpx.get('x').json()",
+            "ambiguous call httpx.get('x').json().towards: candidates "
+            "api.Lamp.towards, api.Light.towards; assign it first: "
+            "value: Type = httpx.get('x').json()",
+        ),
+        (
+            "payload",
+            "ambiguous call payload.towards: candidates "
+            "api.Lamp.towards, api.Light.towards; annotate the receiver",
+        ),
+    ],
+)
+def test_unknown_receivers_name_a_repair_that_applies(
+    analyze: Callable[[str], dict[str, Any]], receiver: str, message: str
+) -> None:
+    operation = analyze(
+        CALLABLES
+        + f"""
+@router.get("/")
+async def endpoint() -> None:
+    payload = httpx.get("x").json()
+    {receiver}.towards()
+"""
+    )
+
+    assert [item["message"] for item in operation["diagnostics"]] == [message]

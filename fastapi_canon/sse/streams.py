@@ -110,6 +110,7 @@ def stream_endpoint(  # noqa: C901, PLR0915 -- follows one stream from start to 
         if existing_request is None:
             kwargs.pop(request_name)
         cleanup: AsyncExitStack = kwargs.pop(cleanup_name)
+        operation = request.scope["route"].unique_id
         catalog = app_registry(
             request.app, registry if registry is not None else ErrorRegistry(errors=[])
         )
@@ -157,14 +158,12 @@ def stream_endpoint(  # noqa: C901, PLR0915 -- follows one stream from start to 
             effective_errors = (*errors, *_inherited_stream_errors(request))
             problem = None
             if declared is None:
-                logger.error(
-                    "SSE operation %s failed", endpoint.__qualname__, exc_info=exc
-                )
+                logger.error("SSE operation %s failed", operation, exc_info=exc)
             elif not any(declared is error for error in effective_errors):
                 logger.error(
                     "SSE operation %s raised registered error %r missing from raises=. "
                     "Add its Error to raises= if clients should handle it.",
-                    endpoint.__qualname__,
+                    operation,
                     declared.code,
                     exc_info=exc,
                 )
@@ -172,9 +171,7 @@ def stream_endpoint(  # noqa: C901, PLR0915 -- follows one stream from start to 
                 try:
                     problem = problem_for(catalog, exc)
                 except Exception:  # pylint: disable=broad-exception-caught  # application renderer
-                    logger.exception(
-                        "SSE problem renderer failed for %s", endpoint.__qualname__
-                    )
+                    logger.exception("SSE problem renderer failed for %s", operation)
             if problem is None:
                 problem = internal_problem(catalog)
             yield ServerSentEvent(event="canon.problem", data=problem.as_dict())

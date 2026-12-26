@@ -18,7 +18,7 @@ from .configuration import CompositionConfig, owned_routers
 if TYPE_CHECKING:
     from fastapi_canon.service import Service
 
-    from .background import BackgroundOptions
+    from .background import BackgroundRun
     from .bundle import Bundle
     from .feature import ErrorOptions, Feature
     from .inputs import Logging
@@ -68,7 +68,8 @@ class Installation:
     service: Service | None
     logging: Logging | None
     request_logging: bool
-    background: BackgroundOptions | None
+    background: BackgroundRun
+    worker: bool
     override_ids: tuple[int, ...]
     middleware_ids: tuple[int, ...]
     outer_middleware_ids: tuple[int, ...]
@@ -196,12 +197,13 @@ def integration_contract_routes(
 def requested_installation(
     composition: CompositionConfig,
     finalizers: IntegrationFinalizers,
-    background: BackgroundOptions | None,
+    background: BackgroundRun,
 ) -> Installation:
     router_factory = composition.router_factory
     router_factory_id = id(router_factory) if router_factory is not None else None
     return Installation(
         background=background,
+        worker=composition.is_worker,
         integration_ids=tuple(
             id(integration) for integration in composition.all_integrations
         ),
