@@ -36,6 +36,8 @@ Children inherit prefix, tags, gates and errors. Register only the parent.
 
 ## Include a FastAPI router
 
+Declare errors for generated or third-party routers:
+
 ```python
 from fastapi import APIRouter
 from fastapi_canon import Router
@@ -59,8 +61,8 @@ router = Router(
 async def rename(task_id: int, title: str) -> Task: ...
 ```
 
-Repeating the request must be safe. OpenAPI exports `x-canon-idempotent: true` for
-[client retries](06-codegen.md#http-retries).
+Your application guarantees that repeating the request is safe. OpenAPI exports
+`x-canon-idempotent: true` for [client retries](06-codegen.md#http-retries).
 
 ## Operation names
 
@@ -141,19 +143,17 @@ await using project = await api.projects.connect({ projectId: 42 });
 await project.rename({ title: "Updated" });
 ```
 
-Included routers join the nearest parent's connection: `api.tasks.connect(project_id=42)`.
+Included routers join the nearest parent's connection. Call their operations through
+`api.tasks.connect(project_id=42)`.
 
-## Share one WebSocket between routers
+This gate guards the handshake, not the HTTP routes:
 
 ```python
-# Both mix HTTP and WebSocket operations.
 live = Router(
     websocket=WebSocket("/live", requires=trusted_origin),
     include=[home.router, preview.router],
 )
 ```
-
-This gate covers the handshake, not HTTP routes. `Router(requires=...)` covers both.
 
 ## Protect WebSocket operations
 

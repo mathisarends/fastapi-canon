@@ -61,7 +61,7 @@ architecture:
       third_party:
         allow: [fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
               opentelemetry, httpx, httpx2, sqlmodel, sqlalchemy, pydantic_settings, uvicorn, anyio, 
-              alembic, fastmcp, mcp, key_value, structlog]
+              alembic, fastmcp, structlog]
       modules:
         - examples
     values:
@@ -150,8 +150,7 @@ architecture:
             persistence, telemetry, websocket, mcp, sse, settings]
       third_party:
         allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, sqlalchemy,
-            anyio, opentelemetry, structlog, fastmcp, alembic, mcp, key_value,
-            pydantic_settings]
+            anyio, opentelemetry, structlog, fastmcp, alembic, pydantic_settings]
       modules:
         - fastapi_canon.integrations
     mcp:
@@ -315,6 +314,14 @@ architecture:
   import_graph:
     transitive: true
   importers:
+    fastapi_canon.integrations.environment:
+      only: [fastapi_canon.integrations]
+      reason: Applications import Settings from fastapi_canon.integrations.
+    mcp-protocol:
+      dependencies: [mcp, key_value]
+      only: [fastapi_canon.integrations.mcp.**]
+      indirect: allow
+      reason: FastMCP brings these packages. Only the MCP integration uses them directly.
     pydantic_settings:
       only: [fastapi_canon.integrations.environment, app.settings, app.authentication.infrastructure.settings]
     typing_extensions:
