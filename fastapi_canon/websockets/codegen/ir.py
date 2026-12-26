@@ -105,6 +105,12 @@ class ModelDecl:
     problem: bool = False
     additional_properties: TypeExpr | None = None
 
+    @property
+    def always_sent(self) -> tuple[str, ...]:
+        return tuple(
+            field.name for field in self.fields if field.required and field.has_default
+        )
+
 
 @dataclass(frozen=True, slots=True)
 class AliasDecl:

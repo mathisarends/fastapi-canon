@@ -140,6 +140,7 @@ class PythonModels:
                             )
                         field_names: set[str] = set()
                         nonnullable_optional: list[str] = []
+                        always_sent: list[str] = []
                         for field in obj.fields:
                             field_name = self.field_name(field.name)
                             if field_name in field_names:
@@ -153,6 +154,8 @@ class PythonModels:
                                 hint=name + schema_name(field.name),
                             )
                             default = self._default(name, field)
+                            if field.required and default.value != "...":
+                                always_sent.append(field_name)
                             if default.value == "None" and not self._nullable(
                                 field.type
                             ):
@@ -188,6 +191,17 @@ class PythonModels:
                                     "            raise ValueError("
                                     "'Field may be omitted but cannot be null')",
                                     "        return value",
+                                ]
+                            )
+                        if always_sent:
+                            names = ", ".join(map(repr, always_sent))
+                            lines.extend(
+                                [
+                                    "",
+                                    "    def model_post_init(self, _: object, /)"
+                                    " -> None:",
+                                    "        self.__pydantic_fields_set__"
+                                    f".update(({names},))",
                                 ]
                             )
                         blocks[name] = "\n".join(lines)
@@ -316,11 +330,12 @@ class PythonModels:
         return f"{key}={value!r}"
 
     def _default(self, model: str, field: Field) -> _Default:
-        if field.required:
-            return _Default("...")
-        if field.default is None or field.default.value is None:
-            return _Default(self._constant(field.type) or "None")
-        value = field.default.value
+        value = field.default.value if field.default is not None else None
+        if value is None:
+            if not field.required:
+                return _Default(self._constant(field.type) or "None")
+            nullable = field.default is not None and self._nullable(field.type)
+            return _Default("None" if nullable else "...")
         try:
             expression = self._default_expression(field.type, value)
         except _DefaultMismatchError as exc:

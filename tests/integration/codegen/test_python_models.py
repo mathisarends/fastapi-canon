@@ -95,6 +95,30 @@ async def test_requests_send_only_the_fields_the_caller_set(sdk: ModuleType) -> 
         assert [event.title async for event in api.settings.events()] == ["event"]
 
 
+@pytest.mark.parametrize("tag", [{}, {"type": "ping"}], ids=["omitted", "passed"])
+async def test_every_transport_sends_a_tag_with_a_default(
+    sdk: ModuleType, tag: dict[str, str]
+) -> None:
+    envelope = sdk.Envelope(message=sdk.Ping(value=3, **tag))
+    async with (
+        asyncio.timeout(15),
+        serve(app) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        assert await api.settings.echo(body=envelope) == ["type", "value"]
+        replayed = [fields async for fields in api.settings.replay(body=envelope)]
+        assert replayed == [["type", "value"]]
+        ping = sdk.SocketPing(value=3, **tag)
+        assert await api.settings.notify(message=ping) == ["type", "value"]
+
+
+@pytest.mark.parametrize("name", ["Ping", "SocketPing"])
+def test_only_the_tag_is_sent_without_being_set(sdk: ModuleType, name: str) -> None:
+    ping = getattr(sdk, name)()
+    assert ping.model_dump(mode="json", exclude_unset=True) == {"type": "ping"}
+    assert ping.value == 1
+
+
 @pytest.mark.parametrize("name", MODELS)
 def test_undeclared_fields_survive_only_when_kept(
     sdk: ModuleType, policy: str, name: str

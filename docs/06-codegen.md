@@ -29,7 +29,7 @@ package-name = "@example/projects"
 | `include-tags`, `include-operations` | Filter HTTP and SSE operations. Both must match. |
 | `include-bundles = ["sales"]` | Only these [bundles](05-composition.md#bundles) |
 | `python-http-client = "httpx"` | HTTPX instead of HTTPX2 |
-| `unknown-fields = "keep"` | [Unknown fields](#defaults-and-unknown-fields) in Python models |
+| `unknown-fields = "keep"` | Python models keep and resend undeclared fields unless the schema forbids them |
 | `bindings = ["room_binding:BINDING"]` | [Typed socket sessions](websockets/05-sockets.md#configure-a-typescript-session) |
 
 ## One Python package
@@ -50,7 +50,6 @@ async def watch(base_url: str) -> None:
 
 ```python
 api = ProjectsClient(base_url, http_client=pool, timeout_seconds=10.0)
-await api.projects.get(project_id=1)
 await api.projects.get(project_id=1, timeout_seconds=120.0)
 ```
 
@@ -70,24 +69,14 @@ async with ProjectsClient(base_url, http_client=http, auth=auth) as api:
 `read_headers` returns headers. `renew_session` may call HTTP methods on `api`.
 A nested 401 reaches the callback without another refresh. Return `False` to decline.
 
-### Defaults and unknown fields
-
-Omitted fields take their default and are not sent.
+### Defaults
 
 ```python
 settings = Settings(title="Home")
 settings.retries  # 3
-await api.settings.save(body=settings)  # {"title": "Home"}
-
 settings.tags = ["new"]  # append() on an unset default is not sent
 await api.settings.save(body=settings)  # {"title": "Home", "tags": ["new"]}
-```
-
-`unknown-fields = "keep"` keeps undeclared fields unless the schema forbids them:
-
-```python
-settings = Settings.model_validate({"title": "Home", "future": 1})
-settings.model_dump(exclude_unset=True)  # "ignore" drops "future"
+await api.events.send(body=Ping(value=3))  # {"type": "ping", "value": 3}
 ```
 
 ## One TypeScript package
@@ -166,7 +155,8 @@ await project.rename({ title: "Updated" });
 Shared connections reconnect with `websocket=WebSocketOptions(reconnect=True)` or
 `websocket: { reconnect: true }`.
 
-Get a [socket](websockets/05-sockets.md) URL for another library. You own that connection.
+Get a [socket](websockets/05-sockets.md) URL for another library. Path variables keep their
+declared type. You own that connection.
 
 ```python
 url = api.browser.rfb_url(browser_id=4)

@@ -18,7 +18,7 @@ from fastapi_canon.websockets.codegen.templating import render_template
 
 from .annotations import field_line
 from .filters import UNTYPED_SOCKETS, template_filters
-from .naming import model_names
+from .naming import model_field_name, model_names
 from .source import Imports, collapse_blank_lines, render_module, runtime_module
 
 
@@ -46,6 +46,7 @@ def render_models(
         filters={
             **template_filters(imports, options).mapping(),
             "field_line": lambda field: field_line(field, imports),
+            "model_field_name": model_field_name,
         },
         declarations=declarations,
         models=models,

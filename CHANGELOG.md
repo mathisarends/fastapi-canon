@@ -41,14 +41,18 @@ Python SDK models take the contract's defaults. Regenerate Python SDKs with
 - Stop passing `None` to a defaulted field that is not nullable. Leave it out.
 - Correct a default that is not a member of its enum or has another type than its schema.
   Generation now fails and names the field.
+- Leave out union tags that have a default: `Ping(value=3)` sends `type`. A received
+  model without that tag is now accepted outside a union.
 
 ### Added
 
 - `unknown-fields = "keep"` on a Python target keeps undeclared fields in
-  [generated models](docs/06-codegen.md#defaults-and-unknown-fields).
+  [generated models](docs/06-codegen.md#configure).
 
 ### Fixed
 
+- Generated Python calls raise `TransportError` for a malformed base URL and for HTTP
+  errors raised by a response hook. Regenerate Python SDKs.
 - The server log shows why a WebSocket connection closed with `internal_error` after a
   failed receive or a result that cannot be serialized.
 - `fastapi-canon generate` names the module that a generator could not import.
