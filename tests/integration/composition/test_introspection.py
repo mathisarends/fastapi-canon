@@ -3,7 +3,7 @@ import json
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import FrozenInstanceError, asdict
 from functools import wraps
-from typing import Annotated
+from typing import Annotated, cast
 
 import pytest
 from dishka import FromDishka, Provider, Scope, provide
@@ -26,7 +26,8 @@ from fastapi_canon import (
     inspect_app,
 )
 from fastapi_canon.diagnostics import CheckContext, CheckIssue, WebSocketInfo
-from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
+from fastapi_canon.integrations import Peer
 
 
 class NotAuthenticated(Exception):
@@ -645,6 +646,58 @@ def test_application_routes_are_listed_apart_from_the_features() -> None:
         for item in op.dependencies
         if not op.gates
     } == {("require_project", "application")}
+
+
+@pytest.mark.parametrize("inherited", [False, True])
+def test_late_route_with_an_undeclared_error_names_the_route_and_the_fix(
+    inherited: bool,
+) -> None:
+    missing = Error(error=ProjectMissing, status=404, code="project_missing")
+    late = Router(raises=[missing] if inherited else [])
+    late.get("/late", operation_id="late", raises=[] if inherited else [missing])(list)
+
+    def built(raises: list[Error[ProjectMissing]]) -> FastAPI:
+        feature = Feature(name="projects", routers=[Router()], raises=raises)
+        app = Composition(features=[feature]).build(FastAPI())
+        app.include_router(late)
+        return app
+
+    with pytest.raises(ConfigurationError, match=r"'/late'.*Feature\(raises="):
+        inspect_app(built([]))
+    [error] = inspect_app(built([missing])).operation_by_id("late").errors
+    assert error.code == "project_missing"
+
+
+def test_operation_ids_find_websocket_and_webrtc_operations() -> None:
+    cameras = Router(prefix="/cameras", namespace="cam")
+    chat = Router(namespace="chat")
+
+    @cameras.webrtc("/live")
+    async def session() -> AsyncIterator[Peer]:
+        yield cast(Peer, None)
+
+    @cameras.socket("/events")
+    async def events(message: str) -> str:
+        return message
+
+    @chat.ws.method()
+    async def read() -> str:
+        return "message"
+
+    chat.get("/chat", operation_id="chat.read")(read)
+    description = inspect_app(
+        Composition(features=[Feature(name="live", routers=[cameras, chat])]).build(
+            FastAPI()
+        )
+    )
+
+    assert description.operation_by_id("cam.session").path == "/cameras/live"
+    assert description.operation_by_id("cam.events").path == "/cameras/events"
+    with pytest.raises(LookupError, match="found 2: GET /chat, WEBSOCKET /ws"):
+        description.operation_by_id("chat.read")
+    assert description.operation(read).path == "/chat"
+    with pytest.raises(LookupError, match="WebSocket operations by ID"):
+        description.operation(events)
 
 
 def test_native_websocket_routes_are_listed_without_gates() -> None:

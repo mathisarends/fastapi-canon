@@ -113,8 +113,8 @@ class CompositionInfo(_EndpointIndex):
     def operation(self, endpoint: Callable[..., object]) -> OperationInfo:
         if not callable(endpoint):
             raise TypeError(
-                "operation() requires an endpoint callable; use operation_by_id() "
-                "for IDs"
+                "operation() requires an HTTP endpoint callable; use "
+                "operation_by_id() for IDs"
             )
         matches = tuple(
             operation
@@ -124,18 +124,22 @@ class CompositionInfo(_EndpointIndex):
             if candidate is endpoint
         )
         if len(matches) != 1:
-            locations = ", ".join(f"{'|'.join(op.methods)} {op.path}" for op in matches)
+            hint = "" if matches else ". Find WebSocket operations by ID"
             raise OperationLookupError(
-                f"Expected one operation for endpoint, found {len(matches)}"
-                + (f": {locations}" if locations else "")
+                f"Expected one HTTP operation for endpoint, found {len(matches)}"
+                f"{_locations(matches)}{hint}"
             )
         return matches[0]
 
     def operation_by_id(self, operation_id: str) -> OperationInfo:
-        matches = tuple(op for op in self.operations if op.operation_id == operation_id)
+        operations = list(self.operations)
+        for feature in self.features:
+            operations.extend(feature.websocket_operations)
+        matches = tuple(op for op in operations if op.operation_id == operation_id)
         if len(matches) != 1:
             raise OperationLookupError(
                 f"Expected one operation {operation_id!r}, found {len(matches)}"
+                f"{_locations(matches)}"
             )
         return matches[0]
 
@@ -220,6 +224,13 @@ def qualified_name(value: object) -> str:
     return (
         f"{getattr(subject, '__module__', '')}.{getattr(subject, '__qualname__', '')}"
     )
+
+
+def _locations(operations: tuple[OperationInfo, ...]) -> str:
+    if not operations:
+        return ""
+    names = (f"{'|'.join(item.methods)} {item.path}" for item in operations)
+    return f": {', '.join(names)}"
 
 
 def _freeze_sequences(instance: object, *names: str) -> None:

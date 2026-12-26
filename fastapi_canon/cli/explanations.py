@@ -480,7 +480,8 @@ _EXPLANATIONS = {
         ),
         (
             "Register the default-component service in Feature(providers=[...]) at "
-            "APP, SESSION or REQUEST scope."
+            "APP, SESSION or REQUEST scope. Native @router.websocket routes accept APP "
+            "and SESSION."
         ),
         _DOCS + "23-checks-and-diagnostics.md#websocket-method-dependency-checks",
     ),

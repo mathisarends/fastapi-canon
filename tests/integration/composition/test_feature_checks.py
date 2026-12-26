@@ -6,9 +6,11 @@ from inspect import Signature
 from typing import Annotated, Any
 
 import pytest
-from dishka import FromDishka, Provider, Scope, provide
+from dishka import FromDishka, Provider, Scope, make_async_container, provide
+from dishka.integrations.fastapi import inject, setup_dishka
 from fastapi import APIRouter, Depends, FastAPI, WebSocket as FastAPIWebSocket
 from fastapi.routing import APIRoute
+from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel, ConfigDict
 
@@ -22,7 +24,12 @@ from fastapi_canon import (
     check_app,
     gate,
 )
-from fastapi_canon.diagnostics import CheckContext, CheckIssue, CheckReport
+from fastapi_canon.diagnostics import (
+    CheckContext,
+    CheckIssue,
+    CheckReport,
+    CheckResult,
+)
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
     CheckLog,
@@ -797,6 +804,99 @@ def test_sockets_and_binary_streams_may_inject_what_their_connection_supplies() 
     assert report.complete
     names = [check.name.rpartition(":")[2] for check in report.checks]
     assert {"live.feed", "live.echo", "live.frames", "live.copy"} <= set(names)
+
+
+def scoped_provider() -> Provider:
+    provider = Provider(scope=Scope.REQUEST)
+    provider.provide(MissingService)
+    provider.provide(GateValue, scope=Scope.SESSION)
+    return provider
+
+
+@pytest.mark.parametrize("kind", ["inject", "dishka", "dependency"])
+def test_native_websocket_route_accepts_session_but_not_request_services(
+    kind: str,
+) -> None:
+    async def nested(service: Inject[MissingService]) -> None:
+        return None
+
+    async def injected(
+        socket: FastAPIWebSocket,
+        value: Inject[GateValue],
+        service: Inject[MissingService],
+    ) -> None:
+        await socket.close()
+
+    @inject
+    async def dishka(
+        socket: FastAPIWebSocket, service: FromDishka[MissingService]
+    ) -> None:
+        await socket.close()
+
+    async def dependent(
+        socket: FastAPIWebSocket, _: Annotated[None, Depends(nested)]
+    ) -> None:
+        await socket.close()
+
+    endpoints = {"inject": injected, "dishka": dishka, "dependency": dependent}
+    router = APIRouter()
+    router.websocket("/raw", name="raw")(endpoints[kind])
+    live = Feature(name="live", routers=[router], providers=[scoped_provider()])
+    report = Composition(features=[live]).check(FastAPI())
+    app = Composition(
+        features=[Feature(name="live", routers=[Router()], providers=live.providers)]
+    ).build(FastAPI())
+    app.include_router(router)
+
+    for owner, result in (("live", report), ("<application>", check_app(app))):
+        [issue] = result.issues
+        assert issue.code == "canon.providers.E002"
+        assert issue.feature_names == (owner,)
+        assert issue.locations[0] == "WEBSOCKET /raw (raw)"
+        assert issue.locations[1].endswith("MissingService")
+        assert CheckResult(f"providers.websocket:{owner}:/raw:raw", "failed") in (
+            result.checks
+        )
+
+
+def test_native_websocket_routes_are_part_of_a_complete_report() -> None:
+    async def native(socket: FastAPIWebSocket, value: Inject[GateValue]) -> None:
+        await socket.accept()
+        await socket.send_text(type(value).__name__)
+        await socket.close()
+
+    router = APIRouter()
+    router.websocket("/raw", name="raw")(native)
+    feature = Feature(name="live", routers=[router], providers=[scoped_provider()])
+    app = Composition(features=[feature]).build(FastAPI())
+    app.add_api_websocket_route("/late", native, name="late")
+
+    report = check_app(app)
+
+    assert report.issues == ()
+    assert report.complete
+    assert {
+        CheckResult("providers.websocket:live:/raw:raw", "passed"),
+        CheckResult("providers.websocket:<application>:/late:late", "passed"),
+    } <= set(report.checks)
+    with TestClient(app) as client, client.websocket_connect("/late") as socket:
+        assert socket.receive_text() == "GateValue"
+
+
+def test_native_websocket_route_with_a_foreign_container_is_skipped() -> None:
+    async def native(socket: FastAPIWebSocket, value: Inject[GateValue]) -> None:
+        await socket.close()
+
+    router = APIRouter()
+    router.websocket("/raw", name="raw")(native)
+    app = FastAPI()
+    setup_dishka(make_async_container(scoped_provider()), app)
+
+    report = Composition(features=[Feature(name="live", routers=[router])]).check(app)
+
+    [result] = [check for check in report.checks if check.status == "skipped"]
+    assert result.name == "providers.websocket:live:/raw:raw"
+    assert result.reason is not None and "own Dishka container" in result.reason
 
 
 def test_binary_stream_with_an_unbound_service_fails_the_build() -> None:

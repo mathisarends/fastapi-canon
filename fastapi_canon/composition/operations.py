@@ -16,7 +16,11 @@ from fastapi_canon.diagnostics import (
     qualified_name,
 )
 from fastapi_canon.error import AnyError
-from fastapi_canon.error.contracts import ErrorCatalog, contracts_from_responses
+from fastapi_canon.error.contracts import (
+    ErrorCatalog,
+    contracts_from_responses,
+    undeclared_error,
+)
 from fastapi_canon.error.openapi import inherited_contract
 from fastapi_canon.integration import attached_route
 from fastapi_canon.routing import (
@@ -109,6 +113,8 @@ def describe_operation(
     provenance = route_provenance(source.openapi_extra)
     error_origins = dict(provenance.error_origins) if provenance is not None else {}
     for error in dict.fromkeys((*inherited, *declared, *feature_errors)):
+        if catalog is not None and not catalog.contains(error):
+            raise undeclared_error(route.path)
         default = "route" if error in declared or error in inherited else "feature"
         origin = error_origins.get(str(id(error)), default)
         if origin == "route" and isinstance(router, HttpRouter):

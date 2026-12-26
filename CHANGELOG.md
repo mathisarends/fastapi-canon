@@ -37,9 +37,13 @@ on the client for two extra attempts on explicitly idempotent operations.
   app under a feature named `<application>`. Protect these routes or add their operation IDs
   to your [public operations test](docs/23-checks-and-diagnostics.md#test-which-operations-are-public).
   Filter out this name where you expect declared features only.
-- `Composition.build()` rejects `@router.socket`, `@router.stream` and WebSocket connection
-  gates that inject a service without a binding (`canon.providers.E002`). Register the
-  service on a feature.
+- `Composition.build()` rejects `@router.socket`, `@router.stream`, native WebSocket routes
+  and WebSocket connection gates that inject a service without a binding
+  (`canon.providers.E002`). Register the service on a feature. Native
+  `@router.websocket` routes need APP or SESSION scope.
+- `operation_by_id()` also finds WebSocket and WebRTC operations. It raises
+  `OperationLookupError` when an HTTP and a WebSocket operation share the ID. Look the
+  HTTP one up with `operation(endpoint)`.
 
 ### Added
 

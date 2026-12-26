@@ -50,6 +50,8 @@ from .configuration import (
 from .integration_routes import (
     GateTypes,
     check_integration_routes,
+    check_native_sockets,
+    declares_native_sockets,
     gate_types,
     reject_unmatched_gates,
     root_router,
@@ -213,6 +215,16 @@ class _CheckComposition:
                 ENDPOINT_DEPENDENCIES,
                 self._http_dependencies,
                 ("description.http", "providers"),
+            ),
+            _CheckStep(
+                "providers.websocket",
+                self._native_sockets,
+                ("description.http", "providers"),
+                code="canon.providers.E002",
+                hint="Check endpoint injection annotations and wrapper metadata.",
+                enabled=lambda: declares_native_sockets(
+                    (self.app.router, *(self.routers or ()))
+                ),
             ),
             _CheckStep(
                 "providers.lifespan",
@@ -546,6 +558,15 @@ class _CheckComposition:
         check_http_dependencies(
             self.app,
             self._require_routers(),
+            self._require_description(),
+            external=self._uses_external_container(),
+            available=self._availability,
+            log=self._log,
+        )
+
+    def _native_sockets(self) -> None:
+        check_native_sockets(
+            (self.app.router, self._validation_app.router),
             self._require_description(),
             external=self._uses_external_container(),
             available=self._availability,

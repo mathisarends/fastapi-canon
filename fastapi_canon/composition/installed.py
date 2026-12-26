@@ -2,10 +2,16 @@ from fastapi import FastAPI
 
 from fastapi_canon.diagnostics import CheckReport
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integration import CheckLog
 
-from .bindings import ENDPOINT_DEPENDENCIES, check_installed_dependencies
+from .bindings import (
+    ENDPOINT_DEPENDENCIES,
+    Availability,
+    check_installed_dependencies,
+    uses_external_container,
+)
 from .installation import Installation
-from .integration_routes import check_later_routes
+from .integration_routes import check_later_routes, check_native_sockets
 from .routes import check_installed
 
 
@@ -20,6 +26,14 @@ def check_installation(app: FastAPI, installed: Installation) -> CheckReport:
         gate_types=installed.gate_types,
     )
     later = check_later_routes(app, installed)
+    native = CheckLog([], [])
+    check_native_sockets(
+        (app.router,),
+        description,
+        external=uses_external_container(app, installed.container),
+        available=Availability(installed.container, installed.gate_types),
+        log=native,
+    )
     logging = installed.logging
     current = check_installed(
         app,
@@ -28,7 +42,7 @@ def check_installation(app: FastAPI, installed: Installation) -> CheckReport:
         exclude_success=() if logging is None else logging.requests.exclude_success,
     )
     built = installed.report or CheckReport((), ())
-    checks = (*later.checks, *dependencies.checks, *current.checks)
+    checks = (*later.checks, *native.results, *dependencies.checks, *current.checks)
     repeated = {check.name for check in checks}
     kept = tuple(
         check
@@ -42,6 +56,7 @@ def check_installation(app: FastAPI, installed: Installation) -> CheckReport:
                 (
                     *built.issues,
                     *later.issues,
+                    *native.issues,
                     *dependencies.issues,
                     *current.issues,
                 )

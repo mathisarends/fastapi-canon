@@ -100,7 +100,7 @@ Inject [`ServiceScope[T]`](09-database.md#short-scopes-for-workers-and-streams) 
 ## WebSocket method dependency checks
 
 Methods, message streams, `@router.socket`, `@router.stream` and gates accept APP, SESSION and
-REQUEST.
+REQUEST. Native `@router.websocket` routes accept APP and SESSION.
 
 ## WebRTC dependency checks
 
@@ -130,13 +130,18 @@ for problem in operation.errors:
     print(problem.code, problem.status, problem.title, problem.origin)
 ```
 
-`description.operation_by_id("projects.get")` finds an operation by name. Both raise
-`OperationLookupError` unless exactly one matches.
+```python
+description.operation(get)  # HTTP endpoints
+description.operation_by_id("projects.get")  # HTTP, WebSocket and WebRTC
+```
+
+Both raise `OperationLookupError` unless exactly one matches.
 
 | Read | For |
 | --- | --- |
 | `operation.dependencies`, `operation.errors` | `DependencyInfo` and `ErrorInfo` with their `origin` |
 | `description.features` | `FeatureInfo` records, and `<application>` for routes added on the app |
+| `feature.operations`, `feature.websocket_operations` | `OperationInfo` for HTTP, and for WebSocket and WebRTC |
 | `feature.mcp_operations` | `McpOperationInfo` with `kind` (`McpKind`), `name`, `gates` |
 | `description.mcp_endpoints` | `McpEndpointInfo` with `path`, `authenticated` |
 

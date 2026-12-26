@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from functools import partial
 from inspect import unwrap
-from typing import NamedTuple
+from typing import Any, NamedTuple
 
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 from dishka.integrations.base import is_dishka_injected
@@ -200,6 +200,13 @@ def uses_external_container(app: FastAPI, container: AsyncContainer | None) -> b
     return (
         container is None and getattr(app.state, "dishka_container", None) is not None
     )
+
+
+def websocket_injections(route: Any) -> tuple[DependencyKey, ...]:
+    injected = nested_injections(getattr(route, "dependant", None))
+    if is_dishka_injected(route.endpoint):
+        injected = (*endpoint_dependencies(route.endpoint), *injected)
+    return tuple(dict.fromkeys(injected))
 
 
 def nested_injections(dependant: Dependant | None) -> tuple[DependencyKey, ...]:
