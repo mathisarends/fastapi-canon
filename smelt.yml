@@ -7,9 +7,6 @@ project:
   test_roots: [tests/unit, tests/integration, tests/contract, tests/fixtures, 
         examples/reference-service/tests]
   exclude:
-    - path: build/**
-      reason: Existing local build output and disposable compatibility worktrees, outside the 
-        maintained package.
     - path: tests/__init__.py
       reason: Empty pytest package marker; test modules and fixtures are checked through their 
         declared test roots.
@@ -53,7 +50,8 @@ architecture:
       third_party:
         allow: [packaging, fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
               httpx, httpx2, jsonschema, jinja2, pytest, uvicorn, anyio, opentelemetry, sqlalchemy, 
-              sqlmodel, alembic, fastmcp, mcp, fastmcp_tasks, structlog, key_value, pydantic_settings]
+              sqlmodel, alembic, fastmcp, mcp, fastmcp_tasks, structlog, key_value, pydantic_settings,
+              python_sdk]
       modules:
         - scripts
     showcase:
@@ -100,7 +98,7 @@ architecture:
     routing:
       may_depend_on: [values, responses, adapters]
       third_party:
-        allow: [fastapi, starlette, pydantic]
+        allow: [fastapi, starlette, pydantic, typing_extensions]
       modules:
         - fastapi_canon.routing
     extension:
@@ -374,6 +372,13 @@ architecture:
         - names: [database.migrations.versions.initial_items.upgrade,
             database.migrations.versions.initial_items.downgrade]
           reason: Alembic loads revision modules by path and calls their upgrade and downgrade steps.
+    reference-service:
+      match: app
+      public_symbols:
+        - names: [telemetry_demo.create_tasks_app, telemetry_demo.create_notifier_app]
+          reason: Application factories that the README starts with uvicorn by import string.
+        - names: [migrations.versions.create_tasks.upgrade, migrations.versions.create_tasks.downgrade]
+          reason: Alembic loads revision modules by path and calls their upgrade and downgrade steps.
     tooling-scripts:
       match: scripts
       public_symbols:
@@ -384,6 +389,7 @@ style:
   errors: {base: fastapi_canon.errors.CanonError, allow: [TypeError]}
   third_party_reexports: [fastapi, starlette, pydantic, dishka, httpx, opentelemetry]
   discriminator_name: type
+  docstring_readers: [fastapi_canon.websockets.groups.binary_stream]
   forbidden_class_affixes: {extend: [Helper, Manager, Util, Utils, Mixin, Interface]}
 overrides:
   reference-application:
@@ -392,10 +398,6 @@ overrides:
       bases:
         pydantic.BaseModel: app.presentation.schema.Schema
         sqlmodel.SQLModel: app.infrastructure.database.models.DatabaseModel
-  composition-settings:
-    match: fastapi_canon.composition
-    rules:
-      complexity/excess-constructor-parameters: {max: 10}
   generation-values:
     match: fastapi_canon.codegen
     style:

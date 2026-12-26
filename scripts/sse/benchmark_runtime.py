@@ -152,9 +152,7 @@ output = "typescript_sdk"
     }
     if args.runtime in {"all", "python"}:
         sys.path.insert(0, str(directory))
-        # smelt: ignore-next[architecture/forbidden-layer-dependency] -- generated above
         sdk = importlib.import_module("python_sdk")
-        # smelt: ignore-next[architecture/forbidden-layer-dependency] -- generated above
         runtime = importlib.import_module("python_sdk.sse.runtime")
 
         class Bytes(httpx.AsyncByteStream):
