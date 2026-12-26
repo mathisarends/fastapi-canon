@@ -34,15 +34,22 @@ def typescript_files(
     )
     if "http" in target.sdk_transports:
         transports.flags.add("http")
+    tree = namespace(transports.operations, names)
+    problems = {
+        name + "Problem": names.problems[source]
+        for name, source in sorted(names.problem_names.items())
+    }
     return {
         **transports.files,
         **package_files(target.package_name, bindings=bool(target.bindings)),
-        **namespaces(
-            namespace(transports.operations, names), client_name=target.client_name
-        ),
-        **runtime_files(transports.flags, models, documents),
+        **namespaces(tree, client_name=target.client_name),
+        **runtime_files(transports.flags, models, documents, problems=problems),
         "src/models.ts": types.definitions(),
         "src/index.ts": index_module(
-            documents, transports, models=models, client_name=target.client_name
+            documents,
+            transports,
+            models=models,
+            client_name=target.client_name,
+            problems=tuple(problems),
         ),
     }

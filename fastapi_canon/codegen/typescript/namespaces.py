@@ -11,6 +11,7 @@ from .namespace import Namespace, SessionNamespace
 from .operations import Argument, SdkOperation, input_argument
 
 _IMPORTS = {
+    "problems": 'import { operations } from "../problems.js";',
     "webrtc": (
         'import type { ViewerOptions, ViewerSession } from "../runtime/webrtc.js";'
     ),
@@ -35,7 +36,8 @@ def namespaces(tree: Namespace, *, client_name: str) -> dict[str, str]:
         if isinstance(methods, SdkOperation):
             root[namespace] = methods
             fields.append(f'  readonly {namespace}: Root["{namespace}"];')
-            members.append(f"    {namespace}: root.{namespace}.bind(root),")
+            bind = "" if methods.problem_type else ".bind(root)"
+            members.append(f"    {namespace}: root.{namespace}{bind},")
         else:
             assert isinstance(methods, dict)
             api = _class_name((namespace,))
@@ -122,6 +124,8 @@ def _class(
         elif not isinstance(operation, SdkOperation):
             continue
         used.update(operation.imports)
+        if operation.problem_type:
+            used.add("problems")
         if len(lines) > 1:
             lines.append("")
         if doc := typescript_doc(operation.doc, "  "):
@@ -195,10 +199,14 @@ def _class_name(path: tuple[str, ...]) -> str:
 
 def _method(key: str, operation: SdkOperation) -> list[str]:
     arguments = operation.arguments
-    returns = f": {operation.returns} {{" if operation.returns else " {"
-    lines = [f"  {key}({', '.join(a.text for a in arguments)}){returns}"]
+    prefix = (
+        f"  readonly {key} = Object.assign(" if operation.problem_type else f"  {key}"
+    )
+    returns = f": {operation.returns}" if operation.returns else ""
+    returns += " => {" if operation.problem_type else " {"
+    lines = [f"{prefix}({', '.join(a.text for a in arguments)}){returns}"]
     if arguments and not _fits(lines[0]):
-        lines = [f"  {key}("]
+        lines = [f"{prefix}("]
         for argument in arguments:
             comma = "" if argument.text.startswith("...") else ","
             if argument.wrapped and not _fits(f"    {argument.text}{comma}"):
@@ -208,7 +216,10 @@ def _method(key: str, operation: SdkOperation) -> list[str]:
                 lines.append(f"    {argument.text}{comma}")
         lines.append(f"  ){returns}")
     lines += [" " * BODY_INDENT + statement for statement in operation.body]
-    lines.append("  }")
+    if operation.problem_type:
+        lines.append(f"  }}, {{ problemFrom: operations.{operation.problem_type} }});")
+    else:
+        lines.append("  }")
     return [_continued(line) for line in lines]
 
 

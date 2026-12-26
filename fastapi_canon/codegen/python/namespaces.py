@@ -165,7 +165,7 @@ def _namespaces(methods: list[PythonMethod], names: SdkOperations) -> _Namespace
     tree: _Namespace = {}
     for method in methods:
         source = method.source
-        path = names.resolve(source, method.path, method.session)
+        path = names.resolve(source, method.path, method.session).path
         name = ".".join(path)
         if path[0] == "aclose" or any(
             not part.isidentifier() or keyword.iskeyword(part) or part.startswith("_")
@@ -373,6 +373,7 @@ def package_exports(  # noqa: C901 -- renders one file from top to bottom
     websocket_exports: Mapping[str, str],
     websocket_problems: tuple[str, ...],
     errors: list[str],
+    operation_errors: Mapping[str, str],
 ) -> str:
     groups = {
         "auth": tuple(sorted(AUTH_TYPES)),
@@ -424,6 +425,14 @@ def package_exports(  # noqa: C901 -- renders one file from top to bottom
             lines, key=lambda row: (row[0], row[1].casefold())
         )
     )
+    if overlap := seen.intersection(operation_errors):
+        raise ClientNameError(
+            f"Duplicate Python SDK export: {min(overlap)}. "
+            "Set model-names or operation-names"
+        )
+    seen.update(operation_errors)
+    if operation_errors:
+        imports += "\n" + "".join(operation_errors.values())
     exports = "".join(
         f'    "{name}",\n' for name in sorted(seen, key=lambda n: (not n.isupper(), n))
     )

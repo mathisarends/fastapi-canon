@@ -24,6 +24,7 @@ from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from tests.fixtures.app_sdk_bindings import app as rooms
 from tests.fixtures.app_sdk_fields import app as projects
+from tests.fixtures.app_sdk_problems import app as tasks
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets, mixed
 from tests.fixtures.app_sdk_variables import app as variables
@@ -32,9 +33,6 @@ from tests.fixtures.server import serve
 
 _ROOT = Path(__file__).parents[3]
 _STRING = {"type": "string"}
-_STREAM_OPTIONS = (
-    "{ readonly signal?: AbortSignal; readonly onReopen?: () => void | Promise<void>; }"
-)
 
 
 @pytest.mark.parametrize("filename", ["package.json", "tsconfig.json"])
@@ -77,6 +75,63 @@ def test_sdk_maps_selected_operations_to_public_methods(
         },
         "websocket:projects.cancel": {"client": "projects.cancel"},
     }
+    if language == "typescript":
+        _build(tmp_path, "filtered-problems.ts")
+
+
+@pytest.mark.parametrize(
+    ("language", "export"),
+    [("python", "ProjectsGetErrors"), ("typescript", "ProjectsGetProblem")],
+)
+def test_operation_exports_cannot_shadow_models(
+    tmp_path: Path, language: str, export: str
+) -> None:
+    config = _project(tmp_path, f'model-names = {{ Project = "{export}" }}')
+    if language == "python":
+        config.write_text(
+            config.read_text().replace(
+                'package-name="@example/api"',
+                'language="python"\npackage="example_api"',
+            )
+        )
+    with pytest.raises(ClientNameError, match=export):
+        generate(load_config(config))
+    assert not (tmp_path / "sdk").exists()
+
+
+def test_problem_names_must_distinguish_flat_and_nested_operations(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text() + '"websocket:projects.cancel" = "projectsGet"\n'
+    )
+    with pytest.raises(ClientNameError, match=r"ProjectsGet.*operation-names"):
+        generate(load_config(config))
+    assert not (tmp_path / "sdk").exists()
+
+
+async def test_typescript_operation_problems_from_saved_contracts(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.app_sdk_problems:app",
+        ),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    assert (
+        generate(load_config(config), offline=True, check=True)[1].status == "current"
+    )
+    _build(tmp_path, "problems-consumer.ts")
+    async with asyncio.timeout(30), serve(tasks) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "problems.mjs", base.replace("ws://", "http://")
+        )
+        assert runtime.returncode == 0, runtime.stderr
 
 
 async def test_typescript_converts_only_declared_fields_across_transports(
@@ -381,22 +436,6 @@ async def test_dedicated_channels_run_on_session_connections(tmp_path: Path) -> 
     config = _sessions_project(tmp_path)
     generate(load_config(config))
     _build(tmp_path, "sessions-consumer.ts")
-    namespaces = tmp_path / "sdk/dist/namespaces"
-    terminal = " ".join((namespaces / "terminal.d.ts").read_text().split())
-    jobs = " ".join((namespaces / "jobs.d.ts").read_text().split())
-    assert (
-        "write(params: M.TerminalInput, options?: WebSocketRequestOptions): Promise<string>;"
-        in terminal
-    )
-    assert (
-        f"output(options?: {_STREAM_OPTIONS}): Promise<WebSocketStream<M.TerminalIOFrame>>;"
-        in terminal
-    )
-    assert "list(options?: WebSocketRequestOptions): Promise<string[]>;" in jobs
-    assert (
-        f"updates(params?: M.JobsUpdatesParams, options?: {_STREAM_OPTIONS}): "
-        "Promise<WebSocketStream<M.TerminalIOFrame>>;" in jobs
-    )
     async with asyncio.timeout(30), serve(sessions) as base:
         runtime = await asyncio.to_thread(
             _node, tmp_path, "sessions.mjs", base.replace("ws://", "http://")

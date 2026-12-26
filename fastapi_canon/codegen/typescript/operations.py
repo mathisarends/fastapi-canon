@@ -39,6 +39,7 @@ class SdkOperation:
     returns: str
     body: tuple[str, ...]
     imports: frozenset[str]
+    problem_type: str = ""
     doc: str = ""
     session: tuple[str, ...] | None = None
     connection: str | None = None

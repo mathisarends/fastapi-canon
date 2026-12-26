@@ -1,0 +1,31 @@
+import {
+  type Client,
+  type TasksGetProblem,
+  type TasksDeleteProblem,
+  type HealthProblem,
+} from "@example/api";
+
+declare const health: HealthProblem;
+health satisfies never;
+
+export function handle(api: Client, error: unknown) {
+  const empty: null = api.health.problemFrom(error);
+  const problem = api.tasks.get.problemFrom(error);
+  const get: TasksGetProblem | null = problem;
+  const deletion: TasksDeleteProblem | null =
+    api.tasks.delete.problemFrom(error);
+  if (deletion?.code === "task_locked") {
+    // @ts-expect-error Only delete declares task_locked.
+    const leaked: TasksGetProblem = deletion;
+    return deletion.status satisfies 409;
+  }
+  if (!problem) throw error;
+  switch (problem.code) {
+    case "task_missing":
+      return problem.taskId satisfies number;
+    case "login_required":
+      return problem.status satisfies 401;
+    default:
+      return problem satisfies never;
+  }
+}

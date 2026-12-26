@@ -1,12 +1,13 @@
 import json
 import re
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from copy import deepcopy
 from importlib.resources import files
 from typing import Any, NamedTuple, cast
 from urllib.parse import unquote
 
 from fastapi import FastAPI
+from pydantic import JsonValue
 from pydantic_core import SchemaError as PatternError, SchemaValidator, core_schema
 
 from fastapi_canon.errors import ConfigurationError
@@ -27,6 +28,28 @@ class ContractError(ConfigurationError):
 class ParameterKey(NamedTuple):
     location: str
     name: str
+
+
+class HttpProblemSchema(NamedTuple):
+    uri: str
+    schema: dict[str, JsonValue]
+
+
+def http_problem_schemas(
+    document: Document,
+    media_type: str,
+    schema: Document | bool,  # noqa: FBT001 -- JSON Schema allows boolean schemas
+) -> Iterator[HttpProblemSchema]:
+    media = media_type.partition(";")[0].strip().lower()
+    if media != "application/problem+json" or isinstance(schema, bool):
+        return
+    root = resolve_ref(document, schema)
+    for variant in root.get("oneOf") or root.get("anyOf") or [schema]:
+        if isinstance(variant, bool):
+            continue
+        uri = problem_uri(resolve_ref(document, variant))
+        if uri is not None:
+            yield HttpProblemSchema(uri, variant)
 
 
 def is_event_stream(media_type: str) -> bool:

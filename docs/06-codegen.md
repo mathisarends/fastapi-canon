@@ -158,15 +158,22 @@ Task = "TaskModel"
 ## Errors in clients
 
 ```python
-from projects_client import ApiError, ProjectMissingError
+from projects_client import ApiError, ProjectsGetErrors, ProjectMissingError
 
 try:
     await api.projects.get(project_id=0)
-except ProjectMissingError as error:
-    print(error.problem.detail)
+except ProjectsGetErrors as error:
+    if isinstance(error, ProjectMissingError):
+        print(error.problem.detail)
+    else:
+        raise
 except ApiError as error:
     print(error.code, error.status, error.issues)
 ```
+
+`ProjectsGetErrors` groups the exceptions declared for `projects.get`, including gate
+failures. An empty tuple catches nothing. Use `ProjectsEventsErrors` around the entire
+SSE loop and `ProjectsCancelErrors` for the WebSocket call.
 
 | Error | Meaning |
 | --- | --- |

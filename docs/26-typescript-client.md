@@ -94,6 +94,31 @@ project.labels["external_id"]; // dictionary keys stay unchanged
 
 ## Problems
 
+Calls throw. Handle declared problems locally and rethrow authentication failures
+for a central handler if your app prefers.
+
+```ts
+import { type TasksGetProblem, problemFrom } from "@example/projects";
+
+try {
+  return await api.tasks.get({ taskId });
+} catch (error) {
+  const problem: TasksGetProblem | null = api.tasks.get.problemFrom(error);
+  if (!problem) throw error;
+  switch (problem.code) {
+    case "task_missing":
+      return showMissing(problem.taskId);
+    case "login_required":
+      throw error;
+    default:
+      return problem satisfies never;
+  }
+}
+```
+
+The local helper returns `null` for transport failures, undeclared problems and
+automatic validation or internal errors. Wrap the whole loop for streams.
+
 ```ts
 const problem = problemFrom(error);
 switch (problem?.code) {
@@ -104,5 +129,6 @@ switch (problem?.code) {
 }
 ```
 
-`problemFrom(error)` works for HTTP, SSE and WebSockets. It returns `null` for other failures.
+`problemFrom(error)` works across HTTP, SSE and WebSockets. Pass a code to narrow
+centrally, for example `problemFrom(error, "login_required")`.
 See the [error classes](06-codegen.md#errors-in-clients).
