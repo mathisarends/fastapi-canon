@@ -104,8 +104,6 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: C901, PLR0912 -- on
             )
     except Exception as error:  # noqa: BLE001 -- exports and generator plugins may fail; keep the CLI error envelope
         match error:
-            case ImportError():
-                message = "Install fastapi-canon[codegen] to generate SDKs"
             case CanonError() | ValueError() | TypeError() | OSError():
                 message = str(error)
             case _:

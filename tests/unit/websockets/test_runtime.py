@@ -4,6 +4,7 @@ import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
+from typing import Any
 from uuid import UUID
 
 import pytest
@@ -1105,6 +1106,40 @@ async def test_writer_failure_closes_connection_and_finishes_middleware() -> Non
     assert (
         instrumentation.closed[-1].outcome.close_code == ConnectionClose.INTERNAL_ERROR
     )
+
+
+async def test_reader_failure_is_logged_and_closes_the_connection(caplog) -> None:
+    class FailingSocket(InMemorySocket):
+        async def receive(self) -> str | bytes:
+            raise RuntimeError("receive failed")
+
+    socket = FailingSocket("/ws")
+    await asyncio.wait_for(serve(service, socket), 1)
+
+    assert socket.closed == (ConnectionClose.INTERNAL_ERROR, "internal_error")
+    assert "RuntimeError: receive failed" in caplog.text
+
+
+async def test_unserializable_result_is_logged_and_closes_the_connection(
+    caplog,
+) -> None:
+    channel = Router(namespace="demo")
+
+    @channel.ws.method()
+    async def broken() -> Any:
+        return object()
+
+    definition = ServiceDefinition()
+    definition.socket("/ws", groups=[group_of(channel)])
+    socket = InMemorySocket("/ws")
+    task = asyncio.create_task(serve(definition, socket))
+    await socket.client_send(
+        json.dumps({"jsonrpc": "2.0", "id": 1, "method": "demo.broken"})
+    )
+    await asyncio.wait_for(task, 1)
+
+    assert socket.closed == (ConnectionClose.INTERNAL_ERROR, "internal_error")
+    assert "PydanticSerializationError" in caplog.text
 
 
 async def test_slow_socket_send_closes_with_policy_violation() -> None:

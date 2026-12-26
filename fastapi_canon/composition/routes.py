@@ -315,11 +315,14 @@ def run_feature_checks(
                 ):
                     raise TypeError("checks must return CheckIssue objects")
                 findings: tuple[CheckIssue, ...] = tuple(result)
-            except Exception:  # noqa: BLE001 -- one failing user check must not hide the remaining diagnostics
+            except Exception as error:  # noqa: BLE001 -- one failing user check must not hide the remaining diagnostics
                 issues.append(
                     CheckIssue(
                         "canon.checks.E001",
-                        f"Feature check {name!r} did not complete",
+                        (
+                            f"Feature check {name!r} did not complete "
+                            f"({type(error).__name__})"
+                        ),
                         (
                             "Fix the check function; it must return a finite sequence "
                             "of CheckIssue objects."

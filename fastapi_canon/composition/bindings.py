@@ -246,14 +246,17 @@ def _check_endpoints(
             endpoint = unwrap(endpoint)
         try:
             dependencies = endpoint_dependencies(endpoint) if custom or injected else ()
-        except Exception:  # noqa: BLE001 -- user endpoint wrappers may fail during inspection
+        except Exception as error:  # noqa: BLE001 -- user endpoint wrappers may fail during inspection
             if custom:
                 log.record(CheckResult(name, "skipped"))
                 continue
             log.report(
                 CheckIssue(
                     "canon.providers.E003",
-                    f"HTTP endpoint dependencies at {path!r} could not be inspected",
+                    (
+                        f"HTTP endpoint dependencies at {path!r} could not be "
+                        f"inspected ({type(error).__name__})"
+                    ),
                     "Check endpoint injection annotations and wrapper metadata.",
                     feature_names=(owner,),
                     locations=(f"{'|'.join(route.methods)} {path}",),

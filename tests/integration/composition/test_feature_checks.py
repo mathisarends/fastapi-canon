@@ -249,6 +249,7 @@ def test_broken_feature_check_is_incomplete_and_blocks_installation() -> None:
     assert report.issues[0].code == "canon.checks.E001"
     assert report.checks[-1].status == "incomplete"
     assert report.checks[-1].name.startswith("checks.feature:")
+    assert "(RuntimeError)" in report.issues[0].message
     assert "secret" not in report.issues[0].message
     with pytest.raises(FeatureConfigurationError, match="did not complete"):
         composition.build(app)

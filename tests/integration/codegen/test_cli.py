@@ -128,6 +128,33 @@ def test_offline_does_not_import_the_application(generated_project: Path) -> Non
     assert (generated_project / "websocket/client.py").is_file()
 
 
+def test_generator_with_a_missing_import_names_the_module(project: Path) -> None:
+    (project / "broken_generator.py").write_text(
+        "import absent_dependency\n", encoding="utf-8"
+    )
+    metadata = project / "broken_generator-1.0.dist-info"
+    metadata.mkdir()
+    (metadata / "METADATA").write_text(
+        "Metadata-Version: 2.1\nName: broken-generator\nVersion: 1.0\n",
+        encoding="utf-8",
+    )
+    (metadata / "entry_points.txt").write_text(
+        "[fastapi_canon.generators]\nbroken = broken_generator:GENERATOR\n",
+        encoding="utf-8",
+    )
+    with (project / "fastapi-canon.toml").open("a", encoding="utf-8") as config:
+        config.write(
+            '\n[codegen.targets.docs]\ngenerator = "broken"\noutput = "docs"\n'
+        )
+
+    generated = _run(project)
+
+    assert generated.returncode == 2
+    error = json.loads(generated.stdout)["error"]
+    assert "Cannot load generator 'broken'" in error
+    assert "No module named 'absent_dependency'" in error
+
+
 def test_external_commands_run_from_config_root_and_report_drift(project: Path) -> None:
     (project / "external.py").write_text(
         "import sys\nfrom pathlib import Path\np = Path('external-client.txt')\nif sys.argv[1] == 'generate':\n    p.write_text('generated')\nelse:\n    raise SystemExit(0 if p.read_text() == 'generated' else 1)\n",
