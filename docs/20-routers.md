@@ -40,7 +40,6 @@ Declare errors for generated or third-party routers:
 
 ```python
 from fastapi import APIRouter
-from fastapi_canon import Router
 
 generated_router = APIRouter()
 
@@ -125,7 +124,7 @@ app = Composition(features=[Feature(name="projects", routers=[projects])]).build
 )
 ```
 
-Call both operations on `/projects/42/session`:
+Call both on `/projects/42/session`:
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"projects.rename","params":{"title":"Updated"}}
@@ -143,8 +142,16 @@ await using project = await api.projects.connect({ projectId: 42 });
 await project.rename({ title: "Updated" });
 ```
 
-Included routers join the nearest parent's connection. Call their operations through
-`api.tasks.connect(project_id=42)`.
+Included routers join the nearest parent's connection: `api.tasks.connect(project_id=42)`.
+
+This gate guards the handshake, not the HTTP routes:
+
+```python
+live = Router(
+    websocket=WebSocket("/live", requires=trusted_origin),
+    include=[home.router, preview.router],
+)
+```
 
 ## Protect WebSocket operations
 
@@ -194,14 +201,11 @@ async def changes(project_id: int) -> AsyncIterator[ProjectEvent]:
 ## Share WebSocket connection options
 
 ```python
-from fastapi_canon import Router, WebSocket
 from fastapi_canon.websockets import Limits
-
-limits = Limits()
 
 
 def connection(path: str) -> WebSocket:
-    return WebSocket(path, limits=limits, middleware=[audit])
+    return WebSocket(path, limits=Limits(), middleware=[audit])
 
 
 projects = Router(namespace="projects", websocket=connection("/session"))
@@ -281,10 +285,7 @@ success = CanonResponse(
 A redirect is an empty response with a 3xx status:
 
 ```python
-@router.get(
-    "/elsewhere",
-    response=CanonResponse.empty(status=307),
-)
+@router.get("/elsewhere", response=CanonResponse.empty(status=307))
 async def elsewhere() -> RedirectResponse: ...
 ```
 

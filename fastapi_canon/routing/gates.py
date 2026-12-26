@@ -14,7 +14,11 @@ from types import NoneType
 from typing import Annotated, Any, get_type_hints
 
 from fastapi import Depends, WebSocket as FastAPIWebSocket
-from fastapi.dependencies.utils import get_dependant  # noqa: TID251 -- FastAPI has no public API for its dependency graph
+from fastapi.dependencies.models import Dependant
+from fastapi.dependencies.utils import (  # noqa: TID251 -- FastAPI has no public API for its dependency graph
+    get_dependant,
+    get_parameterless_sub_dependant,
+)
 from fastapi.params import Depends as Dependency
 from starlette.requests import HTTPConnection
 from starlette.routing import compile_path
@@ -26,9 +30,10 @@ from fastapi_canon.errors import (
     ErrorConfigurationError,
     FeatureConfigurationError,
 )
+from fastapi_canon.traversal import iter_dependants
 
 from .declarations import keyword_decorator, normalize_raises
-from .injection import gate_scope
+from .injection import gate_scope, injected_resolver_dependency
 from .inputs import declared_queries, input_validator
 
 type _Check = Callable[..., object]
@@ -299,6 +304,26 @@ def supplied_types(
                 "Keep one gate or return separate classes."
             )
     return frozenset(sources)
+
+
+def admission_services(
+    dependencies: Iterable[Dependency], *, path: str
+) -> tuple[Any, ...]:
+    services: list[Any] = []
+    for dependency in dependencies:
+        services.extend(
+            injected_services(
+                get_parameterless_sub_dependant(depends=dependency, path=path)
+            )
+        )
+    return tuple(dict.fromkeys(services))
+
+
+def injected_services(dependant: Dependant) -> tuple[Any, ...]:
+    services = (
+        injected_resolver_dependency(item.call) for item in iter_dependants(dependant)
+    )
+    return tuple(dict.fromkeys(item for item in services if item is not None))
 
 
 def gate_names(dependencies: Iterable[object]) -> tuple[str, ...]:

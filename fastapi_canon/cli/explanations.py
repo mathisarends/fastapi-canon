@@ -474,7 +474,7 @@ _EXPLANATIONS = {
     ),
     "canon.providers.E002": _Explanation(
         (
-            "A WebSocket method, message stream or gate injects a service without a "
+            "A WebSocket method, stream, socket or gate injects a service without a "
             "binding in its scope, or its signature cannot be inspected."
         ),
         (
@@ -483,7 +483,8 @@ _EXPLANATIONS = {
         ),
         (
             "Register the default-component service in Feature(providers=[...]) at "
-            "APP, SESSION or REQUEST scope."
+            "APP, SESSION or REQUEST scope. Native @router.websocket routes accept APP "
+            "and SESSION."
         ),
         _DOCS + "23-checks-and-diagnostics.md#websocket-method-dependency-checks",
     ),

@@ -77,10 +77,14 @@ POSTs.
 ```python
 @gate()
 def trusted_origin(connection: HTTPConnection) -> bool:
-    return connection.headers.get("origin") in origins
+    origin = connection.headers.get("origin")
+    if origin is None:
+        return False  # scripts, native apps and same-origin GET requests
+    return origin in origins
 ```
 
-List it first: `requires=[trusted_origin, signed_in]`.
+Return `True` for a missing `Origin` only if those clients may call the operation.
+List the gate first: `requires=[trusted_origin, signed_in]`.
 
 ## More
 
