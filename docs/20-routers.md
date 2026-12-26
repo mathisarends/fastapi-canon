@@ -60,8 +60,8 @@ router = Router(
 async def rename(task_id: int, title: str) -> Task: ...
 ```
 
-Your application guarantees that repeating the request is safe. OpenAPI exports
-`x-canon-idempotent: true` for [client retries](06-codegen.md#http-retries).
+Repeating the request must be safe. OpenAPI exports `x-canon-idempotent: true` for
+[client retries](06-codegen.md#http-retries).
 
 ## Operation names
 
@@ -286,11 +286,8 @@ success = CanonResponse(
 A redirect is an empty response with a 3xx status:
 
 ```python
-@router.get(
-    "/elsewhere",
-    response=CanonResponse.empty(status=307),
-)
+@router.get("/elsewhere", response=CanonResponse.empty(status=307))
 async def elsewhere() -> RedirectResponse: ...
 ```
 
-For PDFs and other downloads, see [file transfers](08-file-transfers.md#downloads).
+For downloads, see [file transfers](08-file-transfers.md#downloads).
