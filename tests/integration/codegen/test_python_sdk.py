@@ -1,6 +1,7 @@
 import asyncio
 import importlib
 import json
+import os
 import subprocess
 import sys
 from collections.abc import AsyncIterator
@@ -958,6 +959,52 @@ async def test_http_refresh_does_not_reset_retry_budget(retry_sdk: ModuleType) -
     assert refreshed == ["http", "http"]
 
 
+_WOKEN_BY_FAILING_REFRESH = """
+import asyncio
+import faulthandler
+
+import httpx2
+from auth_refresh_client import ClientAuth, HttpError, Service
+
+faulthandler.dump_traceback_later(15, exit=True)
+
+
+async def main() -> None:
+    woken = asyncio.Event()
+
+    async def renew(context: object) -> None:
+        woken.set()
+        raise OSError("refresh")
+
+    async def events() -> None:
+        await woken.wait()
+        async for _ in api.projects.events(project_id=2):
+            pass
+
+    async with (
+        asyncio.timeout(5),
+        httpx2.AsyncClient(
+            transport=httpx2.MockTransport(lambda request: httpx2.Response(401))
+        ) as http,
+        Service(
+            "https://example.test",
+            http_client=http,
+            auth=ClientAuth(on_credentials_expired=renew),
+        ) as api,
+    ):
+        waiting = asyncio.create_task(events())
+        await asyncio.sleep(0)
+        for call in (api.projects.get(project_id=1), waiting):
+            try:
+                await call
+            except HttpError as error:
+                print(error.status, error.__cause__)
+
+
+asyncio.run(main())
+"""
+
+
 async def test_python_sdk_never_replays_a_write(tmp_path: Path) -> None:
     config = _project(tmp_path, package="write_client")
     generate(load_config(config))
@@ -1876,6 +1923,103 @@ async def test_declined_refresh_only_decides_its_own_request(
         "https://example.test/projects/2",
     ]
     assert attempts.count("/projects/1") == 1 and attempts.count("/projects/2") == 2
+
+
+def test_a_request_woken_by_a_failing_refresh_never_blocks_the_loop(
+    auth_sdk: ModuleType, tmp_path: Path
+) -> None:
+    assert auth_sdk.__file__ is not None
+    clients = Path(auth_sdk.__file__).parents[1]
+    script = tmp_path / "woken.py"
+    script.write_text(_WOKEN_BY_FAILING_REFRESH, encoding="utf-8")
+    result = subprocess.run(
+        [sys.executable, str(script)],
+        env={**os.environ, "PYTHONPATH": str(clients)},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.split() == ["401", "refresh", "401", "refresh"]
+
+
+async def test_credentials_read_before_a_refresh_finished_are_read_again(
+    retry_sdk: ModuleType,
+) -> None:
+    token = "old"
+    reading = asyncio.Event()
+    release = asyncio.Event()
+    sent: list[tuple[str, str]] = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        sent.append((request.method, request.headers["authorization"]))
+        if sent[-1][1] == "old":
+            return httpx2.Response(401)
+        return httpx2.Response(200, json=1 if request.method == "GET" else "done")
+
+    async def credentials(context: Any) -> dict[str, str]:
+        current = token
+        if asyncio.current_task() is write and not reading.is_set():
+            reading.set()
+            await release.wait()
+        return {"authorization": current}
+
+    async def renew(context: Any) -> None:
+        nonlocal token
+        token = "new"
+
+    auth = retry_sdk.ClientAuth(
+        get_credentials=credentials, on_credentials_expired=renew
+    )
+    async with (
+        asyncio.timeout(5),
+        httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as http,
+        retry_sdk.Service("https://example.test", http_client=http, auth=auth) as api,
+    ):
+        write = asyncio.create_task(api.tasks.create(body="data"))
+        await reading.wait()
+        await api.tasks.read(task_id=1)
+        release.set()
+        await write
+    assert sent == [("GET", "old"), ("GET", "new"), ("POST", "new")]
+
+
+async def test_a_write_in_flight_keeps_the_failed_refresh_as_its_cause(
+    retry_sdk: ModuleType,
+) -> None:
+    denied = asyncio.Barrier(2)
+    failure = OSError("refresh failed")
+    sent: list[str] = []
+    renewals: list[str] = []
+
+    async def respond(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request.method)
+        await denied.wait()
+        return httpx2.Response(401)
+
+    async def renew(context: Any) -> None:
+        renewals.append(context.url)
+        await asyncio.sleep(0)
+        raise failure
+
+    auth = retry_sdk.ClientAuth(on_credentials_expired=renew)
+    async with (
+        asyncio.timeout(5),
+        httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as http,
+        retry_sdk.Service("https://example.test", http_client=http, auth=auth) as api,
+    ):
+        errors = await asyncio.gather(
+            api.tasks.read(task_id=1),
+            api.tasks.create(body="data"),
+            return_exceptions=True,
+        )
+    assert [getattr(error, "status", None) for error in errors] == [401, 401]
+    assert [
+        error.__cause__ for error in errors if isinstance(error, BaseException)
+    ] == [failure, failure]
+    assert sorted(sent) == ["GET", "POST"]
+    assert len(renewals) == 1
 
 
 async def test_failed_refresh_reports_every_original_401(

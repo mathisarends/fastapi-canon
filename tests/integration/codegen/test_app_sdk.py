@@ -365,7 +365,7 @@ def test_http_calls_wait_for_renewals_and_respect_limits(
     generate(load_config(config), offline=True)
     _build(tmp_path)
     runtime = _node(tmp_path, script)
-    assert runtime.returncode == 0, runtime.stderr
+    assert runtime.returncode == 0, runtime.stdout + runtime.stderr
 
 
 @pytest.mark.asyncio

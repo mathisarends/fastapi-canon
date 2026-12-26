@@ -38,21 +38,33 @@ class AuthSession:
             pending.cancel()
             await asyncio.gather(pending, return_exceptions=True)
 
-    async def credentials(self, context: AuthContext) -> tuple[Mapping[str, str], int]:
-        if self._refreshing and self._owner.get() is not self._refreshing:
-            await self._wait_for_refresh(self._refreshing)
-        if self.closed:
-            raise RuntimeError("The client is closed")
-        version = self.version
+    async def credentials(
+        self, context: AuthContext
+    ) -> tuple[Mapping[str, str], int, Exception | None]:
+        """Return headers, their version and the error of a failed refresh."""
         provider = self.provider.get_credentials
-        headers: Mapping[str, str] = await provider(context) if provider else {}
-        if self.closed:
-            raise RuntimeError("The client is closed")
-        return headers, version
+        while True:
+            failure = await self._settle()
+            if self.closed:
+                raise RuntimeError("The client is closed")
+            # Only HTTP responses can carry the failure.
+            if failure and context.transport == "websocket":
+                raise failure
+            version = self.version
+            headers: Mapping[str, str] = await provider(context) if provider else {}
+            if self.closed:
+                raise RuntimeError("The client is closed")
+            # A refresh that started or finished meanwhile replaces what was just read.
+            if version == self.version and not self._blocking():
+                return headers, version, failure
 
-    async def settle(self) -> Exception | None:
+    def _blocking(self) -> asyncio.Task[bool] | None:
+        pending = self._refreshing
+        return None if self._owner.get() is pending else pending
+
+    async def _settle(self) -> Exception | None:
         failure: Exception | None = None
-        while (pending := self._refreshing) and self._owner.get() is not pending:
+        while pending := self._blocking():
             failure = None
             try:
                 await self._wait_for_refresh(pending)
@@ -109,8 +121,10 @@ class AuthSession:
             ):
                 raise RuntimeError("The client is closed") from None
             raise
+        finally:
+            # A waiter can resume before the done callback of the task runs.
+            if pending.done() and self._refreshing is pending:
+                self._refreshing = None
         if self.closed:
             raise RuntimeError("The client is closed")
-        if self._refreshing is pending:
-            self._refreshing = None
         return renewed

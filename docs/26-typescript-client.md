@@ -41,7 +41,7 @@ const api = createClient({
 | GET, HEAD and SSE reads in flight | Share one renewal and retry once |
 | Other methods in flight | The original 401, unless `auth.allowWriteRetry(...)` returns `true` |
 | Any call started during renewal | Waits, then goes out with the new credentials |
-| Wait exceeds `auth.renewalTimeoutMs` | `TransportError`. 30 seconds by default, `null` waits without limit. |
+| Renewal exceeds `auth.renewalTimeoutMs` | `TransportError`. 30 seconds by default, `null` waits without limit. |
 | WebSocket closed with `credentials_expired`, or handshake refused | Connects again after renewal, a handshake once. `false` keeps the failure. |
 
 - Return `false` to decline one request. Other waiting calls then ask for themselves.

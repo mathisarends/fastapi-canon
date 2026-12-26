@@ -51,7 +51,7 @@ onCredentialsExpired: ({ client, signal }) => client.auth.refresh({ signal }),
 - Set `renewalTimeoutMs: null` on `auth` when renewing can take longer than 30 seconds.
 - Calls started during a renewal wait for it. Remove a second refresh client or a `fetch`
   that waits.
-- When the callback throws, reads now fail with their 401 and the error in `cause`. In
+- When the callback throws, calls now fail with their 401 and the error in `cause`. In
   Python, catch the 401 instead of the error from `on_credentials_expired` and read
   `__cause__`.
 - An `ApiError` from a custom `fetch` reaches SSE callers unchanged. Stop unwrapping `cause`.
@@ -67,6 +67,7 @@ onCredentialsExpired: ({ client, signal }) => client.auth.refresh({ signal }),
 ### Fixed
 
 - TypeScript calls started during a credential renewal no longer fail with a false 401.
+- Generated clients read credentials again when a renewal finished during the lookup.
 - The server log shows why a WebSocket connection closed with `internal_error` after a
   failed receive or a result that cannot be serialized.
 - `fastapi-canon generate` names the module that a generator could not import.

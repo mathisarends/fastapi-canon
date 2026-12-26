@@ -212,13 +212,13 @@ class WebSocketClient:
             if auth is None:
                 return await connect(None), 0
             context = AuthContext("websocket", url)
-            headers, version = await auth.credentials(context)
+            headers, version, _ = await auth.credentials(context)
             try:
                 return await connect(headers), version
             except WebSocketConnectError as error:
                 if error.status != 401 or not await auth.renew(context, version):
                     raise
-            headers, version = await auth.credentials(context)
+            headers, version, _ = await auth.credentials(context)
             return await connect(headers), version
 
         async def open_transport(

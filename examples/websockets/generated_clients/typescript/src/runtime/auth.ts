@@ -36,12 +36,15 @@ export interface ClientAuth {
     },
   ): void | boolean | Promise<void | boolean>;
   /**
-   * Limit for calls that wait for a running renewal, 30 seconds by default.
+   * Limit for each renewal, 30 seconds by default. Every call that waits for
+   * it then fails with a `TransportError`, and a later 401 can renew again.
    * `null` removes it, for example while the user signs in again.
    * A callback that calls the outer client then waits for itself forever.
    */
   readonly renewalTimeoutMs?: number | null;
 }
+
+const RENEWAL_TIMEOUT = "credentials_renewal_timeout";
 
 const CARRIERS = {
   http: ["headers"],
@@ -72,35 +75,15 @@ export function sessionAuth(
   /** Returns the error of a failed renewal, whose credentials stay in use. */
   async function settled(signal: AbortSignal) {
     let failure: { readonly error: unknown } | undefined;
-    if (!refreshing) return failure;
-    const limit = new AbortController();
-    const timer =
-      renewalTimeoutMs === null
-        ? undefined
-        : setTimeout(
-            () =>
-              limit.abort(
-                new TransportError(
-                  `The credential renewal did not finish within ${renewalTimeoutMs} ms. ` +
-                    "Inside onCredentialsExpired, call the client it receives.",
-                  { code: "credentials_renewal_timeout" },
-                ),
-              ),
-            renewalTimeoutMs,
-          );
-    const waiting = AbortSignal.any([signal, limit.signal]);
-    try {
-      while (refreshing) {
-        failure = undefined;
-        try {
-          await untilAbort(refreshing, waiting);
-        } catch (error) {
-          waiting.throwIfAborted();
-          failure = { error };
-        }
+    while (refreshing) {
+      failure = undefined;
+      try {
+        await untilAbort(refreshing, signal);
+      } catch (error) {
+        signal.throwIfAborted();
+        if (timedOut(error)) throw error;
+        failure = { error };
       }
-    } finally {
-      clearTimeout(timer);
     }
     return failure;
   }
@@ -117,8 +100,8 @@ export function sessionAuth(
             context.signal,
           )
         : {};
-      // A renewal that started meanwhile replaces what was just read.
-      if (!refreshing) break;
+      // A renewal that started or finished meanwhile replaces what was just read.
+      if (!refreshing && version === generation) break;
       failure = await settled(context.signal);
     }
     // Only HTTP responses can carry the failure. A handshake would renew again.
@@ -137,8 +120,23 @@ export function sessionAuth(
     const client = renewalClient();
     const end = () => void client.close().catch(() => {});
     lifetime.addEventListener("abort", end, { once: true });
-    const signal = AbortSignal.any([lifetime]);
+    const limit = new AbortController();
+    const signal = AbortSignal.any([lifetime, limit.signal]);
     renewalSignal = signal;
+    const timer =
+      renewalTimeoutMs === null
+        ? undefined
+        : setTimeout(
+            () =>
+              limit.abort(
+                new TransportError(
+                  `The credential renewal did not finish within ${renewalTimeoutMs} ms. ` +
+                    "Inside onCredentialsExpired, call the client it receives.",
+                  { code: RENEWAL_TIMEOUT },
+                ),
+              ),
+            renewalTimeoutMs,
+          );
     try {
       invoking = true;
       let renewal: ReturnType<NonNullable<ClientAuth["onCredentialsExpired"]>>;
@@ -152,8 +150,10 @@ export function sessionAuth(
       } finally {
         invoking = false;
       }
-      return await renewal;
+      // A callback that ignores its signal must not block later renewals.
+      return await untilAbort(Promise.resolve(renewal), signal);
     } finally {
+      clearTimeout(timer);
       lifetime.removeEventListener("abort", end);
       end();
     }
@@ -197,6 +197,10 @@ export function sessionAuth(
     renew: expired,
     checkCaller,
   };
+}
+
+function timedOut(error: unknown): boolean {
+  return error instanceof TransportError && error.code === RENEWAL_TIMEOUT;
 }
 
 function untilAbort<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {
