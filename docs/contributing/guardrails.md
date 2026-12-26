@@ -51,7 +51,7 @@ broad exclusions or weaker rules. Every suppression and test skip needs a reason
 ## Upgrade Smelt
 
 1. Pin `smelt-cli[policy]` in `pyproject.toml` and run `uv lock`.
-2. Follow the [Smelt upgrade guide](https://github.com/mathisarends/smelt/blob/v0.36.0/docs/upgrading.md).
+2. Follow the [Smelt upgrade guide](https://github.com/mathisarends/smelt/blob/v0.37.0/docs/upgrading.md).
 3. Refresh the managed files and remove settings that repeat the policy:
 
 ```console

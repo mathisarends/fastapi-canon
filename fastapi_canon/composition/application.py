@@ -54,7 +54,7 @@ _DEFAULT_TEST_SETTINGS = TestSettings()
 
 @dataclass(frozen=True, slots=True, init=False)
 class Composition(CompositionConfig):
-    # smelt: ignore-next[complexity/excess-constructor-parameters] -- keep integration defaults visible to callers  # noqa: E501
+    # smelt: ignore-next[complexity/excess-constructor-parameters] -- keep integration defaults visible to callers
     def __init__(
         self,
         *,
