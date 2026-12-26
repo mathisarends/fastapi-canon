@@ -1,4 +1,5 @@
 from collections.abc import AsyncIterator
+from typing import Any
 
 import pytest
 from dishka import Provider, Scope, provide
@@ -7,7 +8,7 @@ from fastapi.routing import APIRoute
 from fastapi.sse import EventSourceResponse
 
 from fastapi_canon import Composition, Feature, Router, inspect_app
-from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from tests.fixtures.injected_endpoints import EndpointStore, reader
 
 
@@ -101,6 +102,49 @@ def test_each_method_of_a_named_event_stream_extends_the_route_name() -> None:
     operations = app.openapi()["paths"]["/updates"]
     assert operations["get"]["operationId"] == "session.watch_get"
     assert operations["post"]["operationId"] == "session.watch_post"
+
+
+@pytest.mark.parametrize(
+    "options", [{}, {"response_class": EventSourceResponse}], ids=["http", "sse"]
+)
+@pytest.mark.parametrize("name", ["List sessions", "", "session:list", "1st"])
+def test_route_name_that_is_not_an_operation_name_fails_at_declaration(
+    name: str, options: dict[str, Any]
+) -> None:
+    router = Router(namespace="session")
+
+    async def updates() -> AsyncIterator[int]:
+        yield 1
+
+    with pytest.raises(
+        ConfigurationError, match="summary= for a title or operation_id="
+    ):
+        router.get("/sessions", name=name, **options)(updates)
+
+
+def test_operation_id_allows_a_title_as_route_name() -> None:
+    router = Router(namespace="session")
+
+    @router.get("/sessions", name="List sessions", operation_id="session.list")
+    def sessions() -> list[int]:
+        return []
+
+    app = FastAPI()
+    app.include_router(router)
+    operation = app.openapi()["paths"]["/sessions"]["get"]
+    assert operation["operationId"] == "session.list"
+
+
+def test_included_native_route_with_a_foreign_name_keeps_its_function_name() -> None:
+    child = APIRouter()
+
+    @child.post("/login", name="auth:jwt.login")
+    def login() -> str:
+        return "token"
+
+    app = FastAPI()
+    app.include_router(Router(namespace="auth", include=[child]))
+    assert app.openapi()["paths"]["/login"]["post"]["operationId"] == "auth.login"
 
 
 def test_explicit_operation_ids_override_automatic_http_and_sse_names() -> None:

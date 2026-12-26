@@ -36,8 +36,11 @@ on the client for two extra attempts on explicitly idempotent operations.
 - `name=` on an HTTP or SSE route sets the local operation name, as on other transports.
   `@sessions.get("/", name="list")` in namespace `session` is now `session.list`. Remove
   `name=` or set `operation_id=` to keep an ID. Re-export contracts and regenerate clients.
-- Operations with a `max_body_size` from the route, a router or the app document their 413
-  problem. Remove `http_statuses=[413]` beside it, re-export contracts and regenerate clients.
+- `name="List sessions"` on an HTTP or SSE route raises `ConfigurationError`. Use `summary=`
+  for a title or `operation_id=` for a whole name.
+- Operations that accept a body under a `max_body_size` limit, or set `max_body_size=`
+  themselves, document their 413 problem. Remove `http_statuses=[413]` beside it, re-export
+  contracts and regenerate clients.
 - `-> None` routes with `BinaryBody` and callable instances export the schema `{}` like other
   routes, not `{"type": "null"}`. Regenerate clients.
 

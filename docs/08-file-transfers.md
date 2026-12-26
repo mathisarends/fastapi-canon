@@ -45,8 +45,8 @@ await api.files.upload(
 @router.post("/reports", max_body_size=10_000_000, form_limits={"max_files": 5})
 ```
 
-Oversized bodies return a 413 problem, too many files a 400. A limit on the route, a router
-or the app adds the 413 to the contract.
+Oversized bodies return a 413 problem, too many files a 400. The contract includes
+the 413 on routes with a request body or their own `max_body_size=`.
 
 For an app-wide limit with a cross-origin frontend, declare CORS in
 `outer_middleware` so early 413 responses include CORS headers.

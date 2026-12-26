@@ -12,6 +12,7 @@ from fastapi_canon.errors import CanonStateError, ErrorConfigurationError
 from fastapi_canon.traversal import iter_contract_routes
 
 from .contracts import (
+    BODY_LIMIT_EXTENSION,
     ERRORS_EXTENSION,
     HTTP_STATUSES_EXTENSION,
     SUCCESS_EXTENSION,
@@ -252,7 +253,8 @@ def _compile_document(  # noqa: C901, PLR0912, PLR0915 -- adds each document par
             _errors, http_statuses, _success = contracts_from_responses(
                 path, responses, lookup
             )
-        if path in body_limited:
+        declares_limit = operation.pop(BODY_LIMIT_EXTENSION, False)
+        if path in body_limited and (declares_limit or "requestBody" in operation):
             add_body_limit_response(
                 path,
                 responses,

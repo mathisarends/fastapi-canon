@@ -10,6 +10,7 @@ from .error import Error
 type AnyError = Error[Any]
 
 DEFAULT_TYPE_BASE = "urn:fastapi-canon:problem"
+BODY_LIMIT_EXTENSION = "x-fastapi-canon-body-limit"
 ERRORS_EXTENSION = "x-fastapi-canon-errors"
 HTTP_STATUSES_EXTENSION = "x-fastapi-canon-http-statuses"
 SUCCESS_EXTENSION = "x-fastapi-canon-success"

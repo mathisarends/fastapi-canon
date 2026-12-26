@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 from typing import Annotated, Any
 
 import pytest
-from fastapi import FastAPI, Form, Request
+from fastapi import Body, FastAPI, Form, Request, UploadFile
 from httpx import ASGITransport, AsyncClient
 from starlette.middleware import Middleware
 from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoint
@@ -104,6 +104,46 @@ def test_body_limit_leaves_other_operations_and_plain_text_errors_undocumented()
         "/limited": {"200", "500"},
         "/unlimited": {"200", "500"},
     }
+
+
+@pytest.mark.parametrize(
+    "limits",
+    [({"max_body_size": 8}, {}), ({}, {"max_body_size": 8})],
+    ids=["app", "router"],
+)
+def test_enclosing_limit_documents_413_only_where_a_body_is_accepted(
+    limits: tuple[dict[str, Any], dict[str, Any]],
+) -> None:
+    app_options, router_options = limits
+    router = Router(**router_options)
+
+    @router.get("/notes")
+    async def notes() -> list[str]: ...
+
+    @router.get("/search", max_body_size=4)
+    async def search() -> list[str]: ...
+
+    @router.post("/json")
+    async def json(title: Annotated[str, Body()]) -> None: ...
+
+    @router.post("/form")
+    async def form(title: Annotated[str, Form()]) -> None: ...
+
+    @router.post("/file")
+    async def file(upload: UploadFile) -> None: ...
+
+    app = Composition(features=[Feature(name="notes", routers=[router])]).build(
+        FastAPI(**app_options)
+    )
+    document = app.openapi()
+    documented = {
+        path
+        for path, item in document["paths"].items()
+        for operation in item.values()
+        if "413" in operation["responses"]
+    }
+    assert documented == {"/search", "/json", "/form", "/file"}
+    assert "x-fastapi-canon-body-limit" not in str(document)
 
 
 class _ArchiveTooLarge(Exception):

@@ -1,11 +1,16 @@
 from collections.abc import Callable, Sequence
 from functools import wraps
 from types import FunctionType
+from typing import Any
+
+from fastapi.routing import APIRoute
+from starlette.routing import get_name
 
 from fastapi_canon.error import AnyError
 from fastapi_canon.error.error import Error
 from fastapi_canon.error.validation import unique_instances
 from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
+from fastapi_canon.validation import is_operation_name
 
 
 def normalize_raises(
@@ -46,3 +51,16 @@ def keyword_decorator[**P, R](
         return checked
 
     return decorate
+
+
+def local_operation_name(route: Any) -> str:
+    name: str = route.name
+    function = get_name(route.endpoint)
+    if name == function or is_operation_name(name):
+        return name
+    if isinstance(route, APIRoute):
+        raise ConfigurationError(
+            f"Route {route.path!r}: name={name!r} is not an operation name. Use "
+            "summary= for a title or operation_id= for the whole name"
+        )
+    return function

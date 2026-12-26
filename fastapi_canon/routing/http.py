@@ -13,7 +13,7 @@ from fastapi.types import IncEx
 from starlette.routing import BaseRoute
 from starlette.types import ASGIApp, Lifespan
 
-from fastapi_canon.error.contracts import SUCCESS_EXTENSION
+from fastapi_canon.error.contracts import BODY_LIMIT_EXTENSION, SUCCESS_EXTENSION
 from fastapi_canon.error.contributions import attach_error_registries, error_registries
 from fastapi_canon.error.openapi import InheritedContract
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
@@ -25,7 +25,7 @@ from fastapi_canon.errors import (
 )
 from fastapi_canon.response import CanonResponse
 
-from .declarations import normalize_raises
+from .declarations import local_operation_name, normalize_raises
 from .gates import Requirements, gate_requirements, gate_steps
 from .mcp_routes import McpRoutes
 
@@ -225,6 +225,7 @@ class HttpRouter(APIRouter):
         **kwargs: Unpack[NativeAPIRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
         _declare_idempotence(kwargs, idempotent=idempotent)
+        _declare_body_limit(kwargs)
         local_raises = normalize_raises(raises, parameter="raises")
         gates = gate_requirements(requires, path=self.prefix + path)
         if gates.dependencies:
@@ -481,9 +482,8 @@ class HttpRouter(APIRouter):
         )
 
     def _generate_operation_id(self, route: APIRoute) -> str:
-        if self.namespace is None:
-            return route.name
-        return f"{self.namespace}.{route.name}"
+        name = local_operation_name(route)
+        return f"{self.namespace}.{name}" if self.namespace is not None else name
 
     def _register_errors(self, errors: Sequence[AnyError]) -> None:
         registry = self.error_registry
@@ -570,6 +570,12 @@ def _declare_idempotence(options: NativeAPIRouteKwargs, *, idempotent: bool) -> 
         raise ConfigurationError("Use idempotent= instead of x-canon-idempotent")
     if idempotent:
         options["openapi_extra"] = {**values, "x-canon-idempotent": True}
+
+
+def _declare_body_limit(options: NativeAPIRouteKwargs) -> None:
+    if options.get("max_body_size") is not None:
+        values = options.get("openapi_extra") or {}
+        options["openapi_extra"] = {**values, BODY_LIMIT_EXTENSION: True}
 
 
 class _RouteMetadata(dict[str, Any]):
