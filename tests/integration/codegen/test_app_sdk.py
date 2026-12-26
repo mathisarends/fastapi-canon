@@ -24,6 +24,7 @@ from fastapi_canon.codegen import (
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from tests.fixtures.app_sdk_bindings import app as rooms
+from tests.fixtures.app_sdk_empty import app as jobs, received
 from tests.fixtures.app_sdk_fields import app as projects
 from tests.fixtures.app_sdk_ids import app as tasks
 from tests.fixtures.app_sdk_problems import app as problem_app
@@ -458,6 +459,25 @@ async def test_http_statuses_share_the_blank_problem_type(tmp_path: Path) -> Non
             _node, tmp_path, "statuses.mjs", base.replace("ws://", "http://")
         )
     assert runtime.returncode == 0, runtime.stderr
+
+
+@pytest.mark.asyncio
+async def test_null_results_are_void_on_every_transport(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    source = "examples.canonical_errors.app:create_app"
+    config.write_text(
+        config.read_text("utf-8").replace(source, "tests.fixtures.app_sdk_empty:app"),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    _build(tmp_path, "empty-consumer.ts")
+    received.clear()
+    async with asyncio.timeout(30), serve(jobs) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "empty.mjs", base.replace("ws://", "http://")
+        )
+    assert runtime.returncode == 0, runtime.stderr
+    assert received == ["start", "bytes", "resume", "cancel", "stop"]
 
 
 @pytest.mark.asyncio

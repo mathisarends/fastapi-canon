@@ -78,6 +78,20 @@ running after its listeners return. Use `composition.run(UseCase)` for work that
 - `fastapi-canon skill install --force` replaces only an installed `fastapi-canon` skill or
   an empty directory. Pass the skill directory itself, for example
   `--destination skills/fastapi-canon`. Move other content away first.
+- `name=` on an HTTP or SSE route sets the local operation name, as on other transports.
+  `@sessions.get("/", name="list")` in namespace `session` is now `session.list`. Remove
+  `name=` or set `operation_id=` to keep an ID. Re-export contracts and regenerate clients.
+- `name="List sessions"` on an HTTP or SSE route raises `ConfigurationError`. Use `summary=`
+  for a title or `operation_id=` for a whole name.
+- `@router.webrtc()` names follow the same rule. Replace non-ASCII names such as `vidéo`,
+  or pass `name="video"` when the function has one, then regenerate clients.
+- Operations that accept a body under a `max_body_size` limit, or set `max_body_size=`
+  themselves, document their 413 problem. Remove `http_statuses=[413]` beside it, re-export
+  contracts and regenerate clients.
+- `-> None` routes on a Canon `Router` export `{"type": "null"}`, not `{}`. Re-export contracts
+  and regenerate clients: results are `None` in Python and `void` in TypeScript, where JSON
+  `null` results were `null`. A returned value other than a `Response` fails with 500:
+  annotate the handler with its type.
 
 ### Added
 
@@ -86,6 +100,8 @@ running after its listeners return. Use `composition.run(UseCase)` for work that
   an error in an operation's `raises=` that no path raises.
 - `operations` is optional in `[[checks.errors.reviewed]]`. The entry then covers every
   operation whose finding passes through its function.
+- `Annotated[bytes, BinaryBody("image/jpeg")]` delivers the whole body. Set `max_body_size=`
+  on the route or its router.
 
 ### Fixed
 
@@ -106,6 +122,7 @@ running after its listeners return. Use `composition.run(UseCase)` for work that
   `Callable[..., R]` values and Dishka `alias(source=..., provides=...)`, and its CAN003
   messages show an assignment that repairs an expression receiver.
 - `check errors` follows classes and callable instances in `Depends()` and `Security()`.
+- `BinaryBody` works inside a `type` alias.
 
 ## 0.47.0 - 2026-12-25
 

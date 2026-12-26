@@ -29,6 +29,7 @@ from fastapi_canon.codegen.cli import main
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from fastapi_canon.errors import CanonError
+from tests.fixtures.app_sdk_empty import app as jobs, received
 from tests.fixtures.app_sdk_enums import app as enums
 from tests.fixtures.app_sdk_ids import app as tasks
 from tests.fixtures.app_sdk_problems import app as problem_app
@@ -1700,6 +1701,38 @@ async def test_http_problem_class_and_response_status_are_shared(
                     assert caught.value.problem.status == 404
     assert replies == []
     assert issubclass(sdk.ProjectMissingError, sdk.ProblemError)
+
+
+async def test_null_results_are_none_on_every_transport(tmp_path: Path) -> None:
+    name = "empty_client"
+    config = _project(tmp_path, "tests.fixtures.app_sdk_empty:app", name, "")
+    generate(load_config(config))
+    sdk = _import(tmp_path, name)
+    received.clear()
+    async with (
+        asyncio.timeout(15),
+        serve(jobs) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        results = [
+            await api.jobs.start(),
+            await api.jobs.upload(body=b"bytes"),
+            await api.jobs.resume(),
+            await api.jobs.cancel(),
+            await api.jobs.stop(),
+        ]
+        operations = [
+            api.jobs.start,
+            api.jobs.upload,
+            api.jobs.resume,
+            api.jobs.cancel,
+            api.jobs.stop,
+        ]
+        assert [get_type_hints(call)["return"] for call in operations] == [
+            type(None)
+        ] * 5
+    assert results == [None] * 5
+    assert received == ["start", "bytes", "resume", "cancel", "stop"]
 
 
 async def test_http_statuses_share_the_blank_problem_type(tmp_path: Path) -> None:

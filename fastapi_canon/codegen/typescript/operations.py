@@ -189,6 +189,8 @@ def _response_types(
                 else:
                     variants.append("Blob")
         statuses[status] = media
+    if set(variants) <= {"null", "void"}:
+        variants = ["void"] if variants else []
     return variants, statuses
 
 

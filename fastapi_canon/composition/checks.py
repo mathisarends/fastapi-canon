@@ -488,6 +488,7 @@ class _CheckComposition:
                 default_response_class=application.default_response_class,
                 responses=application.responses,
                 include_in_schema=application.include_in_schema,
+                max_body_size=self.app.max_body_size,
             )
             validation.router.prefix = application.prefix
         for router in self._require_routers():
