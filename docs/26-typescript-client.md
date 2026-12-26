@@ -87,6 +87,43 @@ await api.sessions.end({ sessionId: id }, { keepalive: true });
 For several request media types, pass `body: { contentType, value }`. Uploads accept `File` or
 `Blob`.
 
+## Typed IDs
+
+```python
+from typing import NewType
+from pydantic import BaseModel
+
+TaskId = NewType("TaskId", int)
+UserId = NewType("UserId", int)
+
+
+class Task(BaseModel):
+    id: TaskId
+    owner_id: UserId
+
+
+@tasks.get("/tasks/{task_id}")
+async def get(task_id: TaskId) -> Task:
+    return await load_task(task_id)
+```
+
+```ts
+import { TaskId } from "@example/projects";
+
+const task = await api.tasks.get({ taskId: TaskId.parse(params.taskId) });
+await api.tasks.get({ taskId: task.id });
+// task.ownerId and raw numbers fail type checking.
+```
+
+[Export HTTP IDs](22-contracts.md#http-ids) with unique ASCII names starting with an
+uppercase letter. Avoid SDK exports and `Record`. Invalid inputs throw `TypeError`.
+
+| Python base | `.parse(value)` accepts |
+| --- | --- |
+| `int` | Safe integers or decimal strings without padding |
+| `str` | Nonblank strings, preserved verbatim |
+| `UUID` | Hyphenated UUID strings |
+
 ## Field names
 
 ```ts
