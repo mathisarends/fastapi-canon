@@ -20,16 +20,32 @@ The checker reads source and never imports your app. Pass the import root.
 | `CAN001` | An application exception is mapped in the catalog but missing from the operation's combined `raises`. |
 | `CAN002` | An application exception has no mapping in `raises` or the catalog. |
 | `CAN003` | A call or declaration could not be resolved; see [analysis boundaries](#analysis-boundaries). |
-| `CAN004` | A fully analyzed operation's own `raises=` lists an error that no path raises. A note, never a failure. |
+| `CAN004` | A fully analyzed operation's own `raises=` lists an error that no path raises. A note. |
 
 | Option | Effect |
 | --- | --- |
 | `--fail-on warning` | Exit 1 for CAN001 and CAN002 |
+| `--fail-on note` | Exit 1 for CAN001, CAN002 and CAN004 |
 | `--require-complete` | Exit 1 for CAN003 |
 | `--reference-root` | Follow calls into shared code without checking its routes |
 | `--format json` | One report per application under `applications` |
 
 Invalid input exits 2.
+
+`CAN004` covers `raises=` on the operation only:
+
+```python
+# Errors of a router, Feature or gate are never reported.
+router = Router(raises=[rate_limited])
+
+
+@router.get("/tasks/{task_id}", raises=[task_missing, conflict])  # CAN004 for conflict
+def get(task_id: int) -> Task:
+    raise TaskNotFound
+```
+
+Errors that a Dishka provider raises count as raised. Declare an error that only a library
+raises on the router.
 
 ## Reviewed findings
 
@@ -37,7 +53,7 @@ Record a path you have reviewed. An entry without a match fails the run.
 
 ```toml
 [[checks.errors.reviewed]]
-operations = ["app.router.start_turn"]
+operations = ["app.router.start_turn"]  # default: every operation
 errors = ["app.memory.MemoryConflict"]
 through = "app.replies.ReplyStream.produce"
 reason = "The detached task records the failure."
@@ -52,7 +68,7 @@ name = "e2e"  # default: the file's directory name
 [checks.errors]
 roots = ["src"]
 reference-roots = ["../backend/src"]
-fail-on = "warning"
+fail-on = "warning"  # error, warning or note
 require-complete = false
 ```
 
@@ -101,6 +117,18 @@ class TaskProvider(Provider):
         return SqlTaskRepository(session)
 
     verifier = provide(LocalTokenVerifier, provides=TokenVerifier, scope=Scope.APP)
+    work = alias(source=ServiceScope[Service], provides=UnitOfWork[Service])
+```
+
+A class passed as an argument counts as constructed only where the callee calls it:
+
+```python
+isinstance(value, Home)  # not constructed
+rows = list(map(Home, names))  # constructed, like default_factory=Home
+
+
+def build(factory: type[Home]) -> Home:
+    return factory()  # constructed for build(Home)
 ```
 
 ## Analysis boundaries
@@ -109,7 +137,7 @@ class TaskProvider(Provider):
 
 | Cause | Fix |
 | --- | --- |
-| Receiver of unknown type | Annotate it: `payload: dict[str, object] = response.json()` |
+| Receiver of unknown type | Annotate it, or assign the expression first: `payload: dict[str, object] = response.json()` |
 | `getattr(obj, name)()`, `eval`, `exec` | Call the function directly |
 | Application decorators | Move the wrapped call out of the decorator |
 | Import that is neither scanned nor installed | Pass its root |

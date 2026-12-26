@@ -182,6 +182,96 @@ def test_application_code_called_by_libraries_is_followed(
     assert finding["trace"][-1] == "api.fail"
 
 
+CLASS_ARGUMENTS = """
+import asyncio
+import dataclasses
+import logging
+from collections import defaultdict
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field
+from functools import partial
+from typing import cast
+
+from pydantic import TypeAdapter
+
+@dataclass(frozen=True)
+class Home:
+    rooms: int = 1
+
+    def __post_init__(self) -> None:
+        fail()
+
+class Builder:
+    def __init__(self, factory: Callable[[], Home]) -> None:
+        self._factory = factory
+
+    def build(self) -> Home:
+        return self._factory()
+
+def create(factory: type[Home]) -> Home:
+    return factory()
+
+def call(factory: Callable[[], Home]) -> Home:
+    return factory()
+
+def describe(kind: type[Home]) -> str:
+    return kind.__name__
+
+def reject(kind: type[Exception]) -> None:
+    raise kind()
+"""
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "isinstance('x', Home)",
+        "issubclass(str, Home)",
+        "{Home: 1}.get(Home)",
+        "cast(Home, 'x')",
+        "logging.info('%s', Home)",
+        "dataclasses.fields(Home)",
+        "list(map(str, Home))",
+        "describe(Home)",
+    ],
+)
+def test_classes_passed_as_values_are_not_constructed(
+    analyze: Callable[..., dict[str, dict[str, Any]]], body: str
+) -> None:
+    operation = analyze(body, CLASS_ARGUMENTS)["api.endpoint"]
+
+    assert operation["diagnostics"] == []
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "list(map(Home, [1]))",
+        "sorted([1], key=Home)",
+        "partial(Home)()",
+        "defaultdict(Home)",
+        "field(default_factory=Home)",
+        "await asyncio.to_thread(Home)",
+        "await asyncio.get_running_loop().run_in_executor(None, Home)",
+        "ThreadPoolExecutor().submit(Home)",
+        "TypeAdapter(Home).validate_python({})",
+        "create(Home)",
+        "call(Home)",
+        "Builder(Home).build()",
+        "reject(Missing)",
+    ],
+)
+def test_classes_are_constructed_where_the_callee_calls_them(
+    analyze: Callable[..., dict[str, dict[str, Any]]], body: str
+) -> None:
+    operation = analyze(body, CLASS_ARGUMENTS)["api.endpoint"]
+
+    [finding] = operation["diagnostics"]
+    assert finding["code"] == "CAN001"
+    assert operation["complete"]
+
+
 @pytest.mark.parametrize(
     "body", ["Request(title='x')", "Request.model_validate({'title': 'x'})"]
 )
@@ -241,8 +331,8 @@ def test_library_dependencies_are_external(
         ),
         (
             "json.loads('{}').run()",
-            "ambiguous call json.loads('{}').run: candidates api.Service.run; "
-            "annotate the receiver",
+            "unresolved call json.loads('{}').run: candidate api.Service.run; "
+            "assign it first: value: Service = json.loads(...)",
         ),
     ],
     ids=["not-importable", "dynamic-builtin", "application-method-on-result"],

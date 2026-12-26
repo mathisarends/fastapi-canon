@@ -715,6 +715,106 @@ async def unknown(name: str) -> None:
     assert [item["complete"] for item in report["operations"]] == [True, True, False]
 
 
+@pytest.mark.parametrize(
+    "provider",
+    [
+        """
+class AppProvider(Provider):
+    @provide(scope=Scope.REQUEST)
+    def client(self) -> Client:
+        raise Invalid()
+""",
+        """
+class Connected(Client):
+    def __init__(self) -> None:
+        raise Invalid()
+
+class AppProvider(Provider):
+    client = provide(Connected, provides=Client, scope=Scope.REQUEST)
+""",
+        """
+def connect() -> Client:
+    raise Invalid()
+
+provider = Provider(scope=Scope.REQUEST)
+provider.provide(connect)
+""",
+    ],
+    ids=["method", "class", "function"],
+)
+def test_errors_raised_by_providers_are_not_noted(
+    analyze: Callable[..., dict[str, Any]], provider: str
+) -> None:
+    report = analyze(
+        UNUSED
+        + """
+from dishka import Provider, Scope, provide
+
+class Client:
+    pass
+"""
+        + provider
+        + """
+@router.get("/items", raises=[invalid, protected])
+async def read(client: Inject[Client]) -> None:
+    return None
+"""
+    )
+
+    assert unused(report) == [
+        "api.protected is declared but no analyzed path raises it"
+    ]
+
+
+def test_review_without_operation_covers_every_path_through_its_function(
+    tmp_path: Path,
+) -> None:
+    source = """
+def notify() -> None:
+    raise Missing()
+
+@router.get("/first")
+def first() -> None:
+    notify()
+
+@router.get("/second")
+def second() -> None:
+    notify()
+
+@router.get("/third")
+def third() -> None:
+    raise Missing()
+"""
+    (tmp_path / "api.py").write_text(dedent(PRELUDE + source), encoding="utf-8")
+    review = Review(None, "api.Missing", "api.notify", "Reviewed.")
+    stale = Review(None, "api.Unmapped", "api.notify", "Reviewed.")
+
+    report = analyze_error_contracts([tmp_path], reviewed=[review, stale])
+
+    assert [
+        [item.code for item in operation.diagnostics] for operation in report.operations
+    ] == [[], [], ["CAN001"]]
+    assert [item.operation for item in report.reviewed] == ["api.first", "api.second"]
+    assert report.stale == (stale,)
+
+
+def test_review_without_operation_is_unsettled_while_an_operation_is_incomplete(
+    tmp_path: Path,
+) -> None:
+    source = """
+@router.get("/items")
+def read(name: str) -> None:
+    getattr(router, name)()
+"""
+    (tmp_path / "api.py").write_text(dedent(PRELUDE + source), encoding="utf-8")
+    review = Review(None, "api.Missing", "api.notify", "Reviewed.")
+
+    report = analyze_error_contracts([tmp_path], reviewed=[review])
+
+    assert report.unverified == (review,)
+    assert report.stale == ()
+
+
 def test_review_accepts_only_its_operation_error_and_path(tmp_path: Path) -> None:
     source = """
 def first_helper() -> None:

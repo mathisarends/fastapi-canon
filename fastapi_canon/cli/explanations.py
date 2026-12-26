@@ -60,7 +60,8 @@ _EXPLANATIONS = {
             "application classes define save; the message lists the candidates."
         ),
         (
-            "Annotate the receiver, pass the missing import roots, or replace dynamic "
+            "Annotate the receiver, or assign an expression to an annotated name "
+            "first. Pass the missing import roots, or replace dynamic "
             "dispatch such as getattr(obj, name)(). Fix the top root causes in the "
             "report first."
         ),
@@ -69,7 +70,7 @@ _EXPLANATIONS = {
     "CAN004": _Explanation(
         (
             "An operation's own raises= lists an Error that no analyzed path raises. "
-            "This is a note and never fails the check."
+            "This is a note. It fails the check only with --fail-on note."
         ),
         (
             "@router.get('/items', raises=[missing, conflict])\ndef read():\n    "
@@ -77,7 +78,8 @@ _EXPLANATIONS = {
         ),
         (
             "Remove the Error from the operation's raises= and regenerate clients. "
-            "Keep it when a library or a Dishka provider raises it."
+            "If a library raises it, declare it on the Router instead. Errors of "
+            "gates, Router, Feature and Dishka providers are never reported."
         ),
         _DOCS + "07-error-checking.md#findings-and-ci",
     ),

@@ -33,6 +33,16 @@ running `uv run fastapi-canon generate --offline`.
 HTTP transport retries default to zero. Set `retry_attempts=2` or `retryAttempts: 2`
 on the client for two extra attempts on explicitly idempotent operations.
 
+Remove `[[checks.errors.reviewed]]` entries that accepted a class passed as an argument,
+such as `isinstance(value, Home)`. They match no finding now and fail the run as stale.
+
+### Added
+
+- `fastapi-canon check errors --fail-on note` and `fail-on = "note"` also fail on CAN004,
+  an error in an operation's `raises=` that no path raises.
+- `operations` is optional in `[[checks.errors.reviewed]]`. The entry then covers every
+  operation whose finding passes through its function.
+
 ### Fixed
 
 - The server log shows why a WebSocket connection closed with `internal_error` after a
@@ -40,6 +50,10 @@ on the client for two extra attempts on explicitly idempotent operations.
 - `fastapi-canon generate` names the module that a generator could not import.
 - Checks that cannot complete name the exception type, for example
   `canon.checks.E001` for a failing feature check.
+- `check errors` no longer treats a class passed as an argument, such as
+  `isinstance(value, Home)`, as a constructor call. It resolves the result of
+  `Callable[..., R]` values and Dishka `alias(source=..., provides=...)`, and its CAN003
+  messages show an assignment that repairs an expression receiver.
 
 ## 0.47.0 - 2026-12-25
 

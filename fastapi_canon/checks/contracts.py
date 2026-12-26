@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Mapping, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, replace
 from itertools import chain
 from pathlib import Path
 from types import MappingProxyType
@@ -28,7 +28,11 @@ _API_ROUTERS = frozenset(
     }
 )
 _FASTAPI_ROUTERS = frozenset(
-    {"fastapi.APIRouter", "fastapi.routing.APIRouter", "fastapi.FastAPI"}
+    {
+        "fastapi.APIRouter",
+        "fastapi.routing.APIRouter",
+        "fastapi.FastAPI",
+    }
 )
 _MCP_ROUTES = frozenset(
     {
@@ -90,17 +94,21 @@ class _Operation:
     def gaps(self) -> int:
         return sum(item.code in _GAPS for item in self.diagnostics)
 
+    @property
+    def unused(self) -> int:
+        return sum(item.code == "CAN004" for item in self.diagnostics)
+
 
 @dataclass(frozen=True, slots=True)
 class Review:
-    operation: str
+    operation: str | None
     error: str
     through: str
     reason: str
 
     def accepts(self, operation: str, error: str, trace: Sequence[str]) -> bool:
         return (
-            self.operation == operation
+            self.operation in {None, operation}
             and self.error == error
             and self.through in trace
         )
@@ -124,6 +132,10 @@ class ContractReport:
     @property
     def gaps(self) -> int:
         return sum(operation.gaps for operation in self.operations)
+
+    @property
+    def unused(self) -> int:
+        return sum(operation.unused for operation in self.operations)
 
     @property
     def incomplete(self) -> int:
@@ -165,6 +177,12 @@ class ContractReport:
             "unverified_reviews": [asdict(item) for item in self.unverified],
             "root_causes": [asdict(item) for item in self.root_causes],
         }
+
+
+def _unsettled(review: Review, incomplete: set[str]) -> bool:
+    if review.operation is None:
+        return bool(incomplete)
+    return review.operation in incomplete
 
 
 def _declared(node: ast.Call, name: str) -> ast.expr | None:
@@ -218,7 +236,7 @@ class CheckContracts:
         for review in self._reviews:
             watched.setdefault(review.error, set()).add(review.through)
         self._analyzer = ContractAnalyzer(source, watched=watched)
-        self._accepted: set[Review] = set()
+        self._accepted: dict[Review, dict[str, None]] = {}
 
     def __call__(self) -> ContractReport:
         operations: list[_CheckOperation] = []
@@ -239,12 +257,16 @@ class CheckContracts:
             if operation is not None:
                 operations.append(operation)
         incomplete = {item.function for item in operations if not item.complete}
+        reviewed: list[Review] = []
+        for item in self._reviews:
+            covered = self._accepted.get(item, ())
+            reviewed.extend(replace(item, operation=name) for name in covered)
         unmatched = [item for item in self._reviews if item not in self._accepted]
         return ContractReport(
             tuple(operation.snapshot() for operation in operations),
-            tuple(item for item in self._reviews if item in self._accepted),
-            tuple(item for item in unmatched if item.operation not in incomplete),
-            tuple(item for item in unmatched if item.operation in incomplete),
+            tuple(reviewed),
+            tuple(item for item in unmatched if not _unsettled(item, incomplete)),
+            tuple(item for item in unmatched if _unsettled(item, incomplete)),
         )
 
     def _registered_operation(
@@ -721,12 +743,12 @@ class CheckContracts:
             self.source.uncertainties(scope) for scope in self.source.touched
         )
         reported: set[_Finding] = set()
-        for part, accepted in ((flow, declared), (gate_flow, admitted)):
+        for part, known in ((flow, declared), (gate_flow, admitted)):
             self._compare(
                 operation,
                 part,
                 catalog,
-                declared=accepted,
+                declared=known,
                 reported=reported if contracts_known else None,
             )
         flow.extend(gate_flow)
@@ -736,7 +758,7 @@ class CheckContracts:
                     _Diagnostic("CAN003", message, str(self.source.paths[scope]), 1)
                 )
         if operation.complete:
-            self._unused(operation, flow, own=own, gated=gated)
+            self._unused(operation, flow, own=own, gated={**accepted, **gated})
 
     def _unused(
         self,
@@ -746,20 +768,17 @@ class CheckContracts:
         own: Mapping[str, str],
         gated: Mapping[str, str],
     ) -> None:
-        definitions = self.source.definitions
-        escaping = {escape.exception for escape in flow.escapes}.intersection(
-            definitions
-        )
-        raised = set(
-            chain.from_iterable(self.source.mro(name) or (name,) for name in escaping)
-        )
-        for exception, error in own.items():
-            if exception not in definitions or exception in raised:
-                continue
-            if error in gated.values() or escaping.intersection(
-                self.source.mro(exception) or ()
-            ):
-                continue
+        candidates = {
+            exception: error
+            for exception, error in own.items()
+            if exception in self.source.definitions and error not in gated.values()
+        }
+        unused = self._unraised(candidates, flow)
+        if unused:
+            touched = set(self.source.touched)
+            unused = self._unraised(unused, self._analyzer.providers())
+            self.source.reset_usage(touched)
+        for error in unused.values():
             operation.report(
                 _Diagnostic(
                     "CAN004",
@@ -768,6 +787,24 @@ class CheckContracts:
                     operation.line,
                 )
             )
+
+    def _unraised(
+        self, declared: Mapping[str, str], flow: ExceptionFlow
+    ) -> dict[str, str]:
+        escaping = {
+            escape.exception
+            for escape in flow.escapes
+            if escape.exception in self.source.definitions
+        }
+        raised = set(
+            chain.from_iterable(self.source.mro(name) or (name,) for name in escaping)
+        )
+        return {
+            exception: error
+            for exception, error in declared.items()
+            if exception not in raised
+            and escaping.isdisjoint(self.source.mro(exception) or ())
+        }
 
     def _router_ancestors(
         self, router: ast.Call, operation: _CheckOperation
@@ -1156,7 +1193,8 @@ class CheckContracts:
                 if review.accepts(operation.function, escape.exception, escape.trace)
             ]
             if accepted:
-                self._accepted.update(accepted)
+                for review in accepted:
+                    self._accepted.setdefault(review, {})[operation.function] = None
                 continue
             key = _Finding(code, escape.exception)
             if key in reported:
