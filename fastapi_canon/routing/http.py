@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from enum import Enum
-from types import MappingProxyType
+from types import MappingProxyType, NoneType
 from typing import TYPE_CHECKING, Any, TypedDict, Unpack, cast
 
 from fastapi import APIRouter, params
@@ -25,7 +25,7 @@ from fastapi_canon.errors import (
 )
 from fastapi_canon.response import CanonResponse
 
-from .declarations import local_operation_name, normalize_raises
+from .declarations import answers_null, local_operation_name, normalize_raises
 from .gates import Requirements, gate_requirements, gate_steps
 from .mcp_routes import McpRoutes
 
@@ -111,6 +111,11 @@ class _APIRouteKwargs[DependencyT](_RouteKwargs[DependencyT], total=False):
     methods: list[str] | None
 
 
+class _AddAPIRouteKwargs(_APIRouteKwargs[params.Depends], total=False):
+    route_class_override: type[APIRoute] | None
+    strict_content_type: bool
+
+
 class NativeAPIRouteKwargs(_APIRouteKwargs[RouteDependency]):
     pass
 
@@ -192,6 +197,16 @@ class HttpRouter(APIRouter):
             self._included_error_registries.extend(router.error_registries)
         else:
             self._included_error_registries.extend(error_registries(router))
+
+    def add_api_route(  # type: ignore[override]  # FastAPI also accepts its own default placeholders.
+        self,
+        path: str,
+        endpoint: Callable[..., Any],
+        **kwargs: Unpack[_AddAPIRouteKwargs],
+    ) -> None:
+        if answers_null(endpoint, kwargs):
+            kwargs["response_model"] = NoneType
+        super().add_api_route(path, endpoint, **kwargs)
 
     def add_api_websocket_route(
         self,

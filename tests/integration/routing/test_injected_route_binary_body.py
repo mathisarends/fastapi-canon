@@ -4,11 +4,19 @@ from typing import Annotated
 
 import pytest
 from dishka import Provider, Scope
-from fastapi import Body, Depends, FastAPI, File, UploadFile
+from fastapi import APIRouter, Body, Depends, FastAPI, File, UploadFile
+from fastapi.responses import HTMLResponse
 from fastapi.sse import EventSourceResponse
 from httpx import ASGITransport, AsyncClient
 
-from fastapi_canon import BinaryBody, Composition, Feature, Inject, Router
+from fastapi_canon import (
+    BinaryBody,
+    CanonResponse,
+    Composition,
+    Feature,
+    Inject,
+    Router,
+)
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.openapi import export_openapi
 
@@ -130,22 +138,54 @@ def test_bytes_body_without_a_limit_names_the_fix() -> None:
         router.put("/avatar")(_whole)
 
 
-def test_binary_body_keeps_the_schema_of_an_empty_result() -> None:
+def test_routes_returning_none_export_null() -> None:
     router = Router()
+    native = APIRouter()
 
-    @router.put("/plain")
-    async def plain() -> None: ...
+    async def nothing() -> None: ...
 
-    @router.put("/binary")
     async def binary(chunks: BinaryChunks) -> None: ...
+
+    class Endpoint:
+        async def __call__(self) -> None: ...
+
+    router.put("/plain", name="plain")(nothing)
+    router.put("/binary")(binary)
+    router.put("/callable", name="callable")(Endpoint())
+    router.put("/accepted", name="accepted", response=CanonResponse.json(status=202))(
+        nothing
+    )
+    router.put(
+        "/declared", name="declared", response=CanonResponse.json({"type": "object"})
+    )(nothing)
+    router.put("/html", name="html", response_class=HTMLResponse)(nothing)
+    router.put("/opt-out", name="opt_out", response_model=None)(nothing)
+    router.put("/empty", name="empty", status_code=204)(nothing)
+    native.put("/native")(nothing)
+    router.include_router(native)
 
     app = FastAPI()
     app.include_router(router)
-    paths = app.openapi()["paths"]
-    assert (
-        paths["/binary"]["put"]["responses"]["200"]
-        == paths["/plain"]["put"]["responses"]["200"]
-    )
+    schemas = {}
+    for path, item in app.openapi()["paths"].items():
+        (success,) = (
+            response
+            for status, response in item["put"]["responses"].items()
+            if status.startswith("2")
+        )
+        contents = success.get("content", {}).values()
+        schemas[path] = [media["schema"].get("type") for media in contents]
+    assert schemas == {
+        "/plain": ["null"],
+        "/binary": ["null"],
+        "/callable": ["null"],
+        "/accepted": ["null"],
+        "/declared": ["object"],
+        "/html": ["string"],
+        "/opt-out": [None],
+        "/empty": [],
+        "/native": [None],
+    }
 
 
 def test_binary_body_rejects_two_stream_consumers() -> None:

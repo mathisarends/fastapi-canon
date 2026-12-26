@@ -43,8 +43,10 @@ on the client for two extra attempts on explicitly idempotent operations.
 - Operations that accept a body under a `max_body_size` limit, or set `max_body_size=`
   themselves, document their 413 problem. Remove `http_statuses=[413]` beside it, re-export
   contracts and regenerate clients.
-- `-> None` routes with `BinaryBody` and callable instances export the schema `{}` like other
-  routes, not `{"type": "null"}`. Regenerate clients.
+- `-> None` routes on a Canon `Router` export `{"type": "null"}`, not `{}`. Re-export contracts
+  and regenerate clients: results are `None` in Python and `void` in TypeScript, where JSON
+  `null` results were `null`. Annotate handlers that return a value with its type, or the
+  request fails with 500.
 
 ### Added
 

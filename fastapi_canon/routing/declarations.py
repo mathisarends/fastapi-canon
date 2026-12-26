@@ -1,9 +1,13 @@
-from collections.abc import Callable, Sequence
+import inspect
+from collections.abc import Callable, Mapping, Sequence
 from functools import wraps
-from types import FunctionType
+from types import FunctionType, NoneType
 from typing import Any
 
+from fastapi.datastructures import DefaultPlaceholder
+from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
+from fastapi.utils import is_body_allowed_for_status_code
 from starlette.routing import get_name
 
 from fastapi_canon.error import AnyError
@@ -11,6 +15,8 @@ from fastapi_canon.error.error import Error
 from fastapi_canon.error.validation import unique_instances
 from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 from fastapi_canon.validation import is_operation_name, operation_name_error
+
+_INFERRED = DefaultPlaceholder(None)
 
 
 def normalize_raises(
@@ -51,6 +57,31 @@ def keyword_decorator[**P, R](
         return checked
 
     return decorate
+
+
+def answers_null(endpoint: Callable[..., Any], options: Mapping[str, Any]) -> bool:
+    if not isinstance(options.get("response_model", _INFERRED), DefaultPlaceholder):
+        return False
+    response_class = options.get("response_class", _INFERRED)
+    if not isinstance(response_class, DefaultPlaceholder) and not issubclass(
+        response_class, JSONResponse
+    ):
+        return False
+    status = options.get("status_code") or 200
+    success = (options.get("responses") or {}).get(status, {})
+    if not is_body_allowed_for_status_code(status) or _declares_schema(success):
+        return False
+    try:
+        result = inspect.signature(endpoint).return_annotation
+    except (TypeError, ValueError, NameError):
+        return False
+    return result is None or result is NoneType or result == "None"
+
+
+def _declares_schema(response: Mapping[str, Any]) -> bool:
+    return "model" in response or any(
+        media.get("schema") for media in response.get("content", {}).values()
+    )
 
 
 def local_operation_name(route: Any) -> str:
