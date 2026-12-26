@@ -60,8 +60,8 @@ router = Router(
 async def rename(task_id: int, title: str) -> Task: ...
 ```
 
-Repeating the request must be safe. OpenAPI exports `x-canon-idempotent: true` for
-[client retries](06-codegen.md#http-retries).
+Your application guarantees that repeating the request is safe. OpenAPI exports
+`x-canon-idempotent: true` for [client retries](06-codegen.md#http-retries).
 
 ## Operation names
 
@@ -124,7 +124,7 @@ app = Composition(features=[Feature(name="projects", routers=[projects])]).build
 )
 ```
 
-Call both operations on `/projects/42/session`:
+Call both on `/projects/42/session`:
 
 ```json
 {"jsonrpc":"2.0","id":1,"method":"projects.rename","params":{"title":"Updated"}}
@@ -142,8 +142,7 @@ await using project = await api.projects.connect({ projectId: 42 });
 await project.rename({ title: "Updated" });
 ```
 
-Included routers join the nearest parent's connection. Call their operations through
-`api.tasks.connect(project_id=42)`.
+Included routers join the nearest parent's connection: `api.tasks.connect(project_id=42)`.
 
 This gate guards the handshake, not the HTTP routes:
 
@@ -290,4 +289,4 @@ A redirect is an empty response with a 3xx status:
 async def elsewhere() -> RedirectResponse: ...
 ```
 
-For downloads, see [file transfers](08-file-transfers.md#downloads).
+For PDFs and other downloads, see [file transfers](08-file-transfers.md#downloads).
