@@ -38,6 +38,9 @@ running `uv run fastapi-canon generate --offline`.
 HTTP transport retries default to zero. Set `retry_attempts=2` or `retryAttempts: 2`
 on the client for two extra attempts on explicitly idempotent operations.
 
+Remove `[[checks.errors.reviewed]]` entries that accepted a class passed as an argument,
+such as `isinstance(value, Home)`. They match no finding now and fail the run as stale.
+
 - `inspect_app()` and `fastapi-canon inspect` list HTTP and WebSocket routes added on the
   app under a feature named `<application>`. Protect these routes or add their operation IDs
   to your [public operations test](docs/23-checks-and-diagnostics.md#test-which-operations-are-public).
@@ -63,6 +66,10 @@ on the client for two extra attempts on explicitly idempotent operations.
 ### Added
 
 - `CheckResult.reason` and `check composition` say why a check is `skipped`.
+- `fastapi-canon check errors --fail-on note` and `fail-on = "note"` also fail on CAN004,
+  an error in an operation's `raises=` that no path raises.
+- `operations` is optional in `[[checks.errors.reviewed]]`. The entry then covers every
+  operation whose finding passes through its function.
 
 ### Fixed
 
@@ -77,6 +84,12 @@ on the client for two extra attempts on explicitly idempotent operations.
   module or name, or Canon's configuration message, and the project-relative path of the
   failing application line.
 - Pylint finds the names exported by `fastapi_canon.integrations`. They still load lazily.
+- `check errors` no longer treats a class passed as an argument, such as
+  `isinstance(value, Home)`, as a constructor call. A class passed to an unknown library
+  callable is CAN003 if its constructor can raise. It resolves the result of
+  `Callable[..., R]` values and Dishka `alias(source=..., provides=...)`, and its CAN003
+  messages show an assignment that repairs an expression receiver.
+- `check errors` follows classes and callable instances in `Depends()` and `Security()`.
 
 ## 0.47.0 - 2026-12-25
 

@@ -312,6 +312,103 @@ def endpoint(identity: Identity) -> str:
     assert report.operations[0].diagnostics[0].trace == ("api.authentication",)
 
 
+@pytest.mark.parametrize("marker", ["Depends", "Security"])
+@pytest.mark.parametrize(
+    "parameter",
+    [
+        "value: Annotated[Session, {marker}(authenticate)]",
+        "value: Session = {marker}(authenticate)",
+        "value: Annotated[Session, {marker}(Session)]",
+        "value: Annotated[Session, {marker}()]",
+        "value: Session = {marker}()",
+        "value: Annotated[Filters, {marker}()]",
+        "value: Annotated[Page, {marker}(Page)]",
+        "value: Annotated[None, {marker}(guard)]",
+        "value: Annotated[None, {marker}(Guard('admin'))]",
+        "value: Annotated[None, {marker}(guard.check)]",
+    ],
+    ids=[
+        "function",
+        "default-function",
+        "class",
+        "annotated-class",
+        "default-annotated-class",
+        "class-field",
+        "class-parameter",
+        "instance",
+        "constructed-instance",
+        "bound-method",
+    ],
+)
+def test_every_dependency_form_is_followed(
+    tmp_path: Path, marker: str, parameter: str
+) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + f"""
+from dataclasses import dataclass
+from typing import Annotated
+from fastapi import Depends, Security
+
+def authenticate() -> None:
+    raise Missing()
+
+class Session:
+    def __init__(self) -> None:
+        raise Missing()
+
+@dataclass
+class Filters:
+    session: Annotated[None, Depends(authenticate)]
+
+class Page:
+    def __init__(self, session: Annotated[Session, Depends()]) -> None:
+        self.session = session
+
+class Guard:
+    def __init__(self, role: str) -> None:
+        self.role = role
+
+    def __call__(self) -> None:
+        raise Missing()
+
+    def check(self) -> None:
+        raise Missing()
+
+guard = Guard("admin")
+
+@router.get("/")
+def endpoint({parameter.format(marker=marker)}) -> None:
+    pass
+""",
+    )
+
+    assert codes(report) == ["CAN001"]
+
+
+def test_dependencies_built_by_factories_stay_incomplete(tmp_path: Path) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + """
+from typing import Annotated
+from fastapi import Depends
+
+def require(role):
+    def check() -> None:
+        raise Missing()
+    return check
+
+@router.get("/")
+def endpoint(value: Annotated[None, Depends(require("admin"))]) -> None:
+    pass
+""",
+    )
+
+    assert codes(report) == ["CAN003"]
+
+
 @pytest.mark.parametrize("location", ["router", "operation"])
 def test_router_and_operation_dependencies(tmp_path: Path, location: str) -> None:
     declarations = (
