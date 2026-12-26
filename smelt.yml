@@ -57,11 +57,11 @@ architecture:
     showcase:
       may_depend_on: [facade, values, responses, adapters, routing, extension, logging, composition, contracts,
             integration-config, sse, websocket, telemetry, generation, cli, analysis, reference-composition,
-            persistence, mcp]
+            persistence, mcp, settings]
       third_party:
         allow: [fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
               opentelemetry, httpx, httpx2, sqlmodel, sqlalchemy, pydantic_settings, uvicorn, anyio, 
-              alembic, fastmcp, structlog]
+              alembic, fastmcp, mcp, key_value, structlog]
       modules:
         - examples
     values:
@@ -147,10 +147,11 @@ architecture:
       modules: [fastapi_canon.integrations.environment]
     integration-config:
       may_depend_on: [values, responses, adapters, routing, extension, logging, composition,
-            persistence, telemetry, websocket, mcp, sse]
+            persistence, telemetry, websocket, mcp, sse, settings]
       third_party:
         allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, sqlalchemy,
-            anyio, opentelemetry, structlog, fastmcp, alembic]
+            anyio, opentelemetry, structlog, fastmcp, alembic, mcp, key_value,
+            pydantic_settings]
       modules:
         - fastapi_canon.integrations
     mcp:

@@ -89,6 +89,33 @@ def test_application_imports_do_not_load_unrelated_integrations() -> None:
     assert result.returncode == 0, result.stdout + result.stderr
 
 
+def test_pylint_finds_every_documented_import(tmp_path: Path) -> None:
+    module = tmp_path / "imports.py"
+    module.write_text(
+        "\n".join(
+            f"from {namespace} import {', '.join(names)}"
+            for namespace, names, _ in _IMPORTS
+        ),
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pylint",
+            "--rcfile=",
+            "--disable=all",
+            "--enable=import-error,no-name-in-module",
+            str(module),
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
 @pytest.mark.parametrize(
     "namespace",
     [

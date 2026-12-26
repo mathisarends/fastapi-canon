@@ -392,6 +392,99 @@ def test_import_failure_identifies_application_code_without_echoing_secrets(
     assert "private-runtime-value" not in result.stdout + result.stderr
 
 
+def test_import_errors_name_the_missing_name_and_the_importing_file(
+    application_module: Path,
+) -> None:
+    settings = application_module / "backend/features/settings.py"
+    settings.parent.mkdir(parents=True)
+    settings.write_text(
+        "import json\nfrom json import missing_name\n", encoding="utf-8"
+    )
+    (application_module / "eager.py").write_text(
+        "import backend.features.settings\n", encoding="utf-8"
+    )
+    result = _run(application_module, "inspect", "eager:app", output_format="text")
+    assert result.returncode == 2
+    assert result.stderr == (
+        "Cannot import 'eager:app': cannot import name 'missing_name' from 'json'\n"
+        "  at backend/features/settings.py:2\n"
+    )
+
+
+def test_a_missing_dependency_is_not_reported_as_a_wrong_target(
+    application_module: Path,
+) -> None:
+    (application_module / "eager.py").write_text(
+        "import missing_dependency\n", encoding="utf-8"
+    )
+    result = _run(application_module, "inspect", "eager:app", output_format="text")
+    assert result.returncode == 2
+    assert result.stderr == (
+        "Cannot import 'eager:app': No module named 'missing_dependency'\n"
+        "  at eager.py:1\n"
+    )
+
+
+@pytest.mark.parametrize("target", ["app", "make"])
+def test_canon_findings_survive_import_and_factory_failures(
+    application_module: Path, target: str
+) -> None:
+    (application_module / "broken.py").write_text(
+        dedent("""
+        from fastapi import FastAPI
+        from fastapi_canon import Composition, Feature, Router
+
+        router = Router(namespace="tasks")
+
+        @router.mcp.tool()
+        def read() -> str: return ""
+
+        def make():
+            feature = Feature(name="tasks", routers=[router])
+            return Composition(features=[feature]).build(FastAPI())
+        """),
+        encoding="utf-8",
+    )
+    (application_module / "broken_app.py").write_text(
+        "from broken import make\napp = make()\n", encoding="utf-8"
+    )
+    module = "broken_app" if target == "app" else "broken"
+    result = _run(
+        application_module, "inspect", f"{module}:{target}", output_format="text"
+    )
+    assert result.returncode == 2
+    assert "canon.integrations.E001: Feature 'tasks'" in result.stderr
+    assert "Hint: Pass mcp= to Composition." in result.stderr
+    assert result.stderr.endswith("  at broken.py:12\n")
+    assert "lifespan" not in result.stderr
+
+
+def test_library_failures_name_the_application_frame(
+    application_module: Path,
+) -> None:
+    (application_module / "eager.py").write_text(
+        "from pydantic import TypeAdapter\n"
+        "TypeAdapter(int).validate_python('private-runtime-value')\n",
+        encoding="utf-8",
+    )
+    result = _run(application_module, "inspect", "eager:app", output_format="text")
+    assert result.returncode == 2
+    assert "(ValidationError)\n  at eager.py:2\n" in result.stderr
+    assert "lifespan" in result.stderr
+    assert "private-runtime-value" not in result.stderr
+
+
+def test_syntax_errors_name_the_file_without_configuration_advice(
+    application_module: Path,
+) -> None:
+    (application_module / "invalid.py").write_text("x = (\n", encoding="utf-8")
+    (application_module / "eager.py").write_text("import invalid\n", encoding="utf-8")
+    result = _run(application_module, "inspect", "eager:app", output_format="text")
+    assert result.returncode == 2
+    assert "(SyntaxError)\n  at invalid.py:1\n" in result.stderr
+    assert "lifespan" not in result.stderr
+
+
 def test_a_missing_module_still_reports_the_target_path(
     application_module: Path,
 ) -> None:

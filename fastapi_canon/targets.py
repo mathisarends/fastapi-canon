@@ -1,15 +1,21 @@
 import asyncio
 import inspect
 import sys
+import sysconfig
 from collections.abc import Callable, Coroutine, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from importlib import import_module
 from pathlib import Path
+from traceback import walk_tb
 from typing import Any
 
 from fastapi import FastAPI
 
 from .errors import ConfigurationError
+
+_PACKAGE = Path(__file__).resolve().parent
+_STANDARD_LIBRARY = Path(sysconfig.get_path("stdlib"))
+_INSTALLED = frozenset({"site-packages", "dist-packages"})
 
 
 @contextmanager
@@ -20,8 +26,10 @@ def open_application(
     close_factory: Callable[[FastAPI], Coroutine[Any, Any, None]] | None = None,
 ) -> Iterator[FastAPI]:
     with application_path(root):
-        value = resolve_reference(reference)
-        with application_from(value, reference, close_factory=close_factory) as app:
+        value = resolve_reference(reference, root=root)
+        with application_from(
+            value, reference, root=root, close_factory=close_factory
+        ) as app:
             yield app
 
 
@@ -30,11 +38,12 @@ def application_from(
     value: Any,
     reference: str,
     *,
+    root: Path,
     close_factory: Callable[[FastAPI], Coroutine[Any, Any, None]] | None = None,
 ) -> Iterator[FastAPI]:
     factory = callable(value) and not isinstance(value, FastAPI)
     if factory:
-        value = _resolve_factory(value, reference)
+        value = _resolve_factory(value, reference, root=root)
     if not isinstance(value, FastAPI):
         raise TypeError(
             f"{reference} must resolve to a FastAPI application or a "
@@ -55,10 +64,10 @@ def application_from(
 
 def load_reference(reference: str, *, root: Path) -> Any:
     with application_path(root):
-        return resolve_reference(reference)
+        return resolve_reference(reference, root=root)
 
 
-def resolve_reference(reference: str) -> Any:
+def resolve_reference(reference: str, *, root: Path) -> Any:
     module, separator, attribute = reference.partition(":")
     attributes = attribute.split(".")
     is_path = "/" in module or "\\" in module
@@ -75,10 +84,12 @@ def resolve_reference(reference: str) -> Any:
     try:
         value: Any = import_module(module)
     except (Exception, SystemExit) as error:  # noqa: BLE001 -- application imports may fail arbitrarily
-        hint = _import_hint(module, error)
-        raise ConfigurationError(
-            f"Cannot import {reference!r} ({type(error).__name__}). {hint}"
-        ) from None
+        if isinstance(error, ModuleNotFoundError) and _contains(error.name, module):
+            raise ConfigurationError(
+                f"Cannot import {reference!r}: {error}\n"
+                "Check the module path and the configured project directory."
+            ) from None
+        raise _load_error(f"Cannot import {reference!r}", error, root=root) from None
     try:
         for part in attributes:
             value = getattr(value, part)
@@ -90,32 +101,7 @@ def resolve_reference(reference: str) -> Any:
     return value
 
 
-def _import_hint(module: str, error: BaseException) -> str:
-    missing = error.name if isinstance(error, ModuleNotFoundError) else None
-    if missing and (module == missing or module.startswith(missing + ".")):
-        return "Check the module path and the configured project directory."
-    if isinstance(error, SyntaxError) and error.filename:
-        location = f"{Path(error.filename).name}:{error.lineno}"
-    else:
-        frame = error.__traceback__
-        while frame and frame.tb_next:
-            frame = frame.tb_next
-        if not frame:
-            return "Check the code that runs during import."
-        location = f"{Path(frame.tb_frame.f_code.co_filename).name}:{frame.tb_lineno}"
-    match error:
-        case ModuleNotFoundError():
-            return f"Check the dependencies imported at {location}."
-        case TypeError():
-            return f"Check the call or expression at {location} during import."
-        case _:
-            return (
-                f"Check the code at {location}. Move runtime configuration into "
-                "lifespan or runtime dependencies."
-            )
-
-
-def _resolve_factory(value: Any, reference: str) -> Any:
+def _resolve_factory(value: Any, reference: str, *, root: Path) -> Any:
     call = inspect.getattr_static(type(value), "__call__", None)
     if inspect.iscoroutinefunction(value) or inspect.iscoroutinefunction(call):
         raise TypeError(f"{reference!r} must use a synchronous app factory")
@@ -133,9 +119,8 @@ def _resolve_factory(value: Any, reference: str) -> Any:
     try:
         result = value()
     except (Exception, SystemExit) as error:  # noqa: BLE001 -- application factories may fail arbitrarily
-        raise ConfigurationError(
-            f"Cannot call factory {reference!r} ({type(error).__name__}); move "
-            "runtime configuration into lifespan or runtime dependencies"
+        raise _load_error(
+            f"Cannot call factory {reference!r}", error, root=root
         ) from None
     if inspect.isawaitable(result) or inspect.isasyncgen(result):
         if inspect.iscoroutine(result):
@@ -145,6 +130,63 @@ def _resolve_factory(value: Any, reference: str) -> Any:
         result.close()
         raise TypeError(f"{reference!r} cannot return a generator from its factory")
     return result
+
+
+def _contains(package: str | None, module: str) -> bool:
+    return package is not None and f"{module}.".startswith(f"{package}.")
+
+
+def _load_error(action: str, error: BaseException, *, root: Path) -> ConfigurationError:
+    location = _application_location(error, root)
+    place = f"\n  at {location}" if location else ""
+    match error:
+        case ImportError():
+            message = str(error).removesuffix(f" ({error.path})")
+            return ConfigurationError(f"{action}: {message}{place}")
+        case ConfigurationError() if _raised_by_canon(error):
+            return ConfigurationError(f"{action}: {error}{place}")
+        case SyntaxError() | TypeError() | AttributeError() | NameError():
+            advice = ""
+        case _:
+            advice = (
+                " Move runtime configuration into lifespan or runtime dependencies."
+            )
+    return ConfigurationError(
+        f"{action} ({type(error).__name__}){place}\n"
+        f"The message is hidden because it can contain secrets.{advice}"
+    )
+
+
+def _raised_by_canon(error: BaseException) -> bool:
+    *_, (frame, _) = walk_tb(error.__traceback__)
+    source = Path(frame.f_code.co_filename)
+    path = source.resolve()
+    return path.is_relative_to(_PACKAGE)
+
+
+def _application_location(error: BaseException, root: Path) -> str | None:
+    places = [
+        (frame.f_code.co_filename, line) for frame, line in walk_tb(error.__traceback__)
+    ]
+    if isinstance(error, SyntaxError) and error.filename and error.lineno:
+        places.append((error.filename, error.lineno))
+    installed = None
+    for filename, line in reversed(places):
+        source = Path(filename)
+        path = source.resolve()
+        if filename.startswith("<") or path.is_relative_to(_PACKAGE):
+            continue
+        if not _INSTALLED.isdisjoint(path.parts):
+            installed = installed or (path, line)
+        elif not path.is_relative_to(_STANDARD_LIBRARY.resolve()):
+            return _relative_location(path, line, root)
+    return _relative_location(*installed, root) if installed else None
+
+
+def _relative_location(path: Path, line: int, root: Path) -> str:
+    with suppress(ValueError):
+        path = path.relative_to(root.resolve(), walk_up=True)
+    return f"{path.as_posix()}:{line}"
 
 
 @contextmanager

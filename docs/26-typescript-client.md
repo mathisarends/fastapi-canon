@@ -84,6 +84,24 @@ Pass `headers`, `signal`, `keepalive` or `cache` for one request:
 await api.sessions.end({ sessionId: id }, { keepalive: true });
 ```
 
+A custom `fetch` can throw its own `ApiError`:
+
+```ts
+import { ApiError, createClient } from "@example/projects";
+
+class OfflineError extends ApiError {}
+
+const api = createClient({
+  baseUrl,
+  fetch: async (input, init) => {
+    if (!navigator.onLine) throw new OfflineError("You are offline");
+    return fetch(input, init);
+  },
+});
+```
+
+HTTP calls pass it on unchanged. SSE streams throw a `TransportError` with it in `cause`.
+
 For several request media types, pass `body: { contentType, value }`. Uploads accept `File` or
 `Blob`.
 

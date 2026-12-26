@@ -33,8 +33,15 @@ running `uv run fastapi-canon generate --offline`.
 HTTP transport retries default to zero. Set `retry_attempts=2` or `retryAttempts: 2`
 on the client for two extra attempts on explicitly idempotent operations.
 
+- `fastapi-canon skill install --force` replaces only an installed `fastapi-canon` skill or
+  an empty directory. Pass the skill directory itself, for example
+  `--destination skills/fastapi-canon`. Move other content away first.
+
 ### Fixed
 
+- When an app module or factory fails, CLI commands show the message of import and Canon
+  configuration errors and the project-relative path of the failing application line.
+- Pylint finds the names exported by `fastapi_canon.integrations`.
 - The server log shows why a WebSocket connection closed with `internal_error` after a
   failed receive or a result that cannot be serialized.
 - `fastapi-canon generate` names the module that a generator could not import.
