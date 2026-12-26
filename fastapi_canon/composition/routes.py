@@ -26,10 +26,10 @@ from fastapi_canon.traversal import iter_contract_mounts, iter_contract_routes
 
 from .configuration import (
     CompositionConfig,
-    composition_routers,
     owned_routers,
     prepare_routers,
 )
+from .feature import Feature, routers_with_feature_errors
 from .introspection import FeatureSource, describe_composition, operation_headers
 from .providers import reject_duplicate_contributions
 from .responses import raw_get_response_issues
@@ -37,15 +37,13 @@ from .responses import raw_get_response_issues
 if TYPE_CHECKING:
     from fastapi_canon.error.types import JsonValue
 
-    from .feature import Feature
-
 
 def prepare_feature_routers(
     app: FastAPI, composition: CompositionConfig
 ) -> tuple[APIRouter, ...]:
     reject_duplicate_contributions(composition.all_features, "routers", "router")
     return prepare_routers(
-        composition_routers(composition),
+        routers_with_feature_errors(owned_routers(composition)),
         composition.router_factory,
         lambda prefix: validate_websocket_paths(app, composition, prefix),
     )

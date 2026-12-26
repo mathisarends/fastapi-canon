@@ -1,4 +1,5 @@
 import json
+import re
 from typing import Any, Literal
 from urllib.parse import unquote
 
@@ -9,6 +10,7 @@ from fastapi_canon.codegen.identifiers import schema_name, typescript_fields
 from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.codegen.openapi import resolve_pointer, resolve_ref
 from fastapi_canon.codegen.schema_emitter import SchemaEmitter
+from fastapi_canon.codegen.templating import template_environment
 
 _SCHEMA_SUFFIX = {"form": "Form", "input": "Input", "output": ""}
 
@@ -24,6 +26,7 @@ class SchemaTypes:
             "components": {**document.get("components", {}), "schemas": models.schemas},
         }
         self.references = 0
+        self.brands: dict[str, str] = {}
         self._extra: dict[str, tuple[str, SchemaUse]] = {}
         self._directional = _directional_schemas(models.schemas)
 
@@ -51,6 +54,12 @@ class SchemaTypes:
                 )
                 lines.append(f"export type {name} = {shape};")
             emitted.update(pending)
+        if self.brands:
+            if conflicts := self.brands.keys() & self._extra.keys():
+                raise ClientNameError(f"Brand collides with schema: {min(conflicts)}")
+            env = template_environment("fastapi_canon.codegen", trim_blocks=True)
+            template = env.get_template("app-brands.ts.j2")
+            lines.append(template.render(brands=self.brands).rstrip())
         return "\n".join(lines or ["export {};"]) + "\n"
 
     def resolve(self, value: Any) -> Any:
@@ -69,9 +78,13 @@ class SchemaTypes:
         )
         return emitter.type(schema)
 
-    def _project(self, node: dict[str, Any], use: SchemaUse) -> dict[str, JsonValue]:
+    def _project(
+        self, node: dict[str, Any], use: SchemaUse
+    ) -> dict[str, JsonValue] | str:
         if node.pop("nullable", False):
             return {"anyOf": [node, {"type": "null"}]}
+        if "x-canon-brand" in node:
+            return self._brand(node)
         if "properties" in node:
             hidden = "writeOnly" if use == "output" else "readOnly"
             names = typescript_fields(
@@ -103,6 +116,28 @@ class SchemaTypes:
             parts: list[JsonValue] = [{key: node.pop(key)} for key in constraints]
             return {"allOf": [*parts, node]}
         return node
+
+    def _brand(self, node: dict[str, Any]) -> str:
+        name = node["x-canon-brand"]
+        if (
+            not isinstance(name, str)
+            or not re.fullmatch(r"[A-Z][A-Za-z0-9_]*", name)
+            or name == "Record"
+        ):
+            raise ClientNameError(f"Invalid TypeScript x-canon-brand name: {name!r}")
+        kind = node.get("type")
+        if kind == "string" and node.get("format") == "uuid":
+            kind = "uuid"
+        elif kind not in ("integer", "string") or node.get("format") == "binary":
+            raise UnsupportedContractError(
+                f"Unsupported x-canon-brand schema for {name}"
+            )
+        if self.brands.setdefault(name, kind) != kind:
+            raise UnsupportedContractError(
+                f"Inconsistent x-canon-brand schema for {name}"
+            )
+        self.references += 1
+        return name
 
     def _reference(self, ref: str, *, use: SchemaUse) -> str:
         self.references += 1

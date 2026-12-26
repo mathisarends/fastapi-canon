@@ -91,6 +91,73 @@ for (const [socketFactory, expected] of [
   await assert.rejects(failing.tasks.list(), expected);
   await failing.close();
 }
+for (const reconnect of [false, true]) {
+  let attempts = 0;
+  const declined = createClient({
+    baseUrl: process.argv[2],
+    auth: { onCredentialsExpired: async () => false },
+    websocket: {
+      reconnect,
+      socketFactory: () => {
+        attempts++;
+        return refused(401);
+      },
+    },
+  });
+  try {
+    await assert.rejects(declined.tasks.list(), {
+      name: "WebSocketConnectError",
+      status: 401,
+    });
+    assert.equal(attempts, 1);
+  } finally {
+    await declined.close();
+  }
+}
+const expired = Promise.withResolvers();
+const connections = [];
+let declines = 0;
+const session = createClient({
+  baseUrl: process.argv[2],
+  auth: {
+    onCredentialsExpired() {
+      declines++;
+      return false;
+    },
+  },
+  websocket: {
+    reconnect: false,
+    socketFactory: (url, protocols) => {
+      const socket = new WebSocket(url, protocols);
+      connections.push(socket);
+      return socket;
+    },
+    onStateChange: (_, state) => {
+      if (state === "reconnecting") expired.resolve();
+    },
+  },
+});
+try {
+  await session.tasks.list();
+  connections[0].dispatchEvent(
+    Object.assign(new Event("close"), {
+      code: 1008,
+      reason: "credentials_expired",
+    }),
+  );
+  await expired.promise;
+  await assert.rejects(session.tasks.list(), {
+    name: "WebSocketConnectionLostError",
+    closeCode: 1008,
+    reason: "credentials_expired",
+  });
+  assert.equal(declines, 1);
+  assert.equal(connections.length, 1);
+} finally {
+  for (const socket of connections) socket.close();
+  await session.close();
+}
+
 let refusals = 2;
 let renewals = 0;
 const starting = createClient({

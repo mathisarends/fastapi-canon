@@ -31,6 +31,7 @@ from .errors import (
     declared_errors,
     exception_handler_map,
     feature_error_registry,
+    with_feature_errors,
 )
 from .inputs import Instrumentation, McpMount, WebSocket
 from .lifespans import DeclaredLifespan, lifespan_injection
@@ -62,7 +63,7 @@ class Feature:
     lifespan: DeclaredLifespan | None
     checks: tuple[FeatureCheck, ...]
 
-    # smelt: ignore-next[complexity/excess-constructor-parameters] -- expose typed feature contributions as named options  # noqa: E501
+    # smelt: ignore-next[complexity/excess-constructor-parameters] -- expose typed feature contributions as named options
     def __init__(
         self,
         *,
@@ -171,6 +172,14 @@ def shared_connection(
 ) -> SharedWebSocket | None:
     routers = [(feature.name, feature.routers) for feature in features]
     return shared_socket(routers, websocket)
+
+
+def routers_with_feature_errors(
+    owned: Sequence[tuple[Feature, APIRouter]],
+) -> tuple[APIRouter, ...]:
+    return tuple(
+        with_feature_errors(router, feature.raises) for feature, router in owned
+    )
 
 
 def feature_for_test(

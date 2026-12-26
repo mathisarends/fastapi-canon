@@ -15,7 +15,7 @@ export function handle(api: Client, error: unknown) {
   const deletion: TasksDeleteProblem | null =
     api.tasks.delete.problemFrom(error);
   if (deletion?.code === "task_locked") {
-    // @ts-expect-error Only delete declares task_locked.
+    // @ts-expect-error The get operation does not declare task_locked.
     const leaked: TasksGetProblem = deletion;
     return deletion.status satisfies 409;
   }

@@ -63,7 +63,7 @@ await assert.rejects(get({ taskId: 42 }, { headers }), (error) => {
 await assert.rejects(remove({ taskId: 1 }, { headers }), (error) => {
   assert.equal(remove.problemFrom(error)?.code, "task_locked");
   assert.equal(get.problemFrom(error), null);
-  assert.equal(api.history.problemFrom(error), null);
+  assert.equal(api.history.problemFrom(error)?.code, "task_locked");
   return true;
 });
 await assert.rejects(

@@ -33,16 +33,19 @@ const api = createClient({
 
 | When credentials expire | What happens |
 | --- | --- |
-| HTTP and SSE | Concurrent requests share one refresh. GET and HEAD retry once. |
+| HTTP and SSE | Requests already in flight share one refresh. GET and HEAD retry once. |
+| HTTP started during refresh | Uses current credentials once. A 401 goes straight to the caller. |
 | Other HTTP methods | The original 401, unless `auth.allowWriteRetry(...)` returns `true` |
-| WebSocket closed with `credentials_expired` | The next call renews and reconnects |
-| WebSocket handshake refused | Renews and retries once |
+| WebSocket closed with `credentials_expired` | Reconnects after renewal. Returning `false` preserves the close reason. |
+| WebSocket handshake refused | Retries once after renewal. Returning `false` preserves the failure. |
 
-Return `false` to keep the original 401, for example for the login request:
+The callback can use the same HTTP client. Return `false` to keep the original 401.
 
 ```ts
-onCredentialsExpired: ({ url, signal }) =>
-  url.pathname.endsWith("/auth/login") ? false : renew(signal),
+async onCredentialsExpired({ url, signal }) {
+  if (url.pathname.endsWith("/auth/login")) return false;
+  await api.auth.refresh({ signal });
+},
 ```
 
 Browsers hide why a handshake failed. The callback then gets `confirmed: false`, even when the
@@ -83,6 +86,43 @@ await api.sessions.end({ sessionId: id }, { keepalive: true });
 
 For several request media types, pass `body: { contentType, value }`. Uploads accept `File` or
 `Blob`.
+
+## Typed IDs
+
+```python
+from typing import NewType
+from pydantic import BaseModel
+
+TaskId = NewType("TaskId", int)
+UserId = NewType("UserId", int)
+
+
+class Task(BaseModel):
+    id: TaskId
+    owner_id: UserId
+
+
+@tasks.get("/tasks/{task_id}")
+async def get(task_id: TaskId) -> Task:
+    return await load_task(task_id)
+```
+
+```ts
+import { TaskId } from "@example/projects";
+
+const task = await api.tasks.get({ taskId: TaskId.parse(params.taskId) });
+await api.tasks.get({ taskId: task.id });
+// task.ownerId and raw numbers fail type checking.
+```
+
+[Export HTTP IDs](22-contracts.md#http-ids) with unique ASCII names starting with an
+uppercase letter. Avoid SDK exports and `Record`. Invalid inputs throw `TypeError`.
+
+| Python base | `.parse(value)` accepts |
+| --- | --- |
+| `int` | Safe integers or decimal strings without padding |
+| `str` | Nonblank strings, preserved verbatim |
+| `UUID` | Hyphenated UUID strings |
 
 ## Field names
 

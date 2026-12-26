@@ -23,15 +23,18 @@ from websockets import Subprotocol
 from websockets.asyncio.client import connect
 
 from examples.canonical_errors.app import create_app
+from fastapi_canon.codegen import TargetConfig
 from fastapi_canon.codegen.cli import main
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from fastapi_canon.errors import CanonError
 from tests.fixtures.app_sdk_enums import app as enums
-from tests.fixtures.app_sdk_problems import app as tasks
+from tests.fixtures.app_sdk_ids import app as tasks
+from tests.fixtures.app_sdk_problems import app as problem_app
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets, mixed
 from tests.fixtures.app_sdk_variables import app as variables
+from tests.fixtures.feature_errors import create_app as feature_app
 from tests.fixtures.http_statuses import app as reports
 from tests.fixtures.python_sdk import app
 from tests.fixtures.server import serve
@@ -45,6 +48,22 @@ def records_sdk(tmp_path_factory: pytest.TempPathFactory) -> ModuleType:
     )
     generate(load_config(config))
     return _import(root, "records_client")
+
+
+async def test_python_sdk_keeps_newtype_wire_types(tmp_path: Path) -> None:
+    config = _project(tmp_path, "tests.fixtures.app_sdk_ids:app", "tasks_sdk", "")
+    generate(load_config(config))
+    sdk = _import(tmp_path, "tasks_sdk")
+    async with (
+        asyncio.timeout(15),
+        serve(tasks) as base,
+        sdk.Service(base.replace("ws://", "http://")) as api,
+    ):
+        hints = get_type_hints(api.tasks.get)
+        assert hints["task_id"] is int
+        task = await api.tasks.get(task_id=42, owner_id=9)
+        assert task.id == 42
+        assert task.owner_id == task.owner.id == 9
 
 
 async def test_python_sdk_round_trips_formatted_strings(
@@ -833,19 +852,21 @@ async def test_one_python_feature_shares_http_sse_and_websocket(tmp_path: Path) 
 async def test_operation_error_tuples_catch_only_declared_classes(
     tmp_path: Path,
 ) -> None:
-    config = _project(tmp_path, "tests.fixtures.app_sdk_problems:app", "tasks_sdk", "")
+    config = _project(
+        tmp_path, "tests.fixtures.app_sdk_problems:app", "problem_sdk", ""
+    )
     generate(load_config(config))
     assert (
         generate(load_config(config), offline=True, check=True)[1].status == "current"
     )
-    sdk = _import(tmp_path, "tasks_sdk")
+    sdk = _import(tmp_path, "problem_sdk")
     assert sdk.HealthErrors == ()
-    assert sdk.HistoryErrors == (sdk.TaskMissingError,)
+    assert sdk.HistoryErrors == (sdk.TaskLockedError, sdk.TaskMissingError)
     assert sdk.TasksGetErrors == (sdk.LoginRequiredError, sdk.TaskMissingError)
     assert set(sdk.TasksDeleteErrors) == {*sdk.TasksGetErrors, sdk.TaskLockedError}
     async with (
         asyncio.timeout(15),
-        serve(tasks) as base,
+        serve(problem_app) as base,
         sdk.Service(base.replace("ws://", "http://")) as api,
     ):
         with pytest.raises(sdk.TasksGetErrors) as login:
@@ -1365,12 +1386,38 @@ client-name = "Service"
     return config
 
 
+def test_python_target_has_the_same_http_default_as_toml(tmp_path: Path) -> None:
+    (configured,) = load_config(_project(tmp_path)).targets
+    direct = TargetConfig(name="sdk", language="python")
+    assert configured.http_client == direct.http_client == "httpx2"
+    assert (
+        TargetConfig(name="sdk", language="python", http_client="httpx").http_client
+        == "httpx"
+    )
+
+
 def _import(root: Path, name: str) -> ModuleType:
     sys.path.insert(0, str(root / "clients"))
     try:
         return importlib.import_module(name)
     finally:
         sys.path.pop(0)
+
+
+async def test_feature_dependency_errors_have_a_generated_python_class(
+    tmp_path: Path,
+) -> None:
+    name = "feature_errors_client"
+    config = _project(tmp_path, "tests.fixtures.feature_errors:create_app", name, "")
+    generate(load_config(config))
+    sdk = _import(tmp_path, name)
+    async with (
+        httpx2.AsyncClient(transport=httpx2.ASGITransport(app=feature_app())) as http,
+        sdk.Service("https://example.test", http_client=http) as api,
+    ):
+        with pytest.raises(sdk.MissingError) as failure:
+            await api.jobs.read()
+        assert failure.value.status == 404
 
 
 @pytest.mark.parametrize("transport", ["http", "sse", "both"])
@@ -1503,6 +1550,50 @@ def auth_sdk(tmp_path_factory: pytest.TempPathFactory) -> ModuleType:
     return _import(root, name)
 
 
+@pytest.mark.parametrize(
+    ("renewal_status", "expected", "order"),
+    [
+        pytest.param(200, 1, [1, 2, 1, 3], id="refreshed"),
+        pytest.param(401, 401, [1, 2, 3], id="declined"),
+    ],
+)
+async def test_refresh_can_call_the_same_client_once(
+    auth_sdk: ModuleType, renewal_status: int, expected: int, order: list[int]
+) -> None:
+    attempts: list[str] = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        attempts.append(request.url.path)
+        if len(attempts) == 1:
+            return httpx2.Response(401)
+        if request.url.path == "/projects/2":
+            return httpx2.Response(renewal_status, json={"id": 2})
+        return httpx2.Response(200, json={"id": 1})
+
+    async def renew(context: Any) -> bool:
+        assert context.url.endswith("/1")
+        try:
+            await asyncio.create_task(api.projects.get(project_id=2))
+        except auth_sdk.HttpError as error:
+            assert error.status == 401
+            return False
+        return True
+
+    auth = auth_sdk.ClientAuth(on_credentials_expired=renew)
+    async with (
+        asyncio.timeout(5),
+        httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as http,
+        auth_sdk.Service("https://example.test", http_client=http, auth=auth) as api,
+    ):
+        try:
+            result = (await api.projects.get(project_id=1)).id
+        except auth_sdk.HttpError as failure:
+            result = failure.status
+        assert result == expected
+        assert (await api.projects.get(project_id=3)).id == 1
+    assert attempts == [f"/projects/{project}" for project in order]
+
+
 async def test_shutdown_during_refresh_reports_closed_to_requests(
     auth_sdk: ModuleType,
 ) -> None:
@@ -1596,10 +1687,11 @@ async def test_cancelling_a_request_leaves_the_shared_refresh_alive(
     async def renew(context: Any) -> None:
         started.set()
         await release.wait()
+        await api.projects.get(project_id=3)
         refreshed.set()
 
     def respond(request: httpx2.Request) -> httpx2.Response:
-        if not refreshed.is_set():
+        if not refreshed.is_set() and request.url.path != "/projects/3":
             return httpx2.Response(401)
         return httpx2.Response(200, json={"id": 2})
 

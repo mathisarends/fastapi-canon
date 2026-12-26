@@ -39,16 +39,18 @@ def typescript_files(
         name + "Problem": names.problems[source]
         for name, source in sorted(names.problem_names.items())
     }
+    definitions = types.definitions()
     return {
         **transports.files,
         **package_files(target.package_name, bindings=bool(target.bindings)),
         **namespaces(tree, client_name=target.client_name),
         **runtime_files(transports.flags, models, documents, problems=problems),
-        "src/models.ts": types.definitions(),
+        "src/models.ts": definitions,
         "src/index.ts": index_module(
             documents,
             transports,
             models=models,
+            brands=set(types.brands),
             client_name=target.client_name,
             problems=tuple(problems),
         ),

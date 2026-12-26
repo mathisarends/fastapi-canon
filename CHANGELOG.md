@@ -15,6 +15,15 @@ handwritten client doubles to supply that helper. Calls still throw. Handle
 `null` from the package helper when a known code has a different problem type,
 status or missing required fields.
 
+Give distinct HTTP `NewType` declarations over `int`, `str` or `UUID` unique names.
+Reuse the same declaration for the same ID. Re-export OpenAPI and regenerate clients
+to pick up `x-canon-brand`. JSON values stay unchanged.
+
+In the TypeScript SDK, pass IDs from results directly. Replace raw IDs with
+[`TaskId.parse(value)`](docs/26-typescript-client.md#typed-ids) or the corresponding
+exported parser. Use ASCII names starting with an uppercase letter. Rename
+conflicting declarations or use `model-names` for conflicting models.
+
 ## 0.47.0 - 2026-12-25
 
 ### Breaking changes
@@ -51,6 +60,11 @@ streams on `router.ws`. Use sequences for `include=` and `raises=`.
   the function name. Dedicated connections follow paths. HTTP and SSE keep absolute `operation_id=`.
 - WebSocket `ServiceScope[T]` and `Scoped[T]` reuse SESSION services. Register
   per-call resources at REQUEST scope.
+- Declare global HTTP dependency errors on each affected `Feature(raises=...)`.
+  These now appear on all its HTTP operations, including SSE setup. Move narrower
+  declarations to routers or handlers. Declare SSE generator errors there too.
+- Shorten error codes used as socket or binary stream close reasons to at most
+  123 UTF-8 bytes, including codes inherited from parent routers.
 
 #### MCP permissions and endpoints
 
@@ -70,7 +84,7 @@ streams on `router.ws`. Use sequences for `include=` and `raises=`.
 
 #### Configuration and imports
 
-Update [public imports](docs/21-public-api.md). Other specialized imports stay where they are.
+Update [public imports](docs/21-public-api.md).
 
 | Import these names | From |
 | --- | --- |
@@ -78,6 +92,7 @@ Update [public imports](docs/21-public-api.md). Other specialized imports stay w
 | `Logging`, `RequestLogging`, `Redaction`, `Telemetry`, `Instrumentation` | `fastapi_canon.integrations` |
 | `Mcp`, `McpMount`, `WebRTC`, `Peer`, `IceServer` | `fastapi_canon.integrations` |
 | `WebSocketTestClient`, `InMemorySocketFactory`, `SocketFaults` | `fastapi_canon.testing` |
+| `Generator`, `Rendering`, `TargetConfig` from `fastapi_canon.codegen.generators` | `fastapi_canon.codegen` |
 
 - Catch `fastapi_canon.errors.ConfigurationError` in place of `TypeError` for invalid declarations,
   including handlers, dependencies, jobs, streams and WebSocket options.
@@ -189,7 +204,8 @@ streams and gates. After a graph failure, expect dependent checks to be `skipped
    imports and `model-names` for excluded models. Read `package_name`, `include_bundles`,
    `include_tags`, `operation_names` and `model_names` on `TargetConfig`.
 3. Set Python `output` to the parent of each distinct `package`. Choose
-   `python-http-client = "httpx"` for HTTPX. Use `package-name` for npm and move
+   `python-http-client = "httpx"` or `TargetConfig(http_client="httpx", ...)` to
+   keep HTTPX. Both default to `httpx2`. Use `package-name` for npm and move
    handwritten `tsconfig.json` aside. Replace symlinks and junctions in current
    and stale output. Keep paths distinct even on case-insensitive filesystems.
 4. Replace transport-specific `generate_python_client`, `generate_typescript_client`
@@ -240,9 +256,15 @@ streams and gates. After a graph failure, expect dependent checks to be `skipped
 - Regenerate Python SDKs to [send several files](docs/08-file-transfers.md#uploads) and
   omit `None` in multipart forms. Fix the `body` fields type checkers now report and
   annotate stored bodies with the generated form, e.g. `FilesUploadForm`.
+- Declare each success status and its media types in OpenAPI. Regenerated TypeScript
+  clients raise `ProtocolError` on undeclared combinations.
 
 #### Credentials and lifecycle
 
+- Regenerate both SDKs. Refresh callbacks may use HTTP methods on their own client.
+  Handle a nested 401 directly. In TypeScript this applies to all HTTP calls started
+  during refresh. TypeScript accepts async callbacks returning a boolean. Return
+  `false` to stop a refused WebSocket handshake without retrying.
 - Replace `ClientAuth(get_headers=...)` and `websocket_headers=` with
   `ClientAuth(get_credentials=...)`. Return headers per `AuthContext.transport`.
   Use `on_credentials_expired` to renew or return `False` to decline for one request.

@@ -15,7 +15,7 @@ from fastapi_canon import (
     gate,
     inspect_app,
 )
-from fastapi_canon.errors import ErrorConfigurationError
+from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 from fastapi_canon.testing import WebSocketTestClient
 from fastapi_canon.websockets.testing import CallFailed, SocketClosed
 
@@ -234,6 +234,50 @@ async def test_inherited_errors_do_not_leak_between_apps_using_the_same_path(
     assert await _failure(protected, "/ws", "tasks.read") == "missing"
     assert await _failure(other, "/ws", "tasks.read") == "internal_error"
     assert await _failure(protected, "/ws", "tasks.read") == "missing"
+
+
+@pytest.mark.parametrize("inherited", [True, False])
+@pytest.mark.parametrize("binary", [True, False])
+def test_overlong_close_codes_are_rejected_before_serving(
+    inherited: bool, binary: bool
+) -> None:
+    error = Error(error=Missing, status=404, code="a" * 124)
+    router = Router(namespace="tasks")
+    errors = [] if inherited else [error]
+
+    async def echo(message: str) -> str:
+        raise Missing
+
+    async def frames() -> AsyncIterator[bytes]:
+        raise Missing
+        yield b""
+
+    with pytest.raises(ConfigurationError, match="123 UTF-8 bytes"):
+        if binary:
+            router.stream("/frames", raises=errors)(frames)
+        else:
+            router.socket("/echo", raises=errors)(echo)
+        _compose(Router(raises=[error] if inherited else [], include=[router]))
+
+
+def test_close_code_limit_only_applies_to_frame_handlers() -> None:
+    boundary = Error(error=Missing, status=404, code="a" * 123)
+    long = Error(error=Locked, status=409, code="b" * 124)
+    router = Router(namespace="tasks", websocket=WebSocket("/ws"))
+
+    @router.socket("/echo", raises=[boundary])
+    async def echo(message: str) -> str:
+        raise Missing
+
+    @router.ws.method(raises=[long])
+    async def read() -> None:
+        raise Locked
+
+    document = export_contracts(_compose(router), kinds=["openrpc"]).documents[
+        "openrpc"
+    ]
+    assert document["x-canon-sockets"][0]["closes"][0]["reason"] == boundary.code
+    assert document["methods"][0]["errors"][0]["x-canon-code"] == long.code
 
 
 def test_router_gate_errors_are_only_declared_for_the_handshake() -> None:

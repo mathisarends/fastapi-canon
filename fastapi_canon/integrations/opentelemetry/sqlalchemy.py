@@ -147,7 +147,7 @@ class _EngineInstrumentation:
             event.remove(self._engine, name, callback)
         self._listeners.clear()
 
-    # smelt: ignore-next[typing/implicit-keyword-contract] -- SQLAlchemy passes every event argument by name  # noqa: E501
+    # smelt: ignore-next[typing/implicit-keyword-contract] -- SQLAlchemy passes every event argument by name
     def _before(self, *, statement: str, context: Any, **_: Any) -> None:
         from opentelemetry.instrumentation.utils import is_instrumentation_enabled  # noqa: PLC0415 -- load the optional dependency only when used
 
@@ -158,7 +158,7 @@ class _EngineInstrumentation:
         with self._lock:
             self._pending[id(context)] = manager
 
-    # smelt: ignore-next[typing/implicit-keyword-contract] -- SQLAlchemy passes every event argument by name  # noqa: E501
+    # smelt: ignore-next[typing/implicit-keyword-contract] -- SQLAlchemy passes every event argument by name
     def _after(self, *, context: Any, **_: Any) -> None:
         with self._lock:
             manager = self._pending.pop(id(context), None)

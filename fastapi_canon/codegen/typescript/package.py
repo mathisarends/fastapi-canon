@@ -18,6 +18,7 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
     transports: Transports,
     *,
     models: SdkModels,
+    brands: set[str],
     client_name: str,
     problems: tuple[str, ...],
 ) -> str:
@@ -29,6 +30,7 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
     runtime = exports - set(models.names.values())
     viewer_types = VIEWER_TYPES if "webrtc" in transports.flags else ()
     for name in (
+        *sorted(brands),
         *viewer_types,
         *problems,
         *transports.stream_types,
@@ -64,7 +66,9 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
             "./runtime/auth.js",
             "export type",
         ),
-        'export type * from "./models.js";',
+        'export * from "./models.js";'
+        if brands
+        else 'export type * from "./models.js";',
         'export { problemFrom } from "./problems.js";',
         *import_lines(["ProblemByCode", *problems], "./problems.js", "export type"),
         *import_lines(

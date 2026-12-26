@@ -28,6 +28,7 @@ from fastapi_canon.websockets.endpoints import (
     SOURCE_GROUP_ATTRIBUTE,
     AnyEndpoint,
     MethodEndpoint,
+    mounted_errors,
     route_name,
 )
 from fastapi_canon.websockets.groups import OperationGroup
@@ -87,6 +88,7 @@ def mount_endpoint(
     *,
     source_groups: tuple[OperationGroup, ...] = (),
 ) -> RegistryContributions:
+    mounted_errors(endpoint, mount.dependencies)
     endpoint.service.freeze()
     locate = LocateEndpoint(endpoint)
     handler = endpoint_handler(locate)

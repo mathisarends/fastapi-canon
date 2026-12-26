@@ -374,12 +374,12 @@ type WebSocketCredentialRenewal = (context: {
    * may have expired, or the server may be down or refuse for another reason.
    */
   readonly confirmed: boolean;
-}) => void | Promise<void>;
+}) => void | boolean | Promise<void | boolean>;
 
 const RENEWAL_INTERVAL_MS = 60_000;
 
 type Renewal = {
-  readonly done: Promise<void>;
+  readonly done: Promise<void | boolean>;
   settledAt?: number | undefined;
   helped: boolean;
 };
@@ -413,8 +413,8 @@ export class WebSocketRenewals {
   renew(
     connection: string,
     applied: Renewal | undefined,
-    run: () => void | Promise<void>,
-  ): Promise<void> {
+    run: () => ReturnType<WebSocketCredentialRenewal>,
+  ): Promise<void | boolean> {
     const latest = this.#latest.get(connection);
     if (latest !== undefined && latest !== applied) return latest.done;
     const renewal: Renewal = {
@@ -482,7 +482,10 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
   readonly #controllers = new Map<string, AbortController>();
   readonly #failed = new WeakSet<ClientTransport>();
   readonly #everConnected = new Set<string>();
-  readonly #pendingRenewals = new Map<string, Renewal | undefined>();
+  readonly #pendingRenewals = new Map<
+    string,
+    { applied: Renewal | undefined; error: unknown }
+  >();
   readonly #renewals: WebSocketRenewals;
   readonly #onCredentialsExpired?: WebSocketCredentialRenewal | undefined;
   readonly #states = new Map<string, WebSocketConnectionState>();
@@ -659,7 +662,7 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
       this.#onCredentialsExpired !== undefined && credentialsExpired(error);
     const renewable = expired && this.#renewals.available(name, applied);
     if (!this.reconnect && renewable) {
-      this.#pendingRenewals.set(name, applied);
+      this.#pendingRenewals.set(name, { applied, error });
       this.#transition(name, "reconnecting", error);
       return;
     }
@@ -673,7 +676,7 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
       this.#terminal(name, error);
       return;
     }
-    if (renewable) this.#pendingRenewals.set(name, applied);
+    if (renewable) this.#pendingRenewals.set(name, { applied, error });
     this.#transition(name, "reconnecting", error);
     if (!this.#closed) this.#start(name);
   }
@@ -726,10 +729,16 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     let delay = this.#initialDelayMs;
     let attempts = 0;
     try {
-      if (this.#pendingRenewals.has(name)) {
-        const expired = this.#pendingRenewals.get(name);
+      const expired = this.#pendingRenewals.get(name);
+      if (expired) {
         this.#pendingRenewals.delete(name);
-        await this.#renew(endpoint, expired, true, closing.signal);
+        const renewed = await this.#renew(
+          endpoint,
+          expired.applied,
+          true,
+          closing.signal,
+        );
+        if (renewed === false) throw expired.error;
       }
       while (!this.#closed) {
         attempts++;
@@ -785,12 +794,20 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
             this.#renewals.available(name, applied)
           ) {
             const confirmed = error.status !== undefined;
+            let declined = false;
             try {
-              await this.#renew(endpoint, applied, confirmed, closing.signal);
-              continue;
+              const renewed = await this.#renew(
+                endpoint,
+                applied,
+                confirmed,
+                closing.signal,
+              );
+              if (renewed !== false) continue;
+              declined = true;
             } catch {
               if (this.#closed) throw this.#closedError();
             }
+            if (declined) throw error;
           }
           if (
             (!recovering && !this.#lazy) ||
@@ -824,7 +841,7 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     applied: Renewal | undefined,
     confirmed: boolean,
     signal: AbortSignal,
-  ): Promise<void> {
+  ): Promise<void | boolean> {
     const renewal = this.#renewals.renew(endpoint.connection, applied, () => {
       signal.throwIfAborted();
       return this.#onCredentialsExpired?.({ endpoint, signal, confirmed });

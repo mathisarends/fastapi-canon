@@ -13,6 +13,7 @@ GROUP = "fastapi_canon.generators"
 
 type ClientLanguage = Literal["python", "typescript"]
 type HttpClient = Literal["httpx", "httpx2"]
+DEFAULT_HTTP_CLIENT: HttpClient = "httpx2"
 type SdkTransport = Literal["http", "sse", "websocket", "webrtc"]
 _CONTRACTS: Mapping[SdkTransport, str] = {
     "http": "openapi",
@@ -36,7 +37,7 @@ class TargetConfig:
     include_tags: tuple[str, ...] | None = None
     operation_names: Mapping[str, str] = field(default_factory=dict)
     model_names: Mapping[str, str] = field(default_factory=dict)
-    http_client: HttpClient = "httpx"
+    http_client: HttpClient = DEFAULT_HTTP_CLIENT
     generate_command: tuple[str, ...] = ()
     check_command: tuple[str, ...] = ()
     timeout_seconds: int = 120

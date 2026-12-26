@@ -30,7 +30,7 @@ export interface ClientAuth {
    */
   onCredentialsExpired?(
     context: AuthContext & { readonly confirmed: boolean },
-  ): void | false | Promise<void | false>;
+  ): void | boolean | Promise<void | boolean>;
   /** Allow one retry of an otherwise non-retried method for a specific endpoint. */
   allowWriteRetry?(context: AuthContext & { readonly method: string }): boolean;
 }
@@ -50,7 +50,8 @@ export function sessionAuth(
   let refreshing: Promise<boolean> | undefined;
   async function snapshot(context: AuthContext) {
     context.signal.throwIfAborted();
-    if (refreshing) await untilAbort(refreshing, context.signal);
+    if (refreshing && context.transport !== "http")
+      await untilAbort(refreshing, context.signal);
     const version = generation;
     const value: AuthCredentials = provider?.getCredentials
       ? await untilAbort(
@@ -69,7 +70,7 @@ export function sessionAuth(
   /** Resolves true once credentials newer than `version` are available. */
   async function expired(
     context: AuthContext,
-    version: number,
+    version = generation,
     confirmed = true,
   ) {
     if (!provider?.onCredentialsExpired) return false;
@@ -113,6 +114,8 @@ export function sessionAuth(
       const url = new URL(input instanceof Request ? input.url : input);
       const signal = init?.signal ?? lifetime;
       const context = { transport, url, signal };
+      // The refresh callback can itself await an HTTP operation on this client.
+      const duringRefresh = transport === "http" && refreshing !== undefined;
       const send = async () => {
         const { value, version } = await snapshot(context);
         const headers = new Headers(value.headers);
@@ -123,7 +126,7 @@ export function sessionAuth(
         return { response: await fetch(input, { ...init, headers }), version };
       };
       const { response, version } = await send();
-      if (response.status !== 401) return response;
+      if (response.status !== 401 || duringRefresh) return response;
       let retry = false;
       try {
         const method = (init?.method ?? "GET").toUpperCase();
@@ -146,13 +149,7 @@ export function sessionAuth(
   return {
     credentials: snapshot,
     fetchFor,
-    renew: async (
-      context: AuthContext,
-      version = generation,
-      confirmed = true,
-    ) => {
-      await expired(context, version, confirmed);
-    },
+    renew: expired,
   };
 }
 

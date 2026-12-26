@@ -89,7 +89,7 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:  # n
         inputs.append(_body(types, request))
         required |= request.required
         media = [content.name for content in request.contents]
-    parts: dict[Any, Any] = {"operation": source}
+    parts: dict[Any, Any] = {"operation": source, "responses": responses}
     for location in ("query", "header"):
         if values := {
             p.name: Code(text=input_expression(p.name))
