@@ -335,7 +335,7 @@ def test_contract_exports_sockets_outside_json_rpc_methods() -> None:
             "url": "wss://{host}/browser/cdp",
             "messageTypes": ["text", "binary"],
             "summary": "Proxy the Chrome DevTools Protocol.",
-            "variables": {"host": {"default": "{host}"}},
+            "variables": {"host": {"default": "{host}", "schema": {"type": "string"}}},
             "subprotocols": ["cdp"],
             "closes": [
                 {"code": 1008, "reason": "browser_not_found"},

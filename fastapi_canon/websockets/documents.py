@@ -1,10 +1,15 @@
-from typing import NotRequired, TypedDict
+from typing import NamedTuple, NotRequired, TypedDict
 
 from pydantic import JsonValue
 
 type JsonObject = dict[str, JsonValue]
 
 SchemaReference = TypedDict("SchemaReference", {"$ref": str})
+
+
+class InputKey(NamedTuple):
+    url: str
+    name: str
 
 
 class TransportDocument(TypedDict):

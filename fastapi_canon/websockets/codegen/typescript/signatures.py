@@ -17,10 +17,11 @@ from fastapi_canon.websockets.codegen.ir import (
     SocketDecl,
     TypeExpr,
     UnionType,
+    call_inputs,
 )
 
 from .naming import property_key
-from .syntax import TS_WIDTH, connection_variable_type
+from .syntax import TS_WIDTH
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,16 +113,10 @@ def socket_signature(
 ) -> str:
     name = typescript_identifier(stream.operation_name)
     fields = [
-        f"readonly {typescript_identifier(variable.name)}"
-        f"{'' if variable.required else '?'}: "
-        f"{connection_variable_type(variable)}"
-        for variable in stream.call_variables
-    ]
-    fields.extend(
         f"readonly {typescript_identifier(item.name)}{'' if item.required else '?'}: "
         f"{ts_type(item.type)}"
-        for item in stream.query
-    )
+        for item in call_inputs(stream)
+    ]
     args = []
     if fields:
         required = any(item.required for item in stream.call_variables) or any(

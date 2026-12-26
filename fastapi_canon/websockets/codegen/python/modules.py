@@ -101,14 +101,6 @@ def render_endpoints(ir: ClientIr, options: PythonClientOptions) -> str:
     )
     if any(connection.variables for connection in ir.connections):
         imports.add(runtime_module(options), "WebSocketConnectionVariable")
-    if any(
-        variable.enum
-        for variable in chain.from_iterable(
-            connection.variables for connection in ir.connections
-        )
-    ):
-        imports.add("typing", "Literal")
-
     body = render_template(
         "python/endpoints.py.j2",
         filters=template_filters(imports, options).mapping(),

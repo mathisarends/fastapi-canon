@@ -1,5 +1,6 @@
 from collections.abc import Iterable, Mapping
 from copy import deepcopy
+from itertools import chain
 from typing import Any
 
 from fastapi_canon.error import AnyError, ErrorCatalog
@@ -7,6 +8,7 @@ from fastapi_canon.error.catalog import problem_schema
 from fastapi_canon.websockets.documents import (
     ContentDocument,
     ErrorDocument,
+    InputKey,
     JsonObject,
     MethodDocument,
     MethodOptions,
@@ -48,12 +50,16 @@ def render_openrpc(
     binary_streams: Iterable[Mapping[str, Any]] = (),
     sockets: Iterable[Mapping[str, Any]] = (),
     registry: ErrorCatalog | None = None,
+    input_types: Mapping[InputKey, Any] = {},
 ) -> JsonObject:
     catalog = protocol.error_registry if registry is None else registry
-    connection_documents = tuple(dict(connection) for connection in connections)
+    raw_schemas, params_names, raw_outputs, envelopes, raw_inputs = components(
+        protocol, input_types
+    )
+    inputs: dict[InputKey, JsonObject] = _rewrite_refs(raw_inputs)
+    connection_documents = _typed_inputs(connections, inputs)
     connection_lookup = _connection_lookup(connection_documents)
     _validate_connection_references(protocol, connection_lookup)
-    raw_schemas, params_names, raw_outputs, envelopes = components(protocol)
     for error in protocol.error_registry:
         _add_problem_schemas(raw_schemas, error, catalog)
     schemas = _rewrite_refs(raw_schemas)
@@ -65,7 +71,7 @@ def render_openrpc(
             "version": f"{protocol.version}.0.0",
             "description": description,
         },
-        "servers": list(connection_documents),
+        "servers": connection_documents,
         "methods": [
             _method(
                 method,
@@ -104,10 +110,10 @@ def render_openrpc(
             for subscription in protocol.subscriptions
         ],
     }
-    streams = [dict(stream) for stream in binary_streams]
+    streams = _typed_inputs(binary_streams, inputs)
     if streams:
         document["x-canon-binary-streams"] = streams
-    socket_documents = [dict(socket) for socket in sockets]
+    socket_documents: list[dict[str, Any]] = _typed_inputs(sockets, inputs)
     definitions = {socket.name: socket for socket in protocol.sockets}
     for socket in socket_documents:
         definition = definitions.get(socket["name"])
@@ -119,6 +125,19 @@ def render_openrpc(
     if socket_documents:
         document["x-canon-sockets"] = socket_documents
     return document
+
+
+def _typed_inputs(
+    endpoints: Iterable[Mapping[str, Any]], inputs: Mapping[InputKey, JsonObject]
+) -> list[JsonObject]:
+    documents: list[dict[str, Any]] = [deepcopy(dict(item)) for item in endpoints]
+    for document in documents:
+        variables, query = document.get("variables", {}), document.get("query", {})
+        for name, item in chain(variables.items(), query.items()):
+            schema = inputs.get(InputKey(document["url"], name))
+            if schema is not None:
+                item["schema"] = {**schema, **item.get("schema", {})}
+    return documents
 
 
 def _add_problem_schemas(

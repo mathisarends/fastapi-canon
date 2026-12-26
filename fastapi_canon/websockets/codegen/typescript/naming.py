@@ -1,6 +1,7 @@
 import json
 import re
 from collections.abc import Iterable
+from itertools import chain
 
 from fastapi_canon.codegen import (
     pascal_case,
@@ -8,7 +9,9 @@ from fastapi_canon.codegen import (
     typescript_identifier,
 )
 from fastapi_canon.websockets.codegen.ir import (
+    ConnectionVariableDecl,
     MessageStreamDecl,
+    ParamDecl,
     RouteDecl,
     TypeExpr,
     named_types,
@@ -41,6 +44,10 @@ def route_models(routes: Iterable[RouteDecl]) -> set[str]:
             names.add(schema_name(route.params_model))
         names.update(referenced_models(route.result))
     return names
+
+
+def input_models(*inputs: ConnectionVariableDecl | ParamDecl) -> set[str]:
+    return set(chain.from_iterable(referenced_models(item.type) for item in inputs))
 
 
 def referenced_models(expression: TypeExpr) -> set[str]:

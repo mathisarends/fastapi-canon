@@ -69,6 +69,7 @@ def render_typescript_package(
     return {
         "fields.ts": shared["src/runtime/fields.ts"],
         "problem.ts": shared["src/runtime/problem.ts"],
+        "url.ts": shared["src/runtime/url.ts"],
         **{f"{folder}/{path}": source for path, source in modules.items()},
     }
 

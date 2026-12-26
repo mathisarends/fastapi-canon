@@ -63,7 +63,7 @@ class Context:
         *,
         lazy: bool,
         open_connections: tuple[ConnectionName, ...] | None = None,
-        path_variables: Mapping[str, str] | None = None,
+        path_variables: Mapping[str, object] | None = None,
     ) -> ClientConnection[WebSocketClient, ConnectionName]:
         return WebSocketClient.connect(
             lazy=lazy,
@@ -76,7 +76,7 @@ class Context:
     def socket_url(
         self,
         name: str,
-        values: Mapping[str, str | None],
+        values: Mapping[str, object],
         query: Mapping[str, object] | None = None,
     ) -> str:
         return resolve_socket_endpoint(

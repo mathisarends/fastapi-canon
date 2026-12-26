@@ -35,8 +35,8 @@
 {% else %}    def {{ item.operation_name | identifier }}(
         self,
 {% if item.call_variables or item.query %}        *,
-{% for variable in item.call_variables %}        {{ variable.name | identifier }}: {{ variable | variable_annotation }}{% if not variable.required %} | None = None{% endif %},
-{% endfor %}{% for input in item.query %}        {{ input.name | identifier }}: {{ input.type | annotation }}{% if not input.required %} | None = None{% endif %},
+{% for variable in item.call_variables %}        {{ variable | input_parameter }},
+{% endfor %}{% for input in item.query %}        {{ input | input_parameter }},
 {% endfor %}{% endif %}    ) -> AbstractAsyncContextManager[{{ item | stream_connection }}]:
 {% endif %}{% if item.summary %}        """{{ item.summary | docstring }}"""
 {% endif %}        return open_binary_stream(
@@ -59,8 +59,8 @@
 {% else %}    def {{ item.operation_name | identifier }}(
         self,
 {% if item.call_variables or item.query %}        *,
-{% for variable in item.call_variables %}        {{ variable.name | identifier }}: {{ variable | variable_annotation }}{% if not variable.required %} | None = None{% endif %},
-{% endfor %}{% for input in item.query %}        {{ input.name | identifier }}: {{ input.type | annotation }}{% if not input.required %} | None = None{% endif %},
+{% for variable in item.call_variables %}        {{ variable | input_parameter }},
+{% endfor %}{% for input in item.query %}        {{ input | input_parameter }},
 {% endfor %}{% endif %}{% if ("    ) -> AbstractAsyncContextManager[" ~ returns ~ "]:") | length > 88 %}    ) -> AbstractAsyncContextManager[
         {{ returns }}
     ]:

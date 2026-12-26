@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields
-from typing import Any
 
 from fastapi_canon.codegen import python_identifier as identifier
 from fastapi_canon.codegen import schema_name
@@ -10,8 +9,10 @@ from fastapi_canon.websockets.codegen.bindings import SocketBinding
 from fastapi_canon.websockets.codegen.ir import (
     BinaryStreamDecl,
     ConnectionDecl,
+    ConnectionVariableDecl,
     EnumDecl,
     ModelDecl,
+    ParamDecl,
     Primitive,
     PrimitiveType,
     SocketDecl,
@@ -22,8 +23,13 @@ from fastapi_canon.websockets.codegen.options import (
     SocketProtocolName,
 )
 
-from .annotations import parameter_annotation, type_alias, type_annotation
-from .naming import api_class_name, constant
+from .annotations import (
+    input_parameter,
+    parameter_annotation,
+    type_alias,
+    type_annotation,
+)
+from .naming import api_class_name, constant, model_names
 from .source import Imports, docstring, literal, tuple_literal
 
 UNTYPED_SOCKETS: dict[tuple[str, ...], str] = {
@@ -99,7 +105,8 @@ def template_filters(
         schema_name=schema_name,
         connection_subprotocols=_connection_subprotocols,
         tuple_literal=tuple_literal,
-        variable_annotation=variable_annotation,
+        input_annotation=lambda item: _input_annotation(item, imports, options),
+        input_parameter=lambda item: _input_parameter(item, imports, options),
     )
 
 
@@ -170,16 +177,29 @@ class _TemplateFilters:
     schema_name: Callable[..., object]
     connection_subprotocols: Callable[..., object]
     tuple_literal: Callable[..., object]
-    variable_annotation: Callable[..., object]
+    input_annotation: Callable[..., object]
+    input_parameter: Callable[..., object]
 
     def mapping(self) -> Mapping[str, Callable[..., object]]:
         return {field.name: getattr(self, field.name) for field in fields(self)}
 
 
-def variable_annotation(variable: Any) -> str:
-    if not variable.enum:
-        return "str"
-    return "Literal[" + ", ".join(literal(value) for value in variable.enum) + "]"
+def _input_annotation(
+    item: ConnectionVariableDecl | ParamDecl,
+    imports: Imports,
+    options: PythonClientOptions,
+) -> str:
+    imports.add(f"{options.package}.models", *model_names(item.type))
+    return type_annotation(item.type, imports)
+
+
+def _input_parameter(
+    item: ConnectionVariableDecl | ParamDecl,
+    imports: Imports,
+    options: PythonClientOptions,
+) -> str:
+    imports.add(f"{options.package}.models", *model_names(item.type))
+    return input_parameter(item, imports)
 
 
 def _is_null(expression: TypeExpr) -> bool:

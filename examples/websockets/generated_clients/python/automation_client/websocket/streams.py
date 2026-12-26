@@ -64,8 +64,8 @@ class BinaryStreamInfo:
 
 def resolve_stream_endpoint(
     stream: BinaryStreamInfo,
-    connected: Mapping[str, str] | None = None,
-    values: Mapping[str, str | None] | None = None,
+    connected: Mapping[str, object] | None = None,
+    values: Mapping[str, object] | None = None,
     query: Mapping[str, object] | None = None,
 ) -> BinaryStreamEndpoint:
     """Fill the URL from the call's values, then the client's connect values."""

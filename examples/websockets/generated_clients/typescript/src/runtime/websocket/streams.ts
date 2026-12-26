@@ -10,6 +10,7 @@ import {
   WebSocketTransportError,
   openConnection,
   resolveEndpointUrl,
+  type EndpointValues,
 } from "./core.js";
 
 export type BinaryStreamDirection =
@@ -264,7 +265,7 @@ export const binaryStreams = {
   },
 } as const satisfies Record<string, BinaryStreamInfo>;
 
-export type StreamVariables = Readonly<Record<string, string | undefined>>;
+export type StreamVariables = EndpointValues;
 
 /** Fill a binary stream URL from the call's values, then the client's connect values. */
 export function resolveStreamEndpoint(
