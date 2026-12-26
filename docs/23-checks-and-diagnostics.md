@@ -73,7 +73,7 @@ fastapi-canon explain canon.routing.E002
 
 | Codes | Area |
 | --- | --- |
-| `canon.composition`, `canon.integrations`, `canon.checks` | Installation, integrations and your own checks |
+| `canon.composition`, `canon.integrations` | Installation and integrations |
 | `canon.routing`, `canon.handlers`, `canon.errors` | Routers, exception handlers and error catalogs |
 | `canon.providers` | Missing Dishka bindings and wrong scopes |
 | `canon.contracts`, `canon.description` | OpenAPI responses |
@@ -137,6 +137,7 @@ for problem in operation.errors:
 | --- | --- |
 | `operation.dependencies`, `operation.errors` | `DependencyInfo` and `ErrorInfo` with their `origin` |
 | `description.features` | `FeatureInfo` records |
+| `feature.providers` | Provider names to compare with `qualified_name(ProjectProvider)` |
 | `feature.mcp_operations` | `McpOperationInfo` with `kind` (`McpKind`), `name`, `gates` |
 | `description.mcp_endpoints` | `McpEndpointInfo` with `path`, `authenticated` |
 
@@ -170,35 +171,3 @@ def test_only_these_operations_are_public() -> None:
     assert public == {"health.get", "auth.login"}
     assert public_mcp == {"catalog_search"}
 ```
-
-## Add a feature check
-
-```python
-from fastapi_canon import Feature
-from fastapi_canon.diagnostics import (
-    CheckContext,
-    CheckIssue,
-    FeatureCheck,
-    qualified_name,
-)
-
-
-def check_export(context: CheckContext) -> list[CheckIssue]:
-    if any(op.operation_id == "reports.export" for op in context.feature.operations):
-        return []
-    return [
-        CheckIssue(
-            code="reports.W001",
-            locations=(qualified_name(check_export),),
-            severity="warning",
-            message="No report export operation is configured.",
-            hint="Declare reports.export if report downloads are required.",
-        )
-    ]
-
-
-checks: list[FeatureCheck] = [check_export]
-reports = Feature(name="reports", checks=checks)
-```
-
-Keep checks synchronous and free of I/O.
