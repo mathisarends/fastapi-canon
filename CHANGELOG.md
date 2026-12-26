@@ -114,6 +114,20 @@ onCredentialsExpired: ({ client, signal }) => client.auth.refresh({ signal }),
   named `TimeoutError`, and reject values that are not positive.
 - Rename models called `HttpTimeoutError` with `model-names`.
 
+Python SDK models take the contract's defaults. Regenerate Python SDKs with
+`uv run fastapi-canon generate`, then:
+
+- Replace `if settings.retries is None` with
+  `if "retries" not in settings.model_fields_set` to detect a field that was left out.
+- Stop passing `None` to a defaulted field that is not nullable. Leave it out.
+- Correct a default in an HTTP or SSE model that is not a member of its enum or has
+  another JSON type than its schema. Generation now fails and names the field. It does not
+  check WebSocket-only models, fields inside an object default, formats or limits.
+- Leave out constants that have a default, such as union tags: `Ping(value=3)` sends
+  `type`. A received model without that tag is now accepted outside a union.
+- Set a field explicitly if a typed socket's server must receive it. `socket.send()` no
+  longer sends defaults that you left out.
+
 ### Added
 
 - `CheckResult.reason` and `check composition` say why a check is `skipped`.
@@ -125,6 +139,8 @@ onCredentialsExpired: ({ client, signal }) => client.auth.refresh({ signal }),
   on the route or its router.
 - `timeoutMs` on the TypeScript client and on each HTTP call, reported as
   [`HttpTimeoutError`](docs/26-typescript-client.md#timeouts).
+- `unknown-fields = "keep"` on a Python target keeps undeclared fields in
+  [generated models](docs/06-codegen.md#configure).
 
 ### Fixed
 
@@ -148,6 +164,8 @@ onCredentialsExpired: ({ client, signal }) => client.auth.refresh({ signal }),
 - `BinaryBody` works inside a `type` alias.
 - TypeScript calls started during a credential renewal no longer fail with a false 401.
 - Generated clients read credentials again when a renewal finished during the lookup.
+- Generated Python calls raise `TransportError` for a malformed base URL and for HTTP
+  errors raised by a response hook. Regenerate Python SDKs.
 
 ## 0.47.0 - 2026-12-25
 

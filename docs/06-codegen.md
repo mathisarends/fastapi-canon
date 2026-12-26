@@ -23,18 +23,13 @@ output = "clients/web"
 package-name = "@example/projects"
 ```
 
-```console
-uv run fastapi-canon generate --target web
-uv run fastapi-canon generate --offline
-uv run fastapi-canon generate --check --diff
-```
-
 | Target option | Effect |
 | --- | --- |
 | `transports = ["http", "sse"]` | Only these transports. The default is all. |
 | `include-tags`, `include-operations` | Filter HTTP and SSE operations. Both must match. |
 | `include-bundles = ["sales"]` | Only these [bundles](05-composition.md#bundles) |
 | `python-http-client = "httpx"` | HTTPX instead of HTTPX2 |
+| `unknown-fields = "keep"` | Python models keep and resend undeclared fields unless the schema forbids them |
 | `bindings = ["room_binding:BINDING"]` | [Typed socket sessions](websockets/05-sockets.md#configure-a-typescript-session) |
 
 ## One Python package
@@ -55,7 +50,6 @@ async def watch(base_url: str) -> None:
 
 ```python
 api = ProjectsClient(base_url, http_client=pool, timeout_seconds=10.0)
-await api.projects.get(project_id=1)
 await api.projects.get(project_id=1, timeout_seconds=120.0)
 ```
 
@@ -75,6 +69,16 @@ async with ProjectsClient(base_url, http_client=http, auth=auth) as api:
 `renew_session` may call HTTP methods on `api`. A nested 401 does not renew again.
 Return `False` to decline one request. Raise to fail every waiting call with its 401,
 caused by your error.
+
+### Defaults
+
+```python
+settings = Settings(title="Home")
+settings.retries  # 3
+settings.tags = ["new"]  # append() on an unset default is not sent
+await api.settings.save(body=settings)  # {"title": "Home", "tags": ["new"]}
+await api.events.send(body=Ping(value=3))  # {"type": "ping", "value": 3}
+```
 
 ## One TypeScript package
 
@@ -210,6 +214,7 @@ SSE loop and `ProjectsCancelErrors` for the WebSocket call.
 ## Run
 
 ```console
+uv run fastapi-canon generate --target web
 uv run fastapi-canon generate --check --diff
 uv run fastapi-canon generate --offline
 ```

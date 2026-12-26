@@ -5,6 +5,8 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from typing import Any, Literal, cast
 
+from pydantic import JsonValue
+
 from fastapi_canon.codegen.identifiers import schema_name
 
 from .document import (
@@ -77,11 +79,16 @@ class Array:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class Default:
+    value: JsonValue
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class Field:
     name: str
     type: Type
     required: bool
-    default: LiteralType | None = None
+    default: Default | None = None
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -284,12 +291,8 @@ class OpenApiTypes:
                         name=name,
                         type=self.parse(value),
                         required=name in required,
-                        default=_literal(value["default"])
-                        if isinstance(value, dict)
-                        and "default" in value
-                        and isinstance(
-                            value["default"], str | int | float | bool | None
-                        )
+                        default=Default(value=cast(Document, value)["default"])
+                        if isinstance(value, dict) and "default" in value
                         else None,
                     )
                     for name, value in sorted(properties.items())

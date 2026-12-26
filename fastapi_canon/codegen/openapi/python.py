@@ -3,6 +3,9 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from dataclasses import replace
+from typing import NamedTuple
+
+from pydantic import JsonValue
 
 from fastapi_canon.codegen.identifiers import python_identifier, schema_name
 
@@ -52,6 +55,25 @@ _MODEL_SYMBOLS = {
 }
 
 
+class _DefaultMismatchError(ContractError):
+    pass
+
+
+class _Default(NamedTuple):
+    value: str
+    validate: bool = False
+
+    def assignment(self, *, alias: str | None) -> str:
+        options = [f"default={self.value}"]
+        if self.validate:
+            options.append("validate_default=True")
+        if alias is not None:
+            options.append(f"alias={alias!r}")
+        if len(options) > 1:
+            return f" = Field({', '.join(options)})"
+        return "" if self.value == "..." else f" = {self.value}"
+
+
 class PythonModels:
     def __init__(
         self,
@@ -59,11 +81,14 @@ class PythonModels:
         *,
         field_name: Callable[[str], str] | None = None,
         native_formats: bool = False,
+        keep_unknown_fields: bool = False,
     ) -> None:
         self.native_formats = native_formats
+        self._keep_unknown_fields = keep_unknown_fields
         self.field_name = field_name if field_name is not None else _field_name
         self._custom_fields = field_name is not None
         self._python_patterns: set[str] = set()
+        self._validated_defaults = False
         self.declarations = {
             declaration.name: declaration.type for declaration in declarations
         }
@@ -99,7 +124,7 @@ class PythonModels:
                                 "    model_config = ConfigDict("
                                 'populate_by_name=True, extra="forbid")'
                             )
-                        elif obj.additional is not None:
+                        elif obj.additional is not None or (self._keep_unknown_fields):
                             lines.append(
                                 "    model_config = ConfigDict("
                                 'populate_by_name=True, extra="allow")'
@@ -115,6 +140,7 @@ class PythonModels:
                             )
                         field_names: set[str] = set()
                         nonnullable_optional: list[str] = []
+                        always_sent: list[str] = []
                         for field in obj.fields:
                             field_name = self.field_name(field.name)
                             if field_name in field_names:
@@ -127,63 +153,17 @@ class PythonModels:
                                 field.type,
                                 hint=name + schema_name(field.name),
                             )
-                            literals = (
-                                field.type.members
-                                if isinstance(field.type, Union)
-                                else (field.type,)
-                            )
-                            enum_values = [
-                                part for part in literals if isinstance(part, EnumValue)
-                            ]
-                            literal_values = [
-                                part
-                                for part in literals
-                                if isinstance(part, LiteralType)
-                                and isinstance(part.value, str)
-                            ]
-                            constant_default = not field.required and (
-                                len(enum_values) == len(literals)
-                                or len(literal_values) == len(literals) == 1
-                            )
-                            if (
-                                not field.required
-                                and not self._nullable(field.type)
-                                and not constant_default
+                            default = self._default(name, field)
+                            if self._always_sent(field, default):
+                                always_sent.append(field_name)
+                            if default.value == "None" and not self._nullable(
+                                field.type
                             ):
                                 annotation = f"{annotation} | None"
                                 nonnullable_optional.append(field_name)
-                            default = "None" if not field.required else "..."
-                            if constant_default and enum_values:
-                                selected = enum_values[0]
-                                for candidate in enum_values:
-                                    enum = self.declarations[candidate.enum]
-                                    assert isinstance(enum, StringEnum)
-                                    if field.default and any(
-                                        member.name == candidate.member
-                                        and member.value == field.default.value
-                                        for member in enum.members
-                                    ):
-                                        selected = candidate
-                                        break
-                                default = f"{selected.enum}.{selected.member}"
-                            elif constant_default:
-                                selected_literal = next(
-                                    (
-                                        part
-                                        for part in literal_values
-                                        if part == field.default
-                                    ),
-                                    literal_values[0],
-                                )
-                                default = repr(selected_literal.value)
-                            if field_name != field.name:
-                                assignment = (
-                                    f" = Field(default={default}, alias={field.name!r})"
-                                )
-                            elif not field.required:
-                                assignment = f" = {default}"
-                            else:
-                                assignment = ""
+                            assignment = default.assignment(
+                                alias=field.name if field_name != field.name else None
+                            )
                             lines.append(f"    {field_name}: {annotation}{assignment}")
                         if obj.additional is not None:
                             annotation = self.render_type(
@@ -212,6 +192,17 @@ class PythonModels:
                                     "        return value",
                                 ]
                             )
+                        if always_sent:
+                            names = ", ".join(map(repr, always_sent))
+                            lines.extend(
+                                [
+                                    "",
+                                    "    def model_post_init(self, _: object, /)"
+                                    " -> None:",
+                                    "        self.__pydantic_fields_set__"
+                                    f".update(({names},))",
+                                ]
+                            )
                         blocks[name] = "\n".join(lines)
                         classes.append(name)
                     case _:
@@ -237,6 +228,8 @@ class PythonModels:
             imports.append("from enum import StrEnum")
         if typing_names:
             imports.append("from typing import " + ", ".join(typing_names))
+        if self._validated_defaults:
+            imports.append("from typing import Any as _Any, cast as _cast")
         if pydantic_names:
             imports.extend(["", "from pydantic import " + ", ".join(pydantic_names)])
         if self.native_formats and "_formats." in text:
@@ -335,6 +328,108 @@ class PythonModels:
             return f"pattern=_re.compile({value!r})"
         return f"{key}={value!r}"
 
+    def _default(self, model: str, field: Field) -> _Default:
+        value = field.default.value if field.default is not None else None
+        if value is None:
+            if not field.required:
+                return _Default(self._constant(field.type) or "None")
+            nullable = field.default is not None and self._nullable(field.type)
+            return _Default("None" if nullable else "...")
+        try:
+            expression = self._default_expression(field.type, value)
+        except _DefaultMismatchError as exc:
+            raise ContractError(
+                f"The default {value!r} of {model}.{field.name} does not match "
+                "its schema"
+            ) from exc
+        if expression is None:
+            self._validated_defaults = True
+            return _Default(f"_cast(_Any, {value!r})", validate=True)
+        return _Default(expression)
+
+    def _always_sent(self, field: Field, default: _Default) -> bool:
+        constant = isinstance(field.type, LiteralType | EnumValue)
+        declared = field.default is not None and default.value != "..."
+        return declared and (field.required or constant)
+
+    def _constant(self, type_: Type) -> str | None:
+        match type_.members if isinstance(type_, Union) else (type_,):
+            case (LiteralType(value=str() as value),):
+                return repr(value)
+            case (EnumValue(enum=enum, member=member), *rest) if all(
+                isinstance(part, EnumValue) for part in rest
+            ):
+                return f"{enum}.{member}"
+            case _:
+                return None
+
+    def _default_expression(self, type_: Type, value: JsonValue) -> str | None:  # noqa: C901, PLR0911 -- one branch per schema form
+        match type_:
+            case Reference(name=name):
+                target = self.declarations[name]
+                if isinstance(target, StringEnum):
+                    return self._enum_member(name, value)
+                return self._default_expression(target, value)
+            case EnumAlias(target=target):
+                return self._enum_member(target, value)
+            case EnumValue(enum=enum, member=member):
+                expression = self._enum_member(enum, value)
+                if expression == f"{enum}.{member}":
+                    return expression
+            case LiteralType(value=literal):
+                if type(literal) is type(value) and literal == value:
+                    return repr(value)
+            case Scalar():
+                return self._scalar_default(type_, value)
+            case Array(item=item) if isinstance(value, list):
+                items = [self._default_expression(item, part) for part in value]
+                rendered = [part for part in items if part is not None]
+                complete = len(rendered) == len(items)
+                return f"[{', '.join(rendered)}]" if complete else None
+            case Union(members=members):
+                return self._union_default(members, value)
+            case Object() | Intersection() if isinstance(value, dict):
+                return None
+            case _:
+                pass
+        raise _DefaultMismatchError
+
+    def _scalar_default(self, type_: Scalar, value: JsonValue) -> str | None:
+        match type_.name, value:
+            case ("JsonValue", _) | ("null", None) | ("boolean", bool()):
+                return repr(value)
+            case _, bool():
+                pass
+            case "string", str():
+                native = self.native_formats and type_.format in STRING_FORMATS
+                return None if native else repr(value)
+            case "integer", int() | float() if float(value).is_integer():
+                return repr(int(value))
+            case "number", int() | float():
+                return repr(float(value))
+            case _:
+                pass
+        raise _DefaultMismatchError
+
+    def _union_default(self, members: tuple[Type, ...], value: JsonValue) -> str | None:
+        matches: set[str | None] = set()
+        for member in members:
+            try:
+                matches.add(self._default_expression(member, value))
+            except _DefaultMismatchError:
+                continue
+        if not matches:
+            raise _DefaultMismatchError
+        return matches.pop() if len(matches) == 1 else None
+
+    def _enum_member(self, enum: str, value: object) -> str:
+        declaration = self.declarations[enum]
+        assert isinstance(declaration, StringEnum)
+        for member in declaration.members:
+            if member.value == value:
+                return f"{enum}.{member.name}"
+        raise _DefaultMismatchError
+
     def _nullable(self, type_: Type, seen: frozenset[str] = frozenset()) -> bool:
         match type_:
             case Scalar(name="null" | "JsonValue") | LiteralType(value=None):
@@ -368,6 +463,8 @@ class PythonModels:
                         previous = fields.get(field.name)
                         fields[field.name] = replace(
                             field,
+                            default=field.default
+                            or (previous.default if previous else None),
                             required=field.required
                             or bool(previous and previous.required),
                         )

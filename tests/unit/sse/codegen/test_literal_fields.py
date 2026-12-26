@@ -40,7 +40,7 @@ def test_single_constant_fields_remain_literals_and_preserve_python_defaults(tmp
         )
         assert type(problem.title) is str
         assert problem.title == "Not found"
-        assert "title" not in problem.model_dump(exclude_unset=True)
+        assert problem.model_dump(exclude_unset=True)["title"] == "Not found"
         assert problem.decision is models.DomainProblemDecision.APPROVE
         assert problem.named is models.SingleChoice.ONLY
         assert not hasattr(models, "DomainProblemTitle")

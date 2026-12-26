@@ -1,5 +1,5 @@
 {% if models %}class _WireModel(BaseModel):
-    model_config = ConfigDict(validate_by_name=True)
+    model_config = ConfigDict({{ 'extra="allow", ' if keep_unknown_fields }}validate_by_name=True)
 {% if declarations %}
 
 
@@ -13,7 +13,10 @@
 {% elif declaration.closed %}    model_config = ConfigDict(extra="forbid")
 {% endif %}{% for field in declaration.fields %}{{ field | field_line }}
 {% else %}    pass
-{% endfor %}{% else %}{{ declaration | type_alias }}
+{% endfor %}{% if declaration.always_sent %}
+    def model_post_init(self, _: object, /) -> None:
+        self.__pydantic_fields_set__.update({{ declaration.always_sent | map("model_field_name") | list | tuple_literal }})
+{% endif %}{% else %}{{ declaration | type_alias }}
 {% endif %}{% if not loop.last %}
 
 

@@ -127,7 +127,9 @@ class Socket(Generic[_IncomingT, _OutgoingT]):
 {% if typed %}        adapter = _SEND_ADAPTERS.get(self.endpoint.name)
         if adapter is not None:
             try:
-                encoded = adapter.dump_json(message, by_alias=True, warnings="error")
+                encoded = adapter.dump_json(
+                    message, by_alias=True, exclude_unset=True, warnings="error"
+                )
                 adapter.validate_json(encoded, strict=True)
             except (ValidationError, PydanticSerializationError):
                 raise ValueError("Invalid outgoing socket message") from None

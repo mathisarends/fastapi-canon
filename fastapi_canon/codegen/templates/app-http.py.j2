@@ -293,6 +293,7 @@ class Http:
         replayable = "files" not in options and isinstance(
             options.get("content", b""), (bytes, str)
         )
+        yielded = False
         try:
             async with self.open_stream(
                 method,
@@ -309,11 +310,15 @@ class Http:
                     raise ProtocolError(
                         f"Undeclared HTTP status {response.status_code}"
                     )
+                yielded = True
                 yield response
-        except httpx.TransportError as exc:
-            raise TransportError("HTTP request failed") from exc
         except httpx.DecodingError as exc:
             raise ProtocolError("Invalid HTTP response encoding") from exc
+        except (httpx.HTTPError, httpx.InvalidURL) as exc:
+            if yielded and not isinstance(exc, httpx.TransportError):
+                # Raised by the caller inside its download block.
+                raise
+            raise TransportError("HTTP request failed") from exc
 
 
 def _media(response: httpx.Response) -> str:
