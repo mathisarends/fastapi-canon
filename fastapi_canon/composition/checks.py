@@ -50,6 +50,8 @@ from .configuration import (
 from .integration_routes import (
     GateTypes,
     check_integration_routes,
+    check_native_sockets,
+    declares_native_sockets,
     gate_types,
     reject_unmatched_gates,
     root_router,
@@ -74,6 +76,7 @@ from .routes import (
     check_operation_ids,
     describe_features,
     prepare_feature_routers,
+    unmet_prerequisites,
     validated_schema,
 )
 
@@ -213,6 +216,16 @@ class _CheckComposition:
                 ("description.http", "providers"),
             ),
             _CheckStep(
+                "providers.websocket",
+                self._native_sockets,
+                ("description.http", "providers"),
+                code="canon.providers.E002",
+                hint="Check endpoint injection annotations and wrapper metadata.",
+                enabled=lambda: declares_native_sockets(
+                    (self.app.router, *(self.routers or ()))
+                ),
+            ),
+            _CheckStep(
                 "providers.lifespan",
                 self._lifespan_dependencies,
                 ("providers",),
@@ -238,7 +251,12 @@ class _CheckComposition:
         passed = self._run_steps(steps)
         if self.routers is not None and "providers" not in passed:
             self.checks.extend(
-                skipped_provider_checks(self.app, self.composition, self.routers)
+                skipped_provider_checks(
+                    self.app,
+                    self.composition,
+                    self.routers,
+                    reason=unmet_prerequisites(["providers"]),
+                )
             )
         return self._preparation()
 
@@ -289,8 +307,10 @@ class _CheckComposition:
         for step in steps:
             if not step.enabled():
                 continue
-            if not all(name in passed for name in step.prerequisites):
-                self.checks.append(CheckResult(step.name, "skipped"))
+            unmet = [name for name in step.prerequisites if name not in passed]
+            if unmet:
+                reason = unmet_prerequisites(unmet)
+                self.checks.append(CheckResult(step.name, "skipped", reason))
                 continue
             before = len(self.checks)
             try:
@@ -525,6 +545,15 @@ class _CheckComposition:
         check_http_dependencies(
             self.app,
             self._require_routers(),
+            self._require_description(),
+            external=self._uses_external_container(),
+            available=self._availability,
+            log=self._log,
+        )
+
+    def _native_sockets(self) -> None:
+        check_native_sockets(
+            (self.app.router, self._validation_app.router),
             self._require_description(),
             external=self._uses_external_container(),
             available=self._availability,

@@ -38,13 +38,38 @@ running `uv run fastapi-canon generate --offline`.
 HTTP transport retries default to zero. Set `retry_attempts=2` or `retryAttempts: 2`
 on the client for two extra attempts on explicitly idempotent operations.
 
+- `inspect_app()` and `fastapi-canon inspect` list HTTP and WebSocket routes added on the
+  app under a feature named `<application>`. Protect these routes or add their operation IDs
+  to your [public operations test](docs/23-checks-and-diagnostics.md#test-which-operations-are-public).
+  Filter out this name where you expect declared features only.
+- `Composition.build()` rejects `@router.socket`, `@router.stream`, native WebSocket routes
+  and WebSocket connection gates that inject a service without a binding
+  (`canon.providers.E002`). Register the service on a feature. Native
+  `@router.websocket` routes and `Router(dependencies=[...])` on sockets need APP or
+  SESSION scope. Move a dependency that needs REQUEST into a gate in `requires=`.
+- `operation_by_id()` also finds WebSocket and WebRTC operations. It raises
+  `OperationLookupError` when an HTTP and a WebSocket operation share the ID. Look the
+  HTTP one up with `operation(endpoint)`.
+- `Feature(name="<application>")` raises `FeatureConfigurationError`. Rename the feature.
+- `inspect_app()` raises `ErrorConfigurationError` for a route added after `build()` that
+  declares an error missing from the catalog. Add its router to a feature before building,
+  or declare the error with `Feature(raises=[...])`.
+- Every entry in `checks` of `check composition --format json` has a `reason`, a string or
+  `null`. Accept the field in strict JSON consumers.
+
+### Added
+
+- `CheckResult.reason` and `check composition` say why a check is `skipped`.
+
 ### Fixed
 
+- `check composition --require-complete` accepts apps with `@router.socket` and
+  `@router.stream`.
 - The server log shows why a WebSocket connection closed with `internal_error` after a
   failed receive or a result that cannot be serialized.
 - `fastapi-canon generate` names the module that a generator could not import.
 - Checks that cannot complete name the exception type, for example
-  `canon.checks.E001` for a failing feature check.
+  `canon.providers.E003` for an endpoint whose dependencies cannot be read.
 
 ## 0.47.0 - 2026-12-25
 
