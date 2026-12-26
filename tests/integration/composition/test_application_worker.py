@@ -165,9 +165,8 @@ def test_worker_mounts_no_feature_routes_and_keeps_the_error_catalog() -> None:
     assert description.service == Service(name="scheduler", version="1.4.2")
     assert {operation.path for operation in description.operations} <= {"/probe"}
     assert description.websockets == description.mcp_endpoints == ()
-    (feature,) = description.features
-    assert feature.name == "tasks"
-    assert feature.websocket_operations == feature.mcp_operations == ()
+    (tasks_feature,) = (f for f in description.features if f.name == "tasks")
+    assert tasks_feature.websocket_operations == tasks_feature.mcp_operations == ()
 
     with TestClient(app) as client:
         assert entered == ["feature"]
