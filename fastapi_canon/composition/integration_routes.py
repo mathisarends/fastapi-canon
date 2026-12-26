@@ -69,6 +69,8 @@ def skipped_provider_checks(
     app: FastAPI,
     composition: CompositionConfig,
     routers: tuple[APIRouter, ...],
+    *,
+    reason: str,
 ) -> tuple[CheckResult, ...]:
     names: list[str] = []
     for entry in _attached_entries(app, composition, routers):
@@ -79,7 +81,7 @@ def skipped_provider_checks(
                 f"providers.mcp:{feature.name}:{namespace}"
                 for namespace in mcp_namespaces((router,))
             )
-    return tuple(CheckResult(name, "skipped") for name in dict.fromkeys(names))
+    return tuple(CheckResult(name, "skipped", reason) for name in dict.fromkeys(names))
 
 
 def check_later_routes(app: FastAPI, installed: Installation) -> CheckReport:

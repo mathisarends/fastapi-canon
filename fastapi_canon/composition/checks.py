@@ -75,6 +75,7 @@ from .routes import (
     describe_features,
     prepare_feature_routers,
     run_feature_checks,
+    unmet_prerequisites,
     validated_schema,
 )
 
@@ -239,7 +240,12 @@ class _CheckComposition:
         passed = self._run_steps(steps)
         if self.routers is not None and "providers" not in passed:
             self.checks.extend(
-                skipped_provider_checks(self.app, self.composition, self.routers)
+                skipped_provider_checks(
+                    self.app,
+                    self.composition,
+                    self.routers,
+                    reason=unmet_prerequisites(["providers"]),
+                )
             )
         if self.description is not None:
             run_feature_checks(
@@ -249,7 +255,8 @@ class _CheckComposition:
                 checks=self.checks,
             )
         elif any(feature.checks for feature in self.composition.all_features):
-            self.checks.append(CheckResult("checks.feature", "skipped"))
+            reason = unmet_prerequisites(["description.http"])
+            self.checks.append(CheckResult("checks.feature", "skipped", reason))
         return self._preparation()
 
     @property
@@ -299,8 +306,10 @@ class _CheckComposition:
         for step in steps:
             if not step.enabled():
                 continue
-            if not all(name in passed for name in step.prerequisites):
-                self.checks.append(CheckResult(step.name, "skipped"))
+            unmet = [name for name in step.prerequisites if name not in passed]
+            if unmet:
+                reason = unmet_prerequisites(unmet)
+                self.checks.append(CheckResult(step.name, "skipped", reason))
                 continue
             before = len(self.checks)
             try:

@@ -33,8 +33,22 @@ running `uv run fastapi-canon generate --offline`.
 HTTP transport retries default to zero. Set `retry_attempts=2` or `retryAttempts: 2`
 on the client for two extra attempts on explicitly idempotent operations.
 
+- `inspect_app()` and `fastapi-canon inspect` list HTTP and WebSocket routes added on the
+  app under a feature named `<application>`. Protect these routes or add their operation IDs
+  to your [public operations test](docs/23-checks-and-diagnostics.md#test-which-operations-are-public).
+  Filter out this name where you expect declared features only.
+- `Composition.build()` rejects `@router.socket`, `@router.stream` and WebSocket connection
+  gates that inject a service without a binding (`canon.providers.E002`). Register the
+  service on a feature.
+
+### Added
+
+- `CheckResult.reason` and `check composition` say why a check is `skipped`.
+
 ### Fixed
 
+- `check composition --require-complete` accepts apps with `@router.socket` and
+  `@router.stream`.
 - The server log shows why a WebSocket connection closed with `internal_error` after a
   failed receive or a result that cannot be serialized.
 - `fastapi-canon generate` names the module that a generator could not import.

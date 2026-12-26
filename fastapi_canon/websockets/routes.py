@@ -16,10 +16,12 @@ from fastapi_canon.diagnostics import (
 )
 from fastapi_canon.error import AnyError
 from fastapi_canon.integration import (
+    EXTERNAL_CONTAINER,
     IntegrationRoute,
     RouteContext,
     attached_route,
 )
+from fastapi_canon.routing import admission_services
 from fastapi_canon.traversal import iter_contract_routes
 
 from .endpoints import (
@@ -33,7 +35,7 @@ from .endpoints import (
 from .groups import OperationGroup
 from .schema import export_websocket_contract
 
-type DependencyRoots = Iterable[tuple[str, Sequence[Any] | None]]
+type DependencyRoots = Iterable[tuple[str, Sequence[Any]]]
 type StreamDependencies = tuple[tuple[str, tuple[type, ...]], ...]
 
 
@@ -132,31 +134,56 @@ class RegisteredRoute(IntegrationRoute):
             )
             context.record(CheckResult(prefix, "incomplete"))
             return
+        gates = admission_services(context.dependencies, path=context.path)
+        closed = False
+        if not context.external_container:
+            missing_gates = _missing(context, gates)
+            closed = bool(missing_gates)
+            for service in missing_gates:
+                qualified = qualified_name(service)
+                context.report(
+                    CheckIssue(
+                        "canon.providers.E002",
+                        f"WebSocket gate or dependency at {context.path!r} injects "
+                        f"{qualified} without an APP/SESSION/REQUEST binding",
+                        _PROVIDER_HINT,
+                        feature_names=(context.feature,),
+                        locations=(f"WEBSOCKET {context.path}", qualified),
+                    )
+                )
         for method, dependencies in requirements:
             name = f"{prefix}:{method}"
-            if dependencies is None or (dependencies and context.external_container):
-                context.record(CheckResult(name, "skipped"))
+            if (dependencies or gates) and context.external_container:
+                context.record(CheckResult(name, "skipped", EXTERNAL_CONTAINER))
                 continue
-            missing = [
-                dependency
-                for dependency in dependencies
-                if not context.available(DependencyKey(dependency, ""), Scope.REQUEST)
-            ]
+            missing = _missing(context, dependencies)
             for dependency in missing:
                 qualified = qualified_name(dependency)
                 context.report(
                     CheckIssue(
                         "canon.providers.E002",
-                        f"WebSocket method {method!r} injects {qualified} without an "
-                        "APP/SESSION/REQUEST binding",
-                        "Register the default-component service in a feature provider.",
+                        f"WebSocket operation {method!r} injects {qualified} without "
+                        "an APP/SESSION/REQUEST binding",
+                        _PROVIDER_HINT,
                         feature_names=(
                             self.operation_owners.get(method, context.feature),
                         ),
                         locations=(f"WEBSOCKET {context.path} ({method})", qualified),
                     )
                 )
-            context.record(CheckResult(name, "failed" if missing else "passed"))
+            failed = closed or missing
+            context.record(CheckResult(name, "failed" if failed else "passed"))
+
+
+_PROVIDER_HINT = "Register the default-component service in a feature provider."
+
+
+def _missing(context: RouteContext, services: Sequence[Any]) -> list[Any]:
+    return [
+        service
+        for service in services
+        if not context.available(DependencyKey(service, ""), Scope.REQUEST)
+    ]
 
 
 def _provider_prefix(feature: str, path: str) -> str:

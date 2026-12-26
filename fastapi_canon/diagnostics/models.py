@@ -1,5 +1,5 @@
 from collections.abc import Callable
-from dataclasses import InitVar, dataclass
+from dataclasses import InitVar, dataclass, replace
 from typing import Literal
 
 from fastapi_canon.errors import ConfigurationError
@@ -140,6 +140,27 @@ class CompositionInfo(_EndpointIndex):
         return matches[0]
 
 
+def extend_composition(
+    description: CompositionInfo,
+    application: FeatureInfo,
+    *,
+    endpoints: tuple[Callable[..., object], ...],
+    websockets: tuple[WebSocketInfo, ...],
+) -> CompositionInfo:
+    features = description.features
+    if application.operations or application.websocket_operations:
+        observed = any(item.uninstrumented_ports is not None for item in features)
+        ports: tuple[str, ...] | None = () if observed else None
+        features = (*features, replace(application, uninstrumented_ports=ports))
+    return replace(
+        description,
+        features=features,
+        operations=(*description.operations, *application.operations),
+        endpoints=(*description._endpoints, *endpoints),
+        websockets=websockets,
+    )
+
+
 @dataclass(frozen=True, slots=True)
 class CheckIssue:
     code: str
@@ -159,6 +180,7 @@ class CheckIssue:
 class CheckResult:
     name: str
     status: Literal["passed", "failed", "incomplete", "skipped"]
+    reason: str | None = None
 
     def __post_init__(self) -> None:
         if self.status not in {"passed", "failed", "incomplete", "skipped"}:

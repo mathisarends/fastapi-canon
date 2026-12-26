@@ -24,8 +24,21 @@ from fastapi_canon import (
 )
 from fastapi_canon.diagnostics import CheckContext, CheckIssue, CheckReport
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import Installer, Integration, IntegrationContext
+from fastapi_canon.integration import (
+    CheckLog,
+    Installer,
+    Integration,
+    IntegrationContext,
+    RouteContext,
+    attached_route,
+)
 from fastapi_canon.integrations import Logging, RequestLogging
+from fastapi_canon.websockets import (
+    BinaryInput,
+    BinaryOutput,
+    Connection,
+    TextSocket,
+)
 
 
 class MissingService:
@@ -665,14 +678,12 @@ def test_installed_check_keeps_build_results_and_covers_later_routes() -> None:
     app.include_router(pages)
     extended = check_app(app)
 
-    skipped = "providers.websocket:projects:/projects/messages:messages"
+    socket = "providers.websocket:projects:/projects/messages:messages"
     assert {check.name: check.status for check in installed.checks} == {
         check.name: check.status for check in preflight.checks
     }
-    assert (installed.complete, installed.has_errors) == (False, False)
-    assert {check.name: check.status for check in installed.checks}[
-        skipped
-    ] == "skipped"
+    assert (installed.complete, installed.has_errors) == (True, False)
+    assert {check.name: check.status for check in installed.checks}[socket] == "passed"
     [issue] = extended.issues
     assert issue.code == "canon.providers.E003"
     assert issue.locations[0] == "GET /pages/{page}"
@@ -729,14 +740,134 @@ def test_later_websocket_method_may_inject_a_value_of_its_gate() -> None:
     assert report.complete
 
 
-def test_later_socket_keeps_the_report_incomplete() -> None:
+def test_later_socket_with_an_unbound_service_is_reported() -> None:
     router = Router(prefix="/late")
 
     @router.socket("/messages")
-    async def messages(message: str) -> str:
+    async def messages(message: str, service: Inject[MissingService]) -> str:
         return message
 
-    assert not check_app(installed_app(router)).complete
+    [issue] = check_app(installed_app(router)).issues
+
+    assert issue.code == "canon.providers.E002"
+    assert issue.locations[0] == "WEBSOCKET /late/messages (messages)"
+
+
+@gate()
+async def needs_missing_service(service: Inject[MissingService]) -> bool:
+    return True
+
+
+def websocket_report(router: Router) -> CheckReport:
+    feature = Feature(name="live", routers=[router], providers=[LazyProvider([])])
+    return Composition(features=[feature]).check(FastAPI())
+
+
+def test_sockets_and_binary_streams_may_inject_what_their_connection_supplies() -> None:
+    router = Router(prefix="/rooms/{room}", namespace="live", requires=supplies_value)
+
+    @router.socket("/feed")
+    async def feed(
+        room: int,
+        socket: Inject[TextSocket],
+        connection: Inject[Connection],
+        value: Inject[GateValue],
+        text: Inject[str],
+    ) -> None:
+        await socket.send(text)
+
+    @router.socket("/echo")
+    async def echo(message: str, room: int, text: Inject[str]) -> str:
+        return message
+
+    @router.stream("/frames")
+    async def frames(room: int, text: Inject[str]) -> AsyncIterator[bytes]:
+        yield text.encode()
+
+    @router.stream("/copy")
+    async def copy(
+        room: int, source: Inject[BinaryInput], output: Inject[BinaryOutput]
+    ) -> None:
+        async for frame in source:
+            await output.send(frame)
+
+    report = websocket_report(router)
+
+    assert report.issues == ()
+    assert report.complete
+    names = [check.name.rpartition(":")[2] for check in report.checks]
+    assert {"live.feed", "live.echo", "live.frames", "live.copy"} <= set(names)
+
+
+def test_binary_stream_with_an_unbound_service_fails_the_build() -> None:
+    router = Router()
+
+    @router.stream("/frames")
+    async def frames(service: Inject[MissingService]) -> AsyncIterator[bytes]:
+        yield b"frame"
+
+    [issue] = websocket_report(router).issues
+
+    assert issue.code == "canon.providers.E002"
+    assert issue.locations[0] == "WEBSOCKET /frames (frames)"
+
+
+@pytest.mark.parametrize("kind", ["socket", "stream", "method"])
+def test_websocket_gate_with_an_unbound_service_closes_its_operations(
+    kind: str,
+) -> None:
+    router = Router(
+        namespace="live",
+        requires=needs_missing_service,
+        websocket=WebSocket("/ws") if kind == "method" else None,
+    )
+
+    async def echo(message: str) -> str:
+        return message
+
+    async def frames() -> AsyncIterator[bytes]:
+        yield b"frame"
+
+    match kind:
+        case "socket":
+            router.socket("/ws")(echo)
+        case "stream":
+            router.stream("/ws")(frames)
+        case _:
+            router.ws.method()(echo)
+    report = websocket_report(router)
+
+    [issue] = report.issues
+    assert issue.code == "canon.providers.E002"
+    assert issue.locations[0] == "WEBSOCKET /ws"
+    [failed] = [check for check in report.checks if check.status == "failed"]
+    assert failed.name.startswith("providers.websocket:live:/ws:live.")
+
+
+def test_socket_injections_from_a_foreign_container_are_skipped_with_a_reason() -> None:
+    router = Router()
+
+    @router.socket("/feed")
+    async def feed(message: str, service: Inject[MissingService]) -> str:
+        return message
+
+    route = attached_route(getattr(router.routes[0], "endpoint", None))
+    assert route is not None
+    log = CheckLog([], [])
+    route.check(
+        RouteContext(
+            feature="live",
+            path="/feed",
+            container=None,
+            external_container=True,
+            available=lambda _key, _scope: False,
+            log=log,
+        )
+    )
+
+    [result] = log.results
+    assert result.status == "skipped"
+    assert result.reason is not None and "own Dishka container" in result.reason
 
 
 class TimedRoute(APIRoute):
@@ -791,9 +922,9 @@ def test_route_class_with_its_own_injection_is_skipped() -> None:
     report = check_app(app)
 
     assert report.issues == ()
-    assert [check.name for check in report.checks if check.status == "skipped"] == [
-        "providers.http:<application>:GET:/service"
-    ]
+    [skipped] = [check for check in report.checks if check.status == "skipped"]
+    assert skipped.name == "providers.http:<application>:GET:/service"
+    assert skipped.reason is not None and "SelfInjectingRoute" in skipped.reason
 
 
 @pytest.mark.parametrize(
@@ -876,6 +1007,11 @@ def test_failed_graph_keeps_the_method_check_names_and_avoids_secondary_errors()
     assert methods(blocked) == dict.fromkeys(checks, "skipped")
     assert [issue.code for issue in blocked.issues] == ["canon.providers.E001"]
     assert not blocked.complete
+    assert {
+        check.reason
+        for check in blocked.checks
+        if check.name.startswith("providers.websocket:")
+    } == {"Did not pass: providers"}
 
 
 def test_injected_endpoint_that_cannot_be_inspected_names_the_failure() -> None:

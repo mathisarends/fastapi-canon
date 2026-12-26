@@ -305,7 +305,8 @@ def _print_issues(result: CheckReport) -> None:
             print(f"  {location}")
         print(f"  Hint: {issue.hint}")
     for check in result.checks:
-        print(f"{check.name}: {check.status}")
+        reason = "" if check.reason is None else f" ({check.reason})"
+        print(f"{check.name}: {check.status}{reason}")
 
 
 def _analyze(

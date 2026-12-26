@@ -163,7 +163,7 @@ def test_inspect_requires_an_installation_and_keeps_a_snapshot() -> None:
     composition.build(app)
     snapshot = inspect_app(app)
     router.get("/later", operation_id="later")(lambda: "later")
-    assert inspect_app(app) == snapshot
+    assert inspect_app(app).operation_by_id("later").feature_name == "<application>"
     assert tuple(operation.operation_id for operation in snapshot.operations) == (
         "first",
     )
@@ -417,7 +417,7 @@ def test_sse_lookup_keeps_declarations_across_inclusion_and_injection(  # noqa: 
         yield "later"
 
     assert description.operations == (operation,)
-    assert inspect_app(app).operations == (operation,)
+    assert inspect_app(app).operation(later).feature_name == "<application>"
     with pytest.raises(LookupError, match="found 0"):
         description.operation(later)
 
@@ -590,6 +590,61 @@ def test_operations_list_their_effective_gates_on_every_transport() -> None:
     }
     assert [op.methods for op in projects.websocket_operations] == [("WEBSOCKET",)] * 3
     assert public_operations == {"health.get"}
+
+
+def test_application_routes_are_listed_apart_from_the_features() -> None:
+    class User:
+        pass
+
+    @authenticated(denied=Error(error=NotAuthenticated, status=401, code="login"))
+    async def signed_in() -> User:
+        return User()
+
+    async def native(socket: FastAPIWebSocket) -> None:
+        await socket.close()
+
+    probes = Router(prefix="/probes", namespace="probes")
+    probes.get("/live", operation_id="live")(lambda: "ok")
+    probes.get("/admin", operation_id="admin", requires=signed_in)(lambda: "ok")
+    projects = Router(prefix="/projects", namespace="projects", requires=signed_in)
+    projects.get("", operation_id="list")(list)
+
+    @projects.socket("/feed")
+    async def feed(message: str) -> str:
+        return message
+
+    app = FastAPI(dependencies=[Depends(require_project)])
+    app.include_router(probes)
+    Composition(
+        prefix="/api", features=[Feature(name="projects", routers=[projects])]
+    ).build(app)
+    app.get("/debug", operation_id="debug", include_in_schema=False)(native)
+    app.add_api_websocket_route("/raw", native, name="raw")
+
+    description = inspect_app(app)
+    declared, application = description.features
+    public = {
+        operation.operation_id
+        for feature in description.features
+        for operation in (*feature.operations, *feature.websocket_operations)
+        if not operation.gates
+    }
+
+    assert (declared.name, application.name) == ("projects", "<application>")
+    assert len(declared.operations) == len(declared.websocket_operations) == 1
+    assert len(application.operations) == 3
+    assert public == {"live", "debug", "raw"}
+    assert [op.path for op in application.operations if not op.gates] == [
+        "/probes/live",
+        "/debug",
+    ]
+    assert description.operation(native).path == "/debug"
+    assert {
+        (item.name.rsplit(".", 1)[-1], item.origin)
+        for op in application.operations
+        for item in op.dependencies
+        if not op.gates
+    } == {("require_project", "application")}
 
 
 def test_native_websocket_routes_are_listed_without_gates() -> None:
