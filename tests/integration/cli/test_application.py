@@ -459,6 +459,100 @@ def test_canon_findings_survive_import_and_factory_failures(
     assert "lifespan" not in result.stderr
 
 
+@pytest.mark.parametrize(
+    ("body", "cause"),
+    [
+        pytest.param(
+            "import missing_dependency",
+            "No module named 'missing_dependency'\n  at lazy.py:3\n",
+            id="missing-dependency",
+        ),
+        pytest.param(
+            "from fastapi_canon import Service; Service(name='')",
+            "service.name must be a non-empty string\n  at lazy.py:3\n",
+            id="canon-configuration",
+        ),
+    ],
+)
+def test_lazy_attributes_keep_the_cause_of_a_load_failure(
+    application_module: Path, body: str, cause: str
+) -> None:
+    (application_module / "lazy.py").write_text(
+        f"def __getattr__(name):\n    if name == 'app':\n        {body}\n"
+        "    raise AttributeError(name)\n",
+        encoding="utf-8",
+    )
+    result = _run(application_module, "inspect", "lazy:app", output_format="text")
+    assert result.returncode == 2
+    assert result.stderr == f"Cannot resolve attribute in 'lazy:app': {cause}"
+    missing = _run(application_module, "inspect", "lazy:other", output_format="text")
+    assert "(AttributeError); check each dotted attribute" in missing.stderr
+
+
+@pytest.mark.parametrize(
+    ("error", "shown"),
+    [
+        pytest.param(
+            "ImportError('private-runtime-value')", "(ImportError)", id="bare"
+        ),
+        pytest.param(
+            "ImportError('private-runtime-value', name='native')",
+            "cannot import module 'native'",
+            id="named-module",
+        ),
+        pytest.param(
+            "ModuleNotFoundError('private-runtime-value', name='eager')",
+            "No module named 'eager'",
+            id="named-target",
+        ),
+    ],
+)
+def test_import_errors_never_print_application_text(
+    application_module: Path, error: str, shown: str
+) -> None:
+    (application_module / "eager.py").write_text(f"raise {error}\n", encoding="utf-8")
+    result = _run(application_module, "inspect", "eager:app", output_format="text")
+    assert result.returncode == 2
+    assert shown in result.stderr
+    assert "private-runtime-value" not in result.stdout + result.stderr
+
+
+def test_circular_imports_are_still_named(application_module: Path) -> None:
+    package = application_module / "backend"
+    package.mkdir()
+    (package / "app.py").write_text(
+        "from backend.other import value\napp = value\n", encoding="utf-8"
+    )
+    (package / "other.py").write_text(
+        "from backend.app import app\nvalue = app\n", encoding="utf-8"
+    )
+    result = _run(
+        application_module, "inspect", "backend.app:app", output_format="text"
+    )
+    assert result.returncode == 2
+    assert result.stderr == (
+        "Cannot import 'backend.app:app': cannot import name 'app' from 'backend.app' "
+        "(most likely due to a circular import)\n"
+        "  at backend/other.py:1\n"
+    )
+
+
+def test_a_missing_canon_extra_keeps_its_installation_hint(
+    application_module: Path,
+) -> None:
+    (application_module / "eager.py").write_text(
+        "import sys\nsys.modules['pydantic_settings'] = None\n"
+        "from fastapi_canon.integrations import Settings\n",
+        encoding="utf-8",
+    )
+    result = _run(application_module, "inspect", "eager:app", output_format="text")
+    assert result.returncode == 2
+    assert result.stderr == (
+        "Cannot import 'eager:app': Install fastapi-canon[settings] to use Settings\n"
+        "  at eager.py:3\n"
+    )
+
+
 def test_library_failures_name_the_application_frame(
     application_module: Path,
 ) -> None:

@@ -11,7 +11,7 @@ from typing import Any
 
 from fastapi import FastAPI
 
-from .errors import ConfigurationError
+from .errors import ConfigurationError, MissingDependencyError
 
 _PACKAGE = Path(__file__).resolve().parent
 _STANDARD_LIBRARY = Path(sysconfig.get_path("stdlib"))
@@ -86,17 +86,21 @@ def resolve_reference(reference: str, *, root: Path) -> Any:
     except (Exception, SystemExit) as error:  # noqa: BLE001 -- application imports may fail arbitrarily
         if isinstance(error, ModuleNotFoundError) and _contains(error.name, module):
             raise ConfigurationError(
-                f"Cannot import {reference!r}: {error}\n"
+                f"Cannot import {reference!r}: {_import_cause(error)}\n"
                 "Check the module path and the configured project directory."
             ) from None
         raise _load_error(f"Cannot import {reference!r}", error, root=root) from None
     try:
         for part in attributes:
             value = getattr(value, part)
-    except (Exception, SystemExit) as error:  # noqa: BLE001 -- attribute access runs application code
+    except AttributeError:
         raise ConfigurationError(
-            f"Cannot resolve attribute in {reference!r} ({type(error).__name__}); "
+            f"Cannot resolve attribute in {reference!r} (AttributeError); "
             "check each dotted attribute"
+        ) from None
+    except (Exception, SystemExit) as error:  # noqa: BLE001 -- attribute access runs application code
+        raise _load_error(
+            f"Cannot resolve attribute in {reference!r}", error, root=root
         ) from None
     return value
 
@@ -140,12 +144,13 @@ def _load_error(action: str, error: BaseException, *, root: Path) -> Configurati
     location = _application_location(error, root)
     place = f"\n  at {location}" if location else ""
     match error:
-        case ImportError():
-            message = str(error).removesuffix(f" ({error.path})")
-            return ConfigurationError(f"{action}: {message}{place}")
-        case ConfigurationError() if _raised_by_canon(error):
+        case ConfigurationError() | MissingDependencyError() if _raised_by_canon(error):
             return ConfigurationError(f"{action}: {error}{place}")
-        case SyntaxError() | TypeError() | AttributeError() | NameError():
+        case ImportError() if cause := _import_cause(error):
+            return ConfigurationError(f"{action}: {cause}{place}")
+        case (
+            ImportError() | SyntaxError() | TypeError() | AttributeError() | NameError()
+        ):
             advice = ""
         case _:
             advice = (
@@ -155,6 +160,18 @@ def _load_error(action: str, error: BaseException, *, root: Path) -> Configurati
         f"{action} ({type(error).__name__}){place}\n"
         f"The message is hidden because it can contain secrets.{advice}"
     )
+
+
+def _import_cause(error: ImportError) -> str | None:
+    if error.name is None:
+        return None
+    if isinstance(error, ModuleNotFoundError):
+        return f"No module named {error.name!r}"
+    if error.name_from is None:
+        return f"cannot import module {error.name!r}"
+    circular = "partially initialized module" in str(error)
+    hint = " (most likely due to a circular import)" if circular else ""
+    return f"cannot import name {error.name_from!r} from {error.name!r}{hint}"
 
 
 def _raised_by_canon(error: BaseException) -> bool:

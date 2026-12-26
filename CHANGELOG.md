@@ -44,9 +44,10 @@ on the client for two extra attempts on explicitly idempotent operations.
 
 ### Fixed
 
-- When an app module or factory fails, CLI commands show the message of import and Canon
-  configuration errors and the project-relative path of the failing application line.
-- Pylint finds the names exported by `fastapi_canon.integrations`.
+- When an app module, attribute or factory fails to load, CLI commands show the missing
+  module or name, or Canon's configuration message, and the project-relative path of the
+  failing application line.
+- Pylint finds the names exported by `fastapi_canon.integrations`. They still load lazily.
 - The server log shows why a WebSocket connection closed with `internal_error` after a
   failed receive or a result that cannot be serialized.
 - `fastapi-canon generate` names the module that a generator could not import.

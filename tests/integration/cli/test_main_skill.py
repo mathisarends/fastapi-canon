@@ -217,6 +217,39 @@ def test_force_refuses_a_foreign_skill_at_the_default_destination(
     assert [path for path in tmp_path.rglob("*") if path.is_file()] == [foreign]
 
 
+@pytest.mark.parametrize(
+    ("filename", "content"),
+    [
+        pytest.param(
+            "SKILL.md",
+            "# Notes\n\n---\nname: fastapi-canon\n---\n",
+            id="example-in-the-body",
+        ),
+        pytest.param("SKILL.md", "---\nname: fastapi-canon\n", id="unclosed"),
+        pytest.param(
+            "SKILL.md",
+            "---\nname: other\nname: fastapi-canon\n---\n",
+            id="two-names",
+        ),
+        pytest.param("skill.md", _OLD_SKILL, id="lowercase-file"),
+    ],
+)
+def test_force_keeps_directories_that_only_resemble_the_skill(
+    tmp_path: Path, filename: str, content: str
+) -> None:
+    directory = tmp_path / "notes"
+    directory.mkdir()
+    (directory / filename).write_text(content, encoding="utf-8")
+    (directory / "unrelated.txt").write_text("Keep me", encoding="utf-8")
+    before = _contents(tmp_path)
+
+    result = _run_skill(tmp_path, "--destination", "notes", "--force")
+
+    assert result.returncode == 2
+    assert "notes is not a fastapi-canon skill" in result.stderr
+    assert _contents(tmp_path) == before
+
+
 def test_force_fills_an_empty_directory(tmp_path: Path) -> None:
     (tmp_path / "canon").mkdir()
 

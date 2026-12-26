@@ -212,12 +212,17 @@ def _repair(destination: Path) -> str:
 def _is_replaceable(directory: Path) -> bool:
     if not any(directory.iterdir()):
         return True
-    skill = directory / "SKILL.md"
-    if not skill.is_file():
+    skill = next(
+        (path for path in directory.iterdir() if path.name == "SKILL.md"), None
+    )
+    if skill is None or not skill.is_file():
         return False
-    _, _, document = skill.read_text("utf-8", errors="replace").partition("---\n")
-    header, _, _ = document.partition("\n---")
-    return f"name: {_SKILL_NAME}" in header.splitlines()
+    first, *lines = skill.read_text("utf-8", errors="replace").split("\n")
+    if first != "---" or "---" not in lines:
+        return False
+    header = lines[: lines.index("---")]
+    names = [line for line in header if line.startswith("name:")]
+    return names == [f"name: {_SKILL_NAME}"]
 
 
 class _StagedSkill(NamedTuple):
