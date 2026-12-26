@@ -2,7 +2,7 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.48.0 - unreleased
 
 ### Breaking changes
 
@@ -22,7 +22,8 @@ status or missing required fields.
 
 Give distinct HTTP `NewType` declarations over `int`, `str` or `UUID` unique names.
 Reuse the same declaration for the same ID. Re-export OpenAPI and regenerate clients
-to pick up `x-canon-brand`. JSON values stay unchanged.
+to pick up `x-canon-brand`, including in aliases such as `type TaskIds = list[TaskId]`.
+JSON values stay unchanged.
 
 In the TypeScript SDK, pass IDs from results directly. Replace raw IDs with
 [`TaskId.parse(value)`](docs/26-typescript-client.md#typed-ids) or the corresponding
@@ -88,10 +89,10 @@ running after its listeners return. Use `composition.run(UseCase)` for work that
 - Operations that accept a body under a `max_body_size` limit, or set `max_body_size=`
   themselves, document their 413 problem. Remove `http_statuses=[413]` beside it, re-export
   contracts and regenerate clients.
-- `-> None` routes on a Canon `Router` export `{"type": "null"}`, not `{}`. Re-export contracts
-  and regenerate clients: results are `None` in Python and `void` in TypeScript, where JSON
-  `null` results were `null`. A returned value other than a `Response` fails with 500:
-  annotate the handler with its type.
+- `-> None` routes on a Canon `Router` export `{"type": "null"}`. Re-export contracts
+  and regenerate clients. Python returns `None`. In TypeScript, await the `Promise<void>`
+  and remove comparisons with `null`. It resolves to `undefined`. If a handler returns
+  a value other than a `Response`, annotate it with its type to avoid a 500.
 
 In the TypeScript SDK, call the API through the `client` that `onCredentialsExpired`
 receives. Regenerate, then replace the outer client in every callback:

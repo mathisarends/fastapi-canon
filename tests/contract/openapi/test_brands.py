@@ -23,6 +23,7 @@ def test_newtypes_follow_http_parameters_and_model_references() -> None:
     assert trace["x-canon-brand"] == "TraceId"
     assert trace["format"] == "uuid"
     models = document["components"]["schemas"]
+    assert models["TaskIds"]["items"]["x-canon-brand"] == "TaskId"
     fields = models["Task-Output"]["properties"]
     assert fields["id"] == models["Task-Input"]["properties"]["id"]
     assert fields["id"]["x-canon-brand"] == "TaskId"

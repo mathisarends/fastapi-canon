@@ -88,12 +88,13 @@ Unlimited by default.
 | --- | --- |
 | JSON | Declared TypeScript type, without runtime validation |
 | Text or download | `string` or `Blob` |
-| Empty success | `undefined` |
+| Empty success or `-> None` | `undefined` |
+| `-> Task \| None` | `Task` or `null` |
 | Declared redirect | Fetch `Response`. Browsers hide the location and report status `0`. |
 | Canon problem | [`ProblemError`](#problems) |
-| Other HTTP error response | `HttpError` |
+| Other HTTP errors | `HttpError` |
 | Undeclared media type or invalid JSON | `ProtocolError` |
-| Connection failure | `TransportError` with the original error in `cause` |
+| Connection failure | `TransportError` with original `cause` |
 | Timeout | `HttpTimeoutError`, a `TransportError` with code `request_timeout` |
 
 Pass `headers`, `signal`, `timeoutMs`, `keepalive` or `cache` for one request:
@@ -102,8 +103,7 @@ Pass `headers`, `signal`, `timeoutMs`, `keepalive` or `cache` for one request:
 await api.sessions.end({ sessionId: id }, { keepalive: true });
 ```
 
-For several request media types, pass `body: { contentType, value }`. Uploads accept `File` or
-`Blob`.
+For multiple media types, pass `body: { contentType, value }`. Upload a `File` or `Blob`.
 
 A custom `fetch` can throw its own `ApiError`:
 

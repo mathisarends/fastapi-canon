@@ -10,6 +10,7 @@ TaskId = NewType("TaskId", int)
 UserId = NewType("UserId", int)
 TeamKey = NewType("TeamKey", str)
 TraceId = NewType("TraceId", UUID)
+type TaskIds = list[TaskId]
 
 
 class User(BaseModel):
@@ -64,7 +65,7 @@ async def assign(body: Assignment) -> Assignment:
 
 
 @tasks.get("/recent")
-async def recent() -> list[TaskId]:
+async def recent() -> TaskIds:
     return []
 
 
