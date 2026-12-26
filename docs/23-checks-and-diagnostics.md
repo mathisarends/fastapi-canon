@@ -137,7 +137,6 @@ for problem in operation.errors:
 | --- | --- |
 | `operation.dependencies`, `operation.errors` | `DependencyInfo` and `ErrorInfo` with their `origin` |
 | `description.features` | `FeatureInfo` records |
-| `feature.websocket_operations` | WebSocket methods, streams and sockets, and WebRTC sessions |
 | `feature.mcp_operations` | `McpOperationInfo` with `kind` (`McpKind`), `name`, `gates` |
 | `description.mcp_endpoints` | `McpEndpointInfo` with `path`, `authenticated` |
 
