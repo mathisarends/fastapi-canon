@@ -83,12 +83,13 @@ def describe_composition(
         )
         errors: list[ErrorInfo] = []
         declared, _, _ = contracts_from_responses(route.path, route.responses, lookup)
-        inherited, _ = inherited_contract(route)
-        owned, _ = inherited_contract(source)
+        inherited, _, feature_errors = inherited_contract(route)
+        owned = inherited_contract(source).router_errors
         provenance = route_provenance(source.openapi_extra)
         error_origins = dict(provenance.error_origins) if provenance is not None else {}
-        for error in dict.fromkeys((*inherited, *declared)):
-            origin = error_origins.get(str(id(error)), "route")
+        for error in dict.fromkeys((*inherited, *declared, *feature_errors)):
+            default = "route" if error in declared or error in inherited else "feature"
+            origin = error_origins.get(str(id(error)), default)
             if origin == "route" and isinstance(router, HttpRouter):
                 if error in router.gate_errors:
                     origin = "router.requires"

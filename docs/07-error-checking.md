@@ -69,8 +69,9 @@ fastapi-canon check errors --config backend/fastapi-canon.toml --config e2e/fast
 | `@router.socket()`, `@router.stream()`, `@router.webrtc()` | Includes the handshake |
 | `@jobs.mcp.tool()`, `.resource(uri)`, `.prompt()` | |
 
-Gates, parent routers and operations contribute their `raises=`. Plain FastAPI routers and
-`FastMCP` servers are skipped.
+Gates, parent routers and operations contribute their `raises=`. The checker skips plain FastAPI
+routers, `FastMCP` servers and `FastAPI(dependencies=...)`. Verify [feature errors](02-errors.md)
+for global dependencies in OpenAPI.
 
 Register handlers at module level. Annotate helpers that receive a router:
 

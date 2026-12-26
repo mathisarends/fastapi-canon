@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import copy
 from collections.abc import Mapping
-from typing import TYPE_CHECKING, Any, cast, override
+from typing import TYPE_CHECKING, Any, NamedTuple, cast, override
 
 from fastapi import FastAPI
 from starlette.routing import BaseRoute, Match, NoMatchFound
@@ -51,10 +51,15 @@ _MISSING = object()
 
 class InheritedContract(BaseRoute):
     def __init__(
-        self, errors: tuple[AnyError, ...], http_statuses: tuple[int, ...]
+        self,
+        errors: tuple[AnyError, ...],
+        http_statuses: tuple[int, ...],
+        *,
+        feature_errors: tuple[AnyError, ...] = (),
     ) -> None:
         self.errors = errors
         self.http_statuses = http_statuses
+        self.feature_errors = feature_errors
         self.include_in_schema = False
 
     @override
@@ -69,18 +74,28 @@ class InheritedContract(BaseRoute):
         raise CanonStateError("An inherited error contract is not an endpoint")
 
 
-def inherited_contract(route: object) -> tuple[tuple[AnyError, ...], tuple[int, ...]]:
+class InheritedResponses(NamedTuple):
+    router_errors: tuple[AnyError, ...]
+    http_statuses: tuple[int, ...]
+    feature_errors: tuple[AnyError, ...]
+
+
+def inherited_contract(route: object) -> InheritedResponses:
     markers = [
         callback
         for callback in getattr(route, "callbacks", None) or ()
         if isinstance(callback, InheritedContract)
     ]
     errors: dict[int, AnyError] = {}
+    feature_errors: dict[int, AnyError] = {}
     statuses: dict[int, None] = {}
     for marker in markers:
         errors.update((id(error), error) for error in marker.errors)
+        feature_errors.update((id(error), error) for error in marker.feature_errors)
         statuses.update(dict.fromkeys(marker.http_statuses))
-    return tuple(errors.values()), tuple(statuses)
+    return InheritedResponses(
+        tuple(errors.values()), tuple(statuses), tuple(feature_errors.values())
+    )
 
 
 def install_openapi(
@@ -112,15 +127,13 @@ def install_openapi(
     cast(Any, app).openapi = openapi
 
 
-def _inherited_operations(
-    app: FastAPI,
-) -> dict[str, tuple[tuple[AnyError, ...], tuple[int, ...]]]:
-    result: dict[str, tuple[tuple[AnyError, ...], tuple[int, ...]]] = {}
+def _inherited_operations(app: FastAPI) -> dict[str, InheritedResponses]:
+    result: dict[str, InheritedResponses] = {}
     for path, route in iter_contract_routes(app.routes, include_mounts=False):
-        errors, statuses = inherited_contract(route)
-        if errors or statuses:
+        contract = inherited_contract(route)
+        if any(contract):
             for method in getattr(route, "methods", None) or ():
-                result[f"{method} {path}"] = (errors, statuses)
+                result[f"{method} {path}"] = contract
     return result
 
 
@@ -131,7 +144,7 @@ def _compile_document(  # noqa: C901, PLR0912, PLR0915 -- adds each document par
     include_validation_errors: bool,
     include_http_exceptions: bool,
     include_internal_error: bool = False,
-    inherited: Mapping[str, tuple[tuple[AnyError, ...], tuple[int, ...]]] | None = None,
+    inherited: Mapping[str, InheritedResponses] | None = None,
 ) -> dict[str, JsonValue]:
     result = copy.deepcopy(document)
     components = result.setdefault("components", {}).setdefault("schemas", {})
@@ -185,7 +198,7 @@ def _compile_document(  # noqa: C901, PLR0912, PLR0915 -- adds each document par
                 )
             identities = stream.pop("errorIds", [])
             if inherited is not None and path in inherited:
-                shared, _ = inherited[path]
+                shared = inherited[path].router_errors
                 identities = list(
                     dict.fromkeys((*identities, *(str(id(error)) for error in shared)))
                 )
@@ -214,12 +227,12 @@ def _compile_document(  # noqa: C901, PLR0912, PLR0915 -- adds each document par
         if inherited is not None and path in inherited:
             if operation.get("callbacks") == {}:
                 del operation["callbacks"]
-            shared, shared_statuses = inherited[path]
+            shared, shared_statuses, feature_errors = inherited[path]
             compose_inherited_responses(
                 path,
                 responses,
                 registry,
-                shared=(shared, shared_statuses),
+                shared=((*feature_errors, *shared), shared_statuses),
                 local=(_errors, http_statuses),
             )
             _errors, http_statuses, _success = contracts_from_responses(

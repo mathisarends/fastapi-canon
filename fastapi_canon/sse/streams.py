@@ -358,6 +358,5 @@ def _inherited_stream_errors(request: Request) -> tuple[AnyError, ...]:
     for _, route in iter_contract_routes(request.app.routes, include_mounts=False):
         match, _ = route.matches(request.scope)
         if match is Match.FULL:
-            errors, _ = inherited_contract(route)
-            return errors
+            return inherited_contract(route).router_errors
     return ()

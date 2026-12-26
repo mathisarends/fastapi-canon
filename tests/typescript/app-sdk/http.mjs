@@ -174,6 +174,9 @@ try {
   );
   for (const [status, type, run] of [
     [200, "text/plain", (client) => client.wire.shared()],
+    [201, "application/json", (client) => client.wire.shared()],
+    [201, "application/json", (client) => client.wire.result({ mode: "wild" })],
+    [302, "text/plain", (client) => client.wire.redirect()],
     [200, "application/json", (client) => client.wire.head()],
   ]) {
     let cancelled = false;
@@ -196,6 +199,89 @@ try {
     } finally {
       await client.close();
     }
+  }
+  for (const status of [200, 204, 304]) {
+    const client = createClient({
+      baseUrl,
+      fetch: async () => new Response(null, { status }),
+    });
+    try {
+      await assert.rejects(client.wire.shared(), ProtocolError);
+    } finally {
+      await client.close();
+    }
+  }
+  for (const denied of [true, false]) {
+    const attempts = [];
+    const client = createClient({
+      baseUrl,
+      fetch: async (_, { method }) => {
+        attempts.push(method);
+        if (attempts.length === 1 || (denied && method === "POST"))
+          return new Response(null, { status: 401 });
+        return Response.json({ base: "ok" });
+      },
+      auth: {
+        async onCredentialsExpired() {
+          await Promise.resolve();
+          const renewal = client.wire.body({
+            body: { contentType: "text/plain", value: "renew" },
+          });
+          if (denied) {
+            await assert.rejects(renewal, { status: 401 });
+            return false;
+          }
+          await renewal;
+        },
+      },
+    });
+    try {
+      const first = client.wire.shared({ signal: AbortSignal.timeout(3000) });
+      if (denied) await assert.rejects(first, { status: 401 });
+      else assert.equal((await first).base, "ok");
+      assert.equal((await client.wire.shared()).base, "ok");
+      assert.deepEqual(
+        attempts,
+        denied ? ["GET", "POST", "GET"] : ["GET", "POST", "GET", "GET"],
+      );
+    } finally {
+      await client.close();
+    }
+  }
+  const refreshing = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const renewed = Promise.withResolvers();
+  const requests = [];
+  const cancellable = createClient({
+    baseUrl,
+    fetch: async (_, { method }) => {
+      requests.push(method);
+      if (requests.length === 1) return new Response(null, { status: 401 });
+      return Response.json({ base: "ok" });
+    },
+    auth: {
+      async onCredentialsExpired() {
+        refreshing.resolve();
+        await resume.promise;
+        await cancellable.wire.body({
+          body: { contentType: "text/plain", value: "renew" },
+        });
+        renewed.resolve();
+      },
+    },
+  });
+  try {
+    const stop = new AbortController();
+    const waiting = cancellable.wire.shared({ signal: stop.signal });
+    await refreshing.promise;
+    stop.abort();
+    await assert.rejects(waiting, { name: "AbortError" });
+    resume.resolve();
+    await renewed.promise;
+    assert.equal((await cancellable.wire.shared()).base, "ok");
+    assert.deepEqual(requests, ["GET", "POST", "GET"]);
+  } finally {
+    await cancellable.close();
   }
   let credential = "expired";
   let renewal = "current";
