@@ -1,4 +1,8 @@
-import { problemFrom as carriedProblem, type Problem } from "./runtime/problem.js";
+import {
+  ProblemError,
+  problemFrom as carriedProblem,
+  type Problem,
+} from "./runtime/problem.js";
 
 /** The declared problem types of each code. */
 export interface ProblemByCode {
@@ -9,19 +13,40 @@ declare enum UndeclaredCode {
   Code = "",
 }
 
-type AnyProblem =
+type Carried =
   | ProblemByCode[keyof ProblemByCode]
   | (Problem & { code: UndeclaredCode });
 
 /** Return the Problem an error carries, or `null` for unrelated failures.
  * Pass a declared `code` to receive only that problem with its extensions.
  */
-export function problemFrom(error: unknown): AnyProblem | null;
+export function problemFrom(error: unknown): Carried | null;
 export function problemFrom<Code extends keyof ProblemByCode>(
   error: unknown,
   code: Code,
 ): ProblemByCode[Code] | null;
 export function problemFrom(error: unknown, code?: string): Problem | null {
   const problem = carriedProblem(error);
-  return code === undefined || problem?.code === code ? problem : null;
+  if (!problem || (code !== undefined && problem.code !== code)) return null;
+  return problem;
 }
+
+function forOperation<P extends Problem>(
+  ...matches: ((problem: Problem) => problem is P)[]
+) {
+  return (error: unknown): P | null => {
+    if (!(error instanceof ProblemError)) return null;
+    const problem = carriedProblem(error);
+    if (!problem) return null;
+    for (const match of matches) {
+      if (match(problem)) return problem;
+    }
+    return null;
+  };
+}
+
+export type MessagesHealthProblem = never;
+
+export const operations = {
+  MessagesHealthProblem: forOperation<MessagesHealthProblem>(),
+};

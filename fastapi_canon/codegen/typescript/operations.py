@@ -39,6 +39,7 @@ class SdkOperation:
     returns: str
     body: tuple[str, ...]
     imports: frozenset[str]
+    problem_type: str = ""
     doc: str = ""
     session: tuple[str, ...] | None = None
     connection: str | None = None
@@ -123,7 +124,7 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:  # n
         body=(
             call(
                 f"return Resource.context(this).http.{method}",
-                [target, options],
+                [target, options, "true"] if endpoint.idempotent else [target, options],
                 BODY_INDENT,
             ),
         ),

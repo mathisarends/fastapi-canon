@@ -11,8 +11,8 @@ export function createClient(config: ClientOptions): Client {
   const ctx = makeContext(config);
   const root = new Root(ctx);
   return {
-    streamPrompt: root.streamPrompt.bind(root),
-    streamRunEvents: root.streamRunEvents.bind(root),
+    streamPrompt: root.streamPrompt,
+    streamRunEvents: root.streamRunEvents,
     close: ctx.close,
     [Symbol.asyncDispose]: ctx.close,
   };

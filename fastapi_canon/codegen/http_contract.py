@@ -48,6 +48,7 @@ class HttpEndpoint:
     summary: str | None
     description: str | None
     deprecated: bool
+    idempotent: bool
     parameters: tuple[HttpParameter, ...]
     request: HttpRequest | None
     responses: Mapping[str, tuple[HttpContent, ...]]
@@ -125,6 +126,9 @@ def _endpoint(
     source = op.get("operationId")
     if not isinstance(source, str) or not source:
         raise UnsupportedContractError("Expected a non-empty operationId")
+    idempotent = op.get("x-canon-idempotent", False)
+    if not isinstance(idempotent, bool):
+        raise UnsupportedContractError("x-canon-idempotent must be a boolean")
     return HttpEndpoint(
         path=path,
         method=method,
@@ -132,6 +136,7 @@ def _endpoint(
         summary=op.get("summary"),
         description=op.get("description"),
         deprecated=op.get("deprecated") is True,
+        idempotent=idempotent,
         parameters=parameters,
         request=request,
         responses=_responses(document, op, method),

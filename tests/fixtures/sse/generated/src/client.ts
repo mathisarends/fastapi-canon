@@ -10,7 +10,7 @@ export function createClient(config: ClientOptions): Client {
   const ctx = makeContext(config);
   const root = new Root(ctx);
   return {
-    nestedEvents: root.nestedEvents.bind(root),
+    nestedEvents: root.nestedEvents,
     close: ctx.close,
     [Symbol.asyncDispose]: ctx.close,
   };

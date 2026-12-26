@@ -13,6 +13,31 @@ from fastapi_canon import (
 )
 
 
+def test_http_idempotence_is_declared_per_operation() -> None:
+    tasks = Router(prefix="/tasks")
+    extra = {"x-audit": "tasks"}
+
+    @tasks.put("/{task_id}", idempotent=True, openapi_extra=extra)
+    async def rename(task_id: int) -> int:
+        return task_id
+
+    @tasks.post("/", openapi_extra=extra)
+    async def create() -> int:
+        return 1
+
+    parent = Router(prefix="/api", include=[tasks])
+    app = Composition(features=[Feature(name="tasks", routers=[parent])]).build(
+        FastAPI()
+    )
+    document = export_contracts(app).openapi
+    assert document is not None
+    rename_op = document["paths"]["/api/tasks/{task_id}"]["put"]
+    assert rename_op["x-canon-idempotent"] is True
+    assert rename_op["x-audit"] == "tasks"
+    assert "x-canon-idempotent" not in document["paths"]["/api/tasks/"]["post"]
+    assert extra == {"x-audit": "tasks"}
+
+
 def test_one_router_exports_http_sse_and_websocket_with_effective_paths() -> None:
     called: list[str] = []
     projects = Router(namespace="projects")

@@ -876,3 +876,24 @@ def test_failed_graph_keeps_the_method_check_names_and_avoids_secondary_errors()
     assert methods(blocked) == dict.fromkeys(checks, "skipped")
     assert [issue.code for issue in blocked.issues] == ["canon.providers.E001"]
     assert not blocked.complete
+
+
+def test_injected_endpoint_that_cannot_be_inspected_names_the_failure() -> None:
+    async def source(service: MissingService) -> None:
+        return None
+
+    async def endpoint() -> None:
+        return None
+
+    source.__annotations__["service"] = "UndefinedService"
+    endpoint.__dict__.update(__dishka_injected__=True, __dishka_orig_func__=source)
+    app = installed_app()
+    app.get("/broken")(endpoint)
+    report = check_app(app)
+
+    [issue] = report.issues
+    assert issue.code == "canon.providers.E003"
+    assert issue.locations == ("GET /broken",)
+    assert "(ConfigurationError)" in issue.message
+    assert "UndefinedService" not in issue.message
+    assert not report.complete

@@ -95,8 +95,10 @@ export function sessionAuth(
     }
     return true;
   }
-  function fetchFor(transport: "http" | "sse"): typeof globalThis.fetch {
-    const request = config.fetch ?? globalThis.fetch;
+  function fetchFor(
+    transport: "http" | "sse",
+    request = config.fetch ?? globalThis.fetch,
+  ): typeof globalThis.fetch {
     const fetch: typeof globalThis.fetch = async (input, init) => {
       try {
         return await request(input, init);
