@@ -24,11 +24,8 @@ from starlette.routing import Route
 from starlette.types import Scope as ASGIScope
 
 from fastapi_canon import Composition, Feature, Router
-from fastapi_canon.integrations.opentelemetry import (
-    Instrumentation,
-    SdkProviders,
-    Telemetry,
-)
+from fastapi_canon.integrations import Instrumentation, Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders
 from tests.fixtures.telemetry import SpanCapture
 
 

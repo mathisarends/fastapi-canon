@@ -63,11 +63,13 @@ class Context:
         *,
         lazy: bool,
         open_connections: tuple[ConnectionName, ...] | None = None,
+        path_variables: Mapping[str, str] | None = None,
     ) -> ClientConnection[WebSocketClient, ConnectionName]:
         return WebSocketClient.connect(
             lazy=lazy,
             auth=self.auth,
             open_connections=open_connections,
+            path_variables=path_variables,
             **options,
         )
 

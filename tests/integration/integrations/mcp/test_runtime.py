@@ -30,11 +30,8 @@ from mcp.types import (
 
 from fastapi_canon import Composition, Error, Feature, Inject, Router
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.mcp import (
-    Mcp,
-    McpMount,
-    McpScope,
-)
+from fastapi_canon.integrations import Mcp, McpMount
+from fastapi_canon.integrations.mcp import McpScope
 from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.mcp import Service, Services, application, connected
 
@@ -509,7 +506,7 @@ async def test_shared_database_transactions_commit_and_rollback() -> None:
     from sqlalchemy import text
     from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-    from fastapi_canon.integrations.database import Database
+    from fastapi_canon.integrations import Database
 
     class Store:
         def __init__(self, session: AsyncSession) -> None:

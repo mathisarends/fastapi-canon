@@ -14,7 +14,7 @@ from starlette.types import Receive, Send
 from starlette.types import Scope as AsgiScope
 
 from fastapi_canon import Composition, Feature, Router
-from fastapi_canon.integrations.mcp import Mcp, McpMount
+from fastapi_canon.integrations import Mcp, McpMount
 
 
 class Service:

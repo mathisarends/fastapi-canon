@@ -4,16 +4,6 @@ from .errors import (
     GenerationError,
     UnsupportedContractError,
 )
-from .generators import (
-    ApplicationGenerator,
-    ClientLanguage,
-    Generator,
-    HttpClient,
-    Rendering,
-    TargetConfig,
-    contract_kinds,
-    load_generator,
-)
 from .identifiers import (
     operation_path,
     pascal_case,
@@ -24,6 +14,16 @@ from .identifiers import (
 )
 from .metadata import GenerationMetadata
 from .problems import python_problem_runtime
+from .registry import (
+    ApplicationGenerator,
+    ClientLanguage,
+    Generator,
+    HttpClient,
+    Rendering,
+    TargetConfig,
+    contract_kinds,
+    load_generator,
+)
 from .schema_emitter import SharedModels
 from .templating import python_import, template_environment
 from .writer import write_generated_files

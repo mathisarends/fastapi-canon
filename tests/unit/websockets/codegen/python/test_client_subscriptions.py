@@ -7,9 +7,9 @@ from typing import Annotated, Any, Literal, get_args, get_type_hints
 
 import pytest
 from fastapi_canon import Error, Router
+from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets.codegen import PythonClientOptions
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.testing import InMemorySocketFactory
 from pydantic import Field
 
 from tests.fixtures.contracts import contract_of

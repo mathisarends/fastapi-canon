@@ -10,7 +10,7 @@ from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 
 from fastapi_canon import Composition, Feature, Inject, Router
-from fastapi_canon.integrations.mcp import Mcp
+from fastapi_canon.integrations import Mcp
 
 
 class PortfolioService:
@@ -134,7 +134,7 @@ catch `DeclaredMcpError`.
 from fastmcp import FastMCP, Skill
 from fastmcp.skills.provider import SkillCatalogProvider
 
-from fastapi_canon.integrations.mcp import McpMount
+from fastapi_canon.integrations import McpMount
 
 review = Skill.from_package("myapp.portfolio", "skills/portfolio-review")
 skills = FastMCP("Portfolio", providers=[SkillCatalogProvider([review])])

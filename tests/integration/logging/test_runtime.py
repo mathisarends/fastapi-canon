@@ -22,9 +22,14 @@ from structlog.contextvars import bind_contextvars, bound_contextvars, get_conte
 from fastapi_canon import Composition, Feature, Router, Service, WebSocket, inspect_app
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
-from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
-from fastapi_canon.integrations.settings import Settings
-from fastapi_canon.logging import Logging, Redaction, RequestLogging
+from fastapi_canon.integrations import (
+    Logging,
+    Redaction,
+    RequestLogging,
+    Settings,
+    Telemetry,
+)
+from fastapi_canon.integrations.opentelemetry import SdkProviders
 from tests.fixtures.telemetry import SpanCapture
 
 logger = structlog.get_logger(__name__)

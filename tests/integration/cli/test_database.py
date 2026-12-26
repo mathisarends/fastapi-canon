@@ -14,7 +14,7 @@ def test_database_target_loads_dotted_attributes(
 ) -> None:
     (tmp_path / "nested_database.py").write_text(
         "from types import SimpleNamespace\n"
-        "from fastapi_canon.integrations.database import Database\n"
+        "from fastapi_canon.integrations import Database\n"
         "from sqlalchemy import Column, Integer, MetaData, Table\n"
         "from fastapi_canon import Feature\n"
         "items = Table('items', MetaData(), Column('id', Integer, primary_key=True))\n"
@@ -44,7 +44,7 @@ def test_offline_tables_include_schema_owners_outside_the_worker(
         "from fastapi import FastAPI\n"
         "from sqlalchemy import Column, ForeignKey, Integer, MetaData, Table\n"
         "from fastapi_canon import Composition, Feature\n"
-        "from fastapi_canon.integrations.database import Database\n"
+        "from fastapi_canon.integrations import Database\n"
         "users = Table('users', MetaData(), Column('id', Integer, primary_key=True))\n"
         "jobs = Table('jobs', MetaData(), Column('owner', Integer, ForeignKey('users.id')))\n"
         "accounts = Feature(name='accounts', tables=[users])\n"
@@ -80,7 +80,7 @@ def test_partial_runtime_cannot_accidentally_generate_a_drop(
         "from fastapi import FastAPI\n"
         "from sqlalchemy import Column, Integer, MetaData, Table\n"
         "from fastapi_canon import Composition, Feature\n"
-        "from fastapi_canon.integrations.database import AlembicMigrations, Database\n"
+        "from fastapi_canon.integrations import AlembicMigrations, Database\n"
         "def feature(name):\n"
         "    table = Table(name, MetaData(), Column('id', Integer, primary_key=True))\n"
         "    return Feature(name=name, tables=[table])\n"
@@ -149,7 +149,7 @@ def test_installed_command_keeps_the_working_directory(tmp_path: Path) -> None:
         "from contextlib import contextmanager\n"
         "from pathlib import Path\n"
         "from sqlalchemy import MetaData, Table, Column, String, event\n"
-        "from fastapi_canon.integrations.database import Database, AlembicMigrations\n"
+        "from fastapi_canon.integrations import Database, AlembicMigrations\n"
         "def record(message):\n"
         "    with Path('engine-lifecycle.txt').open('a') as output:\n"
         "        output.write(message + '\\n')\n"
@@ -232,7 +232,7 @@ def test_shared_configuration_names_the_target_and_ordered_revisions(
     )
     (tmp_path / "ordered.py").write_text(
         "from sqlalchemy import Column, MetaData, String, Table\n"
-        "from fastapi_canon.integrations.database import AlembicMigrations, Database\n"
+        "from fastapi_canon.integrations import AlembicMigrations, Database\n"
         "metadata = MetaData()\n"
         'Table("items", metadata, Column("name", String, primary_key=True))\n'
         f"database = Database(url={'sqlite:///' + str(tmp_path / 'ordered.db')!r}, "
@@ -277,7 +277,7 @@ def test_unrelated_settings_and_a_retired_column_do_not_block_the_command(
     )
     (tmp_path / "contracted.py").write_text(
         "from sqlalchemy import Column, Integer, MetaData, String, Table\n"
-        "from fastapi_canon.integrations.database import AlembicMigrations, Database\n"
+        "from fastapi_canon.integrations import AlembicMigrations, Database\n"
         "def database(*columns):\n"
         "    metadata = MetaData()\n"
         "    Table('users', metadata, Column('id', Integer, primary_key=True), *columns)\n"
@@ -362,7 +362,7 @@ def test_application_target_migrates_the_tables_its_features_contribute(
         "from fastapi import FastAPI\n"
         "from sqlalchemy import Column, MetaData, String, Table\n"
         "from fastapi_canon import Composition, Feature\n"
-        "from fastapi_canon.integrations.database import (\n"
+        "from fastapi_canon.integrations import (\n"
         "    AlembicMigrations, Database)\n"
         "metadata = MetaData()\n"
         'items = Table("items", metadata, Column("name", String, primary_key=True))\n'
@@ -424,7 +424,7 @@ def test_composed_tables_keep_foreign_keys_of_a_default_schema(tmp_path: Path) -
         "from fastapi import FastAPI\n"
         "from sqlalchemy import Column, ForeignKey, Integer, MetaData, Table\n"
         "from fastapi_canon import Composition, Feature\n"
-        "from fastapi_canon.integrations.database import (\n"
+        "from fastapi_canon.integrations import (\n"
         "    AlembicMigrations, Database\n"
         ")\n"
         'metadata = MetaData(schema="main")\n'

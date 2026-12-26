@@ -3,7 +3,7 @@ from typing import Literal
 import pytest
 from pydantic import BaseModel
 
-from fastapi_canon.integrations.webrtc import IceServer
+from fastapi_canon.integrations import IceServer
 
 
 class LiveSession(BaseModel):

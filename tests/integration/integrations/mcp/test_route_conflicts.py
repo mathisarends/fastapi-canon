@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from fastapi_canon import Composition, Feature
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.mcp import Mcp
+from fastapi_canon.integrations import Mcp
 
 
 @pytest.mark.parametrize("path", ["/mcp", "/mcp/", "/{rest:path}"])

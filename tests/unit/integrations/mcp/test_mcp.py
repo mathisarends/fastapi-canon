@@ -8,7 +8,7 @@ def test_core_and_mcp_declarations_do_not_load_fastmcp() -> None:
             sys.executable,
             "-I",
             "-c",
-            "import sys; from fastapi_canon import Composition, Feature; from fastapi_canon.integrations.mcp import Mcp, McpScope; assert not any(name == 'fastmcp' or name.startswith('fastmcp.') for name in sys.modules); assert Feature(name='core').all_integrations == (); assert Mcp().path == '/mcp'; print('lazy imports verified')",
+            "import sys; from fastapi_canon import Composition, Feature; from fastapi_canon.integrations import Mcp; from fastapi_canon.integrations.mcp import McpScope; assert not any(name == 'fastmcp' or name.startswith('fastmcp.') for name in sys.modules); assert Feature(name='core').all_integrations == (); assert Mcp().path == '/mcp'; print('lazy imports verified')",
         ],
         capture_output=True,
         text=True,

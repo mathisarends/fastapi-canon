@@ -9,8 +9,8 @@ import httpx2
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 from fastapi_canon import Composition, Feature, Inject, Router
-from fastapi_canon.integrations.database import Database
-from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
+from fastapi_canon.integrations import Database, Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders
 from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter
 from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
 from opentelemetry.sdk._logs import LoggerProvider

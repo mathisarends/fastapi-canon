@@ -8,7 +8,8 @@ Trace requests, services and queries with OpenTelemetry. For logs, see
 Install `fastapi-canon[otel]`.
 
 ```python
-from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry, console
+from fastapi_canon.integrations import Instrumentation, Telemetry
+from fastapi_canon.integrations.opentelemetry import console
 
 tasks = Feature(
     name="tasks",
@@ -52,10 +53,10 @@ from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 
 from fastapi_canon import Service
+from fastapi_canon.integrations import Telemetry
 from fastapi_canon.integrations.opentelemetry import (
     SdkFactory,
     SdkProviders,
-    Telemetry,
     service_resource,
 )
 
@@ -80,7 +81,8 @@ With `fastapi-canon[otel-httpx,otel-sqlalchemy]`, Canon traces provided clients 
 automatically. Choose adapters yourself, or pass `resources=()` to turn it off:
 
 ```python
-from fastapi_canon.integrations.opentelemetry import ResourceInstrumentation, Telemetry
+from fastapi_canon.integrations import Telemetry
+from fastapi_canon.integrations.opentelemetry import ResourceInstrumentation
 from fastapi_canon.integrations.opentelemetry.httpx import (
     HttpxClients,
     instrument_httpx,

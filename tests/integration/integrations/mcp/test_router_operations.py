@@ -24,7 +24,7 @@ from fastapi_canon import (
     gate,
 )
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
-from fastapi_canon.integrations.mcp import Mcp
+from fastapi_canon.integrations import Mcp
 from tests.fixtures.mcp import connected
 
 

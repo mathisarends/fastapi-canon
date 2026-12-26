@@ -25,7 +25,7 @@ from fastapi_canon import (
     Scoped,
     ServiceScope,
 )
-from fastapi_canon.integrations.database import Database
+from fastapi_canon.integrations import Database
 
 
 @pytest.mark.parametrize(

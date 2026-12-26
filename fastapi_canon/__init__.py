@@ -21,18 +21,13 @@ if TYPE_CHECKING:
     from .error.error import Error
     from .response import CanonResponse, ResponseHeaders
     from .routing import (
-        APIRouteKwargs,
         BinaryBody,
         Gate,
-        IncludeRouterKwargs,
         Inject,
-        RouteKwargs,
         authenticated,
         gate,
     )
-    from .routing.websocket_router import RouterKwargs
     from .service import Service
-    from .websocket_kwargs import SocketRouteKwargs, StreamRouteKwargs, WebSocketKwargs
     from .websockets.websocket import WebSocket
 else:
 
@@ -41,10 +36,6 @@ else:
             raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
         if name == "WebSocket":
             module = "websockets.websocket"
-        elif name == "RouterKwargs":
-            module = "routing.websocket_router"
-        elif name in {"SocketRouteKwargs", "StreamRouteKwargs", "WebSocketKwargs"}:
-            module = "websocket_kwargs"
         elif name == "export_contracts":
             module = "contracts.export"
         elif name == "Service":
@@ -54,12 +45,9 @@ else:
         elif name in {"CanonResponse", "ResponseHeaders"}:
             module = "response"
         elif name in {
-            "APIRouteKwargs",
             "BinaryBody",
             "Gate",
-            "IncludeRouterKwargs",
             "Inject",
-            "RouteKwargs",
             "authenticated",
             "gate",
         }:
@@ -72,7 +60,6 @@ else:
 
 
 __all__ = [
-    "APIRouteKwargs",
     "Background",
     "BackgroundOptions",
     "BinaryBody",
@@ -83,19 +70,13 @@ __all__ = [
     "ErrorOptions",
     "Feature",
     "Gate",
-    "IncludeRouterKwargs",
     "Inject",
     "ResponseHeaders",
-    "RouteKwargs",
     "Router",
-    "RouterKwargs",
     "Scoped",
     "Service",
     "ServiceScope",
-    "SocketRouteKwargs",
-    "StreamRouteKwargs",
     "WebSocket",
-    "WebSocketKwargs",
     "__version__",
     "authenticated",
     "check_app",

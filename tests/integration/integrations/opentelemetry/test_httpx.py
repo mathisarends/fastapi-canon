@@ -20,7 +20,8 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
+from fastapi_canon.integrations import Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders
 from fastapi_canon.integrations.opentelemetry.httpx import instrument_httpx
 from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.telemetry import SpanCapture
@@ -240,7 +241,8 @@ def test_disabled_adapters_and_standalone_configuration_import_no_optional_runti
                 if fullname.split('.')[0] in {'opentelemetry', 'httpx', 'httpx2', 'sqlalchemy'}:
                     raise ModuleNotFoundError('optional runtime unavailable', name=fullname)
         sys.meta_path.insert(0, BlockOptional())
-        from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
+        from fastapi_canon.integrations import Telemetry
+        from fastapi_canon.integrations.opentelemetry import SdkProviders
         from fastapi_canon.integrations.opentelemetry.httpx import instrument_httpx
         from fastapi_canon.integrations.opentelemetry.sqlalchemy import SqlAlchemyEngines, instrument_sqlalchemy
         options = Telemetry.disabled()

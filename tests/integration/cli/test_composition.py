@@ -224,7 +224,7 @@ def test_cli_inspect_lists_ports_without_loading_adapters_of_disabled_telemetry(
         from dishka import Provider, Scope
         from fastapi import FastAPI
         from fastapi_canon import Composition, Feature
-        from fastapi_canon.integrations.opentelemetry import Telemetry
+        from fastapi_canon.integrations import Telemetry
 
         class Quotes:
             async def latest(self) -> None:
@@ -908,7 +908,7 @@ def _inspect_mcp_app(tmp_path: Path, output: str) -> str:
         dedent("""
         from fastapi import FastAPI
         from fastapi_canon import Composition, Error, Feature, Router, gate
-        from fastapi_canon.integrations.mcp import Mcp
+        from fastapi_canon.integrations import Mcp
 
         class RoomMissing(Exception): ...
 

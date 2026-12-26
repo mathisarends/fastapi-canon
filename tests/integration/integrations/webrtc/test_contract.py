@@ -21,12 +21,8 @@ from fastapi_canon import (
     inspect_app,
 )
 from fastapi_canon.contracts import ContractSelection
-from fastapi_canon.integrations.webrtc import (
-    IceServer,
-    Peer,
-    PeerEvent,
-    WebRTC,
-)
+from fastapi_canon.integrations import IceServer, Peer, WebRTC
+from fastapi_canon.integrations.webrtc import PeerEvent
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.codegen import TypeScriptClientOptions
 from tests.fixtures.websocket_runtime import write_typescript_runtime

@@ -29,12 +29,8 @@ from sqlalchemy.schema import DropSchema
 from fastapi_canon import Composition, Feature
 from fastapi_canon.diagnostics import CheckReport
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.integrations.database import (
-    AlembicMigrations,
-    Database,
-    MigrationError,
-    SchemaCleanupError,
-)
+from fastapi_canon.integrations import AlembicMigrations, Database
+from fastapi_canon.integrations.database import MigrationError, SchemaCleanupError
 
 
 class Schema(DeclarativeBase):

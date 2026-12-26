@@ -1,10 +1,10 @@
 import pytest
+from fastapi_canon.testing import WebSocketTestClient
 from fastapi_canon.websockets.testing import (
     CallFailed,
     HandshakeRejected,
     InMemorySocket,
     SocketClosed,
-    WebSocketTestClient,
 )
 
 __all__ = [

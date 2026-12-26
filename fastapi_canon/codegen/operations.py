@@ -8,9 +8,9 @@ from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.openapi import retain_referenced_schemas
 
 from .errors import ClientNameError, GenerationError, UnsupportedContractError
-from .generators import TargetConfig
 from .http_contract import HTTP_METHODS, success_media
 from .openapi import ContractError, is_event_stream, resolve_ref, validate_contract
+from .registry import TargetConfig
 
 
 class SdkOperations:

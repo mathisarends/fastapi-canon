@@ -31,13 +31,8 @@ from fastapi_canon import (
     export_contracts,
 )
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.opentelemetry import (
-    Instrumentation,
-    SdkProviders,
-    Telemetry,
-    service_resource,
-)
-from fastapi_canon.logging import Logging
+from fastapi_canon.integrations import Instrumentation, Logging, Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders, service_resource
 
 if TYPE_CHECKING:
     import fastapi_canon as typing_only

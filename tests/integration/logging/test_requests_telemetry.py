@@ -7,7 +7,8 @@ from fastapi import FastAPI
 from opentelemetry.trace import SpanKind
 
 from fastapi_canon import Composition, Feature
-from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
+from fastapi_canon.integrations import Telemetry
+from fastapi_canon.integrations.opentelemetry import SdkProviders
 from tests.fixtures.telemetry import SpanCapture
 
 

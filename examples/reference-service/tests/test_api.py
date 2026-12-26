@@ -6,8 +6,7 @@ from uuid import UUID
 
 import pytest
 from fastapi import FastAPI
-from fastapi_canon.cli import main
-from fastapi_canon.integrations.database import Database
+from fastapi_canon.integrations import Database
 from fastapi_canon.testing import Services, running
 from httpx import ASGITransport, AsyncClient
 
@@ -17,18 +16,23 @@ from app.main import composition, create_app
 
 
 def test_composition_passes_preflight() -> None:
-    assert (
-        main(
-            [
-                "check",
-                "composition",
-                "--composition",
-                "app.main:composition",
-                "--require-complete",
-            ]
-        )
-        == 0
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "fastapi_canon",
+            "check",
+            "composition",
+            "--composition",
+            "app.main:composition",
+            "--require-complete",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
     )
+    assert result.returncode == 0, result.stdout + result.stderr
 
 
 def test_checked_in_migrations_match_the_task_model(

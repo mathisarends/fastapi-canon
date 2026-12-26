@@ -72,26 +72,40 @@ _CONNECTIONS = {
 }
 
 
+@dataclass(frozen=True, slots=True)
+class _DeclaredEndpoint:
+    """Fills the URL when a connection opens, so unused ones need no variables."""
+
+    connection: ConnectionName
+    info: WebSocketConnectionInfo
+    values: Mapping[str, str | None]
+
+    @property
+    def url(self) -> str:
+        return self.info.resolve(
+            {
+                name: value
+                for name, value in self.values.items()
+                if name in self.info.variables and value is not None
+            }
+        )
+
+    @property
+    def subprotocols(self) -> tuple[str, ...]:
+        return self.info.transport.subprotocols if self.info.transport else ()
+
+
 def endpoint(
     connection: ConnectionName, values: Mapping[str, str | None] | None = None
 ) -> Endpoint:
     """Resolve one declared connection, ignoring variables it does not declare."""
-    info = _CONNECTIONS[connection]
-    supplied = {
-        name: value
-        for name, value in (values or {}).items()
-        if name in info.variables and value is not None
-    }
-    return Endpoint(
-        connection=connection,
-        url=info.resolve(supplied),
-        subprotocols=info.transport.subprotocols if info.transport else (),
-    )
+    declared = _DeclaredEndpoint(connection, _CONNECTIONS[connection], values or {})
+    return Endpoint(connection, declared.url, declared.subprotocols)
 
 
 def browser(
     *,
-    base_url: str = "{baseUrl}",
+    base_url: str,
 ) -> Endpoint:
     return endpoint(
         ConnectionName.BROWSER,
@@ -103,7 +117,7 @@ def browser(
 
 def production(
     *,
-    base_url: str = "{baseUrl}",
+    base_url: str,
 ) -> Endpoint:
     return endpoint(
         ConnectionName.PRODUCTION,
@@ -115,7 +129,7 @@ def production(
 
 def streaming(
     *,
-    base_url: str = "{baseUrl}",
+    base_url: str,
 ) -> Endpoint:
     return endpoint(
         ConnectionName.STREAMING,
@@ -128,10 +142,11 @@ def streaming(
 def resolve_endpoints(
     variables: Mapping[str, str | None] | None = None,
     overrides: Mapping[ConnectionName, str | Endpoint] | None = None,
-) -> tuple[Endpoint, ...]:
-    """Resolve every declared connection, then apply the caller's overrides."""
-    resolved = {
-        connection: endpoint(connection, variables) for connection in _CONNECTIONS
+) -> tuple[Endpoint | _DeclaredEndpoint, ...]:
+    """Describe every declared connection, then apply the caller's overrides."""
+    resolved: dict[ConnectionName, Endpoint | _DeclaredEndpoint] = {
+        connection: _DeclaredEndpoint(connection, info, variables or {})
+        for connection, info in _CONNECTIONS.items()
     }
     for connection, override in (overrides or {}).items():
         if connection not in resolved:
@@ -143,7 +158,11 @@ def resolve_endpoints(
         resolved[connection] = (
             override
             if isinstance(override, Endpoint)
-            else replace(resolved[connection], url=_websocket_url(override))
+            else _DeclaredEndpoint(
+                connection,
+                replace(_CONNECTIONS[connection], url=_websocket_url(override)),
+                variables or {},
+            )
         )
     return tuple(resolved.values())
 

@@ -2,6 +2,30 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+Update [public imports](docs/21-public-api.md). Move only the names in this table.
+Other specialized imports stay where they are.
+
+| Import these names | From |
+| --- | --- |
+| `Database`, `AlembicMigrations`, `Settings` | `fastapi_canon.integrations` |
+| `Logging`, `RequestLogging`, `Redaction`, `Telemetry`, `Instrumentation` | `fastapi_canon.integrations` |
+| `Mcp`, `McpMount`, `WebRTC`, `Peer`, `IceServer` | `fastapi_canon.integrations` |
+| `WebSocketTestClient`, `InMemorySocketFactory`, `SocketFaults` | `fastapi_canon.testing` |
+| `Generator`, `Rendering`, `TargetConfig` | `fastapi_canon.codegen` |
+
+Replace `Composition(features=features, overrides=[FakeProvider])` with
+`Composition(features=features).override(FakeProvider)`. For a dynamic sequence,
+call `composition.override(*sources)` only when `sources` is nonempty.
+
+Remove imports of `RouterKwargs`, `RouteKwargs`, `APIRouteKwargs`,
+`IncludeRouterKwargs`, `WebSocketKwargs`, `SocketRouteKwargs` and `StreamRouteKwargs`.
+Pass keywords directly. In wrappers, declare the accepted parameters or use a
+local `TypedDict` for shared options.
+
 ## 0.47.0 - 2026-12-25
 
 ### Breaking changes
@@ -216,6 +240,9 @@ streams and gates. After a graph failure, expect dependent checks to be `skipped
 - Use exported Python `StrEnum` members for string enums in HTTP models even without SSE.
   Pass `ProjectStatus.READY` and read `status.value` for the wire string.
   Handle invalid SSE arguments at the method call.
+- Regenerate Python SDKs to [send several files](docs/08-file-transfers.md#uploads) and
+  omit `None` in multipart forms. Fix the `body` fields type checkers now report and
+  annotate stored bodies with the generated form, e.g. `FilesUploadForm`.
 
 #### Credentials and lifecycle
 
@@ -241,6 +268,18 @@ streams and gates. After a graph failure, expect dependent checks to be `skipped
 
 #### WebSocket connections and streams
 
+- For a router whose WebSocket path has variables, such as
+  `WebSocket("/{project_id}/session")`, open a connection per value. Regenerate clients.
+
+  | Replace | With |
+  | --- | --- |
+  | `WebSocketOptions(project_id="42")` and `api.projects.rename(...)` | `async with api.projects.connect(project_id="42") as project:` and `project.rename(...)` |
+  | `websocket: { projectId: "42" }` and `api.projects.rename(...)` | `await using project = await api.projects.connect({ projectId: "42" })` and `project.rename(...)` |
+
+  Set `namespace=` on such routers and those they include. Pass `reconnect` to `connect()`.
+  Rename variables called `reconnect` or `on_state_change`. Pass sockets and binary
+  streams their own path variables on each call. Pass raw values, since clients
+  percent-encode them. Stop passing `.` and `..`.
 - In SDKs replace `ServerName`, `servers`, `server`, `open_servers`, `WebSocketServerInfo`,
   `WebSocketServerVariable` and `ServerVariables` with `ConnectionName`, `connections`,
   `connection`, `open_connections`, `WebSocketConnectionInfo`, `WebSocketConnectionVariable`
@@ -322,9 +361,12 @@ Import [SDK errors](docs/06-codegen.md#errors-in-clients) from the package root.
   streams to their subscribers and close clients with pending requests.
 - `fastapi-canon explain` uses current API names and working guide links, for
   example `fastapi-canon explain canon.providers.E004` for WebRTC sessions.
+- Regenerate SDKs that declare `http_statuses=`. Any number of statuses generates, and
+  undeclared ones raise `ProblemError` instead of `ProtocolError`.
 - Sockets, binary streams and router-owned connections without `version=` use the
   [contract version](docs/websockets/01-methods-and-namespaces.md#contract-version)
   of `Composition(websocket=WebSocket(version=2))`. Regenerate clients whose version changes.
+- Parallel calls on one WebSocket connection share their SESSION services.
 
 ## 0.46.0 - 2026-12-25
 

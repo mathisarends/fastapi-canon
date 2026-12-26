@@ -146,7 +146,7 @@ architecture:
       may_depend_on: [values, logging]
       third_party:
         allow: [pydantic, pydantic_settings, structlog, opentelemetry]
-      modules: [fastapi_canon.integrations.settings]
+      modules: [fastapi_canon.integrations.environment]
     integration-config:
       may_depend_on: [values, responses, adapters, routing, extension, logging, composition,
             persistence, telemetry, websocket, mcp, sse]
@@ -317,7 +317,7 @@ architecture:
     transitive: true
   importers:
     pydantic_settings:
-      only: [fastapi_canon.integrations.settings, app.settings, app.authentication.infrastructure.settings]
+      only: [fastapi_canon.integrations.environment, app.settings, app.authentication.infrastructure.settings]
       indirect: allow
     typing_extensions:
       only: [fastapi_canon.routing.http, fastapi_canon.websockets.sockets]
@@ -331,6 +331,8 @@ architecture:
       - fastapi_canon.contracts
       - fastapi_canon.openapi
       - fastapi_canon.integration
+      - fastapi_canon.integrations
+      - fastapi_canon.testing
       - fastapi_canon.logging
       - fastapi_canon.sse
       - fastapi_canon.websockets
@@ -348,8 +350,8 @@ architecture:
       min_importers_to_export: 3
       test_access: mirrored
       required: [error, composition, routing, cli, contracts, diagnostics, logging, openapi, response, sse, websockets]
-      public: [., error, diagnostics, errors, logging, openapi, contracts, integration, integrations.**,
-        sse.**, websockets.**, codegen.generators, cli, testing]
+      public: [., error, diagnostics, errors, logging, openapi, contracts, integration, integrations, integrations.**,
+        sse.**, websockets.**, codegen, cli, testing]
     error-models:
       match: fastapi_canon.error
       min_importers_to_export: 3

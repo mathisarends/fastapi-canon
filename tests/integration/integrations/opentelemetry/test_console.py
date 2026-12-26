@@ -6,7 +6,8 @@ from fastapi import FastAPI
 
 from fastapi_canon import Composition, Feature, Router, Service
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.opentelemetry import Telemetry, console
+from fastapi_canon.integrations import Telemetry
+from fastapi_canon.integrations.opentelemetry import console
 
 
 async def test_console_prints_spans_under_the_service_name(

@@ -1,10 +1,10 @@
 import asyncio
 from contextlib import asynccontextmanager, contextmanager
 
+from fastapi_canon.testing import SocketFaults
 from fastapi_canon.websockets import runtime
 from fastapi_canon.websockets.middleware import serving_scope
 from fastapi_canon.websockets.options import ServeOptions
-from fastapi_canon.websockets.testing import SocketFaults
 
 
 async def serve(service, socket, options=None):

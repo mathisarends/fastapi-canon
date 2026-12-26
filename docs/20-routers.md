@@ -121,7 +121,20 @@ Call both operations on `/projects/42/session`:
 {"jsonrpc":"2.0","id":1,"method":"projects.rename","params":{"title":"Updated"}}
 ```
 
-Included routers join the nearest parent's connection.
+[Generated clients](06-codegen.md#websocket-connections) open one connection per project:
+
+```python
+async with api.projects.connect(project_id="42") as project:
+    await project.rename(title="Updated")
+```
+
+```ts
+await using project = await api.projects.connect({ projectId: "42" });
+await project.rename({ title: "Updated" });
+```
+
+Included routers join the nearest parent's connection. Call their operations through
+`api.tasks.connect(project_id="42")`.
 
 ## Protect WebSocket operations
 
@@ -168,35 +181,22 @@ async def changes(project_id: int) -> AsyncIterator[ProjectEvent]:
 - Recheck permissions that can change in long-running handlers.
 - Inject services with `Inject[T]`. `Depends` only runs for HTTP and handshakes.
 
-## Typed HTTP options
-
-Type wrappers with `RouterKwargs`, `RouteKwargs`, `APIRouteKwargs` or `IncludeRouterKwargs`:
-
-```python
-from typing import Unpack
-
-from fastapi_canon import Router, RouterKwargs
-
-
-def routes(**kwargs: Unpack[RouterKwargs]) -> Router:
-    return Router(**kwargs)
-
-
-router = routes(namespace="projects", prefix="/v1", requires=signed_in)
-```
-
 ## Share WebSocket connection options
 
 ```python
-from fastapi_canon import Router, WebSocket, WebSocketKwargs
+from fastapi_canon import Router, WebSocket
 from fastapi_canon.websockets import Limits
 
-shared: WebSocketKwargs = {"limits": Limits(), "middleware": [audit]}
-projects = Router(namespace="projects", websocket=WebSocket("/session", **shared))
-tasks = Router(namespace="tasks", websocket=WebSocket("/tasks/session", **shared))
-```
+limits = Limits()
 
-Use `SocketRouteKwargs` for `router.socket` and `StreamRouteKwargs` for `router.stream`.
+
+def connection(path: str) -> WebSocket:
+    return WebSocket(path, limits=limits, middleware=[audit])
+
+
+projects = Router(namespace="projects", websocket=connection("/session"))
+tasks = Router(namespace="tasks", websocket=connection("/tasks/session"))
+```
 
 ## Typed callable endpoints
 

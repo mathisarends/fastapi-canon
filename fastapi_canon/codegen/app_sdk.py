@@ -5,10 +5,10 @@ from functools import partial
 from pathlib import Path
 from typing import Any
 
-from .generators import Rendering, TargetConfig
 from .metadata import GenerationMetadata
 from .models import SdkModels, require_discriminator_tags
 from .operations import SdkOperations
+from .registry import Rendering, TargetConfig
 from .streams import sdk_streams
 from .writer import json_file, write_generated_files
 

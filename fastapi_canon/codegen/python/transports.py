@@ -1,4 +1,4 @@
-from fastapi_canon.codegen.generators import TargetConfig
+from fastapi_canon.codegen import TargetConfig
 from fastapi_canon.codegen.identifiers import python_identifier
 from fastapi_canon.codegen.openapi import PythonModels
 from fastapi_canon.codegen.templating import python_import
@@ -47,7 +47,7 @@ def stream_transport(
     transports.files["models.py"] = files.pop("models.py")
     files["models.py"] = exports("..models", tuple(sorted(models.declarations)))
     files["problem.py"] = exports("..http_errors", ("PROBLEMS",)) + exports(
-        "..problem", (*PROBLEM_EXPORTS, "HttpError")
+        "..problem", (*PROBLEM_EXPORTS, "HttpError", "problem_uri")
     )
     for name, text in files.items():
         transports.files[f"sse/{name}"] = text

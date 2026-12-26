@@ -33,6 +33,12 @@ from .settings import (
 type OverrideSource = Provider | Callable[[], Provider] | GateResult
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class TestSettings:
+    overrides: tuple[OverrideSource, ...] = ()
+    declared: CompositionConfig | None = field(default=None, repr=False, compare=False)
+
+
 @dataclass(frozen=True, slots=True, init=False)
 class CompositionConfig:
     bundles: tuple[Bundle, ...]
@@ -53,10 +59,17 @@ class CompositionConfig:
     service: Service | None
     logging: Logging | None
     request_logging: bool
-    overrides: tuple[OverrideSource, ...]
     middleware: tuple[Middleware, ...]
     outer_middleware: tuple[Middleware, ...]
-    declared: CompositionConfig | None = field(init=False, repr=False, compare=False)
+    _testing: TestSettings
+
+    @property
+    def overrides(self) -> tuple[OverrideSource, ...]:
+        return self._testing.overrides
+
+    @property
+    def declared(self) -> CompositionConfig | None:
+        return self._testing.declared
 
 
 def composition_routers(composition: CompositionConfig) -> tuple[APIRouter, ...]:
@@ -87,10 +100,6 @@ def extend_overrides(
         raise FeatureConfigurationError(
             "override expects at least one provider or gate result"
         )
-    return unique_overrides((*existing, *sources))
-
-
-def unique_overrides(sources: Sequence[OverrideSource]) -> tuple[OverrideSource, ...]:
     for source in sources:
         raw_source: object = source
         if isinstance(raw_source, Gate):
@@ -98,7 +107,7 @@ def unique_overrides(sources: Sequence[OverrideSource]) -> tuple[OverrideSource,
                 f"Composition overrides contain gate {raw_source.name!r} without a "
                 f"result. Pass {raw_source.name}.returning(value) instead."
             )
-    return unique_provider_sources(sources, owner="Composition overrides")
+    return unique_provider_sources((*existing, *sources), owner="Composition overrides")
 
 
 def gate_results(overrides: Sequence[OverrideSource]) -> tuple[GateResult, ...]:

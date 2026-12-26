@@ -97,6 +97,7 @@ tasks = Router(namespace="tasks", include=[admin])
 | `Composition(websocket=WebSocket(...))` | The same one, with your path and settings |
 | `Router(websocket=WebSocket(...))` | Its own, for this router and the routers it includes |
 | `Router(websocket=WebSocket(..., session=True))` | Its own, opened anew for [each client session](#session-connections) |
+| `Router(websocket=WebSocket("/{project_id}/ws"))` | Its own, opened by clients with [`connect(project_id=...)`](../06-codegen.md#websocket-connections) |
 
 ```python
 tasks = Router(namespace="tasks")

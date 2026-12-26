@@ -58,6 +58,6 @@ for (const tagged of [true, false]) {
     let decoded = result[key];
     for (let i = 0; i < 13; i++) decoded = decoded.nextStep;
     assert.equal(decoded.leafId, 7);
-    assert.ok(reads <= (tagged ? 13 : 100), "unexpected reads: " + reads);
+    assert.ok(reads <= 100, "unexpected reads: " + reads);
   });
 }

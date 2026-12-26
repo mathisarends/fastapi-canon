@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fastapi_canon import Composition, Feature, Inject, Router, Scoped
-from fastapi_canon.integrations.database import Database
+from fastapi_canon.integrations import Database
 
 
 class Conversations:

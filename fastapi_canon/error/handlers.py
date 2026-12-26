@@ -293,6 +293,15 @@ async def _http_exception_handler(
     )
 
 
+def _submitted_body(
+    exception: RequestValidationError | WebSocketRequestValidationError,
+) -> object:
+    if not isinstance(exception, RequestValidationError):
+        return None
+    raised_by_fastapi = exception.endpoint_ctx is not None
+    return {} if exception.body is None and raised_by_fastapi else exception.body
+
+
 def _request_validation_handler(registry: ErrorCatalog) -> ExceptionHandler:
     async def handler(
         request: Request | WebSocket, exception: Exception
@@ -301,8 +310,9 @@ def _request_validation_handler(registry: ErrorCatalog) -> ExceptionHandler:
             exception, RequestValidationError | WebSocketRequestValidationError
         ):
             raise exception
-        body = exception.body if isinstance(exception, RequestValidationError) else None
-        issues = validation_issues(exception.errors(), inputs=body)
+        issues = validation_issues(
+            exception.errors(), inputs=_submitted_body(exception)
+        )
         payload: dict[str, JsonValue] = {
             "type": builtin_type(registry, "validation_error"),
             "title": "Request validation failed",

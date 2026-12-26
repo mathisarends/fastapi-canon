@@ -178,6 +178,7 @@ class WebSocketClient:
         middleware: Iterable[WebSocketClientMiddleware] = (),
         lazy: bool = False,
         open_connections: Iterable[ConnectionName] | None = None,
+        path_variables: Mapping[str, str] | None = None,
         reconnect: bool = False,
         reconnect_initial_delay_seconds: float = 0.25,
         reconnect_max_delay_seconds: float = 5.0,
@@ -244,7 +245,9 @@ class WebSocketClient:
             return opened
 
         pool = WebSocketTransportPool(
-            endpoints=resolve_endpoints(variables, overrides),
+            endpoints=resolve_endpoints(
+                {**variables, **(path_variables or {})}, overrides
+            ),
             auth=auth,
             transport_factory=open_transport,
             request_timeout_seconds=request_timeout_seconds,

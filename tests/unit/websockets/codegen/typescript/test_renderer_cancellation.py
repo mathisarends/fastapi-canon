@@ -6,9 +6,9 @@ from contextlib import asynccontextmanager
 from textwrap import dedent
 
 from fastapi_canon import Router
+from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets import Disconnect
 from fastapi_canon.websockets.definition import ServiceDefinition
-from fastapi_canon.websockets.testing import InMemorySocketFactory
 
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for

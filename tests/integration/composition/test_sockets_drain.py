@@ -8,8 +8,8 @@ from fastapi.testclient import TestClient
 
 from fastapi_canon import Composition, Feature, Inject, Router, WebSocket
 from fastapi_canon.errors import ContainerUnavailableError, FeatureConfigurationError
+from fastapi_canon.testing import WebSocketTestClient
 from fastapi_canon.websockets import Drain
-from fastapi_canon.websockets.testing import WebSocketTestClient
 
 
 class Settings:
