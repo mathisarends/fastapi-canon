@@ -100,7 +100,7 @@ def _notifier_client() -> httpx2.AsyncClient:
     )
 
 
-def create_tasks_app(  # smelt: ignore[visibility/prefer-private-symbol] -- external API
+def create_tasks_app(
     *,
     database: Database | None = None,
     telemetry: TelemetryFactory = _telemetry,
@@ -117,7 +117,6 @@ def create_tasks_app(  # smelt: ignore[visibility/prefer-private-symbol] -- exte
     return create_app(plan, title="Canon telemetry: tasks", lifespan=lifecycle)
 
 
-# smelt: ignore-next[visibility/prefer-private-symbol] -- external API
 def create_notifier_app(
     *,
     telemetry: TelemetryFactory = _telemetry,

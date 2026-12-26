@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any, ClassVar, Literal, Self
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    JsonValue,
     PrivateAttr,
     StrictInt,
     StrictStr,
@@ -39,8 +41,7 @@ class RequestEnvelope(WireSchema):
     # smelt: ignore-next[pydantic/mutable-field-in-frozen-model] -- one call owns it
     # smelt: ignore-next[typing/untyped-dict-field] -- each method owns its keys
     params: dict[str, Any] | list[Any] = Field(default_factory=dict)
-    # smelt: ignore-next[pydantic/mutable-field-in-frozen-model] -- a validated copy
-    meta: dict[str, str] | None = None
+    meta: Mapping[str, str] | None = None
 
     @field_validator("meta", mode="before")
     @classmethod
@@ -62,8 +63,7 @@ class CallProblemPayload(WireSchema):
     problem: Problem
 
     @field_serializer("problem")
-    # smelt: ignore-next[typing/untyped-dict-return] -- open problem extensions
-    def _serialize_problem(self, problem: Problem) -> dict[str, Any]:
+    def _serialize_problem(self, problem: Problem) -> dict[str, JsonValue]:
         return problem.as_dict()
 
 

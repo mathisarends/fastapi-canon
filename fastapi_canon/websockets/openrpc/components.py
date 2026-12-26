@@ -119,7 +119,7 @@ def components(
     return SchemaComponents(definitions, params_names, outputs, envelopes, inputs)
 
 
-# smelt: ignore-next[typing/untyped-dict-return] -- Python annotations as values
+# smelt: ignore-next[typing/untyped-dict-return] -- type names to types; TypeAdapter rejects a narrower union
 def _output_annotations(protocol: ServiceProtocol) -> dict[str, Any]:
     annotations: dict[str, Any] = {}
     for method in protocol.methods:

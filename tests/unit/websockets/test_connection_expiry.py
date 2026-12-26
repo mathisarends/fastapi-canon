@@ -146,9 +146,8 @@ async def test_expiry_can_be_renewed_or_removed_and_disconnect_cancels_timer(
 
 
 async def test_expiry_waits_for_the_wall_clock_deadline():
-    deadline = (
-        time() + 0.2
-    )  # smelt: ignore[tests/nondeterministic-data] -- tests the wall-clock deadline
+    # smelt: ignore-next[tests/nondeterministic-data] -- tests the wall-clock deadline
+    deadline = time() + 0.2
     app = app_expired_by_handler(deadline)
     async with served(app, "/raw") as (client, serving):
         await asyncio.wait_for(serving, 5)
