@@ -3,7 +3,7 @@ import json
 from collections.abc import AsyncIterator, Iterator
 from dataclasses import FrozenInstanceError, asdict
 from functools import wraps
-from typing import Annotated
+from typing import Annotated, cast
 
 import pytest
 from dishka import FromDishka, Provider, Scope, provide
@@ -26,7 +26,8 @@ from fastapi_canon import (
     inspect_app,
 )
 from fastapi_canon.diagnostics import WebSocketInfo
-from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
+from fastapi_canon.integrations import Peer
 
 
 class NotAuthenticated(Exception):
@@ -163,7 +164,7 @@ def test_inspect_requires_an_installation_and_keeps_a_snapshot() -> None:
     composition.build(app)
     snapshot = inspect_app(app)
     router.get("/later", operation_id="later")(lambda: "later")
-    assert inspect_app(app) == snapshot
+    assert inspect_app(app).operation_by_id("later").feature_name == "<application>"
     assert tuple(operation.operation_id for operation in snapshot.operations) == (
         "first",
     )
@@ -417,7 +418,7 @@ def test_sse_lookup_keeps_declarations_across_inclusion_and_injection(  # noqa: 
         yield "later"
 
     assert description.operations == (operation,)
-    assert inspect_app(app).operations == (operation,)
+    assert inspect_app(app).operation(later).feature_name == "<application>"
     with pytest.raises(LookupError, match="found 0"):
         description.operation(later)
 
@@ -590,6 +591,113 @@ def test_operations_list_their_effective_gates_on_every_transport() -> None:
     }
     assert [op.methods for op in projects.websocket_operations] == [("WEBSOCKET",)] * 3
     assert public_operations == {"health.get"}
+
+
+def test_application_routes_are_listed_apart_from_the_features() -> None:
+    class User:
+        pass
+
+    @authenticated(denied=Error(error=NotAuthenticated, status=401, code="login"))
+    async def signed_in() -> User:
+        return User()
+
+    async def native(socket: FastAPIWebSocket) -> None:
+        await socket.close()
+
+    probes = Router(prefix="/probes", namespace="probes")
+    probes.get("/live", operation_id="live")(lambda: "ok")
+    probes.get("/admin", operation_id="admin", requires=signed_in)(lambda: "ok")
+    projects = Router(prefix="/projects", namespace="projects", requires=signed_in)
+    projects.get("", operation_id="list")(list)
+
+    @projects.socket("/feed")
+    async def feed(message: str) -> str:
+        return message
+
+    app = FastAPI(dependencies=[Depends(require_project)])
+    app.include_router(probes)
+    Composition(
+        prefix="/api", features=[Feature(name="projects", routers=[projects])]
+    ).build(app)
+    app.get("/debug", operation_id="debug", include_in_schema=False)(native)
+    app.add_api_websocket_route("/raw", native, name="raw")
+
+    description = inspect_app(app)
+    declared, application = description.features
+    public = {
+        operation.operation_id
+        for feature in description.features
+        for operation in (*feature.operations, *feature.websocket_operations)
+        if not operation.gates
+    }
+
+    assert (declared.name, application.name) == ("projects", "<application>")
+    assert len(declared.operations) == len(declared.websocket_operations) == 1
+    assert len(application.operations) == 3
+    assert public == {"live", "debug", "raw"}
+    assert [op.path for op in application.operations if not op.gates] == [
+        "/probes/live",
+        "/debug",
+    ]
+    assert description.operation(native).path == "/debug"
+    assert {
+        (item.name.rsplit(".", 1)[-1], item.origin)
+        for op in application.operations
+        for item in op.dependencies
+        if not op.gates
+    } == {("require_project", "application")}
+
+
+@pytest.mark.parametrize("inherited", [False, True])
+def test_late_route_with_an_undeclared_error_names_the_route_and_the_fix(
+    inherited: bool,
+) -> None:
+    missing = Error(error=ProjectMissing, status=404, code="project_missing")
+    late = Router(raises=[missing] if inherited else [])
+    late.get("/late", operation_id="late", raises=[] if inherited else [missing])(list)
+
+    def built(raises: list[Error[ProjectMissing]]) -> FastAPI:
+        feature = Feature(name="projects", routers=[Router()], raises=raises)
+        app = Composition(features=[feature]).build(FastAPI())
+        app.include_router(late)
+        return app
+
+    with pytest.raises(ConfigurationError, match=r"'/late'.*Feature\(raises="):
+        inspect_app(built([]))
+    [error] = inspect_app(built([missing])).operation_by_id("late").errors
+    assert error.code == "project_missing"
+
+
+def test_operation_ids_find_websocket_and_webrtc_operations() -> None:
+    cameras = Router(prefix="/cameras", namespace="cam")
+    chat = Router(namespace="chat")
+
+    @cameras.webrtc("/live")
+    async def session() -> AsyncIterator[Peer]:
+        yield cast(Peer, None)
+
+    @cameras.socket("/events")
+    async def events(message: str) -> str:
+        return message
+
+    @chat.ws.method()
+    async def read() -> str:
+        return "message"
+
+    chat.get("/chat", operation_id="chat.read")(read)
+    description = inspect_app(
+        Composition(features=[Feature(name="live", routers=[cameras, chat])]).build(
+            FastAPI()
+        )
+    )
+
+    assert description.operation_by_id("cam.session").path == "/cameras/live"
+    assert description.operation_by_id("cam.events").path == "/cameras/events"
+    with pytest.raises(LookupError, match="found 2: GET /chat, WEBSOCKET /ws"):
+        description.operation_by_id("chat.read")
+    assert description.operation(read).path == "/chat"
+    with pytest.raises(LookupError, match="WebSocket operations by ID"):
+        description.operation(events)
 
 
 def test_native_websocket_routes_are_listed_without_gates() -> None:

@@ -38,6 +38,9 @@ running `uv run fastapi-canon generate --offline`.
 HTTP transport retries default to zero. Set `retry_attempts=2` or `retryAttempts: 2`
 on the client for two extra attempts on explicitly idempotent operations.
 
+Remove `[[checks.errors.reviewed]]` entries that accepted a class passed as an argument,
+such as `isinstance(value, Home)`. They match no finding now and fail the run as stale.
+
 Worker processes are [FastAPI apps](docs/13-background.md#run-jobs-in-their-own-process)
 derived from the shared composition. Declare every group in `Feature(jobs=[...])` and name
 the groups each process runs:
@@ -54,13 +57,55 @@ A worker runs feature lifespans, which `run_background()` did not. Move loops fr
 lifespan into `Feature(jobs=[...])`, so only the named process starts them. A worker keeps
 running after its listeners return. Use `composition.run(UseCase)` for work that ends.
 
+- `inspect_app()` and `fastapi-canon inspect` list HTTP and WebSocket routes added on the
+  app under a feature named `<application>`. Protect these routes or add their operation IDs
+  to your [public operations test](docs/23-checks-and-diagnostics.md#test-which-operations-are-public).
+  Filter out this name where you expect declared features only.
+- `Composition.build()` rejects `@router.socket`, `@router.stream`, native WebSocket routes
+  and WebSocket connection gates that inject a service without a binding
+  (`canon.providers.E002`). Register the service on a feature. Native
+  `@router.websocket` routes and `Router(dependencies=[...])` on sockets need APP or
+  SESSION scope. Move a dependency that needs REQUEST into a gate in `requires=`.
+- `operation_by_id()` also finds WebSocket and WebRTC operations. It raises
+  `OperationLookupError` when an HTTP and a WebSocket operation share the ID. Look the
+  HTTP one up with `operation(endpoint)`.
+- `Feature(name="<application>")` raises `FeatureConfigurationError`. Rename the feature.
+- `inspect_app()` raises `ErrorConfigurationError` for a route added after `build()` that
+  declares an error missing from the catalog. Add its router to a feature before building,
+  or declare the error with `Feature(raises=[...])`.
+- Every entry in `checks` of `check composition --format json` has a `reason`, a string or
+  `null`. Accept the field in strict JSON consumers.
+- `fastapi-canon skill install --force` replaces only an installed `fastapi-canon` skill or
+  an empty directory. Pass the skill directory itself, for example
+  `--destination skills/fastapi-canon`. Move other content away first.
+
+### Added
+
+- `CheckResult.reason` and `check composition` say why a check is `skipped`.
+- `fastapi-canon check errors --fail-on note` and `fail-on = "note"` also fail on CAN004,
+  an error in an operation's `raises=` that no path raises.
+- `operations` is optional in `[[checks.errors.reviewed]]`. The entry then covers every
+  operation whose finding passes through its function.
+
 ### Fixed
 
+- `check composition --require-complete` accepts apps with `@router.socket` and
+  `@router.stream`.
 - The server log shows why a WebSocket connection closed with `internal_error` after a
   failed receive or a result that cannot be serialized.
 - `fastapi-canon generate` names the module that a generator could not import.
 - Checks that cannot complete name the exception type, for example
-  `canon.checks.E001` for a failing feature check.
+  `canon.providers.E003` for an endpoint whose dependencies cannot be read.
+- When an app module, attribute or factory fails to load, CLI commands show the missing
+  module or name, or Canon's configuration message, and the project-relative path of the
+  failing application line.
+- Pylint finds the names exported by `fastapi_canon.integrations`. They still load lazily.
+- `check errors` no longer treats a class passed as an argument, such as
+  `isinstance(value, Home)`, as a constructor call. A class passed to an unknown library
+  callable is CAN003 if its constructor can raise. It resolves the result of
+  `Callable[..., R]` values and Dishka `alias(source=..., provides=...)`, and its CAN003
+  messages show an assignment that repairs an expression receiver.
+- `check errors` follows classes and callable instances in `Depends()` and `Security()`.
 
 ## 0.47.0 - 2026-12-25
 

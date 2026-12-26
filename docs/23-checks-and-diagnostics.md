@@ -62,7 +62,7 @@ Each `CheckIssue` has a `code`, `severity`, `message` and `hint`. Each `CheckRes
 | --- | --- |
 | `passed` | No errors. Warnings are possible. |
 | `failed` | Found an error. |
-| `skipped` | A prerequisite failed, or Canon cannot inspect this setup. |
+| `skipped` | A prerequisite failed, or Canon cannot inspect this setup. See `reason`. |
 | `incomplete` | The check could not produce a valid result. |
 
 Look up a code:
@@ -99,8 +99,9 @@ Inject [`ServiceScope[T]`](09-database.md#short-scopes-for-workers-and-streams) 
 
 ## WebSocket method dependency checks
 
-Methods, message streams and gates accept APP, SESSION and REQUEST. Binary streams and sockets
-are `skipped`.
+Methods, message streams, `@router.socket`, `@router.stream` and gates accept APP, SESSION and
+REQUEST. Native `@router.websocket` routes and `Router(dependencies=[...])` accept APP
+and SESSION.
 
 ## WebRTC dependency checks
 
@@ -130,13 +131,18 @@ for problem in operation.errors:
     print(problem.code, problem.status, problem.title, problem.origin)
 ```
 
-`description.operation_by_id("projects.get")` finds an operation by name. Both raise
-`OperationLookupError` unless exactly one matches.
+```python
+description.operation(get)  # HTTP endpoints
+description.operation_by_id("projects.get")  # HTTP, WebSocket and WebRTC
+```
+
+Both raise `OperationLookupError` unless exactly one matches.
 
 | Read | For |
 | --- | --- |
 | `operation.dependencies`, `operation.errors` | `DependencyInfo` and `ErrorInfo` with their `origin` |
-| `description.features` | `FeatureInfo` records |
+| `description.features` | `FeatureInfo` records, and `<application>` for routes added on the app |
+| `feature.operations`, `feature.websocket_operations` | `OperationInfo` for HTTP, and for WebSocket and WebRTC |
 | `feature.providers` | Provider names to compare with `qualified_name(ProjectProvider)` |
 | `feature.mcp_operations` | `McpOperationInfo` with `kind` (`McpKind`), `name`, `gates` |
 | `description.mcp_endpoints` | `McpEndpointInfo` with `path`, `authenticated` |
@@ -151,7 +157,7 @@ for connection in inspect_app(app).websockets:  # WebSocketInfo
 
 ## Test which operations are public
 
-Fail when someone adds an operation without a gate:
+Fail when someone adds an operation without a gate, in a feature or on the app:
 
 ```python
 def test_only_these_operations_are_public() -> None:
@@ -171,3 +177,6 @@ def test_only_these_operations_are_public() -> None:
     assert public == {"health.get", "auth.login"}
     assert public_mcp == {"catalog_search"}
 ```
+
+FastAPI's own `/docs`, `/redoc` and `/openapi.json`, `add_route()` and mounted apps are not
+operations.

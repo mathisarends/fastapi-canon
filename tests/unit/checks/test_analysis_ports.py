@@ -11,8 +11,10 @@ import fastapi_canon.cli as canon_cli
 PRELUDE = """
 from abc import ABC, abstractmethod
 from typing import Protocol
-from dishka import Provider, Scope, provide
-from fastapi_canon import Router, Error, Feature, Inject
+from contextlib import AbstractAsyncContextManager
+import httpx
+from dishka import Provider, Scope, alias, provide
+from fastapi_canon import Router, Error, Feature, Inject, ServiceScope
 
 class Missing(Exception):
     pass
@@ -87,6 +89,32 @@ class AppProvider(Provider):
     repository = provide(SqlRepository, provides=Repository, scope=Scope.REQUEST)
 """,
         """
+class AppProvider(Provider):
+    sql = provide(SqlRepository, scope=Scope.REQUEST)
+    repository = alias(source=SqlRepository, provides=Repository)
+""",
+        """
+class Reader(ABC):
+    @abstractmethod
+    async def get(self) -> None: ...
+
+class AppProvider(Provider):
+    reader = provide(SqlRepository, provides=Reader, scope=Scope.REQUEST)
+    repository = alias(source=Reader, provides=Repository)
+""",
+        """
+class Reader(ABC):
+    @abstractmethod
+    async def get(self) -> None: ...
+
+class AppProvider(Provider):
+    reader = provide(SqlRepository, provides=Reader, scope=Scope.REQUEST)
+
+    @provide(scope=Scope.REQUEST)
+    def repository(self, reader: Reader) -> Repository:
+        return reader
+""",
+        """
 Alias = SqlRepository
 
 class AppProvider(Provider):
@@ -95,7 +123,14 @@ class AppProvider(Provider):
         return Alias()
 """,
     ],
-    ids=["factory", "provides", "module-alias"],
+    ids=[
+        "factory",
+        "provides",
+        "alias",
+        "alias-of-port",
+        "returned-port",
+        "module-alias",
+    ],
 )
 def test_port_calls_follow_the_dishka_binding(
     analyze: Callable[..., dict[str, Any]], provider: str
@@ -391,3 +426,117 @@ class AppProvider(Provider):
     [finding] = diagnostics(report)
     assert finding["trace"][-1] == "api.OtherRepository.get"
     assert report["operations"][0]["complete"]
+
+
+UNIT_OF_WORK = """
+class UnitOfWork[T](Protocol):
+    def __call__(self) -> AbstractAsyncContextManager[T]: ...
+
+class Work:
+    async def store(self) -> None:
+        raise Conflict()
+"""
+
+
+@pytest.mark.parametrize(
+    "binding",
+    [
+        "work = alias(source=ServiceScope[Work], provides=UnitOfWork[Work])",
+        "work = alias(ServiceScope[Work], provides=UnitOfWork[Work])",
+        """@provide(scope=Scope.APP)
+    def work(self, scope: ServiceScope[Work]) -> UnitOfWork[Work]:
+        return scope""",
+    ],
+    ids=["alias", "positional-alias", "factory"],
+)
+def test_service_scope_bindings_resolve_the_port(
+    analyze: Callable[..., dict[str, Any]], binding: str
+) -> None:
+    source = f"""
+class SqlRepository(Repository):
+    def __init__(self, work: UnitOfWork[Work]) -> None:
+        self._work = work
+
+    async def get(self) -> None:
+        async with self._work() as work:
+            await work.store()
+
+class AppProvider(Provider):
+    repository = provide(SqlRepository, provides=Repository, scope=Scope.REQUEST)
+    {binding}
+"""
+
+    report = analyze(UNIT_OF_WORK + source)
+
+    [finding] = diagnostics(report)
+    assert finding["code"] == "CAN001"
+    assert finding["trace"][-1] == "api.Work.store"
+    assert report["operations"][0]["complete"]
+
+
+@pytest.mark.parametrize(
+    "binding",
+    [
+        "repository = alias(source=httpx.AsyncClient, provides=Repository)",
+        "repository = provide(httpx.AsyncClient, provides=Repository)",
+        """@provide(scope=Scope.APP)
+    def repository(self, client: httpx.AsyncClient) -> Repository:
+        return client""",
+    ],
+    ids=["alias", "provide", "factory"],
+)
+def test_ports_bound_to_library_classes_are_complete(
+    analyze: Callable[..., dict[str, Any]], binding: str
+) -> None:
+    report = analyze(f"""
+class AppProvider(Provider):
+    {binding}
+""")
+
+    assert diagnostics(report) == []
+    assert report["operations"][0]["complete"]
+
+
+def test_constructed_implementations_are_not_replaced_by_their_own_binding(
+    analyze: Callable[..., dict[str, Any]],
+) -> None:
+    source = """
+class TracedRepository(SqlRepository):
+    async def get(self) -> None:
+        raise Conflict()
+
+class AppProvider(Provider):
+    sql = provide(TracedRepository, provides=SqlRepository, scope=Scope.REQUEST)
+
+    @provide(scope=Scope.REQUEST)
+    def repository(self) -> Repository:
+        return SqlRepository()
+"""
+
+    report = analyze(SQL_REPOSITORY + source)
+
+    [finding] = diagnostics(report)
+    assert finding["trace"][-1] == "api.SqlRepository.get"
+
+
+@pytest.mark.parametrize(
+    "binding",
+    [
+        "repository = alias(source=Unbound, provides=Repository)",
+        "repository = alias(source=Repository, provides=Repository)",
+    ],
+    ids=["unbound-source", "itself"],
+)
+def test_aliases_without_an_implementation_stay_incomplete(
+    analyze: Callable[..., dict[str, Any]], binding: str
+) -> None:
+    report = analyze(f"""
+class Unbound(ABC):
+    @abstractmethod
+    async def get(self) -> None: ...
+
+class AppProvider(Provider):
+    {binding}
+""")
+
+    assert [item["code"] for item in diagnostics(report)] == ["CAN003"]
