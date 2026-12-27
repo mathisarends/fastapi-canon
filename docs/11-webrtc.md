@@ -159,14 +159,21 @@ Match the upstream `offerer`, `audio` and `video`. Inspect `peer.close_code` and
 | Context exit or `client.aclose()` | Closes signaling. The opening timer ends before the context body. |
 
 ```python
-from fastapi_canon.integrations.webrtc import Answer, Offer, signaling_peer
+from fastapi_canon.integrations.webrtc import (
+    Answer,
+    Offer,
+    SignalingPeer,
+    signaling_peer,
+)
 from fastapi_canon.testing import InMemorySocketFactory
 
 
 async def check_video() -> None:
     async with InMemorySocketFactory(app) as connect:
         socket = await connect("/trackers/42")
-        peer = await signaling_peer(send=socket.send, receive=socket.recv)
+        peer: SignalingPeer = await signaling_peer(
+            send=socket.send, receive=socket.recv
+        )
         assert isinstance(await anext(peer.events()), Offer)
         await peer.set_remote_description(Answer(sdp="v=0"))
 ```
