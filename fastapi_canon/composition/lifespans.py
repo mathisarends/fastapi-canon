@@ -170,7 +170,6 @@ def read_signature(target: Callable[..., Any]) -> Signature:
     return signature(target)
 
 
-# smelt: ignore-next[typing/untyped-dict-return] -- get_type_hints result
 def _parameter_hints(
     annotated: Any, parameters: tuple[Parameter, ...]
 ) -> dict[str, Any]:
