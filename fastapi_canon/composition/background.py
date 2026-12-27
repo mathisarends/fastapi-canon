@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import math
 from collections.abc import (
     AsyncGenerator,
     AsyncIterator,
@@ -11,6 +10,7 @@ from collections.abc import (
     Coroutine,
     Hashable,
     Iterable,
+    Sequence,
 )
 from contextlib import AsyncExitStack, asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass
@@ -18,7 +18,7 @@ from functools import partial
 from typing import Any, Concatenate
 
 from dishka import AsyncContainer, Scope
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 
 from fastapi_canon.errors import (
     ConfigurationError,
@@ -34,13 +34,16 @@ from .invocation import (
     SharedEvent,
     call_kind,
     declared_option,
+    nonnegative_grace,
     optional_invocation,
     positive_concurrency,
     positive_delay,
     resolved_option,
     wakeup_invocation,
 )
+from .leadership import DeclaredLeadership, Leadership
 from .lifespans import ApplicationLifespan
+from .settings import sequence_items, single_line_name, unique_instances
 from .worker_exit import WorkerExit
 
 logger = logging.getLogger(__name__)
@@ -104,8 +107,8 @@ class Background:
 
         return register
 
-    @keyword_decorator("background.task")
-    def task[**P](self) -> Callable[[_Handler[P]], _Handler[P]]:
+    @keyword_decorator("background.listener")
+    def listener[**P](self) -> Callable[[_Handler[P]], _Handler[P]]:
         def register(handler: _Handler[P]) -> _Handler[P]:
             self._jobs.append(_Declaration(Invocation(handler)))
             return handler
@@ -150,10 +153,9 @@ class Background:
     async def run(
         self, container: AsyncContainer, *, grace_seconds: float = DEFAULT_GRACE_SECONDS
     ) -> None:
-        selected = BackgroundRun((self,), grace_seconds)
-        plan = BackgroundPlan(selected.groups)
+        plan = BackgroundPlan(BackgroundRun((self,), grace_seconds))
         plan.validate(container)
-        await plan.run(container, selected.grace_seconds)
+        await plan.run(container)
 
     def _plan(self) -> Iterable[_Declaration]:
         yield from self._jobs
@@ -175,22 +177,76 @@ class Background:
 @dataclass(frozen=True, slots=True)
 class BackgroundRun:
     groups: tuple[Background, ...]
-    grace_seconds: float
+    grace_seconds: float | Invocation
+    leadership: Leadership | None = None
 
     def __post_init__(self) -> None:
-        seconds = self.grace_seconds
-        if isinstance(seconds, bool) or not math.isfinite(seconds) or seconds < 0:
-            raise ConfigurationError("grace_seconds must be finite and nonnegative")
+        if not isinstance(self.grace_seconds, Invocation):
+            nonnegative_grace(self.grace_seconds)
+
+
+@dataclass(frozen=True, slots=True, init=False)
+class Worker:
+    name: str
+    background: tuple[Background, ...]
+    routers: tuple[APIRouter, ...]
+    grace_seconds: float | Invocation
+    leadership: Leadership | None
+
+    def __init__(
+        self,
+        name: str,
+        *,
+        background: Sequence[Background] = (),
+        leadership: DeclaredLeadership | None = None,
+        grace_seconds: Option[float] = DEFAULT_GRACE_SECONDS,
+        routers: Sequence[APIRouter] = (),
+    ) -> None:
+        worker_name = single_line_name(name, "worker")
+        owner = f"worker {worker_name!r}"
+        object.__setattr__(self, "name", worker_name)
+        object.__setattr__(
+            self,
+            "background",
+            unique_instances(
+                sequence_items(background, f"{owner} background", kind="Background"),
+                Background,
+                f"{owner} background",
+            ),
+        )
+        object.__setattr__(
+            self,
+            "routers",
+            unique_instances(
+                sequence_items(routers, f"{owner} routers", kind="APIRouter"),
+                APIRouter,
+                f"{owner} routers",
+            ),
+        )
+        object.__setattr__(
+            self, "grace_seconds", declared_option(grace_seconds, nonnegative_grace)
+        )
+        object.__setattr__(
+            self,
+            "leadership",
+            None if leadership is None else Leadership(leadership, worker=worker_name),
+        )
+
+    def application(self) -> FastAPI:
+        app = FastAPI(title=self.name)
+        for router in self.routers:
+            app.include_router(router)
+        return app
 
 
 class BackgroundPlan:
-    def __init__(
-        self, groups: Iterable[Background], *, exits_on_failure: bool = False
-    ) -> None:
+    def __init__(self, run: BackgroundRun, *, exits_on_failure: bool = False) -> None:
         jobs: list[_Declaration] = []
-        for group in groups:
+        for group in run.groups:
             jobs.extend(group._plan())
         self._jobs = tuple(jobs)
+        self._grace_seconds = run.grace_seconds
+        self._leadership = run.leadership
         self._worker_exit = WorkerExit() if exits_on_failure else None
 
     def validate(self, container: AsyncContainer | None) -> None:
@@ -200,12 +256,12 @@ class BackgroundPlan:
             )
         for job in self._jobs:
             job.validate(container)
+        if isinstance(self._grace_seconds, Invocation):
+            self._grace_seconds.validate(container, Scope.APP)
+        if self._leadership is not None:
+            self._leadership.validate(container)
 
-    def lifespan(
-        self,
-        container: AsyncContainer | None,
-        grace_seconds: float,
-    ) -> ApplicationLifespan:
+    def lifespan(self, container: AsyncContainer | None) -> ApplicationLifespan:
         worker_exit = self._worker_exit
         start: _Start = _Job.run_restarting
         if worker_exit is not None:
@@ -213,10 +269,22 @@ class BackgroundPlan:
 
         @asynccontextmanager
         async def running(_app: FastAPI) -> AsyncGenerator[None]:
-            shutdown = BackgroundShutdown(grace_seconds)
+            grace_seconds = await self._grace(container)
             with nullcontext() if worker_exit is None else worker_exit.supervise():
-                async with self._running(container, shutdown, start):
+                if self._leadership is None:
+                    shutdown = BackgroundShutdown(grace_seconds)
+                    async with self._running(container, shutdown, start):
+                        yield
+                    return
+                term = self._lead(
+                    self._leadership, container, grace_seconds, start=start
+                )
+                leading = asyncio.create_task(term, name=self._leadership.name)
+                try:
                     yield
+                finally:
+                    leading.cancel()
+                    await asyncio.wait([leading])
 
         return running
 
@@ -224,11 +292,38 @@ class BackgroundPlan:
         if self._worker_exit is not None:
             self._worker_exit.finish()
 
-    async def run(self, container: AsyncContainer, grace_seconds: float) -> None:
+    async def run(self, container: AsyncContainer) -> None:
+        grace_seconds = await self._grace(container)
         shutdown = BackgroundShutdown(grace_seconds)
         async with self._running(container, shutdown, _Job.run) as tasks:
             if tasks:
                 await asyncio.wait(tasks)
+
+    async def _grace(self, container: AsyncContainer | None) -> float:
+        seconds = await resolved_option(
+            self._grace_seconds, container, nonnegative_grace
+        )
+        return DEFAULT_GRACE_SECONDS if seconds is None else seconds
+
+    async def _lead(
+        self,
+        leadership: Leadership,
+        container: AsyncContainer | None,
+        grace_seconds: float,
+        *,
+        start: _Start,
+    ) -> None:
+        while True:
+            try:
+                async with leadership.hold(container) as lost:
+                    logger.info("Leadership %s acquired", leadership.name)
+                    shutdown = BackgroundShutdown(grace_seconds)
+                    async with self._running(container, shutdown, start):
+                        await lost()
+                logger.warning("Leadership %s lost", leadership.name)
+            except Exception:
+                logger.exception("Leadership %s failed", leadership.name)
+            await asyncio.sleep(_RESTART_DELAY_SECONDS)
 
     @asynccontextmanager
     async def _running(
@@ -326,7 +421,7 @@ class _Job:
                 except Exception:
                     with shutdown.task():
                         logger.exception(
-                            "Background task %s failed and restarts", self.name
+                            "Background listener %s failed and restarts", self.name
                         )
                         await asyncio.sleep(_RESTART_DELAY_SECONDS)
                 else:
@@ -344,7 +439,7 @@ class _Job:
                 await self._start(container, shutdown)
             except Exception:
                 logger.exception(
-                    "Background task %s failed and stops the worker", self.name
+                    "Background listener %s failed and stops the worker", self.name
                 )
                 if not shutdown.stopping:
                     worker_exit.request()

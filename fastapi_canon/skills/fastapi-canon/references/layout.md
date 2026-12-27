@@ -10,7 +10,8 @@ app = Composition(features=[projects], prefix="/api").build(FastAPI())
 
 - Use static `provide(Impl, provides=Port, scope=Scope.REQUEST)` bindings
   so the error checker can follow calls. Group related features in a `Bundle`.
-- Declare `tables=`, `instrumentation=`, `jobs=`, `raises=` and `mcp_mounts=` on `Feature`.
-  Configure `database=`, `telemetry=`, `mcp=` and `webrtc=` on `Composition`.
+- Declare `tables=`, `instrumentation=`, `raises=` and `mcp_mounts=` on `Feature`.
+  Configure `database=`, `telemetry=`, `mcp=`, `webrtc=`, `background=` and `workers=` on
+  `Composition`.
 - Import `Logging`, `Telemetry` and `Instrumentation` from `fastapi_canon.integrations`.
   Pair feature instrumentation with app telemetry.

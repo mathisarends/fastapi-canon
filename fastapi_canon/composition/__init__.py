@@ -2,10 +2,12 @@
 from fastapi_canon.routing.api_router import Router
 
 from .application import Composition
-from .background import Background
+from .background import Background, Worker
 from .bundle import Bundle
 from .feature import ErrorOptions, Feature
-from .runtime import check_app, inspect_app
+from .leadership import Lost
+from .reports import check_app, inspect_app
+from .runtime import worker_app
 from .scopes import Scoped, ServiceScope, request_scope
 
 __all__ = [
@@ -14,10 +16,13 @@ __all__ = [
     "Composition",
     "ErrorOptions",
     "Feature",
+    "Lost",
     "Router",
     "Scoped",
     "ServiceScope",
+    "Worker",
     "check_app",
     "inspect_app",
     "request_scope",
+    "worker_app",
 ]

@@ -148,7 +148,7 @@ def _keywords(function: Callable[..., Any]) -> set[str]:
         (Router().mcp.resource, "@router.mcp.resource("),
         (Router().socket, "@router.socket("),
         (Router().stream, "@router.stream("),
-        (Background().task, "@background.task()"),
+        (Background().listener, "@background.listener()"),
         (gate, "@gate()"),
     ],
 )

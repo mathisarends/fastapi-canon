@@ -34,6 +34,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ("explain", "Explain a built-in source, composition or generation diagnostic"),
         ("generate", "Export contracts and generate clients for selected targets"),
         ("skill", "Install the bundled fastapi-canon agent skill in your project"),
+        ("worker", "Run a worker that the application composition declares"),
     )
     extensions = {
         point.name: point
@@ -69,6 +70,16 @@ def _describe(load: Callable[[], object]) -> str:
 
 
 def _run_command(command: str, remaining: Sequence[str]) -> int:
+    if command == "worker":
+        from .worker import main as worker_main  # noqa: PLC0415 -- load only the requested command
+
+        return worker_main(remaining)
+    if command == "skill":
+        return _skill_main(remaining)
+    return _run_contract_command(command, remaining)
+
+
+def _run_contract_command(command: str, remaining: Sequence[str]) -> int:
     if command == "contracts":
         from .contracts import main as contracts_main  # noqa: PLC0415 -- load only the requested command
 
@@ -81,8 +92,6 @@ def _run_command(command: str, remaining: Sequence[str]) -> int:
         from .explanations import main as explain_main  # noqa: PLC0415 -- load only the requested command
 
         return explain_main(remaining)
-    if command == "skill":
-        return _skill_main(remaining)
     if command == "generate":
         from fastapi_canon.codegen.cli import main as generate_main  # noqa: PLC0415 -- load only the requested command
 

@@ -108,7 +108,7 @@ providers and errors.
 Integrations you omit keep their settings, including the production database.
 Pass a value to replace one or `None` to disable it. Use `[]` for your own.
 
-Combine it with `.override(...)` and [`.worker(...)`](13-background.md#run-jobs-in-their-own-process)
+Combine it with `.override(...)` and [`.worker(name)`](13-background.md#declare-workers)
 in any order. The original composition stays unchanged.
 
 ---

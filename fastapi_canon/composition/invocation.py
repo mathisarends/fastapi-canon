@@ -41,13 +41,13 @@ class Invocation:
         self._target: Callable[..., Any] = (
             asynccontextmanager(target) if self.managed else target
         )
-        self._dependencies = _bound_dependencies(
+        self._dependencies = bound_dependencies(
             target, label=self._label, positional=positional
         )
 
     def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
         for _, dependency in self._dependencies:
-            _require(container, dependency, scope, label=self._label)
+            require_dependency(container, dependency, scope, label=self._label)
 
     async def invoke(self, container: AsyncContainer | None, *args: object) -> Any:
         services = {}
@@ -77,7 +77,7 @@ class SharedEvent:
         self._event = event
 
     def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
-        _require(container, self._event, scope, label=self._label)
+        require_dependency(container, self._event, scope, label=self._label)
 
     async def invoke(self, container: AsyncContainer | None) -> asyncio.Event:
         if container is None:
@@ -138,13 +138,19 @@ def positive_concurrency(value: int) -> int:
     return value
 
 
+def nonnegative_grace(seconds: float) -> float:
+    if isinstance(seconds, bool) or not math.isfinite(seconds) or seconds < 0:
+        raise ConfigurationError("grace_seconds must be finite and nonnegative")
+    return seconds
+
+
 def positive_delay(seconds: float) -> float:
     if isinstance(seconds, bool) or not math.isfinite(seconds) or seconds <= 0:
         raise ConfigurationError("Background delay must be finite and positive")
     return seconds
 
 
-def _require(
+def require_dependency(
     container: AsyncContainer | None, dependency: Any, scope: Scope, *, label: str
 ) -> None:
     key = DependencyKey(dependency, DEFAULT_COMPONENT)
@@ -157,7 +163,7 @@ def _require(
         raise FeatureConfigurationError(msg)
 
 
-def _bound_dependencies(
+def bound_dependencies(
     target: Callable[..., Any], *, label: str, positional: bool
 ) -> tuple[tuple[str, Any], ...]:
     dependencies = tuple(callable_injection(target, owner=label).dependencies)

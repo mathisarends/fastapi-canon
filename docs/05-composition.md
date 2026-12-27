@@ -155,7 +155,7 @@ app = Composition(features=[projects], telemetry=Telemetry()).build(FastAPI())
 | Setting | On `Feature` | On `Composition` |
 | --- | --- | --- |
 | [Errors](02-errors.md) | `raises=[missing]` | `errors=ErrorOptions(...)` |
-| [Background](13-background.md) | `jobs=[background]` | `build(app, jobs=...)`, `worker(...)` |
+| [Background](13-background.md) | Not declared | `background=[group]`, `workers=[Worker(...)]` |
 | [Database](09-database.md) | `tables=`, optional | `database=`, required |
 | [Telemetry](10-observability.md) | `instrumentation=`, optional | `telemetry=`, required |
 | [MCP](12-mcp.md) | `@router.mcp.*` or `mcp_mounts=` | `mcp=`, required |

@@ -42,10 +42,10 @@ from .bindings import (
 )
 from .configuration import (
     CompositionConfig,
-    background_plan,
     composition_routers,
     owned_routers,
     require_enabled_integrations,
+    validate_background,
 )
 from .integration_routes import (
     GateTypes,
@@ -60,7 +60,6 @@ from .integration_routes import (
 from .providers import (
     integration_parts,
     prepare_container,
-    reject_duplicate_contributions,
 )
 from .responses import (
     broad_error_issues,
@@ -403,9 +402,6 @@ class _CheckComposition:
         self.issues.extend(broad_error_issues(self.registry, source))
 
     def _providers(self) -> None:
-        reject_duplicate_contributions(
-            self.composition.all_features, "jobs", "background group"
-        )
         source = self.composition.contract_source
         routers = (
             self._contract_routers
@@ -426,8 +422,7 @@ class _CheckComposition:
         )
         container = prepared.container
         self._uninstrumented_ports = prepared.uninstrumented_ports
-        plan = background_plan(self.composition)
-        plan.validate(container)
+        validate_background(self.composition, container)
         if (
             container is not None
             and self._app is not None

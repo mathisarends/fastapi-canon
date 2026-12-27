@@ -2,6 +2,36 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+Background groups are assigned to a process in the composition. Remove `jobs=` from
+`Feature(...)` and list each group where it runs:
+
+| Before | Now |
+| --- | --- |
+| `Feature(jobs=[group])` | `Composition(background=[group])` for the API |
+| `composition.worker(name, jobs=[group]).build(FastAPI())` | `Composition(workers=[Worker(name, background=[group])])`, then `composition.worker(name)` |
+| `app.include_router(probes)` before `worker.build(app)` | `Worker(name, routers=[probes])` |
+| `worker.build(app, grace_seconds=10)` | `Worker(name, grace_seconds=10)` |
+| `build(app, jobs=[group])` | `Composition(background=[group])` |
+| `build(app, jobs=False)` | `build(app, background=False)` |
+| `@background.task()` | `@background.listener()` |
+
+A group that no `background=` lists no longer starts. A feature left out of
+`for_test(features=[...])` no longer removes groups. Pass `background=False` to `build()`
+in such a test.
+
+### Added
+
+- [`fastapi-canon worker NAME`](docs/13-background.md#declare-workers) runs a declared
+  worker without an ASGI server and exits with code 1 after a failed listener.
+- [`Worker(leadership=...)`](docs/13-background.md#run-one-leader) runs a worker's groups
+  only while your lock is held.
+- `Worker(grace_seconds=...)` accepts a callable that reads the value from settings.
+- `check composition` and `check_app(app)` report one `workers.NAME` entry per worker.
+
 ## 0.48.0 - 2026-12-26
 
 ### Breaking changes
@@ -42,7 +72,7 @@ on the client for two extra attempts on explicitly idempotent operations.
 Remove `[[checks.errors.reviewed]]` entries that accepted a class passed as an argument,
 such as `isinstance(value, Home)`. They match no finding now and fail the run as stale.
 
-Worker processes are [FastAPI apps](docs/13-background.md#run-jobs-in-their-own-process)
+Worker processes are [FastAPI apps](docs/13-background.md#declare-workers)
 derived from the shared composition. Declare every group in `Feature(jobs=[...])` and name
 the groups each process runs:
 

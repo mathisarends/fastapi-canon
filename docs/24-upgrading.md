@@ -18,8 +18,11 @@ Keep old client manifests until the first generation finishes.
 | Before | Now |
 | --- | --- |
 | `Feature(checks=[...])` | [Test `inspect_app(app)`](23-checks-and-diagnostics.md#test-which-operations-are-public) |
-| `build(app, background=False)` | `build(app, jobs=False)` |
-| `composition.run_background()` | [Build a worker app](13-background.md#run-jobs-in-their-own-process) |
+| `Feature(jobs=[group])` | `Composition(background=[group])` or `Worker(name, background=[group])` |
+| `composition.worker(name, jobs=[group]).build(FastAPI())` | [`Worker(name, background=[group])`](13-background.md#declare-workers), then `composition.worker(name)` |
+| `build(app, jobs=False)` | `build(app, background=False)` |
+| `build(app, jobs=[group])` | `Composition(background=[group])` |
+| `@background.task()` | `@background.listener()` |
 | `name="List tasks"` | `summary="List tasks"` |
 | `openapi_extra={"x-canon-idempotent": True}` | `idempotent=True` |
 | `api.tasks.get({ taskId: 42 })` | `api.tasks.get({ taskId: TaskId.parse(42) })` for [typed IDs](26-typescript-client.md#typed-ids) |
@@ -32,7 +35,7 @@ Keep old client manifests until the first generation finishes.
 
 | Before | Now |
 | --- | --- |
-| `Feature(mcp=, background=)` | `Feature(mcp_mounts=, jobs=)` |
+| `Feature(mcp=, background=)` | `Feature(mcp_mounts=)`, `Composition(background=)` |
 | `Feature(errors=[...])` | Remove it when the routes [declare their errors](02-errors.md) with `raises=`. |
 | `Feature(errors=[...])` for errors every HTTP operation can return | `Feature(raises=[...])` |
 | `@webrtc(path)`, `Feature(webrtc=[video])` | `@router.webrtc(path)`, `Feature(routers=[router])` |

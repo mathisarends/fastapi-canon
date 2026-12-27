@@ -87,9 +87,9 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
         app, composition.middleware, outer=composition.outer_middleware
     )
     background_lifespans: tuple[ApplicationLifespan, ...] = ()
-    plan = BackgroundPlan(background.groups, exits_on_failure=composition.is_worker)
-    if background.groups:
-        background_lifespans = (plan.lifespan(container, background.grace_seconds),)
+    plan = BackgroundPlan(background, exits_on_failure=composition.is_worker)
+    if background.groups or background.leadership is not None:
+        background_lifespans = (plan.lifespan(container),)
     socket_lifespans: tuple[ApplicationLifespan, ...] = ()
     if container is not None and serves_websockets((app.router,)):
         socket_lifespans = (drain_lifespan(container),)

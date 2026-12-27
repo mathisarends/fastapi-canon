@@ -80,6 +80,7 @@ class Installation:
     report: CheckReport | None = field(default=None, compare=False)
     gate_types: frozenset[type] = field(default=frozenset(), compare=False)
     integrations: tuple[Integration, ...] = field(default=(), compare=False)
+    composition: CompositionConfig | None = field(default=None, compare=False)
 
 
 class IntegrationFinalizers:
@@ -222,6 +223,7 @@ def requested_installation(
         outer_middleware_ids=tuple(id(entry) for entry in composition.outer_middleware),
         container=None,
         finalizers=finalizers,
+        composition=composition,
     )
 
 

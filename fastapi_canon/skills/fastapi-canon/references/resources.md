@@ -14,6 +14,8 @@ For Alembic migrations, see `fastapi-canon db --help`.
   scope. Accept `services: Inject[ServiceScope[T]]` and use
   `async with services() as service:`. Exit before yielding or waiting for input.
 
-Register a `Background` group on `Feature(jobs=[jobs])`. Events, periodic
-runs and queue items each get a fresh REQUEST scope. Long-running listeners
-use APP scope. Pass business IDs explicitly, since jobs have no HTTP identity.
+Run a `Background` group in the API with `Composition(background=[group])` or in its own
+process with `Composition(workers=[Worker("scheduler", background=[group])])` and
+`fastapi-canon worker scheduler`. Events, periodic runs and queue items each get a fresh
+REQUEST scope. Listeners use APP scope. Pass business IDs explicitly, since handlers have
+no HTTP identity.
