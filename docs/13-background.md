@@ -5,7 +5,7 @@ Run periodic work, listeners and queue consumers next to your routes.
 ```python
 from fastapi import FastAPI
 
-from fastapi_canon import Background, Composition, Feature
+from fastapi_canon import Background, Composition
 
 background = Background()
 
@@ -15,61 +15,77 @@ async def reconcile() -> None:
     print("Checking inventory")
 
 
-feature = Feature(name="inventory", jobs=[background])
-composition = Composition(features=[feature])
+composition = Composition(background=[background])
 app = composition.build(FastAPI())
 ```
 
-Jobs start and stop with the app.
+Groups in `Composition(background=[...])` start and stop with the API.
 
-## Run jobs in their own process
+## Declare workers
 
-`worker()` derives an app that runs only the named groups:
+A worker runs its groups in its own process:
 
 ```python
-# composition.py
 composition = Composition(
-    service="browser-api",
-    features=[capacity, runs],  # with jobs=[capacity_jobs] and jobs=[reaper_jobs]
+    service="shop-api",
+    features=[orders, stock],
+    background=[refresh_cache],
+    workers=[
+        Worker("scheduler", background=[dispatch, reaper], leadership=scheduler_lock),
+        Worker("runner", background=[runner], grace_seconds=drain_timeout),
+    ],
 )
-scheduler = composition.worker("browser-scheduler", jobs=[capacity_jobs, reaper_jobs])
-```
-
-```python
-# app.py
-app = composition.build(FastAPI(), jobs=[capacity_jobs])
-```
-
-```python
-# worker.py
-app = FastAPI()
-app.include_router(health_router)
-scheduler.build(app)
+app = composition.build(FastAPI())
 ```
 
 ```console
-uvicorn backend.app:app
-uvicorn backend.worker:app --port 8001
-fastapi-canon check composition --app backend.worker:app
+uv add "fastapi-canon[server]"
+fastapi-canon serve --app shop.app:app
+fastapi-canon worker scheduler --app shop.app:app
+fastapi-canon worker runner --app shop.app:app
+fastapi-canon check composition --app shop.app:app
 ```
 
-| In the worker | Behavior |
+A group runs only where you list it. Start the command once per replica.
+
+| In a worker | Behavior |
 | --- | --- |
 | Feature routes, WebSockets, MCP, WebRTC | Not mounted |
 | Providers, integrations, middleware, feature lifespans | Same as in the API |
-| [Probes](05-composition.md#health-and-readiness-routes) you include | Use the composition's errors and logging |
-| `check composition` | Checks the dependencies of the worker's own jobs |
-| A failed `@background.task()` | The worker shuts down as on SIGTERM, then exits with code 1. In an API app, the listener restarts. |
+| `fastapi-canon worker NAME` | Opens no port and logs with the worker's name as service |
+| `routers=[probes]` | `fastapi-canon worker NAME --port 8001` serves them with Uvicorn |
+| `grace_seconds=` | Seconds or a [settings callable](#read-options-from-settings), 5 by default |
+| `check composition` | Adds one `workers.NAME` entry per worker |
+| A failed `@background.listener()` | The worker shuts down as on SIGTERM, then exits with code 1. In the API, the listener restarts. |
 
-`build(app, jobs=False)` starts no jobs. `uvicorn --workers N` starts them N times, in workers
-and in an API with jobs.
+`composition.worker("runner")` returns the worker's app for a test.
 
-## Declare a job
+## Run one leader
+
+`leadership=` takes your lock as an async context manager:
+
+```python
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+from fastapi_canon import Inject, Lost
+
+
+@asynccontextmanager
+async def scheduler_lock(locks: Inject[Locks]) -> AsyncIterator[Lost]:
+    async with locks.hold("scheduler") as lock:
+        yield lock.wait_until_lost
+```
+
+Groups run inside the context. When the yielded call returns or raises, they stop and the
+worker enters it again.
+
+## Declare a handler
 
 | Decorator | Runs | Dishka scope |
 | --- | --- | --- |
 | `@background.every(seconds=15)` | Now, then 15 seconds after each pass | REQUEST per pass |
-| `@background.task()` | Once per start, such as a listener | APP |
+| `@background.listener()` | Once per start, until it returns | APP |
 | `@background.on(UserCreated)` | For each event of the group's source | REQUEST per event |
 | `@background.consume(source)` | For each claimed item | REQUEST per item |
 
@@ -157,19 +173,21 @@ async def refresh(catalog: Inject[Catalog]) -> None:
     await catalog.refresh()
 ```
 
-`None` turns the job off.
+`None` turns the handler off.
 
 ## Failures and shutdown
 
 Failed passes and items are logged with a [`job_id`](16-logging.md#correlate-background-jobs)
 and the loop continues. A failed listener restarts in the API and
-[stops a worker](#run-jobs-in-their-own-process).
+[stops a worker](#declare-workers).
 
 Running work gets five seconds to finish at shutdown:
 
 ```python
 app = composition.build(FastAPI(), grace_seconds=10)
 ```
+
+`build(app, background=False)` starts no groups.
 
 Let `CancelledError` propagate.
 
@@ -193,15 +211,8 @@ async def render(job: RenderJob) -> None:
 
 ## Scale across processes
 
-Every replica runs its jobs. Use atomic claims in the database, or run one scheduler inside
-your leader election:
-
-```python
-await repository.reconcile(provisioner.slots())
-async with asyncio.TaskGroup() as group:
-    group.create_task(watch_leadership(connection))
-    group.create_task(scheduler.run(container, grace_seconds=0))
-```
+Every replica runs its groups, as does each process of `uvicorn --workers N`. Use atomic
+claims in the database or [one leader](#run-one-leader).
 
 ---
 

@@ -3,7 +3,6 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, fields, replace
-from functools import partial
 
 from dishka import AsyncContainer
 from fastapi import APIRouter, FastAPI
@@ -13,7 +12,7 @@ from fastapi_canon.diagnostics import CheckReport
 from fastapi_canon.integration import Integration
 from fastapi_canon.service import Service
 
-from .background import DEFAULT_GRACE_SECONDS, Background
+from .background import DEFAULT_GRACE_SECONDS, Background, Worker
 from .bundle import (
     Bundle,
     ProjectFeature,
@@ -28,31 +27,30 @@ from .configuration import (
     Derivation,
     OverrideSource,
     composition_service,
+    declared_background,
+    declared_workers,
     error_options,
     extend_overrides,
-    named_groups,
-    reject_transports,
     requested_integrations,
     root_factory,
-    worker_service,
 )
-from .feature import (
-    ErrorOptions,
-    Feature,
-    feature_for_worker,
-    shared_connection,
-    unique_instances,
-    validate_bool,
-)
+from .feature import ErrorOptions, Feature, shared_connection, validate_bool
 from .inputs import Database, Logging, Mcp, Telemetry, WebRTC, WebSocket
 from .runtime import (
     UseCase,
     build_app,
+    build_worker,
     check_composition,
     run_use_case,
     standalone_container,
 )
-from .settings import AppSettings, Inherit, app_services, enabled_kinds
+from .settings import (
+    AppSettings,
+    Inherit,
+    app_services,
+    enabled_kinds,
+    unique_instances,
+)
 
 _NOT_DERIVED = Derivation()
 
@@ -79,6 +77,8 @@ class Composition(CompositionConfig):
         mcp: Mcp | None = None,
         webrtc: WebRTC | None = None,
         integrations: Sequence[Integration] = (),
+        background: Sequence[Background] = (),
+        workers: Sequence[Worker] = (),
         _derivation: Derivation = _NOT_DERIVED,
     ) -> None:
         object.__setattr__(self, "service", composition_service(service, logging))
@@ -113,6 +113,8 @@ class Composition(CompositionConfig):
             root_factory(prefix=prefix, router_factory=router_factory),
         )
         object.__setattr__(self, "_derivation", _derivation)
+        object.__setattr__(self, "background", declared_background(background))
+        object.__setattr__(self, "workers", declared_workers(workers))
         object.__setattr__(
             self, "middleware", unique_instances(middleware, Middleware, "middleware")
         )
@@ -126,10 +128,10 @@ class Composition(CompositionConfig):
         self,
         app: FastAPI,
         *,
-        jobs: bool | Sequence[Background] = True,
+        background: bool = True,
         grace_seconds: float = DEFAULT_GRACE_SECONDS,
     ) -> FastAPI:
-        return build_app(app, self, jobs=jobs, grace_seconds=grace_seconds)
+        return build_app(app, self, background=background, grace_seconds=grace_seconds)
 
     async def run[**Parameters, ResultT](
         self,
@@ -140,21 +142,8 @@ class Composition(CompositionConfig):
     ) -> ResultT:
         return await run_use_case(self, use_case, *args, **kwargs)
 
-    def worker(
-        self, service: str | Service, *, jobs: Sequence[Background]
-    ) -> Composition:
-        project = partial(feature_for_worker, groups=named_groups(self, jobs))
-        declared = self if self.declared is None else self.declared
-        return replace(
-            self,
-            service=worker_service(self.service, service),
-            bundles=tuple(project_bundle(bundle, project) for bundle in self.bundles),
-            features=tuple(map(project, self.features)),
-            websocket=None,
-            mcp=None,
-            webrtc=None,
-            _derivation=replace(self._derivation, declared=declared, worker=True),
-        )
+    def worker(self, name: str) -> FastAPI:
+        return build_worker(self, name)
 
     def override(self, *sources: OverrideSource) -> Composition:
         overrides = extend_overrides(self.overrides, sources)
@@ -171,8 +160,6 @@ class Composition(CompositionConfig):
         webrtc: WebRTC | Inherit | None = Inherit.DEFAULT,
         integrations: Sequence[Integration] | Inherit = Inherit.DEFAULT,
     ) -> Composition:
-        if self.is_worker:
-            reject_transports(mcp, webrtc)
         groups = select_bundles(self.bundles, bundles)
         selected = selected_feature_names(self.all_features, groups, features)
         if integrations is Inherit.DEFAULT:

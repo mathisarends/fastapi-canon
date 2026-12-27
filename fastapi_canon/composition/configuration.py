@@ -3,9 +3,8 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field, replace
-from itertools import chain
 
-from dishka import Provider
+from dishka import AsyncContainer, Provider
 from fastapi import APIRouter
 from starlette.middleware import Middleware
 
@@ -19,23 +18,29 @@ from fastapi_canon.integration import (
 from fastapi_canon.routing import Gate, GateResult, declares_mcp
 from fastapi_canon.service import Service, as_service
 
-from .background import Background, BackgroundPlan, BackgroundRun
-from .bundle import Bundle
+from .background import (
+    DEFAULT_GRACE_SECONDS,
+    Background,
+    BackgroundPlan,
+    BackgroundRun,
+    Worker,
+)
+from .bundle import Bundle, project_bundle
 from .feature import (
     ErrorOptions,
     Feature,
-    unique_instances,
+    feature_for_worker,
     unique_provider_sources,
 )
 from .inputs import Database, Logging, Mcp, Telemetry, WebRTC, WebSocket
 from .routers import prefixed_router, validate_root_router
 from .settings import (
-    Inherit,
     SharedWebSocket,
     contribution_name,
     enabled_kinds,
     missing_integration_hint,
     sequence_items,
+    unique_instances,
 )
 
 type OverrideSource = Provider | Callable[[], Provider] | GateResult
@@ -45,7 +50,7 @@ type OverrideSource = Provider | Callable[[], Provider] | GateResult
 class Derivation:
     overrides: tuple[OverrideSource, ...] = ()
     declared: CompositionConfig | None = field(default=None, repr=False, compare=False)
-    worker: bool = False
+    worker: Worker | None = None
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -70,6 +75,8 @@ class CompositionConfig:
     request_logging: bool
     middleware: tuple[Middleware, ...]
     outer_middleware: tuple[Middleware, ...]
+    background: tuple[Background, ...]
+    workers: tuple[Worker, ...]
     _derivation: Derivation
 
     @property
@@ -81,8 +88,12 @@ class CompositionConfig:
         return self._derivation.declared
 
     @property
-    def is_worker(self) -> bool:
+    def derived_worker(self) -> Worker | None:
         return self._derivation.worker
+
+    @property
+    def is_worker(self) -> bool:
+        return self._derivation.worker is not None
 
     @property
     def contract_source(self) -> CompositionConfig:
@@ -139,48 +150,78 @@ def provider_overrides(
     return tuple(source for source in overrides if not isinstance(source, GateResult))
 
 
-def background_plan(composition: CompositionConfig) -> BackgroundPlan:
-    return BackgroundPlan(background_groups(composition))
+def validate_background(
+    composition: CompositionConfig, container: AsyncContainer | None
+) -> None:
+    plan = BackgroundPlan(background_run(composition))
+    plan.validate(container)
 
 
 def background_run(
     composition: CompositionConfig,
     *,
-    jobs: bool | Sequence[Background],
-    grace_seconds: float,
+    background: bool = True,
+    grace_seconds: float = DEFAULT_GRACE_SECONDS,
 ) -> BackgroundRun:
-    if isinstance(jobs, bool):
-        groups = background_groups(composition) if jobs else ()
-    else:
-        groups = named_groups(composition, jobs)
-    return BackgroundRun(groups, grace_seconds)
+    raw_background: object = background
+    if not isinstance(raw_background, bool):
+        raise FeatureConfigurationError("background must be a bool")
+    worker = composition.derived_worker
+    if worker is None:
+        groups = composition.background if background else ()
+        return BackgroundRun(groups, grace_seconds)
+    groups = worker.background if background else ()
+    return BackgroundRun(groups, worker.grace_seconds, worker.leadership)
 
 
-def named_groups(
-    composition: CompositionConfig, jobs: Sequence[Background]
-) -> tuple[Background, ...]:
-    named = unique_instances(
-        sequence_items(jobs, "jobs", kind="Background"), Background, "jobs"
-    )
-    available = background_groups(composition)
-    for index, group in enumerate(named):
-        if group in available:
-            continue
-        declared = composition.declared
-        if declared is not None and group in background_groups(declared):
+def declared_background(background: Sequence[Background]) -> tuple[Background, ...]:
+    groups = sequence_items(background, "background", kind="Background")
+    return unique_instances(groups, Background, "background")
+
+
+def declared_workers(workers: Sequence[Worker]) -> tuple[Worker, ...]:
+    items = sequence_items(workers, "workers", kind="Worker")
+    declared = unique_instances(items, Worker, "workers")
+    names: set[str] = set()
+    for index, worker in enumerate(declared):
+        if worker.name in names:
             raise FeatureConfigurationError(
-                f"jobs[{index}] is {group!r}, which this composition leaves out. "
-                "Name it in worker(jobs=...) and select its feature in for_test()."
+                f"workers[{index}] repeats the name {worker.name!r}"
             )
-        raise FeatureConfigurationError(
-            f"jobs[{index}] is {group!r}, which no feature of the composition "
-            "declares. Add it to Feature(jobs=[...])."
-        )
-    return tuple(group for group in available if group in named)
+        names.add(worker.name)
+    return declared
 
 
-def background_groups(composition: CompositionConfig) -> tuple[Background, ...]:
-    return tuple(chain.from_iterable(item.jobs for item in composition.all_features))
+def as_worker[CompositionT: CompositionConfig](
+    composition: CompositionT, worker: Worker
+) -> CompositionT:
+    declared = composition if composition.declared is None else composition.declared
+    derivation = replace(composition._derivation, declared=declared, worker=worker)
+    bundles = tuple(
+        project_bundle(item, feature_for_worker) for item in composition.bundles
+    )
+    return replace(
+        composition,
+        service=worker_service(composition.service, worker.name),
+        bundles=bundles,
+        features=tuple(map(feature_for_worker, composition.features)),
+        websocket=None,
+        mcp=None,
+        webrtc=None,
+        _derivation=derivation,
+    )
+
+
+def named_worker(composition: CompositionConfig, name: str) -> Worker:
+    if composition.is_worker:
+        raise FeatureConfigurationError("A worker derives no further workers")
+    for worker in composition.workers:
+        if worker.name == name:
+            return worker
+    known = ", ".join(repr(worker.name) for worker in composition.workers) or "none"
+    raise FeatureConfigurationError(
+        f"The composition declares no worker {name!r}. Declared workers: {known}."
+    )
 
 
 def logging_context(
@@ -209,14 +250,6 @@ def worker_service(source: Service | None, value: str | Service) -> Service:
     if source is not None and isinstance(value, str):
         return replace(source, name=value)
     return as_service(value)
-
-
-def reject_transports(*settings: Integration | Inherit | None) -> None:
-    if any(isinstance(value, Integration) for value in settings):
-        raise FeatureConfigurationError(
-            "A worker serves no MCP endpoints or WebRTC sessions. Pass mcp= and "
-            "webrtc= to for_test() on the composition it derives from."
-        )
 
 
 def error_options(value: ErrorOptions | None) -> ErrorOptions:

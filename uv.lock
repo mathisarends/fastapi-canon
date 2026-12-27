@@ -923,6 +923,9 @@ postgres = [
     { name = "asyncpg" },
     { name = "sqlalchemy", extra = ["asyncio"] },
 ]
+server = [
+    { name = "uvicorn" },
+]
 settings = [
     { name = "pydantic-settings" },
 ]
@@ -999,8 +1002,9 @@ requires-dist = [
     { name = "sqlmodel", marker = "extra == 'sqlmodel'", specifier = ">=0.0.22,<0.1" },
     { name = "structlog", specifier = ">=25.5,<27" },
     { name = "typing-extensions", specifier = ">=4.12.2" },
+    { name = "uvicorn", marker = "extra == 'server'", specifier = ">=0.53,<1" },
 ]
-provides-extras = ["settings", "uploads", "database", "sqlite", "postgres", "sqlmodel", "migrations", "otel", "otel-httpx", "otel-sqlalchemy", "codegen", "mcp", "mcp-tasks"]
+provides-extras = ["settings", "uploads", "server", "database", "sqlite", "postgres", "sqlmodel", "migrations", "otel", "otel-httpx", "otel-sqlalchemy", "codegen", "mcp", "mcp-tasks"]
 
 [package.metadata.requires-dev]
 dev = [

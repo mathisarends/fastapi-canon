@@ -225,6 +225,23 @@ def sequence_items[ItemT](
     return tuple(values)
 
 
+def unique_instances[ItemT](
+    values: Sequence[object], expected_type: type[ItemT], parameter: str
+) -> tuple[ItemT, ...]:
+    result: list[ItemT] = []
+    seen: set[int] = set()
+    for index, value in enumerate(values):
+        if not isinstance(value, expected_type):
+            msg = f"{parameter}[{index}] must be a {expected_type.__name__} instance"
+            raise FeatureConfigurationError(msg)
+        if id(value) in seen:
+            msg = f"{parameter}[{index}] duplicates an earlier instance"
+            raise FeatureConfigurationError(msg)
+        seen.add(id(value))
+        result.append(value)
+    return tuple(result)
+
+
 def single_line_name(value: object, owner: str) -> str:
     if not is_single_line(value):
         raise FeatureConfigurationError(

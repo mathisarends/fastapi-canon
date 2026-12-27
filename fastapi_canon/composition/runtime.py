@@ -1,37 +1,42 @@
-from collections.abc import AsyncGenerator, Sequence
+from __future__ import annotations
+
+from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import Protocol
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Protocol
 
 from dishka import AsyncContainer
 from fastapi import FastAPI
 
-from fastapi_canon.diagnostics import (
-    CheckIssue,
-    CheckReport,
-    CheckResult,
-    CompositionInfo,
-)
+from fastapi_canon.diagnostics import CheckIssue, CheckReport, CheckResult
 from fastapi_canon.errors import FeatureConfigurationError
 
 from .assembly import apply_composition
-from .background import Background
+from .background import DEFAULT_GRACE_SECONDS
 from .checks import (
     prepare_composition,
     prepare_standalone_container,
     raise_check_errors,
 )
-from .configuration import CompositionConfig, background_run, logging_context
+from .configuration import (
+    CompositionConfig,
+    as_worker,
+    background_run,
+    logging_context,
+    named_worker,
+)
 from .installation import (
     INSTALLATION_STATE_KEY,
     Installation,
-    installed_description,
     integration_finalizers,
     pending_finalizers,
     validate_applied_composition,
 )
-from .installed import check_installation
-from .introspection import describe_application
+from .reports import check_app, with_workers
 from .scopes import Scoped
+
+if TYPE_CHECKING:
+    from fastapi_canon.logging import UvicornConfig
 
 
 class UseCase[**Parameters, ResultT](Protocol):
@@ -43,17 +48,45 @@ class UseCase[**Parameters, ResultT](Protocol):
         """Return the result for the arguments supplied by the caller."""
 
 
+@dataclass(frozen=True, slots=True)
+class WorkerApp:
+    app: FastAPI
+    serves_routes: bool
+
+
+def worker_app(app: FastAPI, name: str) -> WorkerApp:
+    composition = _installed_composition(app)
+    worker = named_worker(composition, name)
+    return WorkerApp(build_worker(composition, name), bool(worker.routers))
+
+
+def server_logging(app: FastAPI) -> UvicornConfig | None:
+    composition = _installed_composition(app)
+    if composition.logging is None or composition.service is None:
+        return None
+    from fastapi_canon.logging import uvicorn_config  # noqa: PLC0415 -- load logging parts only when used
+
+    return uvicorn_config(composition.logging, service=composition.service)
+
+
+def build_worker(composition: CompositionConfig, name: str) -> FastAPI:
+    worker = named_worker(composition, name)
+    return build_app(worker.application(), as_worker(composition, worker))
+
+
 def build_app(
     app: FastAPI,
     composition: CompositionConfig,
     *,
-    jobs: bool | Sequence[Background],
-    grace_seconds: float,
+    background: bool = True,
+    grace_seconds: float = DEFAULT_GRACE_SECONDS,
 ) -> FastAPI:
-    background = background_run(composition, jobs=jobs, grace_seconds=grace_seconds)
+    selected = background_run(
+        composition, background=background, grace_seconds=grace_seconds
+    )
     finalizers = pending_finalizers(app, composition)
     try:
-        if not apply_composition(app, composition, finalizers, background=background):
+        if not apply_composition(app, composition, finalizers, background=selected):
             raise_check_errors(check_composition(app, composition))
             app.openapi_schema = None
         app.openapi()
@@ -94,7 +127,8 @@ def check_composition(app: FastAPI, composition: CompositionConfig) -> CheckRepo
         raise FeatureConfigurationError("app must be a FastAPI instance")
     installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
     if installed is None:
-        return prepare_composition(app, composition).report
+        report = prepare_composition(app, composition).report
+        return with_workers(report, composition)
     try:
         validate_applied_composition(app, composition)
     except FeatureConfigurationError as error:
@@ -111,20 +145,10 @@ def check_composition(app: FastAPI, composition: CompositionConfig) -> CheckRepo
     return check_app(app)
 
 
-def check_app(app: FastAPI) -> CheckReport:
-    raw_app: object = app
-    if not isinstance(raw_app, FastAPI):
-        raise FeatureConfigurationError("app must be a FastAPI instance")
+def _installed_composition(app: FastAPI) -> CompositionConfig:
     installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
-    if not isinstance(installed, Installation):
+    if not isinstance(installed, Installation) or installed.composition is None:
         raise FeatureConfigurationError(
-            "Build a Composition into the app before checking it"
+            "Build a Composition into the app before running it"
         )
-    return check_installation(app, installed)
-
-
-def inspect_app(app: FastAPI) -> CompositionInfo:
-    raw_app: object = app
-    if not isinstance(raw_app, FastAPI):
-        raise FeatureConfigurationError("app must be a FastAPI instance")
-    return describe_application(app, installed_description(app))
+    return installed.composition

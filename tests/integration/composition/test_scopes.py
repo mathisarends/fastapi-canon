@@ -152,7 +152,7 @@ async def test_scoped_worker_uses_the_overridden_use_case() -> None:
     results: list[str] = []
     finished = asyncio.Event()
 
-    @background.task()
+    @background.listener()
     async def listen(
         read: Inject[Scoped[Read]], services: Inject[ServiceScope[Read]]
     ) -> None:
@@ -165,8 +165,8 @@ async def test_scoped_worker_uses_the_overridden_use_case() -> None:
     services.provide(Read)
     replacement = Provider(scope=Scope.REQUEST)
     replacement.provide(Replacement, provides=Read)
-    feature = Feature(name="jobs", providers=[services], jobs=[background])
-    composition = Composition(features=[feature])
+    feature = Feature(name="jobs", providers=[services])
+    composition = Composition(features=[feature], background=[background])
     app = composition.override(replacement).build(FastAPI())
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         await finished.wait()
@@ -244,19 +244,19 @@ def test_scoped_worker_rejects_unavailable_use_cases(
 
     if scoped:
 
-        @background.task()
+        @background.listener()
         async def listen(read: Inject[Scoped[Read]]) -> None:
             await read()
     else:
 
-        @background.task()
+        @background.listener()
         async def listen_with_scope(readers: Inject[ServiceScope[Read]]) -> None:
             async with readers() as reader:
                 await reader()
 
-    feature = Feature(name="jobs", providers=[services], jobs=[background])
+    feature = Feature(name="jobs", providers=[services])
     with pytest.raises(FeatureConfigurationError, match=r"listen.*APP"):
-        Composition(features=[feature]).build(FastAPI())
+        Composition(features=[feature], background=[background]).build(FastAPI())
 
 
 def test_scoped_requires_an_async_use_case_at_preflight() -> None:

@@ -4,13 +4,8 @@ from dataclasses import dataclass
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
 
-from .feature import (
-    Feature,
-    feature_for_test,
-    unique_instances,
-    validate_unique_feature_names,
-)
-from .settings import single_line_name
+from .feature import Feature, feature_for_test, validate_unique_feature_names
+from .settings import single_line_name, unique_instances
 
 
 @dataclass(frozen=True, slots=True, init=False, eq=False)

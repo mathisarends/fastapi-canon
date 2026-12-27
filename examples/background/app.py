@@ -15,6 +15,7 @@ from .features.user.application.ports import SendMail
 from .features.user.feature import feature
 from .features.user.infrastructure.outbox import pending
 from .features.user.infrastructure.repository import users
+from .features.user.presentation.background import background
 from .platform.mail import DeliverLocally
 
 _DELIVERY_TIMEOUT_SECONDS = 15
@@ -35,7 +36,9 @@ async def _main(directory: Path) -> None:
     mailbox = DeliverLocally()
     mail = Feature(name="mail", providers=[MailProvider(mailbox)])
     database = Database(url=URL.create("sqlite", database=str(directory / "users.db")))
-    composition = Composition(features=[mail, feature], database=database)
+    composition = Composition(
+        features=[mail, feature], database=database, background=[background]
+    )
     app = composition.build(FastAPI())
 
     async with database.open_engine() as engine:

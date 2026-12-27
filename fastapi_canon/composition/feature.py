@@ -20,7 +20,6 @@ from fastapi_canon.integration import (
     integration_kind,
 )
 
-from .background import Background
 from .errors import (
     declared_errors,
     exception_handler_map,
@@ -34,8 +33,8 @@ from .routers import prepare_connections, router_sessions, shared_socket
 from .settings import (
     SharedWebSocket,
     feature_contributions,
-    sequence_items,
     single_line_name,
+    unique_instances,
 )
 
 
@@ -43,7 +42,6 @@ from .settings import (
 class Feature:
     name: str
     routers: tuple[APIRouter, ...]
-    jobs: tuple[Background, ...]
     providers: tuple[Provider | Callable[[], Provider], ...]
     tables: tuple[type | SqlTable, ...]
     instrumentation: tuple[type | Instrumentation, ...]
@@ -63,7 +61,6 @@ class Feature:
         *,
         name: str,
         routers: Sequence[APIRouter] = (),
-        jobs: Sequence[Background] = (),
         providers: Sequence[Provider | Callable[[], Provider]] = (),
         raises: Sequence[AnyError] = (),
         exception_handlers: Mapping[type[Exception], ExceptionHandler] | None = None,
@@ -81,10 +78,6 @@ class Feature:
         declared = declared_errors(raises, owner=owner)
         object.__setattr__(self, "name", feature_name)
         object.__setattr__(self, "routers", declared_routers)
-        job_groups = sequence_items(jobs, f"{owner} jobs", kind="Background")
-        object.__setattr__(
-            self, "jobs", unique_instances(job_groups, Background, f"{owner} jobs")
-        )
         object.__setattr__(
             self,
             "providers",
@@ -207,13 +200,21 @@ def feature_for_test(
     )
 
 
-def feature_for_worker(feature: Feature, groups: Sequence[Background]) -> Feature:
-    return replace(
-        feature,
-        routers=(),
-        jobs=tuple(group for group in feature.jobs if group in groups),
-        mcp_mounts=(),
-    )
+def feature_for_worker(feature: Feature) -> Feature:
+    return replace(feature, routers=(), mcp_mounts=())
+
+
+def validate_unique_feature_names(features: tuple[Feature, ...]) -> None:
+    seen: dict[str, int] = {}
+    for index, feature in enumerate(features):
+        previous = seen.get(feature.name)
+        if previous is not None:
+            msg = (
+                f"feature name {feature.name!r} is duplicated at "
+                f"features[{previous}] and features[{index}]"
+            )
+            raise FeatureConfigurationError(msg)
+        seen[feature.name] = index
 
 
 def _feature_name(name: object) -> str:
@@ -236,36 +237,6 @@ def _validate_lifespan(
     if lifespan is not None:
         lifespan_injection(lifespan, feature_name=feature_name)
     return lifespan
-
-
-def unique_instances[ItemT](
-    values: Sequence[object], expected_type: type[ItemT], parameter: str
-) -> tuple[ItemT, ...]:
-    result: list[ItemT] = []
-    seen: set[int] = set()
-    for index, value in enumerate(values):
-        if not isinstance(value, expected_type):
-            msg = f"{parameter}[{index}] must be a {expected_type.__name__} instance"
-            raise FeatureConfigurationError(msg)
-        if id(value) in seen:
-            msg = f"{parameter}[{index}] duplicates an earlier instance"
-            raise FeatureConfigurationError(msg)
-        seen.add(id(value))
-        result.append(value)
-    return tuple(result)
-
-
-def validate_unique_feature_names(features: tuple[Feature, ...]) -> None:
-    seen: dict[str, int] = {}
-    for index, feature in enumerate(features):
-        previous = seen.get(feature.name)
-        if previous is not None:
-            msg = (
-                f"feature name {feature.name!r} is duplicated at "
-                f"features[{previous}] and features[{index}]"
-            )
-            raise FeatureConfigurationError(msg)
-        seen[feature.name] = index
 
 
 def unique_provider_sources[SourceT](

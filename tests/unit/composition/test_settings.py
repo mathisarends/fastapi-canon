@@ -117,12 +117,6 @@ def test_for_test_shares_an_automatic_integration_with_its_source() -> None:
     ("name", "value", "message"),
     [
         pytest.param(
-            "jobs",
-            Background(),
-            "jobs must be a sequence of Background",
-            id="bare-jobs",
-        ),
-        pytest.param(
             "raises", ErrorOptions(), "raises must be a sequence", id="error-options"
         ),
         pytest.param(
@@ -152,6 +146,13 @@ def test_feature_rejects_misplaced_declarations(
         FeatureConfigurationError, match=f"feature 'orders' .*{message}"
     ):
         Feature(name="orders", **{name: value})
+
+
+def test_composition_rejects_a_bare_background_group() -> None:
+    with pytest.raises(
+        FeatureConfigurationError, match="background must be a sequence of Background"
+    ):
+        Composition(background=Background())  # type: ignore[arg-type]  # invalid input under test
 
 
 def test_each_feature_entry_is_registered_once() -> None:

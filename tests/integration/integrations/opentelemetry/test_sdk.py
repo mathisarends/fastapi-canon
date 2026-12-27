@@ -495,7 +495,7 @@ async def test_telemetry_shuts_down_after_the_jobs() -> None:
     started = asyncio.Event()
     events: list[str] = []
 
-    @background.task()
+    @background.listener()
     async def wait_for_work() -> None:
         started.set()
         try:
@@ -504,8 +504,8 @@ async def test_telemetry_shuts_down_after_the_jobs() -> None:
             events.append("stopped")
 
     composition = Composition(
-        features=[Feature(name="jobs", jobs=[background])],
         telemetry=Telemetry(shutdown=lambda: events.append("shutdown")),
+        background=[background],
     )
     app = composition.build(FastAPI(), grace_seconds=0)
     async with asyncio.timeout(5), app.router.lifespan_context(app):

@@ -252,6 +252,7 @@ architecture:
           - alembic
           - fastmcp
           - structlog
+          - uvicorn
       modules:
         - fastapi_canon.cli
     contracts:
