@@ -10,7 +10,7 @@ from fastapi_canon.codegen.writer import json_file
 from fastapi_canon.errors import ConfigurationError
 
 from .layout import WIDTH, literal
-from .namespaces import import_lines
+from .modules import import_lines
 from .transports import Transports
 
 
@@ -49,7 +49,7 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
             raise ClientNameError(f"Duplicate TypeScript SDK export: {name}")
     websocket = "websocket" in transports.flags
     lines = [
-        *import_lines(["createClient", f"type {client_name}"], "./client.js", "export"),
+        *import_lines(["createClient", f"type {client_name}"], "./client.ts", "export"),
         *import_lines(
             [
                 "ClientOptions",
@@ -59,16 +59,16 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
                     else []
                 ),
             ],
-            "./context.js",
+            "./context.ts",
             "export type",
         ),
         *import_lines(
             ["ClientAuth", "AuthContext", "AuthCredentials"],
-            "./transport/auth.js",
+            "./transport/auth.ts",
             "export type",
         ),
-        'export { problemFrom } from "./problems.js";',
-        *import_lines(["ProblemByCode"], "./problems.js", "export type"),
+        'export { problemFrom } from "./problems.ts";',
+        *import_lines(["ProblemByCode"], "./problems.ts", "export type"),
         *import_lines(
             [
                 "ApiError",
@@ -78,22 +78,22 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
                 "type Problem",
                 "type ValidationIssue",
             ],
-            "./transport/problem.js",
+            "./transport/problem.ts",
             "export",
         ),
     ]
     if "http" in transports.flags:
-        lines.append('export type { HttpOptions } from "./transport/http.js";')
+        lines.append('export type { HttpOptions } from "./transport/http.ts";')
     if transports.flags.intersection({"http", "sse"}):
         lines += import_lines(
             ["HttpError", "HttpTimeoutError", "isHttpError"],
-            "./transport/http-errors.js",
+            "./transport/http-errors.ts",
             "export",
         )
     if "sse" in transports.flags:
         lines += import_lines(
             ["EventStreamError", "EventStreamParseError"],
-            "./transport/http-errors.js",
+            "./transport/http-errors.ts",
             "export",
         )
     if websocket:
@@ -102,20 +102,20 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
                 *websocket_types(dedicated_only="dedicated_only" in transports.flags),
                 "WebSocketRequestOptions",
             ],
-            "./transport/websocket/index.js",
+            "./transport/websocket/index.ts",
             "export type",
         )
         lines += import_lines(
             [
                 *websocket_errors(transports.flags),
             ],
-            "./transport/websocket/index.js",
+            "./transport/websocket/index.ts",
             "export",
         )
     if "webrtc" in transports.flags:
         lines += import_lines(
             ["WebRtcError", *(f"type {name}" for name in viewer_types)],
-            "./transport/webrtc.js",
+            "./transport/webrtc.ts",
             "export",
         )
     codes: dict[str, str] = {}
@@ -185,6 +185,7 @@ def package_files(
             {
                 "compilerOptions": {
                     "module": "NodeNext",
+                    "rewriteRelativeImportExtensions": True,
                     "target": "ES2022",
                     "lib": ["ES2022", "DOM", "DOM.Iterable", "ESNext.Disposable"],
                     "strict": True,

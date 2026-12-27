@@ -2,7 +2,8 @@ import asyncio
 from collections.abc import Awaitable, Callable, Iterable, Mapping
 from typing import Literal, Required, Self, TypedDict
 
-from ..auth import AuthContext, AuthSession
+from ping_client.transport.auth import AuthContext, AuthSession
+
 from .endpoints import ConnectionName, Endpoint, resolve_endpoints
 from .internal import (
     ClientConnection,

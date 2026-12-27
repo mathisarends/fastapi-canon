@@ -4,7 +4,6 @@
     "tests/fixtures/sse/generated_python/__init__.py",
     "tests/fixtures/sse/generated_python/client.py",
     "tests/fixtures/sse/generated_python/context.py",
-    "tests/fixtures/sse/generated_python/errors.py",
     "tests/fixtures/sse/generated_python/events.py",
     "tests/fixtures/sse/generated_python/models.py",
     "tests/fixtures/sse/generated_python/operations.py",

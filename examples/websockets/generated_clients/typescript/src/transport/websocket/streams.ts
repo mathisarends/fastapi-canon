@@ -11,7 +11,7 @@ import {
   openConnection,
   resolveEndpointUrl,
   type EndpointValues,
-} from "./core.js";
+} from "./core.ts";
 
 export type BinaryStreamDirection =
   "server-to-client" | "client-to-server" | "bidirectional";

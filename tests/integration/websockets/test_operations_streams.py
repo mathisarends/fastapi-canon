@@ -218,6 +218,7 @@ async def test_typescript_stream_disposal_cleans_up_a_real_server(
                 "--strict",
                 "--target",
                 "ES2022",
+                "--rewriteRelativeImportExtensions",
                 "--module",
                 "Node16",
                 "--moduleResolution",

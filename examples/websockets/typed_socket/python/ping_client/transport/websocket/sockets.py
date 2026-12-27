@@ -9,7 +9,8 @@ from pydantic import TypeAdapter, ValidationError
 from pydantic_core import PydanticSerializationError
 from typing_extensions import TypeVar
 
-from ..contracts import Ping, Pong
+from ping_client.transport.contracts import Ping, Pong
+
 from .internal import (
     WebSocketClosedError,
     WebSocketConnectError,

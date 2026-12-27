@@ -4,8 +4,8 @@ from typing import Self
 
 from .context import Context
 from .messages import MessagesClient
-from .transport.auth import ClientAuth
-from .transport.websocket.client import WebSocketAdapter, WebSocketOptions
+from .transport import ClientAuth
+from .transport.websocket import WebSocketAdapter, WebSocketOptions
 
 
 class TypedSocketClient:
@@ -23,11 +23,11 @@ class TypedSocketClient:
         )
         self.messages = MessagesClient(self._ctx)
 
-    async def aclose(self) -> None:
-        await self._ctx.aclose()
-
     async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *args: object) -> None:
         await self.aclose()
+
+    async def aclose(self) -> None:
+        await self._ctx.aclose()

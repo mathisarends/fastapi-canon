@@ -2,10 +2,10 @@
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
-export type InternalServerProblem = import("../contracts.js").InternalServerProblem;
-export type RequestValidationProblem = import("../contracts.js").RequestValidationProblem;
-export type RunCompleted = import("../contracts.js").RunCompleted;
-export type RunEvent = import("../contracts.js").RunEvent;
+export type InternalServerProblem = import("../contracts.ts").InternalServerProblem;
+export type RequestValidationProblem = import("../contracts.ts").RequestValidationProblem;
+export type RunCompleted = import("../contracts.ts").RunCompleted;
+export type RunEvent = import("../contracts.ts").RunEvent;
 export const RunEventType = {
   RUN_COMPLETED: "run.completed",
   RUN_FAILED: "run.failed",
@@ -13,7 +13,7 @@ export const RunEventType = {
   TOKEN_DELTA: "token.delta",
 } as const;
 export type RunEventType = (typeof RunEventType)[keyof typeof RunEventType];
-export type RunFailed = import("../contracts.js").RunFailed;
-export type RunRequest = import("../contracts.js").RunRequest;
-export type RunStarted = import("../contracts.js").RunStarted;
-export type TokenDelta = import("../contracts.js").TokenDelta;
+export type RunFailed = import("../contracts.ts").RunFailed;
+export type RunRequest = import("../contracts.ts").RunRequest;
+export type RunStarted = import("../contracts.ts").RunStarted;
+export type TokenDelta = import("../contracts.ts").TokenDelta;

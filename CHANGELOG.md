@@ -14,6 +14,11 @@ with `GetErrors` and `ProjectsGetProblem` with `GetProblem`. Import shared
 types from the nearest common package. Replace imports from `api`, `models`
 and transport internals with the [public imports](docs/06-codegen.md#one-python-package).
 Reinstall the `codegen` extra to include the Python formatter.
+Set `package` to the full Python import path and `output` to its import root.
+For operations without declared errors, remove imports of empty `*Errors`
+tuples and `*Problem` types. Use `ApiError` in Python or the package-level
+`problemFrom(error)` in TypeScript. Build with the generated `tsconfig.json`
+or enable `rewriteRelativeImportExtensions` when compiling the sources directly.
 
 For [WebRTC](docs/11-webrtc.md), handle both 1000 and 1001 as clean relay
 closures and keep their reasons. After acceptance, check for the declared error

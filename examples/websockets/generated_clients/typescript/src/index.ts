@@ -1,17 +1,17 @@
-export { createClient, type AutomationClient } from "./client.js";
+export { createClient, type AutomationClient } from "./client.ts";
 export type {
   ClientOptions,
   WebSocketOptions,
   WebSocketAdapter,
   WebSocketConnectOptions,
-} from "./context.js";
+} from "./context.ts";
 export type {
   ClientAuth,
   AuthContext,
   AuthCredentials,
-} from "./transport/auth.js";
-export { problemFrom } from "./problems.js";
-export type { ProblemByCode } from "./problems.js";
+} from "./transport/auth.ts";
+export { problemFrom } from "./problems.ts";
+export type { ProblemByCode } from "./problems.ts";
 export {
   ApiError,
   ProblemError,
@@ -19,7 +19,7 @@ export {
   TransportError,
   type Problem,
   type ValidationIssue,
-} from "./transport/problem.js";
+} from "./transport/problem.ts";
 export type {
   ClientTransport,
   WebSocketClientCall,
@@ -31,7 +31,7 @@ export type {
   ConnectionName,
   Endpoint,
   WebSocketRequestOptions,
-} from "./transport/websocket/index.js";
+} from "./transport/websocket/index.ts";
 export {
   WebSocketError,
   WebSocketConnectError,
@@ -45,7 +45,7 @@ export {
   WebSocketRefusedError,
   WebSocketOpenerError,
   BinaryStreamTimeoutError,
-} from "./transport/websocket/index.js";
+} from "./transport/websocket/index.ts";
 export const problemCodes = {} as const;
-export * as browser from "./browser/index.js";
-export * as tasks from "./tasks/index.js";
+export * as browser from "./browser/index.ts";
+export * as tasks from "./tasks/index.ts";

@@ -3,7 +3,6 @@
     ".canon-app-sdk.json",
     "package.json",
     "src/calculator/client.ts",
-    "src/calculator/errors.ts",
     "src/calculator/index.ts",
     "src/client.ts",
     "src/context.ts",

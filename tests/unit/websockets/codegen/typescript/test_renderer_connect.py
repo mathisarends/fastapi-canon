@@ -312,6 +312,7 @@ def test_generated_client_connect_behavior_in_node(
             "--strict",
             "--target",
             "ES2022",
+            "--rewriteRelativeImportExtensions",
             "--module",
             "Node16",
             "--moduleResolution",

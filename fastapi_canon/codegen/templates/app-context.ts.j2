@@ -1,20 +1,20 @@
-import type { createClient } from "./client.js";
-import { sessionAuth, type ClientAuth, type ClientConfig } from "./transport/auth.js";
+import type { createClient } from "./client.ts";
+import { sessionAuth, type ClientAuth, type ClientConfig } from "./transport/auth.ts";
 {% if "http" in flags %}
-import { createHttp, type Http } from "./transport/http.js";
+import { createHttp, type Http } from "./transport/http.ts";
 {% endif %}
 {% if "webrtc" in flags %}
-import { viewers, type MediaOptions, type ViewerRequest } from "./transport/webrtc.js";
+import { viewers, type MediaOptions, type ViewerRequest } from "./transport/webrtc.ts";
 {% endif %}
 {% if "sse" in flags %}
-import { createClient as createStreams } from "./transport/sse/client.js";
+import { createClient as createStreams } from "./transport/sse/client.ts";
 {% endif %}
 {% if "websocket" in flags %}
-import { {{ "connectionVariables, " if "sockets" in flags else "" }}WebSocketClient } from "./transport/websocket/client.js";
-import { WebSocketRenewals } from "./transport/websocket/core.js";
-import type { WebSocketConnectionState } from "./transport/websocket/index.js";
+import { {{ "connectionVariables, " if "sockets" in flags else "" }}WebSocketClient } from "./transport/websocket/client.ts";
+import { WebSocketRenewals } from "./transport/websocket/core.ts";
+import type { WebSocketConnectionState } from "./transport/websocket/index.ts";
 {% if "sockets" in flags %}
-import { resolveSocketEndpoint, type SocketInfo, type SocketVariables } from "./transport/websocket/sockets.js";
+import { resolveSocketEndpoint, type SocketInfo, type SocketVariables } from "./transport/websocket/sockets.ts";
 {% endif %}
 {% endif %}
 
@@ -113,7 +113,7 @@ export abstract class Resource {
 
 {% if "websocket" in flags %}
 /** A dedicated WebSocket connection that runs one namespace's operations. */
-export abstract class Session extends Resource implements AsyncDisposable {
+export abstract class SessionResource extends Resource implements AsyncDisposable {
   readonly #client: WebSocketClient;
 
   constructor(connection: Connection) {

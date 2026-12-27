@@ -7,8 +7,9 @@ from math import isfinite
 from types import MappingProxyType
 from typing import Any, Protocol
 
-from ...auth import AuthContext, AuthSession
-from ...problem import ApiError
+from ping_client.transport.auth import AuthContext, AuthSession
+from ping_client.transport.problem import ApiError
+
 from .errors import (
     WebSocketConnectError,
     WebSocketConnectionLostError,

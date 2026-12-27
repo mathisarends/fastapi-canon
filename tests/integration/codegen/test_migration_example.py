@@ -46,8 +46,9 @@ async def test_migration_consumers_run_against_real_http_sse_and_websocket(
     compiler = root / "node_modules/typescript/bin/tsc"
     if node is None or not compiler.is_file():
         pytest.skip("Install Node and the root pnpm dependencies")
-    example = tmp_path / "migration_example"
-    example.mkdir()
+    example = tmp_path / "examples/canonical_errors"
+    example.mkdir(parents=True)
+    (tmp_path / "examples/__init__.py").touch()
     for name in (
         "__init__.py",
         "app.py",
@@ -73,8 +74,8 @@ async def test_migration_consumers_run_against_real_http_sse_and_websocket(
     python.write_text(
         """import asyncio, json, sys
 from httpx2 import AsyncClient
-from migration_example.consumer import read_events
-from migration_example.dist.python.projects_client import ProblemError, ProjectsClient
+from examples.canonical_errors.consumer import read_events
+from examples.canonical_errors.dist.python.projects_client import ProblemError, ProjectsClient
 async def main():
     base = sys.argv[1]
     async with AsyncClient() as http:
@@ -107,8 +108,8 @@ asyncio.run(main())
     javascript = tmp_path / "consumer_check.cjs"
     javascript.write_text(
         """const assert = require("node:assert/strict");
-const { projectsClient, readEvents } = require("./migration_example/dist/consumer/consumer.js");
-const { ApiError, ProblemError, problemFrom } = require("./migration_example/dist/consumer/dist/web/src/index.js");
+const { projectsClient, readEvents } = require("./examples/canonical_errors/dist/consumer/consumer.js");
+const { ApiError, ProblemError, problemFrom } = require("./examples/canonical_errors/dist/consumer/dist/web/src/index.js");
 (async () => {
   const base = process.argv[2];
   const signal = AbortSignal.timeout(10000);

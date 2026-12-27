@@ -4,10 +4,10 @@ export type {
   RunFailed,
   RunStarted,
   TokenDelta,
-} from "../events.js";
+} from "../events.ts";
 export type {
   CanonInternalServerErrorEmbedded,
   InternalServerProblem,
   RequestValidationProblem,
   RunRequest,
-} from "../models.js";
+} from "../models.ts";

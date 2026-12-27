@@ -4,13 +4,15 @@ import asyncio
 from collections.abc import Mapping
 from typing import cast
 
-from .transport.auth import AuthSession, ClientAuth
-from .transport.websocket import ConnectionName, WebSocketClient
-from .transport.websocket.client import (
+from .transport import ClientAuth
+from .transport.auth import AuthSession
+from .transport.websocket import (
+    ConnectionName,
     WebSocketAdapter,
+    WebSocketClient,
     WebSocketOptions,
-    socket_variables,
 )
+from .transport.websocket.client import socket_variables
 from .transport.websocket.internal import ClientConnection
 from .transport.websocket.sockets import SOCKETS, SocketName, resolve_socket_endpoint
 

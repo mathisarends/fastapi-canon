@@ -64,6 +64,11 @@ def test_python_target_names_the_importable_client(tmp_path: Path) -> None:
 
 def test_python_client_can_be_embedded_below_an_application(tmp_path: Path) -> None:
     generate(load_config(_project(tmp_path, "python", "")))
+    root = tmp_path / "sdk/projects/client"
+    source = (root / "projects/client.py").read_text()
+    assert "from sdk.projects.client.transport.options import" in source
+    assert "from .models import Project" in source
+    assert all("from .." not in file.read_text() for file in root.rglob("*.py"))
     program = """
 import asyncio
 from sdk.projects import client
@@ -326,13 +331,13 @@ def _project(
 ) -> Path:
     config = root / "fastapi-canon.toml"
     package = (
-        'package = "projects.client"'
+        'output = "."\npackage = "sdk.projects.client"'
         if language == "python"
-        else 'package-name = "@example/projects"'
+        else 'output = "sdk"\npackage-name = "@example/projects"'
     )
     config.write_text(
         f'[codegen]\nversion = 2\napp = "{app}"\n'
-        f'[codegen.targets.sdk]\nlanguage = "{language}"\noutput = "sdk"\n'
+        f'[codegen.targets.sdk]\nlanguage = "{language}"\n'
         f'client-name = "ProjectsClient"\n{package}\n{options}\n',
         encoding="utf-8",
     )

@@ -288,6 +288,7 @@ def test_transport_resilience_in_node(document: dict[str, Any], tmp_path: Path) 
             "--strict",
             "--target",
             "ES2022",
+            "--rewriteRelativeImportExtensions",
             "--module",
             "Node16",
             "--moduleResolution",

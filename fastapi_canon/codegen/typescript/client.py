@@ -47,7 +47,7 @@ def typescript_files(
     return {
         **transports.files,
         **package_files(target.package_name, features, bindings=bool(target.bindings)),
-        **namespaces(tree, client_name=target.client_name),
+        **namespaces(tree, features, client_name=target.client_name),
         **runtime_files(transports.flags, models, documents, problems=bool(problems)),
         **slices,
         "src/index.ts": index_module(

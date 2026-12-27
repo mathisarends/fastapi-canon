@@ -159,8 +159,8 @@ def generate_typescript(  # noqa: C901, PLR0912, PLR0915 -- renders one file fro
         event_policy=event_policy,
     )
     output = {
-        "transport/errors.ts": 'export * from "../../http-errors.js";\n',
-        "transport/problem.ts": 'export * from "../../problem.js";\n',
+        "transport/errors.ts": 'export * from "../../http-errors.ts";\n',
+        "transport/problem.ts": 'export * from "../../problem.ts";\n',
         "transport/sse.ts": files(__package__)
         .joinpath("templates/sse.ts")
         .read_text(encoding="utf-8"),
@@ -217,16 +217,16 @@ def generate_typescript(  # noqa: C901, PLR0912, PLR0915 -- renders one file fro
     namespaces: list[dict[str, str]] = []
     exports = [
         _HEADER,
-        'export { createClient } from "./client.js";',
-        'export type { Client } from "./client.js";',
-        'export * from "./types.js";',
-        'export type { ClientOptions, RequestOptions } from "./transport/sse.js";',
+        'export { createClient } from "./client.ts";',
+        'export type { Client } from "./client.ts";',
+        'export * from "./types.ts";',
+        'export type { ClientOptions, RequestOptions } from "./transport/sse.ts";',
         "export { ApiError, ProblemError, ProtocolError, problemFrom } "
-        'from "./transport/problem.js";',
-        'export type { Problem, ValidationIssue } from "./transport/problem.js";',
+        'from "./transport/problem.ts";',
+        'export type { Problem, ValidationIssue } from "./transport/problem.ts";',
         "export { HttpError, isHttpError, TransportError, "
         "EventStreamError, EventStreamParseError } "
-        'from "./transport/errors.js";',
+        'from "./transport/errors.ts";',
     ]
     for keys, operations in sorted(by_namespace.items()):
         operations.sort(key=lambda operation: operation.name)
@@ -264,8 +264,8 @@ def generate_typescript(  # noqa: C901, PLR0912, PLR0915 -- renders one file fro
             root="../" * (len(keys) + 1),
         )
         if operations:
-            output[f"{directory}/index.ts"] = _HEADER + 'export * from "./api.js";\n'
-            exports.append(f'export type * from "./{directory}/api.js";')
+            output[f"{directory}/index.ts"] = _HEADER + 'export * from "./api.ts";\n'
+            exports.append(f'export type * from "./{directory}/api.ts";')
     output["client.ts"] = env.get_template("typescript/client.ts.j2").render(
         namespaces=namespaces, root=factories.get(())
     )

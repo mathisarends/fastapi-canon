@@ -63,7 +63,21 @@ def test_typescript_sdk_exposes_selected_features(tmp_path: Path) -> None:
     exports = json.loads((package / "package.json").read_bytes())["exports"]
     assert set(exports) == {".", "./records", "./projects"}
     assert exports["./records"]["types"] == "./dist/records/index.d.ts"
+    client = (package / "src/records/client.ts").read_text()
+    assert 'from "../context.ts"' in client
+    assert 'import type { Project } from "./models.ts"' in client
     _build(tmp_path, "filtered-problems.ts")
+    compiled = (package / "dist/records/client.js").read_text()
+    assert 'from "../context.js"' in compiled
+
+
+def test_typescript_model_imports_do_not_shadow_the_client_base(tmp_path: Path) -> None:
+    config = _project(tmp_path, 'model-names = { Project = "Resource" }')
+    generate(load_config(config))
+    source = (tmp_path / "sdk/src/projects/client.ts").read_text()
+    assert "Resource as ResourceModel" in source
+    assert "Promise<ResourceModel>" in source
+    _build(tmp_path)
 
 
 def test_python_sdk_exposes_selected_features(tmp_path: Path) -> None:

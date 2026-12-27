@@ -4,7 +4,6 @@
     "calc_client/__init__.py",
     "calc_client/calculator/__init__.py",
     "calc_client/calculator/client.py",
-    "calc_client/calculator/errors.py",
     "calc_client/client.py",
     "calc_client/context.py",
     "calc_client/py.typed",

@@ -1,13 +1,7 @@
-export type { TasksClient } from "./client.js";
+export type { TasksClient } from "./client.ts";
 export type {
   TaskList,
   TasksCreateParams,
   TasksDeleteParams,
-} from "./models.js";
-export type { Task, TaskUpdated } from "./events.js";
-export type {
-  CreateProblem,
-  DeleteProblem,
-  ListProblem,
-  UpdatedProblem,
-} from "./errors.js";
+} from "./models.ts";
+export type { Task, TaskUpdated } from "./events.ts";

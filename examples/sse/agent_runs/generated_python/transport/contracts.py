@@ -1,5 +1,11 @@
-from ..events import RunCompleted, RunEvent, RunFailed, RunStarted, TokenDelta
-from ..models import (
+from examples.sse.agent_runs.generated_python.events import (
+    RunCompleted,
+    RunEvent,
+    RunFailed,
+    RunStarted,
+    TokenDelta,
+)
+from examples.sse.agent_runs.generated_python.models import (
     InternalServerProblem,
     RequestValidationProblem,
     RequestValidationProblemIssuesItem,

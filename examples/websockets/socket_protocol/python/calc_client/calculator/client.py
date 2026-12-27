@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from ..context import Context
+    from calc_client.context import Context
 
 
 class CalculatorClient:

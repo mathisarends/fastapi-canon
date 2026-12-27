@@ -33,7 +33,6 @@ def webrtc_transport(
 
 def _operation(session: dict[str, Any], types: SchemaTypes) -> SdkOperation:
     name, path = session["name"], session["path"]
-    referenced = types.references
     fields = typescript_fields([*session["parameters"], *session["query"]], owner=name)
     inputs = [
         f"{fields[key]}: {types.expression(schema, use='input')}"
@@ -68,8 +67,6 @@ def _operation(session: dict[str, Any], types: SchemaTypes) -> SdkOperation:
     imports = {"webrtc"}
     if session["parameters"]:
         imports.add("path")
-    if types.references != referenced:
-        imports.add("models")
     receive = any(session[kind] in _SENDING for kind in _KINDS)
     method = "view" if receive else "publish"
     result = "ViewerSession" if receive else "WebRtcSession"
@@ -83,6 +80,7 @@ def _operation(session: dict[str, Any], types: SchemaTypes) -> SdkOperation:
         returns=f"Promise<WebRtc.{result}<{offerer}, {enabled}>>",
         body=(invoke,),
         imports=frozenset(imports),
+        models=types.take_dependencies(),
         doc=operation_doc(f"Open the WebRTC session at {path}."),
     )
 

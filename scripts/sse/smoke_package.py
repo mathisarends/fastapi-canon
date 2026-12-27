@@ -237,6 +237,7 @@ asyncio.run(main())
                 "--strict",
                 "--target",
                 "ES2022",
+                "--rewriteRelativeImportExtensions",
                 "--module",
                 "ESNext",
                 "--moduleResolution",

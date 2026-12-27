@@ -12,7 +12,3 @@ class InternalServerError(ProblemError[InternalServerProblem]):
 class RequestValidationError(ProblemError[RequestValidationProblem]):
     problem_type = "urn:fastapi-canon:problem/validation_error"
     problem_adapter = TypeAdapter(RequestValidationProblem)
-
-
-StreamPromptErrors = ()
-StreamRunEventsErrors = ()

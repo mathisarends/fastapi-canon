@@ -340,6 +340,7 @@ def test_generated_ice_servers_configure_a_browser_connection(tmp_path: Path) ->
             "ES2022",
             "--moduleResolution",
             "bundler",
+            "--rewriteRelativeImportExtensions",
             "--module",
             "ESNext",
             "--lib",

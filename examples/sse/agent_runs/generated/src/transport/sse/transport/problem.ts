@@ -1,1 +1,1 @@
-export * from "../../problem.js";
+export * from "../../problem.ts";

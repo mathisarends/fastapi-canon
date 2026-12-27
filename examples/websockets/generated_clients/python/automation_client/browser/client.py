@@ -6,7 +6,7 @@ from .screencast import ScreencastClient
 from .tabs import TabsClient
 
 if TYPE_CHECKING:
-    from ..context import Context
+    from automation_client.context import Context
 
 
 class BrowserClient:

@@ -6,7 +6,6 @@
     "src/context.ts",
     "src/index.ts",
     "src/messages/client.ts",
-    "src/messages/errors.ts",
     "src/messages/index.ts",
     "src/messages/models.ts",
     "src/problems.ts",

@@ -1,7 +1,6 @@
-import { Resource } from "../../context.js";
-import type * as M from "../../transport/contracts.js";
-import { withOpenErrors } from "./errors.js";
-import type { WebSocketRequestOptions } from "../../transport/websocket/core.js";
+import { Resource } from "../../context.ts";
+import type { BrowserTabsOpenParams, Tab } from "./models.ts";
+import type { WebSocketRequestOptions } from "../../transport/websocket/core.ts";
 
 export class TabsClient extends Resource {
   /**
@@ -9,12 +8,12 @@ export class TabsClient extends Resource {
    *
    * WebSocket browser.tabs.open
    */
-  readonly open = withOpenErrors((
-    params: M.BrowserTabsOpenParams,
+  readonly open = (
+    params: BrowserTabsOpenParams,
     options?: WebSocketRequestOptions,
-  ): Promise<M.Tab> => {
+  ): Promise<Tab> => {
     return Resource.context(this).websocket().then(
       (c) => c.browser.tabs.open(params, options),
     );
-  });
+  };
 }

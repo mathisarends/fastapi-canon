@@ -1,6 +1,5 @@
-import { Resource } from "./context.js";
-import type * as Sse from "./transport/sse/index.js";
-import { withNestedEventsErrors } from "./errors.js";
+import { Resource } from "./context.ts";
+import type * as Sse from "./transport/sse/index.ts";
 
 export class Root extends Resource {
   /**
@@ -8,7 +7,7 @@ export class Root extends Resource {
    *
    * SSE GET /nested/{item_id}
    */
-  readonly nestedEvents = withNestedEventsErrors((
+  readonly nestedEvents = (
     input: Sse.NestedEventsParams,
     options?: Sse.RequestOptions,
   ) => {
@@ -16,5 +15,5 @@ export class Root extends Resource {
       ...options,
       signal: Resource.context(this).signal(options?.signal),
     });
-  });
+  };
 }

@@ -3,7 +3,7 @@ import json
 from collections.abc import AsyncIterator
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 
-from ..sockets import Socket
+from calc_client.transport.websocket.sockets import Socket
 
 
 class CalcError(Exception):

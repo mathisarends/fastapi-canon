@@ -315,6 +315,7 @@ def test_generated_typescript_sockets_pass_messages_through(
             "--strict",
             "--target",
             "ES2022",
+            "--rewriteRelativeImportExtensions",
             "--module",
             "Node16",
             "--moduleResolution",
@@ -378,5 +379,5 @@ def test_sockets_are_exported_without_binary_streams(
 
     assert "streams.ts" not in files
     assert "export class WebSocketClosedError" in files["core.ts"]
-    assert 'from "./sockets.js"' in files["index.ts"]
+    assert 'from "./sockets.ts"' in files["index.ts"]
     assert "socketConnectionFactory?: SocketConnectionFactory" in files["client.ts"]

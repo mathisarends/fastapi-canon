@@ -18,11 +18,12 @@ from typing import cast
 {% if "http" in flags %}
 import {{ target.http_client }}{{ " as httpx" if target.http_client != "httpx" else "" }}
 
-from .transport.auth import ClientAuth
+from .transport import ClientAuth
 from .transport.http import Http
 from .transport.options import Timeout
 {% else %}
-from .transport.auth import AuthSession, ClientAuth
+from .transport import ClientAuth
+from .transport.auth import AuthSession
 {% endif %}
 {% if "sse" in flags %}
 from .transport.sse import Client as StreamClient
@@ -31,24 +32,19 @@ from .transport.sse import Client as StreamClient
 from .transport.webrtc import WebRTCClient
 {% endif %}
 {% if "websocket" in flags %}
-{% if "dedicated_only" in flags %}
-from .transport.websocket import WebSocketClient
-{% else %}
-from .transport.websocket import ConnectionName, WebSocketClient
-{% endif %}
-{% if "sessions" in flags or "sockets" in flags %}
-from .transport.websocket.client import (
+from .transport.websocket import (
     WebSocketAdapter,
+    WebSocketClient,
     WebSocketOptions,
+{% if "dedicated_only" not in flags %}
+    ConnectionName,
+{% endif %}
 {% if "sessions" in flags %}
     WebSocketStateHandler,
 {% endif %}
-{% if "sockets" in flags %}
-    socket_variables,
-{% endif %}
 )
-{% else %}
-from .transport.websocket.client import WebSocketAdapter, WebSocketOptions
+{% if "sockets" in flags %}
+from .transport.websocket.client import socket_variables
 {% endif %}
 from .transport.websocket.internal import ClientConnection
 {% if "sockets" in flags %}

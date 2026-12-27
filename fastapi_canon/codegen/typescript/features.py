@@ -1,6 +1,5 @@
 from collections import defaultdict
 from collections.abc import Mapping
-from typing import NamedTuple
 
 from fastapi_canon.codegen.errors import ClientNameError
 from fastapi_canon.codegen.features import FeaturePath, Features, directory
@@ -8,23 +7,10 @@ from fastapi_canon.codegen.identifiers import schema_name
 from fastapi_canon.codegen.operations import SdkOperations
 from fastapi_canon.codegen.templating import template_environment
 
-from .namespaces import client_class, import_lines
+from .modules import Module, import_lines
+from .namespaces import client_class
 from .schema import Declaration, SchemaTypes
 from .transports import Transports
-
-
-class Module(NamedTuple):
-    path: FeaturePath
-    name: str
-
-    def relative(self, origin: FeaturePath) -> str:
-        root = 0
-        while (
-            root < min(len(origin), len(self.path)) and origin[root] == self.path[root]
-        ):
-            root += 1
-        prefix = "../" * (len(origin) - root) or "./"
-        return prefix + directory(self.path[root:]) + self.name + ".js"
 
 
 def feature_files(
@@ -89,7 +75,7 @@ def _errors(
         operation = features.group(source)
         name = operation + "Problem"
         members = [types.models.names[raw] for raw in names.problems[source]]
-        shape = " | ".join(members) or "never"
+        shape = " | ".join(members)
         checks = ", ".join("is" + model for model in members)
         module = modules[Module(path, "errors")]
         if name in module:
@@ -163,7 +149,7 @@ def _index(
     if path:
         client = client_class(path)
         seen.add(client)
-        lines.append(f'export type {{ {client} }} from "./client.js";')
+        lines.append(f'export type {{ {client} }} from "./client.ts";')
     for kind in ("models", "events", "errors"):
         names = set(modules.get(Module(path, kind), {}))
         if duplicate := seen & names:
@@ -177,11 +163,11 @@ def _index(
             (names - types.brands.keys() - set(transports.stream_enums), "export type"),
         ):
             if group:
-                lines += import_lines(sorted(group), f"./{kind}.js", statement)
+                lines += import_lines(sorted(group), f"./{kind}.ts", statement)
     prefix = "../" * len(path) or "./"
     if sockets:
         lines += import_lines(
-            sorted(sockets), f"{prefix}transport/websocket/index.js", "export"
+            sorted(sockets), f"{prefix}transport/websocket/index.ts", "export"
         )
     for symbols, filename, mode in (
         (transports.stream_types, "index", "export type"),
@@ -189,7 +175,7 @@ def _index(
     ):
         owned = sorted(name for name in symbols if features.owner(name) == path)
         if owned:
-            lines += import_lines(owned, f"{prefix}transport/sse/{filename}.js", mode)
+            lines += import_lines(owned, f"{prefix}transport/sse/{filename}.ts", mode)
     for child in sorted(features.children[path]):
-        lines.append(f'export * as {child} from "./{child}/index.js";')
+        lines.append(f'export * as {child} from "./{child}/index.ts";')
     return "".join(line + "\n" for line in lines)

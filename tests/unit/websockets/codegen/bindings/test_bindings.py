@@ -505,7 +505,7 @@ def test_bound_typescript_sockets_return_the_binding_session(
     )
     assert formatting.returncode == 0, formatting.stdout + formatting.stderr
     namespace = (output / "namespaces" / "echo.ts").read_text("utf-8")
-    assert 'import * as socketBinding_echo from "../bindings/echo.js";' in namespace
+    assert 'import * as socketBinding_echo from "../bindings/echo.ts";' in namespace
     assert "Promise<socketBinding_echo.EchoSession>" in namespace
 
     _run_typescript(tmp_path, _RUNNER)
@@ -737,6 +737,7 @@ def _run_typescript(tmp_path: Path, source: str) -> None:
             "--strict",
             "--target",
             "ES2022",
+            "--rewriteRelativeImportExtensions",
             "--module",
             "Node16",
             "--moduleResolution",

@@ -1,5 +1,5 @@
-import { makeContext, type ClientOptions } from "./context.js";
-import { CalculatorClient as CalculatorClientFeature } from "./calculator/client.js";
+import { makeContext, type ClientOptions } from "./context.ts";
+import { CalculatorClient as CalculatorClientFeature } from "./calculator/client.ts";
 
 export interface CalculatorClient extends AsyncDisposable {
   readonly calculator: CalculatorClientFeature;

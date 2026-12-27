@@ -7,7 +7,7 @@ import httpx
 
 from .context import Context
 from .operations import Operations
-from .transport.auth import ClientAuth
+from .transport import ClientAuth
 from .transport.options import DEFAULT, Timeout
 
 
@@ -30,11 +30,11 @@ class Client(Operations):
         )
         super().__init__(self._ctx)
 
-    async def aclose(self) -> None:
-        await self._ctx.aclose()
-
     async def __aenter__(self) -> Self:
         return self
 
     async def __aexit__(self, *args: object) -> None:
         await self.aclose()
+
+    async def aclose(self) -> None:
+        await self._ctx.aclose()

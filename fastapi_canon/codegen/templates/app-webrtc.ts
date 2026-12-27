@@ -1,16 +1,16 @@
-import type { sessionAuth } from "./auth.js";
-import { queryString, type HttpPath } from "./url.js";
-import { ApiError, closeErrorCode } from "./problem.js";
+import type { sessionAuth } from "./auth.ts";
+import { queryString, type HttpPath } from "./url.ts";
+import { ApiError, closeErrorCode } from "./problem.ts";
 import {
   SessionMedia,
   type MediaDescription,
   type MediaOptions,
-} from "./media.js";
-import { Negotiation, type Description } from "./negotiation.js";
-import { checkTimeout, videoReceiver, type VideoReceiver } from "./video.js";
+} from "./media.ts";
+import { Negotiation, type Description } from "./negotiation.ts";
+import { checkTimeout, videoReceiver, type VideoReceiver } from "./video.ts";
 
-export type { MediaOptions, ViewerOptions } from "./media.js";
-export type { ViewerVideoStats } from "./video.js";
+export type { MediaOptions, ViewerOptions } from "./media.ts";
+export type { ViewerVideoStats } from "./video.ts";
 
 type Offerer = MediaDescription["offerer"];
 

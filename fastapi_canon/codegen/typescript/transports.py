@@ -11,7 +11,7 @@ from fastapi_canon.sse.codegen import generate_typescript, input_name
 from .layout import BODY_INDENT, Code, call
 from .operations import Argument, SdkOperation, operation_doc
 
-MODELS = "../contracts.js"
+MODELS = "../contracts.ts"
 SIGNAL = "Resource.context(this).signal(options?.signal)"
 
 

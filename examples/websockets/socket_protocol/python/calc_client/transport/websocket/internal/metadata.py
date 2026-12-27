@@ -9,7 +9,8 @@ from urllib.parse import quote, urlencode
 from pydantic import BaseModel, TypeAdapter
 from pydantic_core import to_jsonable_python
 
-from ...problem import ProblemError
+from calc_client.transport.problem import ProblemError
+
 from .errors import WebSocketRemoteError
 from .transport import ClientTransport
 

@@ -1,5 +1,5 @@
-import type { createClient } from "../client.js";
-import { ApiError, TransportError, renewalFailure } from "./problem.js";
+import type { createClient } from "../client.ts";
+import { ApiError, TransportError, renewalFailure } from "./problem.ts";
 
 export interface ClientConfig {
   baseUrl: string;

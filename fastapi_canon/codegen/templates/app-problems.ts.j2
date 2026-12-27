@@ -1,11 +1,13 @@
 {% if problems %}
-import type * as M from "./transport/contracts.js";
+import type * as M from "./transport/contracts.ts";
 {% endif %}
 import {
+{% if operations %}
   ProblemError,
+{% endif %}
   problemFrom as carriedProblem,
   type Problem,
-} from "./transport/problem.js";
+} from "./transport/problem.ts";
 
 /** The declared problem types of each code. */
 export interface ProblemByCode {

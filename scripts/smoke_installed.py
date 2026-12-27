@@ -453,6 +453,7 @@ output = "typescript"
                 "--strict",
                 "--target",
                 "ES2022",
+                "--rewriteRelativeImportExtensions",
                 "--module",
                 "ESNext",
                 "--moduleResolution",

@@ -1,31 +1,34 @@
 import json
-from collections.abc import Iterator, Sequence
+from collections import defaultdict
+from collections.abc import Iterator
 from typing import Any
 
 from fastapi_canon.codegen.errors import ClientNameError
-from fastapi_canon.codegen.features import FeaturePath, directory
+from fastapi_canon.codegen.features import FeaturePath, Features, directory
 from fastapi_canon.codegen.identifiers import schema_name, typescript_fields
 from fastapi_canon.codegen.schema_emitter import typescript_doc
 
 from .layout import BODY_INDENT, WIDTH, Code, call
+from .modules import Module, client_type, import_lines
 from .namespace import Namespace, SessionNamespace
 from .operations import Argument, SdkOperation, input_argument
 
 _IMPORTS = {
-    "webrtc": ('import type * as WebRtc from "../transport/webrtc.js";'),
-    "models": 'import type * as M from "../transport/contracts.js";',
-    "http": 'import type { HttpOptions } from "../transport/http.js";',
-    "path": 'import { path } from "../transport/url.js";',
-    "sse": 'import type * as Sse from "../transport/sse/index.js";',
+    "webrtc": ('import type * as WebRtc from "../transport/webrtc.ts";'),
+    "http": 'import type { HttpOptions } from "../transport/http.ts";',
+    "path": 'import { path } from "../transport/url.ts";',
+    "sse": 'import type * as Sse from "../transport/sse/index.ts";',
     "websocket": (
-        'import type { WebSocketClient } from "../transport/websocket/client.js";'
+        'import type { WebSocketClient } from "../transport/websocket/client.ts";'
     ),
-    "sockets": 'import { sockets } from "../transport/websocket/sockets.js";',
+    "sockets": 'import { sockets } from "../transport/websocket/sockets.ts";',
 }
 
 
-def namespaces(tree: Namespace, *, client_name: str) -> dict[str, str]:
-    imports = import_lines(["makeContext", "type ClientOptions"], "./context.js")
+def namespaces(
+    tree: Namespace, features: Features, *, client_name: str
+) -> dict[str, str]:
+    imports = import_lines(["makeContext", "type ClientOptions"], "./context.ts")
     fields = []
     members = []
     result: dict[str, str] = {}
@@ -34,20 +37,19 @@ def namespaces(tree: Namespace, *, client_name: str) -> dict[str, str]:
         if isinstance(methods, SdkOperation):
             root[namespace] = methods
             fields.append(f'  readonly {namespace}: Root["{namespace}"];')
-            bind = "" if methods.problem_type else ".bind(root)"
-            members.append(f"    {namespace}: root.{namespace}{bind},")
+            members.append(f"    {namespace}: root.{namespace},")
         else:
             assert isinstance(methods, dict)
             api = client_class((namespace,))
             local = api if api != client_name else f"{api} as {api}Feature"
-            imports += import_lines([local], f"./{namespace}/client.js")
+            imports += import_lines([local], f"./{namespace}/client.ts")
             name = local.split()[-1]
             fields.append(f"  readonly {namespace}: {name};")
             members.append(f"    {namespace}: new {name}(ctx),")
-            _modules((namespace,), methods, result)
+            _modules((namespace,), methods, result, features=features)
     if root:
-        imports += import_lines(["Root"], "./operations.js")
-        result["src/operations.ts"] = _namespace((), root)
+        imports += import_lines(["Root"], "./operations.ts")
+        result["src/operations.ts"] = _namespace((), root, features)
     result["src/client.ts"] = "\n".join(
         [
             *imports,
@@ -72,29 +74,32 @@ def namespaces(tree: Namespace, *, client_name: str) -> dict[str, str]:
     return result
 
 
-def _modules(path: FeaturePath, node: Namespace, files: dict[str, str]) -> None:
-    files[f"src/{directory(path)}client.ts"] = _namespace(path, node)
+def _modules(
+    path: FeaturePath, node: Namespace, files: dict[str, str], *, features: Features
+) -> None:
+    files[f"src/{directory(path)}client.ts"] = _namespace(path, node, features)
     for name, child in _children(node):
-        _modules((*path, name), child, files)
+        _modules((*path, name), child, files, features=features)
 
 
-def _namespace(path: tuple[str, ...], methods: Namespace) -> str:
+def _namespace(path: FeaturePath, methods: Namespace, features: Features) -> str:
     used: set[str] = set()
     classes: dict[str, list[str]] = {}
     _class(path, methods, classes=classes, used=used)
     context = ["Resource"]
     if "session" in used:
-        context += ["Session", "type WebSocketConnectOptions"]
+        context += ["SessionResource", "type WebSocketConnectOptions"]
     prefix = "../" * len(path) or "./"
-    lines = import_lines(context, prefix + "context.js")
+    lines = import_lines(context, prefix + "context.ts")
     lines.extend(
         statement.replace("../", prefix)
         for module, statement in _IMPORTS.items()
         if module in used
     )
+    lines += _model_imports(path, methods, features)
     handlers = sorted(name for name in used if name.startswith("with"))
     if handlers:
-        lines += import_lines(handlers, "./errors.js")
+        lines += import_lines(handlers, "./errors.ts")
     classes_used = set(classes)
     for name, _ in _children(methods):
         child = client_class((*path, name))
@@ -103,15 +108,43 @@ def _namespace(path: tuple[str, ...], methods: Namespace) -> str:
                 f"Client class name collision at {child}; set operation-names"
             )
         classes_used.add(child)
-        lines += import_lines([child], f"./{name}/client.js")
+        lines += import_lines([child], f"./{name}/client.ts")
     websocket_types = sorted(used & {"WebSocketRequestOptions", "WebSocketStream"})
     if websocket_types:
         lines += import_lines(
-            websocket_types, prefix + "transport/websocket/core.js", "import type"
+            websocket_types, prefix + "transport/websocket/core.ts", "import type"
         )
     for declaration in classes.values():
         lines += ["", *declaration]
     return "\n".join(lines) + "\n"
+
+
+def _model_imports(path: FeaturePath, node: Namespace, features: Features) -> list[str]:
+    references: dict[str, set[str]] = defaultdict(set)
+    names: set[str] = set()
+    for operation in _local_operations(node):
+        names.update(operation.models)
+    for name in sorted(names):
+        kind = "events" if name in features.events else "models"
+        module = Module(features.owner(name), kind)
+        local = client_type(name)
+        if name != local and local in names:
+            raise ClientNameError(f"Model import collision at {local}; set model-names")
+        symbol = name if name == local else f"{name} as {local}"
+        references[module.relative(path)].add(symbol)
+    lines = []
+    for source, symbols in sorted(references.items()):
+        lines += import_lines(sorted(symbols), source, "import type")
+    return lines
+
+
+def _local_operations(node: Namespace) -> Iterator[SdkOperation]:
+    for member in node.values():
+        match member:
+            case SdkOperation():
+                yield member
+            case SessionNamespace():
+                yield from _local_operations(member.members)
 
 
 def _children(node: Namespace) -> Iterator[tuple[str, Namespace]]:
@@ -177,7 +210,7 @@ def _connect(
         classes=classes,
         used=used,
         name=name,
-        base="Session",
+        base="SessionResource",
     )
     connections: set[str] = set()
     variables: dict[str, str] = {}
@@ -227,13 +260,11 @@ def client_class(path: tuple[str, ...]) -> str:
 
 def _method(key: str, operation: SdkOperation) -> list[str]:
     arguments = operation.arguments
-    prefix = (
-        f"  readonly {key} = with{schema_name(key)}Errors("
-        if operation.problem_type
-        else f"  {key}"
-    )
+    prefix = f"  readonly {key} = "
+    if operation.problem_type:
+        prefix += f"with{schema_name(key)}Errors("
     returns = f": {operation.returns}" if operation.returns else ""
-    returns += " => {" if operation.problem_type else " {"
+    returns += " => {"
     lines = [f"{prefix}({', '.join(a.text for a in arguments)}){returns}"]
     if arguments and not _fits(lines[0]):
         lines = [f"{prefix}("]
@@ -246,10 +277,7 @@ def _method(key: str, operation: SdkOperation) -> list[str]:
                 lines.append(f"    {argument.text}{comma}")
         lines.append(f"  ){returns}")
     lines += [" " * BODY_INDENT + statement for statement in operation.body]
-    if operation.problem_type:
-        lines.append("  });")
-    else:
-        lines.append("  }")
+    lines.append("  });" if operation.problem_type else "  };")
     return [_continued(line) for line in lines]
 
 
@@ -260,16 +288,3 @@ def _fits(line: str) -> bool:
 def _continued(line: str) -> str:
     indent = line[: len(line) - len(line.lstrip())]
     return line.replace("\n", "\n" + indent)
-
-
-def import_lines(
-    names: Sequence[str], module: str, statement: str = "import"
-) -> list[str]:
-    line = f'{statement} {{ {", ".join(names)} }} from "{module}";'
-    if len(line) <= WIDTH or len(names) == 1:
-        return [line]
-    return [
-        f"{statement} {{",
-        *(f"  {name}," for name in names),
-        f'}} from "{module}";',
-    ]

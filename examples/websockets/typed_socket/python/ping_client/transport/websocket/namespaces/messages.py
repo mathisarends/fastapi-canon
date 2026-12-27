@@ -1,9 +1,15 @@
 from contextlib import AbstractAsyncContextManager
 
-from ...contracts import Ping, Pong
-from ..internal import WebSocketClientCore
-from ..routes import MESSAGES_HEALTH
-from ..sockets import SOCKETS, Socket, SocketName, open_socket, resolve_socket_endpoint
+from ping_client.transport.contracts import Ping, Pong
+from ping_client.transport.websocket.internal import WebSocketClientCore
+from ping_client.transport.websocket.routes import MESSAGES_HEALTH
+from ping_client.transport.websocket.sockets import (
+    SOCKETS,
+    Socket,
+    SocketName,
+    open_socket,
+    resolve_socket_endpoint,
+)
 
 
 class Messages:

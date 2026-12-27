@@ -11,24 +11,24 @@ import {
   type ClientTransport,
   type WebSocketTransportSource,
   type EndpointValues,
-} from "./core.js";
+} from "./core.ts";
 import {
   SocketConnectionStream,
   type SocketOpener,
   type SocketConnectionFactory,
-} from "./sockets.js";
+} from "./sockets.ts";
 import {
   resolveEndpoints,
   type EndpointOverrides,
   type ConnectionName,
-} from "./endpoints.js";
+} from "./endpoints.ts";
 import {
   WebSocketTransport,
   type WebSocketFactory,
   type WebSocketCredentialsProvider,
   resolveWebSocketCredentials,
-} from "./transport.js";
-import { MessagesNamespace } from "./namespaces.js";
+} from "./transport.ts";
+import { MessagesNamespace } from "./namespaces.ts";
 
 export function connectionVariables(
   options: NonNullable<Parameters<typeof WebSocketClient.connect>[0]>,

@@ -1,9 +1,14 @@
 from contextlib import AbstractAsyncContextManager
 
-from ..bindings import calc as _socket_binding_calc
-from ..internal import WebSocketClientCore
-from ..routes import CALCULATOR_OPERATIONS
-from ..sockets import SOCKETS, SocketName, open_socket, resolve_socket_endpoint
+from calc_client.transport.websocket.bindings import calc as _socket_binding_calc
+from calc_client.transport.websocket.internal import WebSocketClientCore
+from calc_client.transport.websocket.routes import CALCULATOR_OPERATIONS
+from calc_client.transport.websocket.sockets import (
+    SOCKETS,
+    SocketName,
+    open_socket,
+    resolve_socket_endpoint,
+)
 
 
 class Calculator:

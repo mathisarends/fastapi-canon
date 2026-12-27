@@ -1,4 +1,4 @@
-import type { Task } from "./events.js";
+import type { Task } from "./events.ts";
 
 export type TaskList = {
   tasks: Task[];

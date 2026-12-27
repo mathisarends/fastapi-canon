@@ -1223,7 +1223,7 @@ async def test_operation_error_tuples_catch_only_declared_classes(
         generate(load_config(config), offline=True, check=True)[1].status == "current"
     )
     sdk = _import(tmp_path, "problem_sdk")
-    assert sdk.HealthErrors == ()
+    assert not hasattr(sdk, "HealthErrors")
     assert sdk.HistoryErrors == (sdk.TaskLockedError, sdk.TaskMissingError)
     assert sdk.tasks.GetErrors == (sdk.tasks.LoginRequiredError, sdk.TaskMissingError)
     assert set(sdk.tasks.DeleteErrors) == {*sdk.tasks.GetErrors, sdk.TaskLockedError}

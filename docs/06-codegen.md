@@ -35,7 +35,7 @@ package-name = "@example/projects"
 ## One Python package
 
 Install Pydantic 2, `httpx2` and `websockets`. [WebRTC relays](11-webrtc.md#relay-and-test-from-python)
-also require `fastapi-canon`.
+require `fastapi-canon`. Use the full import path for `package`.
 
 ```python
 from projects_client import ProjectsClient
@@ -206,8 +206,8 @@ except ApiError as error:
     print(error.code, error.status, error.issues)
 ```
 
-`GetErrors` includes declared gate failures. An empty tuple catches nothing.
-Catch `EventsErrors` around the SSE loop and `CancelErrors` around the WebSocket call.
+Only declared errors (including gates) get tuples. Catch `EventsErrors` around
+the SSE loop and `CancelErrors` around the WebSocket call.
 
 Python input errors include `ValueError` (path segment `".."`) and
 `PydanticSerializationError` (unpaired surrogate in JSON).

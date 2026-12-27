@@ -1,4 +1,4 @@
-from ...problem import (
+from calc_client.transport.problem import (
     ApiError,
     Problem,
     ProblemError,
@@ -7,6 +7,7 @@ from ...problem import (
     ValidationIssue,
     parse_problem,
 )
+
 from .connection import ClientConnection, WebSocketTransportPool
 from .core import (
     WebSocketClientCore,

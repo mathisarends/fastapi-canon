@@ -1,4 +1,4 @@
-import { createClient, RunEventType } from "./generated/src/index.js";
+import { createClient, RunEventType } from "./generated/src/index.ts";
 
 const client = createClient({
   baseUrl: "http://127.0.0.1:8000",

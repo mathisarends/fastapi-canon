@@ -6,7 +6,6 @@
     "ping_client/context.py",
     "ping_client/messages/__init__.py",
     "ping_client/messages/client.py",
-    "ping_client/messages/errors.py",
     "ping_client/messages/models.py",
     "ping_client/py.typed",
     "ping_client/transport/__init__.py",

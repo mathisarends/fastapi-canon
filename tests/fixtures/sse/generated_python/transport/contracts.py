@@ -1,5 +1,10 @@
-from ..events import DoneEvent, FixtureEvent, Metadata, NestedEvent
-from ..models import (
+from tests.fixtures.sse.generated_python.events import (
+    DoneEvent,
+    FixtureEvent,
+    Metadata,
+    NestedEvent,
+)
+from tests.fixtures.sse.generated_python.models import (
     FixtureEventType,
     HttpValidationError,
     MetadataLimits,

@@ -5,8 +5,8 @@ contracts = "contracts"
 
 [codegen.targets.python]
 language = "python"
-output = "dist/python"
-package = "projects_client"
+output = "../.."
+package = "examples.canonical_errors.dist.python.projects_client"
 client-name = "ProjectsClient"
 
 [codegen.targets.web]

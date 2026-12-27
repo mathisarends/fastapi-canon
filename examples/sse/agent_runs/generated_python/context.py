@@ -6,7 +6,7 @@ from functools import partial
 
 import httpx
 
-from .transport.auth import ClientAuth
+from .transport import ClientAuth
 from .transport.http import Http
 from .transport.options import Timeout
 from .transport.sse import Client as StreamClient

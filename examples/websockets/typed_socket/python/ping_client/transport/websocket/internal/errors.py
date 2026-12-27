@@ -2,7 +2,7 @@ from typing import Any, Self
 
 from pydantic import ValidationError
 
-from ...problem import (
+from ping_client.transport.problem import (
     ApiError,
     ProblemError,
     ProtocolError,

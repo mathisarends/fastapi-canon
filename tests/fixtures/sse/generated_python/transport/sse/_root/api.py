@@ -5,8 +5,8 @@ from typing import Any
 
 from pydantic import TypeAdapter
 
-from ... import contracts as Models
-from ..runtime import (
+from tests.fixtures.sse.generated_python.transport import contracts as Models
+from tests.fixtures.sse.generated_python.transport.sse.runtime import (
     RequestOptions,
     Transport,
     append_query,

@@ -1,6 +1,5 @@
-import { Resource } from "./context.js";
-import type * as Sse from "./transport/sse/index.js";
-import { withStreamPromptErrors, withStreamRunEventsErrors } from "./errors.js";
+import { Resource } from "./context.ts";
+import type * as Sse from "./transport/sse/index.ts";
 
 export class Root extends Resource {
   /**
@@ -8,7 +7,7 @@ export class Root extends Resource {
    *
    * SSE POST /v1/runs/{run_id}/events
    */
-  readonly streamPrompt = withStreamPromptErrors((
+  readonly streamPrompt = (
     input: Sse.StreamPromptParams,
     options?: Sse.RequestOptions,
   ) => {
@@ -16,14 +15,14 @@ export class Root extends Resource {
       ...options,
       signal: Resource.context(this).signal(options?.signal),
     });
-  });
+  };
 
   /**
    * Stream Run Events
    *
    * SSE GET /v1/runs/{run_id}/events
    */
-  readonly streamRunEvents = withStreamRunEventsErrors((
+  readonly streamRunEvents = (
     input: Sse.StreamRunEventsParams,
     options?: Sse.RequestOptions,
   ) => {
@@ -31,5 +30,5 @@ export class Root extends Resource {
       ...options,
       signal: Resource.context(this).signal(options?.signal),
     });
-  });
+  };
 }

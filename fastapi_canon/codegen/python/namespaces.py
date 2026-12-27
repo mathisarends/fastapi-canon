@@ -179,11 +179,7 @@ class _NamespaceImports:
         if "sessions" in self.used:
             lines.append(
                 f"    from {root}transport.websocket import "
-                "WebSocketClient, WebSocketConnectionState"
-            )
-            lines.append(
-                f"    from {root}transport.websocket.client import "
-                "WebSocketStateHandler"
+                "WebSocketClient, WebSocketConnectionState, WebSocketStateHandler"
             )
         return lines
 

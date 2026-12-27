@@ -6,15 +6,15 @@ import type {
   WebSocketClientCore,
   WebSocketRequestOptions,
   WebSocketStream,
-} from "../core.js";
-import { routes, messageStreams } from "../routes.js";
+} from "../core.ts";
+import { routes, messageStreams } from "../routes.ts";
 import type {
   Task,
   TaskList,
   TaskUpdated,
   TasksCreateParams,
   TasksDeleteParams,
-} from "../models.js";
+} from "../models.ts";
 
 export class TasksNamespace {
   readonly #core: WebSocketClientCore;

@@ -15,7 +15,7 @@ import httpx
 from pydantic import JsonValue, TypeAdapter, ValidationError
 from pydantic_core import ErrorDetails
 
-from ..problem import (
+from tests.fixtures.sse.generated_python.transport.problem import (
     PROBLEMS,
     HttpError,
     ProblemError,

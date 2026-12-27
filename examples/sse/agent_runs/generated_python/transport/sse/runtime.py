@@ -15,7 +15,7 @@ import httpx
 from pydantic import JsonValue, TypeAdapter, ValidationError
 from pydantic_core import ErrorDetails
 
-from ..problem import (
+from examples.sse.agent_runs.generated_python.transport.problem import (
     HttpError,
     ProblemError,
     ProtocolError,
@@ -23,7 +23,7 @@ from ..problem import (
     parse_problem,
     problem_uri,
 )
-from ..registry import PROBLEMS
+from examples.sse.agent_runs.generated_python.transport.registry import PROBLEMS
 
 _JSON_ADAPTER = TypeAdapter[JsonValue](JsonValue)
 _LINE_END = re.compile(r"\r\n|\r|\n")

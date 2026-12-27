@@ -1,5 +1,5 @@
-import { makeContext, type ClientOptions } from "./context.js";
-import { Root } from "./operations.js";
+import { makeContext, type ClientOptions } from "./context.ts";
+import { Root } from "./operations.ts";
 
 export interface Client extends AsyncDisposable {
   readonly nestedEvents: Root["nestedEvents"];

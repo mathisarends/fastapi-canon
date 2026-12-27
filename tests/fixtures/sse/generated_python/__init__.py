@@ -1,5 +1,4 @@
 from .client import Client
-from .errors import NestedEventsErrors
 from .events import DoneEvent, FixtureEvent, Metadata, NestedEvent
 from .models import (
     FixtureEventType,
@@ -44,7 +43,6 @@ __all__ = [
     "NestedEvent",
     "NestedEventsError",
     "NestedEventsErrorBody",
-    "NestedEventsErrors",
     "NestedEventsLabels",
     "NestedEventsXTrace",
     "Problem",

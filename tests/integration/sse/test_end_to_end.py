@@ -271,6 +271,7 @@ def test_current_generated_typescript_client_streaming_and_cleanup(
             "ES2022",
             "--lib",
             "ES2022,DOM,DOM.Iterable,ESNext.Disposable",
+            "--rewriteRelativeImportExtensions",
             "--module",
             "NodeNext",
             "--moduleResolution",

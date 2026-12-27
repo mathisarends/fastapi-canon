@@ -1,14 +1,22 @@
 from collections.abc import Awaitable, Callable
 
-from ...contracts import (
+from automation_client.transport.contracts import (
     Task,
     TaskList,
     TasksCreateParams,
     TasksDeleteParams,
     TaskUpdated,
 )
-from ..internal import WebSocketClientCore, WebSocketStream
-from ..routes import TASKS_CREATE, TASKS_DELETE, TASKS_LIST, TASKS_UPDATED
+from automation_client.transport.websocket.internal import (
+    WebSocketClientCore,
+    WebSocketStream,
+)
+from automation_client.transport.websocket.routes import (
+    TASKS_CREATE,
+    TASKS_DELETE,
+    TASKS_LIST,
+    TASKS_UPDATED,
+)
 
 
 class Tasks:

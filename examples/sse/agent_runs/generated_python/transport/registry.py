@@ -1,4 +1,8 @@
-from ..errors import InternalServerError, RequestValidationError
+from examples.sse.agent_runs.generated_python.errors import (
+    InternalServerError,
+    RequestValidationError,
+)
+
 from .problem import ProblemTypes
 
 PROBLEMS = ProblemTypes(

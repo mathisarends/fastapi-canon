@@ -1,10 +1,5 @@
 from .client import Client
-from .errors import (
-    InternalServerError,
-    RequestValidationError,
-    StreamPromptErrors,
-    StreamRunEventsErrors,
-)
+from .errors import InternalServerError, RequestValidationError
 from .events import RunCompleted, RunEvent, RunFailed, RunStarted, TokenDelta
 from .models import (
     InternalServerProblem,
@@ -56,11 +51,9 @@ __all__ = [
     "RunStarted",
     "StreamPromptError",
     "StreamPromptErrorBody",
-    "StreamPromptErrors",
     "StreamRunEventsDelay",
     "StreamRunEventsError",
     "StreamRunEventsErrorBody",
-    "StreamRunEventsErrors",
     "TokenDelta",
     "TransportError",
     "ValidationIssue",

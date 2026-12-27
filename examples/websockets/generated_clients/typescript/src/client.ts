@@ -1,6 +1,6 @@
-import { makeContext, type ClientOptions } from "./context.js";
-import { BrowserClient } from "./browser/client.js";
-import { TasksClient } from "./tasks/client.js";
+import { makeContext, type ClientOptions } from "./context.ts";
+import { BrowserClient } from "./browser/client.ts";
+import { TasksClient } from "./tasks/client.ts";
 
 export interface AutomationClient extends AsyncDisposable {
   readonly browser: BrowserClient;

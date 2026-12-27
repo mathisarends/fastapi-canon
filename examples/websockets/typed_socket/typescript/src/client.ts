@@ -1,5 +1,5 @@
-import { makeContext, type ClientOptions } from "./context.js";
-import { MessagesClient } from "./messages/client.js";
+import { makeContext, type ClientOptions } from "./context.ts";
+import { MessagesClient } from "./messages/client.ts";
 
 export interface TypedSocketClient extends AsyncDisposable {
   readonly messages: MessagesClient;

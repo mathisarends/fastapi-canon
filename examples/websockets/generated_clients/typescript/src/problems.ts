@@ -1,8 +1,7 @@
 import {
-  ProblemError,
   problemFrom as carriedProblem,
   type Problem,
-} from "./transport/problem.js";
+} from "./transport/problem.ts";
 
 /** The declared problem types of each code. */
 export interface ProblemByCode {
@@ -29,21 +28,4 @@ export function problemFrom(error: unknown, code?: string): Problem | null {
   const problem = carriedProblem(error);
   if (!problem || (code !== undefined && problem.code !== code)) return null;
   return problem;
-}
-
-export function forOperation<P extends Problem>(
-  ...matches: ((problem: Problem) => problem is P)[]
-) {
-  const problemFrom = (error: unknown): P | null => {
-    if (!(error instanceof ProblemError)) return null;
-    const problem = carriedProblem(error);
-    if (!problem) return null;
-    for (const match of matches) {
-      if (match(problem)) return problem;
-    }
-    return null;
-  };
-
-  return <Call extends (...args: never[]) => unknown>(call: Call) =>
-    Object.assign(call, { problemFrom });
 }

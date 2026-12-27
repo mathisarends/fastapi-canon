@@ -165,7 +165,7 @@ project.labels["external_id"]; // dictionary keys stay unchanged
 
 ## Problems
 
-Calls throw. Handle declared problems locally and rethrow the rest:
+Only operations with declared problems expose `.problemFrom`. Rethrow unmatched errors.
 
 ```ts
 import { problemFrom } from "@example/projects";

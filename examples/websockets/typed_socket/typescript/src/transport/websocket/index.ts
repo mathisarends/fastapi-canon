@@ -8,10 +8,10 @@ export {
   ProtocolError,
   TransportError,
   problemFrom,
-} from "./problem.js";
-export type { Problem, ValidationIssue } from "./problem.js";
-export { WebSocketClient } from "./client.js";
-export * from "./namespaces.js";
+} from "./problem.ts";
+export type { Problem, ValidationIssue } from "./problem.ts";
+export { WebSocketClient } from "./client.ts";
+export * from "./namespaces.ts";
 export {
   WebSocketStream,
   WebSocketError,
@@ -21,7 +21,7 @@ export {
   WebSocketRequestTimeoutError,
   WebSocketResponseValidationError,
   WebSocketTransportError,
-} from "./core.js";
+} from "./core.ts";
 export type {
   JsonValue,
   WebSocketClientCore,
@@ -34,25 +34,25 @@ export type {
   WebSocketRouteInfo,
   WebSocketRequestOptions,
   ClientTransport,
-} from "./core.js";
-export * from "./errors.js";
-export { routes } from "./routes.js";
-export { endpoints, connections } from "./endpoints.js";
-export type { Endpoint, ConnectionName } from "./endpoints.js";
-export { WebSocketTransport } from "./transport.js";
+} from "./core.ts";
+export * from "./errors.ts";
+export { routes } from "./routes.ts";
+export { endpoints, connections } from "./endpoints.ts";
+export type { Endpoint, ConnectionName } from "./endpoints.ts";
+export { WebSocketTransport } from "./transport.ts";
 export type {
   WebSocketCredentials,
   WebSocketCredentialsProvider,
   WebSocketFactory,
   WebSocketOptions,
-} from "./transport.js";
+} from "./transport.ts";
 export {
   WebSocketClosedError,
   WebSocketFailedError,
   WebSocketRefusedError,
   WebSocketOpenerError,
-} from "./core.js";
-export { Socket, sockets, resolveSocketEndpoint } from "./sockets.js";
+} from "./core.ts";
+export { Socket, sockets, resolveSocketEndpoint } from "./sockets.ts";
 export type {
   SocketMessage,
   SocketMessageType,
@@ -61,10 +61,10 @@ export type {
   SocketOpener,
   SocketProtocol,
   SocketTransport,
-} from "./sockets.js";
-export { SocketConnectionStream } from "./sockets.js";
+} from "./sockets.ts";
+export { SocketConnectionStream } from "./sockets.ts";
 export type {
   SocketConnectionFactory,
   SocketConnectionOptions,
-} from "./sockets.js";
-export type * from "./models.js";
+} from "./sockets.ts";
+export type * from "./models.ts";

@@ -1,6 +1,6 @@
 from pydantic import TypeAdapter
 
-from ..contracts import (
+from automation_client.transport.contracts import (
     BrowserScreencastStartParams,
     BrowserTabsOpenParams,
     Tab,
@@ -10,6 +10,7 @@ from ..contracts import (
     TasksDeleteParams,
     TaskUpdated,
 )
+
 from .internal import WebSocketRouteInfo, WebSocketStreamInfo
 
 BROWSER_TABS_OPEN: WebSocketRouteInfo[BrowserTabsOpenParams, Tab] = WebSocketRouteInfo(

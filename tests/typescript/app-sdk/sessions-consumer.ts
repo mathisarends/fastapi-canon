@@ -32,7 +32,8 @@ export async function useTerminal(
   const updates: AsyncIterable<TerminalIOFrame> = await api.jobs.updates(params, streamOptions);
   const output: AsyncIterable<TerminalIOFrame> = await terminal.output(streamOptions);
   const write: Promise<string> = terminal.write(input, request);
-  const empty: null = terminal.write.problemFrom(new Error());
+  // @ts-expect-error Write has no declared problems.
+  void terminal.write.problemFrom;
   await api.jobs.updates();
   const echoed: string = await terminal.write({ data: "ls" });
   const tabs: number = await terminal.tabs.count();

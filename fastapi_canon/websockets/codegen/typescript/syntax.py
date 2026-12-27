@@ -10,13 +10,13 @@ from fastapi_canon.websockets.codegen.ir import ConnectionDecl
 def esm_imports(content: str, path: str, files: Mapping[str, str]) -> str:
     def module(match: re.Match[str]) -> str:
         value = match.group(2)
-        if not value.startswith(".") or value.endswith(".js"):
+        if not value.startswith(".") or value.endswith(".ts"):
             return match.group(0)
         resolved = posixpath.normpath(posixpath.join(posixpath.dirname(path), value))
         if resolved + ".ts" in files:
-            value += ".js"
+            value += ".ts"
         elif resolved + "/index.ts" in files:
-            value += "/index.js"
+            value += "/index.ts"
         return match.group(1) + json.dumps(value) + match.group(3)
 
     return re.sub(r'(\bfrom\s+)["\']([^"\']+)["\'](;?)', module, content)

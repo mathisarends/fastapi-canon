@@ -1,3 +1,3 @@
-export type { BrowserClient } from "./client.js";
-export * as screencast from "./screencast/index.js";
-export * as tabs from "./tabs/index.js";
+export type { BrowserClient } from "./client.ts";
+export * as screencast from "./screencast/index.ts";
+export * as tabs from "./tabs/index.ts";

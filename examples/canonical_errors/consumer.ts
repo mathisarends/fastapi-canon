@@ -1,7 +1,7 @@
 import {
   createClient,
   type ProjectsClient,
-} from "./dist/web/src/index.js";
+} from "./dist/web/src/index.ts";
 
 /** Share a client across calls for one signed-in user. */
 export function projectsClient(

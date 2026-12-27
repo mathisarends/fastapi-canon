@@ -1,1 +1,1 @@
-export type { Ping, Pong } from "../messages/models.js";
+export type { Ping, Pong } from "../messages/models.ts";

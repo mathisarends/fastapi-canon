@@ -3,5 +3,5 @@ export type {
   FixtureEvent,
   Metadata,
   NestedEvent,
-} from "../events.js";
-export type { HttpValidationError, ValidationError } from "../models.js";
+} from "../events.ts";
+export type { HttpValidationError, ValidationError } from "../models.ts";

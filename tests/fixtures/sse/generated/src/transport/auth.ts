@@ -1,6 +1,6 @@
-import type { createClient } from "../client.js";
-import { expireAfter, renewals } from "./http-errors.js";
-import { ApiError, TransportError, renewalFailure } from "./problem.js";
+import type { createClient } from "../client.ts";
+import { expireAfter, renewals } from "./http-errors.ts";
+import { ApiError, TransportError, renewalFailure } from "./problem.ts";
 
 export interface ClientConfig {
   baseUrl: string;

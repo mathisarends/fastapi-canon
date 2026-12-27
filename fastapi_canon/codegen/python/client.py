@@ -104,7 +104,7 @@ def python_files(
             target.client_name, transports, forms=forms, webrtc_errors=webrtc_errors
         )
     )
-    format_sources(files)
+    format_sources(files, package=target.package)
     package = target.package.replace(".", "/")
     return {f"{package}/{name}": text for name, text in files.items()}
 
