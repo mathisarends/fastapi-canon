@@ -33,6 +33,10 @@ in `fastapi-canon.toml`. Regenerate and handle `"webrtc"` in credential callback
 Replace manual worker connections with
 `async with worker.browser.video(open_timeout_seconds=2) as peer:`.
 
+Regenerate TypeScript clients and add `watchVideo()` to any custom
+`ViewerSession` implementations. Use `intervalMs`, `stallTimeoutMs` and `signal`
+to monitor decoded frames independently of the session.
+
 ## 0.49.0 - 2026-12-27
 
 ### Breaking changes
