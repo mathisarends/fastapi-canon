@@ -36,8 +36,14 @@ def _main() -> None:
     for gate in gates:
         runner.gate = gate
         if gate == "lint":
-            runner(_ROOT, "scripts/check_documentation.py")
-            runner(_ROOT, "uv", "run", "--frozen", "smelt", "verify", python=False)
+            runner.run_all(
+                _ROOT,
+                ("scripts/check_documentation.py",),
+                ("-m", "smelt", "policy", "check", "--active"),
+                ("-m", "ruff", "check", "--no-fix", "--no-fix-only"),
+                ("-m", "ruff", "format", "--check"),
+                ("-m", "smelt", "check"),
+            )
         elif gate == "types":
             example = "examples/canonical_errors/fastapi-canon.toml"
             runner(
@@ -149,6 +155,16 @@ class _RunCheck:
             self.directory.mkdir(parents=True, exist_ok=True)
 
     def __call__(self, root: Path, *arguments: str, python: bool = True) -> None:
+        self._run(root, *arguments, python=python).check_returncode()
+
+    def run_all(self, root: Path, *commands: tuple[str, ...]) -> None:
+        results = [self._run(root, *command) for command in commands]
+        for result in results:
+            result.check_returncode()
+
+    def _run(
+        self, root: Path, *arguments: str, python: bool = True
+    ) -> subprocess.CompletedProcess[bytes]:
         command = [sys.executable, *arguments] if python else list(arguments)
         print(f"[{root.relative_to(_ROOT)}] {' '.join(command)}", flush=True)
         started = perf_counter()
@@ -179,7 +195,7 @@ class _RunCheck:
                 + "\n",
                 encoding="utf-8",
             )
-        completed.check_returncode()
+        return completed
 
 
 if __name__ == "__main__":
