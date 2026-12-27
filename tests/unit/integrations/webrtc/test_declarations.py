@@ -7,11 +7,12 @@ from fastapi import FastAPI, WebSocket
 from fastapi_canon import Composition, Error, Feature, Inject, Router, gate, inspect_app
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import IceServer, Peer, WebRTC
+from fastapi_canon.integrations.webrtc import Duplex, Send
 
 trackers = Router(namespace="trackers")
 
 
-@trackers.webrtc("/trackers/{tracker_id}", video="sendonly")
+@trackers.webrtc("/trackers/{tracker_id}", video=Send())
 async def video(tracker_id: int, peer: Inject[Peer]) -> AsyncIterator[Peer]:
     yield peer
 
@@ -40,10 +41,18 @@ async def no_viewers() -> AsyncIterator[Peer]:
         yield peer
 
 
+def test_wire_directions_are_not_route_declarations() -> None:
+    with pytest.raises(FeatureConfigurationError, match="Send"):
+        Router().webrtc(
+            "/live",
+            video="sendonly",  # type: ignore[arg-type]  # Untyped callers can still pass strings.
+        )(no_viewers)
+
+
 def test_features_share_one_default_integration() -> None:
     calls = Router(namespace="calls")
 
-    @calls.webrtc("/voice", audio="sendrecv")
+    @calls.webrtc("/voice", audio=Duplex())
     async def voice(peer: Inject[Peer]) -> AsyncIterator[Peer]:
         yield peer
 

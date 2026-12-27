@@ -23,13 +23,34 @@ from fastapi_canon import (
 )
 from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.integrations import IceServer, Peer, WebRTC
-from fastapi_canon.integrations.webrtc import PeerEvent
+from fastapi_canon.integrations.webrtc import Duplex, PeerEvent, Receive, Send
 from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.codegen import TypeScriptClientOptions
 from fastapi_canon.websockets.testing import HandshakeRejected
 from tests.fixtures.webrtc import Viewer
 from tests.fixtures.websocket_runtime import write_typescript_runtime
+
+
+def test_directions_keep_the_wire_contract_from_the_server_perspective() -> None:
+    router = Router()
+
+    @router.webrtc("/talk", audio=Duplex(), video=Receive())
+    async def talk() -> AsyncIterator[Peer]:
+        yield Viewer()
+
+    @router.webrtc("/screen", video=Send())
+    async def screen() -> AsyncIterator[Peer]:
+        yield Viewer()
+
+    app = Composition(features=[Feature(name="media", routers=[router])]).build(
+        FastAPI()
+    )
+    sessions = export_contracts(app).documents["webrtc"]["sessions"]
+    assert {row["name"]: (row["audio"], row["video"]) for row in sessions} == {
+        "talk": ("sendrecv", "recvonly"),
+        "screen": ("inactive", "sendonly"),
+    }
 
 
 def test_nested_sessions_use_router_contracts_without_consuming_the_handler() -> None:
@@ -45,7 +66,7 @@ def test_nested_sessions_use_router_contracts_without_consuming_the_handler() ->
     parent = Router(prefix="/media", raises=[busy])
     parent.include_router(child, prefix="/live")
 
-    @child.webrtc("/watch", name="video", video="sendonly")
+    @child.webrtc("/watch", name="video", video=Send())
     async def watch(ticket: int) -> AsyncIterator[Peer]:
         for peer in tuple[Peer, ...]():
             yield peer
@@ -80,7 +101,7 @@ def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> 
     camera_router = Router(namespace="assets")
     session_router = Router(namespace="sessions")
 
-    @camera_router.webrtc("/cameras/{camera_id:int}", video="sendonly")
+    @camera_router.webrtc("/cameras/{camera_id:int}", video=Send())
     async def watch(
         camera_id: int,
         quality: Literal["sd", "hd"],
@@ -89,7 +110,7 @@ def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> 
         yield unexpected_peer()
 
     @session_router.webrtc(
-        "/sessions/{session_id}/video", offerer="browser", video="sendonly"
+        "/sessions/{session_id}/video", offerer="browser", video=Send()
     )
     async def video(session_id: str) -> AsyncIterator[Peer]:
         yield unexpected_peer()
@@ -233,7 +254,7 @@ def test_ice_provider_cannot_redefine_an_input() -> None:
 def test_query_alias_cannot_hide_a_viewer_path_argument() -> None:
     router = Router()
 
-    @router.webrtc("/live/{room}", video="sendonly")
+    @router.webrtc("/live/{room}", video=Send())
     async def watch(
         room: str, other: Annotated[str, Query(alias="room")]
     ) -> AsyncIterator[Peer]:
@@ -253,7 +274,7 @@ def test_export_includes_the_query_inputs_of_a_viewer_gate() -> None:
 
     router = Router()
 
-    @router.webrtc("/live/{room}", video="sendonly", requires=permitted)
+    @router.webrtc("/live/{room}", video=Send(), requires=permitted)
     async def watch(room: str) -> AsyncIterator[Peer]:
         for peer in tuple[Peer, ...]():
             yield peer
@@ -335,7 +356,7 @@ def test_webrtc_declared_after_feature_is_checked_and_mounted(nested: bool) -> N
     feature = Feature(name="streams", routers=[owner])
     path = "/media/watch" if nested else "/watch"
 
-    @router.webrtc("/watch", video="sendonly")
+    @router.webrtc("/watch", video=Send())
     async def watch() -> AsyncIterator[Peer]:
         for peer in tuple[Peer, ...]():
             yield peer

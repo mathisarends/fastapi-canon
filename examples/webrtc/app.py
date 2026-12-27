@@ -15,6 +15,7 @@ from fastapi_canon.integrations.webrtc import (
     IceComplete,
     Offer,
     PeerEvent,
+    Send,
 )
 from fastapi_canon.websockets import ConnectionClose, Socket
 
@@ -54,7 +55,7 @@ def trusted_origin(connection: HTTPConnection) -> bool:
     return connection.headers.get("origin") == origin
 
 
-@router.webrtc("/watch/{ticket}", video="sendonly", requires=trusted_origin)
+@router.webrtc("/watch/{ticket}", video=Send(), requires=trusted_origin)
 async def watch(ticket: UUID) -> AsyncIterator[Peer]:
     peer = _waiting.pop(ticket, None)
     if peer is None:

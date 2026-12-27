@@ -17,12 +17,13 @@ from fastapi import FastAPI
 
 from fastapi_canon import Composition, Feature, Inject, Router
 from fastapi_canon.integrations import Peer
+from fastapi_canon.integrations.webrtc import Receive, Send
 
 
 router = Router(namespace="trackers", prefix="/trackers")
 
 
-@router.webrtc("/{tracker_id}", video="sendonly", requires=can_view)
+@router.webrtc("/{tracker_id}", video=Send(), requires=can_view)
 async def video(tracker_id: int, trackers: Inject[Trackers]) -> AsyncIterator[Peer]:
     async with trackers.subscribe(tracker_id) as peer:
         yield peer
@@ -83,13 +84,13 @@ Both report `framesDecoded`, `megabitsPerSecond`, `bufferMs`, `decodeMs`,
 
 | Server direction per kind | Browser |
 | --- | --- |
-| `sendonly` | Receive |
-| `recvonly` | Supply a live track in `localTracks` |
-| `sendrecv` | Receive and optionally supply a local track |
-| `inactive` | Omit this kind |
+| `Send()` | Receive |
+| `Receive()` | Supply a live track in `localTracks` |
+| `Duplex()` | Receive and optionally supply a local track |
+| Omitted | Omit this kind |
 
 ```python
-@router.webrtc("/talk", audio="recvonly", video="sendonly", offerer="browser")
+@router.webrtc("/talk", audio=Receive(), video=Send(), offerer="browser")
 async def talk(trackers: Inject[Trackers]) -> AsyncIterator[Peer]:
     async with trackers.intercom() as peer:
         yield peer
@@ -182,7 +183,7 @@ transports = ["webrtc"]
 from worker_client import WorkerClient
 
 
-@router.webrtc("/sessions/{session_id}/view", video="sendonly")
+@router.webrtc("/sessions/{session_id}/view", video=Send())
 async def view(session_id: int, worker: Inject[WorkerClient]) -> AsyncIterator[Peer]:
     async with worker.trackers.video(
         tracker_id=session_id,
