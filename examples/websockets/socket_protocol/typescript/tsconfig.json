@@ -1,6 +1,7 @@
 {
   "compilerOptions": {
     "module": "NodeNext",
+    "rewriteRelativeImportExtensions": true,
     "target": "ES2022",
     "lib": [
       "ES2022",

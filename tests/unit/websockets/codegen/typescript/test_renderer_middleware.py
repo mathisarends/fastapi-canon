@@ -49,6 +49,7 @@ def test_middleware_public_types_are_strictly_checked(compiled_typescript_sdk):
             "--strict",
             "--target",
             "ES2021",
+            "--rewriteRelativeImportExtensions",
             "--module",
             "Node16",
             "--moduleResolution",

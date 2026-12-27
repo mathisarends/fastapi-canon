@@ -79,7 +79,7 @@ def test_included_operations_limit_the_generated_streams(tmp_path):
     sdk = stream_sdk("python")
     selected = {**sdk, "include-operations": ["stream_run_events"]}
     assert run_generate(tmp_path, {"sdk": selected}) == 0
-    client = (tmp_path / "sdk/sse/_root/api.py").read_text()
+    client = (tmp_path / "sdk/operations.py").read_text()
     assert "stream_run_events" in client and "stream_prompt" not in client
     assert run_generate(tmp_path, {"sdk": selected}, "--check") == 0
     unknown = {**sdk, "include-operations": ["missing"]}

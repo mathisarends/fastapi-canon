@@ -1,18 +1,17 @@
-export { createClient, type TypedSocketClient } from "./client.js";
+export { createClient, type TypedSocketClient } from "./client.ts";
 export type {
   ClientOptions,
   WebSocketOptions,
   WebSocketAdapter,
   WebSocketConnectOptions,
-} from "./context.js";
+} from "./context.ts";
 export type {
   ClientAuth,
   AuthContext,
   AuthCredentials,
-} from "./runtime/auth.js";
-export type * from "./models.js";
-export { problemFrom } from "./problems.js";
-export type { ProblemByCode, MessagesHealthProblem } from "./problems.js";
+} from "./transport/auth.ts";
+export { problemFrom } from "./problems.ts";
+export type { ProblemByCode } from "./problems.ts";
 export {
   ApiError,
   ProblemError,
@@ -20,7 +19,7 @@ export {
   TransportError,
   type Problem,
   type ValidationIssue,
-} from "./runtime/problem.js";
+} from "./transport/problem.ts";
 export type {
   ClientTransport,
   WebSocketClientCall,
@@ -32,7 +31,7 @@ export type {
   ConnectionName,
   Endpoint,
   WebSocketRequestOptions,
-} from "./runtime/websocket/index.js";
+} from "./transport/websocket/index.ts";
 export {
   WebSocketError,
   WebSocketConnectError,
@@ -45,5 +44,6 @@ export {
   WebSocketFailedError,
   WebSocketRefusedError,
   WebSocketOpenerError,
-} from "./runtime/websocket/index.js";
+} from "./transport/websocket/index.ts";
 export const problemCodes = {} as const;
+export * as messages from "./messages/index.ts";

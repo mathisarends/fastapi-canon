@@ -58,10 +58,40 @@ def test_sdk_preflight_preserves_existing_project(
     assert not list((tmp_path / "contracts").iterdir())
 
 
-@pytest.mark.parametrize("language", ["python", "typescript"])
-def test_sdk_maps_selected_operations_to_public_methods(
-    tmp_path: Path, language: str
-) -> None:
+def test_typescript_sdk_exposes_selected_features(tmp_path: Path) -> None:
+    package = _selected_features(tmp_path, "typescript")
+    exports = json.loads((package / "package.json").read_bytes())["exports"]
+    assert set(exports) == {".", "./records", "./projects"}
+    assert exports["./records"]["types"] == "./dist/records/index.d.ts"
+    client = (package / "src/records/client.ts").read_text()
+    assert 'from "../context.ts"' in client
+    assert 'import type { Project } from "./models.ts"' in client
+    _build(tmp_path, "filtered-problems.ts")
+    compiled = (package / "dist/records/client.js").read_text()
+    assert 'from "../context.js"' in compiled
+
+
+def test_typescript_model_imports_do_not_shadow_the_client_base(tmp_path: Path) -> None:
+    config = _project(tmp_path, 'model-names = { Project = "Resource" }')
+    generate(load_config(config))
+    source = (tmp_path / "sdk/src/projects/client.ts").read_text()
+    assert "Resource as ResourceModel" in source
+    assert "Promise<ResourceModel>" in source
+    _build(tmp_path)
+
+
+def test_python_sdk_exposes_selected_features(tmp_path: Path) -> None:
+    package = _selected_features(tmp_path, "python")
+    feature = package / "records"
+    assert {file.name for file in feature.iterdir()} == {
+        "__init__.py",
+        "client.py",
+        "errors.py",
+        "models.py",
+    }
+
+
+def _selected_features(tmp_path: Path, language: str) -> Path:
     config = _project(
         tmp_path, 'include-tags = ["projects"]\ninclude-operations = ["projects.get"]'
     )
@@ -81,13 +111,12 @@ def test_sdk_maps_selected_operations_to_public_methods(
         },
         "websocket:projects.cancel": {"client": "projects.cancel"},
     }
-    if language == "typescript":
-        _build(tmp_path, "filtered-problems.ts")
+    return tmp_path / package
 
 
 @pytest.mark.parametrize(
     ("language", "export"),
-    [("python", "ProjectsGetErrors"), ("typescript", "ProjectsGetProblem")],
+    [("python", "GetErrors"), ("typescript", "ProjectsGetProblem")],
 )
 def test_operation_exports_cannot_shadow_models(
     tmp_path: Path, language: str, export: str
@@ -427,10 +456,8 @@ def test_http_sdk_executes_documented_wire_formats(tmp_path: Path) -> None:
         generate(load_config(config), offline=True, check=True)[1].status == "current"
     )
     manifest = json.loads((tmp_path / "sdk/.canon-app-sdk.json").read_bytes())
-    namespaces = [
-        name for name in manifest["files"] if name.startswith("src/namespaces/")
-    ]
-    assert namespaces == ["src/namespaces/wire.ts"]
+    assert "src/wire/client.ts" in manifest["files"]
+    assert "src/wire/index.ts" in manifest["files"]
     _build(tmp_path, "http-consumer.ts")
     runtime = _node(tmp_path, "http.mjs")
     assert runtime.returncode == 0, runtime.stderr
@@ -531,7 +558,7 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
     handwritten.write_text("keep", encoding="utf-8")
     assert generate(load_config(config), offline=True, check=True)[1].status == "drift"
     generate(load_config(config), offline=True)
-    assert not (tmp_path / "sdk/src/runtime/websocket").exists()
+    assert not (tmp_path / "sdk/src/transport/websocket").exists()
     assert handwritten.read_text(encoding="utf-8") == "keep"
 
 
@@ -716,7 +743,7 @@ def test_selected_transport_builds_without_unused_http_calls(
         config.read_text().replace("examples.canonical_errors.app:create_app", app)
     )
     generate(load_config(config))
-    runtime = tmp_path / "sdk/src/runtime"
+    runtime = tmp_path / "sdk/src/transport"
     assert not (runtime / "http.ts").exists()
     assert (runtime / "http-errors.ts").is_file() == (transport == "sse")
     uses_fetch = "globalThis.fetch" in (runtime / "auth.ts").read_text()
@@ -788,7 +815,7 @@ def test_websocket_model_alias_cannot_overwrite_internal_envelope(
         ("placeholder", "placeholders"),
         ("collision", "collision"),
         ("duplicate", r"wire.shared(?=.*GET /shared)(?=.*GET /other)"),
-        ("class-name", "Client class name collision at WireABCApi"),
+        ("class-name", "SDK package collision"),
         ("client-member", "Reserved client path.*close"),
         ("encoding", "custom encoding"),
         ("reference", "local OpenAPI"),
@@ -833,7 +860,7 @@ def test_invalid_http_contract_leaves_prior_output_intact(  # noqa: C901, PLR091
             }
         }
     elif change == "class-name":
-        for name in ("a.bC.x", "aB.c.y"):
+        for name in ("a.client.x", "aB.c.y"):
             paths["/" + name] = {
                 "get": {**paths["/shared"]["get"], "operationId": "wire." + name}
             }

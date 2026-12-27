@@ -4,8 +4,26 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./dist/index.js",
-    "./models": "./dist/models.js"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./browser": {
+      "types": "./dist/browser/index.d.ts",
+      "import": "./dist/browser/index.js"
+    },
+    "./browser/screencast": {
+      "types": "./dist/browser/screencast/index.d.ts",
+      "import": "./dist/browser/screencast/index.js"
+    },
+    "./browser/tabs": {
+      "types": "./dist/browser/tabs/index.d.ts",
+      "import": "./dist/browser/tabs/index.js"
+    },
+    "./tasks": {
+      "types": "./dist/tasks/index.d.ts",
+      "import": "./dist/tasks/index.js"
+    }
   },
   "scripts": {
     "build": "tsc -p tsconfig.json"

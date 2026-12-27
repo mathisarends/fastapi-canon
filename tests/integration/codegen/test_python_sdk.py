@@ -66,13 +66,14 @@ def test_python_webrtc_consumer_sees_signaling_and_query_types(tmp_path: Path) -
     checked = _type_check(
         tmp_path / "clients",
         """from typing import assert_type
-from typed_video import RelayOpenErrors, Service, SignalingPeer
+from typed_video import Service, SignalingPeer
+from typed_video.relay import OpenErrors
 
 async def relay(api: Service) -> None:
     try:
         async with api.relay.open(session_id="id", open_timeout_seconds=2) as peer:
             assert_type(peer, SignalingPeer)
-    except RelayOpenErrors as error:
+    except OpenErrors as error:
         print(error.problem.code)
     async with api.cameras.watch(camera_id=4, quality="hd", tag=["front"]):
         pass
@@ -138,7 +139,7 @@ async def test_python_sdk_round_trips_formatted_strings(
             "x_trace": trace,
             "since": offset,
         }
-        body = records_sdk.Record(**fields)
+        body = records_sdk.records.Record(**fields)
         saved = await api.records.save(**params, body=body)
         assert saved.id == record_id and saved.related_ids == [owner]
         assert saved.started_at == utc and saved.label == "invalid"
@@ -158,7 +159,9 @@ async def test_python_sdk_round_trips_formatted_strings(
             "started_at": "2026-12-12T19:39:00Z",
         }
 
-        updated = records_sdk.Record(**fields, parent_id=owner, finished_at=offset)
+        updated = records_sdk.records.Record(
+            **fields, parent_id=owner, finished_at=offset
+        )
         saved = await api.records.save(**params, body=updated)
         assert saved.parent_id == owner and saved.finished_at == offset
         assert json.loads(requests[1].content) == {
@@ -166,7 +169,7 @@ async def test_python_sdk_round_trips_formatted_strings(
             "parent_id": str(owner),
             "finished_at": offset.isoformat(),
         }
-        cleared = records_sdk.Record(**fields, parent_id=None, finished_at=None)
+        cleared = records_sdk.records.Record(**fields, parent_id=None, finished_at=None)
         saved = await api.records.save(**params, body=cleared)
         assert saved.parent_id is saved.finished_at is None
         assert {"parent_id", "finished_at"} <= saved.model_fields_set
@@ -178,7 +181,7 @@ async def test_python_sdk_round_trips_formatted_strings(
 
         naive = utc.replace(tzinfo=None)
         with pytest.raises(ValidationError, match="timezone"):
-            records_sdk.Record(**{**fields, "started_at": naive})
+            records_sdk.records.Record(**{**fields, "started_at": naive})
         with pytest.raises(ValidationError, match="timezone"):
             await api.records.save(**{**params, "since": naive}, body=body)
         assert len(requests) == 3
@@ -190,7 +193,9 @@ async def test_python_sdk_decodes_router_gate_errors_before_http_and_sse(
     since = datetime.fromisoformat("2026-12-12T19:39:00Z")
     owner = UUID(int=1)
     missing = UUID(int=0)
-    body = records_sdk.Record(id=missing, label="test", relatedIds=[], started_at=since)
+    body = records_sdk.records.Record(
+        id=missing, label="test", relatedIds=[], started_at=since
+    )
     async with (
         asyncio.timeout(15),
         serve(app) as base,
@@ -200,12 +205,12 @@ async def test_python_sdk_decodes_router_gate_errors_before_http_and_sse(
             await api.records.save(
                 record_id=missing, owner=owner, x_trace=owner, since=since, body=body
             )
-        assert isinstance(http.value.problem, records_sdk.RecordMissingProblem)
+        assert isinstance(http.value.problem, records_sdk.records.RecordMissingProblem)
         with pytest.raises(records_sdk.ProblemError) as stream:
             await anext(
                 api.records.events(record_id=UUID(int=2), since=since, owners=[owner])
             )
-        assert isinstance(stream.value.problem, records_sdk.AccessDeniedProblem)
+        assert isinstance(stream.value.problem, records_sdk.records.AccessDeniedProblem)
 
 
 async def test_python_sdk_stream_uses_the_same_record_model_and_formats(
@@ -221,7 +226,7 @@ async def test_python_sdk_stream_uses_the_same_record_model_and_formats(
     ):
         stream = api.records.events(record_id=record_id, since=since, owners=owners)
         assert [event async for event in stream] == [
-            records_sdk.Record(
+            records_sdk.records.Record(
                 id=record_id, label="event", relatedIds=owners, started_at=since
             )
         ]
@@ -249,7 +254,9 @@ def test_python_sdk_rejects_malformed_response_fields(
         "started_at": "2026-12-12T19:39:00Z",
     }
     with pytest.raises(ValidationError) as error:
-        records_sdk.Record.model_validate_json(json.dumps({**payload, field: invalid}))
+        records_sdk.records.Record.model_validate_json(
+            json.dumps({**payload, field: invalid})
+        )
     assert error.value.errors()[0]["loc"][0] == field
 
 
@@ -276,11 +283,13 @@ async def test_http_package_executes_typed_requests_and_releases_downloads(
             url, http_client=http, headers={"Authorization": "Bearer token"}
         ) as api:
             assert not hasattr(api, "internal")
-            note = sdk.Entry(item=sdk.Note(kind="note", text="Hello"))
+            note = sdk.items.notes.Entry(
+                item=sdk.items.notes.Note(kind="note", text="Hello")
+            )
             args = {"key": "A #?", "body": note, "x_trace": "trace", "tags": ["1", "2"]}
             saved = await api.items.notes.save(**args, timeout_seconds=1.5)
-            assert isinstance(saved, sdk.Entry)
-            assert isinstance(saved.item, sdk.Note)
+            assert isinstance(saved, sdk.items.notes.Entry)
+            assert isinstance(saved.item, sdk.items.notes.Note)
             assert saved.item.text == "A #?|Hello|trace|Bearer token|1|2"
             assert timeouts == [1.5]
             with pytest.raises(sdk.RequestValidationError) as failure:
@@ -463,7 +472,8 @@ async def test_python_sdk_sends_native_values_in_forms(tmp_path: Path) -> None:
 def test_python_consumer_sees_the_fields_of_a_form(tmp_path: Path) -> None:
     _http_sdk(tmp_path, _upload_server(), "typed_uploads")
     calls = """from uuid import UUID
-from typed_uploads import FilesUploadForm, Service
+from typed_uploads import Service
+from typed_uploads.files import FilesUploadForm
 
 async def use(api: Service, contents: list[bytes], key: UUID) -> None:
     form: FilesUploadForm = {"files": contents, "title": "t"}
@@ -599,10 +609,10 @@ async def test_python_sdk_keeps_http_imports_distinct_from_contract_names(
         sdk.Service(base.replace("ws://", "http://")) as api,
     ):
         hints = get_type_hints(api.timeouts.get)
-        assert hints["timeout_seconds"] is sdk.http.Timeout
-        assert hints["return"] is sdk.Timeout
+        assert hints["timeout_seconds"] is sdk.transport.options.Timeout
+        assert hints["return"] is sdk.timeouts.Timeout
         key = UUID(int=1)
-        assert await api.timeouts.get(parameter=key) == sdk.Timeout(id=key)
+        assert await api.timeouts.get(parameter=key) == sdk.timeouts.Timeout(id=key)
 
 
 async def test_python_sdk_renews_a_shared_session(tmp_path: Path) -> None:  # noqa: C901 -- one scenario with shared setup
@@ -1129,6 +1139,20 @@ async def test_one_python_feature_shares_http_sse_and_websocket(tmp_path: Path) 
     )
     generate(load_config(config))
     sdk = _import(tmp_path, "projects_client")
+    feature = sdk.projects
+    assert "projects" in sdk.__all__
+    assert "Project" not in sdk.__all__
+    assert set(feature.__all__) >= {
+        "ProjectsClient",
+        "Project",
+        "ProjectEvent",
+        "ProjectMissingError",
+        "GetErrors",
+    }
+    assert feature.Project.__module__ == "projects_client.projects.models"
+    assert feature.ProjectEvent.__module__ == "projects_client.projects.events"
+    assert feature.ProjectMissingError.__module__ == "projects_client.projects.errors"
+    assert feature.ProjectMissingError.problem_type.endswith("/project_missing")
     async with (
         asyncio.timeout(15),
         serve(create_app()) as base,
@@ -1136,18 +1160,18 @@ async def test_one_python_feature_shares_http_sse_and_websocket(tmp_path: Path) 
         sdk.Service(base.replace("ws://", "http://"), http_client=http) as api,
     ):
         project = await api.projects.get(project_id=1)
-        assert isinstance(project, sdk.Project)
+        assert isinstance(project, sdk.projects.Project)
         events = [event async for event in api.projects.events(project_id=project.id)]
-        assert events == [sdk.ProjectEvent(sequence=1)]
+        assert events == [sdk.projects.ProjectEvent(sequence=1)]
         assert await api.projects.cancel(project_id=project.id) is None
-        with pytest.raises(sdk.ProjectsGetErrors):
+        with pytest.raises(sdk.projects.GetErrors):
             await api.projects.get(project_id=0)
-        with pytest.raises(sdk.ProjectsEventsErrors):
+        with pytest.raises(sdk.projects.EventsErrors):
             await anext(api.projects.events(project_id=0))
-        with pytest.raises(sdk.ProjectsCancelErrors) as websocket:
+        with pytest.raises(sdk.projects.CancelErrors) as websocket:
             await api.projects.cancel(project_id=0)
         assert websocket.value.code == websocket.value.problem.code == "project_missing"
-        assert isinstance(websocket.value, sdk.WebSocketProjectMissingError)
+        assert isinstance(websocket.value, sdk.projects.WebSocketProjectMissingError)
         assert websocket.value.status is None
         assert isinstance(websocket.value.numeric_code, int)
         assert issubclass(sdk.EventStreamParseError, sdk.EventStreamError)
@@ -1172,11 +1196,13 @@ async def test_one_python_feature_shares_http_sse_and_websocket(tmp_path: Path) 
         )
         assert remote.numeric_code == -32602
         assert remote.issues[0].path == ["params", "id"]
-        with pytest.raises(sdk.ProjectsEventsErrors) as stream:
+        with pytest.raises(sdk.projects.EventsErrors) as stream:
             async for _ in api.projects.events(project_id=2):
                 pass
         assert stream.value.code == "project_missing"
-        assert isinstance(stream.value.problem, sdk.ProjectMissingProblemEmbedded)
+        assert isinstance(
+            stream.value.problem, sdk.projects.ProjectMissingProblemEmbedded
+        )
         pending = api.projects.events(project_id=1)
         await api.aclose()
         with pytest.raises(RuntimeError, match="closed"):
@@ -1197,29 +1223,29 @@ async def test_operation_error_tuples_catch_only_declared_classes(
         generate(load_config(config), offline=True, check=True)[1].status == "current"
     )
     sdk = _import(tmp_path, "problem_sdk")
-    assert sdk.HealthErrors == ()
+    assert not hasattr(sdk, "HealthErrors")
     assert sdk.HistoryErrors == (sdk.TaskLockedError, sdk.TaskMissingError)
-    assert sdk.TasksGetErrors == (sdk.LoginRequiredError, sdk.TaskMissingError)
-    assert set(sdk.TasksDeleteErrors) == {*sdk.TasksGetErrors, sdk.TaskLockedError}
+    assert sdk.tasks.GetErrors == (sdk.tasks.LoginRequiredError, sdk.TaskMissingError)
+    assert set(sdk.tasks.DeleteErrors) == {*sdk.tasks.GetErrors, sdk.TaskLockedError}
     async with (
         asyncio.timeout(15),
         serve(problem_app) as base,
         sdk.Service(base.replace("ws://", "http://")) as api,
     ):
-        with pytest.raises(sdk.TasksGetErrors) as login:
+        with pytest.raises(sdk.tasks.GetErrors) as login:
             await api.tasks.get(task_id=42)
-        assert isinstance(login.value, sdk.LoginRequiredError)
+        assert isinstance(login.value, sdk.tasks.LoginRequiredError)
         headers = {"authorization": "test"}
-        with pytest.raises(sdk.TasksGetErrors) as missing:
+        with pytest.raises(sdk.tasks.GetErrors) as missing:
             await api.tasks.get(task_id=42, headers=headers)
         assert missing.value.problem.task_id == 42
-        with pytest.raises(sdk.TasksDeleteErrors) as locked:
+        with pytest.raises(sdk.tasks.DeleteErrors) as locked:
             await api.tasks.delete(task_id=1, headers=headers)
-        assert not isinstance(locked.value, sdk.TasksGetErrors)
-        with pytest.raises(sdk.TasksChangesErrors) as stream:
+        assert not isinstance(locked.value, sdk.tasks.GetErrors)
+        with pytest.raises(sdk.tasks.ChangesErrors) as stream:
             async with api.tasks.changes(task_id=1) as changes:
                 await anext(changes)
-        assert isinstance(stream.value, sdk.WebSocketLoginRequiredError)
+        assert isinstance(stream.value, sdk.tasks.WebSocketLoginRequiredError)
 
 
 def test_python_error_tuples_follow_filters_and_aliases(tmp_path: Path) -> None:
@@ -1234,8 +1260,8 @@ def test_python_error_tuples_follow_filters_and_aliases(tmp_path: Path) -> None:
     generate(load_config(config))
     sdk = _import(tmp_path, "filtered_tasks")
     assert sdk.GetTaskErrors == (sdk.LoginRequiredError, sdk.MissingError)
-    assert not hasattr(sdk, "TasksDeleteErrors")
-    assert not hasattr(sdk, "TasksGetErrors")
+    assert not hasattr(sdk, "DeleteErrors")
+    assert not hasattr(sdk, "GetErrors")
     assert not hasattr(sdk, "TasksChangesErrors")
 
 
@@ -1245,13 +1271,13 @@ def test_python_narrows_operation_errors(tmp_path: Path) -> None:
     checked = _type_check(
         tmp_path / "clients",
         """from typing import assert_type
-from tasks_sdk import (Service, TasksGetErrors, TasksDeleteErrors,
-    TaskMissingError, LoginRequiredError, TaskLockedError)
+from tasks_sdk import Service, TaskMissingError, TaskLockedError
+from tasks_sdk.tasks import GetErrors, DeleteErrors, LoginRequiredError
 
 async def use(api: Service) -> None:
     try:
         await api.tasks.get(task_id=1)
-    except TasksGetErrors as error:
+    except GetErrors as error:
         assert_type(error, TaskMissingError | LoginRequiredError)
         if isinstance(error, TaskMissingError):
             assert_type(error.problem.task_id, int)
@@ -1259,7 +1285,7 @@ async def use(api: Service) -> None:
             assert_type(error, LoginRequiredError)
     try:
         await api.tasks.delete(task_id=1)
-    except TasksDeleteErrors as error:
+    except DeleteErrors as error:
         assert_type(error, TaskMissingError | LoginRequiredError | TaskLockedError)
 """,
     )
@@ -1274,7 +1300,8 @@ def test_python_consumer_sees_concrete_types_across_transports(tmp_path: Path) -
     checked = _type_check(
         tmp_path / "clients",
         """from typing import Literal, assert_type
-from acme.projects_client import Service, Project, ProjectEvent, RequestValidationError
+from acme.projects_client import Service
+from acme.projects_client.projects import Project, ProjectEvent, RequestValidationError
 
 async def use(api: Service) -> None:
     try:
@@ -1320,7 +1347,8 @@ def test_python_socket_urls_type_their_query_inputs(tmp_path: Path) -> None:
     checked = _type_check(
         tmp_path / "clients",
         """from typing import assert_type
-from chat_urls import Service, Tone
+from chat_urls import Service
+from chat_urls.sessions import Tone
 
 def use(api: Service) -> None:
     url = api.sessions.chat_url(room="lobby", loud=True, tone=Tone("asking"))
@@ -1353,7 +1381,7 @@ async def test_url_variables_are_typed_and_sent_like_http_parameters(
         "owner": UUID(int=7),
         "day": "2026-12-25",
         "at": datetime(2026, 12, 25, 9, 30, tzinfo=UTC),
-        "mode": sdk.Mode("wide open!"),
+        "mode": sdk.tasks.Mode("wide open!"),
         "size": "s",
         "label": "a?#b (1)",
     }
@@ -1366,12 +1394,12 @@ async def test_url_variables_are_typed_and_sent_like_http_parameters(
         details = await api.tasks.details(**task)
         async with api.tasks.preview(**task) as frames:
             assert await frames.receive() == details.encode()
-        async with api.tasks.chat(**task, theme=sdk.Theme("light")) as socket:
+        async with api.tasks.chat(**task, theme=sdk.tasks.Theme("light")) as socket:
             assert await socket.receive() == details
         assert len(set(paths)) == 1
         assert api.tasks.chat_url(**task) == f"{base}{paths[0]}/chat"
         async with (
-            api.board.connect(project_id=7, layout=sdk.Layout("grid")) as session,
+            api.board.connect(project_id=7, layout=sdk.board.Layout("grid")) as session,
             api.projects.connect(**project) as opened,
         ):
             assert await session.describe() == "(7, <Layout.GRID: 'grid'>)"
@@ -1387,7 +1415,9 @@ def test_python_consumer_passes_declared_url_variable_types(tmp_path: Path) -> N
         tmp_path / "clients",
         """from datetime import datetime
 from uuid import UUID
-from typed_variables import Layout, Mode, Service, Theme
+from typed_variables import Service
+from typed_variables.tasks import Mode, Theme
+from typed_variables.board import Layout
 
 def use(api: Service, owner: UUID, at: datetime, mode: Mode, theme: Theme) -> None:
     for call in (api.tasks.chat, api.tasks.chat_url, api.tasks.preview):
@@ -1611,7 +1641,7 @@ def test_python_namespace_collision_names_the_target_and_working_alias(
     settings = '[codegen.targets.sdk.model-names]\nTask = "TaskModel"'
     config = _project(tmp_path, package="tasks_client", settings=settings)
     generate(load_config(config), offline=True)
-    assert _import(tmp_path, "tasks_client").TaskModel(id=1).id == 1
+    assert _import(tmp_path, "tasks_client").task.TaskModel(id=1).id == 1
 
 
 def test_websocket_enum_default_is_a_member_even_when_declared_later(
@@ -1632,8 +1662,8 @@ def test_websocket_enum_default_is_a_member_even_when_declared_later(
     path.write_text(json.dumps(document), encoding="utf-8")
     generate(load_config(config), offline=True)
     sdk = _import(tmp_path, "buttons_client")
-    params = sdk.ProjectsCancelParams(project_id=1)
-    assert params.button is sdk.Side("left")
+    params = sdk.projects.ProjectsCancelParams(project_id=1)
+    assert params.button is sdk.projects.Side("left")
 
 
 def test_nested_schema_reuses_only_an_identical_declaration(tmp_path: Path) -> None:
@@ -1677,7 +1707,7 @@ def test_nested_schema_reuses_only_an_identical_declaration(tmp_path: Path) -> N
     generate(load_config(config), offline=True)
     sdk = _import(tmp_path, "mandates_client")
     data = {"expected": "manual", "actual": "manual", "details": [None, {"ok": True}]}
-    result = sdk.Conflict.model_validate(data)
+    result = sdk.mandates.Conflict.model_validate(data)
     assert result.expected is result.actual
     assert result.details == data["details"]
     conflict["$defs"] = {"ActivationReason": {"type": "integer"}}
@@ -1784,7 +1814,7 @@ async def test_feature_dependency_errors_have_a_generated_python_class(
         httpx2.AsyncClient(transport=httpx2.ASGITransport(app=feature_app())) as http,
         sdk.Service("https://example.test", http_client=http) as api,
     ):
-        with pytest.raises(sdk.MissingError) as failure:
+        with pytest.raises(sdk.jobs.MissingError) as failure:
             await api.jobs.read()
         assert failure.value.status == 404
 
@@ -1819,13 +1849,13 @@ async def test_http_problem_class_and_response_status_are_shared(
             (
                 problem,
                 "application/problem+json",
-                sdk.ProjectMissingError,
+                sdk.projects.ProjectMissingError,
                 "project_missing",
             ),
             (
                 {**problem, "status": 404},
                 "application/problem+json",
-                sdk.ProjectMissingError,
+                sdk.projects.ProjectMissingError,
                 "project_missing",
             ),
             (
@@ -1867,7 +1897,7 @@ async def test_http_problem_class_and_response_status_are_shared(
                 if isinstance(caught.value, sdk.ProblemError):
                     assert caught.value.problem.status == 404
     assert replies == []
-    assert issubclass(sdk.ProjectMissingError, sdk.ProblemError)
+    assert issubclass(sdk.projects.ProjectMissingError, sdk.ProblemError)
 
 
 async def test_null_results_are_none_on_every_transport(tmp_path: Path) -> None:
@@ -1920,11 +1950,11 @@ async def test_http_statuses_share_the_blank_problem_type(tmp_path: Path) -> Non
         sdk.Service("https://example.test", http_client=broken) as other,
     ):
         for client, status, kind, code in [
-            (api, 401, sdk.Http401Error, "http_401"),
-            (api, 403, sdk.Http403Error, "http_403"),
-            (api, 404, sdk.ReportMissingError, "report_missing"),
+            (api, 401, sdk.reports.Http401Error, "http_401"),
+            (api, 403, sdk.reports.Http403Error, "http_403"),
+            (api, 404, sdk.reports.ReportMissingError, "report_missing"),
             (api, 409, sdk.ProblemError, "http_409"),
-            (api, 413, sdk.Http413Error, "http_413"),
+            (api, 413, sdk.reports.Http413Error, "http_413"),
             (other, 403, sdk.ProtocolError, "protocol_error"),
         ]:
             for call in (
@@ -2070,7 +2100,7 @@ async def test_declined_refresh_only_decides_its_own_request(
             return_exceptions=True,
         )
     assert isinstance(first, auth_sdk.HttpError) and first.status == 401
-    assert isinstance(second, auth_sdk.Project) and second.id == 2
+    assert isinstance(second, auth_sdk.projects.Project) and second.id == 2
     assert renewals == [
         "https://example.test/projects/1",
         "https://example.test/projects/2",
@@ -2346,14 +2376,14 @@ def test_http_string_enums_have_the_same_type_with_and_without_sse(
     sdk = _import(tmp_path, name)
     body = {"id": 1, "status": "ready", "visibility": "public"}
     project = (
-        sdk.ProjectEvent(sequence=2, project=body).project
+        sdk.projects.ProjectEvent(sequence=2, project=body).project
         if with_events
-        else sdk.Project.model_validate(body)
+        else sdk.projects.Project.model_validate(body)
     )
-    assert isinstance(project, sdk.Project)
+    assert isinstance(project, sdk.projects.Project)
     assert isinstance(project.status, StrEnum)
-    assert project.status is sdk.ProjectStatus.READY
-    assert project.visibility is sdk.ProjectVisibility.PUBLIC
+    assert project.status is sdk.projects.ProjectStatus.READY
+    assert project.visibility is sdk.projects.ProjectVisibility.PUBLIC
     assert project.model_dump(mode="json") == body
 
 
@@ -2388,20 +2418,22 @@ async def test_python_sdk_names_every_string_enum_value(tmp_path: Path) -> None:
         sdk.Service(base.replace("ws://", "http://")) as api,
     ):
         for field, members in expected.items():
-            enum = getattr(sdk, f"Search{field.title()}")
+            enum = getattr(sdk.searches, f"Search{field.title()}")
             assert {member.name: member.value for member in enum} == members
             for member in enum:
-                search = sdk.Search(**{field: member})
+                search = sdk.searches.Search(**{field: member})
                 assert search.model_dump(mode="json", exclude_unset=True) == {
                     field: member.value
                 }
-                saved = await api.searches.run(sort=sdk.Sort.NAME_1, body=search)
+                saved = await api.searches.run(
+                    sort=sdk.searches.Sort.NAME_1, body=search
+                )
                 assert getattr(saved["-name"], field) is member
-                stream = api.searches.events(sort=sdk.Sort.NAME, body=search)
+                stream = api.searches.events(sort=sdk.searches.Sort.NAME, body=search)
                 assert [getattr(event, field) async for event in stream] == [member]
-        defaults = (await api.searches.run(body=sdk.Search()))["name"]
-        assert defaults.order is sdk.SearchOrder.CREATED_AT
-        assert defaults.reverse is sdk.SearchReverse.CREATED_AT_1
+        defaults = (await api.searches.run(body=sdk.searches.Search()))["name"]
+        assert defaults.order is sdk.searches.SearchOrder.CREATED_AT
+        assert defaults.reverse is sdk.searches.SearchReverse.CREATED_AT_1
 
 
 def test_http_field_enum_cannot_silently_adopt_a_different_stream_enum(

@@ -133,7 +133,7 @@ class SdkOperations:
         entry["client"] = member
         self.reserve(member, source)
         name = None
-        if source in self.problems:
+        if self.problems.get(source):
             name = schema_name(".".join(path))
             if name in self.problem_names:
                 raise ClientNameError(

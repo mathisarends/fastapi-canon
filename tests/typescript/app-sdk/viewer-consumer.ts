@@ -1,5 +1,6 @@
+import { CameraId } from "@example/api/cameras";
 import {
-  CameraId,
+
   createClient,
   problemCodes,
   type ViewerSession,

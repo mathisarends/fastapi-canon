@@ -327,6 +327,7 @@ def test_every_generated_package_passes_strict_typechecking(generated_matrix):
                     "lib": ["ES2022", "DOM", "DOM.Iterable", "ESNext.Disposable"],
                     "target": "ES2022",
                     "module": "ESNext",
+                    "rewriteRelativeImportExtensions": True,
                     "moduleResolution": "Bundler",
                     "noEmit": True,
                     "skipLibCheck": True,

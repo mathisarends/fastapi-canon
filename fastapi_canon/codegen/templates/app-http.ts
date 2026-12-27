@@ -1,9 +1,9 @@
-import type { ClientConfig, sessionAuth } from "./auth.js";
-import { queryString, scalar, type HttpPath } from "./url.js";
-import { decodeFields, encodeFields } from "./fields.js";
-import { expireAfter, httpFailure } from "./http-errors.js";
-export { HttpError } from "./http-errors.js";
-import { ProtocolError, TransportError } from "./problem.js";
+import type { ClientConfig, sessionAuth } from "./auth.ts";
+import { queryString, scalar, type HttpPath } from "./url.ts";
+import { decodeFields, encodeFields } from "./fields.ts";
+import { expireAfter, httpFailure } from "./http-errors.ts";
+export { HttpError } from "./http-errors.ts";
+import { ProtocolError, TransportError } from "./problem.ts";
 
 export type HttpOptions = {
   headers?: HeadersInit;

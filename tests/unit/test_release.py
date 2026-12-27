@@ -308,9 +308,10 @@ def test_public_verify_plan(monkeypatch: pytest.MonkeyPatch) -> None:
         ["fastapi-canon", "--database", "--migrations"],
         ["fastapi-canon", "--mcp"],
         ["fastapi-canon", "--mcp", "--mcp-tasks"],
-        ["fastapi-canon", "--uploads"],
+        ["fastapi-canon", "--codegen", "--uploads"],
         [
             "fastapi-canon",
+            "--codegen",
             "--otel",
             "--mcp",
             "--uploads",

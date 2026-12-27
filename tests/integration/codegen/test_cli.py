@@ -53,7 +53,7 @@ def test_generate_and_read_only_check_use_the_same_sdk_manifest(project: Path) -
     assert "private app output" not in generated.stdout + generated.stderr
     assert (project / "streams/.canon-app-sdk.json").is_file()
     assert (project / "websocket/.canon-app-sdk.json").is_file()
-    assert (project / "websocket/namespaces/projects.py").is_file()
+    assert (project / "websocket/projects/client.py").is_file()
     before = _artifacts(project)
     checked = _run(project, "--check")
     assert checked.returncode == 0, checked.stdout + checked.stderr
@@ -64,7 +64,8 @@ def test_generate_and_read_only_check_use_the_same_sdk_manifest(project: Path) -
 
 
 @pytest.mark.parametrize(
-    "target,filename", [("streams", "models.py"), ("websocket", "websocket/models.py")]
+    "target,filename",
+    [("streams", "projects/models.py"), ("websocket", "projects/models.py")],
 )
 def test_diff_selects_one_target_and_preserves_all_files(
     generated_project: Path, target: str, filename: str

@@ -159,8 +159,7 @@ def _main() -> None:  # noqa: PLR0915 -- runs its steps in order
 import asyncio
 import httpx
 from pydantic import ValidationError
-from sdk import ApiClient, RequestOptions, EventStreamParseError
-from sdk.models import Event
+from sdk import ApiClient, Event, EventStreamParseError, RequestOptions
 async def main():
     for invalid in ('x', 'Bad', 'x' * 21):
         try:
@@ -238,6 +237,7 @@ asyncio.run(main())
                 "--strict",
                 "--target",
                 "ES2022",
+                "--rewriteRelativeImportExtensions",
                 "--module",
                 "ESNext",
                 "--moduleResolution",

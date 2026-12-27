@@ -2,10 +2,9 @@ from collections.abc import Iterable, Set
 
 from fastapi_canon.codegen import TargetConfig
 from fastapi_canon.codegen.identifiers import python_identifier
-from fastapi_canon.codegen.models import websocket_types
+from fastapi_canon.codegen.models import AUTH_TYPES, websocket_types
 from fastapi_canon.codegen.openapi import PythonModels
 from fastapi_canon.codegen.problems import python_problem_runtime, websocket_errors
-from fastapi_canon.codegen.templating import python_import
 from fastapi_canon.sse.codegen import Contract, generate_python
 
 from .http import PythonMethod
@@ -18,16 +17,6 @@ _ROOT = (
     "ProtocolError",
     "TransportError",
 )
-PROBLEM_EXPORTS = (
-    "ApiError",
-    "ValidationIssue",
-    "close_error_code",
-    "Problem",
-    "ProblemError",
-    "ProtocolError",
-    "TransportError",
-    "parse_problem",
-)
 
 
 class PythonTransports:
@@ -35,8 +24,6 @@ class PythonTransports:
         self.files = {"problem.py": python_problem_runtime()}
         self.methods: list[PythonMethod] = []
         self.flags: set[str] = set()
-        self.websocket_errors: tuple[str, ...] = ()
-        self.websocket_exports: dict[str, str] = {}
 
 
 def stream_transport(
@@ -57,11 +44,27 @@ def stream_transport(
         models=models,
     )
     transports.files["models.py"] = files.pop("models.py")
-    files["models.py"] = exports("..models", tuple(sorted(models.declarations)))
-    files["problem.py"] = exports("..http_errors", ("PROBLEMS",)) + exports(
-        "..problem", (*PROBLEM_EXPORTS, "HttpError", "problem_uri")
-    )
+    files["__init__.py"] = """from .client import Client
+from .runtime import EventStreamError, EventStreamParseError, RequestOptions
+
+__all__ = ["Client", "EventStreamError", "EventStreamParseError", "RequestOptions"]
+"""
+    files.pop("problem.py", None)
     for name, text in files.items():
+        if name == "runtime.py":
+            text = text.replace("from .problem import (", "from ..problem import (")
+            if any(operation.http_problems for operation in contract.operations):
+                text = text.replace("    PROBLEMS,\n", "").replace(
+                    "from ..problem import (",
+                    "from ..registry import PROBLEMS\nfrom ..problem import (",
+                )
+        if name.endswith("/api.py"):
+            text = text.replace(
+                " import models as Models", ". import contracts as Models"
+            )
+        if name.endswith("/__init__.py") and "from .api import" in text:
+            client = text.split()[-1]
+            text = f'from .api import {client}\n\n__all__ = ["{client}"]\n'
         transports.files[f"sse/{name}"] = text
     for operation in contract.operations:
         path = tuple(map(python_identifier, (*operation.namespace, operation.name)))
@@ -74,31 +77,24 @@ def stream_transport(
         )
 
 
-def exports(module: str, names: tuple[str, ...]) -> str:
-    return "".join(
-        python_import(module, [f"{name} as {name}"]) + "\n" for name in sorted(names)
-    )
+def transport_exports(flags: Set[str]) -> dict[str, tuple[str, ...]]:
+    problems = (*_ROOT, "HttpError") if flags & {"http", "webrtc"} else _ROOT
+    return {"auth": tuple(sorted(AUTH_TYPES)), "problem": problems}
 
 
-def runtime_exports(
-    flags: Set[str], errors: list[str], webrtc_errors: Iterable[str]
+def protocol_exports(
+    flags: Set[str], webrtc_errors: Iterable[str]
 ) -> dict[str, tuple[str, ...]]:
-    groups: dict[str, tuple[str, ...]] = {"problem": _ROOT}
-    if flags & {"http", "webrtc"}:
-        groups["problem"] = (*_ROOT, "HttpError")
-    if "http" in flags:
-        groups["http_errors"] = tuple(errors)
+    groups: dict[str, tuple[str, ...]] = {}
     if "webrtc" in flags:
         groups["webrtc"] = ("SignalingPeer", *webrtc_errors)
     if "sse" in flags:
         groups["sse"] = ("RequestOptions", "EventStreamError", "EventStreamParseError")
     if "websocket" in flags:
-        groups["websocket.client"] = (
+        groups["websocket"] = (
             "WebSocketOptions",
             "WebSocketAdapter",
             "WebSocketStateHandler",
-        )
-        groups["websocket"] = (
             *websocket_types(dedicated_only="dedicated_only" in flags),
             *websocket_errors(flags),
             "WebSocketStreamValidationError",

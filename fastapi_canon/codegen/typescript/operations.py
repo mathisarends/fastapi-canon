@@ -39,6 +39,7 @@ class SdkOperation:
     returns: str
     body: tuple[str, ...]
     imports: frozenset[str]
+    models: frozenset[str] = frozenset()
     problem_type: str = ""
     doc: str = ""
     session: tuple[str, ...] | None = None
@@ -69,7 +70,6 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:  # n
     request, parameters = endpoint.request, endpoint.parameters
     if method == "trace":
         raise UnsupportedContractError("Fetch does not support TRACE")
-    referenced = types.references
     result_types, responses = _response_types(types, endpoint.responses)
     fields = typescript_fields(
         [*(p.name for p in parameters), *(["body"] if request else [])], owner=source
@@ -113,8 +113,6 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:  # n
     arguments = (input_argument(inputs, required=required),) if inputs else ()
     member = operation_path(source)
     imports = {"http", "path"} if target.startswith("path`") else {"http"}
-    if types.references != referenced:
-        imports.add("models")
     statement = call(
         f"return Resource.context(this).http.{method}",
         [target, options, "true"] if endpoint.idempotent else [target, options],
@@ -128,6 +126,7 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:  # n
         returns=f"Promise<{result.annotation}>",
         body=(result.statement,),
         imports=frozenset(imports),
+        models=types.take_dependencies(),
         doc=operation_doc(
             endpoint.summary,
             endpoint.description,

@@ -1,6 +1,6 @@
 # 6. Client generation
 
-Generate Python and TypeScript SDKs. Install `fastapi-canon[codegen]`.
+Install `fastapi-canon[codegen]`.
 
 ## Configure
 
@@ -25,25 +25,26 @@ package-name = "@example/projects"
 
 | Target option | Effect |
 | --- | --- |
-| `transports = ["http", "sse"]` | Only these transports. The default is all. |
-| `include-tags`, `include-operations` | Filter HTTP and SSE operations. Both must match. |
-| `include-bundles = ["sales"]` | Only these [bundles](05-composition.md#bundles) |
+| `transports = ["http", "sse"]` | Select transports (default all). |
+| `include-tags`, `include-operations` | Filter HTTP and SSE by both. |
+| `include-bundles = ["sales"]` | Select [bundles](05-composition.md#bundles) |
 | `python-http-client = "httpx"` | HTTPX instead of HTTPX2 |
-| `unknown-fields = "keep"` | Python models keep and resend undeclared fields unless the schema forbids them |
+| `unknown-fields = "keep"` | Resend undeclared Python fields unless forbidden |
 | `bindings = ["room_binding:BINDING"]` | [Typed socket sessions](websockets/05-sockets.md#configure-a-typescript-session) |
 
 ## One Python package
 
 Install Pydantic 2, `httpx2` and `websockets`. [WebRTC relays](11-webrtc.md#relay-and-test-from-python)
-also require `fastapi-canon`.
+require `fastapi-canon`. Use the full import path for `package`.
 
 ```python
 from projects_client import ProjectsClient
+from projects_client.projects import Project
 
 
 async def watch(base_url: str) -> None:
     async with ProjectsClient(base_url) as api:
-        project = await api.projects.get(project_id=1)
+        project: Project = await api.projects.get(project_id=1)
         async for event in api.projects.events(project_id=project.id):
             print(event.sequence)
         await api.projects.cancel(project_id=project.id)
@@ -55,7 +56,7 @@ await api.projects.get(project_id=1, timeout_seconds=120.0)
 ```
 
 Downloads stream: `async with api.files.download() as response`, then
-`response.aiter_bytes()`. You close an injected `http_client` yourself.
+`response.aiter_bytes()`. Close an injected `http_client` yourself.
 
 ### Credential renewal
 
@@ -73,7 +74,7 @@ async with ProjectsClient(base_url, http_client=http, auth=auth) as api:
             raise
 ```
 
-`renew_session` may call HTTP methods on `api`. A nested 401 does not renew again.
+`renew_session` may call HTTP methods on `api`. Nested 401s skip renewal.
 
 See [renewal outcomes](15-authentication.md#credential-renewal).
 
@@ -96,10 +97,11 @@ pnpm --dir clients/web build
 
 ```ts
 import { createClient } from "@example/projects";
+import type { Project } from "@example/projects/projects";
 
 const api = createClient({ baseUrl: "http://127.0.0.1:8000" });
 try {
-  const project = await api.projects.get({ projectId: 1 });
+  const project: Project = await api.projects.get({ projectId: 1 });
   for await (const event of api.projects.events({ projectId: project.id })) {
     console.log(event.sequence);
   }
@@ -134,7 +136,7 @@ await api.tasks.rename({ taskId: 42, title: "Updated" });
 
 ## WebSocket connections
 
-Calls connect on first use. A
+Calls connect lazily. A
 [session](websockets/01-methods-and-namespaces.md#session-connections) connects explicitly:
 
 ```python
@@ -176,7 +178,7 @@ const url = api.browser.rfbUrl({ browserId: 4 });
 ## Names
 
 `projects.get_by_id` becomes `api.projects.get_by_id()` and `api.projects.getById()`.
-Override names per target.
+Shared types live in the nearest common package.
 
 ```toml
 [codegen.targets.web.operation-names]
@@ -190,11 +192,12 @@ Task = "TaskModel"
 ## Errors in clients
 
 ```python
-from projects_client import ApiError, ProjectsGetErrors, ProjectMissingError
+from projects_client import ApiError
+from projects_client.projects import GetErrors, ProjectMissingError
 
 try:
     await api.projects.get(project_id=0)
-except ProjectsGetErrors as error:
+except GetErrors as error:
     if isinstance(error, ProjectMissingError):
         print(error.problem.detail)
     else:
@@ -203,8 +206,8 @@ except ApiError as error:
     print(error.code, error.status, error.issues)
 ```
 
-`ProjectsGetErrors` includes declared gate failures. An empty tuple catches nothing.
-Catch `ProjectsEventsErrors` around the SSE loop and `ProjectsCancelErrors` around the WebSocket call.
+Only declared errors (including gates) get tuples. Catch `EventsErrors` around
+the SSE loop and `CancelErrors` around the WebSocket call.
 
 Python input errors include `ValueError` (path segment `".."`) and
 `PydanticSerializationError` (unpaired surrogate in JSON).
@@ -244,7 +247,7 @@ clients/web/** text eol=lf
 uv run fastapi-canon generate --check --config kernel/fastapi-canon.toml --config browser/fastapi-canon.toml --config browser/kernel.toml
 ```
 
-Generate a client from another service's contracts by omitting `app`:
+Reuse saved contracts without `app`:
 
 ```toml
 # browser/kernel.toml

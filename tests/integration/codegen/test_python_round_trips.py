@@ -43,8 +43,8 @@ client-name = "Service"
 async def test_a_plain_union_keeps_its_variant_over_http_and_sse(
     sdk: ModuleType,
 ) -> None:
-    dog = sdk.Dog(value=1)
-    envelope = sdk.Envelope(animal=dog, pack=[dog])
+    dog = sdk.animals.Dog(value=1)
+    envelope = sdk.animals.Envelope(animal=dog, pack=[dog])
     async with _service(sdk) as api:
         assert await api.animals.adopt(body=envelope) == ["Dog", "Dog"]
         events = [names async for names in api.animals.adopted(body=envelope)]
@@ -52,8 +52,8 @@ async def test_a_plain_union_keeps_its_variant_over_http_and_sse(
 
 
 async def test_a_plain_union_keeps_its_variant_over_websocket(sdk: ModuleType) -> None:
-    dog = sdk.SocketDog(value=1)
-    envelope = sdk.SocketEnvelope(animal=dog, pack=[dog])
+    dog = sdk.animals.SocketDog(value=1)
+    envelope = sdk.animals.SocketEnvelope(animal=dog, pack=[dog])
     async with _service(sdk) as api:
         names = await api.animals.register(envelope=envelope)
         assert names == ["SocketDog", "SocketDog"]
@@ -74,7 +74,7 @@ async def test_typed_sockets_send_only_set_fields_and_constants(
     sdk: ModuleType, fields: dict[str, Any]
 ) -> None:
     async with _service(sdk) as api, api.animals.inspect() as socket:
-        await socket.send(sdk.Payload(**fields))
+        await socket.send(sdk.animals.Payload(**fields))
         (received,) = await socket.receive()
     assert json.loads(received) == {"type": "payload", **fields}
 

@@ -191,6 +191,7 @@ def test_union_clients_pass_target_formatting_and_types(
             "--strict",
             "--target",
             "ES2022",
+            "--rewriteRelativeImportExtensions",
             "--module",
             "ESNext",
             "--moduleResolution",

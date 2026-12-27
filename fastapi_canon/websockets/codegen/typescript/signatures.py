@@ -167,7 +167,7 @@ def bound_socket(socket: SocketDecl) -> str:
 
 
 def _socket_model(name: str) -> str:
-    return f'import("./models.js").{schema_name(name)}'
+    return f'import("./models.ts").{schema_name(name)}'
 
 
 def ts_type(  # noqa: PLR0911 -- one branch per schema form

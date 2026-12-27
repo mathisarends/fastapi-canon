@@ -2,7 +2,9 @@
 from collections.abc import Mapping, Sequence
 from typing import NotRequired, TypedDict
 
-from .formats import UUID, DateTime
+from uuid import UUID
+
+from {{ root }}transport.formats import DateTime
 
 type FormFile = bytes | tuple[str, bytes, str]
 type FormValue = str | int | float | bool | UUID | DateTime | FormFile

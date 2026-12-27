@@ -46,10 +46,9 @@ def render_python_package(
     shared = shared_runtime(document, "python")
     return {
         "__init__.py": "",
-        "auth.py": shared["sdk/auth.py"],
-        "problem.py": shared["sdk/problem.py"],
+        "auth.py": shared["sdk/transport/auth.py"],
+        "problem.py": shared["sdk/transport/problem.py"],
         **{f"websocket/{path}": source for path, source in modules.items()},
-        "websocket/internal/problem.py": shared["sdk/websocket/internal/problem.py"],
     }
 
 
@@ -70,9 +69,9 @@ def render_typescript_package(
     modules = render_typescript_runtime(document, options)
     shared = shared_runtime(document, "typescript")
     return {
-        "fields.ts": shared["src/runtime/fields.ts"],
-        "problem.ts": shared["src/runtime/problem.ts"],
-        "url.ts": shared["src/runtime/url.ts"],
+        "fields.ts": shared["src/transport/fields.ts"],
+        "problem.ts": shared["src/transport/problem.ts"],
+        "url.ts": shared["src/transport/url.ts"],
         **{f"{folder}/{path}": source for path, source in modules.items()},
     }
 

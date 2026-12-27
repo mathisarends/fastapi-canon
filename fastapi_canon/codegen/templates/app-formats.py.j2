@@ -4,14 +4,13 @@ from __future__ import annotations
 import re
 from datetime import datetime
 from typing import Annotated
-from uuid import UUID as UUID
+from uuid import UUID
 
 from pydantic import AwareDatetime, BeforeValidator, TypeAdapter
 from pydantic.fields import FieldInfo
 
 
 def _timestamp(value: object) -> object:
-    # Pydantic also accepts Unix timestamps and strings without seconds.
     if isinstance(value, datetime):
         offset = value.utcoffset()
         if offset is not None and offset.total_seconds() % 60:
@@ -29,7 +28,6 @@ DateTime = Annotated[datetime, AwareDatetime, BeforeValidator(_timestamp)]
 
 
 def constrained(field: FieldInfo) -> BeforeValidator:
-    """Apply string constraints to the wire representation before decoding."""
     adapter = TypeAdapter(Annotated[str, field])
 
     def validate(value: object) -> object:

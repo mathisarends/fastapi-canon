@@ -1,22 +1,16 @@
-import {
-  type Client,
-  type TasksGetProblem,
-  type TasksDeleteProblem,
-  type HealthProblem,
-} from "@example/api";
-
-declare const health: HealthProblem;
-health satisfies never;
+import type { Client } from "@example/api";
+import type { DeleteProblem, GetProblem } from "@example/api/tasks";
 
 export function handle(api: Client, error: unknown) {
-  const empty: null = api.health.problemFrom(error);
+  // @ts-expect-error Health has no declared problems.
+  void api.health.problemFrom;
   const problem = api.tasks.get.problemFrom(error);
-  const get: TasksGetProblem | null = problem;
-  const deletion: TasksDeleteProblem | null =
+  const get: GetProblem | null = problem;
+  const deletion: DeleteProblem | null =
     api.tasks.delete.problemFrom(error);
   if (deletion?.code === "task_locked") {
     // @ts-expect-error The get operation does not declare task_locked.
-    const leaked: TasksGetProblem = deletion;
+    const leaked: GetProblem = deletion;
     return deletion.status satisfies 409;
   }
   if (!problem) throw error;

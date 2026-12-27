@@ -28,7 +28,7 @@ def backend(
 
 
 async def _request(sdk: ModuleType, api: Any) -> object:
-    return await api.settings.save(body=sdk.Settings(title="a"))
+    return await api.settings.save(body=sdk.settings.Settings(title="a"))
 
 
 async def _stream(_: ModuleType, api: Any) -> object:
@@ -41,7 +41,7 @@ async def _download(_: ModuleType, api: Any) -> object:
 
 
 async def _socket(sdk: ModuleType, api: Any) -> object:
-    return await api.settings.notify(message=sdk.SocketPing())
+    return await api.settings.notify(message=sdk.settings.SocketPing())
 
 
 @pytest.mark.parametrize("url", ["http://worker:abc", "http://\x00"])

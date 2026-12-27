@@ -1,9 +1,9 @@
 {% set fetch = "http" in flags or "sse" in flags %}
-import type { createClient } from "../client.js";
+import type { createClient } from "../client.ts";
 {% if fetch %}
-import { expireAfter, renewals } from "./http-errors.js";
+import { expireAfter, renewals } from "./http-errors.ts";
 {% endif %}
-import { ApiError, TransportError, renewalFailure } from "./problem.js";
+import { ApiError, TransportError, renewalFailure } from "./problem.ts";
 
 export interface ClientConfig {
   baseUrl: string;

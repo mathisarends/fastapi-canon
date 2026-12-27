@@ -8,6 +8,7 @@ from typing import Any
 from pydantic import TypeAdapter
 
 {% if native_formats %}
+import uuid as _uuid
 from {{ formats_package }} import formats as _formats
 {% endif %}
 from {{ models_package }} import models as Models

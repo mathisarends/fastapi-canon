@@ -41,7 +41,7 @@ NAMESPACE_IMPORTS = {
     "pydantic": ("JsonValue",),
     ".formats": ("DateTime",),
     ".webrtc": ("SignalingPeer",),
-    ".http": (
+    ".options": (
         "DEFAULT",
         "UNSET",
         "Response",
@@ -421,8 +421,10 @@ class _HttpMethod:
     def _annotation(self, schema: Any, hint: str) -> str:
         value = self._types.parse(schema)
         if isinstance(value, Scalar) and not value.constraints:
-            annotation = self._models.render_type(value, hint=hint).removeprefix(
-                "_formats."
+            annotation = (
+                self._models.render_type(value, hint=hint)
+                .removeprefix("_formats.")
+                .removeprefix("_uuid.")
             )
             if annotation in (*STRING_FORMATS.values(), "JsonValue"):
                 self._imports.add(annotation)
@@ -432,7 +434,7 @@ class _HttpMethod:
         name = value.name
         if (
             name in _NAMESPACE_IMPORTS
-            or name.endswith(("Api", "Session"))
+            or name.endswith(("Client", "Session"))
             or not name[0].isupper()
         ):
             self._imports.add("_models")

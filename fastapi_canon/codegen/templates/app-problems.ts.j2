@@ -1,11 +1,13 @@
 {% if problems %}
-import type * as M from "./models.js";
+import type * as M from "./transport/contracts.ts";
 {% endif %}
 import {
+{% if operations %}
   ProblemError,
+{% endif %}
   problemFrom as carriedProblem,
   type Problem,
-} from "./runtime/problem.js";
+} from "./transport/problem.ts";
 
 /** The declared problem types of each code. */
 export interface ProblemByCode {
@@ -46,7 +48,7 @@ export function problemFrom(error: unknown, code?: string): Problem | null {
 }
 {% for v in variants %}
 
-function is{{ v.model }}(p: Problem): p is M.{{ v.model }} {
+export function is{{ v.model }}(p: Problem): p is M.{{ v.model }} {
   return p.code === {{ v.code | tojson }} &&
     p.type === {{ v.uri | tojson }} &&
 {% for key in v.required %}
@@ -57,10 +59,10 @@ function is{{ v.model }}(p: Problem): p is M.{{ v.model }} {
 {% endfor %}
 {% if operations %}
 
-function forOperation<P extends Problem>(
+export function forOperation<P extends Problem>(
   ...matches: ((problem: Problem) => problem is P)[]
 ) {
-  return (error: unknown): P | null => {
+  const problemFrom = (error: unknown): P | null => {
     if (!(error instanceof ProblemError)) return null;
     const problem = carriedProblem(error);
     if (!problem) return null;
@@ -69,15 +71,8 @@ function forOperation<P extends Problem>(
     }
     return null;
   };
+
+  return <Call extends (...args: never[]) => unknown>(call: Call) =>
+    Object.assign(call, { problemFrom });
 }
-
-{% for name, group in operations.items() %}
-export type {{ name }} = {% for v in group %}M.{{ v.model }}{{ " | " if not loop.last }}{% else %}never{% endfor %};
-{% endfor %}
-
-export const operations = {
-{% for name, group in operations.items() %}
-  {{ name }}: forOperation<{{ name }}>({% for v in group %}is{{ v.model }}{{ ", " if not loop.last }}{% endfor %}),
-{% endfor %}
-};
 {% endif %}

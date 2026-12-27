@@ -56,7 +56,7 @@ def test_nested_apis_share_top_level_namespace_modules(
     assert "export class TasksStatusNamespace" in tasks
     assert "export class TasksNamespace" in tasks
     assert "this.status = new TasksStatusNamespace(core);" in tasks
-    assert 'from "../core.js"' in tasks
+    assert 'from "../core.ts"' in tasks
     assert 'from "./status"' not in tasks
 
 
@@ -133,18 +133,13 @@ def test_generated_typescript_modules_only_import_generated_modules(
     )
     assert "websocket/index.ts" in files
 
-    emitted = {name[: -len(".ts")] for name in files if name.endswith(".ts")}
     for name, content in files.items():
         if not name.endswith(".ts"):
             continue
         directory = name.rsplit("/", 1)[0] if "/" in name else ""
         for target in re.findall(r'from "(\.[^"]+)"', content):
-            resolved = posixpath.normpath(
-                posixpath.join(directory, target)
-            ).removesuffix(".js")
-            assert resolved in emitted or f"{resolved}/index" in emitted, (
-                f"{name} imports missing {target}"
-            )
+            resolved = posixpath.normpath(posixpath.join(directory, target))
+            assert resolved in files, f"{name} imports missing {target}"
 
 
 def test_a_stream_that_shadows_a_namespace_is_rejected(

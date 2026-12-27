@@ -1,18 +1,18 @@
-import { makeContext, type ClientOptions } from "./context.js";
-import { BrowserApi } from "./namespaces/browser.js";
-import { TasksApi } from "./namespaces/tasks.js";
+import { makeContext, type ClientOptions } from "./context.ts";
+import { BrowserClient } from "./browser/client.ts";
+import { TasksClient } from "./tasks/client.ts";
 
 export interface AutomationClient extends AsyncDisposable {
-  readonly browser: BrowserApi;
-  readonly tasks: TasksApi;
+  readonly browser: BrowserClient;
+  readonly tasks: TasksClient;
   close(): Promise<void>;
 }
 
 export function createClient(config: ClientOptions): AutomationClient {
   const ctx = makeContext(config, createClient);
   return {
-    browser: new BrowserApi(ctx),
-    tasks: new TasksApi(ctx),
+    browser: new BrowserClient(ctx),
+    tasks: new TasksClient(ctx),
     close: ctx.close,
     [Symbol.asyncDispose]: ctx.close,
   };

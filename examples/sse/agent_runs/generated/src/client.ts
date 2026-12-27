@@ -1,5 +1,5 @@
-import { makeContext, type ClientOptions } from "./context.js";
-import { Api as Root } from "./namespaces/_root.js";
+import { makeContext, type ClientOptions } from "./context.ts";
+import { Root } from "./operations.ts";
 
 export interface Client extends AsyncDisposable {
   readonly streamPrompt: Root["streamPrompt"];

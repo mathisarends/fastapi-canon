@@ -43,7 +43,7 @@ otel-httpx = [
     "opentelemetry-instrumentation-httpx>=0.65b0,<1",
 ]
 otel-sqlalchemy = ["fastapi-canon[otel]==0.50.0", "sqlalchemy[asyncio]>=2.0,<3"]
-codegen = ["jsonschema>=4.23,<5", "jinja2>=3.1,<4"]
+codegen = ["jsonschema>=4.23,<5", "jinja2>=3.1,<4", "ruff==0.17.4"]
 mcp = [
     "fastmcp>=4.2.0,<5",
     "pydantic>=2.12,<3",
@@ -136,6 +136,7 @@ banned-module-level-imports = [
     "jsonschema",
     "mcp",
     "opentelemetry",
+    "ruff",
 ]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
@@ -224,7 +225,7 @@ score = false
 
 [tool.coverage.run]
 branch = true
-source = ["fastapi_canon.codegen.openapi", "fastapi_canon.sse", "examples.sse.agent_runs.generated_python.sse.runtime"]
+source = ["fastapi_canon.codegen.openapi", "fastapi_canon.sse", "examples.sse.agent_runs.generated_python.transport.sse.runtime"]
 omit = ["*/codegen/templates/*"]
 
 [tool.coverage.report]

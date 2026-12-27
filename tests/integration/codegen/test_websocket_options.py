@@ -66,7 +66,7 @@ def test_root_websocket_options_cover_public_connection_settings(
     tmp_path: Path, fixture: str, package: str
 ) -> None:
     client = generate_client(tmp_path, package, fixture)
-    method = client.websocket.WebSocketClient.connect
+    method = client.transport.websocket.WebSocketClient.connect
     settings = set(inspect.signature(method).parameters) - {
         "auth",
         "open_connections",
@@ -313,11 +313,11 @@ async def test_custom_transports_are_borrowed_until_the_owner_closes(
 
 def test_adapter_options_correspond_to_custom_transports(sdk: ModuleType) -> None:
     hints = get_type_hints(sdk.WebSocketAdapter)
-    parameters = get_type_hints(sdk.websocket.WebSocketClient.with_transports)
+    parameters = get_type_hints(sdk.transport.websocket.WebSocketClient.with_transports)
     parameters.pop("return")
     assert hints == parameters
     assert sdk.WebSocketAdapter.__required_keys__ == {"transports"}
-    assert sdk.ClientTransport is sdk.websocket.ClientTransport
+    assert sdk.ClientTransport is sdk.transport.websocket.ClientTransport
 
 
 class SilentSocket(ControlledSocket):

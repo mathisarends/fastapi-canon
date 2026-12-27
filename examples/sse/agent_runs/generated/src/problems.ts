@@ -1,9 +1,8 @@
-import type * as M from "./models.js";
+import type * as M from "./transport/contracts.ts";
 import {
-  ProblemError,
   problemFrom as carriedProblem,
   type Problem,
-} from "./runtime/problem.js";
+} from "./transport/problem.ts";
 
 /** The declared problem types of each code. */
 export interface ProblemByCode {
@@ -40,43 +39,21 @@ export function problemFrom(error: unknown, code?: string): Problem | null {
   return problem;
 }
 
-function isCanonInternalServerErrorEmbedded(p: Problem): p is M.CanonInternalServerErrorEmbedded {
+export function isCanonInternalServerErrorEmbedded(p: Problem): p is M.CanonInternalServerErrorEmbedded {
   return p.code === "internal_error" &&
     p.type === "urn:fastapi-canon:problem/internal_error" &&
     p.status === undefined;
 }
 
-function isInternalServerProblem(p: Problem): p is M.InternalServerProblem {
+export function isInternalServerProblem(p: Problem): p is M.InternalServerProblem {
   return p.code === "internal_error" &&
     p.type === "urn:fastapi-canon:problem/internal_error" &&
     p.status === 500;
 }
 
-function isRequestValidationProblem(p: Problem): p is M.RequestValidationProblem {
+export function isRequestValidationProblem(p: Problem): p is M.RequestValidationProblem {
   return p.code === "validation_error" &&
     p.type === "urn:fastapi-canon:problem/validation_error" &&
     Object.hasOwn(p, "issues") &&
     p.status === 422;
 }
-
-function forOperation<P extends Problem>(
-  ...matches: ((problem: Problem) => problem is P)[]
-) {
-  return (error: unknown): P | null => {
-    if (!(error instanceof ProblemError)) return null;
-    const problem = carriedProblem(error);
-    if (!problem) return null;
-    for (const match of matches) {
-      if (match(problem)) return problem;
-    }
-    return null;
-  };
-}
-
-export type StreamPromptProblem = never;
-export type StreamRunEventsProblem = never;
-
-export const operations = {
-  StreamPromptProblem: forOperation<StreamPromptProblem>(),
-  StreamRunEventsProblem: forOperation<StreamRunEventsProblem>(),
-};

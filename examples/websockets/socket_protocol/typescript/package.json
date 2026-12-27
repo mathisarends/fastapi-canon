@@ -4,9 +4,15 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./dist/index.js",
-    "./models": "./dist/models.js",
-    "./bindings/*": "./dist/runtime/websocket/bindings/*.js"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./calculator": {
+      "types": "./dist/calculator/index.d.ts",
+      "import": "./dist/calculator/index.js"
+    },
+    "./bindings/*": "./dist/transport/websocket/bindings/*.js"
   },
   "scripts": {
     "build": "tsc -p tsconfig.json"

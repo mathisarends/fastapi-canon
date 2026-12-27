@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
-import { createClient, TaskId, TeamKey, TraceId, UserId } from "@example/api";
+import { createClient } from "@example/api";
+import { TaskId, TeamKey, TraceId, UserId } from "@example/api/tasks";
 
 for (const value of [
   undefined,

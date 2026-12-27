@@ -1,6 +1,6 @@
-import type { createClient } from "./client.js";
-import { sessionAuth, type ClientAuth, type ClientConfig } from "./runtime/auth.js";
-import { createClient as createStreams } from "./runtime/sse/client.js";
+import type { createClient } from "./client.ts";
+import { sessionAuth, type ClientAuth, type ClientConfig } from "./transport/auth.ts";
+import { createClient as createStreams } from "./transport/sse/client.ts";
 
 export interface ClientOptions extends ClientConfig {
   auth?: ClientAuth;

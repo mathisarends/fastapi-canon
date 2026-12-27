@@ -363,7 +363,7 @@ def artifact_hashes(
     }
 
 
-def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:  # noqa: C901 -- runs its steps in order
+def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
     combinations = [
         (f"fastapi-canon{extras}=={report.version}",)
         for extras in (
@@ -404,8 +404,9 @@ def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:  # noqa:
             _run(["uv", "pip", "check", "--python", str(python)])
             selected = [report.package]
             extras = Requirement(requirements[0]).extras
-            if "settings" in extras:
-                selected.append("--settings")
+            selected.extend(
+                f"--{name}" for name in ("codegen", "settings") if name in extras
+            )
             if extras & {"otel", "otel-httpx", "otel-sqlalchemy"}:
                 selected.append("--otel")
             if "otel-httpx" in extras:
@@ -414,12 +415,11 @@ def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:  # noqa:
                 selected.append("--sqlalchemy")
             if extras & {"database", "sqlite", "postgres", "sqlmodel", "migrations"}:
                 selected.append("--database")
-            if "sqlite" in extras:
-                selected.append("--sqlite")
-            if "migrations" in extras:
-                selected.append("--migrations")
-            if "sqlmodel" in extras:
-                selected.append("--sqlmodel")
+            selected.extend(
+                f"--{name}"
+                for name in ("sqlite", "migrations", "sqlmodel")
+                if name in extras
+            )
             if extras & {"mcp", "mcp-tasks"}:
                 selected.append("--mcp")
             if "mcp-tasks" in extras:

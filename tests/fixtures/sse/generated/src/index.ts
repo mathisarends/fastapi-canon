@@ -1,13 +1,12 @@
-export { createClient, type Client } from "./client.js";
-export type { ClientOptions } from "./context.js";
+export { createClient, type Client } from "./client.ts";
+export type { ClientOptions } from "./context.ts";
 export type {
   ClientAuth,
   AuthContext,
   AuthCredentials,
-} from "./runtime/auth.js";
-export type * from "./models.js";
-export { problemFrom } from "./problems.js";
-export type { ProblemByCode, NestedEventsProblem } from "./problems.js";
+} from "./transport/auth.ts";
+export { problemFrom } from "./problems.ts";
+export type { ProblemByCode } from "./problems.ts";
 export {
   ApiError,
   ProblemError,
@@ -15,20 +14,27 @@ export {
   TransportError,
   type Problem,
   type ValidationIssue,
-} from "./runtime/problem.js";
+} from "./transport/problem.ts";
 export {
   HttpError,
   HttpTimeoutError,
   isHttpError,
-} from "./runtime/http-errors.js";
+} from "./transport/http-errors.ts";
 export {
   EventStreamError,
   EventStreamParseError,
-} from "./runtime/http-errors.js";
-export { FixtureEventType, MetadataMode } from "./runtime/sse/types.js";
+} from "./transport/http-errors.ts";
+export const problemCodes = {} as const;
+export type { HttpValidationError, ValidationError } from "./models.ts";
+export type {
+  DoneEvent,
+  FixtureEvent,
+  Metadata,
+  NestedEvent,
+} from "./events.ts";
 export type {
   NestedEventsErrorBody,
   NestedEventsParams,
   RequestOptions,
-} from "./runtime/sse/index.js";
-export const problemCodes = {} as const;
+} from "./transport/sse/index.ts";
+export { FixtureEventType, MetadataMode } from "./transport/sse/types.ts";

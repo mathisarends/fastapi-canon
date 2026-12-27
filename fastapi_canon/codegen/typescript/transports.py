@@ -11,7 +11,7 @@ from fastapi_canon.sse.codegen import generate_typescript, input_name
 from .layout import BODY_INDENT, Code, call
 from .operations import Argument, SdkOperation, operation_doc
 
-MODELS = "../../models.js"
+MODELS = "../contracts.ts"
 SIGNAL = "Resource.context(this).signal(options?.signal)"
 
 
@@ -21,6 +21,7 @@ class Transports:
         self.operations: list[SdkOperation] = []
         self.flags: set[str] = set()
         self.stream_enums: tuple[str, ...] = ()
+        self.stream_sources: dict[str, str] = {}
         self.stream_types: list[str] = []
         self.websocket_errors: tuple[str, ...] = ()
 
@@ -41,6 +42,7 @@ def sse_transport(result: Transports, streams: SdkStreams) -> None:
     result.stream_types.append("RequestOptions")
     for op in ir.operations:
         path = (*map(identifier, op.namespace), op.name)
+        start = len(result.stream_types)
         arguments = []
         if op.errors:
             result.stream_types.append(schema_name(op.operation_id) + "ErrorBody")
@@ -51,6 +53,8 @@ def sse_transport(result: Transports, streams: SdkStreams) -> None:
             )
             default = "" if required else " = {}"
             arguments.append(Argument(text=f"input: Sse.{input_name(op)}{default}"))
+        for name in result.stream_types[start:]:
+            result.stream_sources[name] = "sse:" + op.operation_id
         options = {Code(text="...options"): None, "signal": Code(text=SIGNAL)}
         stream = "return Resource.context(this).sse." + ".".join(path)
         result.operations.append(
@@ -76,4 +80,4 @@ def sse_transport(result: Transports, streams: SdkStreams) -> None:
 def include_runtime(result: Transports, kind: str, files: dict[str, str]) -> None:
     result.flags.add(kind)
     for path, content in files.items():
-        result.files[f"src/runtime/{kind}/{path}"] = content
+        result.files[f"src/transport/{kind}/{path}"] = content

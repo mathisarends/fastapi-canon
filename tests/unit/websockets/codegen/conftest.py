@@ -124,6 +124,7 @@ def compiled_typescript_sdk(document, tmp_path_factory):
             "--strict",
             "--target",
             "ES2021",
+            "--rewriteRelativeImportExtensions",
             "--module",
             "Node16",
             "--moduleResolution",

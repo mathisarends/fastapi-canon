@@ -123,6 +123,7 @@ def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
             "--strict",
             "--target",
             "ES2022",
+            "--rewriteRelativeImportExtensions",
             "--module",
             "commonjs",
             "--lib",

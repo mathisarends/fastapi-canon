@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { WebSocketProjectMissingError } from "@example/api/projects";
 import {
   ApiError,
   EventStreamParseError,
@@ -6,7 +7,6 @@ import {
   WebSocketRequestTimeoutError,
   WebSocketConnectionLostError,
   WebSocketRemoteError,
-  WebSocketProjectMissingError,
   createClient,
   HttpError,
   TransportError,

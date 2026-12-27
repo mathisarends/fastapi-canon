@@ -87,7 +87,7 @@ def render_files(
     )
     renderer = _Renderer(ir, view, options, client_name, bound)
     files = {
-        "problem.ts": renderer.module('export * from "../problem.js";'),
+        "problem.ts": renderer.module('export * from "../problem.ts";'),
         "core.ts": renderer.core(),
         "client.ts": renderer.client(),
         "index.ts": renderer.index(),

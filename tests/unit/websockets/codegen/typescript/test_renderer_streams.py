@@ -327,6 +327,7 @@ def test_generated_typescript_input_streams_follow_the_wire_protocol(
             "--strict",
             "--target",
             "ES2022",
+            "--rewriteRelativeImportExtensions",
             "--module",
             "Node16",
             "--moduleResolution",

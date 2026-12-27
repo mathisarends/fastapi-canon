@@ -39,9 +39,8 @@ def test_a_saved_contract_generates_both_languages_without_an_application(
     assert run_generate(project, targets) == 0
     package = project / "python/projects_client"
     assert "class ProjectsClient:" in (package / "client.py").read_text("utf-8")
-    assert "from ..models import" in (
-        package / "websocket/namespaces/projects.py"
-    ).read_text("utf-8")
+    assert (package / "projects/models.py").is_file()
+    assert (package / "projects/errors.py").is_file()
     client = (project / "typescript/src/client.ts").read_text("utf-8")
     assert "export interface ProjectsClient" in client
     assert run_generate(project, targets, "--check") == 0
@@ -97,7 +96,8 @@ def test_targets_sharing_an_output_fail_before_writing(
     assert not (project / "python").exists()
 
 
-def test_generation_without_jinja_names_the_missing_extra(project: Path) -> None:
+@pytest.mark.parametrize("dependency", ["jinja2", "ruff"])
+def test_generation_names_the_missing_extra(project: Path, dependency: str) -> None:
     config = project / "fastapi-canon.toml"
     config.write_text(
         "[codegen]\nversion = 2\n[codegen.targets.python]\n"
@@ -109,7 +109,7 @@ def test_generation_without_jinja_names_the_missing_extra(project: Path) -> None
             sys.executable,
             "-c",
             "import sys\n"
-            "sys.modules['jinja2'] = None\n"
+            f"sys.modules[{dependency!r}] = None\n"
             "from fastapi_canon.codegen.cli import main\n"
             f"raise SystemExit(main(['--config', {str(config)!r}]))\n",
         ],

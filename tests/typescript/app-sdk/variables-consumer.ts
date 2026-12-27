@@ -1,4 +1,6 @@
-import { createClient, type Layout, type Mode, type Theme } from "./dist/index.js";
+import { createClient } from "@example/api";
+import type { Layout } from "@example/api/board";
+import type { Mode, Theme } from "@example/api/tasks";
 
 const api = createClient({ baseUrl: "/" });
 

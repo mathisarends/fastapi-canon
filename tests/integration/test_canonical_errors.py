@@ -601,6 +601,7 @@ def test_generated_typescript_clients_execute_problem_and_stream_lifecycle(
             str(compiler),
             "--target",
             "es2022",
+            "--rewriteRelativeImportExtensions",
             "--module",
             "commonjs",
             "--lib",

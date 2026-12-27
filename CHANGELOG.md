@@ -2,6 +2,24 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+Regenerate both SDKs with `fastapi-canon generate`. Keep the root client and
+calls such as `api.projects.get(...)`. Import feature types and errors from
+`projects_client.projects` in Python or `@example/projects/projects` in
+TypeScript. Replace `ProjectsApi` with `ProjectsClient`, `ProjectsGetErrors`
+with `GetErrors` and `ProjectsGetProblem` with `GetProblem`. Import shared
+types from the nearest common package. Replace imports from `api`, `models`
+and transport internals with the [public imports](docs/06-codegen.md#one-python-package).
+Reinstall the `codegen` extra to include the Python formatter.
+Set `package` to the full Python import path and `output` to its import root.
+For operations without declared errors, remove imports of empty `*Errors`
+tuples and `*Problem` types. Use `ApiError` in Python or the package-level
+`problemFrom(error)` in TypeScript. Build with the generated `tsconfig.json`
+or enable `rewriteRelativeImportExtensions` when compiling the sources directly.
+
 ## 0.50.0 - 2026-12-27
 
 ### Breaking changes

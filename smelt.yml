@@ -209,6 +209,7 @@ architecture:
           - pydantic_core
           - jsonschema
           - jinja2
+          - ruff
           - anyio
           - opentelemetry
           - sqlalchemy
@@ -342,7 +343,7 @@ architecture:
       - fastapi_canon.sse
       - fastapi_canon.websockets
     extras:
-      codegen: {imports: [jinja2, jsonschema]}
+      codegen: {imports: [jinja2, jsonschema, ruff]}
       database: {imports: [sqlalchemy]}
       mcp: {imports: [fastmcp, mcp, key_value]}
       migrations: {add_entries: [fastapi_canon.integrations.database], imports: [alembic]}

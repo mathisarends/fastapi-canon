@@ -82,7 +82,7 @@ def calc_client() -> Iterator[ModuleType]:
 async def test_the_python_binding_speaks_calc_over_a_real_socket(
     base_url: str, calc_client: ModuleType
 ) -> None:
-    bound = importlib.import_module("calc_client.websocket.bindings.calc")
+    bound = importlib.import_module("calc_client.transport.websocket.bindings.calc")
 
     async with calc_client.CalculatorClient(base_url) as client:
         assert await client.calculator.operations() == ["add", "multiply"]

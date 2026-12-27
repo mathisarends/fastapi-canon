@@ -174,7 +174,7 @@ def test_connections_generate_endpoint_metadata(document: dict[str, Any]) -> Non
     assert "greetingApi: {" in files["endpoints.ts"]
     assert "export const endpoints = {\n  greetingApi(" in files["endpoints.ts"]
     assert 'type: "websocket"' in files["endpoints.ts"]
-    assert 'from "./endpoints.js"' in files["index.ts"]
+    assert 'from "./endpoints.ts"' in files["index.ts"]
 
 
 def test_single_connection_websocket_clients_accept_compact_url_overrides(
@@ -248,7 +248,7 @@ def test_binary_streams_generate_typed_media_clients(document: dict[str, Any]) -
     assert "voice(" in client
     assert client.count("readonly sessionId?: string") == 1
     assert 'mediaType: "audio/pcm;rate=24000"' in media
-    assert 'from "./streams.js"' in files["index.ts"]
+    assert 'from "./streams.ts"' in files["index.ts"]
 
 
 def test_the_index_exports_everything_a_caller_needs(
@@ -256,11 +256,11 @@ def test_the_index_exports_everything_a_caller_needs(
 ) -> None:
     index = render_typescript_runtime(document, options())["index.ts"]
 
-    assert 'export { GreetingClient } from "./client.js";' in index
-    assert 'export type * from "./models.js";' in index
-    assert 'export * from "./namespaces.js";' in index
-    assert 'export * from "./errors.js";' in index
-    assert 'export { routes, messageStreams } from "./routes.js";' in index
+    assert 'export { GreetingClient } from "./client.ts";' in index
+    assert 'export type * from "./models.ts";' in index
+    assert 'export * from "./namespaces.ts";' in index
+    assert 'export * from "./errors.ts";' in index
+    assert 'export { routes, messageStreams } from "./routes.ts";' in index
     for name in (
         "WebSocketError",
         "WebSocketConnectError",
@@ -462,6 +462,7 @@ def test_generated_typescript_passes_strict_type_checking(
             "--strict",
             "--target",
             "ES2022",
+            "--rewriteRelativeImportExtensions",
             "--module",
             "ESNext",
             "--moduleResolution",
@@ -541,6 +542,7 @@ def test_sdk_error_types_do_not_require_upgrading_the_consumers_lib_target(
             "--strict",
             "--target",
             "ES2021",
+            "--rewriteRelativeImportExtensions",
             "--module",
             "ESNext",
             "--moduleResolution",
@@ -622,6 +624,7 @@ def test_default_model_and_directional_aliases_compile_for_both_websocket_calls(
             "ES2022",
             "--moduleResolution",
             "bundler",
+            "--rewriteRelativeImportExtensions",
             "--module",
             "ESNext",
             "--lib",

@@ -38,7 +38,7 @@ await assert.rejects(get({ taskId: 42 }, { headers }), (error) => {
   const p = get.problemFrom(error);
   assert.equal(p.taskId, 42);
   assert.deepEqual(api.history.problemFrom(error), p);
-  assert.equal(api.health.problemFrom(error), null);
+  assert.equal("problemFrom" in api.health, false);
   assert.equal(changes.problemFrom(error), null);
   for (const other of [
     { ...p, type: "urn:another-service" },
