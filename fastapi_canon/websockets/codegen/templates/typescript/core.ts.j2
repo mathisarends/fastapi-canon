@@ -908,7 +908,8 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
         `No endpoint is configured for connection ${connection}`,
       );
     }
-    if (this.#endpoints.size === 1) return [...this.#endpoints.keys()][0];
+    const [first, second] = this.#endpoints.keys();
+    if (first !== undefined && second === undefined) return first;
     throw new WebSocketTransportError(
       "The operation has no connection and cannot be dispatched across multiple transports",
     );
@@ -938,7 +939,8 @@ class StaticTransports implements WebSocketTransportSource {
       );
     }
     const transports = Object.values(this.#transports ?? {});
-    if (transports.length === 1) return Promise.resolve(transports[0]);
+    if (transports.length === 1 && transports[0] !== undefined)
+      return Promise.resolve(transports[0]);
     return Promise.reject(
       new WebSocketTransportError(
         "The operation has no connection and cannot be dispatched across multiple transports",

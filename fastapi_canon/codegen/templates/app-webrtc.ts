@@ -122,7 +122,10 @@ export function viewers(
     const suffix = typeof path === "string" ? path : path();
     if (suffix.split("/").some((part) => /^(?:\.|%2e){1,2}$/i.test(part)))
       throw new TypeError("Dot segments are invalid in WebRTC paths");
-    url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+    if (url.protocol === "https:") url.protocol = "wss:";
+    else if (url.protocol === "http:") url.protocol = "ws:";
+    else if (url.protocol !== "ws:" && url.protocol !== "wss:")
+      throw new TypeError("Expected an HTTP or WebSocket base URL");
     url.pathname = url.pathname.replace(/\/+$/, "") + suffix;
     url.search = queryString(query ?? {});
     const deadline = new AbortController();

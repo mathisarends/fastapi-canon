@@ -731,13 +731,22 @@ def test_session_operations_stay_in_their_namespace(tmp_path: Path) -> None:
     ("transport", "app"),
     [
         ("websocket", "examples.canonical_errors.app:create_app"),
-        ("webrtc", "tests.fixtures.app_sdk_webrtc:app"),
         ("sse", "examples.canonical_errors.app:create_app"),
     ],
 )
 def test_selected_transport_builds_without_unused_http_calls(
     tmp_path: Path, transport: str, app: str
 ) -> None:
+    _build_selected_transport(tmp_path, transport, app)
+
+
+def test_webrtc_only_client_preserves_signaling_scheme(tmp_path: Path) -> None:
+    _build_selected_transport(tmp_path, "webrtc", "tests.fixtures.app_sdk_webrtc:app")
+    result = _node(tmp_path, "viewer-base-url.mjs")
+    assert result.returncode == 0, result.stderr
+
+
+def _build_selected_transport(tmp_path: Path, transport: str, app: str) -> None:
     config = _project(tmp_path, f'transports = ["{transport}"]')
     config.write_text(
         config.read_text().replace("examples.canonical_errors.app:create_app", app)

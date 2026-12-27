@@ -157,7 +157,7 @@ async def test_typescript_client_opens_one_connection_per_project(
         shutil.copyfile(_CLIENTS / name, project / name)
     options = "--module NodeNext --target ES2022 --lib ES2022,DOM,ESNext.Disposable"
     for arguments in (
-        ("-p", "."),
+        ("-p", ".", "--noUncheckedIndexedAccess"),
         (
             *options.split(),
             *("--strict", "--exactOptionalPropertyTypes", "--noEmit"),
