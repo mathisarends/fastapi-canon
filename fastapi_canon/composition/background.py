@@ -237,6 +237,8 @@ class Worker:
         )
 
     def application(self) -> FastAPI:
+        if not self.routers:
+            return FastAPI(title=self.name, openapi_url=None)
         app = FastAPI(title=self.name)
         for router in self.routers:
             app.include_router(router)
