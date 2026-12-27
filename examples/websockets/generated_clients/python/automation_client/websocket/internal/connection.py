@@ -16,7 +16,22 @@ from .errors import (
     WebSocketTransportError,
 )
 from .metadata import WebSocketConnectionState
+from .problem import ApiError
 from .transport import ClientTransport, validate_stream_options
+
+
+async def with_renewal_errors[T](pending: Awaitable[T]) -> T:
+    try:
+        return await pending
+    except ApiError as error:
+        if error.renewal not in ("failed", "rejected"):
+            raise
+        failure = WebSocketConnectError(
+            error.message, permanent=error.renewal == "rejected", status=error.status
+        )
+        failure.code = error.code
+        failure.renewal = error.renewal
+        raise failure from error.__cause__
 
 
 class _Closable(Protocol):
@@ -303,9 +318,14 @@ class WebSocketTransportPool[ConnectionT: str]:
             try:
                 async with waiting:
                     if self._auth and (expired := self._expired.pop(name, None)):
-                        if not await self._auth.renew(
-                            AuthContext("websocket", url), self._versions[name]
-                        ):
+                        renewed = await with_renewal_errors(
+                            self._auth.renew(
+                                AuthContext("websocket", url), self._versions[name]
+                            )
+                        )
+                        if not renewed:
+                            if renewed is False:
+                                expired.renewal = "declined"
                             self._terminal(name, expired)
                             raise expired
                         self._renewed[name] = (
@@ -329,7 +349,8 @@ class WebSocketTransportPool[ConnectionT: str]:
                     mapped.__cause__ = error
                     error = mapped
                 if (
-                    not (recovering or self._lazy)
+                    (isinstance(error, ApiError) and error.renewal is not None)
+                    or not (recovering or self._lazy)
                     or not self.reconnect
                     or not self._retryable(error)
                     or (

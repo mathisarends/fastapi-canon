@@ -9,6 +9,7 @@ from pathlib import Path
 from types import ModuleType
 from typing import Any, get_type_hints
 
+import httpx2
 import pytest
 from starlette.types import Receive, Scope, Send
 from starlette.websockets import WebSocket
@@ -203,6 +204,64 @@ async def test_renewal_stops_after_immediate_expiry_without_replaying_messages(
         assert len(messages) == 1
         assert connections == 2
         assert refreshes == [f"{base}/ws"]
+
+
+@pytest.mark.parametrize("rejected", [False, True])
+@pytest.mark.parametrize("phase", ["handshake", "reconnect"])
+async def test_websocket_renewal_reports_the_cause(
+    sdk: ModuleType, phase: str, rejected: bool
+) -> None:
+    request = httpx2.Request("POST", "https://example.test/refresh")
+    denied = httpx2.HTTPStatusError(
+        "denied", request=request, response=httpx2.Response(401, request=request)
+    )
+    cause = denied if rejected else OSError("offline")
+    attempts: list[str] = []
+    closed: asyncio.Future[Any] = asyncio.get_running_loop().create_future()
+
+    async def open_socket(url: str, **kwargs: Any) -> Any:
+        attempts.append(url)
+        if phase == "handshake":
+            raise sdk.WebSocketConnectError("expired", status=401, permanent=True)
+        return await connect(url, **kwargs)
+
+    async def expire(scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "websocket":
+            await app(scope, receive, send)
+            return
+        ws = WebSocket(scope, receive, send)
+        await ws.accept()
+        await ws.receive_text()
+        await ws.close(code=1008, reason="credentials_expired")
+
+    async def renew(context: Any) -> None:
+        assert context.transport == "websocket"
+        raise cause
+
+    def observe(name: str, state: str, error: BaseException | None) -> None:
+        if state == "closed":
+            closed.set_result(error)
+
+    auth = sdk.ClientAuth(on_credentials_expired=renew)
+    options = sdk.WebSocketOptions(
+        reconnect=True, socket_factory=open_socket, on_state_change=observe
+    )
+    async with (
+        asyncio.timeout(8),
+        serve(expire) as base,
+        sdk.ApiClient(base, auth=auth, websocket=options) as api,
+    ):
+        with pytest.raises(sdk.WebSocketError) as caught:
+            await api.ping()
+        error = await closed
+        assert (caught.value is error) == (phase == "handshake")
+        assert isinstance(error, sdk.WebSocketConnectError)
+        assert isinstance(error, sdk.TransportError)
+        assert error.__cause__ is cause
+        assert error.renewal == ("rejected" if rejected else "failed")
+        assert error.status == (401 if rejected else None)
+        assert error.code == ("http_401" if rejected else "credentials_renewal_failed")
+        assert attempts == [f"{base}/ws"]
 
 
 async def test_socket_urls_follow_the_same_explicit_base_as_live_connections(

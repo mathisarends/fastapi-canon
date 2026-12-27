@@ -86,13 +86,31 @@ def trusted_origin(connection: HTTPConnection) -> bool:
 Return `True` for a missing `Origin` only if those clients may call the operation.
 List the gate first: `requires=[trusted_origin, signed_in]`.
 
+## Credential renewal
+
+Use `error.renewal` across HTTP, SSE and WebSockets. A 401 alone cannot establish
+that a user signed out.
+
+| `error.renewal` | [Python](06-codegen.md#credential-renewal) and [TypeScript](26-typescript-client.md#authentication) |
+| --- | --- |
+| `"rejected"` | The callback raised a 401. HTTP and SSE keep the original 401. |
+| `"failed"` | Other callback errors give every waiter a `TransportError` with code `credentials_renewal_failed`. TypeScript renewal timeouts use `credentials_renewal_timeout`. |
+| `"declined"` | The callback returned false for this request. Other requests can still renew. |
+| `"renewed"` | Renewal succeeded. The original 401 remains because the client skipped replay. |
+| `None` or `undefined` | No renewal outcome for this error |
+
+Let the callback propagate the SDK's `ApiError`. Python also recognizes HTTPX
+status errors and TypeScript recognizes a thrown `Response`. Inspect the original
+error in `__cause__` or `cause`.
+
+For [WebSocket reconnects](websockets/08-clients.md#reconnect), check the error when the connection closes.
+
 ## More
 
 - [Close a WebSocket when the login expires](websockets/03-connections-and-lifecycle.md#authentication-and-credential-expiry)
 - [Test as a signed-in user](14-testing.md#replace-a-gates-result)
 - [Assert which operations are public](23-checks-and-diagnostics.md#test-which-operations-are-public)
 - [Bearer tokens in the reference service](../examples/reference-service/src/app/authentication/presentation/gates.py)
-- [Renew credentials in clients](26-typescript-client.md#authentication)
 
 ---
 

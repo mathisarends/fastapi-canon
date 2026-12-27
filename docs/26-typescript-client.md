@@ -40,17 +40,27 @@ const api = createClient({
 | --- | --- |
 | GET, HEAD and SSE reads in flight | Share one renewal and retry once |
 | Other methods in flight | The original 401, unless `auth.allowWriteRetry(...)` returns `true` |
-| Any call started during renewal | Waits, then goes out with the new credentials |
-| Renewal exceeds `auth.renewalTimeoutMs` | `TransportError`. 30 seconds by default, `null` waits without limit. |
+| Calls started during renewal | Wait for it. A technical failure stops them before sending. |
+| Renewal exceeds `auth.renewalTimeoutMs` | `TransportError` with code `credentials_renewal_timeout`. Default 30 seconds. `null` disables the limit. |
 | WebSocket closed with `credentials_expired`, or handshake refused | Connects again after renewal, a handshake once. `false` keeps the failure. |
 
-- Return `false` to decline one request. Other waiting calls then ask for themselves.
-- Throw to end the renewal for all. Waiting calls fail with their 401 and the error in `cause`.
+Use `client` inside the callback. Calling `api` can deadlock with `renewalTimeoutMs: null`.
 
-Inside the callback, call only `client`. Calls on `api` fail, or never end with `null`.
+Check [renewal outcomes](15-authentication.md#credential-renewal).
+A browser handshake with `confirmed: false` can mean an outage.
 
-Browsers hide why a handshake failed. With `confirmed: false` the server may be down, so do not
-sign the user out.
+```ts
+import { ApiError } from "@example/projects";
+
+try {
+  await api.projects.get({ projectId: 1 });
+} catch (error) {
+  if (!(error instanceof ApiError)) throw error;
+  if (error.renewal === "rejected") promptForLogin();
+  else if (error.renewal === "failed") showUnavailable(error.cause);
+  else throw error;
+}
+```
 
 ## Reconnect
 

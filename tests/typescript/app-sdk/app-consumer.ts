@@ -76,7 +76,9 @@ export function readFailure(error: unknown) {
   const stop = error instanceof WebSocketConnectError && error.permanent;
   const rejected = error instanceof WebSocketRemoteError ? error.code : "";
   const failed: boolean = error instanceof ApiError;
-  return { replacement, unknown, stop, rejected, failed };
+  const renewal: "declined" | "rejected" | "renewed" | "failed" | undefined =
+    error instanceof ApiError ? error.renewal : undefined;
+  return { replacement, unknown, stop, rejected, failed, renewal };
 }
 
 export function checkProblems(

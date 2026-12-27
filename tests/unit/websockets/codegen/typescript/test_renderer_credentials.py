@@ -135,9 +135,13 @@ def test_async_credentials_refresh_rejection_budget_and_close(compiled_typescrip
               finish();
               await Promise.resolve();
             } else if (scenario === "reject") {
-              assert.equal(await client.closed, failure);
+              const error = await client.closed;
+              assert(error instanceof WebSocketConnectError);
+              assert.equal(error.code, "credentials_renewal_failed");
+              assert.equal(error.renewal, "failed");
+              assert.equal(error.cause, failure);
               await assert.rejects(client.greeting.say({name: "after"}),
-                e => e === failure);
+                e => e === error);
             } else {
               assert.equal(renewalSignal, undefined);
             }
