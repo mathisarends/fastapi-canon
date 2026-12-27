@@ -13,13 +13,15 @@ class SocketMessages:
     client: TypeAdapter[Any]
     server: TypeAdapter[Any]
     output_validator: SchemaValidator
+    incoming: Any
+    outgoing: Any
 
     @classmethod
     def create(cls, incoming: Any, outgoing: Any) -> Self:
         client, server = TypeAdapter(incoming), TypeAdapter(outgoing)
         schema = deepcopy(server.core_schema)
         _revalidate_models(schema)
-        return cls(client, server, SchemaValidator(schema))
+        return cls(client, server, SchemaValidator(schema), incoming, outgoing)
 
     def receive(self, message: str | bytes) -> Any:
         return self.client.validate_json(message, strict=True)

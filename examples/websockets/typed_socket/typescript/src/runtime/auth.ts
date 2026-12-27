@@ -1,5 +1,5 @@
 import type { createClient } from "../client.js";
-import { TransportError } from "./problem.js";
+import { ApiError, TransportError, renewalFailure } from "./problem.js";
 
 export interface ClientConfig {
   baseUrl: string;
@@ -22,7 +22,8 @@ export interface ClientAuth {
     context: AuthContext,
   ): AuthCredentials | Promise<AuthCredentials>;
   /**
-   * Renew the credentials, or return `false` to report the original 401.
+   * Return `false` to decline this request. Let renewal errors propagate.
+   * Only a 401 from renewal sets `error.renewal` to `"rejected"`.
    * Call the API through `client`. Its calls neither wait for this renewal nor
    * start another, and it closes when the callback ends. Calls on any other
    * client wait for the renewal to finish.
@@ -43,8 +44,6 @@ export interface ClientAuth {
    */
   readonly renewalTimeoutMs?: number | null;
 }
-
-const RENEWAL_TIMEOUT = "credentials_renewal_timeout";
 
 const CARRIERS = {
   http: ["headers"],
@@ -72,27 +71,29 @@ export function sessionAuth(
   let refreshing: Promise<boolean> | undefined;
   let renewalSignal: AbortSignal | undefined;
   let invoking = false;
-  /** Returns the error of a failed renewal, whose credentials stay in use. */
   async function settled(signal: AbortSignal) {
-    let failure: { readonly error: unknown } | undefined;
+    let denial: ApiError | undefined;
     while (refreshing) {
-      failure = undefined;
+      denial = undefined;
       try {
         await untilAbort(refreshing, signal);
       } catch (error) {
         signal.throwIfAborted();
-        if (timedOut(error)) throw error;
-        failure = { error };
+        if (!(error instanceof ApiError && error.renewal === "rejected"))
+          throw error;
+        denial = error;
       }
     }
-    return failure;
+    return denial;
   }
   async function snapshot(context: AuthContext) {
     context.signal.throwIfAborted();
-    let failure = await settled(context.signal);
+    let denial = await settled(context.signal);
     let version: number;
     let value: AuthCredentials;
     for (;;) {
+      if (denial && context.transport !== "http" && context.transport !== "sse")
+        throw denial;
       version = generation;
       value = provider?.getCredentials
         ? await untilAbort(
@@ -102,18 +103,15 @@ export function sessionAuth(
         : {};
       // A renewal that started or finished meanwhile replaces what was just read.
       if (!refreshing && version === generation) break;
-      failure = await settled(context.signal);
+      denial = await settled(context.signal);
     }
-    // Only HTTP responses can carry the failure. A handshake would renew again.
-    if (failure && context.transport !== "http" && context.transport !== "sse")
-      throw failure.error;
     const carriers: readonly string[] = CARRIERS[context.transport];
     for (const key of ["headers", "query", "subprotocols"] as const)
       if (value[key] !== undefined && !carriers.includes(key))
         throw new TypeError(
           `${context.transport} credentials cannot use ${key}; return ${carriers.join(" or ")}`,
         );
-    return { value, version, failure };
+    return { value, version, denial };
   }
   async function renew(context: AuthContext, confirmed: boolean) {
     lifetime.throwIfAborted();
@@ -132,7 +130,7 @@ export function sessionAuth(
                 new TransportError(
                   `The credential renewal did not finish within ${renewalTimeoutMs} ms. ` +
                     "Inside onCredentialsExpired, call the client it receives.",
-                  { code: RENEWAL_TIMEOUT },
+                  { code: "credentials_renewal_timeout", renewal: "failed" },
                 ),
               ),
             renewalTimeoutMs,
@@ -152,6 +150,9 @@ export function sessionAuth(
       }
       // A callback that ignores its signal must not block later renewals.
       return await untilAbort(Promise.resolve(renewal), signal);
+    } catch (cause) {
+      signal.throwIfAborted();
+      throw renewalFailure(cause);
     } finally {
       clearTimeout(timer);
       lifetime.removeEventListener("abort", end);
@@ -197,10 +198,6 @@ export function sessionAuth(
     renew: expired,
     checkCaller,
   };
-}
-
-function timedOut(error: unknown): boolean {
-  return error instanceof TransportError && error.code === RENEWAL_TIMEOUT;
 }
 
 function untilAbort<T>(pending: Promise<T>, signal: AbortSignal): Promise<T> {

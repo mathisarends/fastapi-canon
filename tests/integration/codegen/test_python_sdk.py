@@ -4,7 +4,7 @@ import json
 import os
 import subprocess
 import sys
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Awaitable
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from enum import Enum, StrEnum
@@ -68,6 +68,8 @@ async def test_python_sdk_keeps_newtype_wire_types(tmp_path: Path) -> None:
         task = await api.tasks.get(task_id=42, owner_id=9)
         assert task.id == 42
         assert task.owner_id == task.owner.id == 9
+        assert await api.tasks.select(task_id=task.id) == 42
+        assert await api.tasks.owners() == [7, None]
 
 
 async def test_python_sdk_round_trips_formatted_strings(
@@ -722,6 +724,7 @@ async def test_socket_renewal_can_be_declined_and_only_retries_the_handshake_onc
             async with api.sessions.chat(room="main"):
                 pytest.fail("the server rejected every handshake")
         assert raised.value.status == 401
+        assert raised.value.renewal == ("declined" if renewed is False else None)
         assert expired == ["websocket"]
         assert opened == ["/sessions/main"] * attempts
 
@@ -757,6 +760,7 @@ async def test_declined_http_renewal_preserves_the_original_denial(
             await api.projects.get(project_id=1)
         assert raised.value.status == 401
         assert raised.value.response.text == "Access denied"
+        assert raised.value.renewal == "declined"
         assert attempts == ["GET"]
         assert renewals == ["http"]
 
@@ -965,7 +969,7 @@ import asyncio
 import faulthandler
 
 import httpx2
-from auth_refresh_client import ClientAuth, HttpError, Service
+from auth_refresh_client import ClientAuth, Service, TransportError
 
 faulthandler.dump_traceback_later(15, exit=True)
 
@@ -998,8 +1002,8 @@ async def main() -> None:
         for call in (api.projects.get(project_id=1), waiting):
             try:
                 await call
-            except HttpError as error:
-                print(error.status, error.__cause__)
+            except TransportError as error:
+                print(error.renewal, error.__cause__)
 
 
 asyncio.run(main())
@@ -1031,6 +1035,8 @@ async def test_python_sdk_never_replays_a_write(tmp_path: Path) -> None:
         with pytest.raises(sdk.HttpError) as failure:
             await api.send_data(body=b"once")
         assert failure.value.status == 401
+        assert failure.value.renewal == "renewed"
+        assert failure.value.__cause__ is None
         assert expired.is_set()
         assert received == [b"once"]
 
@@ -1185,7 +1191,7 @@ def test_python_consumer_sees_concrete_types_across_transports(tmp_path: Path) -
     generate(load_config(config))
     checked = _type_check(
         tmp_path / "clients",
-        """from typing import assert_type
+        """from typing import Literal, assert_type
 from acme.projects_client import Service, Project, ProjectEvent, RequestValidationError
 
 async def use(api: Service) -> None:
@@ -1196,6 +1202,7 @@ async def use(api: Service) -> None:
         assert_type(await api.projects.cancel(project_id=1), None)
     except RequestValidationError as error:
         assert_type(error.problem.issues[0].message, str)
+        assert_type(error.renewal, Literal["declined", "rejected", "renewed", "failed"] | None)
 """,
     )
     assert checked.returncode == 0, checked.stdout + checked.stderr
@@ -1825,7 +1832,7 @@ def auth_sdk(tmp_path_factory: pytest.TempPathFactory) -> ModuleType:
         root,
         "examples.canonical_errors.app:create_app",
         name,
-        'transports = ["http", "sse"]',
+        "",
     )
     generate(load_config(config))
     return _import(root, name)
@@ -1974,7 +1981,7 @@ def test_a_request_woken_by_a_failing_refresh_never_blocks_the_loop(
         check=False,
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.split() == ["401", "refresh", "401", "refresh"]
+    assert result.stdout.split() == ["failed", "refresh", "failed", "refresh"]
 
 
 async def test_credentials_read_before_a_refresh_finished_are_read_again(
@@ -2018,6 +2025,18 @@ async def test_credentials_read_before_a_refresh_finished_are_read_again(
     assert sent == [("GET", "old"), ("GET", "new"), ("POST", "new")]
 
 
+async def _expect_renewal_failure(
+    sdk: ModuleType, call: Awaitable[object], cause: BaseException
+) -> None:
+    with pytest.raises(sdk.TransportError) as caught:
+        await call
+    error = caught.value
+    assert error.code == "credentials_renewal_failed"
+    assert error.status is None
+    assert error.renewal == "failed"
+    assert error.__cause__ is cause
+
+
 async def test_a_write_in_flight_keeps_the_failed_refresh_as_its_cause(
     retry_sdk: ModuleType,
 ) -> None:
@@ -2042,26 +2061,79 @@ async def test_a_write_in_flight_keeps_the_failed_refresh_as_its_cause(
         httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as http,
         retry_sdk.Service("https://example.test", http_client=http, auth=auth) as api,
     ):
-        errors = await asyncio.gather(
-            api.tasks.read(task_id=1),
-            api.tasks.create(body="data"),
-            return_exceptions=True,
+        await asyncio.gather(
+            _expect_renewal_failure(retry_sdk, api.tasks.read(task_id=1), failure),
+            _expect_renewal_failure(retry_sdk, api.tasks.create(body="data"), failure),
         )
-    assert [getattr(error, "status", None) for error in errors] == [401, 401]
-    assert [
-        error.__cause__ for error in errors if isinstance(error, BaseException)
-    ] == [failure, failure]
     assert sorted(sent) == ["GET", "POST"]
     assert len(renewals) == 1
 
 
-async def test_failed_refresh_reports_every_original_401(
+@pytest.mark.parametrize(
+    ("status", "kind", "renewal", "outer_status", "code"),
+    [
+        (401, "ProblemError", "rejected", 401, "expired"),
+        (503, "TransportError", "failed", None, "credentials_renewal_failed"),
+    ],
+)
+@pytest.mark.parametrize("transport", ["http", "sse"])
+async def test_renewal_response_is_distinct_from_the_original_problem(
+    auth_sdk: ModuleType,
+    transport: str,
+    status: int,
+    kind: str,
+    renewal: str,
+    outer_status: int | None,
+    code: str,
+) -> None:
+    attempts: list[str] = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        attempts.append(request.url.path)
+        if request.url.path == "/projects/2":
+            return httpx2.Response(status, text="refresh")
+        return httpx2.Response(
+            401,
+            headers={"content-type": "application/problem+json"},
+            json={"type": "urn:expired", "code": "expired", "title": "Expired"},
+        )
+
+    async def renew(context: Any) -> None:
+        assert context.transport == transport
+        await api.projects.get(project_id=2)
+
+    auth = auth_sdk.ClientAuth(on_credentials_expired=renew)
+    async with (
+        asyncio.timeout(5),
+        httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as http,
+        auth_sdk.Service("https://example.test", http_client=http, auth=auth) as api,
+    ):
+        with pytest.raises(getattr(auth_sdk, kind)) as caught:
+            if transport == "http":
+                await api.projects.get(project_id=1)
+            else:
+                await anext(api.projects.events(project_id=1))
+    error = caught.value
+    assert len(attempts) == 2
+    assert isinstance(error.__cause__, auth_sdk.HttpError)
+    assert error.__cause__.status == status
+    assert error.__cause__.renewal is None
+    assert (error.renewal, error.status, error.code) == (renewal, outer_status, code)
+
+
+async def test_failed_refresh_reaches_waiters_before_sending(
     auth_sdk: ModuleType,
 ) -> None:
     started = asyncio.Event()
     release = asyncio.Event()
+    connecting = asyncio.Event()
     failure = OSError("refresh failed")
     renewals: list[str] = []
+    sent: list[str] = []
+
+    def respond(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request.url.path)
+        return httpx2.Response(401)
 
     async def renew(context: Any) -> None:
         renewals.append(context.url)
@@ -2073,26 +2145,31 @@ async def test_failed_refresh_reports_every_original_401(
         async for _ in api.projects.events(project_id=3):
             pass
 
+    def observe(name: str, state: str, error: BaseException | None) -> None:
+        if state == "connecting":
+            connecting.set()
+
     auth = auth_sdk.ClientAuth(on_credentials_expired=renew)
+    options = auth_sdk.WebSocketOptions(on_state_change=observe)
     async with (
         asyncio.timeout(5),
-        httpx2.AsyncClient(
-            transport=httpx2.MockTransport(lambda req: httpx2.Response(401))
-        ) as http,
-        auth_sdk.Service("https://example.test", http_client=http, auth=auth) as api,
+        httpx2.AsyncClient(transport=httpx2.MockTransport(respond)) as http,
+        auth_sdk.Service(
+            "https://example.test", http_client=http, auth=auth, websocket=options
+        ) as api,
     ):
         calls = [asyncio.create_task(api.projects.get(project_id=1))]
         await started.wait()
         calls.append(asyncio.create_task(api.projects.get(project_id=2)))
         calls.append(asyncio.create_task(events()))
-        await asyncio.sleep(0)
+        calls.append(asyncio.create_task(api.projects.cancel(project_id=4)))
+        await connecting.wait()
         release.set()
-        errors = await asyncio.gather(*calls, return_exceptions=True)
-    assert [getattr(error, "status", None) for error in errors] == [401] * 3
-    assert all(
-        isinstance(error, BaseException) and error.__cause__ is failure
-        for error in errors
-    )
+        await asyncio.gather(
+            *(_expect_renewal_failure(auth_sdk, call, failure) for call in calls)
+        )
+        assert isinstance(calls[-1].exception(), auth_sdk.WebSocketConnectError)
+    assert sent == ["/projects/1"]
     assert renewals == ["https://example.test/projects/1"]
 
 

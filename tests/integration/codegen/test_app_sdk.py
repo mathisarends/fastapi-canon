@@ -21,6 +21,7 @@ from fastapi_canon.codegen import (
     GenerationError,
     UnsupportedContractError,
 )
+from fastapi_canon.codegen.cli import main
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from tests.fixtures.app_sdk_bindings import app as rooms
@@ -160,8 +161,8 @@ async def test_typescript_converts_only_declared_fields_across_transports(
 
 async def test_offline_sdk_preserves_newtype_ids(tmp_path: Path) -> None:
     config = _project(tmp_path)
-    document = export_contracts(tasks).openapi
-    (tmp_path / "contracts/openapi.json").write_text(json.dumps(document))
+    for kind, document in export_contracts(tasks).documents.items():
+        (tmp_path / f"contracts/{kind}.json").write_text(json.dumps(document))
     generate(load_config(config), offline=True)
     _build(tmp_path, "ids-consumer.ts")
     async with asyncio.timeout(30), serve(tasks) as base:
@@ -169,6 +170,83 @@ async def test_offline_sdk_preserves_newtype_ids(tmp_path: Path) -> None:
             _node, tmp_path, "ids.mjs", base.replace("ws://", "http://")
         )
         assert runtime.returncode == 0, runtime.stderr
+
+
+def test_websocket_only_sdk_exports_ids_from_inline_results(tmp_path: Path) -> None:
+    config = _project(tmp_path, 'transports = ["websocket"]')
+    config.write_text(
+        config.read_text().replace(
+            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.app_sdk_ids:only",
+        )
+    )
+    generate(load_config(config))
+    assert (
+        generate(load_config(config), offline=True, check=True)[1].status == "current"
+    )
+    _build(tmp_path, "socket-ids-consumer.ts")
+
+
+def test_generate_warns_when_ids_cannot_be_distinguished(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = _project(tmp_path)
+    args = ["--config", str(config), "--app", "tests.fixtures.app_sdk_ids:ambiguous"]
+    with pytest.warns(UserWarning, match="inline WebSocket tuples"):
+        assert main(args) == 0
+    output = capsys.readouterr()
+    assert "TaskId in collapsed unions" in output.out
+    assert "TeamKey in dictionary keys" in output.out
+
+
+@pytest.mark.parametrize(
+    ("name", "error"),
+    [
+        pytest.param("Link", ClientNameError, id="model"),
+        pytest.param("WebSocketOptions", ClientNameError, id="runtime"),
+        pytest.param("Promise", ClientNameError, id="return-type"),
+        pytest.param("TeamKey", UnsupportedContractError, id="inconsistent"),
+    ],
+)
+def test_websocket_ids_cannot_shadow_other_exports(
+    tmp_path: Path, name: str, error: type[GenerationError]
+) -> None:
+    config = _project(tmp_path)
+    contracts = export_contracts(tasks)
+    assert contracts.openrpc is not None
+    method = next(
+        m for m in contracts.openrpc["methods"] if m["name"] == "tasks.select"
+    )
+    method["result"]["schema"]["x-canon-brand"] = name
+    for kind, document in contracts.documents.items():
+        (tmp_path / f"contracts/{kind}.json").write_text(json.dumps(document))
+    with pytest.raises(error, match=name):
+        generate(load_config(config), offline=True)
+
+
+def test_shared_models_cannot_disagree_on_identifier_types(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    contracts = export_contracts(tasks)
+    assert contracts.openrpc is not None
+    user = contracts.openrpc["components"]["schemas"]["User"]
+    user["properties"]["id"]["x-canon-brand"] = "TaskId"
+    for kind, document in contracts.documents.items():
+        (tmp_path / f"contracts/{kind}.json").write_text(json.dumps(document))
+    with pytest.raises(UnsupportedContractError, match=r"Incompatible OpenRPC.*User"):
+        generate(load_config(config), offline=True)
+
+
+def test_closed_socket_input_cannot_replace_an_http_model(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    contracts = export_contracts(tasks)
+    assert contracts.openapi is not None
+    assert contracts.openrpc is not None
+    contracts.openrpc["components"]["schemas"]["Link"]["additionalProperties"] = False
+    contracts.openapi["components"]["schemas"]["LinkInput"] = {"type": "string"}
+    for kind, document in contracts.documents.items():
+        (tmp_path / f"contracts/{kind}.json").write_text(json.dumps(document))
+    with pytest.raises(ClientNameError, match="LinkInput"):
+        generate(load_config(config), offline=True)
 
 
 @pytest.mark.parametrize(

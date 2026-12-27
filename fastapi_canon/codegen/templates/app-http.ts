@@ -1,7 +1,7 @@
 import type { ClientConfig, sessionAuth } from "./auth.js";
 import { queryString, scalar, type HttpPath } from "./url.js";
 import { decodeFields, encodeFields } from "./fields.js";
-import { HttpError, expireAfter, httpFailure } from "./http-errors.js";
+import { expireAfter, httpFailure } from "./http-errors.js";
 export { HttpError } from "./http-errors.js";
 import { ProtocolError, TransportError } from "./problem.js";
 
@@ -137,7 +137,7 @@ export function createHttp(
         text = await response.text();
       } catch (cause) {
         signal.throwIfAborted();
-        throw new HttpError(response.status, undefined, response, { cause });
+        throw httpFailure(response, undefined, { cause });
       }
       let details: unknown = text;
       if (text && isJson(media)) {

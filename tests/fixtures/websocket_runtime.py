@@ -43,10 +43,13 @@ def render_python_package(
     options: PythonClientOptions,
 ) -> dict[str, str]:
     modules = render_python_runtime(document, options)
+    shared = shared_runtime(document, "python")
     return {
         "__init__.py": "",
-        "auth.py": shared_runtime(document, "python")["sdk/auth.py"],
+        "auth.py": shared["sdk/auth.py"],
+        "problem.py": shared["sdk/problem.py"],
         **{f"websocket/{path}": source for path, source in modules.items()},
+        "websocket/internal/problem.py": shared["sdk/websocket/internal/problem.py"],
     }
 
 

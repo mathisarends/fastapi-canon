@@ -157,7 +157,8 @@ class Http:
                 options["timeout"] = DEFAULT_TIMEOUT
         context = AuthContext(transport, url)
         for attempt in range(2):
-            credentials, version, failure = await self.auth.credentials(context)
+            credentials, version, denial = await self.auth.credentials(context)
+            renewed = None
             request_headers = httpx.Headers(credentials)
             request_headers.update(headers)
             async with AsyncExitStack() as stack:
@@ -188,7 +189,7 @@ class Http:
                 if (
                     denied
                     and not attempt
-                    and failure is None
+                    and denial is None
                     and self.auth.provider.on_credentials_expired is not None
                 ):
                     # Other methods renew for later calls and keep their 401.
@@ -196,19 +197,23 @@ class Http:
                     # Release the connection before the provider may reuse this pool.
                     await response.aread()
                     try:
-                        if await self.auth.renew(context, version) and repeatable:
-                            continue
-                    except Exception as error:  # noqa: BLE001 -- the 401 reports it as its cause
-                        if self.auth.closed and repeatable:
+                        renewed = await self.auth.renew(context, version)
+                    except ApiError as error:
+                        if error.renewal != "rejected":
                             raise
-                        failure = error
+                        denial = error
+                    if renewed and repeatable:
+                        continue
                 self._responses.add(response)
                 try:
                     yield response
                     return
                 except ApiError as error:
-                    if denied and failure and error.__cause__ is None:
-                        raise error from failure
+                    if denied and denial is not None:
+                        error.renewal = "rejected"
+                        raise error from denial.__cause__
+                    if renewed is not None:
+                        error.renewal = "renewed" if renewed else "declined"
                     raise
                 finally:
                     self._responses.discard(response)

@@ -2,7 +2,7 @@ import ast
 import builtins
 import importlib.util
 import sys
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass, field
 from itertools import product
@@ -23,6 +23,7 @@ from .syntax import (
     has_two_arguments,
     is_docstring,
     is_dotted,
+    is_generator,
     keyword_value,
     local_bindings,
     mounts_router,
@@ -66,6 +67,7 @@ _HANDLER_DECLARATIONS = frozenset(
     }
 )
 LIBRARY_VALUE = "builtins.object"
+_BROAD_EXCEPTIONS = frozenset({"builtins.Exception", "builtins.BaseException"})
 _OPAQUE_ANNOTATIONS = frozenset(
     {
         "builtins.object",
@@ -1300,6 +1302,40 @@ class SourceIndex:
                     sequence.pop(0)
         return result
 
+    def returned_exceptions(
+        self, function: SourceDefinition, env: SymbolEnvironment
+    ) -> list[str | None]:
+        node = function.node
+        if isinstance(node, ast.ClassDef) or any(
+            isinstance(item, ast.NamedExpr | ast.Yield | ast.YieldFrom)
+            for item in walk_executed(node.body)
+        ):
+            return [None]
+        if any(
+            self.resolve(decorator, function.module)
+            not in {"builtins.staticmethod", "builtins.classmethod"}
+            for decorator in node.decorator_list
+        ):
+            return [None]
+
+        def exception_type(
+            expression: ast.expr, assigned: _FactoryEnvironment
+        ) -> tuple[str | None, ...]:
+            local = {**env, **dict.fromkeys(assigned, SymbolValue())}
+            value = self.infer(expression, function.module, local)
+            if not value.instance or self.broad_exception(
+                value, expression, function.module, env=local
+            ):
+                return (None,)
+            if value.name == "builtins.BaseException" or self.exception(value.name):
+                return (value.name,)
+            return (None,)
+
+        result, remaining = self._factory_block(node.body, exception_type, {})
+        if remaining is not None:
+            result.append(None)
+        return result
+
     def environment(
         self,
         function: SourceDefinition,
@@ -2164,6 +2200,21 @@ class SourceIndex:
     def http_request(self, value: SymbolValue) -> bool:
         return value.instance and value.name in _REQUESTS
 
+    def broad_exception(
+        self,
+        value: SymbolValue,
+        expression: ast.expr,
+        module: str,
+        *,
+        env: SymbolEnvironment,
+    ) -> bool:
+        if not value.instance or value.name not in _BROAD_EXCEPTIONS:
+            return False
+        return not (
+            isinstance(expression, ast.Call)
+            and self.resolve(expression.func, module, env) == value.name
+        )
+
     def resolve(  # noqa: C901 -- one branch per syntax form
         self,
         node: ast.expr,
@@ -2990,24 +3041,23 @@ class SourceIndex:
         return node
 
     def _constructed(self, factory: FunctionNode, module: str) -> list[str | None]:
-        pending: list[ast.AST] = list(factory.body)
-        yielding = False
-        while pending:
-            node = pending.pop()
-            if isinstance(
-                node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef | ast.Lambda
-            ):
-                continue
-            if isinstance(node, ast.Yield | ast.YieldFrom):
-                yielding = True
-                break
-            pending.extend(ast.iter_child_nodes(node))
+        def constructor(
+            value: ast.expr, assigned: _FactoryEnvironment
+        ) -> tuple[str | None, ...]:
+            if isinstance(value, ast.Await):
+                return self._factory_value(value.value, constructor, assigned)
+            if not isinstance(value, ast.Call):
+                return (None,)
+            if isinstance(value.func, ast.Name) and value.func.id in assigned:
+                return (None,)
+            return (self._class(value.func, module),)
+
         assigned: _FactoryEnvironment = {
             name: (annotated,)
             for name, annotated in self._parameter_classes(factory, module).items()
         }
-        result, remaining = self._factory_block(factory.body, module, assigned)
-        if remaining is not None and not yielding:
+        result, remaining = self._factory_block(factory.body, constructor, assigned)
+        if remaining is not None and not is_generator(factory):
             result.append(None)
         return result or [None]
 
@@ -3021,31 +3071,34 @@ class SourceIndex:
         }
 
     def _factory_block(  # noqa: C901, PLR0911, PLR0912 -- one branch per syntax form
-        self, statements: list[ast.stmt], module: str, assigned: _FactoryEnvironment
+        self,
+        statements: list[ast.stmt],
+        resolve: Callable[[ast.expr, _FactoryEnvironment], tuple[str | None, ...]],
+        assigned: _FactoryEnvironment,
     ) -> tuple[list[str | None], _FactoryEnvironment | None]:
         assigned = dict(assigned)
         result: list[str | None] = []
         for statement in statements:
             match statement:
                 case ast.Assign(targets=targets, value=value):
-                    resolved = self._factory_value(value, module, assigned)
+                    resolved = self._factory_value(value, resolve, assigned)
                     for target in targets:
                         if not isinstance(target, ast.Name):
                             return [*result, None], None
                         assigned[target.id] = resolved
                 case ast.AnnAssign(target=ast.Name(id=name), value=value):
                     if value is not None:
-                        assigned[name] = self._factory_value(value, module, assigned)
+                        assigned[name] = self._factory_value(value, resolve, assigned)
                 case ast.Return(value=value):
-                    result.extend(self._factory_value(value, module, assigned))
+                    result.extend(self._factory_value(value, resolve, assigned))
                     return result, None
                 case ast.Expr(value=ast.Yield(value=value)):
-                    result.extend(self._factory_value(value, module, assigned))
+                    result.extend(self._factory_value(value, resolve, assigned))
                 case ast.If(test=test, body=body, orelse=orelse):
                     if any(isinstance(node, ast.NamedExpr) for node in ast.walk(test)):
                         return [*result, None], None
-                    first, left = self._factory_block(body, module, assigned)
-                    second, right = self._factory_block(orelse, module, assigned)
+                    first, left = self._factory_block(body, resolve, assigned)
+                    second, right = self._factory_block(orelse, resolve, assigned)
                     result.extend([*first, *second])
                     if left is None and right is None:
                         return result, None
@@ -3083,28 +3136,27 @@ class SourceIndex:
         return result, assigned
 
     def _factory_value(
-        self, value: ast.expr | None, module: str, assigned: _FactoryEnvironment
+        self,
+        value: ast.expr | None,
+        resolve: Callable[[ast.expr, _FactoryEnvironment], tuple[str | None, ...]],
+        assigned: _FactoryEnvironment,
     ) -> tuple[str | None, ...]:
         match value:
-            case ast.Name(id=name):
-                return assigned.get(name, (None,))
-            case ast.Await(value=inner):
-                return self._factory_value(inner, module, assigned)
-            case ast.Call(func=constructor):
-                if isinstance(constructor, ast.Name) and constructor.id in assigned:
-                    return (None,)
-                return (self._class(constructor, module),)
+            case None:
+                return (None,)
+            case ast.Name(id=name) if name in assigned:
+                return assigned[name]
             case ast.IfExp(body=body, orelse=orelse):
                 return tuple(
                     dict.fromkeys(
                         (
-                            *self._factory_value(body, module, assigned),
-                            *self._factory_value(orelse, module, assigned),
+                            *self._factory_value(body, resolve, assigned),
+                            *self._factory_value(orelse, resolve, assigned),
                         )
                     )
                 )
             case _:
-                return (None,)
+                return resolve(value, assigned)
 
     def _class_name(self, annotation: ast.expr | None, module: str) -> str | None:
         name = self.annotation(annotation, module) if annotation else None

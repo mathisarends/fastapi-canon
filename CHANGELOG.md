@@ -6,6 +6,34 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+`check errors` now follows `raise helper()` when the helper returns `Exception`
+or `BaseException`. Add missing errors to `raises=`. For unresolved returns
+(`CAN003`), give the helper a precise return type before running
+`fastapi-canon check errors src --require-complete` again.
+
+Regenerate both SDKs with `fastapi-canon generate`. For HTTP, SSE and WebSockets,
+replace sign-out checks on status 401 with [`error.renewal == "rejected"`](docs/15-authentication.md#credential-renewal)
+in Python or `error.renewal === "rejected"` in TypeScript. A callback returning
+false declines one request. A successful renewal can leave an unreplayed write's 401 intact.
+
+Catch `TransportError` with code `credentials_renewal_failed` for other callback
+errors. Waiting requests fail before sending. WebSockets report `WebSocketConnectError`
+on handshake or reconnect. Inspect `__cause__` or `cause` for the callback error.
+TypeScript renewal timeouts retain `credentials_renewal_timeout`.
+
+Re-export OpenAPI and OpenRPC together and regenerate clients with
+`fastapi-canon generate`. Refresh both saved contracts before offline generation.
+Reuse one `NewType` per ID across HTTP and WebSocket. Rename distinct IDs that share
+a name and resolve model collisions with `model-names`.
+
+TypeScript now requires [typed IDs](docs/26-typescript-client.md#typed-ids) in
+dataclass fields, WebSocket calls, streams and typed socket messages. Pass IDs from
+results directly or replace raw values with `TaskId.parse(value)`. JSON values stay
+unchanged.
+
+If a WebSocket input forbids extra fields and its HTTP counterpart allows them,
+reserve the `Input` suffix for the stricter model. Rename any conflicting model.
+
 Background groups are assigned to a process in the composition. Remove `jobs=` from
 `Feature(...)` and list each group where it runs:
 

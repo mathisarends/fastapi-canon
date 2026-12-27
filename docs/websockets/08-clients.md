@@ -100,12 +100,15 @@ async with TasksClient(base_url, websocket=options) as client:
 | First connection fails | Retries for shared calls. A session fails at once. |
 | Connection lost, or closed with 1001, 1012 or 1013 | Reconnects with increasing delays |
 | Closed with 1008 `credentials_expired` | Renews the credentials and reconnects |
-| HTTP 401, 403 or 404, or any other policy or protocol close | Stops |
+| HTTP 401 | Tries configured renewal once |
+| Renewal fails | Stops with a `WebSocketConnectError` that preserves the callback error |
+| HTTP 403 or 404, or any other policy or protocol close | Stops |
 
 Override the decision with `reconnect_should_retry` or `reconnectShouldRetry`. Browsers hide the
 HTTP status, so set a maximum there.
 
-TypeScript clients with cookies can renew the session first:
+Check [`error.renewal`](../15-authentication.md#credential-renewal) on handshake errors and on the
+error passed to `on_state_change` or `onStateChange` when reconnection stops.
 
 ```ts
 const client = createClient({

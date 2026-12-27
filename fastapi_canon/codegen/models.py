@@ -66,7 +66,6 @@ _ANNOTATIONS = frozenset(
         "example",
         "examples",
         "title",
-        "x-canon-brand",
     }
 )
 _NAMED_SCHEMAS = frozenset({"$defs", "definitions", "patternProperties", "properties"})
@@ -185,9 +184,16 @@ class SdkModels:
                 self.embedded[name] = base
         self.websocket = {name: name for name in websocket}
         for name in http.keys() & websocket.keys():
-            if not _same_shape(http[name], websocket[name]) and _embedded_problem(
-                http[name], websocket[name]
-            ):
+            if _same_shape(http[name], websocket[name]):
+                continue
+            if _closed_input(http[name], websocket[name]):
+                variant = name + "Input"
+                if variant in http or variant in websocket:
+                    raise ClientNameError(
+                        f"WebSocket input model collides at {variant}"
+                    )
+                self.websocket[name] = variant
+            elif _embedded_problem(http[name], websocket[name]):
                 variant = name + "Embedded"
                 if variant in websocket or (
                     variant in http and self.embedded.get(variant) != name
@@ -259,6 +265,14 @@ def _client_models(document: Mapping[str, Any]) -> dict[str, JsonValue]:
         declaration.name for declaration in build_ir(dict(document)).declarations
     }
     return {name: schema for name, schema in schemas.items() if name in declared}
+
+
+def _closed_input(http: Any, websocket: Any) -> bool:
+    if not isinstance(http, dict) or not http.get("properties"):
+        return False
+    return "additionalProperties" not in http and _same_shape(
+        {**http, "additionalProperties": False}, websocket
+    )
 
 
 def _embedded_problem(http: Any, websocket: Any) -> bool:

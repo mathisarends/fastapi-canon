@@ -40,17 +40,27 @@ const api = createClient({
 | --- | --- |
 | GET, HEAD and SSE reads in flight | Share one renewal and retry once |
 | Other methods in flight | The original 401, unless `auth.allowWriteRetry(...)` returns `true` |
-| Any call started during renewal | Waits, then goes out with the new credentials |
-| Renewal exceeds `auth.renewalTimeoutMs` | `TransportError`. 30 seconds by default, `null` waits without limit. |
+| Calls started during renewal | Wait for it. A technical failure stops them before sending. |
+| Renewal exceeds `auth.renewalTimeoutMs` | `TransportError` with code `credentials_renewal_timeout`. Default 30 seconds. `null` disables the limit. |
 | WebSocket closed with `credentials_expired`, or handshake refused | Connects again after renewal, a handshake once. `false` keeps the failure. |
 
-- Return `false` to decline one request. Other waiting calls then ask for themselves.
-- Throw to end the renewal for all. Waiting calls fail with their 401 and the error in `cause`.
+Use `client` inside the callback. Calling `api` can deadlock with `renewalTimeoutMs: null`.
 
-Inside the callback, call only `client`. Calls on `api` fail, or never end with `null`.
+Check [renewal outcomes](15-authentication.md#credential-renewal).
+A browser handshake with `confirmed: false` can mean an outage.
 
-Browsers hide why a handshake failed. With `confirmed: false` the server may be down, so do not
-sign the user out.
+```ts
+import { ApiError } from "@example/projects";
+
+try {
+  await api.projects.get({ projectId: 1 });
+} catch (error) {
+  if (!(error instanceof ApiError)) throw error;
+  if (error.renewal === "rejected") promptForLogin();
+  else if (error.renewal === "failed") showUnavailable(error.cause);
+  else throw error;
+}
+```
 
 ## Reconnect
 
@@ -125,34 +135,19 @@ HTTP calls and SSE streams pass it on unchanged.
 
 ## Typed IDs
 
-```python
-from typing import NewType
-from pydantic import BaseModel
-
-TaskId = NewType("TaskId", int)
-UserId = NewType("UserId", int)
-
-
-class Task(BaseModel):
-    id: TaskId
-    owner_id: UserId
-
-
-@tasks.get("/tasks/{task_id}")
-async def get(task_id: TaskId) -> Task:
-    return await load_task(task_id)
-```
+Use the [same ID](22-contracts.md#typed-ids) for HTTP results and WebSocket calls.
 
 ```ts
 import { TaskId } from "@example/projects";
 
-const task = await api.tasks.get({ taskId: TaskId.parse(params.taskId) });
-await api.tasks.get({ taskId: task.id });
-// task.ownerId and raw numbers fail type checking.
+const [recent] = await api.tasks.recent();
+const taskId = recent?.id ?? TaskId.parse(params.taskId);
+const selected: TaskId = await api.tasks.select({ taskId });
+// Raw numbers and other ID types fail type checking.
 ```
 
-[Export HTTP IDs](22-contracts.md#http-ids) with unique ASCII names starting with an
-uppercase letter. Avoid SDK exports and `Record`. Invalid inputs throw `TypeError`.
+Use unique ASCII names starting with an uppercase letter. Avoid SDK exports and
+`Record`. Invalid inputs throw `TypeError`.
 
 | Python base | `.parse(value)` accepts |
 | --- | --- |

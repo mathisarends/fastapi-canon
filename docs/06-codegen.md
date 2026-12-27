@@ -56,19 +56,25 @@ await api.projects.get(project_id=1, timeout_seconds=120.0)
 Downloads stream: `async with api.files.download() as response`, then
 `response.aiter_bytes()`. You close an injected `http_client` yourself.
 
-Rotate credentials with async callbacks:
+### Credential renewal
 
 ```python
-from projects_client import ClientAuth
+from projects_client import ApiError, ClientAuth
 
 auth = ClientAuth(get_credentials=read_headers, on_credentials_expired=renew_session)
 async with ProjectsClient(base_url, http_client=http, auth=auth) as api:
-    project = await api.projects.get(project_id=1)
+    try:
+        project = await api.projects.get(project_id=1)
+    except ApiError as error:
+        if error.renewal == "rejected":
+            prompt_for_login()
+        else:
+            raise
 ```
 
 `renew_session` may call HTTP methods on `api`. A nested 401 does not renew again.
-Return `False` to decline one request. Raise to fail every waiting call with its 401,
-caused by your error.
+
+See [renewal outcomes](15-authentication.md#credential-renewal).
 
 ### Defaults
 

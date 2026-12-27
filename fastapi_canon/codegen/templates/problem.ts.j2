@@ -36,6 +36,7 @@ export function closeErrorCode(reason: string, fallback: string): string {
 export interface ApiErrorOptions {
   readonly cause?: unknown;
   readonly code?: string;
+  readonly renewal?: ApiError["renewal"];
   readonly status?: number | undefined;
   readonly issues?: unknown;
 }
@@ -43,6 +44,7 @@ export interface ApiErrorOptions {
 /** Every failure a generated client reports. */
 export class ApiError extends Error {
   declare readonly cause?: unknown;
+  readonly renewal: "declined" | "rejected" | "renewed" | "failed" | undefined;
   readonly code: string;
   readonly status: number | undefined;
   readonly issues: readonly ValidationIssue[];
@@ -51,6 +53,7 @@ export class ApiError extends Error {
     super(message);
     this.name = new.target.name;
     this.code = options.code || "api_error";
+    this.renewal = options.renewal;
     this.status = options.status;
     const issues = options.issues;
     this.issues =
@@ -88,6 +91,25 @@ export class TransportError extends ApiError {
   constructor(message: string, options?: ApiErrorOptions) {
     super(message, { code: "transport_error", ...options });
   }
+}
+
+export function renewalFailure(cause: unknown): ApiError {
+  if (
+    (cause instanceof ApiError ||
+      (typeof Response !== "undefined" && cause instanceof Response)) &&
+    cause.status === 401
+  )
+    return new ApiError("Credential renewal rejected", {
+      code: "http_401",
+      status: 401,
+      renewal: "rejected",
+      cause,
+    });
+  return new TransportError("Credential renewal failed", {
+    code: "credentials_renewal_failed",
+    renewal: "failed",
+    cause,
+  });
 }
 
 /** The server answered, but not in the contract's shape. */

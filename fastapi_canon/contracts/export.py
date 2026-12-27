@@ -16,7 +16,7 @@ from fastapi_canon.integration import (
     FeatureContractExporter,
     attached_route,
 )
-from fastapi_canon.openapi import export_openapi, retain_referenced_schemas
+from fastapi_canon.openapi import brand_scope, export_openapi, retain_referenced_schemas
 from fastapi_canon.traversal import iter_contract_routes
 
 OPENAPI = "openapi"
@@ -63,6 +63,7 @@ def _distinct_kinds(kinds: tuple[object, ...]) -> bool:
     return all(isinstance(kind, str) and bool(kind) for kind in kinds)
 
 
+@brand_scope()
 def export_contracts(
     app: FastAPI,
     *,

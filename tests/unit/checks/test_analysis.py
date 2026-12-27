@@ -67,6 +67,188 @@ async def complete(service: Service) -> None:
     ].strip() == "raise Missing()"
 
 
+@pytest.mark.parametrize("annotation", ["Exception", "BaseException"])
+def test_raised_factory_checks_both_returns_at_the_raise(
+    tmp_path: Path, annotation: str
+) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + f"""
+class Conflict(Exception): pass
+conflict = Error(error=Conflict, status=409, code="conflict")
+
+def failure(cancelled: bool) -> {annotation}:
+    return Conflict() if cancelled else Missing()
+
+@router.get("/wide")
+async def wide() -> str:
+    raise failure(True)
+
+@router.get("/declared", raises=[missing, conflict])
+async def declared() -> str:
+    raise failure(True)
+""",
+    )
+    wide, declared = report.operations
+    assert wide.complete and declared.complete
+    assert codes(report) == ["CAN001", "CAN001"]
+    assert {item.message.split(":")[0] for item in wide.diagnostics} == {
+        "api.Missing",
+        "api.Conflict",
+    }
+    assert all(item.trace == ("api.wide",) for item in wide.diagnostics)
+    assert not declared.diagnostics
+
+
+@pytest.mark.parametrize("annotation", ["Exception", "BaseException"])
+def test_raised_method_follows_assignments_and_respects_handlers(
+    tmp_path: Path, annotation: str
+) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + """
+from service import Service, Conflict
+
+@router.get("/")
+async def endpoint(service: Service) -> None:
+    try:
+        raise await service.failure(True)
+    except Conflict:
+        pass
+""",
+        **{
+            "service.py": f"""
+from api import Missing as NotFound
+class Conflict(Exception): pass
+
+class Service:
+    async def failure(self, flag: bool) -> {annotation}:
+        if flag:
+            return Conflict()
+        error = NotFound()
+        return error
+"""
+        },
+    )
+    assert codes(report) == ["CAN001"]
+    (finding,) = report.operations[0].diagnostics
+    assert "api.Missing" in finding.message
+    assert finding.trace == ("api.endpoint",)
+
+
+@pytest.mark.parametrize("annotation", ["Exception", "BaseException"])
+@pytest.mark.parametrize("call", ["failure(error)", "service.failure(error)"])
+def test_unresolved_raised_factory_requires_a_precise_return_type(
+    tmp_path: Path, annotation: str, call: str
+) -> None:
+    source = (
+        PRELUDE
+        + f"""
+def failure(error: {annotation}) -> {annotation}:
+    return error
+
+class Service:
+    def failure(self, error: {annotation}) -> {annotation}:
+        return error
+
+@router.get("/", raises=[missing])
+def endpoint(service: Service, error: {annotation}) -> None:
+    raise {call}
+"""
+    )
+    report = analyze(tmp_path, source)
+    assert codes(report) == ["CAN003"]
+    assert report.incomplete == 1
+    (finding,) = report.operations[0].diagnostics
+    assert source.splitlines()[finding.line - 1].strip() == f"raise {call}"
+    assert call in finding.message and "precise return type" in finding.message
+    assert check_errors_main([str(tmp_path), "--require-complete"]) == 1
+
+
+@pytest.mark.parametrize("fallback", ["return error", "pass"])
+def test_partially_resolved_factory_keeps_the_known_gap(
+    tmp_path: Path, fallback: str
+) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + f"""
+def failure(flag: bool, error: Exception) -> Exception:
+    if flag:
+        return Missing()
+    {fallback}
+
+@router.get("/")
+def endpoint(error: Exception) -> None:
+    raise failure(True, error)
+""",
+    )
+    assert codes(report) == ["CAN001", "CAN003"]
+
+
+def test_raised_factory_does_not_guess_after_a_nested_assignment(
+    tmp_path: Path,
+) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + """
+def failure(replacement: Exception) -> Exception:
+    error = Missing()
+    message = str(error := replacement)
+    return error
+
+@router.get("/")
+def endpoint(error: Exception) -> None:
+    raise failure(error)
+""",
+    )
+    assert codes(report) == ["CAN003"]
+
+
+def test_raised_method_ignores_nested_and_unreachable_returns(tmp_path: Path) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + """
+class Service:
+    @staticmethod
+    def failure() -> Exception:
+        def inner():
+            return Missing()
+        return ValueError()
+        return Missing()
+
+@router.get("/")
+def endpoint() -> None:
+    raise Service.failure()
+""",
+    )
+    assert not codes(report)
+    assert report.operations[0].complete
+
+
+@pytest.mark.parametrize(
+    "expression", ["Exception()", "BaseException()", "Exception", "BaseException"]
+)
+def test_direct_builtin_exceptions_stay_complete(
+    tmp_path: Path, expression: str
+) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + f"""
+@router.get("/")
+def endpoint() -> None:
+    raise {expression}
+""",
+    )
+    assert not codes(report)
+    assert report.operations[0].complete
+
+
 @pytest.mark.parametrize("shared", [False, True])
 @pytest.mark.parametrize("listed", [False, True])
 def test_shared_and_local_contracts(tmp_path: Path, shared: bool, listed: bool) -> None:
