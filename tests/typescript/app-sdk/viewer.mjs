@@ -213,6 +213,100 @@ async function checkVideo(session, peer) {
   assert.equal(session.state, "connected");
 }
 
+async function checkWatch(session, peer) {
+  for (const options of [
+    { intervalMs: 0 },
+    { stallTimeoutMs: Infinity },
+    { intervalMs: 2 ** 31 },
+  ])
+    await assert.rejects(
+      async () => session.watchVideo(options).next(),
+      RangeError,
+    );
+
+  let reads = 0;
+  let framesDecoded = 3;
+  peer.getStats = async (track) => {
+    assert.equal(track, session.track);
+    reads++;
+    const video = {
+      type: "inbound-rtp",
+      id: "watch",
+      kind: "video",
+      framesDecoded,
+      bytesReceived: framesDecoded * 500_000,
+      timestamp: framesDecoded * 1000,
+    };
+    return new Map([["stream", video]]);
+  };
+
+  const samples = [];
+  for await (const sample of session.watchVideo({ intervalMs: 2 })) {
+    samples.push(sample);
+    if (samples.length === 2) break;
+    framesDecoded++;
+    assert.equal((await session.videoStats()).megabitsPerSecond, undefined);
+  }
+  assert.equal(samples[0].framesDecoded, 3);
+  assert.equal(samples[0].megabitsPerSecond, undefined);
+  assert.equal(samples[1].megabitsPerSecond, 4);
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  assert.equal(reads, 3);
+
+  const still = session.watchVideo({ intervalMs: 5, stallTimeoutMs: 30 });
+  await assert.rejects(
+    async () => {
+      for await (const stats of still) assert.equal(stats.framesDecoded, 4);
+    },
+    { name: "TimeoutError" },
+  );
+  assert.equal(session.state, "connected");
+
+  const read = peer.getStats;
+  peer.getStats = async (track) => {
+    framesDecoded++;
+    return read(track);
+  };
+  const frequent = session.watchVideo({ intervalMs: 200, stallTimeoutMs: 150 });
+  const start = (await frequent.next()).value;
+  const continued = (await frequent.next()).value;
+  assert.ok(continued.framesDecoded > start.framesDecoded);
+  assert.equal(continued.megabitsPerSecond, 4);
+  await frequent.return();
+
+  const controller = new AbortController();
+  const waiting = session.watchVideo({
+    intervalMs: 10000,
+    signal: controller.signal,
+  });
+  await waiting.next();
+  const pending = waiting.next();
+  controller.abort();
+  await assert.rejects(pending, { name: "AbortError" });
+
+  peer.getStats = async () => new Map();
+  await assert.rejects(
+    session.watchVideo({ intervalMs: 5, stallTimeoutMs: 25 }).next(),
+    { name: "TimeoutError" },
+  );
+  peer.getStats = () => new Promise(() => {});
+  await assert.rejects(session.watchVideo({ stallTimeoutMs: 25 }).next(), {
+    name: "TimeoutError",
+  });
+  const blocked = session.watchVideo();
+  const first = blocked.next();
+  await tick();
+  await blocked.return();
+  assert.equal((await first).done, true);
+
+  const abort = new AbortController();
+  const reading = session.watchVideo({ signal: abort.signal }).next();
+  const reason = new Error("cancel only the watcher");
+  abort.abort(reason);
+  await assert.rejects(reading, (error) => error === reason);
+  assert.equal(session.state, "connected");
+}
+
 let renewals = 0;
 const client = createClient({
   baseUrl: "https://example.test",
@@ -282,15 +376,21 @@ for (const offerer of ["browser", "peer"]) {
   assert.equal(session.stream.getTracks()[0], session.track);
   assert.equal((await session.getStats()).get("video").framesDecoded, 7);
   const local = offerer === "browser";
-  if (local) await checkVideo(session, peer);
+  if (local) {
+    await checkVideo(session, peer);
+    await checkWatch(session, peer);
+  }
   peer.getStats = () => new Promise(() => {});
   const waiting = session.waitForFirstFrame();
+  const watching = session.watchVideo().next();
   if (local) controller.abort();
   else socket.onclose({ code: 1011, reason: "upstream" });
   await assert.rejects(waiting, {
     name: "WebRtcError",
     ...(await session.closed),
   });
+  if (local) assert.equal((await watching).done, true);
+  else await assert.rejects(watching, { name: "WebRtcError", closeCode: 1011 });
   await assert.rejects(session.waitForFirstFrame(), WebRtcError);
   assert.deepEqual(
     await session.closed,
@@ -351,6 +451,9 @@ radioSocket.emit({ type: "state", state: "connected" });
 const listener = await radio;
 assert.equal(await listener.videoStats(), undefined);
 await assert.rejects(listener.waitForFirstFrame(), {
+  name: "NotSupportedError",
+});
+await assert.rejects(listener.watchVideo().next(), {
   name: "NotSupportedError",
 });
 const refused = client.sessions.video({ sessionId: "busy" });

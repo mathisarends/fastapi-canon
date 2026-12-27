@@ -48,8 +48,19 @@ const session = await api.trackers.video({ trackerId: 42 });
 video.srcObject = session.stream;
 stop.onclick = () => void session.close();
 await session.waitForFirstFrame({ timeoutMs: 5000 });
-const stats = await session.videoStats();
-console.log(stats?.codec, stats?.width, stats?.height);
+const watch = new AbortController();
+stopStats.onclick = () => watch.abort();
+try {
+  for await (const stats of session.watchVideo({
+    intervalMs: 1000,
+    stallTimeoutMs: 4000,
+    signal: watch.signal,
+  })) {
+    console.log(stats.codec, stats.width, stats.height);
+  }
+} catch (error) {
+  if (!watch.signal.aborted) throw error;
+}
 ```
 
 The call resolves when both peers connect and the primary track arrives. Pass `signal`,
@@ -60,9 +71,12 @@ The call resolves when both peers connect and the primary track arrives. Pass `s
 | Gate rejection or network loss during the handshake | `1006 signaling_failed` |
 | Setup timeout after gates | `1013 connection_timeout`. The viewer allows one extra second for transport unless you set `timeoutMs`. |
 | Declared failure after gates pass | `WebRtcError.code` and `.status` from the session's `errors` |
+| No decoded frame progress within optional `stallTimeoutMs` | `TimeoutError` ends the watcher. The session stays open. |
+| Normal close or shutdown | `watchVideo()` completes. Read `session.closed` for the reason. |
 | Failure during playback | `session.closed` with `closeCode`, `reason` and any declared `status` |
 
-`videoStats()` also returns `framesDecoded`, `megabitsPerSecond`, `bufferMs`, `decodeMs`,
+Call `videoStats()` once or use `watchVideo()` for periodic samples (default 1000 ms).
+Both report `framesDecoded`, `megabitsPerSecond`, `bufferMs`, `decodeMs`,
 `relayed` and `roundTripMs`. Use `getStats()` for the full report.
 
 ## Implement a peer

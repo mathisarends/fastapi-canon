@@ -16,6 +16,14 @@ async function watch(video: HTMLVideoElement, signal: AbortSignal) {
   video.srcObject = session.stream;
   await session.waitForFirstFrame({ timeoutMs: 5000, signal });
   const sample: ViewerVideoStats | undefined = await session.videoStats();
+  for await (const stats of session.watchVideo({
+    intervalMs: 1000,
+    stallTimeoutMs: 4000,
+    signal,
+  })) {
+    const current: ViewerVideoStats = stats;
+    if (current.framesDecoded) break;
+  }
   await session.close();
 
   await using viewer = await api.sessions.video(
