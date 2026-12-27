@@ -35,6 +35,9 @@ def runtime_files(
         )
     if "webrtc" in flags:
         files["src/runtime/webrtc.ts"] = env.get_template("app-webrtc.ts").render()
+        files["src/runtime/negotiation.ts"] = env.get_template(
+            "app-negotiation.ts"
+        ).render()
         files["src/runtime/media.ts"] = env.get_template("app-media.ts").render()
         files["src/runtime/video.ts"] = env.get_template("app-video.ts").render()
     return files

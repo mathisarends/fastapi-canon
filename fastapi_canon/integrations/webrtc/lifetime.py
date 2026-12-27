@@ -28,9 +28,7 @@ async def serve(
     try:
         async with expiry, deadline:
             await socket.send_text(encode(hello))
-            exchange = ExchangeSignals(
-                socket, peer, hello.offerer, deadline, timeout_seconds
-            )
+            exchange = ExchangeSignals(socket, peer, hello, deadline, timeout_seconds)
             await exchange()
     except WebSocketDisconnect:
         await _close(socket, 1011, "peer_failure")

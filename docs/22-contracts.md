@@ -159,6 +159,7 @@ Use each session's `parameters`, `query` and `errors` for signaling.
     "feature": "trackers",
     "path": "/trackers/talk",
     "offerer": "browser",
+    "renegotiation": true,
     "audio": "recvonly",
     "video": "sendonly",
     "parameters": {},
@@ -175,18 +176,21 @@ Other clients receive HTTP Problem Details before acceptance.
 
 | Message | Sender | Content |
 | --- | --- | --- |
-| `session` | Server, first | `iceServers` for `RTCPeerConnection`, `offerer`, `audio`, `video` |
+| `session` | Server, first | `iceServers`, `offerer`, `audio`, `video`, `renegotiation` (defaults to false) |
 | `offer`, `answer` | Both | `sdp` |
 | `candidate` | Both | The fields of `RTCIceCandidate.toJSON()` |
-| `ice_complete` | Both | Sent when gathering finishes |
+| `ice_complete` | Both | Ends gathering. A late end from the previous round before new candidates is ignored. |
 | `state` | Server | The peer's connection state |
+
+Keep the same offerer. Send each offer before its candidates. Early answerer
+candidates wait for the answer. Setup and recovery deadlines survive new rounds.
 
 | Code | Reason |
 | --- | --- |
 | 1000, 1001 | Normal end or shutdown, including the upstream reason |
 | 1002 | Malformed or out-of-order message |
 | 1003 | Binary frame |
-| 1008 | Expired credentials, or more than 256 ICE messages |
+| 1008 | Expired credentials, or more than 256 ICE messages per side per round |
 | 1009 | Browser frame over 128 KiB |
 | 1011 | Peer failure |
 | 1013 | Connection timeout |

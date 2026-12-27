@@ -38,12 +38,16 @@ async function watch(video: HTMLVideoElement, signal: AbortSignal) {
       },
     },
   );
+  await viewer.renegotiate();
+  await viewer.renegotiate({ iceRestart: true, timeoutMs: 2000 });
   const stats: RTCStatsReport = await viewer.getStats();
   const track: MediaStreamTrack = viewer.track;
   const receiver: RTCRtpReceiver = viewer.receiver;
   const state: RTCPeerConnectionState = viewer.state;
   const { closeCode, reason } = await viewer.closed;
   await using audio = await api.cameras.listen({ signal });
+  // @ts-expect-error This session receives offers from the server.
+  await audio.renegotiate();
   return {
     track,
     receiver,
@@ -71,15 +75,19 @@ void api.sessions.video({ sessionId: "s1", signal: AbortSignal.abort() });
 
 async function publish(audio: MediaStreamTrack, video: MediaStreamTrack) {
   const localTracks = { audio, video };
-  const upload: WebRtcSession = await api.cameras.upload({
+  const upload = await api.cameras.upload({
     localTracks: { video },
   });
   const sender: RTCRtpSender | undefined = upload.senders[0];
   await sender?.replaceTrack(video);
   // @ts-expect-error Uploads have no remote viewer track.
   upload.track;
-  await upload.close();
+  // @ts-expect-error This browser offerer allows only the initial negotiation.
+  await upload.renegotiate();
+  const base: WebRtcSession = upload;
+  await base.close();
   await using duplex = await api.cameras.talk({ localTracks });
+  await duplex.renegotiate({ iceRestart: true });
   const remote: MediaStreamTrack = duplex.track;
   await using optional = await api.cameras.watch(
     { cameraId: CameraId.parse(1), quality: "sd" },

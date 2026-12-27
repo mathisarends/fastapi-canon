@@ -35,7 +35,7 @@ from tests.fixtures.websocket_runtime import write_typescript_runtime
 def test_directions_keep_the_wire_contract_from_the_server_perspective() -> None:
     router = Router()
 
-    @router.webrtc("/talk", audio=Duplex(), video=Receive())
+    @router.webrtc("/talk", audio=Duplex(), video=Receive(), renegotiation=True)
     async def talk() -> AsyncIterator[Peer]:
         yield Viewer()
 
@@ -47,6 +47,10 @@ def test_directions_keep_the_wire_contract_from_the_server_perspective() -> None
         FastAPI()
     )
     sessions = export_contracts(app).documents["webrtc"]["sessions"]
+    assert {row["name"]: row["renegotiation"] for row in sessions} == {
+        "talk": True,
+        "screen": False,
+    }
     assert {row["name"]: (row["audio"], row["video"]) for row in sessions} == {
         "talk": ("sendrecv", "recvonly"),
         "screen": ("inactive", "sendonly"),
@@ -134,6 +138,7 @@ def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> 
         "name": "assets.watch",
         "path": "/api/v1/cameras/{camera_id}",
         "subprotocol": "canon.webrtc.v1",
+        "renegotiation": False,
         "parameters": {"camera_id": {"type": "integer"}},
         "query": {
             "quality": {

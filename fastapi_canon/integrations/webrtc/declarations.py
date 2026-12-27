@@ -114,6 +114,7 @@ class Session(IntegrationRoute):
     dependencies: tuple[Dependency, ...]
     raises: tuple[AnyError, ...]
     offerer: Offerer
+    renegotiation: bool
     audio: Direction
     video: Direction
 
@@ -173,6 +174,7 @@ def declare_session(
     audio: Direction,
     video: Direction,
     offerer: Offerer,
+    renegotiation: bool,
     requires: Requirements,
     raises: Sequence[AnyError],
 ) -> Session:
@@ -180,6 +182,8 @@ def declare_session(
         raise FeatureConfigurationError(
             'Use @router.webrtc("/path") with a path starting with /.'
         )
+    if not isinstance(renegotiation, bool):
+        raise FeatureConfigurationError("WebRTC renegotiation must be a boolean")
     if not inspect.isasyncgenfunction(factory):
         raise FeatureConfigurationError(
             "A WebRTC session must yield one Peer from an async generator"
@@ -198,6 +202,7 @@ def declare_session(
             (gates.dependencies[0], *router.dependencies, *gates.dependencies[1:]),
             gates.raises,
             _OFFERER_ADAPTER.validate_python(offerer),
+            renegotiation,
             audio,
             video,
         )
@@ -232,6 +237,7 @@ def _mount(
         credential_deadline(socket)
         hello = Hello(
             offerer=part.offerer,
+            renegotiation=part.renegotiation,
             audio=part.audio,
             video=part.video,
             ice_servers=servers,
@@ -260,6 +266,7 @@ def _mount(
             ice_provider=options.ice_servers if callable(options.ice_servers) else None,
             raises=part.raises,
             offerer=part.offerer,
+            renegotiation=part.renegotiation,
             audio=part.audio,
             video=part.video,
             connection_timeout_seconds=options.connection_timeout_seconds,

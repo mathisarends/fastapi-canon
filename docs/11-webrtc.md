@@ -90,7 +90,13 @@ Both report `framesDecoded`, `megabitsPerSecond`, `bufferMs`, `decodeMs`,
 | Omitted | Omit this kind |
 
 ```python
-@router.webrtc("/talk", audio=Receive(), video=Send(), offerer="browser")
+@router.webrtc(
+    "/talk",
+    audio=Receive(),
+    video=Send(),
+    offerer="browser",
+    renegotiation=True,
+)
 async def talk(trackers: Inject[Trackers]) -> AsyncIterator[Peer]:
     async with trackers.intercom() as peer:
         yield peer
@@ -109,6 +115,20 @@ async function intercom(microphone: MediaStreamTrack, signal: AbortSignal) {
 
 `WebRtcSession` exposes `senders`. Incoming media adds the `ViewerSession` methods.
 The caller owns local tracks and stops them.
+
+## Negotiate again
+
+Sessions accept one offer by default. Set `renegotiation=True` on each relay and
+worker that supports repeated offers. With `offerer="browser"`, await each answer.
+
+```ts
+await using call = await api.trackers.talk({ localTracks: { audio: microphone } });
+await call.renegotiate();
+await call.renegotiate({ iceRestart: true, timeoutMs: 5000 });
+```
+
+With `offerer="peer"`, yield another `Offer` from `events()`. The browser answers
+automatically. Restart ICE in the offering engine. Check media progress separately.
 
 ## Implement a peer
 

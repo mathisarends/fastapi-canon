@@ -140,12 +140,11 @@ def negotiation_deadline(socket: WebSocket) -> float:
 
 
 async def accept_peer(socket: WebSocket, peer: Peer, hello: Hello) -> float | None:
-    requested = (hello.offerer, hello.audio, hello.video)
-    if (
-        isinstance(peer, SignalingPeer)
-        and (peer.offerer, peer.audio, peer.video) != requested
-    ):
-        raise HTTPException(502, "Incompatible upstream WebRTC session")
+    if isinstance(peer, SignalingPeer):
+        requested = (hello.offerer, hello.audio, hello.video)
+        unsupported = hello.renegotiation and not peer.renegotiation
+        if unsupported or (peer.offerer, peer.audio, peer.video) != requested:
+            raise HTTPException(502, "Incompatible upstream WebRTC session")
     expires_at = credential_deadline(socket)
     await socket.accept(subprotocol=socket.scope.get(_PROTOCOL))
     return expires_at

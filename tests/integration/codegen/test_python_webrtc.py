@@ -190,6 +190,10 @@ async def test_python_webrtc_renews_a_denied_handshake_before_reading_the_greeti
     [
         "invalid",
         '{"type":"session","audio":"inactive","video":"sendonly","offerer":"peer","iceServers":[]}',
+        pytest.param(
+            '{"type":"session","audio":"inactive","video":"sendonly","offerer":"browser","iceServers":[]}',
+            id="worker-without-renegotiation",
+        ),
     ],
 )
 async def test_python_webrtc_rejects_bad_greetings_and_releases_the_connection(
@@ -199,8 +203,8 @@ async def test_python_webrtc_rejects_bad_greetings_and_releases_the_connection(
     worker = FastAPI()
     closed = asyncio.Event()
 
-    @worker.websocket("/api/v1/radio")
-    async def listen(socket: WebSocket) -> None:
+    @worker.websocket("/api/v1/sessions/test/video")
+    async def stream(socket: WebSocket) -> None:
         await socket.accept()
         await socket.send_text(greeting)
         if (await socket.receive())["type"] == "websocket.disconnect":
@@ -212,7 +216,7 @@ async def test_python_webrtc_rejects_bad_greetings_and_releases_the_connection(
         video_sdk.Service(base) as api,
     ):
         with pytest.raises(video_sdk.ProtocolError):
-            async with api.cameras.listen():
+            async with api.sessions.video(session_id="test"):
                 pytest.fail("invalid worker greeting")
         await closed.wait()
 

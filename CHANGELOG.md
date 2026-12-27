@@ -47,6 +47,13 @@ each server `recvonly` direction. They are optional for `sendrecv`. Stop local
 tracks in application code. Add `senders` to custom sessions. Align the server's
 media directions and offerer with the exported contract before connecting.
 
+Keep the single-offer default for peers that require a new connection to restart.
+To allow repeated offers, set `renegotiation=True` on the worker, then each relay.
+Keep one offerer and finish each round before starting another. Re-export
+`webrtc.json` and regenerate both clients. Add `offerer` and `renegotiate` to
+custom sessions. Only opted-in browser offerers can call
+`renegotiate({ iceRestart: true })`. Otherwise the method is undefined.
+
 ## 0.49.0 - 2026-12-27
 
 ### Breaking changes

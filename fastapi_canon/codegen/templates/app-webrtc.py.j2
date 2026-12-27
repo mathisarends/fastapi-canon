@@ -41,6 +41,7 @@ _SESSIONS = {
 {% for session in sessions %}
     {{ session.name | python_string }}: (
         {{ session.path | python_string }},
+        {{ "True" if session.get("renegotiation") is sameas true else "False" }},
         ({{ session.offerer | python_string }}, {{ session.audio | python_string }}, {{ session.video | python_string }}),
     ),
 {% endfor %}
@@ -129,7 +130,7 @@ class WebRTCClient:
         self._ensure_open()
         if not math.isfinite(open_timeout_seconds) or open_timeout_seconds <= 0:
             raise ValueError("open_timeout_seconds must be finite and positive")
-        path, expected = _SESSIONS[name]
+        path, renegotiation, expected = _SESSIONS[name]
         url = _url(self._base_url, path, parameters, query)
         async with AsyncExitStack() as stack:
             task = asyncio.create_task(self._open(stack, name, AuthContext("webrtc", url)))
@@ -158,7 +159,7 @@ class WebRTCClient:
             finally:
                 self._opening.discard(task)
             self._ensure_open()
-            if (peer.offerer, peer.audio, peer.video) != expected:
+            if (peer.offerer, peer.audio, peer.video) != expected or (renegotiation and not peer.renegotiation):
                 raise ProtocolError("WebRTC session differs from its contract")
             yield peer
 
