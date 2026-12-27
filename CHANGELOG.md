@@ -54,6 +54,22 @@ Keep one offerer and finish each round before starting another. Re-export
 custom sessions. Only opted-in browser offerers can call
 `renegotiate({ iceRestart: true })`. Otherwise the method is undefined.
 
+A worker whose startup fails exits with code 3. Update process supervisors that
+expect code 1 or 2.
+
+### Added
+
+- `fastapi-canon serve --reload` restarts on source changes. `--ws-ping-interval`,
+  `--ws-ping-timeout` and `--timeout-graceful-shutdown` set Uvicorn's timeouts.
+- [`fastapi_canon.cli.main([...])`](docs/21-public-api.md#commands-and-generated-artifacts)
+  runs a command from your own entry point.
+
+### Fixed
+
+- `fastapi-canon worker` logs a failed startup through the composition's `Logging`
+  with masked secrets.
+- Commands name the invalid fields when settings fail validation during import.
+
 ## 0.49.0 - 2026-12-27
 
 ### Breaking changes

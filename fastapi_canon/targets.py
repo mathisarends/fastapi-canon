@@ -10,6 +10,7 @@ from traceback import walk_tb
 from typing import Any
 
 from fastapi import FastAPI
+from pydantic import ValidationError
 
 from .errors import ConfigurationError, MissingDependencyError
 
@@ -157,9 +158,20 @@ def _load_error(action: str, error: BaseException, *, root: Path) -> Configurati
                 " Move runtime configuration into lifespan or runtime dependencies."
             )
     return ConfigurationError(
-        f"{action} ({type(error).__name__}){place}\n"
+        f"{action} ({type(error).__name__}){place}{_invalid_fields(error)}\n"
         f"The message is hidden because it can contain secrets.{advice}"
     )
+
+
+def _invalid_fields(error: BaseException) -> str:
+    if not isinstance(error, ValidationError):
+        return ""
+    issues = error.errors(include_url=False, include_context=False, include_input=False)
+    fields = dict.fromkeys(
+        f"{'.'.join(map(str, (error.title, *issue['loc'])))}: {issue['type']}"
+        for issue in issues
+    )
+    return "".join(f"\n  {field}" for field in fields)
 
 
 def _import_cause(error: ImportError) -> str | None:

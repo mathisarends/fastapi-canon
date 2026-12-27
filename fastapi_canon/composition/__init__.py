@@ -7,7 +7,7 @@ from .bundle import Bundle
 from .feature import ErrorOptions, Feature
 from .leadership import Lost
 from .reports import check_app, inspect_app
-from .runtime import server_logging, worker_app
+from .runtime import process_logging, server_logging, worker_app
 from .scopes import Scoped, ServiceScope, request_scope
 
 __all__ = [
@@ -23,6 +23,7 @@ __all__ = [
     "Worker",
     "check_app",
     "inspect_app",
+    "process_logging",
     "request_scope",
     "server_logging",
     "worker_app",

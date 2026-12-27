@@ -24,7 +24,9 @@ _MODULE = dedent(
 
     @router.get("/health")
     async def health() -> str:
-        return "ok"
+        from wording import status
+
+        return status
 
 
     @router.ws.method()
@@ -46,6 +48,7 @@ _MODULE = dedent(
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
     (tmp_path / "shop.py").write_text(_MODULE, encoding="utf-8")
+    (tmp_path / "wording.py").write_text('status = "ok"\n', encoding="utf-8")
     (tmp_path / "fastapi-canon.toml").write_text('app = "shop:app"\n', "utf-8")
     return tmp_path
 
@@ -96,6 +99,35 @@ def test_serve_uses_one_ephemeral_port_for_localhost(project: Path) -> None:
             response = connection.getresponse()
             assert (response.status, response.read()) == (200, b'"ok"')
             connection.close()
+
+
+@pytest.mark.skipif(
+    sys.platform == "win32",
+    reason="Uvicorn restarts with Ctrl+C on Windows, which needs an attached console",
+)
+def test_reload_restarts_the_server_after_a_source_change(project: Path) -> None:
+    with serving(project, "--reload") as process:
+        address = _address(_line_with(process, "running on"))
+        assert _health(address) == b'"ok"'
+        (project / "wording.py").write_text('status = "changed"\n', encoding="utf-8")
+        restarted = _line_with(process, "running on")
+        assert _health(address) == b'"changed"'
+    assert '"service":"shop-api"' in restarted
+
+
+def _line_with(process: subprocess.Popen[str], marker: str) -> str:
+    assert process.stdout is not None
+    return next(line for line in process.stdout if marker in line)
+
+
+def _address(line: str) -> str:
+    return line.split("http://")[1].split()[0].rstrip('",')
+
+
+def _health(address: str) -> bytes:
+    connection = HTTPConnection(address, timeout=30)
+    connection.request("GET", "/health")
+    return connection.getresponse().read()
 
 
 @pytest.mark.parametrize(

@@ -213,6 +213,12 @@ from fastapi_canon.logging import (
 )
 ```
 
+[Commands](#commands-and-generated-artifacts)
+
+```python
+from fastapi_canon.cli import main
+```
+
 [Tracing](10-observability.md)
 
 ```python
@@ -369,4 +375,18 @@ fastapi-canon contracts export --output-dir contracts
 fastapi-canon generate
 fastapi-canon db tables
 fastapi-canon skill install
+```
+
+| `serve` option | Effect |
+| --- | --- |
+| `--reload` | Restarts on changes below the project directory |
+| `--ws-ping-interval 5`, `--ws-ping-timeout 5` | Seconds between WebSocket pings and for the pong |
+| `--timeout-graceful-shutdown 35` | Seconds to wait for open connections on shutdown |
+
+Run a command from your own entry point:
+
+```python
+from fastapi_canon.cli import main
+
+raise SystemExit(main(["worker", "runner", "--app", "shop.app:app"]))
 ```
