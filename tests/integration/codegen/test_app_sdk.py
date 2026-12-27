@@ -32,6 +32,7 @@ from tests.fixtures.app_sdk_problems import app as problem_app
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets, mixed
 from tests.fixtures.app_sdk_variables import app as variables
+from tests.fixtures.app_sdk_webrtc import app as video_app
 from tests.fixtures.http_retries import app as retry_app
 from tests.fixtures.http_statuses import app as reports
 from tests.fixtures.server import serve
@@ -994,7 +995,7 @@ def test_viewer_rejects_duplicate_typescript_parameters(tmp_path: Path) -> None:
         generate(load_config(config), offline=True)
 
 
-def test_generated_viewer_paths_options_and_cancellation(tmp_path: Path) -> None:
+async def test_generated_viewer_paths_options_and_cancellation(tmp_path: Path) -> None:
     config = _project(tmp_path)
     config.write_text(
         config.read_text(encoding="utf-8").replace(
@@ -1008,7 +1009,10 @@ def test_generated_viewer_paths_options_and_cancellation(tmp_path: Path) -> None
         generate(load_config(config), offline=True, check=True)[1].status == "current"
     )
     _build(tmp_path, "viewer-consumer.ts")
-    runtime = _node(tmp_path, "viewer.mjs")
+    async with asyncio.timeout(30), serve(video_app) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "viewer.mjs", base.replace("ws://", "http://")
+        )
     assert runtime.returncode == 0, runtime.stderr
 
 

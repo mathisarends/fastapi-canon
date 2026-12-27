@@ -35,12 +35,27 @@ assert.deepEqual(paths, [
   "wss://example.test/gateway/api/v1/radio",
 ]);
 
+const live = createClient({ baseUrl: process.argv[2] });
+globalThis.MediaStream = class {
+  getTracks() {
+    return [];
+  }
+};
+await assert.rejects(live.sessions.video({ sessionId: "busy" }), {
+  name: "WebRtcError",
+  code: "video_unavailable",
+  status: 503,
+  closeCode: 1013,
+});
+await live.close();
+
 const opened = [];
 const peers = [];
 globalThis.WebSocket = class {
   sent = [];
   closes = 0;
-  constructor(url) {
+  constructor(url, protocol) {
+    assert.equal(protocol, "canon.webrtc.v1");
     this.url = url;
     opened.push(this);
   }
@@ -338,6 +353,23 @@ assert.equal(await listener.videoStats(), undefined);
 await assert.rejects(listener.waitForFirstFrame(), {
   name: "NotSupportedError",
 });
+const refused = client.sessions.video({ sessionId: "busy" });
+await tick();
+opened.at(-1).onclose({ code: 1013, reason: "video_unavailable" });
+await assert.rejects(refused, {
+  name: "WebRtcError",
+  code: "video_unavailable",
+  status: 503,
+  closeCode: 1013,
+});
+const mismatched = client.sessions.video({ sessionId: "busy" });
+await tick();
+opened.at(-1).onclose({ code: 1011, reason: "video_unavailable" });
+await assert.rejects(mismatched, { name: "WebRtcError", status: undefined });
+const unrelated = client.cameras.listen();
+await tick();
+opened.at(-1).onclose({ code: 1013, reason: "video_unavailable" });
+await assert.rejects(unrelated, { name: "WebRtcError", status: undefined });
 await client.close();
 
 const conflict = createClient({

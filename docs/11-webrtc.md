@@ -1,7 +1,6 @@
 # 11. WebRTC signaling
 
-Connect a browser to a WebRTC peer that your application owns. Canon carries the signaling.
-Media flows directly between the peers.
+Canon carries signaling. Media flows between the peers.
 
 ```console
 uv run --frozen uvicorn examples.webrtc.app:app
@@ -10,8 +9,6 @@ uv run --frozen uvicorn examples.webrtc.app:app
 Open [the local viewer](http://127.0.0.1:8000) and select **Connect**.
 
 ## Subscribe to a tracker
-
-Yield one peer per viewer:
 
 ```python
 from collections.abc import AsyncIterator
@@ -55,8 +52,15 @@ const stats = await session.videoStats();
 console.log(stats?.codec, stats?.width, stats?.height);
 ```
 
-The call resolves when both peers connect and the primary track arrives. Pass `signal`, `timeoutMs`, `onTrack` or
-`iceTransportPolicy: "relay"` as the second argument. Await `session.closed` for the close code.
+The call resolves when both peers connect and the primary track arrives. Pass `signal`,
+`timeoutMs`, `onTrack` or `iceTransportPolicy: "relay"` as options. Await `session.closed` for the close code.
+
+| Failure | Viewer result |
+| --- | --- |
+| Gate rejection or network loss during the handshake | `1006 signaling_failed` |
+| Setup timeout after gates | `1013 connection_timeout`. The viewer allows one extra second for transport unless you set `timeoutMs`. |
+| Declared failure after gates pass | `WebRtcError.code` and `.status` from the session's `errors` |
+| Failure during playback | `session.closed` with `closeCode`, `reason` and any declared `status` |
 
 `videoStats()` also returns `framesDecoded`, `megabitsPerSecond`, `bufferMs`, `decodeMs`,
 `relayed` and `roundTripMs`. Use `getStats()` for the full report.
@@ -151,6 +155,9 @@ async def check_video() -> None:
 ```
 
 ## Wire messages
+
+The generated browser requests `canon.webrtc.v1` to receive declared setup errors by close frame.
+Other clients receive HTTP Problem Details before acceptance.
 
 | Message | Sender | Content |
 | --- | --- | --- |

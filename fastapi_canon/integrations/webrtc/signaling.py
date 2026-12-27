@@ -32,6 +32,7 @@ from .peer import (
 _MAX_BYTES = 128 * 1024
 _MAX_CANDIDATES = 256
 _SIGNAL_ADAPTER = TypeAdapter(Signal)
+SUBPROTOCOL = "canon.webrtc.v1"
 
 
 type Offerer = Literal["peer", "browser"]

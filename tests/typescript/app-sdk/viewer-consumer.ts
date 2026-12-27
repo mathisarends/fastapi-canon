@@ -1,5 +1,7 @@
 import {
+  CameraId,
   createClient,
+  problemCodes,
   type ViewerSession,
   type ViewerVideoStats,
 } from "./dist/index.js";
@@ -8,7 +10,7 @@ const api = createClient({ baseUrl: "/" });
 
 async function watch(video: HTMLVideoElement, signal: AbortSignal) {
   const session: ViewerSession = await api.cameras.watch({
-    cameraId: 42,
+    cameraId: CameraId.parse(42),
     quality: "hd",
   });
   video.srcObject = session.stream;
@@ -48,11 +50,12 @@ async function watch(video: HTMLVideoElement, signal: AbortSignal) {
 
 // @ts-expect-error Path arguments are required.
 void api.sessions.video();
-// @ts-expect-error Camera IDs are numbers.
-void api.cameras.watch({ cameraId: "42", quality: "hd" });
+const unavailable: "video_unavailable" = problemCodes.videoUnavailable;
+// @ts-expect-error A raw number is not a CameraId.
+void api.cameras.watch({ cameraId: 42, quality: "hd" });
 // @ts-expect-error Quality is required.
-void api.cameras.watch({ cameraId: 42 });
+void api.cameras.watch({ cameraId: CameraId.parse(42) });
 // @ts-expect-error Only the declared qualities are accepted.
-void api.cameras.watch({ cameraId: 42, quality: "high" });
+void api.cameras.watch({ cameraId: CameraId.parse(42), quality: "high" });
 // @ts-expect-error Transport options are separate from path parameters.
 void api.sessions.video({ sessionId: "s1", signal: AbortSignal.abort() });

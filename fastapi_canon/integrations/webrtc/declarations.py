@@ -41,9 +41,10 @@ from .admission import (
     negotiation_deadline,
     opening,
     resolver_after_gates,
+    select_protocol,
     session_check_name,
 )
-from .contract import MountedSession, PeerFactory, session_name
+from .contract import MountedSession, PeerFactory, session_errors, session_name
 from .lifetime import serve
 from .signaling import (
     Direction,
@@ -223,9 +224,10 @@ def _mount(
     path = router.prefix + part.path
     issue_servers = resolver_after_gates(path, source)
     open_peer = resolver_after_gates(path, part.factory)
-    errors = ErrorRegistry(errors=part.raises)
+    errors = session_errors(path, part.raises)
 
     async def endpoint(socket: WebSocket) -> None:
+        select_protocol(socket)
         servers = await issue_servers(socket)
         await finish_admission(socket)
         credential_deadline(socket)
@@ -248,7 +250,7 @@ def _mount(
         )
 
     endpoint.__dict__["__canon_admission__"] = opening(
-        options.connection_timeout_seconds
+        options.connection_timeout_seconds, errors
     )
     attach_route(
         endpoint,
@@ -256,6 +258,8 @@ def _mount(
             feature=feature,
             name=part.name,
             factory=part.factory,
+            ice_provider=options.ice_servers if callable(options.ice_servers) else None,
+            raises=part.raises,
             offerer=part.offerer,
             audio=part.audio,
             video=part.video,

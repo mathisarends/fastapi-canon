@@ -4,7 +4,7 @@ import pytest
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI, WebSocket
 
-from fastapi_canon import Composition, Feature, Inject, Router, gate, inspect_app
+from fastapi_canon import Composition, Error, Feature, Inject, Router, gate, inspect_app
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import IceServer, Peer, WebRTC
 
@@ -192,6 +192,14 @@ def test_signaling_cannot_shadow_existing_websocket(prefix: str) -> None:
 def test_turn_requires_credentials() -> None:
     with pytest.raises(ValueError, match="TURN requires"):
         IceServer(urls="turns:relay.test:443?transport=tcp")
+
+
+def test_inherited_error_must_fit_a_close_reason() -> None:
+    busy = Error(error=TimeoutError, code="a" * 124, status=503)
+    parent = Router(raises=[busy], include=[viewers()])
+    feature = Feature(name="trackers", routers=[parent])
+    with pytest.raises(FeatureConfigurationError, match="123"):
+        Composition(features=[feature]).build(FastAPI())
 
 
 @pytest.mark.parametrize("seconds", [0, float("inf"), float("nan")])

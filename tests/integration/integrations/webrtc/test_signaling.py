@@ -12,6 +12,7 @@ from fastapi import Depends, FastAPI, WebSocketDisconnect
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from starlette.requests import HTTPConnection
+from websockets import Subprotocol
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
@@ -309,6 +310,40 @@ async def test_declared_error_rejects_before_acceptance() -> None:
         assert body is not None
         assert json.loads(body)["code"] == "busy"
         assert b"private" not in body
+
+
+async def test_browser_can_read_a_declared_worker_refusal_after_gates() -> None:
+    protocol = Subprotocol("canon.webrtc.v1")
+    router = Router()
+    busy = Error(error=Denied, status=503, code="worker_busy")
+
+    @gate()
+    def allowed(tracker: str) -> bool:
+        return tracker != "private"
+
+    @router.webrtc("/view/{tracker}", requires=allowed, raises=[busy])
+    async def watch(tracker: str) -> AsyncIterator[Peer]:
+        if tracker == "busy":
+            raise Denied("private tracker URL")
+        yield Viewer()
+
+    feature = Feature(name="tracker", routers=[router])
+    app = Composition(features=[feature]).build(FastAPI())
+    async with asyncio.timeout(10), serve(app) as base:
+        with pytest.raises(InvalidStatus) as denied:
+            await connect(f"{base}/view/private", subprotocols=[protocol])
+        assert denied.value.response.status_code == 403
+        with pytest.raises(InvalidStatus) as ordinary:
+            await connect(f"{base}/view/busy")
+        assert ordinary.value.response.status_code == 503
+        async with connect(f"{base}/view/busy", subprotocols=[protocol]) as client:
+            assert client.subprotocol == protocol
+            with pytest.raises(ConnectionClosed):
+                await client.recv()
+            assert (client.close_code, client.close_reason) == (1013, "worker_busy")
+        async with connect(f"{base}/view/free", subprotocols=[protocol]) as client:
+            assert client.subprotocol == protocol
+            assert json.loads(await client.recv())["type"] == "session"
 
 
 async def test_declared_error_after_acceptance_closes_with_its_code() -> None:
@@ -659,9 +694,7 @@ async def test_connection_budget_starts_before_the_first_gate() -> None:
         assert not opened.is_set()
 
 
-async def test_ice_provider_cannot_hold_the_handshake_open() -> None:
-    cancelled = asyncio.Event()
-
+def _blocking_ice_provider(cancelled: asyncio.Event) -> FastAPI:
     async def servers() -> list[IceServer]:
         try:
             await asyncio.Event().wait()
@@ -675,14 +708,34 @@ async def test_ice_provider_cannot_hold_the_handshake_open() -> None:
     async def watch() -> AsyncIterator[Peer]:
         yield Viewer()
 
-    app = Composition(
+    return Composition(
         features=[Feature(name="tracker", routers=[router])],
         webrtc=WebRTC(ice_servers=servers, connection_timeout_seconds=0.1),
     ).build(FastAPI())
-    async with asyncio.timeout(3), InMemorySocketFactory(app) as connect:
+
+
+async def test_ice_provider_cannot_hold_the_handshake_open() -> None:
+    cancelled = asyncio.Event()
+    async with (
+        asyncio.timeout(3),
+        InMemorySocketFactory(_blocking_ice_provider(cancelled)) as connect,
+    ):
         with pytest.raises(HandshakeRejected) as rejected:
             await connect("/watch")
         assert rejected.value.status_code == 503
+        assert cancelled.is_set()
+
+
+async def test_browser_receives_an_ice_provider_timeout() -> None:
+    cancelled = asyncio.Event()
+    async with (
+        asyncio.timeout(3),
+        InMemorySocketFactory(_blocking_ice_provider(cancelled)) as connect,
+    ):
+        socket = await connect("/watch", subprotocols=["canon.webrtc.v1"])
+        with pytest.raises(Disconnect):
+            await socket.recv()
+        assert (socket.close_code, socket.close_reason) == (1013, "connection_timeout")
         assert cancelled.is_set()
 
 
