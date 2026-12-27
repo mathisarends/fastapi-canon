@@ -5,14 +5,14 @@ from typing import NamedTuple
 from fastapi_canon.codegen.errors import ClientNameError, UnsupportedContractError
 from fastapi_canon.codegen.features import FeaturePath, directory
 from fastapi_canon.codegen.identifiers import schema_name
-from fastapi_canon.codegen.models import AUTH_TYPES, SdkModels
+from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.codegen.openapi import problem_uri
 from fastapi_canon.codegen.operations import SdkOperations
 from fastapi_canon.codegen.templating import python_import
 
 from .declarations import Declarations, Module
 from .http import ProblemType
-from .transports import PythonTransports, runtime_exports
+from .transports import PythonTransports, protocol_exports, transport_exports
 
 
 class ExceptionType(NamedTuple):
@@ -113,7 +113,7 @@ class Exports:
             imports += [
                 "from pydantic import TypeAdapter",
                 "",
-                f"from {root}transport.problem import ProblemError",
+                f"from {root}transport import ProblemError",
             ]
         for error in sorted(self._errors[path]):
             models.add(error.model)
@@ -168,9 +168,9 @@ class Exports:
     ) -> dict[str, str]:
         features = self.models.features
         files = {}
-        runtime = runtime_exports(transports.flags, webrtc_errors)
-        runtime["auth"] = tuple(sorted(AUTH_TYPES))
-        files["transport/__init__.py"] = facade(runtime)
+        shared = transport_exports(transports.flags)
+        protocols = protocol_exports(transports.flags, webrtc_errors)
+        files["transport/__init__.py"] = facade(shared)
         locations = self.models.locations
         for path, children in sorted(features.children.items()):
             groups: dict[str, list[str]] = defaultdict(list)
@@ -178,8 +178,10 @@ class Exports:
                 groups["client"].append(schema_name(path[-1]) + "Client")
             else:
                 groups["client"].append(client)
-                for exports in runtime.values():
+                for exports in shared.values():
                     groups["transport"].extend(exports)
+                for protocol, exports in protocols.items():
+                    groups[f"transport.{protocol}"].extend(exports)
             for name, module in locations.items():
                 if module.path == path:
                     groups[module.name].append(name)

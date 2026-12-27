@@ -3,16 +3,18 @@ from .client import AutomationClient
 from .transport import (
     ApiError,
     AuthContext,
-    BinaryStreamTimeoutError,
     ClientAuth,
-    ClientTransport,
-    ConnectionName,
-    Endpoint,
     Problem,
     ProblemError,
     ProtocolError,
     TransportError,
     ValidationIssue,
+)
+from .transport.websocket import (
+    BinaryStreamTimeoutError,
+    ClientTransport,
+    ConnectionName,
+    Endpoint,
     WebSocketAdapter,
     WebSocketClientCall,
     WebSocketClientCallOutcome,

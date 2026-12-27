@@ -59,14 +59,14 @@ async def test_python_typed_socket_round_trip(
         assert await client.messages.health()
         async with client.messages.ping() as socket:
             with pytest.raises(ValueError, match="outgoing"):
-                await socket.send(ping_client.Pong(value=0))
-            await socket.send(ping_client.Ping(value=41))
+                await socket.send(ping_client.messages.Pong(value=0))
+            await socket.send(ping_client.messages.Ping(value=41))
             response = await socket.receive()
-            assert isinstance(response, ping_client.Pong)
+            assert isinstance(response, ping_client.messages.Pong)
             assert response.value == 42
         async with client.messages.session() as socket:
             assert (await socket.receive()).value == 0
-            await socket.send(ping_client.Ping(value=41))
+            await socket.send(ping_client.messages.Ping(value=41))
             assert (await socket.receive()).value == 41
             assert (await socket.receive()).value == 42
 
@@ -119,7 +119,8 @@ def test_python_sdk_preserves_message_types(tmp_path: Path) -> None:
     source.write_text(
         """
 from typing import assert_type
-from ping_client import Ping, Pong, TypedSocketClient
+from ping_client import TypedSocketClient
+from ping_client.messages import Ping, Pong
 
 async def consume(client: TypedSocketClient) -> None:
     async with client.messages.ping() as socket:

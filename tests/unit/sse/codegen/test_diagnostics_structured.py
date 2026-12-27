@@ -161,11 +161,11 @@ def test_strict_reports_accepts_reviewed_limits_and_rejects_changed_constraints(
     assert all(
         item["accepted"] for item in json.loads(report.read_text())["diagnostics"]
     )
-    original = (output / "models.py").read_bytes()
+    original = (output / "events.py").read_bytes()
     document["paths"]["/events"]["get"]["parameters"][0]["schema"]["format"] = "email"
     save_contract(tmp_path, "openapi", document)
     assert run_generate(tmp_path, {"sdk": sdk}) == 2
-    assert (output / "models.py").read_bytes() == original
+    assert (output / "events.py").read_bytes() == original
     assert any(
         item["value"] == "email"
         for item in json.loads(report.read_text())["diagnostics"]

@@ -22,16 +22,14 @@ from .transport import (
     ApiError,
     AuthContext,
     ClientAuth,
-    EventStreamError,
-    EventStreamParseError,
     HttpError,
     Problem,
     ProblemError,
     ProtocolError,
-    RequestOptions,
     TransportError,
     ValidationIssue,
 )
+from .transport.sse import EventStreamError, EventStreamParseError, RequestOptions
 
 __all__ = [
     "ApiError",

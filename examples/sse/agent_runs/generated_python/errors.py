@@ -1,7 +1,7 @@
 from pydantic import TypeAdapter
 
 from .models import InternalServerProblem, RequestValidationProblem
-from .transport.problem import ProblemError
+from .transport import ProblemError
 
 
 class InternalServerError(ProblemError[InternalServerProblem]):

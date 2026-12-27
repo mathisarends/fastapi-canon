@@ -537,8 +537,7 @@ def test_export_and_generate_python_client(sdk_root: Path) -> None:
     missing = [name for name in GENERATED_PROBLEM_MODELS if name not in source]
     assert missing == []
     sdk = importlib.import_module("sdk")
-    models = importlib.import_module("sdk.models")
-    event = models.RunCompleted(type="run.completed", run_id=1)
+    event = sdk.RunCompleted(type="run.completed", run_id=1)
     assert event.run_id == 1
 
     async def consume() -> None:
@@ -561,7 +560,7 @@ def test_export_and_generate_python_client(sdk_root: Path) -> None:
                 async for event in client.create_run_events(
                     run_id=7,
                     authorization="Bearer demo",
-                    body=models.RunRequest(steps=2),
+                    body=sdk.RunRequest(steps=2),
                 )
             ]
             assert len(posted) == 3
@@ -574,7 +573,7 @@ def test_export_and_generate_python_client(sdk_root: Path) -> None:
                     )
                 ]
             assert raised.value.problem.status == 404
-            assert isinstance(raised.value.problem, models.RunNotFoundProblem)
+            assert isinstance(raised.value.problem, sdk.RunNotFoundProblem)
             assert raised.value.problem.code == "run_not_found"
 
     asyncio.run(consume())

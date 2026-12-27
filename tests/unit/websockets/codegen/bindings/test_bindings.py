@@ -324,11 +324,10 @@ def test_generate_loads_bindings_next_to_the_config(
     with forgotten_modules("local_echo_binding"):
         assert run_generate(tmp_path, {"sdk": sdk}) == 0
         assert run_generate(tmp_path, {"sdk": sdk}, "--check") == 0
-    namespace = (
-        tmp_path / "echo_client" / "websocket" / "namespaces" / "echo.py"
-    ).read_text()
+    websocket = tmp_path / "echo_client" / "transport" / "websocket"
+    namespace = (websocket / "namespaces" / "echo.py").read_text()
     assert "AbstractAsyncContextManager[_socket_binding_echo.EchoSession]" in namespace
-    assert (tmp_path / "echo_client" / "websocket" / "bindings" / "echo.py").exists()
+    assert (websocket / "bindings" / "echo.py").exists()
     assert str(tmp_path) not in sys.path
 
 

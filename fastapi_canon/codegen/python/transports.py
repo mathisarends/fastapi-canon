@@ -2,7 +2,7 @@ from collections.abc import Iterable, Set
 
 from fastapi_canon.codegen import TargetConfig
 from fastapi_canon.codegen.identifiers import python_identifier
-from fastapi_canon.codegen.models import websocket_types
+from fastapi_canon.codegen.models import AUTH_TYPES, websocket_types
 from fastapi_canon.codegen.openapi import PythonModels
 from fastapi_canon.codegen.problems import python_problem_runtime, websocket_errors
 from fastapi_canon.sse.codegen import Contract, generate_python
@@ -77,12 +77,15 @@ __all__ = ["Client", "EventStreamError", "EventStreamParseError", "RequestOption
         )
 
 
-def runtime_exports(
+def transport_exports(flags: Set[str]) -> dict[str, tuple[str, ...]]:
+    problems = (*_ROOT, "HttpError") if flags & {"http", "webrtc"} else _ROOT
+    return {"auth": tuple(sorted(AUTH_TYPES)), "problem": problems}
+
+
+def protocol_exports(
     flags: Set[str], webrtc_errors: Iterable[str]
 ) -> dict[str, tuple[str, ...]]:
-    groups: dict[str, tuple[str, ...]] = {"problem": _ROOT}
-    if flags & {"http", "webrtc"}:
-        groups["problem"] = (*_ROOT, "HttpError")
+    groups: dict[str, tuple[str, ...]] = {}
     if "webrtc" in flags:
         groups["webrtc"] = ("SignalingPeer", *webrtc_errors)
     if "sse" in flags:
