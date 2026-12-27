@@ -1,6 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from time import time
 from typing import Annotated, Any
 
@@ -16,6 +16,7 @@ from starlette.routing import compile_path
 from fastapi_canon.diagnostics import CheckIssue, CheckResult, qualified_name
 from fastapi_canon.integration import EXTERNAL_CONTAINER, RouteContext
 from fastapi_canon.routing import (
+    admission_scope,
     admission_services,
     gate_scope,
     injected_services,
@@ -25,6 +26,7 @@ from .peer import Peer
 from .remote import SignalingPeer
 from .signaling import Hello
 
+_OPENING = "fastapi_canon.webrtc.opening"
 _HINTS = {
     Scope.SESSION: (
         "Provide the service at APP or SESSION scope or inject a short service scope."
@@ -87,19 +89,37 @@ def resolver_after_gates(
     return resolve
 
 
-@asynccontextmanager
-async def opening(timeout_seconds: float) -> AsyncGenerator[float, None]:
-    connect_by = asyncio.get_running_loop().time() + timeout_seconds
-    deadline = asyncio.timeout_at(connect_by)
-    try:
-        async with deadline:
-            yield connect_by
-    except TimeoutError:
-        if deadline.expired():
-            raise HTTPException(
-                503, "The WebRTC session did not open in time"
-            ) from None
-        raise
+def opening(
+    timeout_seconds: float,
+) -> Callable[[WebSocket], AbstractAsyncContextManager[None]]:
+    @asynccontextmanager
+    async def admit(socket: WebSocket) -> AsyncGenerator[None]:
+        if _OPENING in socket.scope:
+            yield
+            return
+        deadline = asyncio.timeout(timeout_seconds)
+        socket.scope[_OPENING] = deadline
+        try:
+            async with deadline, admission_scope(socket):
+                yield
+        except TimeoutError:
+            if deadline.expired():
+                raise HTTPException(
+                    503, "The WebRTC session did not open in time"
+                ) from None
+            raise
+        finally:
+            del socket.scope[_OPENING]
+
+    return admit
+
+
+def negotiation_deadline(socket: WebSocket) -> float:
+    opening: asyncio.Timeout = socket.scope[_OPENING]
+    connect_by = opening.when()
+    assert connect_by is not None
+    opening.reschedule(None)
+    return connect_by
 
 
 async def accept_peer(socket: WebSocket, peer: Peer, hello: Hello) -> float | None:

@@ -311,6 +311,29 @@ async def test_declared_error_rejects_before_acceptance() -> None:
         assert b"private" not in body
 
 
+async def test_declared_error_after_acceptance_closes_with_its_code() -> None:
+    router = Router()
+    unavailable = Error(error=Denied, status=503, code="capture_unavailable")
+
+    class FailedCapture(Viewer):
+        async def set_remote_description(self, description: Offer | Answer) -> None:
+            raise Denied("private engine error")
+
+    @router.webrtc("/view", offerer="browser", raises=[unavailable])
+    async def watch() -> AsyncIterator[Peer]:
+        yield FailedCapture()
+
+    feature = Feature(name="tracker", routers=[router])
+    app = Composition(features=[feature]).build(FastAPI())
+    async with asyncio.timeout(5), InMemorySocketFactory(app) as connect:
+        socket = await connect("/view")
+        await socket.recv()
+        await socket.send('{"type":"offer","sdp":"viewer"}')
+        with pytest.raises(Disconnect):
+            await socket.recv()
+        assert (socket.close_code, socket.close_reason) == (1013, "capture_unavailable")
+
+
 async def test_connected_viewer_cannot_outlive_its_credentials() -> None:
     viewer = Viewer()
 
@@ -603,6 +626,37 @@ async def test_busy_ice_is_cancelled_and_the_backlog_discarded(
         assert (socket.close_code, socket.close_reason) == (code, reason)
         assert peer.closed.is_set()
         assert applied == [IceCandidate(candidate="first", sdp_mid="0")]
+
+
+async def test_connection_budget_starts_before_the_first_gate() -> None:
+    cancelled = asyncio.Event()
+    opened = asyncio.Event()
+
+    @gate()
+    async def authorize() -> bool:
+        try:
+            await asyncio.Event().wait()
+            return True
+        finally:
+            cancelled.set()
+
+    router = Router(requires=authorize)
+
+    @router.webrtc("/watch")
+    async def watch() -> AsyncIterator[Peer]:
+        opened.set()
+        yield Viewer()
+
+    app = Composition(
+        features=[Feature(name="tracker", routers=[router])],
+        webrtc=WebRTC(connection_timeout_seconds=0.1),
+    ).build(FastAPI())
+    async with asyncio.timeout(3), InMemorySocketFactory(app) as connect:
+        with pytest.raises(HandshakeRejected) as rejected:
+            await connect("/watch")
+        assert rejected.value.status_code == 503
+        assert cancelled.is_set()
+        assert not opened.is_set()
 
 
 async def test_ice_provider_cannot_hold_the_handshake_open() -> None:

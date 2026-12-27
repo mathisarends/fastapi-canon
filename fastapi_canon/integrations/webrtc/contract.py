@@ -1,4 +1,4 @@
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -13,7 +13,10 @@ from fastapi_canon.integration import IntegrationRoute, attached_route
 from fastapi_canon.traversal import query_inputs
 from fastapi_canon.validation import is_operation_name, operation_name_error
 
+from .peer import Peer
 from .signaling import Direction, Offerer
+
+type PeerFactory = Callable[..., AsyncIterator[Peer]]
 
 
 def session_name(namespace: str | None, name: str) -> str:
@@ -67,7 +70,7 @@ class WebRTCExporter:
 class MountedSession(IntegrationRoute):
     feature: str
     name: str
-    factory: Callable[..., object]
+    factory: PeerFactory
     offerer: Offerer
     audio: Direction
     video: Direction

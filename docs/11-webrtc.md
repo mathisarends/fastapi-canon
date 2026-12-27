@@ -41,7 +41,8 @@ app = Composition(features=[feature]).build(FastAPI())
 
 - [Gates](15-authentication.md) run before ICE credentials are issued.
 - Inject APP or SESSION services. Release the viewer in `finally` or `async with`.
-- Setup must finish within 10 seconds, or the viewer gets a 503 or close code 1013.
+- Gates, ICE issuance, peer setup and negotiation share `connection_timeout_seconds`
+  (default 10). Disconnection starts a fresh recovery timeout.
 
 ## Watch from TypeScript
 
@@ -54,7 +55,7 @@ const stats = await session.videoStats();
 console.log(stats?.codec, stats?.width, stats?.height);
 ```
 
-The call resolves when the first track arrives. Pass `signal`, `timeoutMs`, `onTrack` or
+The call resolves when both peers connect and the primary track arrives. Pass `signal`, `timeoutMs`, `onTrack` or
 `iceTransportPolicy: "relay"` as the second argument. Await `session.closed` for the close code.
 
 `videoStats()` also returns `framesDecoded`, `megabitsPerSecond`, `bufferMs`, `decodeMs`,
@@ -67,10 +68,12 @@ class EnginePeer(Peer):
     async def events(self) -> AsyncIterator[PeerEvent]:
         yield Offer(sdp=await self.engine.create_offer())
         async for candidate in self.engine.candidates():
-            yield IceCandidate(candidate=candidate)
+            yield IceCandidate(candidate=candidate, sdp_mline_index=0)
         yield IceComplete()
         await self.engine.connected()
         yield ConnectionState.CONNECTED
+        async for state in self.engine.state_changes():
+            yield state
 
     async def set_remote_description(self, description: Offer | Answer) -> None:
         await self.engine.apply(description.sdp)
@@ -81,6 +84,9 @@ class EnginePeer(Peer):
 
 The peer offers by default. Set `offerer="browser"` for an answering backend. Declare `audio`
 and `video` as `sendonly`, `recvonly`, `sendrecv` or `inactive`.
+
+End `events()` on release. Yield `ConnectionState.FAILED` on failure or raise a declared
+error to send its code as the close reason.
 
 ## Configure ICE servers
 
@@ -128,7 +134,8 @@ async def view(session_id: int, workers: Inject[Workers]) -> AsyncIterator[Peer]
         yield await signaling_peer(send=worker.send, receive=worker.recv)
 ```
 
-Match the upstream `offerer`, `audio` and `video`. Test a route in process the same way:
+Match the upstream `offerer`, `audio` and `video`. Inspect `peer.close_code` and
+`peer.close_reason` after a remote close.
 
 ```python
 from fastapi_canon.integrations.webrtc import Answer, Offer, signaling_peer
@@ -155,6 +162,7 @@ async def check_video() -> None:
 
 | Code | Reason |
 | --- | --- |
+| 1000, 1001 | Normal end or shutdown, including the upstream reason |
 | 1002 | Malformed or out-of-order message |
 | 1003 | Binary frame |
 | 1008 | Expired credentials, or more than 256 ICE messages |

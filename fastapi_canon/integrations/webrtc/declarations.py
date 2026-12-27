@@ -3,7 +3,7 @@ from __future__ import annotations
 import inspect
 import math
 import re
-from collections.abc import AsyncIterator, Awaitable, Callable, Sequence
+from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import ClassVar
 
@@ -29,7 +29,6 @@ from fastapi_canon.routing import (
     HttpRouter,
     Requirements,
     admission_requirements,
-    admission_scope,
     finish_admission,
     gate_names,
 )
@@ -39,23 +38,22 @@ from .admission import (
     accept_peer,
     check_session,
     credential_deadline,
+    negotiation_deadline,
     opening,
     resolver_after_gates,
     session_check_name,
 )
-from .contract import MountedSession, session_name
-from .peer import Peer
+from .contract import MountedSession, PeerFactory, session_name
+from .lifetime import serve
 from .signaling import (
     Direction,
     Hello,
     IceServer,
     Offerer,
-    serve,
 )
 
 type _Servers = Sequence[IceServer]
 type _Source = Callable[..., _Servers | Awaitable[_Servers]]
-type _Factory = Callable[..., AsyncIterator[Peer]]
 _DIRECTION_ADAPTER = TypeAdapter(Direction)
 _OFFERER_ADAPTER = TypeAdapter(Offerer)
 
@@ -112,7 +110,7 @@ class Session(IntegrationRoute):
     integration: ClassVar[type[Integration]] = WebRTC
     path: str
     name: str
-    factory: _Factory
+    factory: PeerFactory
     dependencies: tuple[Dependency, ...]
     raises: tuple[AnyError, ...]
     offerer: Offerer
@@ -169,7 +167,7 @@ class Session(IntegrationRoute):
 def declare_session(
     router: HttpRouter,
     path: str,
-    factory: _Factory,
+    factory: PeerFactory,
     *,
     name: str | None,
     audio: Direction,
@@ -225,30 +223,33 @@ def _mount(
     path = router.prefix + part.path
     issue_servers = resolver_after_gates(path, source)
     open_peer = resolver_after_gates(path, part.factory)
+    errors = ErrorRegistry(errors=part.raises)
 
     async def endpoint(socket: WebSocket) -> None:
-        async with opening(options.connection_timeout_seconds) as connect_by:
-            servers = await issue_servers(socket)
-            await finish_admission(socket)
-            credential_deadline(socket)
-            hello = Hello(
-                offerer=part.offerer,
-                audio=part.audio,
-                video=part.video,
-                ice_servers=servers,
-            )
-            peer = await open_peer(socket)
-            expires_at = await accept_peer(socket, peer, hello)
+        servers = await issue_servers(socket)
+        await finish_admission(socket)
+        credential_deadline(socket)
+        hello = Hello(
+            offerer=part.offerer,
+            audio=part.audio,
+            video=part.video,
+            ice_servers=servers,
+        )
+        peer = await open_peer(socket)
+        expires_at = await accept_peer(socket, peer, hello)
         await serve(
             socket,
             peer,
             hello,
-            connect_by=connect_by,
+            errors=errors,
+            connect_by=negotiation_deadline(socket),
             timeout_seconds=options.connection_timeout_seconds,
             expires_at=expires_at,
         )
 
-    endpoint.__dict__["__canon_admission__"] = admission_scope
+    endpoint.__dict__["__canon_admission__"] = opening(
+        options.connection_timeout_seconds
+    )
     attach_route(
         endpoint,
         MountedSession(

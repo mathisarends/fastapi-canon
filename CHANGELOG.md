@@ -6,6 +6,17 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+For [WebRTC](docs/11-webrtc.md), handle both 1000 and 1001 as clean relay
+closures and keep their reasons. After acceptance, check for the declared error
+code in the close reason instead of treating every peer exception as
+`1011 peer_failure`. End `events()` only on release and signal engine failures
+with `ConnectionState.FAILED` or a declared exception.
+
+Include gate execution in the WebRTC `connection_timeout_seconds` budget.
+Allow time for gates, ICE credentials, opening upstream connections and
+negotiation together. Give the viewer a longer `timeoutMs` to receive the
+server's timeout reason.
+
 `check errors` now follows `raise helper()` when the helper returns `Exception`
 or `BaseException`. Add missing errors to `raises=`. For unresolved returns
 (`CAN003`), give the helper a precise return type before running

@@ -187,6 +187,18 @@ async def test_refused_signal_closes_the_transport() -> None:
     [
         pytest.param(EndingViewer(None), 1000, "", id="finished"),
         pytest.param(
+            EndingViewer(WebSocketException(1000, "capture_ended")),
+            1000,
+            "capture_ended",
+            id="finished-with-reason",
+        ),
+        pytest.param(
+            EndingViewer(WebSocketException(1001, "worker_shutdown")),
+            1001,
+            "worker_shutdown",
+            id="shutdown",
+        ),
+        pytest.param(
             EndingViewer(WebSocketException(1008, "credentials_expired")),
             1008,
             "credentials_expired",

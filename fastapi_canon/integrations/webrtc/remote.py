@@ -1,4 +1,4 @@
-from collections.abc import AsyncIterator, Awaitable, Callable, Iterator
+from collections.abc import AsyncIterator, Awaitable, Callable, Generator
 from contextlib import contextmanager
 from typing import TypeGuard
 
@@ -31,20 +31,22 @@ class SignalingPeer:
         self.offerer = hello.offerer
         self.audio = hello.audio
         self.video = hello.video
+        self.close_code: int | None = None
+        self.close_reason: str | None = None
         self._send = send
         self._receive = receive
 
     async def set_remote_description(self, description: Offer | Answer) -> None:
-        with _closing():
+        with _closing(self):
             await self._send(encode(description))
 
     async def add_ice_candidate(self, candidate: IceCandidate | None) -> None:
         signal = IceComplete() if candidate is None else candidate
-        with _closing():
+        with _closing(self):
             await self._send(encode(signal))
 
     async def events(self) -> AsyncIterator[PeerEvent]:
-        with _closing():
+        with _closing(self):
             while True:
                 text = await self._receive()
                 message = _MESSAGE_ADAPTER.validate_json(text)
@@ -62,17 +64,21 @@ async def signaling_peer(*, send: _Send, receive: _Receive) -> SignalingPeer:
 
 
 @contextmanager
-def _closing() -> Iterator[None]:
+def _closing(peer: SignalingPeer | None = None) -> Generator[None]:
     try:
         yield
     except Exception as error:
         close = getattr(error, "rcvd", error)
         code = getattr(close, "raw_close_code", getattr(close, "code", None))
-        if code in _NORMAL_CLOSES:
-            return
         if not _is_close_code(code):
             raise
-        raise WebSocketException(code, getattr(close, "reason", None)) from error
+        reason = getattr(close, "reason", None) or ""
+        if peer is not None:
+            peer.close_code = code
+            peer.close_reason = reason
+        if code in _NORMAL_CLOSES:
+            return
+        raise WebSocketException(code, reason) from error
 
 
 def _is_close_code(code: object) -> TypeGuard[int]:

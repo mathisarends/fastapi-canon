@@ -67,6 +67,7 @@ async def test_signal_after_a_normal_end_leaves_the_end_to_events() -> None:
     await peer.set_remote_description(Answer(sdp="late"))
     assert attempts == ['{"type":"answer","sdp":"late"}']
     assert [event async for event in peer.events()] == []
+    assert (peer.close_code, peer.close_reason) == (1000, "")
 
 
 async def test_signal_after_a_refusal_carries_code_and_reason() -> None:
@@ -77,6 +78,7 @@ async def test_signal_after_a_refusal_carries_code_and_reason() -> None:
     with pytest.raises(WebSocketException) as refused:
         await peer.add_ice_candidate(None)
     assert (refused.value.code, refused.value.reason) == (1009, "message_too_large")
+    assert (peer.close_code, peer.close_reason) == (1009, "message_too_large")
 
 
 @pytest.mark.parametrize(
