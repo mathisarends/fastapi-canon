@@ -6,7 +6,7 @@ Canon carries [signaling](22-contracts.md#webrtc-messages). Media flows between 
 uv run --frozen uvicorn examples.webrtc.app:app
 ```
 
-Open [the local viewer](http://127.0.0.1:8000) and select **Connect**.
+Select **Connect** in the [viewer](http://127.0.0.1:8000).
 
 ## Subscribe to a tracker
 
@@ -45,6 +45,8 @@ app = Composition(features=[feature]).build(FastAPI())
 ## Watch from TypeScript
 
 ```ts
+const api = createClient({ baseUrl: "https://api.example.com" });
+// WebRTC-only SDKs also accept "wss://api.example.com".
 const session = await api.trackers.video({ trackerId: 42 });
 video.srcObject = session.stream;
 stop.onclick = () => void session.close();
@@ -64,8 +66,8 @@ try {
 }
 ```
 
-The viewer resolves when both peers connect and the primary track arrives. Pass `signal`,
-`timeoutMs`, `onTrack` or `iceTransportPolicy: "relay"` as options. Await `session.closed` for the close code.
+The viewer waits for both peers and the primary track. Options include `signal`,
+`timeoutMs`, `onTrack` and `iceTransportPolicy: "relay"`. Await `session.closed` for the close code.
 
 | Failure | Viewer result |
 | --- | --- |
@@ -76,7 +78,7 @@ The viewer resolves when both peers connect and the primary track arrives. Pass 
 | Normal close or shutdown | `watchVideo()` completes. Read `session.closed` for the reason. |
 | Failure during playback | `session.closed` with `closeCode`, `reason` and any declared `status` |
 
-Call `videoStats()` once or use `watchVideo()` for periodic samples (default 1000 ms).
+Use `videoStats()` once or `watchVideo()` periodically (default 1000 ms).
 Both report `framesDecoded`, `megabitsPerSecond`, `bufferMs`, `decodeMs`,
 `relayed` and `roundTripMs`. Use `getStats()` for the full report.
 

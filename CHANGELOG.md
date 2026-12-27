@@ -40,6 +40,11 @@ tuples and `*Problem` types. Use `ApiError` in Python or the package-level
 `problemFrom(error)` in TypeScript. Build with the generated `tsconfig.json`
 or enable `rewriteRelativeImportExtensions` when compiling the sources directly.
 
+Regenerate TypeScript clients with `fastapi-canon generate` for WebSocket
+sources that compile with `noUncheckedIndexedAccess`. For WebRTC-only clients,
+use an HTTP(S) or WS(S) base URL. Explicit `wss://` URLs now keep TLS.
+Replace any other scheme before opening a session.
+
 ## 0.50.0 - 2026-12-27
 
 ### Breaking changes

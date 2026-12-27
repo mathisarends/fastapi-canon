@@ -93,6 +93,7 @@ await api.events.send(body=Ping(value=3))  # {"type": "ping", "value": 3}
 ```console
 pnpm --dir clients/web install
 pnpm --dir clients/web build
+pnpm --dir clients/web exec tsc --noEmit --noUncheckedIndexedAccess
 ```
 
 ```ts
@@ -111,9 +112,8 @@ try {
 }
 ```
 
-Parameters and fields are camelCase: `body: { paymentKind: "bank", bankId: 42 }`. Tag values,
-dictionary keys and wire names stay unchanged. See the
-[TypeScript client](26-typescript-client.md).
+[TypeScript](26-typescript-client.md) uses camelCase for parameters and fields
+(`body: { paymentKind: "bank", bankId: 42 }`). Tags, dictionary keys and wire names stay unchanged.
 
 ## HTTP retries
 
