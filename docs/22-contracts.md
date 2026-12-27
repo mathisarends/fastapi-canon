@@ -115,9 +115,14 @@ class Task:
     id: TaskId
 
 
+@dataclass(frozen=True, slots=True)
+class Page[T]:
+    items: list[T]
+
+
 @tasks.get("/recent")
-async def recent() -> list[Task]:
-    return [Task(TaskId(42))]
+async def recent() -> Page[Task]:
+    return Page([Task(TaskId(42))])
 
 
 @tasks.ws.method()

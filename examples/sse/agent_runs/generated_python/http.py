@@ -229,16 +229,15 @@ class Http:
             if case is Response:
                 return response
             media = _media(response)
-            representations = _representations(case)
-            if media not in representations:
-                raise ProtocolError(f"Unexpected HTTP response type {media!r}")
             if media == "application/json" or media.endswith("+json"):
                 try:
-                    return _adapter(representations[media]).validate_json(
+                    return _adapter(_representations(case)[media]).validate_json(
                         response.content
                     )
                 except ValidationError as exc:
-                    raise ProtocolError("Invalid HTTP response body") from exc
+                    raise ProtocolError(
+                        "Invalid HTTP response body", status=response.status_code
+                    ) from exc
             return response.text
 
     get = partialmethod(_request, "GET")
@@ -295,6 +294,7 @@ class Http:
             options.get("content", b""), (bytes, str)
         )
         yielded = False
+        status: int | None = None
         try:
             async with self.open_stream(
                 method,
@@ -305,16 +305,24 @@ class Http:
                 retries=self._retry_attempts if idempotent and replayable else 0,
                 **options,
             ) as response:
+                status = response.status_code
                 if response.is_error:
                     await _failure(response)
-                if response.status_code not in responses:
+                if status not in responses:
                     raise ProtocolError(
-                        f"Undeclared HTTP status {response.status_code}"
+                        f"Undeclared HTTP status {status}", status=status
+                    )
+                declared = _representations(responses[status])
+                if declared and (received := _media(response)) not in declared:
+                    raise ProtocolError(
+                        f"Unexpected HTTP response type {received!r}", status=status
                     )
                 yielded = True
                 yield response
         except httpx.DecodingError as exc:
-            raise ProtocolError("Invalid HTTP response encoding") from exc
+            raise ProtocolError(
+                "Invalid HTTP response encoding", status=status
+            ) from exc
         except (httpx.HTTPError, httpx.InvalidURL) as exc:
             if yielded and not isinstance(exc, httpx.TransportError):
                 # Raised by the caller inside its download block.

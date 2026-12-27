@@ -48,7 +48,7 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
             raise FeatureConfigurationError(msg)
         return False
 
-    prepared = prepare_composition(app, composition)
+    prepared = prepare_composition(app, composition, validate_jobs=background.validate)
     if prepared.missing_dependency is not None:
         raise prepared.missing_dependency
     raise_check_errors(prepared.report)

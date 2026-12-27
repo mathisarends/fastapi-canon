@@ -44,7 +44,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
         dest="references",
         help=(
             "Import root whose definitions resolve without contributing operations, "
-            "catalog entries or provider bindings; repeatable"
+            "catalog entries or provider bindings. Adds to each application's "
+            "configured reference roots. Repeatable."
         ),
     )
     parser.add_argument(
@@ -82,16 +83,13 @@ def main(arguments: Sequence[str] | None = None) -> int:
         help="Output format: text (default) or a JSON source-analysis report",
     )
     args = parser.parse_args(arguments)
-    if args.configs and (args.roots or args.references):
-        return _fail(
-            parser,
-            args.format,
-            "--config cannot be combined with roots or --reference-root",
-        )
+    if args.configs and args.roots:
+        return _fail(parser, args.format, "--config cannot be combined with roots")
     if not args.configs and not args.roots:
-        if args.references or not config_path().is_file():
+        default = config_path()
+        if not default.is_file():
             return _fail(parser, args.format, "supply import roots or --config")
-        args.configs = [config_path()]
+        args.configs = [default]
     if not args.configs:
         return _check_roots(parser, args)
     return _check_applications(parser, args)
@@ -132,7 +130,9 @@ def _check_applications(
             print(f"== {application.name} ({application.path})")
         try:
             report = analyze_error_contracts(
-                list(settings.roots), settings.references, reviewed=settings.reviewed
+                list(settings.roots),
+                (*settings.references, *args.references),
+                reviewed=settings.reviewed,
             )
         except _ANALYSIS_ERRORS as error:
             status = 2

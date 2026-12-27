@@ -25,6 +25,7 @@ from websockets import Subprotocol
 from websockets.asyncio.client import connect
 
 from examples.canonical_errors.app import create_app
+from fastapi_canon import Composition, Feature, Router, export_contracts
 from fastapi_canon.codegen import TargetConfig
 from fastapi_canon.codegen.cli import main
 from fastapi_canon.codegen.config import load_config
@@ -99,6 +100,9 @@ async def test_python_sdk_keeps_newtype_wire_types(tmp_path: Path) -> None:
         assert task.owner_id == task.owner.id == 9
         assert await api.tasks.select(task_id=task.id) == 42
         assert await api.tasks.owners() == [7, None]
+        page = await api.tasks.page()
+        assert page.items[0] == await api.tasks.latest()
+        assert page.items[0].id == 42
 
 
 async def test_python_sdk_round_trips_formatted_strings(
@@ -486,6 +490,45 @@ async def use(api: Service, contents: list[bytes], key: UUID) -> None:
     assert 'value of type `Literal["a.txt"]`' in checked.stdout, checked.stdout
 
 
+async def test_python_download_checks_media_before_exposing_the_stream(
+    tmp_path: Path,
+) -> None:
+    config = _project(tmp_path, package="download_client")
+    generate(load_config(config))
+    sdk = _import(tmp_path, "download_client")
+    reads = []
+
+    async def chunks() -> AsyncIterator[bytes]:
+        reads.append(True)
+        yield b"abc"
+
+    async def send(request: httpx2.Request) -> httpx2.Response:
+        assert request.headers["accept"] == "application/octet-stream"
+        return reply
+
+    async with (
+        httpx2.AsyncClient(transport=httpx2.MockTransport(send)) as http,
+        sdk.Service("https://example.test", http_client=http) as api,
+    ):
+        for headers in ({"Content-Type": "text/html; charset=utf-8"}, {}):
+            reply = httpx2.Response(200, headers=headers, content=chunks())
+            with pytest.raises(sdk.ProtocolError) as failure:
+                async with api.files.download():
+                    pytest.fail("unexpected media reached the download consumer")
+            assert failure.value.status == 200
+            assert reply.is_closed
+            assert not reads
+        reply = httpx2.Response(
+            200,
+            headers={"Content-Type": "Application/Octet-Stream; version=1"},
+            content=chunks(),
+        )
+        async with api.files.download() as response:
+            assert not reads
+            assert await response.aread() == b"abc"
+        assert reply.is_closed
+
+
 async def test_python_sdk_separates_answers_from_connection_failures(
     tmp_path: Path,
 ) -> None:
@@ -493,6 +536,10 @@ async def test_python_sdk_separates_answers_from_connection_failures(
 
     @server.get("/counts/{mode}", operation_id="counts.read", response_model=int)
     async def read(mode: str) -> Response:
+        if mode == "undeclared":
+            return JSONResponse(1, status_code=201)
+        if mode == "media":
+            return PlainTextResponse("1")
         if mode == "shape":
             return JSONResponse({"count": "many"})
         if mode.startswith("encoding"):
@@ -509,6 +556,10 @@ async def test_python_sdk_separates_answers_from_connection_failures(
         serve(server) as base,
         sdk.Service(base.replace("ws://", "http://")) as api,
     ):
+        with pytest.raises(sdk.ProtocolError) as undeclared:
+            await api.counts.read(mode="undeclared")
+        with pytest.raises(sdk.ProtocolError) as media:
+            await api.counts.read(mode="media")
         with pytest.raises(sdk.ProtocolError) as shape:
             await api.counts.read(mode="shape")
         with pytest.raises(sdk.ProtocolError) as encoding:
@@ -517,6 +568,8 @@ async def test_python_sdk_separates_answers_from_connection_failures(
             await api.counts.read(mode="encoding-error")
         with pytest.raises(sdk.HttpError) as status:
             await api.counts.read(mode="status")
+    assert undeclared.value.status == 201
+    assert media.value.status == shape.value.status == encoding.value.status == 200
     assert isinstance(shape.value.__cause__, ValidationError)
     assert isinstance(encoding.value.__cause__, httpx2.DecodingError)
     assert isinstance(unreadable.value.__cause__, httpx2.DecodingError)
@@ -1528,6 +1581,37 @@ def test_python_sdk_leaves_the_manifest_of_another_package(
     assert previous.read_text(encoding="utf-8") == owned
     assert (tmp_path / "clients/transfer_client/.canon-app-sdk.json").is_file()
     assert generate(config, offline=True, check=True)[1].status == "current"
+
+
+def test_python_namespace_collision_names_the_target_and_working_alias(
+    tmp_path: Path,
+) -> None:
+    class Task(BaseModel):
+        id: int
+
+    router = Router(namespace="task")
+
+    @router.ws.method()
+    async def latest() -> Task:
+        return Task(id=1)
+
+    server = Composition(features=[Feature(name="tasks", routers=[router])]).build(
+        FastAPI()
+    )
+    contracts = tmp_path / "contracts"
+    contracts.mkdir()
+    for kind, document in export_contracts(server).documents.items():
+        (contracts / f"{kind}.json").write_text(json.dumps(document), "utf-8")
+    config = _project(tmp_path, package="tasks_client", settings="")
+    with pytest.raises(CanonError) as failed:
+        generate(load_config(config), offline=True)
+    message = str(failed.value)
+    assert "Task" in message and "task" in message
+    assert "codegen.targets.sdk.model-names" in message
+    settings = '[codegen.targets.sdk.model-names]\nTask = "TaskModel"'
+    config = _project(tmp_path, package="tasks_client", settings=settings)
+    generate(load_config(config), offline=True)
+    assert _import(tmp_path, "tasks_client").TaskModel(id=1).id == 1
 
 
 def test_websocket_enum_default_is_a_member_even_when_declared_later(

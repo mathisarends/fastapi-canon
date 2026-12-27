@@ -5,6 +5,21 @@ from collections.abc import Iterator
 type FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 
 
+def imported_statements(body: list[ast.stmt]) -> Iterator[ast.stmt]:
+    for node in body:
+        match node:
+            case ast.If(
+                test=ast.Compare(
+                    left=ast.Name(id="__name__"),
+                    ops=[ast.Eq()],
+                    comparators=[ast.Constant(value="__main__")],
+                )
+            ):
+                yield from node.orelse
+            case _:
+                yield node
+
+
 def mounts_router(node: ast.Call) -> bool:
     return (
         isinstance(node.func, ast.Attribute) and node.func.attr == "include_router"
