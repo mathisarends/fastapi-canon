@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import AbstractContextManager, asynccontextmanager
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
@@ -67,6 +67,11 @@ def server_logging(app: FastAPI) -> UvicornConfig | None:
     from fastapi_canon.logging import uvicorn_config  # noqa: PLC0415 -- load logging parts only when used
 
     return uvicorn_config(composition.logging, service=composition.service)
+
+
+def process_logging(app: FastAPI) -> AbstractContextManager[None]:
+    composition = _installed_composition(app)
+    return logging_context(composition.logging, composition.service)
 
 
 def build_worker(composition: CompositionConfig, name: str) -> FastAPI:

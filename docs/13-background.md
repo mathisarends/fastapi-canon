@@ -58,6 +58,7 @@ The worker name identifies the service in logs.
 | `grace_seconds=` | Seconds or a [settings callable](#read-options-from-settings), 5 by default |
 | `check composition` | Adds one `workers.NAME` entry per worker |
 | A failed `@background.listener()` | The worker shuts down as on SIGTERM, then exits with code 1. In the API, the listener restarts. |
+| A failed startup | Logged with [masked secrets](16-logging.md), then exit code 3 |
 
 Test the app with `composition.worker("runner")`.
 
@@ -195,7 +196,8 @@ Let `CancelledError` propagate.
 
 ### Threads and subprocesses
 
-Cancellation cannot stop a thread. Run blocking work in a subprocess:
+Cancellation cannot stop a thread; the process waits for it. Run blocking work in a
+subprocess:
 
 ```python
 @background.consume(claim_render)
