@@ -71,12 +71,13 @@ def _operation(session: dict[str, Any], types: SchemaTypes) -> SdkOperation:
     receive = any(session[kind] in _SENDING for kind in _KINDS)
     method = "view" if receive else "publish"
     result = "ViewerSession" if receive else "WebRtcSession"
+    offerer = '"browser"' if session["offerer"] == "browser" else '"peer"'
     invoke = call(f"return Resource.{method}", ["this", "options", target], BODY_INDENT)
     return SdkOperation(
         path=tuple(identifier(part) for part in name.split(".")),
         source=f"webrtc:{name}",
         arguments=(*arguments, _options(session)),
-        returns=f"Promise<WebRtc.{result}>",
+        returns=f"Promise<WebRtc.{result}<{offerer}>>",
         body=(invoke,),
         imports=frozenset(imports),
         doc=operation_doc(f"Open the WebRTC session at {path}."),

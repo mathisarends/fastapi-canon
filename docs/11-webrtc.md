@@ -109,6 +109,19 @@ async function intercom(microphone: MediaStreamTrack, signal: AbortSignal) {
 `WebRtcSession` exposes `senders`. Incoming media adds the `ViewerSession` methods.
 The caller owns local tracks and stops them.
 
+## Negotiate again
+
+With `offerer="browser"`, wait for each answer before offering again.
+
+```ts
+await using call = await api.trackers.talk({ localTracks: { audio: microphone } });
+await call.renegotiate();
+await call.renegotiate({ iceRestart: true, timeoutMs: 5000 });
+```
+
+With `offerer="peer"`, yield another `Offer` from `events()`. The browser answers
+automatically. Restart ICE in the offering engine. Check media progress separately.
+
 ## Implement a peer
 
 ```python

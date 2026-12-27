@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Awaitable, Callable, Sequence
+from collections.abc import Sequence
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Self
 
@@ -18,6 +18,7 @@ from pydantic import (
 )
 from pydantic.json_schema import SkipJsonSchema
 
+from .negotiation import MAX_CANDIDATES, Negotiation
 from .peer import (
     Answer,
     ConnectionState,
@@ -30,7 +31,6 @@ from .peer import (
 )
 
 _MAX_BYTES = 128 * 1024
-_MAX_CANDIDATES = 256
 _SIGNAL_ADAPTER = TypeAdapter(Signal)
 SUBPROTOCOL = "canon.webrtc.v1"
 
@@ -113,11 +113,11 @@ class ExchangeSignals:
     ) -> None:
         self._socket = socket
         self._peer = peer
-        self._deadline = deadline
         self._timeout_seconds = timeout_seconds
-        self._incoming = asyncio.Queue[Signal](maxsize=_MAX_CANDIDATES + 1)
-        self._browser = _ForwardSignals(self._apply, offers=offerer == "browser")
-        self._backend = _ForwardSignals(self._send, offers=offerer == "peer")
+        self._incoming = asyncio.Queue[Signal](maxsize=MAX_CANDIDATES + 1)
+        self._negotiation = Negotiation(
+            deadline, timeout_seconds, browser_offers=offerer == "browser"
+        )
 
     async def __call__(self) -> None:
         tasks = (
@@ -150,14 +150,13 @@ class ExchangeSignals:
     async def _forward(self) -> None:
         while True:
             signal = await self._incoming.get()
-            async with asyncio.timeout(self._timeout_seconds):
-                await self._browser(signal, self._backend)
+            await self._deliver(signal, from_browser=True)
 
     async def _events(self) -> None:
         events = self._peer.events()
         try:
             async for event in events:
-                await self._deliver(event)
+                await self._deliver(event, from_browser=False)
                 if event is ConnectionState.CLOSED:
                     return
         finally:
@@ -165,28 +164,25 @@ class ExchangeSignals:
             if close is not None:
                 await close()
 
-    async def _deliver(self, event: PeerEvent) -> None:
+    async def _deliver(self, event: PeerEvent, *, from_browser: bool) -> None:
+        deadline = asyncio.timeout(self._timeout_seconds)
         try:
-            async with asyncio.timeout(self._timeout_seconds):
+            async with deadline:
                 if isinstance(event, ConnectionState):
-                    await self._state(event)
-                else:
-                    await self._backend(event, self._browser)
+                    self._negotiation.state(event)
+                    await self._socket.send_text(encode(State(state=event)))
+                    if event is ConnectionState.FAILED:
+                        raise WebSocketException(1011, "connection_failed")
+                    return
+                send = self._apply if from_browser else self._send
+                for signal in self._negotiation.forward(
+                    event, from_browser=from_browser
+                ):
+                    await send(signal)
         except TimeoutError:
-            raise WebSocketException(1013, "connection_timeout") from None
-
-    async def _state(self, state: ConnectionState) -> None:
-        if state is ConnectionState.CONNECTED:
-            if not self._browser.described or not self._backend.described:
-                raise WebSocketException(1011, "premature_connection")
-            self._deadline.reschedule(None)
-        elif state is ConnectionState.DISCONNECTED and self._deadline.when() is None:
-            self._deadline.reschedule(
-                asyncio.get_running_loop().time() + self._timeout_seconds
-            )
-        await self._socket.send_text(encode(State(state=state)))
-        if state is ConnectionState.FAILED:
-            raise WebSocketException(1011, "connection_failed")
+            if deadline.expired():
+                raise WebSocketException(1013, "connection_timeout") from None
+            raise
 
     async def _apply(self, signal: Signal) -> None:
         match signal:
@@ -199,41 +195,6 @@ class ExchangeSignals:
 
     async def _send(self, signal: Signal) -> None:
         await self._socket.send_text(encode(signal))
-
-
-class _ForwardSignals:
-    def __init__(
-        self, send: Callable[[Signal], Awaitable[None]], *, offers: bool
-    ) -> None:
-        self._offers = offers
-        self._send = send
-        self.described = False
-        self._ended = False
-        self._count = 0
-        self._pending: list[IceCandidate | IceComplete] = []
-
-    async def __call__(self, signal: Signal, other: _ForwardSignals) -> None:
-        if isinstance(signal, (Offer, Answer)):
-            if self.described or self._offers != isinstance(signal, Offer):
-                raise WebSocketException(1002, "unexpected_description")
-            if isinstance(signal, Answer) and not other.described:
-                raise WebSocketException(1002, "answer_before_offer")
-            self.described = True
-            await self._send(signal)
-            for candidate in self._pending:
-                await self._send(candidate)
-            self._pending.clear()
-            return
-        if self._ended:
-            raise WebSocketException(1002, "ice_complete")
-        self._ended = isinstance(signal, IceComplete)
-        self._count += 1
-        if self._count > _MAX_CANDIDATES:
-            raise WebSocketException(1008, "candidate_limit")
-        if self.described:
-            await self._send(signal)
-        else:
-            self._pending.append(signal)
 
 
 def _decode(text: str | None) -> Signal:

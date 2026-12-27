@@ -1,5 +1,6 @@
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator, AsyncIterator
+from contextlib import asynccontextmanager
 from typing import Literal
 
 import pytest
@@ -15,6 +16,7 @@ from fastapi_canon.integrations.webrtc import (
     IceComplete,
     Offer,
     PeerEvent,
+    SignalingPeer,
     signaling_peer,
 )
 from fastapi_canon.testing import InMemorySocketFactory
@@ -85,11 +87,22 @@ async def test_route_exchanges_signals_in_process() -> None:
         assert await viewer.incoming.get() is None
 
         viewer.outgoing.put_nowait(ConnectionState.CONNECTED)
+        assert await anext(events) == ConnectionState.CONNECTED
+        viewer.outgoing.put_nowait(Offer(sdp="restart"))
+        viewer.outgoing.put_nowait(IceComplete())
+        assert await anext(events) == Offer(sdp="restart")
+        assert await anext(events) == IceComplete()
+
+        candidate = IceCandidate(candidate="new", sdp_mid="0", username_fragment="new")
+        await peer.add_ice_candidate(candidate)
+        await peer.add_ice_candidate(None)
+        await peer.set_remote_description(Answer(sdp="restarted"))
+        assert await viewer.incoming.get() == Answer(sdp="restarted")
+        assert await viewer.incoming.get() == candidate
+        assert await viewer.incoming.get() is None
+
         viewer.outgoing.put_nowait(ConnectionState.CLOSED)
-        assert [event async for event in events] == [
-            ConnectionState.CONNECTED,
-            ConnectionState.CLOSED,
-        ]
+        assert [event async for event in events] == [ConnectionState.CLOSED]
         await viewer.closed.wait()
 
 
@@ -123,12 +136,17 @@ async def test_peer_relays_between_two_endpoints() -> None:
 
         tracker.outgoing.put_nowait(Answer(sdp="tracker"))
         tracker.outgoing.put_nowait(ConnectionState.CONNECTED)
+        assert await anext(events) == Answer(sdp="tracker")
+        assert await anext(events) == ConnectionState.CONNECTED
+
+        await browser.set_remote_description(Offer(sdp="updated"))
+        assert await tracker.incoming.get() == Offer(sdp="updated")
+        tracker.outgoing.put_nowait(IceComplete())
+        tracker.outgoing.put_nowait(Answer(sdp="updated"))
+        assert await anext(events) == Answer(sdp="updated")
+        assert await anext(events) == IceComplete()
         tracker.outgoing.put_nowait(ConnectionState.FAILED)
-        assert [event async for event in events] == [
-            Answer(sdp="tracker"),
-            ConnectionState.CONNECTED,
-            ConnectionState.FAILED,
-        ]
+        assert [event async for event in events] == [ConnectionState.FAILED]
         with pytest.raises(Disconnect):
             await socket.recv()
         await tracker.closed.wait()
@@ -282,3 +300,134 @@ async def test_declared_timeout_keeps_its_own_status() -> None:
     assert rejected.value.status_code == 504
     assert rejected.value.problem is not None
     assert rejected.value.problem.code == "worker_busy"
+
+
+@asynccontextmanager
+async def _connected_viewer() -> AsyncGenerator[
+    tuple[Viewer, SignalingPeer, AsyncIterator[PeerEvent]]
+]:
+    viewer = Viewer()
+    app = _tracker(viewer, timeout_seconds=0.25)
+    async with asyncio.timeout(5), InMemorySocketFactory(app) as connect:
+        socket = await connect("/watch/42")
+        browser = await signaling_peer(send=socket.send, receive=socket.recv)
+        events = browser.events()
+        viewer.outgoing.put_nowait(Offer(sdp="first"))
+        assert await anext(events) == Offer(sdp="first")
+        await browser.set_remote_description(Answer(sdp="first"))
+        assert await viewer.incoming.get() == Answer(sdp="first")
+        viewer.outgoing.put_nowait(ConnectionState.CONNECTED)
+        assert await anext(events) == ConnectionState.CONNECTED
+        yield viewer, browser, events
+
+
+async def test_unanswered_renegotiation_expires_even_if_the_peer_is_connected() -> None:
+    async with _connected_viewer() as (viewer, _, events):
+        viewer.outgoing.put_nowait(Offer(sdp="second"))
+        assert await anext(events) == Offer(sdp="second")
+        viewer.outgoing.put_nowait(ConnectionState.CONNECTED)
+        assert await anext(events) == ConnectionState.CONNECTED
+        with pytest.raises(WebSocketException) as expired:
+            await anext(events)
+        assert (expired.value.code, expired.value.reason) == (
+            1013,
+            "connection_timeout",
+        )
+
+
+async def test_answered_renegotiation_needs_no_duplicate_connected_event() -> None:
+    viewer = Viewer()
+    app = _tracker(viewer, offerer="browser", timeout_seconds=0.25)
+    async with asyncio.timeout(5), InMemorySocketFactory(app) as connect:
+        socket = await connect("/watch/42")
+        browser = await signaling_peer(send=socket.send, receive=socket.recv)
+        events = browser.events()
+        await browser.set_remote_description(Offer(sdp="first"))
+        assert await viewer.incoming.get() == Offer(sdp="first")
+        viewer.outgoing.put_nowait(Answer(sdp="first"))
+        viewer.outgoing.put_nowait(ConnectionState.CONNECTED)
+        assert await anext(events) == Answer(sdp="first")
+        assert await anext(events) == ConnectionState.CONNECTED
+        await browser.set_remote_description(Offer(sdp="second"))
+        assert await viewer.incoming.get() == Offer(sdp="second")
+        viewer.outgoing.put_nowait(Answer(sdp="second"))
+        assert await anext(events) == Answer(sdp="second")
+        with pytest.raises(TimeoutError):
+            async with asyncio.timeout(0.35):
+                await socket.recv()
+        await browser.set_remote_description(Offer(sdp="third"))
+        assert await viewer.incoming.get() == Offer(sdp="third")
+        await browser.set_remote_description(Offer(sdp="overlapping"))
+        with pytest.raises(WebSocketException) as overlap:
+            await anext(events)
+        assert (overlap.value.code, overlap.value.reason) == (
+            1002,
+            "unexpected_description",
+        )
+
+
+async def test_restart_while_gathering_ignores_the_previous_ice_end() -> None:
+    async with _connected_viewer() as (viewer, browser, events):
+        first = IceCandidate(candidate="host", sdp_mid="0", username_fragment="one")
+        viewer.outgoing.put_nowait(first)
+        assert await anext(events) == first
+        await browser.add_ice_candidate(first)
+        assert await viewer.incoming.get() == first
+
+        viewer.outgoing.put_nowait(Offer(sdp="unchanged"))
+        assert await anext(events) == Offer(sdp="unchanged")
+        await browser.set_remote_description(Answer(sdp="unchanged"))
+        assert await viewer.incoming.get() == Answer(sdp="unchanged")
+
+        second = IceCandidate(candidate="host", sdp_mid="0", username_fragment="two")
+        viewer.outgoing.put_nowait(Offer(sdp="restart"))
+        viewer.outgoing.put_nowait(IceComplete())
+        viewer.outgoing.put_nowait(second)
+        viewer.outgoing.put_nowait(IceComplete())
+        assert await anext(events) == Offer(sdp="restart")
+        assert await anext(events) == second
+        assert await anext(events) == IceComplete()
+
+        await browser.add_ice_candidate(None)
+        await browser.set_remote_description(Answer(sdp="restart"))
+        await browser.add_ice_candidate(second)
+        await browser.add_ice_candidate(None)
+        assert await viewer.incoming.get() == Answer(sdp="restart")
+        assert await viewer.incoming.get() == second
+        assert await viewer.incoming.get() is None
+
+
+@pytest.mark.parametrize(
+    "state",
+    [ConnectionState.NEW, ConnectionState.CONNECTING, ConnectionState.DISCONNECTED],
+)
+async def test_renegotiation_does_not_cancel_recovery(state: ConnectionState) -> None:
+    async with _connected_viewer() as (viewer, browser, events):
+        viewer.outgoing.put_nowait(state)
+        assert await anext(events) == state
+        viewer.outgoing.put_nowait(Offer(sdp="restart"))
+        assert await anext(events) == Offer(sdp="restart")
+        await browser.set_remote_description(Answer(sdp="restart"))
+        assert await viewer.incoming.get() == Answer(sdp="restart")
+        with pytest.raises(WebSocketException) as expired:
+            await anext(events)
+        assert (expired.value.code, expired.value.reason) == (
+            1013,
+            "connection_timeout",
+        )
+
+
+@pytest.mark.parametrize(
+    "invalid", [Offer(sdp="wrong offerer"), Answer(sdp="duplicate")]
+)
+async def test_established_session_rejects_unsolicited_descriptions(
+    invalid: Offer | Answer,
+) -> None:
+    async with _connected_viewer() as (_, browser, events):
+        await browser.set_remote_description(invalid)
+        with pytest.raises(WebSocketException) as refused:
+            await anext(events)
+        assert (refused.value.code, refused.value.reason) == (
+            1002,
+            "unexpected_description",
+        )

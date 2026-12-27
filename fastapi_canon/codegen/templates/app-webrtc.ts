@@ -6,12 +6,18 @@ import {
   type MediaDescription,
   type MediaOptions,
 } from "./media.js";
+import { Negotiation, type Description } from "./negotiation.js";
 import { checkTimeout, videoReceiver, type VideoReceiver } from "./video.js";
 
 export type { MediaOptions, ViewerOptions } from "./media.js";
 export type { ViewerVideoStats } from "./video.js";
 
-export interface ViewerRequest extends MediaDescription {
+type Offerer = MediaDescription["offerer"];
+
+export interface ViewerRequest<
+  O extends Offerer = Offerer,
+> extends MediaDescription {
+  readonly offerer: O;
   readonly path: HttpPath;
   readonly query?: Record<string, unknown>;
   readonly timeoutMs: number;
@@ -43,7 +49,19 @@ export class WebRtcError extends ApiError implements ViewerClose {
   }
 }
 
-export interface WebRtcSession extends AsyncDisposable {
+interface NegotiationOptions {
+  readonly iceRestart?: boolean;
+  readonly timeoutMs?: number;
+}
+
+export interface WebRtcSession<
+  O extends Offerer = Offerer,
+> extends AsyncDisposable {
+  readonly offerer: O;
+  /** Resolves once the new remote answer has been applied. */
+  readonly renegotiate: O extends "browser"
+    ? (options?: NegotiationOptions) => Promise<void>
+    : undefined;
   readonly senders: readonly RTCRtpSender[];
   readonly state: RTCPeerConnectionState;
   readonly closed: Promise<ViewerClose>;
@@ -51,7 +69,8 @@ export interface WebRtcSession extends AsyncDisposable {
   close(): Promise<void>;
 }
 
-export interface ViewerSession extends WebRtcSession, VideoReceiver {
+export interface ViewerSession<O extends Offerer = Offerer>
+  extends WebRtcSession<O>, VideoReceiver {
   readonly stream: MediaStream;
   readonly tracks: readonly MediaStreamTrack[];
   readonly receivers: readonly RTCRtpReceiver[];
@@ -67,7 +86,7 @@ interface Greeting extends MediaDescription {
 
 type Message =
   | Greeting
-  | { type: "offer" | "answer"; sdp: string }
+  | Description
   | ({ type: "candidate" } & RTCIceCandidateInit)
   | { type: "ice_complete" }
   | { type: "state"; state: RTCPeerConnectionState };
@@ -77,10 +96,14 @@ export function viewers(
   auth: ReturnType<typeof sessionAuth>,
   lifetime: AbortSignal,
 ) {
-  return async (
+  function open<O extends Offerer>(
+    request: ViewerRequest<O>,
+    options?: MediaOptions,
+  ): Promise<WebRtcSession<O> | ViewerSession<O>>;
+  async function open(
     request: ViewerRequest,
     options: MediaOptions = {},
-  ): Promise<WebRtcSession | ViewerSession> => {
+  ): Promise<WebRtcSession | ViewerSession> {
     auth.checkCaller(options.signal);
     const media = new SessionMedia(request, options.localTracks);
     const { path, query } = request;
@@ -131,7 +154,8 @@ export function viewers(
     } finally {
       clearTimeout(timer);
     }
-  };
+  }
+  return open;
 }
 
 function negotiate(
@@ -151,6 +175,14 @@ function negotiate(
     let pc: RTCPeerConnection | undefined;
     let primary: RTCTrackEvent | undefined;
     const [primaryKind] = media.incoming;
+    let negotiation: Negotiation | undefined;
+    let round:
+      | {
+          resolve: () => void;
+          reject: (error: unknown) => void;
+          timer: ReturnType<typeof setTimeout>;
+        }
+      | undefined;
     let described = false;
     let remoteConnected = false;
     let ready = false;
@@ -172,8 +204,14 @@ function negotiate(
         (item) => item.closeCode === code && item.code === reason,
       )?.status;
       finish({ closeCode: code, reason, ...(status ? { status } : {}) });
-      if (ready) lifetime.abort(new WebRtcError(code, reason, status));
-      else reject(error ?? new WebRtcError(code, reason, status));
+      const failure = new WebRtcError(code, reason, status);
+      if (round) {
+        clearTimeout(round.timer);
+        round.reject(error ?? failure);
+        round = undefined;
+      }
+      if (ready) lifetime.abort(failure);
+      else reject(error ?? failure);
     }
 
     function abort() {
@@ -182,6 +220,30 @@ function negotiate(
 
     async function close() {
       end(1000, "closed");
+    }
+
+    async function renegotiate(
+      options: NegotiationOptions = {},
+    ): Promise<void> {
+      lifetime.signal.throwIfAborted();
+      const session = negotiation;
+      if (!session || round)
+        throw new DOMException("Negotiation in progress", "InvalidStateError");
+      const timeout = options.timeoutMs ?? timeoutMs;
+      checkTimeout(timeout);
+      const restart = options.iceRestart ?? false;
+      return new Promise<void>((resolve, reject) => {
+        const timer = setTimeout(
+          () => end(1013, "connection_timeout"),
+          timeout,
+        );
+        round = { resolve, reject, timer };
+        pending = pending
+          .then(async () => {
+            if (!ended) await session.offer(restart);
+          })
+          .catch(fail);
+      });
     }
 
     function connected() {
@@ -197,6 +259,8 @@ function negotiate(
       ready = true;
       const peer = pc;
       const session = {
+        offerer: request.offerer,
+        renegotiate: request.offerer === "browser" ? renegotiate : undefined,
         senders: media.senders,
         stream,
         get tracks() {
@@ -274,23 +338,18 @@ function negotiate(
           end(1011, "connection_failed");
         else connected();
       };
+      const signaling = new Negotiation(peer, request.offerer, send);
+      negotiation = signaling;
       peer.onicecandidate = ({ candidate }) => {
-        if (ended || candidate?.candidate === "") return;
+        if (ended) return;
         try {
-          send(
-            candidate
-              ? { type: "candidate", ...candidate.toJSON() }
-              : { type: "ice_complete" },
-          );
+          signaling.candidate(candidate);
         } catch (error) {
           fail(error);
         }
       };
       media.attach(peer);
-      if (hello.offerer === "browser") {
-        await peer.setLocalDescription();
-        send(peer.localDescription);
-      }
+      if (hello.offerer === "browser") await signaling.offer();
     }
 
     async function receive(data: unknown) {
@@ -298,20 +357,19 @@ function negotiate(
       if (typeof data !== "string") throw new TypeError("Expected WebRTC text");
       const message: Message = JSON.parse(data);
       if (message.type === "session") return start(message);
-      if (!pc) throw new TypeError("Expected WebRTC greeting");
+      if (!pc || !negotiation) throw new TypeError("Expected WebRTC greeting");
       switch (message.type) {
         case "offer":
         case "answer":
-          if (pc.remoteDescription)
-            throw new TypeError("Unexpected second description");
-          await pc.setRemoteDescription(message);
-          if (!ended && message.type === "offer") {
-            await pc.setLocalDescription();
-            send(pc.localDescription);
-          }
+          await negotiation.receive(message);
           if (!ended) {
             media.verifySending(pc);
             described = true;
+            if (round && message.type === "answer") {
+              clearTimeout(round.timer);
+              round.resolve();
+              round = undefined;
+            }
             connected();
           }
           break;

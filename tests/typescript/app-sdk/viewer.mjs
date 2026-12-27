@@ -99,14 +99,20 @@ globalThis.RTCPeerConnection = class {
   getTransceivers() {
     return this.transceivers;
   }
-  async setLocalDescription() {
-    this.localDescription = {
+  async createOffer({ iceRestart } = {}) {
+    return { type: "offer", sdp: iceRestart ? "restart" : "local" };
+  }
+  async setLocalDescription(description) {
+    this.localDescription = description ?? {
       type: this.remoteDescription ? "answer" : "offer",
       sdp: "local",
     };
+    if (this.earlyIce) this.onicecandidate({ candidate: null });
   }
   async setRemoteDescription(description) {
+    const first = !this.remoteDescription;
     this.remoteDescription = description;
+    if (!first) return;
     if (this.kind === null) return;
     this.ontrack({
       track: {
@@ -388,6 +394,34 @@ for (const offerer of ["browser", "peer"]) {
   assert.equal(session.stream.getTracks()[0], session.track);
   assert.equal((await session.getStats()).get("video").framesDecoded, 7);
   const local = offerer === "browser";
+  assert.equal(session.offerer, offerer);
+  if (local) {
+    await assert.rejects(session.renegotiate({ timeoutMs: 0 }), RangeError);
+    const updated = session.renegotiate();
+    await assert.rejects(session.renegotiate(), { name: "InvalidStateError" });
+    await tick();
+    assert.deepEqual(socket.sent.at(-1), { type: "offer", sdp: "local" });
+    socket.emit({ type: "answer", sdp: "updated" });
+    await updated;
+    assert.equal(peer.remoteDescription.sdp, "updated");
+    peer.earlyIce = true;
+    const restart = session.renegotiate({ iceRestart: true });
+    await tick();
+    assert.deepEqual(socket.sent.slice(-2), [
+      { type: "offer", sdp: "restart" },
+      { type: "ice_complete" },
+    ]);
+    socket.emit({ type: "answer", sdp: "restarted" });
+    await restart;
+    assert.equal(peer.remoteDescription.sdp, "restarted");
+  } else {
+    assert.equal(session.renegotiate, undefined);
+    socket.emit({ type: "offer", sdp: "second" });
+    await tick();
+    assert.equal(peer.remoteDescription.sdp, "second");
+    assert.deepEqual(socket.sent.at(-1), { type: "answer", sdp: "local" });
+  }
+  assert.equal(session.state, "connected");
   if (local) {
     await checkVideo(session, peer);
     await checkWatch(session, peer);
@@ -572,6 +606,49 @@ opened.at(-1).emit({
   video: "sendonly",
 });
 await assert.rejects(different, /contract/);
+async function connectedViewer() {
+  const opening = client.sessions.video({ sessionId: "renegotiation" });
+  await tick();
+  const socket = opened.at(-1);
+  socket.emit({
+    type: "session",
+    iceServers,
+    offerer: "browser",
+    video: "sendonly",
+    audio: "inactive",
+  });
+  await tick();
+  const peer = peers.at(-1);
+  peer.connectionState = "connected";
+  socket.emit({ type: "answer", sdp: "remote" });
+  socket.emit({ type: "state", state: "connected" });
+  return { session: await opening, peer, socket };
+}
+const slow = await connectedViewer();
+await assert.rejects(slow.session.renegotiate({ timeoutMs: 20 }), {
+  name: "WebRtcError",
+  closeCode: 1013,
+  code: "connection_timeout",
+});
+assert.deepEqual(await slow.session.closed, {
+  closeCode: 1013,
+  reason: "connection_timeout",
+});
+assert.equal(slow.peer.closes, 1);
+const interrupted = await connectedViewer();
+const restarting = interrupted.session.renegotiate({ iceRestart: true });
+await tick();
+interrupted.socket.onclose({ code: 1001, reason: "worker_shutdown" });
+await assert.rejects(restarting, {
+  name: "WebRtcError",
+  closeCode: 1001,
+  reason: "worker_shutdown",
+});
+await assert.rejects(interrupted.session.renegotiate(), WebRtcError);
+const duplicate = await connectedViewer();
+duplicate.socket.emit({ type: "answer", sdp: "unexpected" });
+assert.equal((await duplicate.session.closed).closeCode, 1011);
+
 const refused = client.sessions.video({ sessionId: "busy" });
 await tick();
 opened.at(-1).onclose({ code: 1013, reason: "video_unavailable" });

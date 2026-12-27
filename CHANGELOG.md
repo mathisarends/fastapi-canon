@@ -42,6 +42,13 @@ each server `recvonly` direction. They are optional for `sendrecv`. Stop local
 tracks in application code. Add `senders` to custom sessions. Align the server's
 media directions and offerer with the exported contract before connecting.
 
+Update peers to handle subsequent offer/answer pairs and a fresh ICE candidate
+sequence per round. Keep the same offerer and finish one round before starting
+another. Deploy all relays and workers before enabling renegotiation. Regenerate
+viewers and add `offerer` and `renegotiate` to custom sessions. Only browser
+offerers call `renegotiate({ iceRestart: true })`. For peer offerers,
+`renegotiate` is undefined and the browser answers automatically.
+
 `check errors` now follows `raise helper()` when the helper returns `Exception`
 or `BaseException`. Add missing errors to `raises=`. For unresolved returns
 (`CAN003`), give the helper a precise return type before running

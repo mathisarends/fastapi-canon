@@ -85,14 +85,14 @@ export abstract class Resource {
   }
 {% if "webrtc" in flags %}
 
-  protected static async view(resource: Resource, options: MediaOptions | undefined, request: ViewerRequest) {
+  protected static async view<O extends ViewerRequest["offerer"]>(resource: Resource, options: MediaOptions | undefined, request: ViewerRequest<O>) {
     const session = await resource.#context.view(request, options);
     if ("track" in session) return session;
     await session.close();
     throw new TypeError("Expected a remote WebRTC track");
   }
 
-  protected static publish(resource: Resource, options: MediaOptions, request: ViewerRequest) {
+  protected static publish<O extends ViewerRequest["offerer"]>(resource: Resource, options: MediaOptions, request: ViewerRequest<O>) {
     return resource.#context.view(request, options);
   }
 {% endif %}

@@ -38,12 +38,16 @@ async function watch(video: HTMLVideoElement, signal: AbortSignal) {
       },
     },
   );
+  await viewer.renegotiate();
+  await viewer.renegotiate({ iceRestart: true, timeoutMs: 2000 });
   const stats: RTCStatsReport = await viewer.getStats();
   const track: MediaStreamTrack = viewer.track;
   const receiver: RTCRtpReceiver = viewer.receiver;
   const state: RTCPeerConnectionState = viewer.state;
   const { closeCode, reason } = await viewer.closed;
   await using audio = await api.cameras.listen({ signal });
+  // @ts-expect-error This session receives offers from the server.
+  await audio.renegotiate();
   return {
     track,
     receiver,
@@ -80,6 +84,7 @@ async function publish(audio: MediaStreamTrack, video: MediaStreamTrack) {
   upload.track;
   await upload.close();
   await using duplex = await api.cameras.talk({ localTracks });
+  await duplex.renegotiate({ iceRestart: true });
   const remote: MediaStreamTrack = duplex.track;
   await using optional = await api.cameras.watch(
     { cameraId: CameraId.parse(1), quality: "sd" },
