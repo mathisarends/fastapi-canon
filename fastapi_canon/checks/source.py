@@ -13,7 +13,7 @@ from typing import NamedTuple, Self
 from fastapi_canon.errors import ConfigurationError
 
 from .declarations import GenericAlias, ProviderAlias, ProviderBinding, SymbolValue
-from .libraries import inherits
+from .libraries import inherits, overlaps_source
 from .syntax import (
     FunctionNode,
     assigned_names,
@@ -21,6 +21,7 @@ from .syntax import (
     bound_value,
     has_parameters,
     has_two_arguments,
+    imported_statements,
     is_docstring,
     is_dotted,
     is_generator,
@@ -432,7 +433,7 @@ class SourceIndex:
         self._paths: dict[str, Path] = {}
         self._definitions: dict[str, SourceDefinition] = {}
         self._bindings: dict[str, tuple[str, ast.expr] | str] = {}
-        self._uncertain: dict[str, list[str]] = {}
+        self._uncertain: dict[str, list[tuple[str, int]]] = {}
         self._nested: list[SourceDefinition] = []
         self._touched: set[str] = set()
         self._unresolved_mounts: list[_MountSite] = []
@@ -552,12 +553,6 @@ class SourceIndex:
     def record_usage(self, modules: frozenset[str]) -> None:
         self._touched.update(modules)
 
-    def definition(self, name: str) -> SourceDefinition | None:
-        found = self._definitions.get(name)
-        if found is None and ".<local>." in name:
-            return next((item for item in self._nested if item.name == name), None)
-        return found
-
     def local_definition(self, node: ast.AST) -> SourceDefinition | None:
         if self._local_definitions is None:
             self._local_definitions = {id(item.node): item for item in self._nested}
@@ -588,7 +583,7 @@ class SourceIndex:
     def iter_definitions(self) -> Iterator[SourceDefinition]:
         return iter(self._definitions.values())
 
-    def uncertainties(self, module: str) -> tuple[str, ...]:
+    def uncertainties(self, module: str) -> tuple[tuple[str, int], ...]:
         return tuple(self._uncertain.get(module, ()))
 
     @contextmanager
@@ -614,6 +609,9 @@ class SourceIndex:
                 raise ConfigurationError(f"source root is not a directory: {root}")
             source._roots.append(root)
             for directory, directories, files in root.walk(on_error=_walk_error):
+                if directory != root and "pyvenv.cfg" in files:
+                    directories.clear()
+                    continue
                 directories[:] = sorted(
                     name
                     for name in directories
@@ -637,6 +635,7 @@ class SourceIndex:
                     if reference:
                         source._references.add(module)
                     tree = ast.parse(path.read_text("utf-8-sig"), filename=str(path))
+                    tree.body = list(imported_statements(tree.body))
                     source._trees[module] = tree
                     names: set[str] = set()
                     source._index(module, tree.body, package=package, names=names)
@@ -1033,7 +1032,10 @@ class SourceIndex:
                         if isinstance(target_node, ast.Name):
                             if f"{module}.{target_node.id}" in self._bindings:
                                 self._uncertain.setdefault(module, []).append(
-                                    f"reassigned module binding: {target_node.id}"
+                                    (
+                                        f"reassigned module binding: {target_node.id}",
+                                        node.lineno,
+                                    )
                                 )
                             self._bindings[f"{module}.{target_node.id}"] = (
                                 module,
@@ -1041,13 +1043,16 @@ class SourceIndex:
                             )
                         else:
                             self._uncertain.setdefault(module, []).append(
-                                "unsupported module assignment"
+                                ("unsupported module assignment", node.lineno)
                             )
                 case ast.AnnAssign() if isinstance(node.target, ast.Name):
                     if node.value is not None:
                         if f"{module}.{node.target.id}" in self._bindings:
                             self._uncertain.setdefault(module, []).append(
-                                f"reassigned module binding: {node.target.id}"
+                                (
+                                    f"reassigned module binding: {node.target.id}",
+                                    node.lineno,
+                                )
                             )
                         self._bindings[f"{module}.{node.target.id}"] = (
                             module,
@@ -1073,7 +1078,7 @@ class SourceIndex:
                     | ast.Match()
                 ):
                     self._uncertain.setdefault(module, []).append(
-                        "dynamic module declarations"
+                        ("dynamic module declarations", node.lineno)
                     )
                 case ast.FunctionDef() | ast.AsyncFunctionDef() | ast.ClassDef():
                     name = f"{module}.{node.name}"
@@ -1097,7 +1102,7 @@ class SourceIndex:
                         "typing.TYPE_CHECKING",
                     }:
                         self._uncertain.setdefault(module, []).append(
-                            "conditional module declarations"
+                            ("conditional module declarations", node.lineno)
                         )
                 case ast.Expr() if (
                     isinstance(node.value, ast.Call)
@@ -1105,7 +1110,10 @@ class SourceIndex:
                     and node.value.func.attr in {"append", "extend", "insert", "update"}
                 ):
                     self._uncertain.setdefault(module, []).append(
-                        "dynamic module declarations or contract mutation"
+                        (
+                            "dynamic module declarations or contract mutation",
+                            node.lineno,
+                        )
                     )
 
     def _canonical(self, name: str, seen: frozenset[str] = frozenset()) -> str:
@@ -1301,6 +1309,33 @@ class SourceIndex:
                 if sequence[0] == candidate:
                     sequence.pop(0)
         return result
+
+    def exception_union(self, function: SourceDefinition) -> list[str | None]:
+        node = function.node
+        if isinstance(node, ast.ClassDef) or node.returns is None:
+            return [None]
+        module, result = self.value(node.returns, function.module)
+        if isinstance(result, ast.Constant) and isinstance(result.value, str):
+            try:
+                result = ast.parse(result.value, mode="eval").body
+            except SyntaxError:
+                return [None]
+        if (
+            isinstance(result, ast.Subscript)
+            and self.resolve(result.value, module) == "typing.Union"
+        ):
+            members = subscript_items(result)
+        else:
+            members = union_members(result)
+        if len(members) < 2:
+            return [None]
+        names = [self.annotation(member, module) for member in members]
+        return [
+            name
+            if name and name not in _BROAD_EXCEPTIONS and self.exception(name)
+            else None
+            for name in names
+        ]
 
     def returned_exceptions(
         self, function: SourceDefinition, env: SymbolEnvironment
@@ -1558,17 +1593,6 @@ class SourceIndex:
                 SourceDefinition(f"{owner}.__init__", declared.module, signature, owner)
             )
         return result
-
-    def _generates_constructor(self, owner: str) -> bool:
-        definition = self._definitions[owner]
-        assert isinstance(definition.node, ast.ClassDef)
-        for decorator in definition.node.decorator_list:
-            target = decorator.func if isinstance(decorator, ast.Call) else decorator
-            if self.resolve(target, definition.module) in _CONSTRUCTOR_DECORATORS:
-                return not skips_constructor(decorator)
-        return "typing.NamedTuple" in (self.mro(owner) or ()) or (
-            self.library_subclass(owner, _CONSTRUCTOR_BASES)
-        )
 
     def lineage(self, name: str) -> tuple[list[str], bool] | None:
         order = self.mro(name)
@@ -1861,7 +1885,7 @@ class SourceIndex:
         ):
             return result
         required = [
-            member.name
+            self._definitions[f"{port}.{member.name}"]
             for member in definition.node.body
             if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef)
         ]
@@ -1872,12 +1896,44 @@ class SourceIndex:
                 continue
             if not isinstance(candidate.node, ast.ClassDef):
                 continue
-            methods = [self.method(name, item) for item in required]
-            if all(
-                method is not None and not self.abstract(method) for method in methods
-            ):
-                result.append(name)
+            with self.track_usage():
+                if all(
+                    self._implements_member(candidate, member) for member in required
+                ):
+                    result.append(name)
+                else:
+                    self._touched.clear()
         return result
+
+    def _implements_member(
+        self, candidate: SourceDefinition, member: SourceDefinition
+    ) -> bool:
+        assert isinstance(candidate.node, ast.ClassDef)
+        name = member.node.name
+        method = self.method(candidate.name, name)
+        if method is not None:
+            return not self.abstract(method) and self.getter(method) == self.getter(
+                member
+            )
+        return (
+            self.getter(member)
+            and any(
+                field.name == name
+                for field in self._declared_fields(candidate.node, candidate.module)
+            )
+            and self._generates_constructor(candidate.name)
+        )
+
+    def _generates_constructor(self, owner: str) -> bool:
+        definition = self._definitions[owner]
+        assert isinstance(definition.node, ast.ClassDef)
+        for decorator in definition.node.decorator_list:
+            target = decorator.func if isinstance(decorator, ast.Call) else decorator
+            if self.resolve(target, definition.module) in _CONSTRUCTOR_DECORATORS:
+                return not skips_constructor(decorator)
+        return "typing.NamedTuple" in (self.mro(owner) or ()) or (
+            self.library_subclass(owner, _CONSTRUCTOR_BASES)
+        )
 
     def subclasses(self, owner: str) -> list[str]:
         return [
@@ -2190,11 +2246,17 @@ class SourceIndex:
         self, node: ast.ClassDef, module: str
     ) -> Iterator[_DeclaredField]:
         for statement in node.body:
-            if (
-                isinstance(statement, ast.AnnAssign)
-                and isinstance(statement.target, ast.Name)
-                and self.annotation(statement.annotation, module) != "typing.ClassVar"
+            if not isinstance(statement, ast.AnnAssign) or not isinstance(
+                statement.target, ast.Name
             ):
+                continue
+            annotation = statement.annotation
+            if isinstance(annotation, ast.Subscript):
+                annotation = annotation.value
+            if self.annotation(annotation, module) not in {
+                "typing.ClassVar",
+                "typing_extensions.ClassVar",
+            }:
                 yield _DeclaredField(statement.target.id, statement, module)
 
     def http_request(self, value: SymbolValue) -> bool:
@@ -2311,7 +2373,7 @@ class SourceIndex:
                         arguments=target.arguments[:1],
                     )
                 receiver_type = target.receiver
-                definition = self._definitions.get(target.name)
+                definition = self.definition(target.name)
                 if definition and isinstance(definition.node, ast.ClassDef):
                     if not target.instance:
                         return SymbolValue(definition.name, instance=True)
@@ -2452,6 +2514,12 @@ class SourceIndex:
                     )
                 return SymbolValue(name)
         return SymbolValue()
+
+    def definition(self, name: str) -> SourceDefinition | None:
+        found = self._definitions.get(name)
+        if found is None and ".<local>." in name:
+            return next((item for item in self._nested if item.name == name), None)
+        return found
 
     def getter(self, function: SourceDefinition) -> bool:
         return isinstance(function.node, ast.FunctionDef) and any(
@@ -3213,9 +3281,8 @@ class SourceIndex:
             locations.append(Path(spec.origin))
         for location in locations:
             location = location.resolve()
-            for root in self._roots:
-                if root.is_relative_to(location) or location.is_relative_to(root):
-                    return False
+            if any(overlaps_source(location, root) for root in self._roots):
+                return False
         return True
 
 

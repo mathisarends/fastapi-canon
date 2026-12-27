@@ -184,6 +184,10 @@ class BackgroundRun:
         if not isinstance(self.grace_seconds, Invocation):
             nonnegative_grace(self.grace_seconds)
 
+    def validate(self, container: AsyncContainer | None) -> None:
+        plan = BackgroundPlan(self)
+        plan.validate(container)
+
 
 @dataclass(frozen=True, slots=True, init=False)
 class Worker:
@@ -477,7 +481,9 @@ class _Job:
         consumer = _Pump(self, container, signal, shutdown=shutdown)
         async with asyncio.TaskGroup() as group:
             for _ in range(self.concurrency):
-                group.create_task(consumer.run(self.source, self.delay_seconds))
+                group.create_task(
+                    consumer.run(self.source, self.delay_seconds), name=self.name
+                )
 
     async def _repeat(
         self,

@@ -27,7 +27,7 @@ The checker reads source and never imports your app. Pass the import root.
 | `--fail-on warning` | Exit 1 for CAN001 and CAN002 |
 | `--fail-on note` | Exit 1 for CAN001, CAN002 and CAN004 |
 | `--require-complete` | Exit 1 for CAN003 |
-| `--reference-root` | Follow calls into shared code without checking its routes |
+| `--reference-root` | Add to configured reference roots. Follow shared code without checking its routes. |
 | `--format json` | One report per application under `applications` |
 
 Invalid input exits 2.
@@ -78,6 +78,7 @@ require-complete = false
 ```
 
 ```console
+fastapi-canon check errors --reference-root ../shared/src
 fastapi-canon check errors --config backend/fastapi-canon.toml --config e2e/fastapi-canon.toml
 ```
 
@@ -107,10 +108,10 @@ def register(jobs: Router, tools: McpRoutes, sockets: WebSocketRoutes) -> None:
 
 It follows every call and assumes that:
 
-- Every branch may run and annotations are true.
-- Installed code outside the roots raises no application exceptions, except through your
-  callbacks. `--require-complete` does not report it, so add first-party packages to the
-  roots or as `--reference-root`.
+- Annotations are accurate. Every branch may run except top-level `if __name__ == "__main__"` blocks.
+- Installed packages, including those in a project's virtual environment, raise
+  application exceptions only through callbacks. Include first-party packages in
+  the roots or as `--reference-root`.
 - The roots contain every application class.
 
 Calls to a Dishka port follow the implementations that providers bind:
@@ -141,13 +142,14 @@ def build(factory: type[Home]) -> Home:
 
 ## Analysis boundaries
 
-`raise failure()` follows the helper's returns when it declares `Exception` or `BaseException`.
-An unresolved return produces `CAN003` at the raise and skips `CAN004` for that operation.
+`raise failure()` checks each declared exception type, including unions and local
+helpers. For `Exception` or `BaseException`, it follows return statements.
+Unresolved returns produce `CAN003` and skip `CAN004`.
 
 | Cause | Fix |
 | --- | --- |
 | Unknown exception from `raise failure()` | Give the helper a precise return type, e.g. `def failure() -> TaskNotFound:` |
-| Receiver of unknown type | Annotate it, or assign the expression first: `payload: dict[str, object] = response.json()` |
+| Unknown receiver, including after loops or inside lambdas and class patterns | Annotate a local variable or use a named helper with an annotated parameter |
 | `getattr(obj, name)()`, `eval`, `exec` | Call the function directly |
 | Class passed to an unknown library callable | Pass `lambda: Home()` if it constructs the class |
 | Application decorators | Move the wrapped call out of the decorator |

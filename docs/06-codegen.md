@@ -162,8 +162,7 @@ await project.rename({ title: "Updated" });
 Shared connections reconnect with `websocket=WebSocketOptions(reconnect=True)` or
 `websocket: { reconnect: true }`.
 
-Get a [socket](websockets/05-sockets.md) URL for another library. Path variables keep their
-declared type. You own that connection.
+Build a [socket](websockets/05-sockets.md) URL with typed path variables. You manage the connection.
 
 ```python
 url = api.browser.rfb_url(browser_id=4)
@@ -175,14 +174,15 @@ const url = api.browser.rfbUrl({ browserId: 4 });
 
 ## Names
 
-`Router(namespace="projects")` and `get_by_id` become `api.projects.get_by_id()` and
-`api.projects.getById()`. Override names on the target:
+`projects.get_by_id` becomes `api.projects.get_by_id()` and `api.projects.getById()`.
+Override names per target.
 
 ```toml
 [codegen.targets.web.operation-names]
 "http:projects.get" = "projects.byId"
 
-[codegen.targets.web.model-names]
+# Avoid a collision with namespace "task".
+[codegen.targets.python.model-names]
 Task = "TaskModel"
 ```
 
@@ -202,16 +202,18 @@ except ApiError as error:
     print(error.code, error.status, error.issues)
 ```
 
-`ProjectsGetErrors` groups the exceptions declared for `projects.get`, including gate
-failures. An empty tuple catches nothing. Use `ProjectsEventsErrors` around the entire
-SSE loop and `ProjectsCancelErrors` for the WebSocket call.
+`ProjectsGetErrors` includes declared gate failures. An empty tuple catches nothing.
+Catch `ProjectsEventsErrors` around the SSE loop and `ProjectsCancelErrors` around the WebSocket call.
+
+Python input errors include `ValueError` (path segment `".."`) and
+`PydanticSerializationError` (unpaired surrogate in JSON).
 
 | Error | Meaning |
 | --- | --- |
 | `ApiError` | Base of every error below |
 | `ProblemError` | Valid problem response or event |
 | `HttpError` | Other HTTP failure |
-| `ProtocolError` | Unexpected response format |
+| `ProtocolError` | Unexpected status, media type (including downloads) or body. HTTP sets `error.status`. |
 | `TransportError` | No usable answer arrived |
 | `WebSocketError` | Any WebSocket failure other than a problem |
 | `WebSocketRemoteError` | Undeclared remote rejection |

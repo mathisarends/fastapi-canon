@@ -232,6 +232,53 @@ def test_default_config_and_command_line_use_the_same_threshold(
     assert canon_cli.main(["check", "errors", "--fail-on", "warning"]) == 1
 
 
+@pytest.mark.parametrize("explicit", [False, True])
+def test_reference_root_extends_configured_references(
+    repository: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    *,
+    explicit: bool,
+) -> None:
+    project = repository / "alpha"
+    extra = repository / "extra"
+    extra.mkdir()
+    (extra / "validation.py").write_text(
+        "from shared import Conflict\n\ndef validate() -> None:\n    raise Conflict()\n",
+        encoding="utf-8",
+    )
+    source = project / "src/alpha_app.py"
+    source.write_text(
+        "from validation import validate\n"
+        + source.read_text(encoding="utf-8")
+        + "    validate()\n",
+        encoding="utf-8",
+    )
+    config = project / "fastapi-canon.toml"
+    config.write_text(
+        config.read_text(encoding="utf-8") + 'fail-on = "warning"\n', encoding="utf-8"
+    )
+    monkeypatch.chdir(repository if explicit else project)
+    options = ["--config", "alpha/fastapi-canon.toml"] if explicit else []
+    status = canon_cli.main(
+        [
+            "check",
+            "errors",
+            *options,
+            "--reference-root",
+            "extra" if explicit else "../extra",
+            "--format",
+            "json",
+        ]
+    )
+    assert status == 1
+    (app,) = json.loads(capsys.readouterr().out)["applications"]
+    assert app["name"] == "alpha"
+    (operation,) = app["report"]["operations"]
+    assert operation["complete"]
+    assert [item["code"] for item in operation["diagnostics"]] == ["CAN002"]
+
+
 def test_invalid_source_still_reports_the_check_envelope(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

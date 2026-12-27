@@ -28,7 +28,7 @@ dependencies = [
 [project.optional-dependencies]
 settings = ["pydantic-settings>=2.8,<3"]
 uploads = ["python-multipart>=0.0.20,<1"]
-server = ["uvicorn>=0.53,<1"]
+server = ["uvicorn>=0.53,<1", "websockets>=15"]
 database = ["sqlalchemy[asyncio]>=2.0.38,<3", "anyio>=4,<5"]
 sqlite = ["fastapi-canon[database]==0.48.0", "aiosqlite>=0.20,<1"]
 postgres = ["fastapi-canon[database]==0.48.0", "asyncpg>=0.30,<1"]
