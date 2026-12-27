@@ -27,6 +27,12 @@ handle declared setup failures by `WebRtcError.code` and `.status`. Other client
 keep HTTP denials. The TypeScript setup timer adds one second to the server budget
 by default. Set `timeoutMs` for an explicit total limit.
 
+Python SDKs include WebRTC sessions by default. Install `fastapi-canon` and
+`websockets>=15` for those clients or select the other transports explicitly
+in `fastapi-canon.toml`. Regenerate and handle `"webrtc"` in credential callbacks.
+Replace manual worker connections with
+`async with worker.browser.video(open_timeout_seconds=2) as peer:`.
+
 ## 0.49.0 - 2026-12-27
 
 ### Breaking changes

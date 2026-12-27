@@ -10,12 +10,12 @@ from fastapi_canon.errors import ConfigurationError
 
 from .registry import (
     DEFAULT_HTTP_CLIENT,
+    SDK_TRANSPORTS,
     HttpClient,
     SdkTransport,
     TargetConfig,
     UnknownFields,
     load_generator,
-    supported_transports,
 )
 
 
@@ -242,7 +242,7 @@ def _transports(
     values = _selection(name, settings, "transports", label="names")
     if values is None:
         return None
-    allowed = supported_transports(language)
+    allowed = SDK_TRANSPORTS
     if unknown := set(values).difference(allowed):
         raise ConfigurationError(
             f"Target {name} has unsupported {language} transports: "

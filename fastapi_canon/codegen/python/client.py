@@ -5,12 +5,12 @@ from fastapi_canon.codegen import TargetConfig, UnsupportedContractError, schema
 from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.codegen.openapi import PythonModels, problem_uri
 from fastapi_canon.codegen.operations import SdkOperations
-from fastapi_canon.codegen.problems import python_problem_runtime
 from fastapi_canon.codegen.templating import template_environment
 from fastapi_canon.sse.codegen import Contract
 
 from .http import ProblemType, PythonHttp, problem_types, python_string
 from .namespaces import namespace_modules, package_exports
+from .webrtc import error_name, webrtc_methods
 from .websockets import render_transports
 
 
@@ -30,6 +30,8 @@ def python_files(
         keep_unknown_fields=target.unknown_fields == "keep",
     )
     http = PythonHttp(document, models)
+    sessions = documents.get("webrtc", {}).get("sessions", [])
+    peers, webrtc_errors = webrtc_methods(sessions, models, names)
     transports = render_transports(
         target,
         documents,
@@ -41,9 +43,11 @@ def python_files(
 
     if "openapi" in target.sdk_contracts:
         transports.flags.add("http")
+    if peers:
+        transports.flags.add("webrtc")
 
     modules = namespace_modules(
-        [*http.methods, *transports.methods],
+        [*http.methods, *transports.methods, *peers],
         names,
         client=target.client_name,
     )
@@ -59,7 +63,11 @@ def python_files(
         root=modules.root,
         flags=transports.flags,
     )
-    files["auth.py"] = env.get_template("app-auth.py.j2").render()
+    files["auth.py"] = env.get_template("app-auth.py.j2").render(webrtc=bool(peers))
+    if peers:
+        files["webrtc.py"] = env.get_template("app-webrtc.py.j2").render(
+            sessions=sessions, errors=webrtc_errors, error_name=error_name
+        )
     if "http" in transports.flags:
         files["http.py"] = env.get_template("app-http.py.j2").render(
             http_client=target.http_client,
@@ -68,10 +76,10 @@ def python_files(
         files["http_errors.py"] = env.get_template("app-http-errors.py.j2").render(
             problems=problems
         )
+    if "http" in transports.flags or peers:
         files["formats.py"] = env.get_template("app-formats.py.j2").render()
     if http.forms:
         files["forms.py"] = env.get_template("app-forms.py.j2").render(forms=http.forms)
-    files["problem.py"] = python_problem_runtime()
     files["namespaces/__init__.py"] = ""
     files["py.typed"] = ""
     error_names = [problem.name for problem in problems]
@@ -82,6 +90,7 @@ def python_files(
         flags=transports.flags,
         websocket_exports=transports.websocket_exports,
         websocket_problems=transports.websocket_errors,
+        webrtc_errors=webrtc_errors,
         errors=error_names,
         operation_errors=_operation_errors(names, catalog, problems),
     )
@@ -97,6 +106,9 @@ def _operation_errors(
     for name, source in sorted(names.problem_names.items()):
         errors = set()
         for raw in names.problems[source]:
+            if source.startswith("webrtc:"):
+                errors.add(raw)
+                continue
             schema = catalog.schemas[raw]
             if source.startswith("websocket:"):
                 code = schema["properties"]["code"]["const"]

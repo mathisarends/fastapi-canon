@@ -1,11 +1,23 @@
+from collections.abc import Iterable, Set
+
 from fastapi_canon.codegen import TargetConfig
 from fastapi_canon.codegen.identifiers import python_identifier
+from fastapi_canon.codegen.models import websocket_types
 from fastapi_canon.codegen.openapi import PythonModels
+from fastapi_canon.codegen.problems import python_problem_runtime, websocket_errors
 from fastapi_canon.codegen.templating import python_import
 from fastapi_canon.sse.codegen import Contract, generate_python
 
 from .http import PythonMethod
 
+_ROOT = (
+    "ApiError",
+    "ValidationIssue",
+    "Problem",
+    "ProblemError",
+    "ProtocolError",
+    "TransportError",
+)
 PROBLEM_EXPORTS = (
     "ApiError",
     "ValidationIssue",
@@ -20,7 +32,7 @@ PROBLEM_EXPORTS = (
 
 class PythonTransports:
     def __init__(self) -> None:
-        self.files: dict[str, str] = {}
+        self.files = {"problem.py": python_problem_runtime()}
         self.methods: list[PythonMethod] = []
         self.flags: set[str] = set()
         self.websocket_errors: tuple[str, ...] = ()
@@ -35,7 +47,7 @@ def stream_transport(
     models: PythonModels,
 ) -> None:
     if not contract.operations:
-        if "openapi" in target.sdk_contracts:
+        if "openapi" in target.sdk_contracts or models.declarations:
             transports.files["models.py"] = models.render()
         return
     transports.flags.add("sse")
@@ -66,3 +78,29 @@ def exports(module: str, names: tuple[str, ...]) -> str:
     return "".join(
         python_import(module, [f"{name} as {name}"]) + "\n" for name in sorted(names)
     )
+
+
+def runtime_exports(
+    flags: Set[str], errors: list[str], webrtc_errors: Iterable[str]
+) -> dict[str, tuple[str, ...]]:
+    groups: dict[str, tuple[str, ...]] = {"problem": _ROOT}
+    if flags & {"http", "webrtc"}:
+        groups["problem"] = (*_ROOT, "HttpError")
+    if "http" in flags:
+        groups["http_errors"] = tuple(errors)
+    if "webrtc" in flags:
+        groups["webrtc"] = ("SignalingPeer", *webrtc_errors)
+    if "sse" in flags:
+        groups["sse"] = ("RequestOptions", "EventStreamError", "EventStreamParseError")
+    if "websocket" in flags:
+        groups["websocket.client"] = (
+            "WebSocketOptions",
+            "WebSocketAdapter",
+            "WebSocketStateHandler",
+        )
+        groups["websocket"] = (
+            *websocket_types(dedicated_only="dedicated_only" in flags),
+            *websocket_errors(flags),
+            "WebSocketStreamValidationError",
+        )
+    return groups

@@ -5,7 +5,7 @@ import asyncio
 {% if "sessions" in flags %}
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import AbstractAsyncContextManager, aclosing, asynccontextmanager
-{% elif "http" in flags or "websocket" in flags %}
+{% elif "http" in flags or "websocket" in flags or "webrtc" in flags %}
 from collections.abc import Mapping
 {% endif %}
 {% if "sse" in flags %}
@@ -29,6 +29,9 @@ from .namespaces.{{ namespace }} import {{ name }}
 {% endfor %}
 {% if "sse" in flags %}
 from .sse import Client as StreamClient
+{% endif %}
+{% if "webrtc" in flags %}
+from .webrtc import WebRTCClient
 {% endif %}
 {% if "websocket" in flags %}
 {% if "dedicated_only" in flags %}
@@ -62,14 +65,16 @@ class Context:
         self,
         base_url: str,
         auth: ClientAuth | None,
-{% if "http" in flags or "websocket" in flags %}
+{% if "http" in flags or "websocket" in flags or "webrtc" in flags %}
         *,
 {% endif %}
 {% if "websocket" in flags %}
         websocket: WebSocketOptions | WebSocketAdapter | None,
 {% endif %}
-{% if "http" in flags %}
+{% if "http" in flags or "webrtc" in flags %}
         headers: Mapping[str, str] | None,
+{% endif %}
+{% if "http" in flags %}
         http_client: httpx.AsyncClient | None,
         timeout_seconds: Timeout,
         retry_attempts: int = 0,
@@ -83,6 +88,9 @@ class Context:
         self.auth = self.http.auth
 {% else %}
         self.auth = AuthSession(auth)
+{% endif %}
+{% if "webrtc" in flags %}
+        self.webrtc = WebRTCClient(base_url, self.auth, headers)
 {% endif %}
 {% if "websocket" in flags %}
         self._adapter: WebSocketAdapter | None = None
@@ -220,6 +228,9 @@ class Context:
         await asyncio.shield(self._close_task)
 
     async def _shutdown(self) -> None:
+{% if "webrtc" in flags %}
+        await self.webrtc.aclose()
+{% endif %}
 {% if "websocket" in flags %}
         try:
             await self.{{ "http" if "http" in flags else "auth" }}.aclose()
@@ -242,8 +253,10 @@ class {{ target.client_name }}{% if root %}(_Root){% endif %}:
 {% if "websocket" in flags %}
         websocket: WebSocketOptions | WebSocketAdapter | None = None,
 {% endif %}
-{% if "http" in flags %}
+{% if "http" in flags or "webrtc" in flags %}
         headers: Mapping[str, str] | None = None,
+{% endif %}
+{% if "http" in flags %}
         http_client: httpx.AsyncClient | None = None,
         timeout_seconds: Timeout = DEFAULT,
 {% endif %}
@@ -259,6 +272,8 @@ class {{ target.client_name }}{% if root %}(_Root){% endif %}:
 {% endif %}
 {% if "http" in flags %}
             headers=headers, http_client=http_client, timeout_seconds=timeout_seconds,
+{% elif "webrtc" in flags %}
+            headers=headers,
 {% endif %}
 {% if "http" in target.sdk_transports %}
             retry_attempts=retry_attempts,

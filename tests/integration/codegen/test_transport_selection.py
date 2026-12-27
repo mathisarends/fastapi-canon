@@ -109,19 +109,26 @@ def test_typescript_target_names_the_client_interface_and_package(
     )
 
 
-def test_typescript_selects_a_viewer_from_its_own_saved_contract(
+@pytest.mark.parametrize(
+    ("language", "package"), [("python", "projects/client"), ("typescript", ".")]
+)
+def test_webrtc_sessions_generate_from_their_own_saved_contract(
     tmp_path: Path,
+    language: str,
+    package: str,
 ) -> None:
     config = load_config(
         _project(
             tmp_path,
-            "typescript",
+            language,
             'transports = ["webrtc"]',
             app="tests.fixtures.app_sdk_webrtc:app",
         )
     )
     generate(config)
-    manifest = json.loads((tmp_path / "sdk/.canon-app-sdk.json").read_bytes())
+    manifest = json.loads(
+        (tmp_path / "sdk" / package / ".canon-app-sdk.json").read_bytes()
+    )
     assert set(manifest["operations"]) == {
         "webrtc:cameras.watch",
         "webrtc:sessions.video",
@@ -163,7 +170,7 @@ model-names = {"Project" = "PublicProject"}
 @pytest.mark.parametrize(
     ("language", "setting", "message"),
     [
-        ("python", 'transports = ["webrtc"]', "webrtc"),
+        ("python", 'transports = ["rtc"]', "rtc"),
         ("python", "transports = []", "transports"),
         ("typescript", 'transports = ["http", "http"]', "transports"),
         ("typescript", 'transports = ["socket"]', "socket"),

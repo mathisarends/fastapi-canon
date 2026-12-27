@@ -22,6 +22,7 @@ _CONTRACTS: Mapping[SdkTransport, str] = {
     "websocket": "openrpc",
     "webrtc": "webrtc",
 }
+SDK_TRANSPORTS = tuple(_CONTRACTS)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -55,17 +56,11 @@ class TargetConfig:
     def sdk_transports(self) -> tuple[SdkTransport, ...]:
         if self.transports is not None:
             return self.transports
-        return supported_transports(self.language)
+        return SDK_TRANSPORTS
 
     @property
     def sdk_contracts(self) -> frozenset[str]:
         return frozenset(_CONTRACTS[transport] for transport in self.sdk_transports)
-
-
-def supported_transports(language: str) -> tuple[SdkTransport, ...]:
-    if language == "python":
-        return ("http", "sse", "websocket")
-    return tuple(_CONTRACTS)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

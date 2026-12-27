@@ -12,7 +12,7 @@ from .problem import ApiError, TransportError
 
 @dataclass(frozen=True, slots=True)
 class AuthContext:
-    transport: Literal["http", "sse", "websocket"]
+    transport: Literal["http", "sse", "websocket"{{ ', "webrtc"' if webrtc }}]
     url: str
 
 
