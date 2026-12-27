@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import ast
-from collections.abc import Callable, Iterable, Mapping, Set
+from collections.abc import Callable, Iterable, Mapping, Sequence, Set
 from dataclasses import dataclass, replace
 from types import MappingProxyType
 from typing import NamedTuple
@@ -26,7 +26,11 @@ from .syntax import (
     is_dotted,
     is_generator,
     is_super_call,
+    nested_statements,
+    own_nodes,
     pattern_names,
+    returns_receiver,
+    stores,
 )
 
 _PLAIN_DECORATORS = frozenset(
@@ -124,6 +128,7 @@ class ContractAnalyzer:
         self._pending: list[set[str]] = []
         self._declarations: dict[int, dict[str, ast.expr]] = {}
         self._closures: dict[str, SymbolEnvironment] = {}
+        self._jumps: list[list[SymbolEnvironment]] = []
         self._provider_flow: ExceptionFlow | None = None
 
     def providers(self) -> ExceptionFlow:
@@ -247,30 +252,44 @@ class ContractAnalyzer:
                     flow.extend(self.expression(node.value, function, env, stack=stack))
                 break
             if isinstance(node, ast.If):
-                flow.extend(self.expression(node.test, function, env, stack=stack))
-                condition = self.source.condition(node.test, function.module, env)
-                if condition is not False:
-                    narrowed = self._narrowed(node.test, function, env)
-                    flow.extend(
-                        self._branch(node.body, function, narrowed, scope=scope)
-                    )
-                if condition is not True:
-                    narrowed = self._narrowed(node.test, function, env, negated=True)
-                    flow.extend(
-                        self._branch(node.orelse, function, narrowed, scope=scope)
-                    )
-                self._invalidate(node, env)
-                if exits(node.body) and not node.orelse:
-                    env.update(self._narrowed(node.test, function, env, negated=True))
-                selected = node.body if condition else node.orelse
-                if condition is not None and any(
-                    isinstance(statement, ast.Return | ast.Raise)
-                    for statement in selected
-                ):
+                branched, ended = self._conditional(node, function, env, scope=scope)
+                flow.extend(branched)
+                if ended:
                     break
                 continue
+            if isinstance(node, ast.Break | ast.Continue) and self._jumps:
+                self._jumps[-1].append(env.copy())
             flow.extend(self._statement(node, function, env, scope=scope))
         return flow
+
+    def _conditional(
+        self,
+        node: ast.If,
+        function: SourceDefinition,
+        env: SymbolEnvironment,
+        *,
+        scope: _Scope,
+    ) -> tuple[ExceptionFlow, bool]:
+        flow = self.expression(node.test, function, env, stack=scope.stack)
+        condition = self.source.condition(node.test, function.module, env)
+        paths: list[SymbolEnvironment] = []
+        for branch, taken in ((node.body, True), (node.orelse, False)):
+            if condition is not None and condition != taken:
+                continue
+            narrowed = self._narrowed(
+                node.test, function, env, negated=not taken
+            ).copy()
+            flow.extend(self._path(branch, function, narrowed, scope=scope))
+            if not exits(branch):
+                paths.append(narrowed)
+        self._settle(node, env, paths)
+        if exits(node.body) and not node.orelse:
+            env.update(self._narrowed(node.test, function, env, negated=True))
+        selected = node.body if condition else node.orelse
+        ended = condition is not None and any(
+            isinstance(statement, ast.Return | ast.Raise) for statement in selected
+        )
+        return flow, ended
 
     def _fixed_point(
         self,
@@ -404,7 +423,9 @@ class ContractAnalyzer:
                 return flow
             case ast.While():
                 flow = self.expression(node.test, function, env, stack=stack)
-                flow.extend(self._loop_body(node, function, env, scope=scope))
+                flow.extend(
+                    self._loop_body(node, function, env, scope=scope, skipped=env)
+                )
                 return flow
             case ast.For() | ast.AsyncFor():
                 flow = self._iteration(
@@ -414,9 +435,12 @@ class ContractAnalyzer:
                     stack=stack,
                     asynchronous=isinstance(node, ast.AsyncFor),
                 )
+                skipped = env.copy()
                 self._invalidate(node.target, env)
                 self._bind_element(node.target, node.iter, function, env=env, local=env)
-                flow.extend(self._loop_body(node, function, env, scope=scope))
+                flow.extend(
+                    self._loop_body(node, function, env, scope=scope, skipped=skipped)
+                )
                 return flow
             case ast.Assign() | ast.AnnAssign():
                 return self._assignment(node, function, env, stack=stack)
@@ -451,11 +475,67 @@ class ContractAnalyzer:
         env: SymbolEnvironment,
         *,
         scope: _Scope,
+        skipped: SymbolEnvironment,
     ) -> ExceptionFlow:
-        flow = self._branch(node.body, function, env, scope=scope)
-        flow.extend(self._branch(node.orelse, function, env, scope=scope))
-        self._invalidate(node, env)
+        self._jumps.append([])
+        body = env.copy()
+        flow = self._path(node.body, function, body, scope=scope)
+        repeated = [body, *self._jumps.pop()]
+        finished = env.copy()
+        flow.extend(self._path(node.orelse, function, finished, scope=scope))
+        changed = self._changed(node, function, env, repeated=repeated)
+        self._settle(node, env, [skipped, *repeated, finished], lost=changed)
         return flow
+
+    def _changed(
+        self,
+        node: ast.For | ast.AsyncFor | ast.While,
+        function: SourceDefinition,
+        env: SymbolEnvironment,
+        *,
+        repeated: Sequence[SymbolEnvironment],
+    ) -> set[str]:
+        header = node.test if isinstance(node, ast.While) else node.target
+        rebound = {self.source.key(item) for item, _ in stores(header)}
+        changed: set[str] = set()
+        for item, _ in stores(node):
+            key = self.source.key(item)
+            if key in rebound or all(
+                path.get(key) == env.get(key) for path in repeated
+            ):
+                continue
+            if self.source.infer(item, function.module, env) != SymbolValue():
+                changed.add(key)
+        return self._affected(node, changed) if changed else changed
+
+    def _affected(
+        self, node: ast.For | ast.AsyncFor | ast.While, changed: set[str]
+    ) -> set[str]:
+        steps: list[ast.AST] = list(nested_statements([*node.body, *node.orelse]))
+        if isinstance(node, ast.While):
+            steps.append(node.test)
+        feeds: dict[str, set[str]] = {}
+        for step in steps:
+            names = [
+                item
+                for item in own_nodes(step)
+                if isinstance(item, ast.Name | ast.Attribute)
+            ]
+            written = {
+                self.source.key(item)
+                for item in names
+                if isinstance(item.ctx, ast.Store)
+            }
+            for item in names:
+                if not isinstance(item.ctx, ast.Store):
+                    feeds.setdefault(self.source.key(item), set()).update(written)
+        affected = set(changed)
+        pending = list(changed)
+        while pending:
+            for key in feeds.get(pending.pop(), set()) - affected:
+                affected.add(key)
+                pending.append(key)
+        return affected
 
     def _narrowed(
         self,
@@ -507,14 +587,7 @@ class ContractAnalyzer:
         *,
         scope: _Scope,
     ) -> ExceptionFlow:
-        return self.block(
-            body,
-            function,
-            env.copy(),
-            stack=scope.stack,
-            reraised=scope.reraised,
-            reraised_name=scope.reraised_name,
-        )
+        return self._path(body, function, env.copy(), scope=scope)
 
     def _definition(
         self,
@@ -792,6 +865,7 @@ class ContractAnalyzer:
     ) -> ExceptionFlow:
         flow = self.expression(node.subject, function, env, stack=scope.stack)
         captured: set[str] = set()
+        paths = [env]
         for case in node.cases:
             local = env.copy()
             names = pattern_names(case.pattern)
@@ -802,20 +876,47 @@ class ContractAnalyzer:
                 flow.extend(
                     self.expression(case.guard, function, local, stack=scope.stack)
                 )
-            flow.extend(
-                self.block(
-                    case.body,
-                    function,
-                    local,
-                    stack=scope.stack,
-                    reraised=scope.reraised,
-                    reraised_name=scope.reraised_name,
-                )
-            )
+            flow.extend(self._path(case.body, function, local, scope=scope))
+            if not exits(case.body):
+                paths.append(local)
+        self._settle(node, env, paths)
         for name in captured:
             env[name] = SymbolValue()
-        self._invalidate(node, env)
         return flow
+
+    def _settle(
+        self,
+        node: ast.AST,
+        env: SymbolEnvironment,
+        paths: Sequence[SymbolEnvironment],
+        *,
+        lost: Set[str] = frozenset(),
+    ) -> None:
+        stored = [(self.source.key(item), scoped) for item, scoped in stores(node)]
+        unknown = {key for key, scoped in stored if scoped} | lost
+        settled: SymbolEnvironment = {}
+        for key, _ in stored:
+            values = {path.get(key) for path in paths}
+            value = values.pop() if len(values) == 1 and key not in unknown else None
+            settled[key] = value if value is not None else SymbolValue()
+        env.update(settled)
+
+    def _path(
+        self,
+        body: list[ast.stmt],
+        function: SourceDefinition,
+        env: SymbolEnvironment,
+        *,
+        scope: _Scope,
+    ) -> ExceptionFlow:
+        return self.block(
+            body,
+            function,
+            env,
+            stack=scope.stack,
+            reraised=scope.reraised,
+            reraised_name=scope.reraised_name,
+        )
 
     def _target(
         self,
@@ -1549,7 +1650,9 @@ class ContractAnalyzer:
                     if enter_node.returns
                     else SymbolValue()
                 )
-                if returned.name in {"typing.Self", "typing_extensions.Self"}:
+                if returned.name in {"typing.Self", "typing_extensions.Self"} or (
+                    enter_node.returns is None and returns_receiver(enter_node)
+                ):
                     returned = SymbolValue(manager, instance=True)
                 local[item.optional_vars.id] = replace(returned, instance=True)
         inner = self._context_manager(
@@ -1689,11 +1792,12 @@ class ContractAnalyzer:
         target = expression.func if isinstance(expression, ast.Call) else expression
         resolved = self.source.resolve(target, function.module, env)
         definition = self.source.definition(resolved or "")
-        if isinstance(expression, ast.Call) and definition:
+        if definition is None:
+            return self._called_type(expression, function, env, awaited=awaited)
+        if isinstance(expression, ast.Call):
             if isinstance(definition.node, ast.ClassDef):
-                if self.source.infer(target, function.module, env).instance:
-                    return None
-                return definition.name if not awaited else None
+                called = self.source.infer(target, function.module, env).instance
+                return None if called or awaited else definition.name
             if isinstance(definition.node, ast.AsyncFunctionDef) != awaited:
                 return None
             if definition.node.returns and not is_generator(definition.node):
@@ -1704,12 +1808,29 @@ class ContractAnalyzer:
                 if result and isinstance(result.node, ast.ClassDef):
                     return result.name
         elif (
-            definition
-            and isinstance(definition.node, ast.ClassDef)
+            isinstance(definition.node, ast.ClassDef)
             and self.source.key(expression) in env
         ):
             return definition.name
         return None
+
+    def _called_type(
+        self,
+        expression: ast.expr,
+        function: SourceDefinition,
+        env: SymbolEnvironment,
+        *,
+        awaited: bool,
+    ) -> str | None:
+        if not isinstance(expression, ast.Call):
+            return None
+        value = self.source.infer(expression, function.module, env)
+        if awaited:
+            value = value.awaits or SymbolValue()
+        result = self.source.definition(value.name) if value.instance else None
+        if result is None or not isinstance(result.node, ast.ClassDef):
+            return None
+        return result.name
 
     def _construct(
         self,
@@ -2092,7 +2213,7 @@ class ContractAnalyzer:
             elif value is not None and definition is not None:
                 if site is not None and any(
                     statement is definition.node
-                    for statement in getattr(site.node, "body", [])
+                    for statement in nested_statements(site.node.body)
                 ):
                     self._closures.setdefault(definition.name, env)
                 flow.extend(
@@ -2127,10 +2248,15 @@ class ContractAnalyzer:
             **self._closures.get(site.name, {}),
             **self.source.environment(site),
         }
-        for node in site.node.body:
+        defined: dict[str, list[SourceDefinition]] = {}
+        for node in nested_statements(site.node.body):
             local = self.source.local_definition(node)
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and local:
-                env[node.name] = SymbolValue(local.name)
+                defined.setdefault(node.name, []).append(local)
+        for name, found in defined.items():
+            direct = [item for item in found if item.node in site.node.body]
+            if direct or len(found) == 1:
+                env[name] = SymbolValue((direct or found)[-1].name)
         return env
 
     def _lambdas(

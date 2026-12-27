@@ -3,6 +3,16 @@ from collections import deque
 from collections.abc import Iterator
 
 type FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
+_SCOPES = (
+    ast.FunctionDef,
+    ast.AsyncFunctionDef,
+    ast.ClassDef,
+    ast.Lambda,
+    ast.ListComp,
+    ast.SetComp,
+    ast.DictComp,
+    ast.GeneratorExp,
+)
 
 
 def imported_statements(body: list[ast.stmt]) -> Iterator[ast.stmt]:
@@ -145,6 +155,30 @@ def nested_statements(body: list[ast.stmt]) -> Iterator[ast.stmt]:
                     yield from nested_statements(child.body)
 
 
+def stores(node: ast.AST) -> Iterator[tuple[ast.Name | ast.Attribute, bool]]:
+    pending: list[tuple[ast.AST, bool]] = [(node, False)]
+    while pending:
+        current, scoped = pending.pop()
+        if isinstance(current, ast.Name | ast.Attribute) and isinstance(
+            current.ctx, ast.Store
+        ):
+            yield current, scoped
+        scoped = scoped or isinstance(current, _SCOPES)
+        pending.extend((child, scoped) for child in ast.iter_child_nodes(current))
+
+
+def own_nodes(node: ast.AST) -> Iterator[ast.AST]:
+    pending = [node]
+    while pending:
+        current = pending.pop()
+        yield current
+        pending.extend(
+            child
+            for child in ast.iter_child_nodes(current)
+            if not isinstance(child, ast.stmt)
+        )
+
+
 def attribute_stores(
     method: ast.FunctionDef | ast.AsyncFunctionDef, name: str
 ) -> Iterator[ast.stmt]:
@@ -282,6 +316,17 @@ def always_raises(node: ast.AST) -> bool:
                 case _:
                     return False
     return False
+
+
+def returns_receiver(node: FunctionNode) -> bool:
+    receiver = [*node.args.posonlyargs, *node.args.args][:1]
+    returns = [
+        child for child in executed_nodes(node.body) if isinstance(child, ast.Return)
+    ]
+    return bool(receiver and returns) and all(
+        isinstance(item.value, ast.Name) and item.value.id == receiver[0].arg
+        for item in returns
+    )
 
 
 def exit_suppression(node: ast.AST) -> bool | None:  # noqa: PLR0911 -- one branch per syntax form
