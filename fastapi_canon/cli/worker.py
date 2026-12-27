@@ -4,7 +4,6 @@ import logging
 import signal
 import sys
 from collections.abc import Sequence
-from pathlib import Path
 from types import FrameType
 
 from fastapi import FastAPI
@@ -13,6 +12,7 @@ from fastapi_canon.composition import worker_app
 from fastapi_canon.errors import ConfigurationError
 
 from .application import application_target, installed_application
+from .serve import DEFAULT_HOST, DEFAULT_PORT, add_target_arguments, serve
 
 logger = logging.getLogger(__name__)
 
@@ -28,20 +28,16 @@ def main(arguments: Sequence[str]) -> int:
         prog="fastapi-canon worker",
         description="Run a worker that the composition of an application declares.",
         epilog=(
-            "The worker opens no port. Serve a worker that declares routers with an "
-            "ASGI server instead. Exit codes: 0 stopped by a signal; 1 a listener "
-            "failed; 2 invalid target."
+            "A worker without routers opens no port. Exit codes: 0 stopped by a "
+            "signal; 1 a listener failed; 2 invalid target; 3 failed startup of a "
+            "worker with routers."
         ),
     )
     parser.add_argument("name", help="Name of a Worker in Composition(workers=[...])")
+    add_target_arguments(parser)
+    parser.add_argument("--host", default=DEFAULT_HOST, help="Address for its routers")
     parser.add_argument(
-        "--app", help="module:app or module:factory of the declaring application"
-    )
-    parser.add_argument(
-        "--config",
-        type=Path,
-        action="append",
-        help="Read the project app from fastapi-canon.toml or pyproject.toml",
+        "--port", type=int, help=f"Port for its routers, {DEFAULT_PORT} if unset"
     )
     args = parser.parse_args(arguments)
     try:
@@ -49,9 +45,12 @@ def main(arguments: Sequence[str]) -> int:
         with installed_application(target, root=root) as app:
             worker = worker_app(app, args.name)
         if worker.serves_routes:
+            port = DEFAULT_PORT if args.port is None else args.port
+            serve(worker.app, host=args.host, port=port)
+            return 0
+        if args.port is not None:
             raise ConfigurationError(
-                f"Worker {args.name!r} declares routers. Serve "
-                f"composition.worker({args.name!r}) with an ASGI server."
+                f"Worker {args.name!r} declares no routers. Remove --port."
             )
     except (ImportError, AttributeError, OSError, ValueError, TypeError) as error:
         print(error, file=sys.stderr)

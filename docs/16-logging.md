@@ -159,7 +159,7 @@ if __name__ == "__main__":
 ```
 
 Run it with `python -m app.main`. Under `uvicorn app.main:app`, a failed startup prints
-unmasked.
+unmasked. `fastapi-canon serve --app app.main:app` applies this configuration for you.
 
 ---
 

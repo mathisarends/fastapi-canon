@@ -3,6 +3,7 @@ import subprocess
 import sys
 from collections.abc import Iterator
 from contextlib import contextmanager
+from http.client import HTTPConnection
 from pathlib import Path
 from textwrap import dedent
 from threading import Timer
@@ -121,6 +122,17 @@ def test_a_failed_listener_ends_the_worker_with_exit_code_one(project: Path) -> 
     assert "Uvicorn" not in output
 
 
+def test_a_worker_with_routers_serves_them(project: Path) -> None:
+    with running_worker(project, "probed", "--port", "0") as process:
+        line = output_until(process, "running on")
+        address = line.split("http://")[1].split()[0].rstrip('",')
+        connection = HTTPConnection(address, timeout=30)
+        connection.request("GET", "/probe")
+        response = connection.getresponse()
+        assert (response.status, response.read()) == (200, b'"ok"')
+    assert '"service":"probed"' in line
+
+
 @pytest.mark.skipif(
     sys.platform == "win32", reason="Windows ends a process on SIGTERM immediately"
 )
@@ -138,7 +150,7 @@ def test_sigterm_lets_a_running_job_finish(project: Path) -> None:
     ("arguments", "message"),
     [
         pytest.param(["missing"], "no worker 'missing'", id="unknown-worker"),
-        pytest.param(["probed"], "Serve composition.worker('probed')", id="routers"),
+        pytest.param(["busy", "--port", "8001"], "Remove --port", id="port-unused"),
         pytest.param(["busy", "--app", "absent:app"], "absent", id="unknown-app"),
     ],
 )

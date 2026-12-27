@@ -39,7 +39,8 @@ app = composition.build(FastAPI())
 ```
 
 ```console
-uvicorn shop.app:app
+uv add "fastapi-canon[server]"
+fastapi-canon serve --app shop.app:app
 fastapi-canon worker scheduler --app shop.app:app
 fastapi-canon worker runner --app shop.app:app
 fastapi-canon check composition --app shop.app:app
@@ -52,7 +53,7 @@ A group runs only where you list it. Start the command once per replica.
 | Feature routes, WebSockets, MCP, WebRTC | Not mounted |
 | Providers, integrations, middleware, feature lifespans | Same as in the API |
 | `fastapi-canon worker NAME` | Opens no port and logs with the worker's name as service |
-| `routers=[probes]` | Serve `composition.worker("runner")` with an ASGI server instead |
+| `routers=[probes]` | `fastapi-canon worker NAME --port 8001` serves them with Uvicorn |
 | `grace_seconds=` | Seconds or a [settings callable](#read-options-from-settings), 5 by default |
 | `check composition` | Adds one `workers.NAME` entry per worker |
 | A failed `@background.listener()` | The worker shuts down as on SIGTERM, then exits with code 1. In the API, the listener restarts. |

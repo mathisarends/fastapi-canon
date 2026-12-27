@@ -33,6 +33,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ("inspect", "Describe an installed application composition"),
         ("explain", "Explain a built-in source, composition or generation diagnostic"),
         ("generate", "Export contracts and generate clients for selected targets"),
+        ("serve", "Serve the application with Uvicorn and its Canon logging"),
         ("skill", "Install the bundled fastapi-canon agent skill in your project"),
         ("worker", "Run a worker that the application composition declares"),
     )
@@ -70,6 +71,10 @@ def _describe(load: Callable[[], object]) -> str:
 
 
 def _run_command(command: str, remaining: Sequence[str]) -> int:
+    if command == "serve":
+        from .serve import main as serve_main  # noqa: PLC0415 -- load only the requested command
+
+        return serve_main(remaining)
     if command == "worker":
         from .worker import main as worker_main  # noqa: PLC0415 -- load only the requested command
 

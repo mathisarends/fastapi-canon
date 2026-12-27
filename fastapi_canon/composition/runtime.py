@@ -1,7 +1,9 @@
+from __future__ import annotations
+
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Protocol
+from typing import TYPE_CHECKING, Protocol
 
 from dishka import AsyncContainer
 from fastapi import FastAPI
@@ -33,6 +35,9 @@ from .installation import (
 from .reports import check_app, with_workers
 from .scopes import Scoped
 
+if TYPE_CHECKING:
+    from fastapi_canon.logging import UvicornConfig
+
 
 class UseCase[**Parameters, ResultT](Protocol):
     """A service that Composition.run can resolve and call once."""
@@ -50,14 +55,18 @@ class WorkerApp:
 
 
 def worker_app(app: FastAPI, name: str) -> WorkerApp:
-    installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
-    if not isinstance(installed, Installation) or installed.composition is None:
-        raise FeatureConfigurationError(
-            "Build a Composition into the app before deriving a worker"
-        )
-    composition = installed.composition
+    composition = _installed_composition(app)
     worker = named_worker(composition, name)
     return WorkerApp(build_worker(composition, name), bool(worker.routers))
+
+
+def server_logging(app: FastAPI) -> UvicornConfig | None:
+    composition = _installed_composition(app)
+    if composition.logging is None or composition.service is None:
+        return None
+    from fastapi_canon.logging import uvicorn_config  # noqa: PLC0415 -- load logging parts only when used
+
+    return uvicorn_config(composition.logging, service=composition.service)
 
 
 def build_worker(composition: CompositionConfig, name: str) -> FastAPI:
@@ -134,3 +143,12 @@ def check_composition(app: FastAPI, composition: CompositionConfig) -> CheckRepo
             (CheckResult("composition.installation", "failed"),),
         )
     return check_app(app)
+
+
+def _installed_composition(app: FastAPI) -> CompositionConfig:
+    installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
+    if not isinstance(installed, Installation) or installed.composition is None:
+        raise FeatureConfigurationError(
+            "Build a Composition into the app before running it"
+        )
+    return installed.composition

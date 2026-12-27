@@ -54,7 +54,10 @@ in such a test.
 ### Added
 
 - [`fastapi-canon worker NAME`](docs/13-background.md#declare-workers) runs a declared
-  worker without an ASGI server and exits with code 1 after a failed listener.
+  worker and exits with code 1 after a failed listener. It opens a port only for a worker
+  with `routers=`.
+- `fastapi-canon serve` serves the application with Uvicorn and logs through the
+  composition's `Logging`. Install the `server` extra for it and for workers with routers.
 - [`Worker(leadership=...)`](docs/13-background.md#run-one-leader) runs a worker's groups
   only while your lock is held.
 - `Worker(grace_seconds=...)` accepts a callable that reads the value from settings.

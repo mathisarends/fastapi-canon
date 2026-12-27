@@ -286,6 +286,7 @@ uv add "fastapi-canon[postgres,migrations,otel]~=0.48.0"
 | none | HTTP, SSE, WebSockets and structlog |
 | `codegen` | Client generation |
 | `uploads` | Multipart forms |
+| `server` | Uvicorn for `fastapi-canon serve` and workers with routers |
 | `settings` | Pydantic settings with log redaction |
 | `sqlite`, `postgres`, `sqlmodel` | Database drivers and SQLModel sessions |
 | `database` | SQLAlchemy without a driver |
@@ -355,6 +356,8 @@ composition = Composition(service="tasks", integrations=[Audit()])
 ## Commands and generated artifacts
 
 ```console
+fastapi-canon serve --app module:app --port 8000
+fastapi-canon worker NAME --app module:app
 fastapi-canon inspect --app module:app
 fastapi-canon check composition --composition module:composition
 fastapi-canon check errors src
