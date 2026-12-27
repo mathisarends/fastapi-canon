@@ -2,6 +2,15 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+`check errors` now follows `raise helper()` when the helper returns `Exception`
+or `BaseException`. Add missing errors to `raises=`. For unresolved returns
+(`CAN003`), give the helper a precise return type before running
+`fastapi-canon check errors src --require-complete` again.
+
 ## 0.48.0 - 2026-12-26
 
 ### Breaking changes

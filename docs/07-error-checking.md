@@ -19,7 +19,7 @@ The checker reads source and never imports your app. Pass the import root.
 | --- | --- |
 | `CAN001` | An application exception is mapped in the catalog but missing from the operation's combined `raises`. |
 | `CAN002` | An application exception has no mapping in `raises` or the catalog. |
-| `CAN003` | A call or declaration could not be resolved; see [analysis boundaries](#analysis-boundaries). |
+| `CAN003` | An unresolved call, raise or declaration. See [analysis boundaries](#analysis-boundaries). |
 | `CAN004` | A fully analyzed operation's own `raises=` lists an error that no path raises. A note. |
 
 | Option | Effect |
@@ -141,10 +141,12 @@ def build(factory: type[Home]) -> Home:
 
 ## Analysis boundaries
 
-`CAN003` means the checker could not follow a call. The message names what to fix.
+`raise failure()` follows the helper's returns when it declares `Exception` or `BaseException`.
+An unresolved return produces `CAN003` at the raise and skips `CAN004` for that operation.
 
 | Cause | Fix |
 | --- | --- |
+| Unknown exception from `raise failure()` | Give the helper a precise return type, e.g. `def failure() -> TaskNotFound:` |
 | Receiver of unknown type | Annotate it, or assign the expression first: `payload: dict[str, object] = response.json()` |
 | `getattr(obj, name)()`, `eval`, `exec` | Call the function directly |
 | Class passed to an unknown library callable | Pass `lambda: Home()` if it constructs the class |
