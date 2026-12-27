@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createClient } from "@example/api";
+import { ApiError, createClient, TransportError, WebSocketConnectError } from "@example/api";
 
 const sockets = [];
 let sharedClosed;
@@ -108,12 +108,72 @@ for (const reconnect of [false, true]) {
     await assert.rejects(declined.tasks.list(), {
       name: "WebSocketConnectError",
       status: 401,
+      renewal: "declined",
     });
     assert.equal(attempts, 1);
   } finally {
     await declined.close();
   }
 }
+for (const status of [401, undefined]) {
+  for (const rejected of [true, false]) {
+    const cause = rejected
+      ? new ApiError("Denied", { status: 401 })
+      : new TypeError("Offline");
+    const confirmations = [];
+    const closed = Promise.withResolvers();
+    const failing = createClient({
+      baseUrl: process.argv[2],
+      auth: {
+        onCredentialsExpired({ confirmed }) {
+          confirmations.push(confirmed);
+          throw cause;
+        },
+      },
+      websocket: {
+        reconnect: true,
+        socketFactory: () => refused(status),
+        onStateChange: (_, state, error) => {
+          if (state === "closed") closed.resolve(error);
+        },
+      },
+    });
+    try {
+      const error = await failing.tasks.list().catch((error) => error);
+      assert.ok(error instanceof WebSocketConnectError);
+      assert.ok(error instanceof TransportError);
+      assert.equal(error, await closed.promise);
+      assert.equal(error.cause, cause);
+      assert.equal(error.renewal, rejected ? "rejected" : "failed");
+      assert.equal(error.status, rejected ? 401 : undefined);
+      assert.equal(error.code, rejected ? "http_401" : "credentials_renewal_failed");
+      assert.deepEqual(confirmations, [status === 401]);
+    } finally {
+      await failing.close();
+    }
+  }
+}
+const stalled = createClient({
+  baseUrl: process.argv[2],
+  auth: {
+    renewalTimeoutMs: 20,
+    onCredentialsExpired: () => new Promise(() => {}),
+  },
+  websocket: { socketFactory: () => refused() },
+});
+try {
+  await assert.rejects(stalled.tasks.list(), (error) => {
+    assert.ok(error instanceof WebSocketConnectError);
+    assert.equal(error.renewal, "failed");
+    assert.equal(error.code, "credentials_renewal_timeout");
+    assert.ok(error.cause instanceof TransportError);
+    assert.equal(error.cause.code, error.code);
+    return true;
+  });
+} finally {
+  await stalled.close();
+}
+
 const expired = Promise.withResolvers();
 const connections = [];
 let declines = 0;
@@ -148,6 +208,7 @@ try {
   await expired.promise;
   await assert.rejects(session.tasks.list(), {
     name: "WebSocketConnectionLostError",
+    renewal: "declined",
     closeCode: 1008,
     reason: "credentials_expired",
   });

@@ -11,6 +11,16 @@ or `BaseException`. Add missing errors to `raises=`. For unresolved returns
 (`CAN003`), give the helper a precise return type before running
 `fastapi-canon check errors src --require-complete` again.
 
+Regenerate both SDKs with `fastapi-canon generate`. For HTTP, SSE and WebSockets,
+replace sign-out checks on status 401 with [`error.renewal == "rejected"`](docs/15-authentication.md#credential-renewal)
+in Python or `error.renewal === "rejected"` in TypeScript. A callback returning
+false declines one request. A successful renewal can leave an unreplayed write's 401 intact.
+
+Catch `TransportError` with code `credentials_renewal_failed` for other callback
+errors. Waiting requests fail before sending. WebSockets report `WebSocketConnectError`
+on handshake or reconnect. Inspect `__cause__` or `cause` for the callback error.
+TypeScript renewal timeouts retain `credentials_renewal_timeout`.
+
 ## 0.48.0 - 2026-12-26
 
 ### Breaking changes

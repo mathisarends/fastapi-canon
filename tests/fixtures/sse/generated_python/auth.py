@@ -7,6 +7,8 @@ from contextvars import ContextVar
 from dataclasses import dataclass
 from typing import Literal
 
+from .problem import ApiError, TransportError
+
 
 @dataclass(frozen=True, slots=True)
 class AuthContext:
@@ -40,44 +42,45 @@ class AuthSession:
 
     async def credentials(
         self, context: AuthContext
-    ) -> tuple[Mapping[str, str], int, Exception | None]:
-        """Return headers, their version and the error of a failed refresh."""
+    ) -> tuple[Mapping[str, str], int, ApiError | None]:
+        """Return headers, their version and any shared renewal denial."""
         provider = self.provider.get_credentials
         while True:
-            failure = await self._settle()
+            denial = await self._settle()
             if self.closed:
                 raise RuntimeError("The client is closed")
-            # Only HTTP responses can carry the failure.
-            if failure and context.transport == "websocket":
-                raise failure
+            if denial is not None and context.transport == "websocket":
+                raise denial
             version = self.version
             headers: Mapping[str, str] = await provider(context) if provider else {}
             if self.closed:
                 raise RuntimeError("The client is closed")
             # A refresh that started or finished meanwhile replaces what was just read.
             if version == self.version and not self._blocking():
-                return headers, version, failure
+                return headers, version, denial
 
     def _blocking(self) -> asyncio.Task[bool] | None:
         pending = self._refreshing
         return None if self._owner.get() is pending else pending
 
-    async def _settle(self) -> Exception | None:
-        failure: Exception | None = None
+    async def _settle(self) -> ApiError | None:
+        denial: ApiError | None = None
         while pending := self._blocking():
-            failure = None
+            denial = None
             try:
                 await self._wait_for_refresh(pending)
-            except Exception as error:  # noqa: BLE001 -- the 401 reports it as its cause
-                failure = error
-        return failure
+            except ApiError as error:
+                if error.renewal != "rejected":
+                    raise
+                denial = error
+        return denial
 
-    async def renew(self, context: AuthContext, version: int) -> bool:
+    async def renew(self, context: AuthContext, version: int) -> bool | None:
         callback = self.provider.on_credentials_expired
         if callback is None or (
             self._refreshing and self._owner.get() is self._refreshing
         ):
-            return False
+            return None
         while version == self.version:
             if self.closed:
                 raise RuntimeError("The client is closed")
@@ -97,6 +100,23 @@ class AuthSession:
         try:
             if await callback(context) is False:
                 return False
+        except Exception as cause:
+            status = (
+                cause.status
+                if isinstance(cause, ApiError)
+                else getattr(getattr(cause, "response", None), "status_code", None)
+            )
+            if status == 401:
+                denial = ApiError(
+                    "Credential renewal rejected", status=401, code="http_401"
+                )
+                denial.renewal = "rejected"
+                raise denial from cause
+            failure = TransportError(
+                "Credential renewal failed", code="credentials_renewal_failed"
+            )
+            failure.renewal = "failed"
+            raise failure from cause
         finally:
             self._owner.reset(token)
         self.version += 1

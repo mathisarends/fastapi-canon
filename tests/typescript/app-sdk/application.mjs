@@ -29,6 +29,50 @@ assert.equal(remote.numericCode, -32602);
 assert.deepEqual(remote.issues[0].path, ["params", "id"]);
 
 const baseUrl = process.argv[2];
+{
+  const started = Promise.withResolvers();
+  const resume = Promise.withResolvers();
+  const offline = new TypeError("offline");
+  const sent = [];
+  const mixed = createClient({
+    baseUrl,
+    auth: {
+      async onCredentialsExpired() {
+        started.resolve();
+        await resume.promise;
+        throw offline;
+      },
+    },
+    async fetch(url) {
+      sent.push(url.pathname);
+      return new Response(null, { status: 401 });
+    },
+    websocket: { socketFactory: () => assert.fail("unexpected handshake") },
+  });
+  try {
+    const first = mixed.projects.get({ projectId: 1 });
+    await started.promise;
+    const waiting = [
+      first,
+      Array.fromAsync(mixed.projects.events({ projectId: 2, xStreamTag: "test" })),
+      mixed.projects.cancel({ projectId: 3 }),
+    ];
+    await new Promise((resolve) => setImmediate(resolve));
+    resume.resolve();
+    for (const call of waiting)
+      await assert.rejects(call, (error) => {
+        assert.ok(error instanceof TransportError);
+        assert.equal(error.renewal, "failed");
+        assert.equal(error.code, "credentials_renewal_failed");
+        assert.equal(error.cause, offline);
+        return true;
+      });
+    assert.deepEqual(sent, ["/projects/1"]);
+  } finally {
+    await mixed.close();
+  }
+}
+
 assert.throws(() => createClient({ baseUrl: "/" }), /browser/);
 globalThis.location = new URL("/ui/dashboard", baseUrl);
 assert.throws(() => createClient({ baseUrl: "//example.org" }), /same-origin/);
@@ -98,7 +142,8 @@ try {
     Array.fromAsync(
       writer.projects.start({ projectId: 1, xStreamTag: "test" }),
     ),
-    (error) => error instanceof HttpError && error.status === 401,
+    (error) => error instanceof HttpError && error.status === 401 &&
+      error.renewal === "renewed",
   );
   assert.equal(streamToken, "current");
   assert.deepEqual(seen, []);
