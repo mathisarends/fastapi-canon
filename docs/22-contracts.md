@@ -98,31 +98,49 @@ class AuthenticationProvider(Provider):
 `Database(url=...)` parses its URL immediately, so give that setting a default without
 credentials.
 
-## HTTP IDs
+## Typed IDs
 
 ```python
+from dataclasses import dataclass
 from typing import NewType
 
 from fastapi_canon import Router
 
 tasks = Router(namespace="tasks")
 TaskId = NewType("TaskId", int)
-type TaskIds = list[TaskId]
+
+
+@dataclass(frozen=True, slots=True)
+class Task:
+    id: TaskId
 
 
 @tasks.get("/recent")
-async def recent() -> TaskIds:
-    return [TaskId(42)]
+async def recent() -> list[Task]:
+    return [Task(TaskId(42))]
+
+
+@tasks.ws.method()
+async def select(task_id: TaskId) -> TaskId:
+    return task_id
 ```
 
 ```json
-{"type": "array", "items": {"type": "integer", "x-canon-brand": "TaskId"}}
+{"type": "integer", "x-canon-brand": "TaskId"}
 ```
 
-Use unique names for `NewType` declarations over `int`, `str` or `UUID`. Canon preserves them
-on HTTP parameters, JSON bodies and results, including Pydantic fields, optional values,
-array elements and dictionary values. Give each field one ID type. Unions that collapse
-to one scalar lose their distinction.
+Reuse one `NewType` over `int`, `str` or `UUID` per ID. Give distinct IDs unique names.
+
+| Transport | Typed positions |
+| --- | --- |
+| HTTP | Parameters, JSON bodies and results |
+| WebSocket | Method parameters and results, stream inputs and payloads, typed socket messages, path and query inputs |
+| Both | Pydantic and dataclass fields, optional values, array elements and dictionary values |
+
+Live generation warns about dictionary keys, unions that collapse to one schema and
+custom wire types that change the scalar. Use separate ID fields.
+For fixed tuples in WebSocket results and streams, name the tuple with
+`type Pair = tuple[TaskId, TaskId]`. TypeScript generation warns about inline tuples.
 
 ## Client generation
 

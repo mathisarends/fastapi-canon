@@ -68,6 +68,8 @@ async def test_python_sdk_keeps_newtype_wire_types(tmp_path: Path) -> None:
         task = await api.tasks.get(task_id=42, owner_id=9)
         assert task.id == 42
         assert task.owner_id == task.owner.id == 9
+        assert await api.tasks.select(task_id=task.id) == 42
+        assert await api.tasks.owners() == [7, None]
 
 
 async def test_python_sdk_round_trips_formatted_strings(

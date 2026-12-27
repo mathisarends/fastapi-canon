@@ -125,34 +125,19 @@ HTTP calls and SSE streams pass it on unchanged.
 
 ## Typed IDs
 
-```python
-from typing import NewType
-from pydantic import BaseModel
-
-TaskId = NewType("TaskId", int)
-UserId = NewType("UserId", int)
-
-
-class Task(BaseModel):
-    id: TaskId
-    owner_id: UserId
-
-
-@tasks.get("/tasks/{task_id}")
-async def get(task_id: TaskId) -> Task:
-    return await load_task(task_id)
-```
+Use the [same ID](22-contracts.md#typed-ids) for HTTP results and WebSocket calls.
 
 ```ts
 import { TaskId } from "@example/projects";
 
-const task = await api.tasks.get({ taskId: TaskId.parse(params.taskId) });
-await api.tasks.get({ taskId: task.id });
-// task.ownerId and raw numbers fail type checking.
+const [recent] = await api.tasks.recent();
+const taskId = recent?.id ?? TaskId.parse(params.taskId);
+const selected: TaskId = await api.tasks.select({ taskId });
+// Raw numbers and other ID types fail type checking.
 ```
 
-[Export HTTP IDs](22-contracts.md#http-ids) with unique ASCII names starting with an
-uppercase letter. Avoid SDK exports and `Record`. Invalid inputs throw `TypeError`.
+Use unique ASCII names starting with an uppercase letter. Avoid SDK exports and
+`Record`. Invalid inputs throw `TypeError`.
 
 | Python base | `.parse(value)` accepts |
 | --- | --- |

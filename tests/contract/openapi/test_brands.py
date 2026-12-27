@@ -1,10 +1,11 @@
+from dataclasses import dataclass
 from typing import Annotated, NewType
 
 import pytest
 from fastapi import FastAPI, Query
-from pydantic import BaseModel, RootModel
+from pydantic import BaseModel, Field, RootModel
 
-from fastapi_canon import export_contracts
+from fastapi_canon import Composition, Feature, Router, export_contracts
 from fastapi_canon.codegen.openapi import validate_contract
 from fastapi_canon.errors import ConfigurationError
 from tests.fixtures.app_sdk_ids import TaskId, app
@@ -79,3 +80,86 @@ def test_distinct_declarations_cannot_share_a_brand() -> None:
 
     with pytest.raises(ConfigurationError, match="Duplicate"):
         export_contracts(api)
+
+
+def test_dataclass_and_model_fields_match_across_transports() -> None:
+    contracts = export_contracts(app)
+    assert contracts.openapi is not None
+    assert contracts.openrpc is not None
+    for document in (contracts.openapi, contracts.openrpc):
+        schemas = document["components"]["schemas"]
+        link = schemas["Link"]["properties"]
+        assert link["task_id"]["x-canon-brand"] == "TaskId"
+        assert link["owners"]["items"]["anyOf"][0]["x-canon-brand"] == "UserId"
+        assert schemas["User"]["properties"]["id"]["x-canon-brand"] == "UserId"
+
+
+def test_recursive_dataclass_uses_directional_field_aliases() -> None:
+    @dataclass(frozen=True, slots=True)
+    class Node:
+        key: Annotated[
+            TaskId, Field(validation_alias="input_id", serialization_alias="output_id")
+        ]
+        child: "Node | None" = None
+
+    router = Router(namespace="tree")
+
+    @router.post("/tree")
+    async def save(node: Node) -> Node:
+        return node
+
+    @router.socket("/mirror")
+    async def mirror(node: Node) -> Node:
+        return node
+
+    api = Composition(features=[Feature(name="tree", routers=[router])]).build(
+        FastAPI()
+    )
+    documents = export_contracts(api).documents
+    assert set(documents) == {"openapi", "openrpc"}
+    for document in documents.values():
+        schemas = document["components"]["schemas"]
+        incoming = schemas["Node-Input"]["properties"]
+        outgoing = schemas["Node-Output"]["properties"]
+        assert incoming["input_id"]["x-canon-brand"] == "TaskId"
+        assert outgoing["output_id"]["x-canon-brand"] == "TaskId"
+
+
+def test_openrpc_brands_inline_results_inputs_and_socket_messages() -> None:
+    document = export_contracts(app, kinds=("openrpc",)).openrpc
+    assert document is not None
+    schemas = document["components"]["schemas"]
+    methods = {method["name"]: method for method in document["methods"]}
+    select = methods["tasks.select"]
+    task, team = select["params"]
+    assert task["schema"]["x-canon-brand"] == "TaskId"
+    assert team["schema"]["anyOf"][0]["x-canon-brand"] == "TeamKey"
+    assert select["result"]["schema"]["x-canon-brand"] == "TaskId"
+    owners = methods["tasks.owners"]["result"]["schema"]
+    assert owners["items"]["anyOf"][0]["x-canon-brand"] == "UserId"
+    assert document["x-canon-streams"][0]["payload"]["x-canon-brand"] == "TaskId"
+    assert schemas["TasksEchoClientMessage"]["x-canon-brand"] == "TaskId"
+    assert schemas["TasksEchoServerMessage"]["x-canon-brand"] == "TaskId"
+    sockets = {item["name"]: item for item in document["x-canon-sockets"]}
+    path = sockets["tasks.watch"]["variables"]["task_id"]
+    assert path["schema"]["x-canon-brand"] == "TaskId"
+
+
+def test_distinct_declarations_cannot_share_a_brand_across_transports() -> None:
+    other = NewType("TaskId", int)
+    router = Router(namespace="tasks")
+
+    @router.get("/task")
+    async def read() -> TaskId:
+        return TaskId(1)
+
+    @router.ws.method()
+    async def create() -> other:
+        return other(2)
+
+    api = Composition(features=[Feature(name="tasks", routers=[router])]).build(
+        FastAPI()
+    )
+    with pytest.raises(ConfigurationError, match="TaskId"):
+        export_contracts(api)
+    assert export_contracts(api, kinds=("openrpc",)).openrpc is not None

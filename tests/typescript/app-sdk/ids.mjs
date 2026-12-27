@@ -60,3 +60,22 @@ assert.deepEqual(JSON.parse(requests[1].init.body), {
   teams: { primary: "a & b" },
   parent: null,
 });
+const link = await api.tasks.link({
+  body: { taskId: task.id, owners: [task.ownerId, null] },
+});
+assert.deepEqual(JSON.parse(requests[2].init.body), {
+  task_id: 42,
+  owners: [9, null],
+});
+const selected = await api.tasks.select({ taskId: link.taskId });
+assert.equal(selected, 42);
+assert.equal(await api.tasks.follow({ link }), 42);
+assert.deepEqual(await api.tasks.owners(), [7, null]);
+await using changes = await api.tasks.changes({ taskId: selected });
+assert.equal((await changes.next()).value, 42);
+await using watch = await api.tasks.watch({ taskId: selected });
+await watch.send(link);
+assert.deepEqual(await watch.receive(), { id: 9 });
+await using echo = await api.tasks.echo();
+await echo.send(selected);
+assert.equal(await echo.receive(), 42);
