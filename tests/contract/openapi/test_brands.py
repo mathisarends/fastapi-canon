@@ -89,9 +89,42 @@ def test_dataclass_and_model_fields_match_across_transports() -> None:
     for document in (contracts.openapi, contracts.openrpc):
         schemas = document["components"]["schemas"]
         link = schemas["Link"]["properties"]
+        assert schemas["Entry"]["properties"]["id"]["x-canon-brand"] == "TaskId"
         assert link["task_id"]["x-canon-brand"] == "TaskId"
         assert link["owners"]["items"]["anyOf"][0]["x-canon-brand"] == "UserId"
         assert schemas["User"]["properties"]["id"]["x-canon-brand"] == "UserId"
+
+
+def test_generic_dataclass_keeps_its_type_arguments_per_use() -> None:
+    @dataclass
+    class Envelope[T]:
+        value: T
+        history: list[T | None]
+
+    router = Router(namespace="ids")
+
+    @router.post("/ids")
+    async def save(body: Envelope[TaskId]) -> Envelope[int]:
+        return Envelope(body.value, list(body.history))
+
+    @router.ws.method()
+    async def latest() -> Envelope[TaskId]:
+        return Envelope(TaskId(42), [None])
+
+    api = Composition(features=[Feature(name="ids", routers=[router])]).build(FastAPI())
+    documents = export_contracts(api).documents
+    assert set(documents) == {"openapi", "openrpc"}
+    operation = documents["openapi"]["paths"]["/ids"]["post"]
+    body = operation["requestBody"]["content"]["application/json"]["schema"]
+    result = documents["openrpc"]["methods"][0]["result"]["schema"]
+    for kind, schema in (("openapi", body), ("openrpc", result)):
+        schemas = documents[kind]["components"]["schemas"]
+        fields = schemas[schema["$ref"].rsplit("/", 1)[-1]]["properties"]
+        assert fields["value"]["x-canon-brand"] == "TaskId"
+        assert fields["history"]["items"]["anyOf"][0]["x-canon-brand"] == "TaskId"
+    assert "x-canon-brand" not in str(
+        documents["openapi"]["components"]["schemas"]["Envelope_int_"]
+    )
 
 
 def test_dataclass_export_only_resolves_instance_fields() -> None:

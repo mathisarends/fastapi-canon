@@ -27,9 +27,9 @@ Reuse one `NewType` per ID across HTTP and WebSocket. Rename distinct IDs that s
 a name and resolve model collisions with `model-names`.
 
 TypeScript now requires [typed IDs](docs/26-typescript-client.md#typed-ids) in
-dataclass fields, WebSocket calls, streams and typed socket messages. Pass IDs from
-results directly or replace raw values with `TaskId.parse(value)`. JSON values stay
-unchanged.
+dataclass fields (including generic results such as `Page[Task]`), WebSocket calls,
+streams and typed socket messages. Pass IDs from results directly or replace raw
+values with `TaskId.parse(value)`. JSON values stay unchanged.
 
 If a WebSocket input forbids extra fields and its HTTP counterpart allows them,
 reserve the `Input` suffix for the stricter model. Rename any conflicting model.
