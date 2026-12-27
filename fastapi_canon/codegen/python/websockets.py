@@ -29,6 +29,7 @@ from fastapi_canon.websockets.codegen.ir import (
 from fastapi_canon.websockets.codegen.options import load_binding
 from fastapi_canon.websockets.codegen.python import (
     Imports,
+    ModelNamespaceCollision,
     input_parameter,
     python_path,
     render_files,
@@ -51,14 +52,20 @@ def render_transports(
     transports = PythonTransports()
     stream_transport(transports, target, contract=streams, models=models)
     if "openrpc" in documents:
-        websocket_transport(
-            transports,
-            target,
-            documents["openrpc"],
-            contract=contract,
-            models=models,
-            catalog=catalog,
-        )
+        try:
+            websocket_transport(
+                transports,
+                target,
+                documents["openrpc"],
+                contract=contract,
+                models=models,
+                catalog=catalog,
+            )
+        except ModelNamespaceCollision as error:
+            raise ModelNamespaceCollision(
+                f"{error}. Rename the model in "
+                f"[codegen.targets.{target.name}.model-names]."
+            ) from error
     return transports
 
 

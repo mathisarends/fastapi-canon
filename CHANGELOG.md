@@ -21,6 +21,11 @@ errors. Waiting requests fail before sending. WebSockets report `WebSocketConnec
 on handshake or reconnect. Inspect `__cause__` or `cause` for the callback error.
 TypeScript renewal timeouts retain `credentials_renewal_timeout`.
 
+Regenerate Python clients with `fastapi-canon generate`. Serve downloads with a
+`Content-Type` declared for the returned status. A missing or unexpected media
+type now raises `ProtocolError` before the download opens. Use `error.status`
+to inspect the HTTP response status.
+
 Re-export OpenAPI and OpenRPC together and regenerate clients with
 `fastapi-canon generate`. Refresh both saved contracts before offline generation.
 Reuse one `NewType` per ID across HTTP and WebSocket. Rename distinct IDs that share
