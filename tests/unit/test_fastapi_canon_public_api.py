@@ -43,7 +43,6 @@ def test_public_names_have_one_short_import_path() -> None:
 
 def test_infrastructure_and_test_entry_points() -> None:
     assert set(integrations.__all__) == {
-        "AlembicMigrations",
         "Database",
         "IceServer",
         "Instrumentation",
@@ -197,7 +196,19 @@ def test_guide_examples_use_public_imports() -> None:
         ),
         ("contracts", ("OPENAPI", "route_exporters", "export_contracts")),
         ("diagnostics", ("CheckContext", "FeatureCheck")),
-        ("integrations.database", ("Database", "AlembicMigrations")),
+        ("integrations", ("AlembicMigrations",)),
+        (
+            "integrations.database",
+            (
+                "Database",
+                "AlembicMigrations",
+                "run_migrations",
+                "run_alembic_environment",
+                "MigrationError",
+                "InstalledDatabase",
+                "installed_database",
+            ),
+        ),
         ("integrations.mcp", ("Mcp", "McpMount")),
         ("integrations.opentelemetry", ("Instrumentation", "Telemetry")),
         ("integrations.webrtc", ("IceServer", "Peer", "WebRTC")),

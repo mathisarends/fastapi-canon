@@ -5,7 +5,7 @@ checked-in Alembic revision, then start FastAPI:
 
 ```console
 uv sync --frozen --all-groups
-uv run fastapi-canon db upgrade head
+uv run --frozen alembic -c examples/database/alembic.ini upgrade head
 uv run uvicorn examples.database.app:app
 ```
 
@@ -14,10 +14,13 @@ service; the request scope commits before the 201 response is sent. Restarting
 the app preserves the row in `example.sqlite3`.
 
 Set `CANON_EXAMPLE_DATABASE_URL` to `postgresql+asyncpg://...` to use PostgreSQL
-with the same providers and migration. `uv run fastapi-canon db check` checks
-revision heads and model/schema drift. To change the model, review the revision
-from `uv run fastapi-canon db revision --autogenerate -m "describe change"`,
-then apply it with `db upgrade head`.
+with the same providers and migration. Generate and review revisions with Alembic:
+
+```console
+uv run --frozen alembic -c examples/database/alembic.ini revision --autogenerate -m "describe change"
+uv run --frozen alembic -c examples/database/alembic.ini upgrade head
+uv run --frozen alembic -c examples/database/alembic.ini check
+```
 
 The [database guide](../../docs/09-database.md) covers SQLModel sessions,
 short-lived worker scopes and deployment ownership.

@@ -5,17 +5,15 @@ import hashlib
 import json
 import os
 import statistics
-import tempfile
-from pathlib import Path
 from time import perf_counter
 
 from fastapi import FastAPI
 from pydantic import BaseModel
-from sqlalchemy import Column, Integer, MetaData, String, Table, event
+from sqlalchemy import Column, Integer, MetaData, String, Table
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from fastapi_canon import Composition, Error, Feature, Router
-from fastapi_canon.integrations import AlembicMigrations, Database
+from fastapi_canon.integrations import Database
 
 
 class _Item(BaseModel):
@@ -121,34 +119,6 @@ async def _database(url: str, tables: int, rounds: int) -> None:
             samples.append(perf_counter() - started)
     print(f"{tables} tables on {engine.dialect.name}")
     _report("First test engine with schema", samples)
-    with tempfile.TemporaryDirectory() as directory:
-        migrations = AlembicMigrations(directory=Path(directory), metadata=metadata)
-        migrations.initialize()
-        async with Database.for_test(url=url).open_engine() as engine:
-            async with engine.begin() as connection:
-                await connection.run_sync(metadata.create_all, checkfirst=False)
-            await migrations.revision(engine, message="baseline")
-            await migrations.upgrade(engine)
-            await _check_schema(migrations, engine, rounds)
-
-
-async def _check_schema(
-    migrations: AlembicMigrations, engine: AsyncEngine, rounds: int
-) -> None:
-    statements = 0
-
-    def count(*_args: object) -> None:
-        nonlocal statements
-        statements += 1
-
-    event.listen(engine.sync_engine, "before_cursor_execute", count)
-    samples = []
-    for _ in range(rounds + 1):
-        statements = 0
-        started = perf_counter()
-        await migrations.require_current(engine)
-        samples.append(perf_counter() - started)
-    _report(f"require_current ({statements} SQL statements)", samples)
 
 
 def _report(name: str, samples: list[float]) -> None:

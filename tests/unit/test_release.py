@@ -238,8 +238,8 @@ def test_release_excludes_nonlibrary_targets(release_repo: Path, name: str) -> N
         ("pyproject.toml", f"=={_RELEASE_VERSION}", "==0.0.1", "Dependency pin"),
         (
             "examples/reference-service/pyproject.toml",
-            "fastapi-canon[migrations,sqlite]>=",
-            "fastapi-canon[migrations,sqlite]<",
+            "fastapi-canon[sqlite]>=",
+            "fastapi-canon[sqlite]<",
             "Reference service",
         ),
         ("CHANGELOG.md", f"## {_RELEASE_VERSION} -", "## 9.9.9 -", "Changelog"),
@@ -277,16 +277,11 @@ def test_public_verify_plan(monkeypatch: pytest.MonkeyPatch) -> None:
         "fastapi-canon[otel-sqlalchemy]==0.6.0" in command for command in installs
     )
     assert any("fastapi-canon[database]==0.6.0" in command for command in installs)
+    assert any("fastapi-canon[sqlite]==0.6.0" in command for command in installs)
     assert any(
-        "fastapi-canon[sqlite,migrations]==0.6.0" in command for command in installs
+        "fastapi-canon[sqlite,sqlmodel]==0.6.0" in command for command in installs
     )
-    assert any(
-        "fastapi-canon[sqlite,migrations,sqlmodel]==0.6.0" in command
-        for command in installs
-    )
-    assert any(
-        "fastapi-canon[postgres,migrations]==0.6.0" in command for command in installs
-    )
+    assert any("fastapi-canon[postgres]==0.6.0" in command for command in installs)
     assert any("fastapi-canon==0.6.0" in command for command in installs)
     assert any("fastapi-canon[mcp]==0.6.0" in command for command in installs)
     assert any("fastapi-canon[mcp-tasks]==0.6.0" in command for command in installs)
@@ -303,9 +298,9 @@ def test_public_verify_plan(monkeypatch: pytest.MonkeyPatch) -> None:
         ["fastapi-canon", "--otel", "--httpx"],
         ["fastapi-canon", "--otel", "--sqlalchemy"],
         ["fastapi-canon", "--database"],
-        ["fastapi-canon", "--database", "--sqlite", "--migrations"],
-        ["fastapi-canon", "--database", "--sqlite", "--migrations", "--sqlmodel"],
-        ["fastapi-canon", "--database", "--migrations"],
+        ["fastapi-canon", "--database", "--sqlite"],
+        ["fastapi-canon", "--database", "--sqlite", "--sqlmodel"],
+        ["fastapi-canon", "--database"],
         ["fastapi-canon", "--mcp"],
         ["fastapi-canon", "--mcp", "--mcp-tasks"],
         ["fastapi-canon", "--codegen", "--uploads"],

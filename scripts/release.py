@@ -374,9 +374,9 @@ def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
             "[otel-httpx]",
             "[otel-sqlalchemy]",
             "[database]",
-            "[sqlite,migrations]",
-            "[sqlite,migrations,sqlmodel]",
-            "[postgres,migrations]",
+            "[sqlite]",
+            "[sqlite,sqlmodel]",
+            "[postgres]",
             "[mcp]",
             "[mcp-tasks]",
             "[uploads,codegen]",
@@ -413,12 +413,10 @@ def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
                 selected.append("--httpx")
             if "otel-sqlalchemy" in extras:
                 selected.append("--sqlalchemy")
-            if extras & {"database", "sqlite", "postgres", "sqlmodel", "migrations"}:
+            if extras & {"database", "sqlite", "postgres", "sqlmodel"}:
                 selected.append("--database")
             selected.extend(
-                f"--{name}"
-                for name in ("sqlite", "migrations", "sqlmodel")
-                if name in extras
+                f"--{name}" for name in ("sqlite", "sqlmodel") if name in extras
             )
             if extras & {"mcp", "mcp-tasks"}:
                 selected.append("--mcp")

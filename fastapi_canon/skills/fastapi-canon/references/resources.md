@@ -5,7 +5,8 @@ Import `Database` from `fastapi_canon.integrations`. Pair
 Inject `AsyncSession` into repositories. The request commits on success and
 rolls back when an exception escapes.
 
-For Alembic migrations, see `fastapi-canon db --help`.
+Run migrations with the application's own tooling. Use `fastapi-canon db tables`
+to inspect declared tables offline.
 
 - Use `Inject[T]` to share the handler's transaction.
 - In a message or event stream, socket loop or listener, use `Inject[Scoped[T]]` for a fresh

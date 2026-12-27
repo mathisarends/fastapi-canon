@@ -7,8 +7,8 @@ owns the Dishka container and its shutdown; the application has no local Feature
 implementation or second container/lifespan manager.
 
 The [tasks feature](src/app/features/tasks/feature.py) declares `tables=[TaskModel]`.
-Canon's [Database](../../docs/09-database.md) provides the request transaction
-and checks the Alembic revision at startup.
+Canon's [Database](../../docs/09-database.md) provides the request transaction.
+Run Alembic before starting the service.
 
 Settings come from environment variables, `.env` or the committed
 [local.env](local.env), which selects SQLite and the local bearer token. If you
@@ -23,7 +23,7 @@ uv sync --frozen --all-groups
 cd examples/reference-service
 uv run --frozen --project ../.. fastapi-canon check composition --composition app.main:composition
 uv run --frozen --project ../.. fastapi-canon db tables
-uv run --frozen --project ../.. fastapi-canon db upgrade head
+uv run --frozen --project ../.. alembic upgrade head
 uv run --frozen --project ../.. uvicorn app.main:app --reload
 ```
 
@@ -99,7 +99,7 @@ For the opt-in demo, run from the repository root:
 ```console
 uv sync --frozen --all-groups
 docker compose -f examples/reference-service/compose.telemetry.yml up -d
-uv run --frozen --directory examples/reference-service --project ../.. fastapi-canon db upgrade head
+uv run --frozen --directory examples/reference-service --project ../.. alembic upgrade head
 ```
 
 Start these commands in two terminals:

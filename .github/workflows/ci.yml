@@ -80,7 +80,7 @@ jobs:
           if-no-files-found: ignore
 
   database-postgres:
-    name: PostgreSQL database and migration contracts
+    name: PostgreSQL database contracts
     needs: changes
     if: contains(fromJSON(needs.changes.outputs.checks), 'postgres')
     runs-on: ubuntu-latest

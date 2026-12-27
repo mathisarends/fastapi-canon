@@ -1,85 +1,73 @@
 # 17. Database migrations
 
-Install `fastapi-canon[migrations]` and point the CLI at your app:
+Run Alembic from your application. `Feature(tables=...)` declares table ownership.
+It does not create tables or check the database at startup.
 
-```toml
-[database]
-app = "app.main:create_app"
-```
+## Configure Alembic
 
 ```console
-fastapi-canon db init
-fastapi-canon db revision --autogenerate -m "create orders" --rev-id 0001
-fastapi-canon db upgrade head
-fastapi-canon db check
+uv add --dev alembic
+uv run alembic init -t async migrations
 ```
 
-Declare the directory from `Path(__file__)`:
+Use a shared SQLAlchemy base:
 
 ```python
-database = Database(
-    url=settings.database_url,
-    migrations=AlembicMigrations(directory=Path(__file__).parent / "migrations"),
-)
+# app/database.py
+from sqlalchemy.orm import DeclarativeBase
+
+
+class Base(DeclarativeBase):
+    pass
 ```
 
-Run `upgrade` once before starting workers. `fastapi-canon db tables` lists table owners
-offline.
+```python
+# app/orders/models.py
+from sqlalchemy.orm import Mapped, mapped_column
 
-## Drop tables and columns
+from app.database import Base
 
-Autogeneration refuses to drop anything you did not name:
+
+class Order(Base):
+    __tablename__ = "orders"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+```
+
+In `migrations/env.py`, import every model module before autogeneration. Use the same
+async driver URL as the application:
+
+```python
+from alembic import context
+
+from app.database import Base
+from app.orders import models  # noqa: F401 -- register the orders table
+from app.settings import settings
+
+config = context.config
+config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
+target_metadata = Base.metadata
+```
+
+## Deploy
 
 ```console
-fastapi-canon db revision --autogenerate -m "remove notes" --allow-drop-table sales.notes --allow-drop-column users.nickname
+uv run alembic revision --autogenerate -m "create orders"
 ```
 
-`AlembicMigrations.revision()` takes `allow_drop_tables=` and `allow_drop_columns=`.
+Review the generated upgrade and downgrade, especially drops and renames.
+Commit the revision. Apply it once before starting workers:
 
-## Keep retired columns
-
-Pass the full schema as `metadata=` while the database holds columns your models dropped:
-
-```python
-full = MetaData(naming_convention=Base.metadata.naming_convention)
-for table in Base.metadata.tables.values():
-    table.to_metadata(full)
-full.tables["users"].append_column(Column("nickname", String(80)))
-
-migrations = AlembicMigrations(
-    directory=Path(__file__).parent / "migrations", metadata=full
-)
+```console
+uv run alembic upgrade head
+uv run alembic check
 ```
 
-## Run from Python
+Test the same commands on an empty database and on a copy of the previous schema
+with representative data. `Database.for_test()` creates tables directly.
 
-```python
-from fastapi_canon.integrations.database import MigrationError, run_migrations
-
-try:
-    run_migrations("app.main:create_app", "upgrade", "head")
-except MigrationError as error:
-    raise SystemExit(str(error)) from error
-```
-
-In a custom Alembic `env.py`, call `run_alembic_environment()`.
-
-## Test migrations
-
-Build `app` with a scratch database URL:
-
-```python
-from fastapi_canon.integrations.database import InstalledDatabase, installed_database
-
-
-@pytest.fixture
-async def migrated(app: FastAPI) -> AsyncIterator[AsyncEngine]:
-    installed: InstalledDatabase | None = installed_database(app)
-    assert installed is not None and installed.migrations is not None
-    async with installed.database.open_engine() as engine:
-        await installed.migrations.upgrade(engine)
-        yield engine
-```
+See the [SQLAlchemy environment](../examples/database/migrations/env.py) and the
+[SQLModel environment](../examples/reference-service/src/app/migrations/env.py).
 
 ---
 

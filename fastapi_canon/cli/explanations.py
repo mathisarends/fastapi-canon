@@ -328,8 +328,8 @@ _EXPLANATIONS = {
         "Two features own orders, or orders.user_id references a missing users.id.",
         (
             "Include each table and its foreign key targets once, with one naming "
-            "convention. Check schema_features. With AlembicMigrations(metadata=...), "
-            "include every feature table and column in it."
+            "convention. For partial applications, list all table owners in "
+            "Database(schema_features=...)."
         ),
         _DOCS + "09-database.md#configuration-and-ownership",
     ),

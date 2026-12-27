@@ -1,8 +1,6 @@
 import asyncio
 import sys
-import tempfile
 from collections.abc import AsyncIterator
-from pathlib import Path
 from typing import Annotated
 
 from fastapi import FastAPI, Form, Response, UploadFile
@@ -181,8 +179,8 @@ def _database_check(selected: set[str]) -> None:
         from sqlmodel.ext.asyncio.session import AsyncSession as SQLModelSession
 
         session_class = SQLModelSession
-    declaration = Database(url="sqlite://", session_class=session_class)
-    assert declaration.migrations is None
+    Database(url="sqlite://", session_class=session_class)
+    assert "alembic" not in sys.modules
     if "--sqlite" not in selected:
         return
 
@@ -190,42 +188,25 @@ def _database_check(selected: set[str]) -> None:
         from dishka import Scope
         from sqlalchemy import Column, MetaData, String, Table, insert, select
 
-        from fastapi_canon import Composition
-        from fastapi_canon.integrations import AlembicMigrations
+        from fastapi_canon import Composition, Feature
 
-        with tempfile.TemporaryDirectory(prefix="canon-db-smoke-") as directory:
-            path = Path(directory)
-            metadata = MetaData()
-            table = Table(
-                "items", metadata, Column("name", String(80), primary_key=True)
-            )
-            migrations = AlembicMigrations(
-                directory=path / "migrations", metadata=metadata
-            )
-            database = Database(
-                url=f"sqlite:///{path / 'test.db'}",
-                migrations=migrations,
-                session_class=session_class,
-            )
-            migrations.initialize()
-            async with database.open_engine() as engine:
-                await migrations.revision(engine, message="initial", autogenerate=True)
-                await migrations.upgrade(engine)
-            app = Composition(database=database).build(FastAPI())
-            async with app.router.lifespan_context(app):
-                async with app.state.dishka_container(scope=Scope.REQUEST) as scope:
-                    session = await scope.get(AsyncSession)
-                    await session.execute(insert(table).values(name="persisted"))
-                async with app.state.dishka_container(scope=Scope.REQUEST) as scope:
-                    session = await scope.get(AsyncSession)
-                    assert (await session.scalars(select(table.c.name))).all() == [
-                        "persisted"
-                    ]
-                async with database.open_engine() as engine:
-                    await migrations.require_current(engine)
-                    await migrations.check(engine)
+        table = Table("items", MetaData(), Column("name", String(80), primary_key=True))
+        app = Composition(
+            features=[Feature(name="items", tables=[table])],
+            database=Database.for_test(session_class=session_class),
+        ).build(FastAPI())
+        async with app.router.lifespan_context(app):
+            async with app.state.dishka_container(scope=Scope.REQUEST) as scope:
+                session = await scope.get(AsyncSession)
+                await session.execute(insert(table).values(name="persisted"))
+            async with app.state.dishka_container(scope=Scope.REQUEST) as scope:
+                session = await scope.get(AsyncSession)
+                assert (await session.scalars(select(table.c.name))).all() == [
+                    "persisted"
+                ]
 
     asyncio.run(exercise())
+    assert "alembic" not in sys.modules
 
 
 if __name__ == "__main__":

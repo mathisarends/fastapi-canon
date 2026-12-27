@@ -1,10 +1,8 @@
-from pathlib import Path
-
 from fastapi import FastAPI
 from starlette.types import Lifespan
 
 from fastapi_canon import Composition, ErrorOptions
-from fastapi_canon.integrations import AlembicMigrations, Database, Telemetry
+from fastapi_canon.integrations import Database, Telemetry
 
 from .authentication.feature import authentication
 from .features.tasks.feature import tasks
@@ -18,7 +16,6 @@ composition = Composition(
     database=Database(
         url=DatabaseSettings().url,
         engine_options={"pool_pre_ping": True},
-        migrations=AlembicMigrations(directory=Path(__file__).parent / "migrations"),
     ),
     telemetry=Telemetry.disabled(),
 )
