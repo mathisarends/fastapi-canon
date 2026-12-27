@@ -11,8 +11,6 @@ from threading import Timer
 
 import pytest
 
-from fastapi_canon.cli import main
-
 _MODULE = dedent(
     """
     import asyncio
@@ -188,12 +186,10 @@ def test_sigterm_lets_a_running_job_finish(project: Path) -> None:
 )
 def test_invalid_targets_exit_with_code_two(
     project: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
     arguments: list[str],
     message: str,
 ) -> None:
-    monkeypatch.chdir(project)
-    monkeypatch.syspath_prepend(project)
-    assert main(["worker", *arguments]) == 2
-    assert message in capsys.readouterr().err
+    with running_worker(project, *arguments) as process:
+        output, _ = process.communicate()
+    assert process.returncode == 2
+    assert message in output

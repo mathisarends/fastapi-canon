@@ -1,9 +1,10 @@
 import argparse
+import errno
 import logging
 import socket
 import sys
 from collections.abc import Sequence
-from contextlib import suppress
+from contextlib import ExitStack, suppress
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -68,14 +69,6 @@ def serve(app: FastAPI, *, host: str, port: int) -> None:
     if config.workers > 1:
         logger.error("Run one process per replica. Unset WEB_CONCURRENCY.")
         raise SystemExit(3)
-    family = socket.AF_INET6 if ":" in host else socket.AF_INET
-    try:
-        listener = socket.create_server(
-            (host, port), family=family, backlog=config.backlog
-        )
-    except OSError as error:
-        logger.error("Cannot listen on %s:%d: %s", host, port, error)
-        raise SystemExit(3) from None
 
     class Server(uvicorn.Server):
         async def startup(self, sockets: list[socket.socket] | None = None) -> None:
@@ -84,7 +77,43 @@ def serve(app: FastAPI, *, host: str, port: int) -> None:
                 raise SystemExit(3)
             logger.info("Uvicorn running on %s (Press CTRL+C to quit)", address)
 
-    with listener, suppress(KeyboardInterrupt):
-        hostname = f"[{host}]" if family == socket.AF_INET6 else host
-        address = f"http://{hostname}:{listener.getsockname()[1]}"
-        Server(config).run(sockets=[listener])
+    with ExitStack() as stack:
+        try:
+            listeners = _bind(stack, host, port, backlog=config.backlog)
+        except (OSError, OverflowError, ConfigurationError) as error:
+            logger.error("Cannot listen on %s:%d: %s", host, port, error)
+            raise SystemExit(3) from None
+        hostname = host or listeners[0].getsockname()[0]
+        if ":" in hostname:
+            hostname = f"[{hostname}]"
+        address = f"http://{hostname}:{listeners[0].getsockname()[1]}"
+        with suppress(KeyboardInterrupt):
+            Server(config).run(sockets=listeners)
+
+
+def _bind(
+    stack: ExitStack, host: str, port: int, *, backlog: int
+) -> list[socket.socket]:
+    addresses = socket.getaddrinfo(
+        host or None, port, type=socket.SOCK_STREAM, flags=socket.AI_PASSIVE
+    )
+    endpoints = dict.fromkeys(
+        (family, host if ":" in host else address[0])
+        for family, _, _, _, address in addresses
+    )
+    listeners = []
+    for family, ip in endpoints:
+        try:
+            listener = socket.create_server((ip, port), family=family, backlog=backlog)
+        except OSError as error:
+            if (
+                error.errno in {errno.EADDRNOTAVAIL, errno.EAFNOSUPPORT}
+                and len(endpoints) > 1
+            ):
+                continue
+            raise
+        listeners.append(stack.enter_context(listener))
+        port = listener.getsockname()[1]
+    if not listeners:
+        raise ConfigurationError(f"No usable address for {host!r}")
+    return listeners

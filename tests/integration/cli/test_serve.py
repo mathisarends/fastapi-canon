@@ -1,4 +1,5 @@
 import json
+import socket
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -10,8 +11,6 @@ from threading import Timer
 
 import pytest
 from websockets.sync.client import connect
-
-from fastapi_canon.cli import main
 
 _MODULE = dedent(
     """
@@ -52,9 +51,9 @@ def project(tmp_path: Path) -> Path:
 
 
 @contextmanager
-def serving(project: Path) -> Iterator[subprocess.Popen[str]]:
+def serving(project: Path, *arguments: str) -> Iterator[subprocess.Popen[str]]:
     with subprocess.Popen(
-        [sys.executable, "-m", "fastapi_canon", "serve", "--port", "0"],
+        [sys.executable, "-m", "fastapi_canon", "serve", "--port", "0", *arguments],
         cwd=project,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -84,6 +83,21 @@ def test_serve_answers_requests_and_logs_as_the_service(project: Path) -> None:
     assert '"service":"shop-api"' in line
 
 
+def test_serve_uses_one_ephemeral_port_for_localhost(project: Path) -> None:
+    addresses = socket.getaddrinfo("localhost", 0, type=socket.SOCK_STREAM)
+    with serving(project, "--host", "localhost") as process:
+        assert process.stdout is not None
+        line = next(line for line in process.stdout if "running on" in line)
+        port = int(line.split("http://localhost:")[1].split()[0])
+        assert port > 0
+        for _, _, _, _, address in addresses:
+            connection = HTTPConnection(address[0], port, timeout=10)
+            connection.request("GET", "/health")
+            response = connection.getresponse()
+            assert (response.status, response.read()) == (200, b'"ok"')
+            connection.close()
+
+
 @pytest.mark.parametrize(
     ("arguments", "message"),
     [
@@ -93,12 +107,10 @@ def test_serve_answers_requests_and_logs_as_the_service(project: Path) -> None:
 )
 def test_invalid_targets_exit_with_code_two(
     project: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    capsys: pytest.CaptureFixture[str],
     arguments: list[str],
     message: str,
 ) -> None:
-    monkeypatch.chdir(project)
-    monkeypatch.syspath_prepend(project)
-    assert main(["serve", *arguments]) == 2
-    assert message in capsys.readouterr().err
+    with serving(project, *arguments) as process:
+        output, _ = process.communicate()
+    assert process.returncode == 2
+    assert message in output
