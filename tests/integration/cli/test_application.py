@@ -392,6 +392,39 @@ def test_import_failure_identifies_application_code_without_echoing_secrets(
     assert "private-runtime-value" not in result.stdout + result.stderr
 
 
+def test_invalid_settings_name_their_fields_without_values(
+    application_module: Path,
+) -> None:
+    (application_module / "configured.py").write_text(
+        dedent(
+            """
+            from pydantic import BaseModel, Field, field_validator
+
+
+            class Backend(BaseModel):
+                token: str = Field(min_length=32)
+                port: int = 8000
+                name: str = "api"
+
+                @field_validator("name")
+                @classmethod
+                def reject(cls, value: str) -> str:
+                    raise ValueError(f"private-runtime-value {value}")
+
+
+            settings = Backend(token="private-runtime-value", port="many", name="api")
+            """
+        ),
+        encoding="utf-8",
+    )
+    result = _run(application_module, "inspect", "configured:app", output_format="text")
+    assert result.returncode == 2
+    assert "Backend.token: string_too_short" in result.stderr
+    assert "Backend.port: int_parsing" in result.stderr
+    assert "Backend.name: value_error" in result.stderr
+    assert "private-runtime-value" not in result.stdout + result.stderr
+
+
 def test_import_errors_name_the_missing_name_and_the_importing_file(
     application_module: Path,
 ) -> None:

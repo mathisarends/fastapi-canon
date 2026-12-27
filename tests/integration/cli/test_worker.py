@@ -14,12 +14,13 @@ import pytest
 _MODULE = dedent(
     """
     import asyncio
+    import re
     from contextlib import asynccontextmanager
 
     from fastapi import APIRouter, FastAPI
 
     from fastapi_canon import Background, Composition, Feature, Worker
-    from fastapi_canon.integrations import Logging
+    from fastapi_canon.integrations import Logging, Redaction
 
     failing, busy = Background(), Background()
     stopping = asyncio.Event()
@@ -49,6 +50,10 @@ _MODULE = dedent(
 
     @asynccontextmanager
     async def lifespan(_app):
+        from queue_settings import startup
+
+        if startup:
+            raise RuntimeError(startup)
         yield
         print("feature stopped", flush=True)
 
@@ -65,7 +70,10 @@ _MODULE = dedent(
 
     composition = Composition(
         service="api",
-        logging=Logging(stream="stderr"),
+        logging=Logging(
+            stream="stderr",
+            redaction=Redaction(patterns=[re.compile("token-[a-z]+")]),
+        ),
         features=[Feature(name="runs", lifespan=lifespan)],
         background=[busy],
         workers=[
@@ -83,7 +91,8 @@ _MODULE = dedent(
 def project(tmp_path: Path) -> Path:
     (tmp_path / "service.py").write_text(_MODULE, encoding="utf-8")
     (tmp_path / "queue_settings.py").write_text(
-        'failure = "broker disconnected"\nstatus = "ok"\n', encoding="utf-8"
+        'failure = "broker disconnected"\nstatus = "ok"\nstartup = ""\n',
+        encoding="utf-8",
     )
     (tmp_path / "fastapi-canon.toml").write_text('app = "service:app"\n', "utf-8")
     return tmp_path
@@ -127,6 +136,19 @@ def test_a_failed_listener_ends_the_worker_with_exit_code_one(project: Path) -> 
     assert '"service":"failing"' in output
     assert "feature stopped" in output
     assert "Uvicorn" not in output
+
+
+def test_a_failed_startup_is_logged_with_masked_secrets(project: Path) -> None:
+    with (project / "queue_settings.py").open("a", encoding="utf-8") as settings:
+        settings.write('startup = "cannot connect with token-abc"\n')
+    with running_worker(project, "busy") as process:
+        output, _ = process.communicate()
+    assert process.returncode == 3
+    [line] = output.splitlines()
+    assert '"event":"Worker busy failed to start"' in line
+    assert '"service":"busy"' in line
+    assert "cannot connect with [REDACTED]" in line
+    assert "token-abc" not in line
 
 
 def test_a_worker_with_routers_serves_them(project: Path) -> None:
