@@ -122,6 +122,7 @@ def render_client(
         imports.add(f"{options.package}.endpoints", "ConnectionName")
     imports.add("typing", "Required", "TypedDict")
     imports.add(runtime_module(options), "WebSocketConnectError")
+    imports.add(f"{runtime_module(options)}.connection", "with_renewal_errors")
     imports.add("..auth", "AuthContext", "AuthSession")
     imports.add("collections.abc", "Awaitable", "Callable")
     imports.add(runtime_module(options), "ClientConnection", "WebSocketTransportPool")

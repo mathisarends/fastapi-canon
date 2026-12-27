@@ -312,7 +312,8 @@ try {
       });
     await assert.rejects(
       post(),
-      (error) => error instanceof HttpError && error.status === 401,
+      (error) => error instanceof HttpError && error.status === 401 &&
+        error.renewal === "renewed" && error.cause === undefined,
     );
     assert.equal(deniedWrites, 1);
     assert.equal(credential, "current");
@@ -321,9 +322,10 @@ try {
     await assert.rejects(
       post(),
       (error) =>
-        error instanceof HttpError &&
-        error.status === 401 &&
-        error.details === "expired",
+        error instanceof TransportError &&
+        error.code === "credentials_renewal_failed" &&
+        error.renewal === "failed" &&
+        error.cause.message === "refresh failed",
     );
     renewal = "current";
     allowWrite = true;
@@ -396,6 +398,7 @@ try {
       declining.wire.head(),
     ]);
     assert.equal(declined.reason?.status, 401);
+    assert.equal(declined.reason.renewal, "declined");
     assert.equal(renewed.status, "fulfilled");
     assert.deepEqual(asked.slice(1), ["/prefix/shared", "/prefix/head"]);
   } finally {

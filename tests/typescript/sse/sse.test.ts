@@ -215,6 +215,40 @@ test("HTTP errors contain status, headers and JSON or text details", async () =>
   }
 });
 
+test("SSE distinguishes a rejected renewal from an outage", async () => {
+  for (const status of [401, 503]) {
+    const cause = new HttpError(new Response(null, { status }), "refresh");
+    const client = createClient({
+      baseUrl: "http://example.test",
+      auth: { onCredentialsExpired() { throw cause; } },
+      fetch: async () => Response.json(
+        { type: "urn:expired", code: "expired", title: "Expired" },
+        { status: 401, headers: { "content-type": "application/problem+json" } },
+      ),
+    });
+    try {
+      await assert.rejects(collect(client.streamRunEvents({ runId: "demo" })), (error: unknown) => {
+        assert.ok(error instanceof ApiError);
+        assert.equal(error.cause, cause);
+        if (status === 401) {
+          assert.ok(error instanceof ProblemError);
+          assert.equal(error.renewal, "rejected");
+          assert.equal(error.code, "expired");
+          assert.equal(error.status, 401);
+        } else {
+          assert.ok(error instanceof TransportError);
+          assert.equal(error.renewal, "failed");
+          assert.equal(error.code, "credentials_renewal_failed");
+          assert.equal(error.status, undefined);
+        }
+        return true;
+      });
+    } finally {
+      await client.close();
+    }
+  }
+});
+
 test("error response diagnostics are bounded", async () => {
   const fetch: typeof globalThis.fetch = async () => new Response("x".repeat(100000), { status: 502 });
   await assert.rejects(collect(stream({ baseUrl: "http://example.test", fetch }, { path: "/", method: "GET" })), (error: unknown) => {
@@ -265,6 +299,27 @@ test("a failed HTTP error body preserves its known status", async () => {
     assert.ok(error.cause instanceof Error);
     return true;
   });
+});
+
+test("an unreadable original 401 keeps the renewal decision", async () => {
+  const cause = new Response(null, { status: 401 });
+  const client = createClient({
+    baseUrl: "http://example.test",
+    auth: { onCredentialsExpired() { throw cause; } },
+    fetch: async () => new Response(new ReadableStream({
+      start(controller) { controller.error(new Error("disconnected")); },
+    }), { status: 401 }),
+  });
+  try {
+    await assert.rejects(collect(client.streamRunEvents({ runId: "demo" })), (error: unknown) => {
+      assert.ok(error instanceof HttpError);
+      assert.equal(error.renewal, "rejected");
+      assert.equal(error.cause, cause);
+      return true;
+    });
+  } finally {
+    await client.close();
+  }
 });
 
 test("generated GET/POST methods serialize input and merge headers", async () => {

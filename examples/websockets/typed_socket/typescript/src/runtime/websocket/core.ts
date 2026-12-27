@@ -12,6 +12,7 @@ import {
   ProtocolError,
   TransportError,
   parseProblem,
+  renewalFailure,
 } from "./problem.js";
 import type { ClientTransport as BaseClientTransport } from "./transport.js";
 import type {
@@ -435,12 +436,8 @@ export class WebSocketRenewals {
   }
 }
 
-function credentialsExpired(error: unknown): boolean {
-  return (
-    error instanceof WebSocketConnectionLostError &&
-    error.closeCode === 1008 &&
-    error.reason === "credentials_expired"
-  );
+function credentialsExpired(error: WebSocketConnectionLostError): boolean {
+  return error.closeCode === 1008 && error.reason === "credentials_expired";
 }
 
 const handshakeFailures = new WeakSet<WebSocketConnectError>();
@@ -484,7 +481,7 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
   readonly #everConnected = new Set<string>();
   readonly #pendingRenewals = new Map<
     string,
-    { applied: Renewal | undefined; error: unknown }
+    { applied: Renewal | undefined; error: WebSocketConnectionLostError }
   >();
   readonly #renewals: WebSocketRenewals;
   readonly #onCredentialsExpired?: WebSocketCredentialRenewal | undefined;
@@ -659,7 +656,9 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     this.#live.delete(name);
     this.#transports.delete(name);
     const expired =
-      this.#onCredentialsExpired !== undefined && credentialsExpired(error);
+      this.#onCredentialsExpired !== undefined &&
+      error instanceof WebSocketConnectionLostError &&
+      credentialsExpired(error);
     const renewable = expired && this.#renewals.available(name, applied);
     if (!this.reconnect && renewable) {
       this.#pendingRenewals.set(name, { applied, error });
@@ -732,13 +731,12 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
       const expired = this.#pendingRenewals.get(name);
       if (expired) {
         this.#pendingRenewals.delete(name);
-        const renewed = await this.#renew(
+        await this.#renew(
           endpoint,
           expired.applied,
-          true,
+          expired.error,
           closing.signal,
         );
-        if (renewed === false) throw expired.error;
       }
       while (!this.#closed) {
         attempts++;
@@ -788,26 +786,14 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
             !(cause instanceof WebSocketRequestTimeoutError)
               ? cause
               : WebSocketConnectError.fromCause(cause);
+          if (error.renewal !== undefined) throw error;
           if (
             this.#onCredentialsExpired &&
             handshakeRefused(error) &&
             this.#renewals.available(name, applied)
           ) {
-            const confirmed = error.status !== undefined;
-            let declined = false;
-            try {
-              const renewed = await this.#renew(
-                endpoint,
-                applied,
-                confirmed,
-                closing.signal,
-              );
-              if (renewed !== false) continue;
-              declined = true;
-            } catch {
-              if (this.#closed) throw this.#closedError();
-            }
-            if (declined) throw error;
+            await this.#renew(endpoint, applied, error, closing.signal);
+            continue;
           }
           if (
             (!recovering && !this.#lazy) ||
@@ -836,17 +822,36 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     }
   }
 
-  #renew(
+  async #renew(
     endpoint: PoolEndpoint,
     applied: Renewal | undefined,
-    confirmed: boolean,
+    original: WebSocketConnectError | WebSocketConnectionLostError,
     signal: AbortSignal,
-  ): Promise<void | boolean> {
+  ): Promise<void> {
+    const confirmed =
+      original instanceof WebSocketConnectionLostError ||
+      original.status === 401;
     const renewal = this.#renewals.renew(endpoint.connection, applied, () => {
       signal.throwIfAborted();
       return this.#onCredentialsExpired?.({ endpoint, signal, confirmed });
     });
-    return withTimeout(renewal, undefined, endpoint.connection, signal);
+    try {
+      const renewed = await withTimeout(
+        renewal,
+        undefined,
+        endpoint.connection,
+        signal,
+      );
+      if (renewed !== false) return;
+    } catch (cause) {
+      signal.throwIfAborted();
+      throw WebSocketConnectError.fromCause(
+        cause instanceof ApiError && cause.renewal !== undefined
+          ? cause
+          : renewalFailure(cause),
+      );
+    }
+    throw Object.assign(original, { renewal: "declined" });
   }
 
   #pause(delay: number, signal: AbortSignal): Promise<void> {
@@ -1033,11 +1038,24 @@ export class WebSocketConnectError extends WebSocketTransportError {
     super(message, {
       ...options,
       status,
-      code: closeErrorCode(reason, "connect_error"),
+      code: options?.code ?? closeErrorCode(reason, "connect_error"),
     });
   }
 
   static fromCause(error: unknown): WebSocketConnectError {
+    if (error instanceof ApiError && error.renewal !== undefined)
+      return new WebSocketConnectError(
+        error.message,
+        error.renewal === "rejected",
+        error.status,
+        undefined,
+        "",
+        {
+          code: error.code,
+          renewal: error.renewal,
+          cause: "cause" in error ? error.cause : error,
+        },
+      );
     const source = errorObject(error);
     const response = errorObject(source.response);
     const value =

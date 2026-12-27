@@ -18,6 +18,7 @@ from .internal import (
     WebSocketTransportPool,
     WebSocketTransportSource,
 )
+from .internal.connection import with_renewal_errors
 from .namespaces import Calculator
 from .sockets import (
     SocketConnectionFactory,
@@ -202,13 +203,18 @@ class WebSocketClient:
             if auth is None:
                 return await connect(None), 0
             context = AuthContext("websocket", url)
-            headers, version, _ = await auth.credentials(context)
+            headers, version, _ = await with_renewal_errors(auth.credentials(context))
             try:
                 return await connect(headers), version
             except WebSocketConnectError as error:
-                if error.status != 401 or not await auth.renew(context, version):
+                if error.status != 401:
                     raise
-            headers, version, _ = await auth.credentials(context)
+                renewed = await with_renewal_errors(auth.renew(context, version))
+                if not renewed:
+                    if renewed is False:
+                        error.renewal = "declined"
+                    raise
+            headers, version, _ = await with_renewal_errors(auth.credentials(context))
             return await connect(headers), version
 
         async def open_transport(

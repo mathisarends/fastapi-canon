@@ -32,6 +32,7 @@ function application(onCredentialsExpired, { refreshStatus = 200, ...auth } = {}
       const refresh = body === "renew";
       sent.push(refresh ? "refresh" : `${method} ${url.pathname}`);
       if (refresh && refreshStatus === 200) current = true;
+      if (refresh && !current) return new Response(null, { status: refreshStatus });
       return current
         ? Response.json({ base: "ok" })
         : new Response(null, { status: 401 });
@@ -49,12 +50,23 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 const expired = (limit) => (error) => {
   assert.ok(error instanceof TransportError);
   assert.equal(error.code, "credentials_renewal_timeout");
+  assert.equal(error.renewal, "failed");
   assert.match(error.message, new RegExp(`${limit} ms`));
   return true;
 };
-const unauthorized = (check = () => {}) => (error) => {
+const unauthorized = (renewal) => (error) => {
   assert.ok(error instanceof HttpError);
   assert.equal(error.status, 401);
+  assert.equal(error.renewal, renewal);
+  if (renewal === "rejected") assert.equal(error.cause.status, 401);
+  else assert.equal(error.cause, undefined);
+  return true;
+};
+const failed = (check) => (error) => {
+  assert.ok(error instanceof TransportError);
+  assert.equal(error.code, "credentials_renewal_failed");
+  assert.equal(error.renewal, "failed");
+  assert.equal(error.status, undefined);
   check(error.cause);
   return true;
 };
@@ -84,7 +96,7 @@ test("reads and writes that start during a renewal are sent once, after it", asy
   await app.api.close();
 });
 
-test("a failed renewal decides every request that waited for it", async () => {
+test("a renewal denied with 401 decides every request that waited for it", async () => {
   const resume = Promise.withResolvers();
   const app = application(
     async ({ client }) => {
@@ -97,17 +109,38 @@ test("a failed renewal decides every request that waited for it", async () => {
   await app.started;
   calls.push(app.api.wire.shared(), app.api.wire.body(write));
   const settled = Promise.all(
-    calls.map((call) =>
-      assert.rejects(
-        call,
-        unauthorized((cause) => assert.equal(cause.status, 401)),
-      ),
-    ),
+    calls.map((call) => assert.rejects(call, unauthorized("rejected"))),
   );
   resume.resolve();
   await settled;
   assert.equal(app.renewals(), 1);
   assert.equal(app.sent.filter((entry) => entry === "refresh").length, 1);
+  await app.api.close();
+});
+
+test("a 503 fails concurrent reads and writes without sending late requests", async () => {
+  const resume = Promise.withResolvers();
+  const app = application(async ({ client }) => {
+    await resume.promise;
+    await refresh(client);
+  }, { refreshStatus: 503 });
+  const calls = [app.api.wire.shared(), app.api.wire.body(write)];
+  await app.started;
+  calls.push(app.api.wire.shared(), app.api.wire.body(write));
+  await settle();
+  const causes = new Set();
+  const results = Promise.all(calls.map((call) =>
+    assert.rejects(call, failed((cause) => {
+      assert.ok(cause instanceof HttpError);
+      assert.equal(cause.status, 503);
+      causes.add(cause);
+    })),
+  ));
+  resume.resolve();
+  await results;
+  assert.equal(causes.size, 1);
+  assert.equal(app.renewals(), 1);
+  assert.deepEqual(app.sent, ["GET /shared", "POST /body", "refresh"]);
   await app.api.close();
 });
 
@@ -123,7 +156,7 @@ test("the renewal's own 401 is final, and declining keeps every original 401", a
   await app.started;
   await Promise.all(
     [first, app.api.wire.shared()].map((call) =>
-      assert.rejects(call, unauthorized()),
+      assert.rejects(call, unauthorized("declined")),
     ),
   );
   await app.api.close();
@@ -143,7 +176,7 @@ for (const [name, callback] of [
     const app = application(callback);
     await assert.rejects(
       app.api.wire.shared(),
-      unauthorized((cause) => {
+      failed((cause) => {
         assert.ok(cause instanceof TypeError);
         assert.match(cause.message, /call the client it receives/);
       }),

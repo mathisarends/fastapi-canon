@@ -91,6 +91,7 @@ def test_refused_handshake_without_status_renews_and_retries_once(
 
           const unconfigured = await connect(1);
           assert(unconfigured.error instanceof WebSocketConnectError);
+          assert.equal(unconfigured.error.renewal, undefined);
           assert.equal(unconfigured.sockets, 1);
 
           const failing = await connect(1, {
@@ -99,6 +100,9 @@ def test_refused_handshake_without_status_renews_and_retries_once(
             },
           });
           assert(failing.error instanceof WebSocketConnectError);
+          assert.equal(failing.error.renewal, "failed");
+          assert.equal(failing.error.code, "credentials_renewal_failed");
+          assert.equal(failing.error.cause.message, "renewal failed");
           assert.equal(failing.sockets, 1);
 
           for (const [status, expected] of [

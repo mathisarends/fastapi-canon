@@ -54,14 +54,23 @@ export function expireAfter(
   return () => clearTimeout(timer);
 }
 
-/** Why the credentials behind a 401 were not renewed. */
-export const failedRenewals = new WeakMap<Response, unknown>();
+/** Outcome for an original 401 that the client did not replay. */
+export const renewals = new WeakMap<Response, {
+  renewal: "declined" | "rejected" | "renewed";
+  cause?: unknown;
+}>();
 
-export function httpFailure(response: Response, details: unknown): ApiError {
-  const error = declaredFailure(response, details);
-  if (failedRenewals.has(response) && !("cause" in error)) {
+export function httpFailure(response: Response, details: unknown, readError?: ErrorOptions): ApiError {
+  const error = readError
+    ? new HttpError(response.status, details, response, readError)
+    : declaredFailure(response, details);
+  const result = renewals.get(response);
+  if (!result) return error;
+  renewals.delete(response);
+  Object.assign(error, { renewal: result.renewal });
+  if (result.renewal === "rejected") {
     Object.defineProperty(error, "cause", {
-      value: failedRenewals.get(response), writable: true, configurable: true,
+      value: result.cause, writable: true, configurable: true,
     });
   }
   return error;
