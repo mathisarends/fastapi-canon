@@ -138,18 +138,21 @@ def _serve_reloaded(
 ) -> None:
     try:
         with installed_application(target, root=root) as app:
-            _run(_config(app, timeouts), sockets, host=host)
+            _run(_config(app, timeouts, reload=True), sockets, host=host)
     except _TARGET_ERRORS as error:
         print(error, file=sys.stderr)
         raise SystemExit(2) from None
 
 
-def _config(app: FastAPI, timeouts: Timeouts) -> uvicorn.Config:
+def _config(
+    app: FastAPI, timeouts: Timeouts, *, reload: bool = False
+) -> uvicorn.Config:
     import uvicorn  # noqa: PLC0415 -- load the optional server only when used
 
     log_config = server_logging(app)
     config = uvicorn.Config(
         app,
+        reload=reload,
         ws_ping_interval=timeouts.ws_ping_interval_seconds,
         ws_ping_timeout=timeouts.ws_ping_timeout_seconds,
         timeout_graceful_shutdown=timeouts.graceful_shutdown_seconds,
