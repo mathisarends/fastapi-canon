@@ -85,8 +85,19 @@ globalThis.RTCPeerConnection = class {
     this.config = config;
     peers.push(this);
   }
-  addTransceiver(kind, options) {
-    this.transceiver = { kind, ...options };
+  transceivers = [];
+  addTransceiver(track, options) {
+    this.transceiver = { kind: track.kind ?? track, ...options };
+    const sender = { track: typeof track === "string" ? null : track };
+    const entry = { ...options, currentDirection: options.direction, sender };
+    this.transceivers.push(entry);
+    return entry;
+  }
+  addTrack(track) {
+    return this.addTransceiver(track, { direction: "sendrecv" }).sender;
+  }
+  getTransceivers() {
+    return this.transceivers;
   }
   async setLocalDescription() {
     this.localDescription = {
@@ -96,6 +107,7 @@ globalThis.RTCPeerConnection = class {
   }
   async setRemoteDescription(description) {
     this.remoteDescription = description;
+    if (this.kind === null) return;
     this.ontrack({
       track: {
         kind: this.kind ?? "video",
@@ -334,7 +346,7 @@ for (const offerer of ["browser", "peer"]) {
     type: "session",
     iceServers,
     offerer,
-    video: "sendrecv",
+    video: offerer === "browser" ? "sendonly" : "sendrecv",
     audio: "inactive",
   });
   const remoteType = offerer === "browser" ? "answer" : "offer";
@@ -368,7 +380,7 @@ for (const offerer of ["browser", "peer"]) {
   await tick();
   assert.equal(session.state, "connected");
   assert.deepEqual(session.receivers, [session.receiver]);
-  const extra = { kind: "audio", stop() {} };
+  const extra = { kind: "video", stop() {} };
   const receiver = {};
   peer.ontrack({ track: extra, receiver, streams: [] });
   assert.deepEqual(session.tracks, [session.track, extra]);
@@ -456,6 +468,110 @@ await assert.rejects(listener.waitForFirstFrame(), {
 await assert.rejects(listener.watchVideo().next(), {
   name: "NotSupportedError",
 });
+const videoTrack = {
+  kind: "video",
+  readyState: "live",
+  stop() {
+    this.stopped = true;
+  },
+};
+const microphone = {
+  kind: "audio",
+  readyState: "live",
+  stop() {
+    this.stopped = true;
+  },
+};
+const beforeInvalid = opened.length;
+await assert.rejects(client.cameras.upload(), TypeError);
+await assert.rejects(
+  client.cameras.upload({ localTracks: { video: microphone } }),
+  TypeError,
+);
+await assert.rejects(
+  client.cameras.listen({ localTracks: { audio: microphone } }),
+  TypeError,
+);
+await assert.rejects(
+  client.cameras.upload({
+    localTracks: { video: { ...videoTrack, readyState: "ended" } },
+  }),
+  TypeError,
+);
+assert.equal(opened.length, beforeInvalid);
+
+for (const mode of ["upload", "talk", "watch"]) {
+  const localTracks = { video: videoTrack };
+  if (mode === "talk") localTracks.audio = microphone;
+  const opening =
+    mode === "watch"
+      ? client.cameras.watch({ cameraId: 7, quality: "hd" }, { localTracks })
+      : client.cameras[mode]({ localTracks });
+  await tick();
+  const socket = opened.at(-1);
+  socket.emit({
+    type: "session",
+    iceServers,
+    offerer: mode === "watch" ? "peer" : "browser",
+    video: mode === "upload" ? "recvonly" : "sendrecv",
+    audio: mode === "talk" ? "recvonly" : "inactive",
+  });
+  await tick();
+  const pc = peers.at(-1);
+  if (mode === "upload") pc.kind = null;
+  pc.connectionState = "connected";
+  socket.emit({ type: mode === "watch" ? "offer" : "answer", sdp: "test" });
+  socket.emit({ type: "state", state: "connected" });
+  const session = await opening;
+  assert.deepEqual(
+    session.senders.map((sender) => sender.track),
+    Object.values(localTracks),
+  );
+  if (mode === "upload") {
+    assert.equal("track" in session, false);
+    assert.equal("videoStats" in session, false);
+    assert.equal(pc.transceiver.direction, "sendonly");
+  } else {
+    assert.equal(session.track.kind, "video");
+    assert.equal(pc.transceivers[0].direction, "sendrecv");
+  }
+  if (mode === "talk") assert.equal(pc.transceivers[1].direction, "sendonly");
+  await session.close();
+  assert.equal(videoTrack.stopped, undefined);
+  assert.equal(microphone.stopped, undefined);
+}
+
+const rejectedUpload = client.cameras.upload({
+  localTracks: { video: videoTrack },
+});
+await tick();
+const uploadSocket = opened.at(-1);
+uploadSocket.emit({
+  type: "session",
+  iceServers,
+  offerer: "browser",
+  audio: "inactive",
+  video: "recvonly",
+});
+await tick();
+const deniedPeer = peers.at(-1);
+deniedPeer.kind = null;
+deniedPeer.transceivers[0].currentDirection = "inactive";
+uploadSocket.emit({ type: "answer", sdp: "declined" });
+await assert.rejects(rejectedUpload, /did not accept a local track/);
+assert.equal(deniedPeer.closes, 1);
+assert.equal(videoTrack.stopped, undefined);
+
+const different = client.cameras.upload({ localTracks: { video: videoTrack } });
+await tick();
+opened.at(-1).emit({
+  type: "session",
+  iceServers,
+  offerer: "browser",
+  audio: "inactive",
+  video: "sendonly",
+});
+await assert.rejects(different, /contract/);
 const refused = client.sessions.video({ sessionId: "busy" });
 await tick();
 opened.at(-1).onclose({ code: 1013, reason: "video_unavailable" });

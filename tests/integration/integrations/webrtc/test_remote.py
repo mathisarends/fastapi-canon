@@ -15,6 +15,8 @@ from fastapi_canon.integrations.webrtc import (
     IceComplete,
     Offer,
     PeerEvent,
+    Receive,
+    Send,
     signaling_peer,
 )
 from fastapi_canon.testing import InMemorySocketFactory
@@ -48,7 +50,7 @@ def _tracker(
 ) -> FastAPI:
     router = Router()
 
-    @router.webrtc("/watch/{tracker_id}", video="sendonly", offerer=offerer)
+    @router.webrtc("/watch/{tracker_id}", video=Send(), offerer=offerer)
     async def watch(tracker_id: int) -> AsyncIterator[Peer]:
         yield viewer
 
@@ -99,7 +101,7 @@ async def test_peer_relays_between_two_endpoints() -> None:
 
     router = Router()
 
-    @router.webrtc("/view", video="sendonly", offerer="browser")
+    @router.webrtc("/view", video=Send(), offerer="browser")
     async def view() -> AsyncIterator[Peer]:
         async with InMemorySocketFactory(worker) as connect:
             upstream = await connect("/watch/42")
@@ -147,8 +149,8 @@ async def test_relay_rejects_an_incompatible_worker_before_accept(
     @router.webrtc(
         "/view",
         offerer="browser" if mismatch == "offerer" else "peer",
-        audio="sendonly" if mismatch == "audio" else "inactive",
-        video="recvonly" if mismatch == "video" else "sendonly",
+        audio=Send() if mismatch == "audio" else None,
+        video=Receive() if mismatch == "video" else Send(),
     )
     async def view() -> AsyncIterator[Peer]:
         try:
@@ -216,7 +218,7 @@ async def test_relay_passes_on_how_the_upstream_session_ended(
     ):
         router = Router()
 
-        @router.webrtc("/view", video="sendonly")
+        @router.webrtc("/view", video=Send())
         async def view() -> AsyncIterator[Peer]:
             async with open_websocket(f"{worker}/watch/42") as upstream:
                 yield await signaling_peer(send=upstream.send, receive=upstream.recv)
@@ -245,7 +247,7 @@ async def test_silent_upstream_rejects_the_viewer_after_the_connection_timeout()
 
     router = Router()
 
-    @router.webrtc("/view", video="sendonly")
+    @router.webrtc("/view", video=Send())
     async def view() -> AsyncIterator[Peer]:
         try:
             yield await signaling_peer(send=send, receive=receive)

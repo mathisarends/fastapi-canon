@@ -12,9 +12,7 @@ from .operations import Argument, SdkOperation, input_argument
 
 _IMPORTS = {
     "problems": 'import { operations } from "../problems.js";',
-    "webrtc": (
-        'import type { ViewerOptions, ViewerSession } from "../runtime/webrtc.js";'
-    ),
+    "webrtc": ('import type * as WebRtc from "../runtime/webrtc.js";'),
     "models": 'import type * as M from "../models.js";',
     "http": 'import type { HttpOptions } from "../runtime/http.js";',
     "path": 'import { path } from "../runtime/url.js";',

@@ -133,6 +133,8 @@ def test_webrtc_sessions_generate_from_their_own_saved_contract(
         "webrtc:cameras.watch",
         "webrtc:sessions.video",
         "webrtc:cameras.listen",
+        "webrtc:cameras.upload",
+        "webrtc:cameras.talk",
     }
     (tmp_path / "contracts/openapi.json").unlink()
     assert generate(config, offline=True, check=True)[1].status == "current"

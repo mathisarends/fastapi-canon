@@ -1,11 +1,17 @@
 import type { sessionAuth } from "./auth.js";
 import { queryString, type HttpPath } from "./url.js";
 import { ApiError, closeErrorCode } from "./problem.js";
+import {
+  SessionMedia,
+  type MediaDescription,
+  type MediaOptions,
+} from "./media.js";
 import { checkTimeout, videoReceiver, type VideoReceiver } from "./video.js";
 
+export type { MediaOptions, ViewerOptions } from "./media.js";
 export type { ViewerVideoStats } from "./video.js";
 
-export interface ViewerRequest {
+export interface ViewerRequest extends MediaDescription {
   readonly path: HttpPath;
   readonly query?: Record<string, unknown>;
   readonly timeoutMs: number;
@@ -15,14 +21,6 @@ export interface ViewerRequest {
     closeCode: number;
     status: number;
   }[];
-}
-
-export interface ViewerOptions {
-  readonly signal?: AbortSignal;
-  /** Total setup time. Defaults to the server budget plus one second for transport. */
-  readonly timeoutMs?: number;
-  readonly iceTransportPolicy?: RTCIceTransportPolicy;
-  readonly onTrack?: (event: RTCTrackEvent) => void;
 }
 
 export interface ViewerClose {
@@ -45,26 +43,27 @@ export class WebRtcError extends ApiError implements ViewerClose {
   }
 }
 
-export interface ViewerSession extends AsyncDisposable, VideoReceiver {
-  readonly stream: MediaStream;
-  readonly tracks: readonly MediaStreamTrack[];
-  readonly receivers: readonly RTCRtpReceiver[];
-  readonly track: MediaStreamTrack;
-  readonly streams: readonly MediaStream[];
-  readonly receiver: RTCRtpReceiver;
+export interface WebRtcSession extends AsyncDisposable {
+  readonly senders: readonly RTCRtpSender[];
   readonly state: RTCPeerConnectionState;
   readonly closed: Promise<ViewerClose>;
   getStats(): Promise<RTCStatsReport>;
   close(): Promise<void>;
 }
 
-type Greeting = {
+export interface ViewerSession extends WebRtcSession, VideoReceiver {
+  readonly stream: MediaStream;
+  readonly tracks: readonly MediaStreamTrack[];
+  readonly receivers: readonly RTCRtpReceiver[];
+  readonly track: MediaStreamTrack;
+  readonly streams: readonly MediaStream[];
+  readonly receiver: RTCRtpReceiver;
+}
+
+interface Greeting extends MediaDescription {
   type: "session";
-  offerer: "browser" | "peer";
-  audio: RTCRtpTransceiverDirection;
-  video: RTCRtpTransceiverDirection;
   iceServers: RTCIceServer[];
-};
+}
 
 type Message =
   | Greeting
@@ -80,9 +79,10 @@ export function viewers(
 ) {
   return async (
     request: ViewerRequest,
-    options: ViewerOptions = {},
-  ): Promise<ViewerSession> => {
+    options: MediaOptions = {},
+  ): Promise<WebRtcSession | ViewerSession> => {
     auth.checkCaller(options.signal);
+    const media = new SessionMedia(request, options.localTracks);
     const { path, query } = request;
     const timeoutMs = options.timeoutMs ?? request.timeoutMs + 1_000;
     checkTimeout(timeoutMs);
@@ -119,8 +119,14 @@ export function viewers(
           throw new TypeError(`Credential conflicts with query input ${name}`);
         url.searchParams.set(name, entry);
       }
-      return await negotiate(url, signal, request, options, timeoutMs, () =>
-        auth.renew(context, version),
+      return await negotiate(
+        url,
+        signal,
+        request,
+        options,
+        media,
+        timeoutMs,
+        () => auth.renew(context, version),
       );
     } finally {
       clearTimeout(timer);
@@ -132,10 +138,11 @@ function negotiate(
   url: URL,
   signal: AbortSignal,
   request: ViewerRequest,
-  options: ViewerOptions,
+  options: MediaOptions,
+  media: SessionMedia,
   timeoutMs: number,
   renew: () => Promise<boolean>,
-): Promise<ViewerSession> {
+): Promise<WebRtcSession | ViewerSession> {
   return new Promise((resolve, reject) => {
     const stream = new MediaStream();
     const receivers = new Set<RTCRtpReceiver>();
@@ -143,7 +150,8 @@ function negotiate(
     const socket = new WebSocket(url, request.subprotocol);
     let pc: RTCPeerConnection | undefined;
     let primary: RTCTrackEvent | undefined;
-    let primaryKind: "audio" | "video";
+    const [primaryKind] = media.incoming;
+    let described = false;
     let remoteConnected = false;
     let ready = false;
     let ended = false;
@@ -180,15 +188,16 @@ function negotiate(
       if (
         ended ||
         ready ||
-        !primary ||
+        !described ||
+        (primaryKind && !primary) ||
         !remoteConnected ||
         pc?.connectionState !== "connected"
       )
         return;
       ready = true;
       const peer = pc;
-      resolve({
-        ...videoReceiver(peer, primary.track, lifetime.signal, timeoutMs),
+      const session = {
+        senders: media.senders,
         stream,
         get tracks() {
           return stream.getTracks();
@@ -196,9 +205,6 @@ function negotiate(
         get receivers() {
           return [...receivers];
         },
-        track: primary.track,
-        streams: primary.streams,
-        receiver: primary.receiver,
         get state() {
           return ended ? "closed" : peer.connectionState;
         },
@@ -206,7 +212,16 @@ function negotiate(
         closed,
         close,
         [Symbol.asyncDispose]: close,
-      });
+      };
+      if (!primary) return resolve(session);
+      resolve(
+        Object.assign(session, {
+          ...videoReceiver(peer, primary.track, lifetime.signal, timeoutMs),
+          track: primary.track,
+          receiver: primary.receiver,
+          streams: primary.streams,
+        }),
+      );
     }
 
     function fail(error: unknown) {
@@ -224,12 +239,12 @@ function negotiate(
         !Array.isArray(hello.iceServers)
       )
         throw new TypeError("Invalid WebRTC greeting");
-      const kinds = (["video", "audio"] as const).filter(
-        (kind) => hello[kind] === "sendonly" || hello[kind] === "sendrecv",
-      );
-      const [first] = kinds;
-      if (!first) throw new TypeError("Peer has no outgoing media");
-      primaryKind = first;
+      if (
+        hello.offerer !== request.offerer ||
+        hello.audio !== request.audio ||
+        hello.video !== request.video
+      )
+        throw new TypeError("WebRTC session differs from its contract");
       const peer = new RTCPeerConnection({
         iceServers: hello.iceServers,
         iceTransportPolicy: options.iceTransportPolicy ?? "all",
@@ -238,6 +253,10 @@ function negotiate(
       peer.ontrack = (event) => {
         if (ended) return;
         try {
+          if (!media.incoming.some((kind) => kind === event.track.kind)) {
+            event.track.stop();
+            throw new TypeError("Unexpected remote media track");
+          }
           stream.addTrack(event.track);
           receivers.add(event.receiver);
           if (event.track.kind === primaryKind) primary ??= event;
@@ -267,9 +286,8 @@ function negotiate(
           fail(error);
         }
       };
+      media.attach(peer);
       if (hello.offerer === "browser") {
-        for (const kind of kinds)
-          peer.addTransceiver(kind, { direction: "recvonly" });
         await peer.setLocalDescription();
         send(peer.localDescription);
       }
@@ -290,6 +308,11 @@ function negotiate(
           if (!ended && message.type === "offer") {
             await pc.setLocalDescription();
             send(pc.localDescription);
+          }
+          if (!ended) {
+            media.verifySending(pc);
+            described = true;
+            connected();
           }
           break;
         case "candidate":

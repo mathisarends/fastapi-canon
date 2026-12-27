@@ -147,6 +147,50 @@ custom wire types that change the scalar. Use separate ID fields.
 For fixed tuples in WebSocket results and streams, name the tuple with
 `type Pair = tuple[TaskId, TaskId]`. TypeScript generation warns about inline tuples.
 
+## WebRTC messages
+
+`webrtc.json` describes [WebRTC sessions](11-webrtc.md) from the server peer's perspective.
+Use each session's `parameters`, `query` and `errors` for signaling.
+
+```json
+{
+  "sessions": [{
+    "name": "trackers.talk",
+    "feature": "trackers",
+    "path": "/trackers/talk",
+    "offerer": "browser",
+    "audio": "recvonly",
+    "video": "sendonly",
+    "parameters": {},
+    "query": {},
+    "errors": [],
+    "connectionTimeoutMs": 10000,
+    "subprotocol": "canon.webrtc.v1"
+  }]
+}
+```
+
+The generated browser requests `canon.webrtc.v1` to receive declared setup errors by close frame.
+Other clients receive HTTP Problem Details before acceptance.
+
+| Message | Sender | Content |
+| --- | --- | --- |
+| `session` | Server, first | `iceServers` for `RTCPeerConnection`, `offerer`, `audio`, `video` |
+| `offer`, `answer` | Both | `sdp` |
+| `candidate` | Both | The fields of `RTCIceCandidate.toJSON()` |
+| `ice_complete` | Both | Sent when gathering finishes |
+| `state` | Server | The peer's connection state |
+
+| Code | Reason |
+| --- | --- |
+| 1000, 1001 | Normal end or shutdown, including the upstream reason |
+| 1002 | Malformed or out-of-order message |
+| 1003 | Binary frame |
+| 1008 | Expired credentials, or more than 256 ICE messages |
+| 1009 | Browser frame over 128 KiB |
+| 1011 | Peer failure |
+| 1013 | Connection timeout |
+
 ## Client generation
 
 [Generate an SDK](06-codegen.md), or run your own HTTP generator as a target:

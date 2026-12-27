@@ -249,10 +249,13 @@ from fastapi_canon.integrations.mcp import (
 from fastapi_canon.integrations.webrtc import (
     Answer,
     ConnectionState,
+    Duplex,
     IceCandidate,
     IceComplete,
     Offer,
     PeerEvent,
+    Receive,
+    Send,
     SignalingPeer,
     signaling_peer,
 )

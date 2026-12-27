@@ -17,6 +17,7 @@ from fastapi_canon.integrations.webrtc import (
     Answer,
     ConnectionState,
     Offer,
+    Send,
     SignalingPeer,
     signaling_peer,
 )
@@ -227,7 +228,7 @@ async def test_python_webrtc_worker_can_be_yielded_directly_as_a_canon_peer(
         router = Router()
         released = asyncio.Event()
 
-        @router.webrtc("/watch", offerer="browser", video="sendonly")
+        @router.webrtc("/watch", offerer="browser", video=Send())
         async def watch() -> AsyncIterator[Peer]:
             async with worker.sessions.video(
                 session_id="test", open_timeout_seconds=2

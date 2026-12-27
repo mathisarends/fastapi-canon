@@ -5,7 +5,14 @@ from fastapi import FastAPI, Query
 
 from fastapi_canon import Composition, Error, Feature, Router
 from fastapi_canon.integrations import Peer
-from fastapi_canon.integrations.webrtc import Answer, ConnectionState, Offer
+from fastapi_canon.integrations.webrtc import (
+    Answer,
+    ConnectionState,
+    Duplex,
+    Offer,
+    Receive,
+    Send,
+)
 from tests.fixtures.webrtc import Viewer
 
 sessions = Router(namespace="sessions")
@@ -29,7 +36,7 @@ class VideoPeer(Viewer):
 @sessions.webrtc(
     "/sessions/{session_id}/video",
     offerer="browser",
-    video="sendonly",
+    video=Send(),
     raises=[UNAVAILABLE],
 )
 async def video(session_id: str) -> AsyncIterator[Peer]:
@@ -38,7 +45,7 @@ async def video(session_id: str) -> AsyncIterator[Peer]:
     yield VideoPeer()
 
 
-@cameras.webrtc("/cameras/{camera_id}", video="sendrecv")
+@cameras.webrtc("/cameras/{camera_id}", video=Duplex())
 async def watch(
     camera_id: CameraId,
     quality: Literal["sd", "hd"],
@@ -49,8 +56,18 @@ async def watch(
     yield viewer
 
 
-@cameras.webrtc("/radio", audio="sendonly")
+@cameras.webrtc("/radio", audio=Send())
 async def listen() -> AsyncIterator[Peer]:
+    yield Viewer()
+
+
+@cameras.webrtc("/upload", video=Receive(), offerer="browser")
+async def upload() -> AsyncIterator[Peer]:
+    yield Viewer()
+
+
+@cameras.webrtc("/talk", audio=Receive(), video=Duplex(), offerer="browser")
+async def talk() -> AsyncIterator[Peer]:
     yield Viewer()
 
 

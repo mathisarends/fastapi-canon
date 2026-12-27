@@ -26,7 +26,14 @@ def websocket_types(*, dedicated_only: bool) -> tuple[str, ...]:
     )
 
 
-VIEWER_TYPES = ("ViewerOptions", "ViewerSession", "ViewerClose", "ViewerVideoStats")
+VIEWER_TYPES = (
+    "ViewerOptions",
+    "ViewerSession",
+    "ViewerClose",
+    "ViewerVideoStats",
+    "MediaOptions",
+    "WebRtcSession",
+)
 AUTH_TYPES = frozenset({"AuthContext", "ClientAuth"})
 _RESERVED = frozenset(
     {

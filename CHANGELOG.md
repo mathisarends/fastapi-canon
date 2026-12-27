@@ -37,6 +37,16 @@ Regenerate TypeScript clients and add `watchVideo()` to any custom
 `ViewerSession` implementations. Use `intervalMs`, `stallTimeoutMs` and `signal`
 to monitor decoded frames independently of the session.
 
+Import `Send`, `Receive` and `Duplex` from `fastapi_canon.integrations.webrtc`.
+In `@router.webrtc`, replace `"sendonly"` with `Send()`, `"recvonly"` with
+`Receive()` and `"sendrecv"` with `Duplex()`. Omit inactive media. The directions
+describe the server peer. Keep the existing strings in signaling messages.
+
+Regenerate TypeScript clients for browser uploads. Pass live `localTracks` for
+each server `recvonly` direction. They are optional for `sendrecv`. Stop local
+tracks in application code. Add `senders` to custom sessions. Align the server's
+media directions and offerer with the exported contract before connecting.
+
 ## 0.49.0 - 2026-12-27
 
 ### Breaking changes
