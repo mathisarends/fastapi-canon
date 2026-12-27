@@ -40,6 +40,7 @@ NAMESPACE_IMPORTS = {
     "uuid": ("UUID",),
     "pydantic": ("JsonValue",),
     ".formats": ("DateTime",),
+    ".webrtc": ("SignalingPeer",),
     ".http": (
         "DEFAULT",
         "UNSET",
@@ -70,6 +71,7 @@ class PythonMethod:
     path: tuple[str, ...]
     binding: str = ""
     socket: str = ""
+    webrtc: str = ""
     url: Self | None = None
     session: tuple[str, ...] = ()
     connection: str = ""

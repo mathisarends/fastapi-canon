@@ -5,22 +5,14 @@ from typing import NamedTuple
 
 from fastapi_canon.codegen.errors import ClientNameError
 from fastapi_canon.codegen.identifiers import python_identifier, schema_name
-from fastapi_canon.codegen.models import AUTH_TYPES, websocket_types
+from fastapi_canon.codegen.models import AUTH_TYPES
 from fastapi_canon.codegen.operations import SdkOperations
-from fastapi_canon.codegen.problems import websocket_errors
 from fastapi_canon.codegen.templating import python_import
 
 from .http import NAMESPACE_IMPORTS, PythonMethod, mapping, python_string
+from .transports import runtime_exports
 
 type _Namespace = dict[str, PythonMethod | _Namespace]
-_ROOT = (
-    "ApiError",
-    "ValidationIssue",
-    "Problem",
-    "ProblemError",
-    "ProtocolError",
-    "TransportError",
-)
 _SESSION = frozenset({"state", "closed", "aclose"})
 _CONNECT_PARAMETERS = frozenset({"self", "reconnect", "on_state_change"})
 _RESERVED = frozenset(
@@ -37,6 +29,7 @@ _RESERVED = frozenset(
         "WebSocketOptions",
         "WebSocketAdapter",
         "WebSocketStateHandler",
+        "WebRTCClient",
     }
 )
 
@@ -232,7 +225,7 @@ def _class(  # noqa: C901, PLR0912 -- renders one file from top to bottom
     operations = [item for item in members.values() if isinstance(item, PythonMethod)]
     if any(item.verb for item in operations):
         lines.append("        self._http = ctx.http")
-    if any(item.socket for item in operations):
+    if any(item.socket or item.webrtc for item in operations):
         lines.append("        self._ctx = ctx")
     methods: list[str] = []
     for key, entry in sorted(members.items()):
@@ -255,9 +248,9 @@ def _class(  # noqa: C901, PLR0912 -- renders one file from top to bottom
                 methods.extend(_connect_method(".".join(path), entry, session=child))
             else:
                 lines.append(f"        self.{key} = {child}({arg})")
-        elif entry.socket:
+        elif entry.socket or entry.webrtc:
             imports.add(entry)
-            methods.extend(_url_method(key, entry))
+            methods.extend(_socket_method(key, entry))
         elif entry.binding:
             lines.append(f"        self.{key} = {entry.binding}")
         else:
@@ -331,15 +324,16 @@ def _session_methods(members: _Namespace) -> Iterator[PythonMethod]:
             yield entry
 
 
-def _url_method(name: str, method: PythonMethod) -> list[str]:
+def _socket_method(name: str, method: PythonMethod) -> list[str]:
     parameters = ["self", *(["*", *method.signature] if method.signature else [])]
+    target = "webrtc.open" if method.webrtc else "socket_url"
     return [
         "",
         f"    def {name}(",
         *(f"        {parameter}," for parameter in parameters),
-        "    ) -> str:",
-        "        return self._ctx.socket_url(",
-        f"            {python_string(method.socket)},",
+        f"    ) -> {method.returns or 'str'}:",
+        f"        return self._ctx.{target}(",
+        f"            {python_string(method.webrtc or method.socket)},",
         *(f"            {argument}," for argument in method.arguments),
         "        )",
     ]
@@ -364,7 +358,7 @@ def _http_method(name: str, method: PythonMethod) -> list[str]:
     ]
 
 
-def package_exports(  # noqa: C901 -- renders one file from top to bottom
+def package_exports(
     client: str,
     *,
     models: Iterable[str],
@@ -372,32 +366,17 @@ def package_exports(  # noqa: C901 -- renders one file from top to bottom
     flags: Set[str],
     websocket_exports: Mapping[str, str],
     websocket_problems: tuple[str, ...],
+    webrtc_errors: Iterable[str],
     errors: list[str],
     operation_errors: Mapping[str, str],
 ) -> str:
     groups = {
         "auth": tuple(sorted(AUTH_TYPES)),
         "client": (client,),
-        "problem": _ROOT,
         "models": tuple(sorted(models)),
         "forms": tuple(forms),
     }
-    if "http" in flags:
-        groups["problem"] = (*_ROOT, "HttpError")
-        groups["http_errors"] = tuple(errors)
-    if "sse" in flags:
-        groups["sse"] = ("RequestOptions", "EventStreamError", "EventStreamParseError")
-    if "websocket" in flags:
-        groups["websocket.client"] = (
-            "WebSocketOptions",
-            "WebSocketAdapter",
-            "WebSocketStateHandler",
-        )
-        groups["websocket"] = (
-            *websocket_types(dedicated_only="dedicated_only" in flags),
-            *websocket_errors(flags),
-            "WebSocketStreamValidationError",
-        )
+    groups.update(runtime_exports(flags, errors, webrtc_errors))
     lines = []
     seen = set()
     for module, names in groups.items():

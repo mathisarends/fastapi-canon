@@ -54,6 +54,35 @@ def records_sdk(tmp_path_factory: pytest.TempPathFactory) -> ModuleType:
     return _import(root, "records_client")
 
 
+def test_python_webrtc_consumer_sees_signaling_and_query_types(tmp_path: Path) -> None:
+    config = _project(
+        tmp_path,
+        "tests.fixtures.app_sdk_webrtc:app",
+        "typed_video",
+        'operation-names = {"webrtc:sessions.video" = "relay.open"}',
+    )
+    generate(load_config(config))
+    checked = _type_check(
+        tmp_path / "clients",
+        """from typing import assert_type
+from typed_video import RelayOpenErrors, Service, SignalingPeer
+
+async def relay(api: Service) -> None:
+    try:
+        async with api.relay.open(session_id="id", open_timeout_seconds=2) as peer:
+            assert_type(peer, SignalingPeer)
+    except RelayOpenErrors as error:
+        print(error.problem.code)
+    async with api.cameras.watch(camera_id=4, quality="hd", tag=["front"]):
+        pass
+    api.cameras.watch(camera_id="x", quality="hd")
+    api.cameras.watch(camera_id=4, quality="bad")
+""",
+    )
+    assert checked.returncode == 1
+    assert "Found 2 diagnostics" in checked.stdout, checked.stdout
+
+
 async def test_python_sdk_keeps_newtype_wire_types(tmp_path: Path) -> None:
     config = _project(tmp_path, "tests.fixtures.app_sdk_ids:app", "tasks_sdk", "")
     generate(load_config(config))

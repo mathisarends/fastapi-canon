@@ -124,22 +124,39 @@ Keep the TURN shared secret on the server. Use WSS in production.
 
 ## Relay and test from Python
 
-`signaling_peer` returns a `SignalingPeer` that relays another Canon session:
+Install `fastapi-canon` and `websockets>=15`. [Generate the client](06-codegen.md) from the worker app.
+
+```toml
+[codegen.targets.worker]
+language = "python"
+package = "worker_client"
+client-name = "WorkerClient"
+output = "clients"
+transports = ["webrtc"]
+```
 
 ```python
-from websockets.asyncio.client import connect
-
-from fastapi_canon.integrations.webrtc import signaling_peer
+from worker_client import WorkerClient
 
 
 @router.webrtc("/sessions/{session_id}/view", video="sendonly")
-async def view(session_id: int, workers: Inject[Workers]) -> AsyncIterator[Peer]:
-    async with connect(workers.signaling_url(session_id)) as worker:
-        yield await signaling_peer(send=worker.send, receive=worker.recv)
+async def view(session_id: int, worker: Inject[WorkerClient]) -> AsyncIterator[Peer]:
+    async with worker.trackers.video(
+        tracker_id=session_id,
+        open_timeout_seconds=2,
+    ) as peer:
+        yield peer
 ```
 
 Match the upstream `offerer`, `audio` and `video`. Inspect `peer.close_code` and
 `peer.close_reason` after a remote close.
+
+| Python client | Behavior |
+| --- | --- |
+| `open_timeout_seconds` | Bounds credentials, connection and greeting. Defaults to the worker budget plus one second. |
+| `ClientAuth` | Uses `transport="webrtc"`. Retries a denied 401 handshake once after renewal. |
+| `ApiError` | Check `code` and `status` for opening failures. Catch declared errors with the operation's `Errors` tuple. |
+| Context exit or `client.aclose()` | Closes signaling. The opening timer ends before the context body. |
 
 ```python
 from fastapi_canon.integrations.webrtc import Answer, Offer, signaling_peer

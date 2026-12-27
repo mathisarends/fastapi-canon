@@ -5,6 +5,8 @@ from fastapi import FastAPI, Query
 
 from fastapi_canon import Composition, Error, Feature, Router
 from fastapi_canon.integrations import Peer
+from fastapi_canon.integrations.webrtc import Answer, ConnectionState, Offer
+from tests.fixtures.webrtc import Viewer
 
 sessions = Router(namespace="sessions")
 cameras = Router(namespace="cameras")
@@ -18,6 +20,12 @@ class VideoUnavailable(Exception):
 UNAVAILABLE = Error(error=VideoUnavailable, status=503, code="video_unavailable")
 
 
+class VideoPeer(Viewer):
+    async def set_remote_description(self, description: Offer | Answer) -> None:
+        self.outgoing.put_nowait(Answer(sdp=description.sdp))
+        self.outgoing.put_nowait(ConnectionState.CONNECTED)
+
+
 @sessions.webrtc(
     "/sessions/{session_id}/video",
     offerer="browser",
@@ -27,8 +35,7 @@ UNAVAILABLE = Error(error=VideoUnavailable, status=503, code="video_unavailable"
 async def video(session_id: str) -> AsyncIterator[Peer]:
     if session_id == "busy":
         raise VideoUnavailable
-    for peer in tuple[Peer, ...]():
-        yield peer
+    yield VideoPeer()
 
 
 @cameras.webrtc("/cameras/{camera_id}", video="sendrecv")
@@ -37,14 +44,14 @@ async def watch(
     quality: Literal["sd", "hd"],
     tags: Annotated[list[str] | None, Query(alias="tag")] = None,
 ) -> AsyncIterator[Peer]:
-    for peer in tuple[Peer, ...]():
-        yield peer
+    viewer = Viewer()
+    viewer.outgoing.put_nowait(Offer(sdp=f"{camera_id} {quality} {tags}"))
+    yield viewer
 
 
 @cameras.webrtc("/radio", audio="sendonly")
 async def listen() -> AsyncIterator[Peer]:
-    for peer in tuple[Peer, ...]():
-        yield peer
+    yield Viewer()
 
 
 app = Composition(

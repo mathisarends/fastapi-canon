@@ -34,7 +34,8 @@ package-name = "@example/projects"
 
 ## One Python package
 
-Install Pydantic 2, `httpx2` and `websockets`.
+Install Pydantic 2, `httpx2` and `websockets`. [WebRTC relays](11-webrtc.md#relay-and-test-from-python)
+also require `fastapi-canon`.
 
 ```python
 from projects_client import ProjectsClient
