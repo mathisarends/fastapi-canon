@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.37.0/docs/schema/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.38.0/docs/schema/smelt.schema.json
 version: 5
 extends: [.smelt/base.yml]
 project:
@@ -465,6 +465,5 @@ ignore:
     paths: [examples/database/app.py]
     reason: The example shows a whole application in one module, as the quickstart does.
   - rule: pydantic/prefer-model
-    paths: [fastapi_canon/error/types.py, fastapi_canon/websockets/documents.py,
-      fastapi_canon/codegen/http_contract.py]
-    reason: These modules own JSON Schema, OpenAPI and AsyncAPI document shapes with keys such as $ref.
+    paths: [fastapi_canon/websockets/documents.py]
+    reason: This module owns document shapes with keys such as $ref.

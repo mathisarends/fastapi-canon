@@ -609,7 +609,6 @@ def _git(root: Path, *arguments: str) -> str:
     return subprocess.check_output(["git", *arguments], cwd=root, text=True).strip()
 
 
-# smelt: ignore-next[typing/untyped-dict-return] -- arbitrary TOML documents
 def _toml(path: Path) -> dict[str, Any]:
     return tomllib.loads(path.read_text("utf-8"))
 

@@ -20,6 +20,10 @@ tuples and `*Problem` types. Use `ApiError` in Python or the package-level
 `problemFrom(error)` in TypeScript. Build with the generated `tsconfig.json`
 or enable `rewriteRelativeImportExtensions` when compiling the sources directly.
 
+## 0.50.0 - 2026-12-27
+
+### Breaking changes
+
 For [WebRTC](docs/11-webrtc.md), handle both 1000 and 1001 as clean relay
 closures and keep their reasons. After acceptance, check for the declared error
 code in the close reason instead of treating every peer exception as
@@ -67,6 +71,8 @@ Keep one offerer and finish each round before starting another. Re-export
 `webrtc.json` and regenerate both clients. Add `offerer` and `renegotiate` to
 custom sessions. Only opted-in browser offerers can call
 `renegotiate({ iceRestart: true })`. Otherwise the method is undefined.
+Every session greeting now includes `renegotiation`. Add it to tests that compare
+the whole message.
 
 `check errors` now follows callbacks defined in nested blocks, clients entered from
 annotated factory attributes and values reassigned in branches or loops. Add the

@@ -4,7 +4,7 @@ Apply the **Breaking changes** of each release in the [changelog](../CHANGELOG.m
 check the app and regenerate its clients:
 
 ```console
-uv add "fastapi-canon~=0.49.0"
+uv add "fastapi-canon~=0.50.0"
 fastapi-canon check composition --app app.main:app
 fastapi-canon check errors src --fail-on warning --require-complete
 fastapi-canon generate --check --diff
@@ -17,6 +17,7 @@ Keep old client manifests until the first generation finishes.
 
 | Before | Now |
 | --- | --- |
+| `@router.webrtc(path, video="sendonly")` | [`@router.webrtc(path, video=Send())`](11-webrtc.md#send-from-typescript) |
 | `Feature(checks=[...])` | [Test `inspect_app(app)`](23-checks-and-diagnostics.md#test-which-operations-are-public) |
 | `Feature(jobs=[group])` | `Composition(background=[group])` or `Worker(name, background=[group])` |
 | `composition.worker(name, jobs=[group]).build(FastAPI())` | [`Worker(name, background=[group])`](13-background.md#declare-workers), then `composition.worker(name)` |

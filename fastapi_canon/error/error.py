@@ -45,7 +45,6 @@ class Error[ExceptionT: Exception]:
     example: Mapping[str, JsonValue] | None = None
     schema_name: str | None = None
 
-    # smelt: ignore-next[complexity/excess-constructor-parameters] -- documented public error contract
     def __init__(
         self,
         *,
