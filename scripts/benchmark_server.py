@@ -7,11 +7,7 @@ def _main() -> None:
     import os
     import statistics
     import subprocess
-    import tempfile
-    from pathlib import Path
     from typing import NamedTuple
-
-    from fastapi_canon.integrations.database import run_migrations
 
     class Sample(NamedTuple):
         elapsed: float
@@ -26,19 +22,16 @@ def _main() -> None:
         parser.error("Use a positive number of rounds")
     cases = ("fastapi", "canon", "reference")
     samples: dict[str, list[Sample]] = {name: [] for name in cases}
-    with tempfile.TemporaryDirectory() as directory:
-        database = Path(directory) / "reference.db"
-        os.environ["DATABASE_URL"] = f"sqlite+aiosqlite:///{database.as_posix()}"
-        run_migrations("app.main:app", "upgrade", "head")
-        for index in range(args.rounds):
-            for name in cases if index % 2 == 0 else reversed(cases):
-                result = subprocess.check_output(
-                    [sys.executable, __file__, "--worker", name, str(perf_counter())],
-                    text=True,
-                    timeout=90,
-                )
-                elapsed, cpu = map(float, result.split())
-                samples[name].append(Sample(elapsed, cpu))
+    os.environ["DATABASE_URL"] = "sqlite+aiosqlite:///:memory:"
+    for index in range(args.rounds):
+        for name in cases if index % 2 == 0 else reversed(cases):
+            result = subprocess.check_output(
+                [sys.executable, __file__, "--worker", name, str(perf_counter())],
+                text=True,
+                timeout=90,
+            )
+            elapsed, cpu = map(float, result.split())
+            samples[name].append(Sample(elapsed, cpu))
 
     print(f"Python {sys.version.split()[0]}, {args.rounds} fresh processes per case")
     print("               median       min       max    median CPU")

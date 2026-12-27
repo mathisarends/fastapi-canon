@@ -1,17 +1,14 @@
 # 9. Database
 
 One transaction per request on async SQLAlchemy or SQLModel. Install
-`fastapi-canon[postgres,migrations]` or `fastapi-canon[sqlite,migrations]`.
+`fastapi-canon[postgres]` or `fastapi-canon[sqlite]`.
 
 ## Configuration and ownership
 
 ```python
-from fastapi_canon.integrations import AlembicMigrations, Database
+from fastapi_canon.integrations import Database
 
-database = Database(
-    url=settings.database_url,
-    migrations=AlembicMigrations(directory=Path(__file__).parent / "migrations"),
-)
+database = Database(url=settings.database_url)
 
 orders = Feature(
     name="orders",
@@ -26,11 +23,10 @@ app = Composition(features=[orders], database=database).build(FastAPI())
 | --- | --- |
 | `engine_options={...}` | SQLAlchemy engine options such as `pool_size` |
 | `session_class=` | `sqlmodel.ext.asyncio.session.AsyncSession` for SQLModel |
-| `check_migrations_on_startup=False` | when deployments check migrations separately |
 | `engine_context=` | attach engine listeners for the engine's lifetime |
 
-Canon opens the engine on demand and disposes it at shutdown. Startup checks
-[migrations](17-database-migrations.md) without applying them.
+Canon opens the engine on demand and disposes it at shutdown. Run
+[migrations](17-database-migrations.md) separately before starting workers.
 
 If another app installs only some features, declare all table owners:
 
@@ -38,9 +34,19 @@ If another app installs only some features, declare all table owners:
 database = Database(
     url=settings.database_url,
     schema_features=[accounts, orders, payments],
-    migrations=migrations,
 )
 payments_only = Composition(features=[payments], database=database)
+```
+
+List owners and foreign keys offline. Set a default target in `fastapi-canon.toml`:
+
+```toml
+[database]
+app = "app.main:create_app"
+```
+
+```console
+fastapi-canon db tables
 ```
 
 ## One transaction per request

@@ -6,7 +6,6 @@ if TYPE_CHECKING:
     from fastapi_canon.logging.config import Redaction, RequestLogging
 
     from .database.database import Database
-    from .database.migrations import AlembicMigrations
     from .environment import Settings
     from .mcp.declarations import Mcp, McpMount
     from .opentelemetry.declarations import Instrumentation, Telemetry
@@ -15,7 +14,6 @@ if TYPE_CHECKING:
     from .webrtc.signaling import IceServer
 else:
     _MODULES = {
-        "AlembicMigrations": ".database.migrations",
         "Database": ".database.database",
         "IceServer": ".webrtc.signaling",
         "Instrumentation": ".opentelemetry.declarations",
@@ -40,7 +38,6 @@ else:
 
 
 __all__ = [
-    "AlembicMigrations",
     "Database",
     "IceServer",
     "Instrumentation",

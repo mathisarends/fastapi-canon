@@ -54,7 +54,7 @@ from fastapi_canon import __version__, check_app, export_contracts, inspect_app
 [MCP](12-mcp.md) · [WebRTC](11-webrtc.md)
 
 ```python
-from fastapi_canon.integrations import AlembicMigrations, Database
+from fastapi_canon.integrations import Database
 from fastapi_canon.integrations import Logging, Redaction, RequestLogging, Settings
 from fastapi_canon.integrations import Instrumentation, Telemetry
 from fastapi_canon.integrations import IceServer, Mcp, McpMount, Peer, WebRTC
@@ -194,12 +194,7 @@ from fastapi_canon.websockets.codegen.bindings import (
 from fastapi_canon.integrations.database import (
     AcquireTransactionLock,
     DatabaseStateError,
-    InstalledDatabase,
-    MigrationError,
     SchemaCleanupError,
-    installed_database,
-    run_alembic_environment,
-    run_migrations,
 )
 ```
 
@@ -287,7 +282,7 @@ from fastapi_canon.integration import (
 ## Package and dependencies
 
 ```console
-uv add "fastapi-canon[postgres,migrations,otel]~=0.50.0"
+uv add "fastapi-canon[postgres,otel]~=0.50.0"
 ```
 
 | Extra | Adds |
@@ -299,7 +294,6 @@ uv add "fastapi-canon[postgres,migrations,otel]~=0.50.0"
 | `settings` | Pydantic settings with log redaction |
 | `sqlite`, `postgres`, `sqlmodel` | Database drivers and SQLModel sessions |
 | `database` | SQLAlchemy without a driver |
-| `migrations` | Alembic |
 | `otel`, `otel-httpx`, `otel-sqlalchemy` | OpenTelemetry |
 | `mcp`, `mcp-tasks` | MCP and background tools |
 

@@ -900,11 +900,6 @@ mcp-tasks = [
     { name = "fastmcp", extra = ["tasks"] },
     { name = "pydantic" },
 ]
-migrations = [
-    { name = "alembic" },
-    { name = "anyio" },
-    { name = "sqlalchemy", extra = ["asyncio"] },
-]
 otel = [
     { name = "opentelemetry-api" },
     { name = "opentelemetry-instrumentation" },
@@ -947,8 +942,9 @@ uploads = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "alembic" },
     { name = "build" },
-    { name = "fastapi-canon", extra = ["codegen", "mcp", "mcp-tasks", "migrations", "otel", "postgres", "settings", "sqlite", "sqlmodel", "uploads"] },
+    { name = "fastapi-canon", extra = ["codegen", "mcp", "mcp-tasks", "otel", "postgres", "settings", "sqlite", "sqlmodel", "uploads"] },
     { name = "fastapi-canon-reference", extra = ["otel"] },
     { name = "httpx" },
     { name = "httpx2" },
@@ -976,12 +972,10 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "aiosqlite", marker = "extra == 'sqlite'", specifier = ">=0.20,<1" },
-    { name = "alembic", marker = "extra == 'migrations'", specifier = ">=1.14,<2" },
     { name = "anyio", marker = "extra == 'database'", specifier = ">=4,<5" },
     { name = "asyncpg", marker = "extra == 'postgres'", specifier = ">=0.30,<1" },
     { name = "dishka", specifier = ">=1.10,<1.11" },
     { name = "fastapi", specifier = ">=0.165,<1" },
-    { name = "fastapi-canon", extras = ["database"], marker = "extra == 'migrations'", editable = "." },
     { name = "fastapi-canon", extras = ["database"], marker = "extra == 'postgres'", editable = "." },
     { name = "fastapi-canon", extras = ["database"], marker = "extra == 'sqlite'", editable = "." },
     { name = "fastapi-canon", extras = ["database"], marker = "extra == 'sqlmodel'", editable = "." },
@@ -1009,12 +1003,13 @@ requires-dist = [
     { name = "uvicorn", marker = "extra == 'server'", specifier = ">=0.53,<1" },
     { name = "websockets", marker = "extra == 'server'", specifier = ">=15" },
 ]
-provides-extras = ["settings", "uploads", "server", "database", "sqlite", "postgres", "sqlmodel", "migrations", "otel", "otel-httpx", "otel-sqlalchemy", "codegen", "mcp", "mcp-tasks"]
+provides-extras = ["settings", "uploads", "server", "database", "sqlite", "postgres", "sqlmodel", "otel", "otel-httpx", "otel-sqlalchemy", "codegen", "mcp", "mcp-tasks"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "alembic", specifier = ">=1.14,<2" },
     { name = "build", specifier = ">=1.2" },
-    { name = "fastapi-canon", extras = ["codegen", "mcp", "mcp-tasks", "migrations", "otel", "postgres", "settings", "sqlite", "sqlmodel", "uploads"], editable = "." },
+    { name = "fastapi-canon", extras = ["codegen", "mcp", "mcp-tasks", "otel", "postgres", "settings", "sqlite", "sqlmodel", "uploads"], editable = "." },
     { name = "fastapi-canon-reference", extras = ["otel"], editable = "examples/reference-service" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "httpx2", specifier = ">=2.13.1,<3" },
@@ -1047,7 +1042,7 @@ dependencies = [
     { name = "aiosqlite" },
     { name = "dishka" },
     { name = "fastapi" },
-    { name = "fastapi-canon", extra = ["migrations", "sqlite"] },
+    { name = "fastapi-canon", extra = ["sqlite"] },
     { name = "pydantic-settings" },
     { name = "sqlalchemy", extra = ["asyncio"] },
     { name = "sqlmodel" },
@@ -1070,8 +1065,8 @@ requires-dist = [
     { name = "aiosqlite", specifier = ">=0.21" },
     { name = "dishka", specifier = ">=1.6" },
     { name = "fastapi", specifier = ">=0.115" },
-    { name = "fastapi-canon", extras = ["migrations", "sqlite"], specifier = ">=0.50.0,<0.51" },
     { name = "fastapi-canon", extras = ["otel-httpx", "otel-sqlalchemy"], marker = "extra == 'otel'", specifier = ">=0.50.0,<0.51" },
+    { name = "fastapi-canon", extras = ["sqlite"], specifier = ">=0.50.0,<0.51" },
     { name = "httpx2", marker = "extra == 'otel'", specifier = ">=2.12,<3" },
     { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'otel'", specifier = ">=1.40,<2" },
     { name = "opentelemetry-instrumentation-httpx", marker = "extra == 'otel'", specifier = ">=0.65b0,<1" },
@@ -1087,6 +1082,7 @@ provides-extras = ["otel"]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "alembic", specifier = ">=1.14,<2" },
     { name = "fastapi-canon", extras = ["otel-httpx", "otel-sqlalchemy"], specifier = ">=0.50.0,<0.51" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "httpx2", specifier = ">=2.12,<3" },

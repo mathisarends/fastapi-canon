@@ -2,14 +2,11 @@ from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
 from contextlib import (
-    AbstractAsyncContextManager,
     AbstractContextManager,
     asynccontextmanager,
     nullcontext,
 )
-from dataclasses import dataclass
-from functools import partial
-from typing import Any, Protocol, Self
+from typing import Any, NamedTuple, Protocol, Self
 
 from anyio import CancelScope
 from dishka import AsyncContainer, Provider, Scope, provide
@@ -47,7 +44,6 @@ from .locks import (
     SqliteLockPolicy,
     validate_lock_policy,
 )
-from .migrations import AlembicMigrations
 from .schema import DatabaseSchema, compose_schema
 from .streams import check_stream_sessions
 from .testing import (
@@ -77,9 +73,7 @@ class Database(DatabaseIntegration):
         url: str | URL,
         session_class: type[AsyncSession] = AsyncSession,
         engine_options: Mapping[str, Any] | None = None,
-        migrations: AlembicMigrations | None = None,
         schema_features: Sequence[SchemaFeature] | None = None,
-        check_migrations_on_startup: bool = True,
         engine_context: Callable[[AsyncEngine], AbstractContextManager[object]]
         | None = None,
         sqlite_advisory_locks: SqliteLockPolicy = "error",
@@ -90,11 +84,9 @@ class Database(DatabaseIntegration):
         self._engine_options = (
             dict(engine_options) if engine_options is not None else {}
         )
-        self._migrations = migrations
         self._declared = _declared_tables(schema_features)
         self._testing = False
         self._flatten_schemas = False
-        self._check_migrations_on_startup = check_migrations_on_startup
         self._engine_context = engine_context
         validate_lock_policy(sqlite_advisory_locks)
         self._session_class = session_class
@@ -129,12 +121,8 @@ class Database(DatabaseIntegration):
         database._flatten_schemas = flatten_schemas
         return database
 
-    @property
-    def migrations(self) -> AlembicMigrations | None:
-        return self.resolve(()).migrations
-
     def providers(self, context: ProviderContext) -> Sequence[Provider]:
-        schema = self.resolve(context.parts).schema if self._testing else None
+        schema = self._schema(context.parts) if self._testing else None
         test_schema = (
             prepare_test_schema(schema, flatten_schemas=self._flatten_schemas)
             if schema is not None
@@ -152,27 +140,31 @@ class Database(DatabaseIntegration):
     def prepare(self, context: IntegrationContext) -> Installer | None:
         if self._testing:
             return None
-        installed = self.resolve(context.parts)
-        return Installer(partial(self._install, installed), before_features=True)
+        tables = self._table_info(context.parts)
+
+        def install(app: FastAPI, _container: AsyncContainer | None) -> None:
+            setattr(app.state, _TABLES_KEY, tables)
+
+        return Installer(install)
 
     def check_route(self, route: IntegrationRoute, context: RouteContext) -> None:
         check_stream_sessions(route, context)
 
-    def resolve(self, parts: Parts[DeclaredTables]) -> InstalledDatabase:
-        migrations = self._migrations
-        schema = compose_schema(
-            _tables(parts),
-            declared=self._declared,
-            metadata=migrations.metadata if migrations is not None else None,
-            dialect=self._url.get_dialect()(),
+    def _schema(self, parts: Parts[DeclaredTables]) -> DatabaseSchema | None:
+        return compose_schema(_tables(parts), declared=self._declared)
+
+    def _table_info(self, parts: Parts[DeclaredTables]) -> tuple[TableInfo, ...]:
+        schema = self._schema(parts)
+        if schema is None:
+            return ()
+        return tuple(
+            TableInfo(
+                schema.owners[name],
+                name,
+                tuple(sorted(key.target_fullname for key in table.foreign_keys)),
+            )
+            for name, table in sorted(schema.metadata.tables.items())
         )
-        if (
-            migrations is not None
-            and migrations.metadata is None
-            and schema is not None
-        ):
-            migrations = migrations.with_metadata(schema.metadata)
-        return InstalledDatabase(self, migrations, schema)
 
     @asynccontextmanager
     async def open_engine(self) -> AsyncGenerator[AsyncEngine]:
@@ -200,40 +192,28 @@ class Database(DatabaseIntegration):
                 with CancelScope(shield=True):
                     await engine.dispose()
 
-    def _install(
-        self,
-        installed: InstalledDatabase,
-        app: FastAPI,
-        container: AsyncContainer | None,
-    ) -> Callable[[FastAPI], AbstractAsyncContextManager[None]] | None:
-        setattr(app.state, _INSTALLED_KEY, installed)
-        migrations = installed.migrations
-        if (
-            migrations is None
-            or container is None
-            or not self._check_migrations_on_startup
-        ):
-            return None
 
-        @asynccontextmanager
-        async def check_revisions(_app: FastAPI) -> AsyncGenerator[None]:
-            engine = await container.get(AsyncEngine)
-            await migrations.require_current(engine)
-            yield
-
-        return check_revisions
+class TableInfo(NamedTuple):
+    feature: str
+    name: str
+    references: tuple[str, ...]
 
 
-@dataclass(frozen=True, slots=True)
-class InstalledDatabase:
-    database: Database
-    migrations: AlembicMigrations | None
-    schema: DatabaseSchema | None
-
-
-def installed_database(app: FastAPI) -> InstalledDatabase | None:
-    installed = getattr(app.state, _INSTALLED_KEY, None)
-    return installed if isinstance(installed, InstalledDatabase) else None
+def table_rows(target: Database | FastAPI) -> tuple[TableInfo, ...]:
+    tables = (
+        target._table_info(())
+        if isinstance(target, Database)
+        else getattr(target.state, _TABLES_KEY, None)
+    )
+    if tables is None:
+        raise ConfigurationError(
+            "Target an application or factory whose Composition enables one Database"
+        )
+    if not tables:
+        raise ConfigurationError(
+            "No tables declared. Target the app or specify schema_features."
+        )
+    return tables
 
 
 class _DatabaseProvider(Provider):
@@ -300,7 +280,7 @@ class _DatabaseProvider(Provider):
                 await session.close()
 
 
-_INSTALLED_KEY = "_fastapi_canon_database"
+_TABLES_KEY = "_fastapi_canon_database_tables"
 _ASYNC_DRIVERS = {
     "sqlite": "sqlite+aiosqlite",
     "postgresql": "postgresql+asyncpg",

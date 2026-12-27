@@ -50,7 +50,7 @@ architecture:
       third_party:
         allow: [packaging, fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
               httpx, httpx2, jsonschema, jinja2, pytest, uvicorn, anyio, opentelemetry, sqlalchemy, 
-              sqlmodel, alembic, fastmcp, mcp, fastmcp_tasks, structlog, key_value, pydantic_settings,
+              sqlmodel, fastmcp, mcp, fastmcp_tasks, structlog, key_value, pydantic_settings,
               python_sdk]
       modules:
         - scripts
@@ -135,7 +135,7 @@ architecture:
       may_depend_on: [values, responses, adapters, routing, extension, logging, composition, telemetry, websocket,
             mcp]
       third_party:
-        allow: [sqlalchemy, alembic, anyio, dishka, fastapi, starlette, pydantic, typing_extensions, 
+        allow: [sqlalchemy, anyio, dishka, fastapi, starlette, pydantic, typing_extensions,
               pydantic_core, opentelemetry, fastmcp]
       modules:
         - fastapi_canon.integrations.database
@@ -150,7 +150,7 @@ architecture:
             persistence, telemetry, websocket, mcp, sse, settings]
       third_party:
         allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, sqlalchemy,
-            anyio, opentelemetry, structlog, fastmcp, alembic, pydantic_settings]
+            anyio, opentelemetry, structlog, fastmcp, pydantic_settings]
       modules:
         - fastapi_canon.integrations
     mcp:
@@ -213,7 +213,6 @@ architecture:
           - anyio
           - opentelemetry
           - sqlalchemy
-          - alembic
           - fastmcp
           - structlog
       modules:
@@ -250,7 +249,6 @@ architecture:
           - anyio
           - opentelemetry
           - sqlalchemy
-          - alembic
           - fastmcp
           - structlog
           - uvicorn
@@ -346,7 +344,6 @@ architecture:
       codegen: {imports: [jinja2, jsonschema, ruff]}
       database: {imports: [sqlalchemy]}
       mcp: {imports: [fastmcp, mcp, key_value]}
-      migrations: {add_entries: [fastapi_canon.integrations.database], imports: [alembic]}
       otel: {imports: [opentelemetry]}
       settings: {imports: [pydantic_settings]}
   packages:

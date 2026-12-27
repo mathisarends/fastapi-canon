@@ -5,9 +5,5 @@ class DatabaseStateError(CanonError, RuntimeError):
     pass
 
 
-class MigrationError(DatabaseStateError):
-    pass
-
-
 class SchemaCleanupError(DatabaseStateError):
     pass

@@ -40,7 +40,7 @@ def test_checked_in_migrations_match_the_task_model(
 ) -> None:
     deployment = tmp_path / "deployment.db"
     monkeypatch.setenv("DATABASE_URL", f"sqlite:///{deployment}")
-    command = [sys.executable, "-m", "fastapi_canon", "db"]
+    command = [sys.executable, "-m", "alembic"]
     service = Path(__file__).resolve().parents[1]
     subprocess.run([*command, "upgrade", "head"], cwd=service, check=True, timeout=30)
     assert deployment.is_file()
