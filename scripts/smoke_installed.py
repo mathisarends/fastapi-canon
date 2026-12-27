@@ -137,6 +137,12 @@ def _main() -> None:  # noqa: C901, PLR0915 -- runs its steps in order
         features=(Feature(name="installed", routers=routers),),
         errors=ErrorOptions(type_base="https://example.test/problems"),
     ).build(app)
+    if "--server" in selected:
+        import uvicorn
+
+        config = uvicorn.Config(app, log_config=None)
+        config.load()
+        assert config.ws_protocol_class is not None
     with TestClient(app) as client:
         assert client.get("/health").json() == {"status": "ok"}
         assert '"type":"ready"' in client.get("/events").text

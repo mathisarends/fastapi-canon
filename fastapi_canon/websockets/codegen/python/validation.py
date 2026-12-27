@@ -284,6 +284,10 @@ def validate(  # noqa: C901, PLR0912 -- one branch per schema form
         )
 
 
+class ModelNamespaceCollision(UnsupportedSchemaError):
+    pass
+
+
 def _assert_unique_package_exports(
     ir: ClientIr,
     nodes: tuple[NamespaceViewNode, ...],
@@ -311,13 +315,20 @@ def _assert_unique_package_exports(
         )
     if ir.declarations:
         exports.append(NameBinding("<models>", "models"))
-    exports.extend(
-        NameBinding(declaration.name, schema_name(declaration.name))
-        for declaration in ir.declarations
-    )
-    exports.extend(
-        NameBinding(".".join(node.path), api_class_name(node.path)) for node in nodes
-    )
+    models = {}
+    for model in ir.declarations:
+        name = schema_name(model.name)
+        models[name] = model.name
+        exports.append(NameBinding(model.name, name))
+    for node in nodes:
+        namespace = ".".join(node.path)
+        name = api_class_name(node.path)
+        if name in models:
+            raise ModelNamespaceCollision(
+                f"WebSocket namespace {namespace!r} and model {models[name]!r} "
+                f"both export {name!r}"
+            )
+        exports.append(NameBinding(namespace, name))
     exports.extend(
         NameBinding(code, f"{schema_name(code)}Error") for code in named_error_codes(ir)
     )

@@ -37,8 +37,9 @@ Regenerate TypeScript clients and add `watchVideo()` to any custom
 `ViewerSession` implementations. Use `intervalMs`, `stallTimeoutMs` and `signal`
 to monitor decoded frames independently of the session.
 
-`check errors` now follows `raise helper()` when the helper returns `Exception`
-or `BaseException`. Add missing errors to `raises=`. For unresolved returns
+`check errors` now checks local helpers and exception unions in `raise helper()`.
+It follows return statements for `Exception` or `BaseException`. Add any missing
+errors to `raises=`, including all escaping union members. For unresolved returns
 (`CAN003`), give the helper a precise return type before running
 `fastapi-canon check errors src --require-complete` again.
 
@@ -52,15 +53,20 @@ errors. Waiting requests fail before sending. WebSockets report `WebSocketConnec
 on handshake or reconnect. Inspect `__cause__` or `cause` for the callback error.
 TypeScript renewal timeouts retain `credentials_renewal_timeout`.
 
+Regenerate Python clients with `fastapi-canon generate`. Serve downloads with a
+`Content-Type` declared for the returned status. A missing or unexpected media
+type now raises `ProtocolError` before the download opens. Use `error.status`
+to inspect the HTTP response status.
+
 Re-export OpenAPI and OpenRPC together and regenerate clients with
 `fastapi-canon generate`. Refresh both saved contracts before offline generation.
 Reuse one `NewType` per ID across HTTP and WebSocket. Rename distinct IDs that share
 a name and resolve model collisions with `model-names`.
 
 TypeScript now requires [typed IDs](docs/26-typescript-client.md#typed-ids) in
-dataclass fields, WebSocket calls, streams and typed socket messages. Pass IDs from
-results directly or replace raw values with `TaskId.parse(value)`. JSON values stay
-unchanged.
+dataclass fields (including generic results such as `Page[Task]`), WebSocket calls,
+streams and typed socket messages. Pass IDs from results directly or replace raw
+values with `TaskId.parse(value)`. JSON values stay unchanged.
 
 If a WebSocket input forbids extra fields and its HTTP counterpart allows them,
 reserve the `Input` suffix for the stricter model. Rename any conflicting model.

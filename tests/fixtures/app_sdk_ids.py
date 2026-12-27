@@ -41,6 +41,16 @@ class Link:
     owners: list[UserId | None]
 
 
+@dataclass(frozen=True, slots=True)
+class Page[T]:
+    items: list[T]
+
+
+@dataclass(frozen=True, slots=True)
+class Entry:
+    id: TaskId
+
+
 tasks = Router(namespace="tasks")
 
 
@@ -75,6 +85,16 @@ async def assign(body: Assignment) -> Assignment:
 @tasks.get("/recent")
 async def recent() -> TaskIds:
     return []
+
+
+@tasks.get("/page")
+async def page() -> Page[Entry]:
+    return Page([Entry(TaskId(42))])
+
+
+@tasks.ws.method()
+async def latest() -> Entry:
+    return Entry(TaskId(42))
 
 
 @tasks.post("/link")
