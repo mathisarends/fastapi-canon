@@ -8,13 +8,17 @@ from fastapi.dependencies.utils import get_dependant  # noqa: TID251 -- FastAPI 
 from pydantic import BaseModel, Field, JsonValue, TypeAdapter
 from starlette.routing import compile_path
 
+from fastapi_canon.error.delivery import close_code
+from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.integration import IntegrationRoute, attached_route
-from fastapi_canon.traversal import query_inputs
+from fastapi_canon.openapi import AnnotateBrands
+from fastapi_canon.traversal import iter_path_types, query_inputs
 from fastapi_canon.validation import is_operation_name, operation_name_error
+from fastapi_canon.websockets.closing import MAX_CLOSE_REASON_BYTES
 
 from .peer import Peer
-from .signaling import Direction, Offerer
+from .signaling import SUBPROTOCOL, Direction, Offerer
 
 type PeerFactory = Callable[..., AsyncIterator[Peer]]
 
@@ -27,17 +31,36 @@ def session_name(namespace: str | None, name: str) -> str:
     return f"{namespace}.{name}" if namespace else name
 
 
+def session_errors(path: str, errors: tuple[AnyError, ...]) -> ErrorRegistry:
+    for error in errors:
+        if len(error.code.encode()) > MAX_CLOSE_REASON_BYTES:
+            raise FeatureConfigurationError(
+                f"WebRTC close reason {error.code!r} on {path!r} exceeds "
+                f"{MAX_CLOSE_REASON_BYTES} UTF-8 bytes"
+            )
+    return ErrorRegistry(errors=errors)
+
+
 class QueryInput(BaseModel):
     value_schema: dict[str, JsonValue] = Field(serialization_alias="schema")
     required: bool
+
+
+class SessionError(BaseModel):
+    status: int
+    code: str
+    title: str
+    close_code: int = Field(serialization_alias="closeCode")
 
 
 class SessionContract(BaseModel):
     feature: str
     name: str
     path: str
+    subprotocol: str = SUBPROTOCOL
     parameters: dict[str, dict[str, JsonValue]]
     query: dict[str, QueryInput]
+    errors: list[SessionError]
     connection_timeout_ms: int | float = Field(
         serialization_alias="connectionTimeoutMs"
     )
@@ -71,6 +94,8 @@ class MountedSession(IntegrationRoute):
     feature: str
     name: str
     factory: PeerFactory
+    ice_provider: Callable[..., object] | None
+    raises: tuple[AnyError, ...]
     offerer: Offerer
     audio: Direction
     video: Direction
@@ -86,31 +111,66 @@ class MountedSession(IntegrationRoute):
 
     def describe(self, path: str, admission: Dependant) -> SessionContract:
         _, template, converters = compile_path(path)
-        fields = get_dependant(path=template, call=self.factory)
-        annotations = {
-            field.name: TypeAdapter(field.field_info.rebuild_annotation()).json_schema()
-            for field in fields.path_params
-        }
-        parameters: dict[str, dict[str, JsonValue]] = {
-            name: annotations.get(name, {"type": "string"}) for name in converters
-        }
-        query: dict[str, QueryInput] = {}
-        for name, declared in query_inputs(fields, admission).items():
-            if name in parameters:
-                raise ConfigurationError(
-                    f"Ambiguous WebRTC input {name!r} at {template}"
-                )
-            query[name] = QueryInput(
-                value_schema=dict(declared.schema), required=declared.required
+        sources = [admission, get_dependant(path=template, call=self.factory)]
+        if self.ice_provider is not None:
+            sources.append(get_dependant(path=template, call=self.ice_provider))
+        parameters = _path_inputs(template, sources)
+        for name in converters:
+            parameters.setdefault(name, {"type": "string"})
+        query = _query_inputs(template, sources)
+        if repeated := parameters.keys() & query.keys():
+            raise ConfigurationError(
+                f"Ambiguous WebRTC input {min(repeated)!r} at {template}"
             )
+        errors = [
+            SessionError(
+                code=error.code,
+                status=error.status,
+                title=error.title,
+                close_code=close_code(error.status),
+            )
+            for error in self.raises
+        ]
         return SessionContract(
             feature=self.feature,
             name=self.name,
             path=template,
             parameters=parameters,
             query=query,
+            errors=errors,
             connection_timeout_ms=self.connection_timeout_seconds * 1000,
             offerer=self.offerer,
             audio=self.audio,
             video=self.video,
         )
+
+
+def _path_inputs(
+    path: str, sources: Sequence[Dependant]
+) -> dict[str, dict[str, JsonValue]]:
+    brands = AnnotateBrands({})
+    inputs: dict[str, dict[str, JsonValue]] = {}
+    for source in sources:
+        for name, annotation in iter_path_types(source):
+            schema = TypeAdapter[Any](annotation).json_schema()
+            brands(annotation, schema, output=False)
+            if inputs.setdefault(name, schema) != schema:
+                raise ConfigurationError(
+                    f"Ambiguous WebRTC path input {name!r} at {path}"
+                )
+    return inputs
+
+
+def _query_inputs(path: str, sources: Sequence[Dependant]) -> dict[str, QueryInput]:
+    brands = AnnotateBrands({})
+    inputs: dict[str, QueryInput] = {}
+    for source in sources:
+        for name, field in query_inputs(source).items():
+            schema = dict(field.schema)
+            brands(field.annotation, schema, output=False)
+            value = QueryInput(value_schema=schema, required=field.required)
+            if inputs.setdefault(name, value) != value:
+                raise ConfigurationError(
+                    f"Ambiguous WebRTC query input {name!r} at {path}"
+                )
+    return inputs

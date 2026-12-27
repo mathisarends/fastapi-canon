@@ -1,24 +1,39 @@
 from collections.abc import AsyncIterator
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NewType
 
 from fastapi import FastAPI, Query
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Error, Feature, Router
 from fastapi_canon.integrations import Peer
 
 sessions = Router(namespace="sessions")
 cameras = Router(namespace="cameras")
+CameraId = NewType("CameraId", int)
 
 
-@sessions.webrtc("/sessions/{session_id}/video", offerer="browser", video="sendonly")
+class VideoUnavailable(Exception):
+    pass
+
+
+UNAVAILABLE = Error(error=VideoUnavailable, status=503, code="video_unavailable")
+
+
+@sessions.webrtc(
+    "/sessions/{session_id}/video",
+    offerer="browser",
+    video="sendonly",
+    raises=[UNAVAILABLE],
+)
 async def video(session_id: str) -> AsyncIterator[Peer]:
+    if session_id == "busy":
+        raise VideoUnavailable
     for peer in tuple[Peer, ...]():
         yield peer
 
 
 @cameras.webrtc("/cameras/{camera_id}", video="sendrecv")
 async def watch(
-    camera_id: int,
+    camera_id: CameraId,
     quality: Literal["sd", "hd"],
     tags: Annotated[list[str] | None, Query(alias="tag")] = None,
 ) -> AsyncIterator[Peer]:

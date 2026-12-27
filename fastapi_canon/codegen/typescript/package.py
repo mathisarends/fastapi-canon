@@ -148,6 +148,12 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
             name = identifier(code)
             if codes.setdefault(name, code) != code:
                 raise ClientNameError(f"Problem codes collide at {name}")
+    for session in documents.get("webrtc", {}).get("sessions", ()):
+        for error in session.get("errors", ()):
+            code = error["code"]
+            name = identifier(code)
+            if codes.setdefault(name, code) != code:
+                raise ClientNameError(f"Problem codes collide at {name}")
     declaration = "export const problemCodes = "
     room = WIDTH - len(declaration + " as const;")
     codes = dict(sorted(codes.items()))

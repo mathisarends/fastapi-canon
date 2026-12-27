@@ -12,8 +12,11 @@ from fastapi.dependencies.utils import (  # noqa: TID251 -- FastAPI has no publi
 )
 from fastapi.exceptions import WebSocketRequestValidationError
 from starlette.routing import compile_path
+from starlette.websockets import WebSocketState
 
 from fastapi_canon.diagnostics import CheckIssue, CheckResult, qualified_name
+from fastapi_canon.error.delivery import close_code
+from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.integration import EXTERNAL_CONTAINER, RouteContext
 from fastapi_canon.routing import (
     admission_scope,
@@ -24,9 +27,10 @@ from fastapi_canon.routing import (
 
 from .peer import Peer
 from .remote import SignalingPeer
-from .signaling import Hello
+from .signaling import SUBPROTOCOL, Hello
 
 _OPENING = "fastapi_canon.webrtc.opening"
+_PROTOCOL = "fastapi_canon.webrtc.protocol"
 _HINTS = {
     Scope.SESSION: (
         "Provide the service at APP or SESSION scope or inject a short service scope."
@@ -91,6 +95,7 @@ def resolver_after_gates(
 
 def opening(
     timeout_seconds: float,
+    errors: ErrorRegistry,
 ) -> Callable[[WebSocket], AbstractAsyncContextManager[None]]:
     @asynccontextmanager
     async def admit(socket: WebSocket) -> AsyncGenerator[None]:
@@ -102,16 +107,28 @@ def opening(
         try:
             async with deadline, admission_scope(socket):
                 yield
-        except TimeoutError:
-            if deadline.expired():
+        except Exception as error:
+            if isinstance(error, TimeoutError) and deadline.expired():
+                if await _refuse_browser(socket, 1013, "connection_timeout"):
+                    return
                 raise HTTPException(
                     503, "The WebRTC session did not open in time"
                 ) from None
+            declared = errors.resolve(error)
+            if declared and await _refuse_browser(
+                socket, close_code(declared.status), declared.code
+            ):
+                return
             raise
         finally:
             del socket.scope[_OPENING]
 
     return admit
+
+
+def select_protocol(socket: WebSocket) -> None:
+    if SUBPROTOCOL in socket.scope.get("subprotocols", ()):
+        socket.scope[_PROTOCOL] = SUBPROTOCOL
 
 
 def negotiation_deadline(socket: WebSocket) -> float:
@@ -130,7 +147,7 @@ async def accept_peer(socket: WebSocket, peer: Peer, hello: Hello) -> float | No
     ):
         raise HTTPException(502, "Incompatible upstream WebRTC session")
     expires_at = credential_deadline(socket)
-    await socket.accept()
+    await socket.accept(subprotocol=socket.scope.get(_PROTOCOL))
     return expires_at
 
 
@@ -142,6 +159,15 @@ def credential_deadline(socket: WebSocket) -> float | None:
     if remaining <= 0:
         raise WebSocketException(1008, "credentials_expired")
     return asyncio.get_running_loop().time() + remaining
+
+
+async def _refuse_browser(socket: WebSocket, code: int, reason: str) -> bool:
+    protocol = socket.scope.get(_PROTOCOL)
+    if protocol is None or socket.application_state is not WebSocketState.CONNECTING:
+        return False
+    await socket.accept(subprotocol=protocol)
+    await socket.close(code, reason)
+    return True
 
 
 def _missing_services(

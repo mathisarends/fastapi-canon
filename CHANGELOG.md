@@ -17,6 +17,16 @@ Allow time for gates, ICE credentials, opening upstream connections and
 negotiation together. Give the viewer a longer `timeoutMs` to receive the
 server's timeout reason.
 
+Re-export `webrtc.json` and regenerate clients with `fastapi-canon generate`.
+Unify conflicting gate, ICE provider and peer inputs. Supply required queries,
+use `Id.parse(value)` for TypeScript `NewType` IDs, and shorten WebRTC error codes
+to at most 123 UTF-8 bytes.
+
+Deploy the server before viewers requesting `canon.webrtc.v1`. After gates pass,
+handle declared setup failures by `WebRtcError.code` and `.status`. Other clients
+keep HTTP denials. The TypeScript setup timer adds one second to the server budget
+by default. Set `timeoutMs` for an explicit total limit.
+
 ## 0.49.0 - 2026-12-27
 
 ### Breaking changes

@@ -9,10 +9,17 @@ export interface ViewerRequest {
   readonly path: HttpPath;
   readonly query?: Record<string, unknown>;
   readonly timeoutMs: number;
+  readonly subprotocol?: string;
+  readonly errors?: readonly {
+    code: string;
+    closeCode: number;
+    status: number;
+  }[];
 }
 
 export interface ViewerOptions {
   readonly signal?: AbortSignal;
+  /** Total setup time. Defaults to the server budget plus one second for transport. */
   readonly timeoutMs?: number;
   readonly iceTransportPolicy?: RTCIceTransportPolicy;
   readonly onTrack?: (event: RTCTrackEvent) => void;
@@ -21,15 +28,18 @@ export interface ViewerOptions {
 export interface ViewerClose {
   readonly closeCode: number;
   readonly reason: string;
+  readonly status?: number | undefined;
 }
 
 export class WebRtcError extends ApiError implements ViewerClose {
   constructor(
     readonly closeCode: number,
     readonly reason: string,
+    status?: number,
   ) {
     super(`WebRTC session closed (${closeCode}): ${reason}`, {
       code: closeErrorCode(reason, "webrtc_error"),
+      status,
     });
     this.name = "WebRtcError";
   }
@@ -74,7 +84,7 @@ export function viewers(
   ): Promise<ViewerSession> => {
     auth.checkCaller(options.signal);
     const { path, query } = request;
-    const timeoutMs = options.timeoutMs ?? request.timeoutMs;
+    const timeoutMs = options.timeoutMs ?? request.timeoutMs + 1_000;
     checkTimeout(timeoutMs);
     const url = new URL(baseUrl);
     const suffix = typeof path === "string" ? path : path();
@@ -109,7 +119,7 @@ export function viewers(
           throw new TypeError(`Credential conflicts with query input ${name}`);
         url.searchParams.set(name, entry);
       }
-      return await negotiate(url, signal, options, timeoutMs, () =>
+      return await negotiate(url, signal, request, options, timeoutMs, () =>
         auth.renew(context, version),
       );
     } finally {
@@ -121,6 +131,7 @@ export function viewers(
 function negotiate(
   url: URL,
   signal: AbortSignal,
+  request: ViewerRequest,
   options: ViewerOptions,
   timeoutMs: number,
   renew: () => Promise<boolean>,
@@ -129,7 +140,7 @@ function negotiate(
     const stream = new MediaStream();
     const receivers = new Set<RTCRtpReceiver>();
     const lifetime = new AbortController();
-    const socket = new WebSocket(url);
+    const socket = new WebSocket(url, request.subprotocol);
     let pc: RTCPeerConnection | undefined;
     let primary: RTCTrackEvent | undefined;
     let primaryKind: "audio" | "video";
@@ -149,9 +160,12 @@ function negotiate(
       socket.close();
       pc?.close();
       for (const track of stream.getTracks()) track.stop();
-      finish({ closeCode: code, reason });
-      if (ready) lifetime.abort(new WebRtcError(code, reason));
-      else reject(error ?? new WebRtcError(code, reason));
+      const status = request.errors?.find(
+        (item) => item.closeCode === code && item.code === reason,
+      )?.status;
+      finish({ closeCode: code, reason, ...(status ? { status } : {}) });
+      if (ready) lifetime.abort(new WebRtcError(code, reason, status));
+      else reject(error ?? new WebRtcError(code, reason, status));
     }
 
     function abort() {

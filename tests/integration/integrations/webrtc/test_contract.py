@@ -3,10 +3,11 @@ import shutil
 import subprocess
 from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Literal, NewType
+from uuid import UUID
 
 import pytest
-from fastapi import FastAPI, Query
+from fastapi import Depends, FastAPI, Query
 from pydantic import BaseModel
 
 from fastapi_canon import (
@@ -23,8 +24,11 @@ from fastapi_canon import (
 from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.integrations import IceServer, Peer, WebRTC
 from fastapi_canon.integrations.webrtc import PeerEvent
+from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.codegen import TypeScriptClientOptions
+from fastapi_canon.websockets.testing import HandshakeRejected
+from tests.fixtures.webrtc import Viewer
 from tests.fixtures.websocket_runtime import write_typescript_runtime
 
 
@@ -59,6 +63,10 @@ def test_nested_sessions_use_router_contracts_without_consuming_the_handler() ->
     assert operation.path == session["path"]
     assert any("permitted" in gate_name for gate_name in operation.gates)
     assert [error.code for error in operation.errors] == ["busy", "forbidden"]
+    assert session["errors"] == [
+        {"status": 409, "code": "busy", "title": "Busy", "closeCode": 1008},
+        {"status": 403, "code": "forbidden", "title": "Forbidden", "closeCode": 1008},
+    ]
 
 
 class LiveSession(BaseModel):
@@ -104,6 +112,7 @@ def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> 
         "feature": "cameras",
         "name": "assets.watch",
         "path": "/api/v1/cameras/{camera_id}",
+        "subprotocol": "canon.webrtc.v1",
         "parameters": {"camera_id": {"type": "integer"}},
         "query": {
             "quality": {
@@ -121,6 +130,7 @@ def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> 
             },
         },
         "connectionTimeoutMs": 15000,
+        "errors": [],
         "offerer": "peer",
         "audio": "inactive",
         "video": "sendonly",
@@ -138,6 +148,86 @@ def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> 
     assert len(routes) == 2
     assert "iceServers" not in json.dumps(routes)
     assert "browser" in [route["offerer"] for route in routes]
+
+
+async def test_gate_and_ice_dependencies_supply_the_session_inputs() -> None:
+    issued: list[str] = []
+
+    @gate()
+    def live_session(session_id: UUID) -> bool:
+        return bool(session_id.int)
+
+    def locator(region: Annotated[str, Query(alias="ice-region")]) -> str:
+        return region
+
+    def issue(region: Annotated[str, Depends(locator)]) -> list[IceServer]:
+        issued.append(region)
+        return []
+
+    router = Router()
+
+    @router.webrtc("/sessions/{session_id}/video", requires=live_session)
+    async def video() -> AsyncIterator[Peer]:
+        yield Viewer()
+
+    app = Composition(
+        features=[Feature(name="sessions", routers=[router])],
+        webrtc=WebRTC(ice_servers=issue),
+    ).build(FastAPI())
+    (session,) = export_contracts(app).documents["webrtc"]["sessions"]
+    assert issued == []
+    assert session["parameters"] == {"session_id": {"type": "string", "format": "uuid"}}
+    assert session["query"] == {
+        "ice-region": {"schema": {"type": "string"}, "required": True}
+    }
+
+    path = "/sessions/00000000-0000-0000-0000-000000000001/video"
+    async with InMemorySocketFactory(app) as connect:
+        with pytest.raises(HandshakeRejected) as rejected:
+            await connect(path)
+        assert rejected.value.status_code == 422
+        viewer = await connect(path + "?ice-region=eu")
+        assert json.loads(await viewer.recv())["type"] == "session"
+        assert issued == ["eu"]
+
+
+def test_export_preserves_typed_ids_in_the_path_and_ice_query() -> None:
+    TrackerId = NewType("TrackerId", int)
+    RegionId = NewType("RegionId", str)
+    router = Router()
+
+    def issue(region_id: RegionId) -> list[IceServer]:
+        return []
+
+    @router.webrtc("/{tracker_id}/watch")
+    async def watch(tracker_id: TrackerId) -> AsyncIterator[Peer]:
+        yield Viewer()
+
+    app = Composition(
+        features=[Feature(name="tracker", routers=[router])],
+        webrtc=WebRTC(ice_servers=issue),
+    ).build(FastAPI())
+    (session,) = export_contracts(app).documents["webrtc"]["sessions"]
+    assert session["parameters"]["tracker_id"]["x-canon-brand"] == "TrackerId"
+    assert session["query"]["region_id"]["schema"]["x-canon-brand"] == "RegionId"
+
+
+def test_ice_provider_cannot_redefine_an_input() -> None:
+    router = Router()
+
+    def issue(quality: int) -> list[IceServer]:
+        return []
+
+    @router.webrtc("/view")
+    async def watch(quality: str) -> AsyncIterator[Peer]:
+        yield Viewer()
+
+    app = Composition(
+        features=[Feature(name="tracker", routers=[router])],
+        webrtc=WebRTC(ice_servers=issue),
+    ).build(FastAPI())
+    with pytest.raises(ValueError, match="quality"):
+        export_contracts(app)
 
 
 def test_query_alias_cannot_hide_a_viewer_path_argument() -> None:

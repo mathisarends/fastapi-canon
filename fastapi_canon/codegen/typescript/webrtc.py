@@ -32,6 +32,7 @@ def webrtc_transport(
 
 def _viewer(session: dict[str, Any], types: SchemaTypes) -> SdkOperation:
     name, path = session["name"], session["path"]
+    referenced = types.references
     fields = typescript_fields([*session["parameters"], *session["query"]], owner=name)
     inputs = [
         f"{fields[key]}: {types.expression(schema, use='input')}"
@@ -51,12 +52,24 @@ def _viewer(session: dict[str, Any], types: SchemaTypes) -> SdkOperation:
     }
     if query:
         target["query"] = {key: Code(text=input_expression(key)) for key in query}
+    if protocol := session.get("subprotocol"):
+        target["subprotocol"] = protocol
+    if errors := session.get("errors"):
+        target["errors"] = [
+            {key: error[key] for key in ("code", "closeCode", "status")}
+            for error in errors
+        ]
+    imports = {"webrtc"}
+    if session["parameters"]:
+        imports.add("path")
+    if types.references != referenced:
+        imports.add("models")
     return SdkOperation(
         path=tuple(identifier(part) for part in name.split(".")),
         source=f"webrtc:{name}",
         arguments=(*arguments, Argument(text="options?: ViewerOptions")),
         returns="Promise<ViewerSession>",
         body=(call("return Resource.view", ["this", "options", target], BODY_INDENT),),
-        imports=frozenset({"webrtc", "path"} if session["parameters"] else {"webrtc"}),
+        imports=frozenset(imports),
         doc=operation_doc(f"Receive media from {path}. This viewer never sends media."),
     )
