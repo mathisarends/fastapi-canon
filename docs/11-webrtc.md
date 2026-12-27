@@ -1,6 +1,6 @@
 # 11. WebRTC signaling
 
-Canon carries signaling. Media flows between the peers.
+Canon carries [signaling](22-contracts.md#webrtc-messages). Media flows between peers.
 
 ```console
 uv run --frozen uvicorn examples.webrtc.app:app
@@ -63,7 +63,7 @@ try {
 }
 ```
 
-The call resolves when both peers connect and the primary track arrives. Pass `signal`,
+The viewer resolves when both peers connect and the primary track arrives. Pass `signal`,
 `timeoutMs`, `onTrack` or `iceTransportPolicy: "relay"` as options. Await `session.closed` for the close code.
 
 | Failure | Viewer result |
@@ -78,6 +78,36 @@ The call resolves when both peers connect and the primary track arrives. Pass `s
 Call `videoStats()` once or use `watchVideo()` for periodic samples (default 1000 ms).
 Both report `framesDecoded`, `megabitsPerSecond`, `bufferMs`, `decodeMs`,
 `relayed` and `roundTripMs`. Use `getStats()` for the full report.
+
+## Send from TypeScript
+
+| Server direction per kind | Browser |
+| --- | --- |
+| `sendonly` | Receive |
+| `recvonly` | Supply a live track in `localTracks` |
+| `sendrecv` | Receive and optionally supply a local track |
+| `inactive` | Omit this kind |
+
+```python
+@router.webrtc("/talk", audio="recvonly", video="sendonly", offerer="browser")
+async def talk(trackers: Inject[Trackers]) -> AsyncIterator[Peer]:
+    async with trackers.intercom() as peer:
+        yield peer
+```
+
+```ts
+async function intercom(microphone: MediaStreamTrack, signal: AbortSignal) {
+  await using session = await api.trackers.talk({
+    localTracks: { audio: microphone },
+    signal,
+  });
+  video.srcObject = session.stream;
+  await session.closed;
+}
+```
+
+`WebRtcSession` exposes `senders`. Incoming media adds the `ViewerSession` methods.
+The caller owns local tracks and stops them.
 
 ## Implement a peer
 
@@ -100,8 +130,7 @@ class EnginePeer(Peer):
         await self.engine.add_candidate(candidate)
 ```
 
-The peer offers by default. Set `offerer="browser"` for an answering backend. Declare `audio`
-and `video` as `sendonly`, `recvonly`, `sendrecv` or `inactive`.
+The peer offers by default. Set `offerer="browser"` for an answering backend.
 
 End `events()` on release. Yield `ConnectionState.FAILED` on failure or raise a declared
 error to send its code as the close reason.
@@ -191,29 +220,6 @@ async def check_video() -> None:
         assert isinstance(await anext(peer.events()), Offer)
         await peer.set_remote_description(Answer(sdp="v=0"))
 ```
-
-## Wire messages
-
-The generated browser requests `canon.webrtc.v1` to receive declared setup errors by close frame.
-Other clients receive HTTP Problem Details before acceptance.
-
-| Message | Sender | Content |
-| --- | --- | --- |
-| `session` | Server, first | `iceServers` for `RTCPeerConnection`, `offerer`, `audio`, `video` |
-| `offer`, `answer` | Both | `sdp` |
-| `candidate` | Both | The fields of `RTCIceCandidate.toJSON()` |
-| `ice_complete` | Both | Sent when gathering finishes |
-| `state` | Server | The peer's connection state |
-
-| Code | Reason |
-| --- | --- |
-| 1000, 1001 | Normal end or shutdown, including the upstream reason |
-| 1002 | Malformed or out-of-order message |
-| 1003 | Binary frame |
-| 1008 | Expired credentials, or more than 256 ICE messages |
-| 1009 | Browser frame over 128 KiB |
-| 1011 | Peer failure |
-| 1013 | Connection timeout |
 
 ---
 

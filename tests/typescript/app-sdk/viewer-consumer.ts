@@ -3,6 +3,7 @@ import {
   createClient,
   problemCodes,
   type ViewerSession,
+  type WebRtcSession,
   type ViewerVideoStats,
 } from "./dist/index.js";
 
@@ -67,3 +68,30 @@ void api.cameras.watch({ cameraId: CameraId.parse(42) });
 void api.cameras.watch({ cameraId: CameraId.parse(42), quality: "high" });
 // @ts-expect-error Transport options are separate from path parameters.
 void api.sessions.video({ sessionId: "s1", signal: AbortSignal.abort() });
+
+async function publish(audio: MediaStreamTrack, video: MediaStreamTrack) {
+  const localTracks = { audio, video };
+  const upload: WebRtcSession = await api.cameras.upload({
+    localTracks: { video },
+  });
+  const sender: RTCRtpSender | undefined = upload.senders[0];
+  await sender?.replaceTrack(video);
+  // @ts-expect-error Uploads have no remote viewer track.
+  upload.track;
+  await upload.close();
+  await using duplex = await api.cameras.talk({ localTracks });
+  const remote: MediaStreamTrack = duplex.track;
+  await using optional = await api.cameras.watch(
+    { cameraId: CameraId.parse(1), quality: "sd" },
+    { localTracks: { video } },
+  );
+  // @ts-expect-error This upload needs a video track.
+  void api.cameras.upload();
+  // @ts-expect-error Audio is required for talk.
+  void api.cameras.talk({ localTracks: { video } });
+  // @ts-expect-error Radio only receives audio.
+  void api.cameras.listen({ localTracks: { audio } });
+  // @ts-expect-error The upload cannot send audio.
+  void api.cameras.upload({ localTracks: { audio, video } });
+  return remote;
+}

@@ -54,6 +54,16 @@ async def listen() -> AsyncIterator[Peer]:
     yield Viewer()
 
 
+@cameras.webrtc("/upload", video="recvonly", offerer="browser")
+async def upload() -> AsyncIterator[Peer]:
+    yield Viewer()
+
+
+@cameras.webrtc("/talk", audio="recvonly", video="sendrecv", offerer="browser")
+async def talk() -> AsyncIterator[Peer]:
+    yield Viewer()
+
+
 app = Composition(
     prefix="/api/v1",
     features=[

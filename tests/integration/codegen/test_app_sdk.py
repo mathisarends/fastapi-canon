@@ -1322,7 +1322,15 @@ def test_websocket_namespaces_can_match_typescript_builtins_and_index(
 
 
 @pytest.mark.parametrize(
-    "model", ["ViewerSession", "ViewerOptions", "ViewerVideoStats", "ViewerClose"]
+    "model",
+    [
+        "ViewerSession",
+        "ViewerOptions",
+        "ViewerVideoStats",
+        "ViewerClose",
+        "WebRtcSession",
+        "MediaOptions",
+    ],
 )
 def test_viewer_exports_cannot_shadow_models(tmp_path: Path, model: str) -> None:
     config = _project(tmp_path)

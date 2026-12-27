@@ -4,7 +4,7 @@ import { sessionAuth, type ClientAuth, type ClientConfig } from "./runtime/auth.
 import { createHttp, type Http } from "./runtime/http.js";
 {% endif %}
 {% if "webrtc" in flags %}
-import { viewers, type ViewerOptions, type ViewerRequest } from "./runtime/webrtc.js";
+import { viewers, type MediaOptions, type ViewerRequest } from "./runtime/webrtc.js";
 {% endif %}
 {% if "sse" in flags %}
 import { createClient as createStreams } from "./runtime/sse/client.js";
@@ -85,7 +85,14 @@ export abstract class Resource {
   }
 {% if "webrtc" in flags %}
 
-  protected static view(resource: Resource, options: ViewerOptions | undefined, request: ViewerRequest) {
+  protected static async view(resource: Resource, options: MediaOptions | undefined, request: ViewerRequest) {
+    const session = await resource.#context.view(request, options);
+    if ("track" in session) return session;
+    await session.close();
+    throw new TypeError("Expected a remote WebRTC track");
+  }
+
+  protected static publish(resource: Resource, options: MediaOptions, request: ViewerRequest) {
     return resource.#context.view(request, options);
   }
 {% endif %}
