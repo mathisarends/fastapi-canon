@@ -91,8 +91,7 @@ worker enters it again.
 | `@background.on(UserCreated)` | For each event of the group's source | REQUEST per event |
 | `@background.consume(source)` | For each claimed item | REQUEST per item |
 
-In a listener, inject [`Scoped[T]`](09-database.md#short-scopes-for-workers-and-streams) for
-database work.
+Listeners use [`Inject[Scoped[T]]`](09-database.md#short-scopes-for-workers-and-streams) and `.open()` per transaction.
 
 ## Consume an outbox
 

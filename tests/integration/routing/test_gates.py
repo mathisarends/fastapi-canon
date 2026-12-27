@@ -376,7 +376,9 @@ async def test_download_binds_the_actor_without_changing_the_app_factory() -> No
     @router.get("/download")
     async def download(export: Inject[Scoped[Export]]) -> StreamingResponse:
         async def chunks() -> AsyncIterator[bytes]:
-            yield await export()
+            async with export.open() as generate:
+                content = await generate()
+            yield content
 
         return StreamingResponse(chunks())
 
@@ -392,7 +394,8 @@ async def test_download_binds_the_actor_without_changing_the_app_factory() -> No
         assert response.content == b"alice"
         worker = await app.state.dishka_container.get(Scoped[Export])
         with pytest.raises(NoContextValueError):
-            await worker()
+            async with worker.open():
+                pytest.fail("A worker must not inherit the request identity")
 
 
 def test_identity_cannot_also_have_a_provider() -> None:

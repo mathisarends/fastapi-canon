@@ -564,10 +564,12 @@ async def _scoped_check() -> None:
         asyncio.timeout(_SCOPED_SMOKE_TIMEOUT_SECONDS),
         make_async_container(provider) as container,
     ):
-        add = Scoped(container, Add)
-        assert await add(increment=2) == 42
+        additions = Scoped(container, Add)
+        async with additions.open() as add:
+            assert await add(increment=2) == 42
         assert events == ["open", "close"]
-        assert await add(increment=3) == 43
+        async with additions.open() as add:
+            assert await add(increment=3) == 43
         assert events == ["open", "close", "open", "close"]
 
 

@@ -9,7 +9,7 @@ from dishka import Provider, Scope, from_context, provide
 from fastapi import FastAPI, WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
 
-from fastapi_canon import Composition, Feature, Gate, Inject, Router, ServiceScope, gate
+from fastapi_canon import Composition, Feature, Gate, Inject, Router, Scoped, gate
 from fastapi_canon.integration import SessionLock
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.adapters.dishka import DishkaResolver
@@ -157,9 +157,9 @@ def test_gates_inject_services_and_the_websocket(requires: Gate) -> None:
     async def frames(
         owner: Inject[Owner],
         streamer: Inject[Streamer],
-        streams: Inject[ServiceScope[Streamer]],
+        streams: Inject[Scoped[Streamer]],
     ) -> AsyncIterator[bytes]:
-        async with streams() as current:
+        async with streams.open() as current:
             assert current is streamer
             assert current.owner is owner
         yield str(owner.id).encode()
@@ -189,9 +189,9 @@ def test_providers_receive_the_gate_value_in_one_session_per_connection() -> Non
         owner: Inject[Owner],
         streamer: Inject[Streamer],
         other: Inject[Streamer],
-        streams: Inject[ServiceScope[Streamer]],
+        streams: Inject[Scoped[Streamer]],
     ) -> None:
-        async with streams() as current:
+        async with streams.open() as current:
             assert current is streamer
         assert streamer.owner is owner is opened[-1]
         assert other is streamer
@@ -219,17 +219,17 @@ async def test_service_session_stays_with_its_app_and_expires_on_disconnect() ->
         application.container() as other,
         asyncio.TaskGroup() as group,
     ):
-        scopes = await root.get(ServiceScope[Service])
-        elsewhere = await other.get(ServiceScope[Service])
+        scopes = await root.get(Scoped[Service])
+        elsewhere = await other.get(Scoped[Service])
 
         async def detached() -> Service:
             await resume.wait()
-            async with scopes() as resource:
+            async with scopes.open() as resource:
                 return resource
 
         async with DishkaResolver(root).enter_connection({}) as connected:
             direct = await connected.resolve(Service)
-            async with scopes() as resource, elsewhere() as separate:
+            async with scopes.open() as resource, elsewhere.open() as separate:
                 assert resource is direct
                 assert separate is not direct
             delayed = group.create_task(detached())
@@ -258,9 +258,9 @@ async def test_session_providers_open_scopes_in_child_tasks() -> None:
             return opened[-1]
 
         @provide(scope=Scope.SESSION)
-        async def report(self, readers: ServiceScope[Reader]) -> Report:
+        async def report(self, readers: Scoped[Reader]) -> Report:
             async def read() -> Tenant:
-                async with readers() as reader:
+                async with readers.open() as reader:
                     return reader.tenant
 
             first, second = await asyncio.gather(read(), read())

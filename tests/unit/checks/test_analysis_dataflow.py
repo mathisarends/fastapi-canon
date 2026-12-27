@@ -20,7 +20,7 @@ from typing import Protocol
 import httpx
 from dishka import Provider, Scope, provide
 
-from fastapi_canon import Router, Error, Feature, Inject, ServiceScope
+from fastapi_canon import Router, Error, Feature, Inject, Scoped
 
 class Missing(Exception):
     pass
@@ -209,11 +209,24 @@ def analyze(
         pytest.param(
             """
             @router.get("/")
-            async def endpoint(scope: Inject[ServiceScope[Service]]) -> None:
-                async with scope() as service:
+            async def endpoint(scope: Inject[Scoped[Service]]) -> None:
+                async with scope.open() as service:
                     await service.run()
             """,
-            id="service-scope",
+            id="scoped-service",
+        ),
+        pytest.param(
+            """
+            class Save:
+                async def __call__(self) -> None:
+                    fail()
+
+            @router.get("/")
+            async def endpoint(saves: Inject[Scoped[Save]]) -> None:
+                async with saves.open() as save:
+                    await save()
+            """,
+            id="scoped-callable",
         ),
         pytest.param(
             """

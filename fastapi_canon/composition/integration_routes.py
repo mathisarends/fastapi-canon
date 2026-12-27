@@ -154,8 +154,8 @@ def check_native_sockets(
                         "canon.providers.E002",
                         f"Native WebSocket route {path!r} injects {qualified} without "
                         "an APP/SESSION binding",
-                        "Register the service at APP or SESSION scope, inject a "
-                        "ServiceScope factory, or declare the route with "
+                        "Register the service at APP or SESSION scope, use "
+                        "Inject[Scoped[T]] with .open(), or declare the route with "
                         "@router.socket for REQUEST services.",
                         feature_names=(owner,),
                         locations=(f"WEBSOCKET {path} ({route.name})", qualified),

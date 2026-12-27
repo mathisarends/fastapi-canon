@@ -62,24 +62,23 @@ request scope. Dishka's `Scope.SESSION` also ends with the call.
 | Parameter | Lifetime |
 | --- | --- |
 | `service: Inject[PortfolioService]` | Shared by gates and handler |
-| `read: Inject[Scoped[ReadPortfolio]]` | One scope per `await read(portfolio_id)` |
-| `services: Inject[ServiceScope[PortfolioService]]` | One scope per `async with services()` block |
+| `services: Inject[Scoped[PortfolioService]]` | One scope per `async with services.open()` block |
 | `ctx: Context` | This FastMCP call |
 | `session: UserSession` | Authenticated user state across calls |
 
 [Short transactions](09-database.md#short-scopes-for-workers-and-streams) release the connection between reads.
 
 ```python
-from fastapi_canon import ServiceScope
+from fastapi_canon import Scoped
 
 
 @router.mcp.tool()
 async def load_portfolios(
-    ids: list[str], services: Inject[ServiceScope[PortfolioService]]
+    ids: list[str], services: Inject[Scoped[PortfolioService]]
 ) -> list[dict[str, str]]:
     portfolios = []
     for portfolio_id in ids:
-        async with services() as service:
+        async with services.open() as service:
             portfolios.append(await service.get(portfolio_id))
     return portfolios
 ```

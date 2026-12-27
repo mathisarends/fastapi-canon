@@ -11,7 +11,6 @@ from .declarations import SymbolValue
 from .source import (
     CONTEXT_MANAGERS,
     LIBRARY_VALUE,
-    SCOPED_CALLS,
     SourceDefinition,
     SourceIndex,
     SymbolEnvironment,
@@ -977,8 +976,6 @@ class ContractAnalyzer:
             )
             return flow
         target = self.source.infer(node.func, function.module, env)
-        if target.instance and target.name in SCOPED_CALLS and target.arguments:
-            target = SymbolValue(target.arguments[0], instance=True)
         name = target.name or self.source.resolve(node.func, function.module, env)
         definition = self.source.definition(name or "")
         if definition and isinstance(node.func, ast.Attribute | ast.Call):

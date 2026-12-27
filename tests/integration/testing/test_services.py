@@ -182,8 +182,9 @@ async def test_each_request_scope_builds_its_own_services(services: Services) ->
 
 async def test_scoped_use_cases_act_as_the_signed_in_user(services: Services) -> None:
     async with services.request(Identity(id=7)) as request:
-        count_orders = await request.get(Scoped[CountOrders])
-        assert await count_orders() == 1
+        counts = await request.get(Scoped[CountOrders])
+        async with counts.open() as count_orders:
+            assert await count_orders() == 1
 
 
 async def test_a_request_scope_without_its_gate_value_names_the_gate(

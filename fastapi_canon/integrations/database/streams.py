@@ -1,5 +1,3 @@
-from inspect import getattr_static, iscoroutinefunction
-
 from dishka import DependencyKey
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -27,18 +25,12 @@ def _holds_session(context: RouteContext, dependency: type) -> bool:
 def _issue(context: RouteContext, stream: str, dependency: type) -> CheckIssue:
     qualified = qualified_name(dependency)
     name = dependency.__name__
-    use_case = iscoroutinefunction(getattr_static(dependency, "__call__", None))
-    repair = (
-        f"Inject Scoped[{name}] and call it for each unit of work."
-        if use_case
-        else f"Inject a ServiceScope[{name}] factory and open a short scope for "
-        "each unit of work."
-    )
     return CheckIssue(
         "canon.database.W001",
         f"Message stream {stream!r} keeps a REQUEST-scoped database session open "
         f"for its lifetime through {qualified}",
-        repair,
+        f"Use `services: Inject[Scoped[{name}]]` and "
+        "`async with services.open() as service:` for each unit of work.",
         severity="warning",
         feature_names=(context.feature,),
         locations=(f"WEBSOCKET {context.path} ({stream})", qualified),

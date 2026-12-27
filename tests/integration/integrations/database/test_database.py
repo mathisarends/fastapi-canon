@@ -19,13 +19,7 @@ from sqlmodel import select as model_select
 from sqlmodel.ext.asyncio.session import AsyncSession as ModelSession
 from starlette.types import Message, Receive, Scope as ASGIScope, Send
 
-from fastapi_canon import (
-    Composition,
-    Error,
-    Feature,
-    Scoped,
-    ServiceScope,
-)
+from fastapi_canon import Composition, Error, Feature, Scoped
 from fastapi_canon.integrations import Database
 
 
@@ -285,17 +279,18 @@ async def test_service_scopes_use_fresh_sessions_and_commit_before_returning(
     ).build(FastAPI())
     sessions: list[AsyncSession] = []
     async with asyncio.timeout(15), app.router.lifespan_context(app):
-        scope_factory = await app.state.dishka_container.get(ServiceScope[Writer])
+        writers: Scoped[Writer] = await app.state.dishka_container.get(Scoped[Writer])
 
         async def write(name: str) -> None:
-            async with scope_factory() as writer:
+            async with writers.open() as writer:
                 sessions.append(writer.session)
                 await writer.write(name)
 
         await asyncio.gather(write("one"), write("two"))
         with pytest.raises(ValueError, match="rollback"):
-            async with scope_factory() as writer:
-                await writer.write("discarded")
+            async with writers.open() as writer:
+                await writer.write("discarded-one")
+                await writer.write("discarded-two")
                 raise ValueError("rollback")
         async with database.open_engine() as engine, engine.connect() as connection:
             assert list(
@@ -372,8 +367,13 @@ async def test_scoped_use_case_finishes_transaction_before_return(
         database=database,
     ).build(FastAPI())
     async with asyncio.timeout(15), app.router.lifespan_context(app):
-        write = await app.state.dishka_container.get(Scoped[Write])
-        task = asyncio.create_task(write(outcome))
+        writes: Scoped[Write] = await app.state.dishka_container.get(Scoped[Write])
+
+        async def execute() -> str:
+            async with writes.open() as write:
+                return await write(outcome)
+
+        task = asyncio.create_task(execute())
         await started.wait()
         if outcome == "cancel":
             task.cancel()

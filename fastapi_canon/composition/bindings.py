@@ -142,8 +142,8 @@ def check_lifespan_dependencies(
                         "without an APP-scope binding"
                     ),
                     (
-                        "Register this service at APP scope, or inject an APP-scoped "
-                        "ServiceScope factory for short REQUEST work."
+                        "Register this service at APP scope or use Inject[Scoped[T]] "
+                        "and open a short REQUEST scope with .open()."
                     ),
                     feature_names=(feature_name,),
                     locations=(qualified_name(lifespan), qualified),
@@ -187,8 +187,8 @@ def check_middleware_dependencies(
                         "binding"
                     ),
                     (
-                        "Register this service at APP scope, or inject an APP-scoped "
-                        "ServiceScope factory for short REQUEST work."
+                        "Register this service at APP scope or use Inject[Scoped[T]] "
+                        "and open a short REQUEST scope with .open()."
                     ),
                     locations=(owner, qualified),
                 )
@@ -299,8 +299,8 @@ def _check_endpoints(
         ]
         repair = (
             (
-                "Use APP services or an APP-scoped ServiceScope factory for event "
-                "stream work; HTTP REQUEST resources close before streaming."
+                "HTTP REQUEST resources close before streaming. Use APP services "
+                "or Inject[Scoped[T]] and call .open() inside the stream."
             )
             if stream
             else (

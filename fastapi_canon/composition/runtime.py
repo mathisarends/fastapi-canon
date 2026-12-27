@@ -3,13 +3,14 @@ from __future__ import annotations
 from collections.abc import AsyncGenerator
 from contextlib import AbstractContextManager, asynccontextmanager
 from dataclasses import dataclass
+from inspect import getattr_static, iscoroutinefunction
 from typing import TYPE_CHECKING, Protocol
 
 from dishka import AsyncContainer
 from fastapi import FastAPI
 
 from fastapi_canon.diagnostics import CheckIssue, CheckReport, CheckResult
-from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 
 from .assembly import apply_composition
 from .background import DEFAULT_GRACE_SECONDS
@@ -109,8 +110,10 @@ async def run_use_case[**Parameters, ResultT](
     **kwargs: Parameters.kwargs,
 ) -> ResultT:
     async with standalone_container(composition) as container:
-        execute = Scoped(container, use_case)
-        return await execute(*args, **kwargs)
+        if not iscoroutinefunction(getattr_static(use_case, "__call__", None)):
+            raise ConfigurationError("Composition.run requires an async __call__")
+        async with Scoped(container, use_case).open() as execute:
+            return await execute(*args, **kwargs)
 
 
 @asynccontextmanager

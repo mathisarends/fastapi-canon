@@ -8,7 +8,7 @@ from .feature import ErrorOptions, Feature
 from .leadership import Lost
 from .reports import check_app, inspect_app
 from .runtime import process_logging, server_logging, worker_app
-from .scopes import Scoped, ServiceScope, request_scope
+from .scopes import Scoped, request_scope
 
 __all__ = [
     "Background",
@@ -19,7 +19,6 @@ __all__ = [
     "Lost",
     "Router",
     "Scoped",
-    "ServiceScope",
     "Worker",
     "check_app",
     "inspect_app",

@@ -125,7 +125,7 @@ class TaskProvider(Provider):
         return SqlTaskRepository(session)
 
     verifier = provide(LocalTokenVerifier, provides=TokenVerifier, scope=Scope.APP)
-    work = alias(source=ServiceScope[Service], provides=UnitOfWork[Service])
+    work = alias(source=Scoped[Service], provides=UnitOfWork[Service])
 ```
 
 A class passed as an argument counts as constructed only where the callee calls it:

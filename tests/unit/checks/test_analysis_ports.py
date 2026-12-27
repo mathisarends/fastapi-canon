@@ -14,7 +14,7 @@ from typing import Protocol
 from contextlib import AbstractAsyncContextManager
 import httpx
 from dishka import Provider, Scope, alias, provide
-from fastapi_canon import Router, Error, Feature, Inject, ServiceScope
+from fastapi_canon import Router, Error, Feature, Inject, Scoped
 
 class Missing(Exception):
     pass
@@ -430,7 +430,7 @@ class AppProvider(Provider):
 
 UNIT_OF_WORK = """
 class UnitOfWork[T](Protocol):
-    def __call__(self) -> AbstractAsyncContextManager[T]: ...
+    def open(self) -> AbstractAsyncContextManager[T]: ...
 
 class Work:
     async def store(self) -> None:
@@ -441,15 +441,15 @@ class Work:
 @pytest.mark.parametrize(
     "binding",
     [
-        "work = alias(source=ServiceScope[Work], provides=UnitOfWork[Work])",
-        "work = alias(ServiceScope[Work], provides=UnitOfWork[Work])",
+        "work = alias(source=Scoped[Work], provides=UnitOfWork[Work])",
+        "work = alias(Scoped[Work], provides=UnitOfWork[Work])",
         """@provide(scope=Scope.APP)
-    def work(self, scope: ServiceScope[Work]) -> UnitOfWork[Work]:
+    def work(self, scope: Scoped[Work]) -> UnitOfWork[Work]:
         return scope""",
     ],
     ids=["alias", "positional-alias", "factory"],
 )
-def test_service_scope_bindings_resolve_the_port(
+def test_scoped_bindings_resolve_the_port(
     analyze: Callable[..., dict[str, Any]], binding: str
 ) -> None:
     source = f"""
@@ -458,7 +458,7 @@ class SqlRepository(Repository):
         self._work = work
 
     async def get(self) -> None:
-        async with self._work() as work:
+        async with self._work.open() as work:
             await work.store()
 
 class AppProvider(Provider):

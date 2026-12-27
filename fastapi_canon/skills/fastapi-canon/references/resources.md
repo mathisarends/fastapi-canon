@@ -9,11 +9,9 @@ Run migrations with the application's own tooling. Use `fastapi-canon db tables`
 to inspect declared tables offline.
 
 - Use `Inject[T]` to share the handler's transaction.
-- In a message or event stream, socket loop or listener, use `Inject[Scoped[T]]` for a fresh
-  transaction per call. Register `T` with async `__call__` at REQUEST scope.
-- For several calls in one transaction, register the service class `T` at REQUEST
-  scope. Accept `services: Inject[ServiceScope[T]]` and use
-  `async with services() as service:`. Exit before yielding or waiting for input.
+- For a separate transaction, register `T` at REQUEST scope. Accept
+  `services: Inject[Scoped[T]]` and use `async with services.open() as service:`.
+  Calls inside the block share a transaction. Exit before yielding or waiting for input.
 
 Run a `Background` group in the API with `Composition(background=[group])` or in its own
 process with `Composition(workers=[Worker("scheduler", background=[group])])` and
