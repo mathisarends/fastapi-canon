@@ -115,6 +115,19 @@ def test_reload_restarts_the_server_after_a_source_change(project: Path) -> None
     assert '"service":"shop-api"' in restarted
 
 
+@pytest.mark.skipif(
+    sys.platform != "win32", reason="Only Windows ties a socket to one event loop"
+)
+def test_reload_can_pass_its_sockets_to_the_next_process(project: Path) -> None:
+    (project / "wording.py").write_text(
+        "import asyncio\n\nstatus = type(asyncio.get_running_loop()).__name__\n",
+        encoding="utf-8",
+    )
+    with serving(project, "--reload") as process:
+        address = _address(_line_with(process, "running on"))
+        assert _health(address) == b'"_WindowsSelectorEventLoop"'
+
+
 def _line_with(process: subprocess.Popen[str], marker: str) -> str:
     assert process.stdout is not None
     return next(line for line in process.stdout if marker in line)

@@ -2,7 +2,7 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.50.0 - 2026-12-27
 
 ### Breaking changes
 
@@ -53,6 +53,8 @@ Keep one offerer and finish each round before starting another. Re-export
 `webrtc.json` and regenerate both clients. Add `offerer` and `renegotiate` to
 custom sessions. Only opted-in browser offerers can call
 `renegotiate({ iceRestart: true })`. Otherwise the method is undefined.
+Every session greeting now includes `renegotiation`. Add it to tests that compare
+the whole message.
 
 `check errors` now follows callbacks defined in nested blocks, clients entered from
 annotated factory attributes and values reassigned in branches or loops. Add the
