@@ -240,6 +240,8 @@ def test_closed_socket_input_cannot_replace_an_http_model(tmp_path: Path) -> Non
     config = _project(tmp_path)
     contracts = export_contracts(tasks)
     assert contracts.openapi is not None
+    assert contracts.openrpc is not None
+    contracts.openrpc["components"]["schemas"]["Link"]["additionalProperties"] = False
     contracts.openapi["components"]["schemas"]["LinkInput"] = {"type": "string"}
     for kind, document in contracts.documents.items():
         (tmp_path / f"contracts/{kind}.json").write_text(json.dumps(document))

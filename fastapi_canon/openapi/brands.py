@@ -1,8 +1,9 @@
+import sys
 import warnings
 from collections.abc import Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
-from dataclasses import fields, is_dataclass
+from dataclasses import Field, fields, is_dataclass
 from types import NoneType, UnionType
 from typing import (
     Annotated,
@@ -198,17 +199,31 @@ def _fields(declaration: type) -> Iterator[tuple[str, FieldInfo]]:
         if model_fields := getattr(declaration, "__pydantic_fields__", None):
             yield from model_fields.items()
             return
-        hints = get_type_hints(
-            declaration,
-            localns={declaration.__name__: declaration},
-            include_extras=True,
-        )
-        for field in fields(declaration):
-            default = field.default if isinstance(field.default, FieldInfo) else field
-            yield (
-                field.name,
-                FieldInfo.from_annotated_attribute(hints[field.name], default),
-            )
+        pending = set(fields(declaration))
+        for owner in reversed(declaration.__mro__):
+            if not is_dataclass(owner):
+                continue
+            own = [field for field in fields(owner) if field in pending]
+            if own:
+                pending.difference_update(own)
+                yield from _declared_fields(owner, own)
+
+
+def _declared_fields(
+    owner: type, declared: list[Field[Any]]
+) -> Iterator[tuple[str, FieldInfo]]:
+    def holder() -> None: ...
+
+    holder.__annotations__ = {field.name: field.type for field in declared}
+    hints = get_type_hints(
+        holder,
+        globalns=getattr(sys.modules.get(owner.__module__), "__dict__", {}),
+        localns={owner.__name__: owner},
+        include_extras=True,
+    )
+    for field in declared:
+        default = field.default if isinstance(field.default, FieldInfo) else field
+        yield field.name, FieldInfo.from_annotated_attribute(hints[field.name], default)
 
 
 def _unsupported(annotation: Any, position: str) -> None:

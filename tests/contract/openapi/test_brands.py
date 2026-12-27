@@ -1,5 +1,5 @@
 from dataclasses import dataclass
-from typing import Annotated, NewType
+from typing import Annotated, ClassVar, NewType
 
 import pytest
 from fastapi import FastAPI, Query
@@ -92,6 +92,30 @@ def test_dataclass_and_model_fields_match_across_transports() -> None:
         assert link["task_id"]["x-canon-brand"] == "TaskId"
         assert link["owners"]["items"]["anyOf"][0]["x-canon-brand"] == "UserId"
         assert schemas["User"]["properties"]["id"]["x-canon-brand"] == "UserId"
+
+
+def test_dataclass_export_only_resolves_instance_fields() -> None:
+    class Cache:
+        pass
+
+    @dataclass(frozen=True, slots=True)
+    class Record:
+        id: "TaskId"
+        cache: ClassVar["Cache"]
+
+    api = FastAPI()
+
+    @api.get(
+        "/records", operation_id="records.get", status_code=200, response_model=Record
+    )
+    async def read() -> Record:
+        return Record(TaskId(1))
+
+    document = export_contracts(api).openapi
+    assert document is not None
+    properties = document["components"]["schemas"]["Record"]["properties"]
+    assert set(properties) == {"id"}
+    assert properties["id"]["x-canon-brand"] == "TaskId"
 
 
 def test_recursive_dataclass_uses_directional_field_aliases() -> None:
