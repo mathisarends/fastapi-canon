@@ -46,19 +46,20 @@ fastapi-canon worker runner --app shop.app:app
 fastapi-canon check composition --app shop.app:app
 ```
 
-A group runs only where you list it. Start the command once per replica.
+Each process runs its listed groups. Start one command per replica.
+The worker name identifies the service in logs.
 
 | In a worker | Behavior |
 | --- | --- |
 | Feature routes, WebSockets, MCP, WebRTC | Not mounted |
 | Providers, integrations, middleware, feature lifespans | Same as in the API |
-| `fastapi-canon worker NAME` | Opens no port and logs with the worker's name as service |
+| `fastapi-canon worker NAME` without routers | Opens no port. The app serves no OpenAPI schema or docs. |
 | `routers=[probes]` | `fastapi-canon worker NAME --port 8001` serves them with Uvicorn |
 | `grace_seconds=` | Seconds or a [settings callable](#read-options-from-settings), 5 by default |
 | `check composition` | Adds one `workers.NAME` entry per worker |
 | A failed `@background.listener()` | The worker shuts down as on SIGTERM, then exits with code 1. In the API, the listener restarts. |
 
-`composition.worker("runner")` returns the worker's app for a test.
+Test the app with `composition.worker("runner")`.
 
 ## Run one leader
 
