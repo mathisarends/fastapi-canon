@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Sequence
-from contextlib import suppress
 from enum import StrEnum
 from typing import Annotated, Any, Literal, Self
 
@@ -18,7 +17,6 @@ from pydantic import (
     model_validator,
 )
 from pydantic.json_schema import SkipJsonSchema
-from starlette.websockets import WebSocketState
 
 from .peer import (
     Answer,
@@ -99,48 +97,11 @@ type ServerMessage = Annotated[
 ]
 
 
-async def serve(
-    socket: WebSocket,
-    peer: Peer,
-    hello: Hello,
-    *,
-    connect_by: float,
-    timeout_seconds: float,
-    expires_at: float | None,
-) -> None:
-    expiry = asyncio.timeout_at(expires_at)
-    deadline = asyncio.timeout_at(connect_by)
-    try:
-        async with expiry, deadline:
-            await socket.send_text(encode(hello))
-            exchange = _ExchangeSignals(
-                socket, peer, hello.offerer, deadline, timeout_seconds
-            )
-            await exchange()
-    except WebSocketDisconnect:
-        await _close(socket, 1011, "peer_failure")
-    except TimeoutError:
-        if expiry.expired():
-            await _close(socket, 1008, "credentials_expired")
-        elif deadline.expired():
-            await _close(socket, 1013, "connection_timeout")
-        else:
-            await _close(socket, 1011, "peer_failure")
-            raise
-    except WebSocketException as error:
-        await _close(socket, error.code, error.reason)
-    except Exception:
-        await _close(socket, 1011, "peer_failure")
-        raise
-    else:
-        await _close(socket)
-
-
 def encode(message: Hello | Signal | State) -> str:
     return message.model_dump_json(by_alias=True, exclude_none=True)
 
 
-class _ExchangeSignals:
+class ExchangeSignals:
     def __init__(
         self,
         socket: WebSocket,
@@ -272,14 +233,6 @@ class _ForwardSignals:
             await self._send(signal)
         else:
             self._pending.append(signal)
-
-
-async def _close(
-    socket: WebSocket, code: int = 1000, reason: str | None = None
-) -> None:
-    if socket.client_state is socket.application_state is WebSocketState.CONNECTED:
-        with suppress(WebSocketDisconnect):
-            await socket.close(code, reason)
 
 
 def _decode(text: str | None) -> Signal:
