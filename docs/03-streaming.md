@@ -81,8 +81,8 @@ RunEvent = Annotated[TokenDelta | ToolCall | RunCompleted, Field(discriminator="
 
 ## Services in long event streams
 
-Request-scoped services close before the stream starts. Inject
-[`Scoped[T]` or `ServiceScope[T]`](09-database.md#short-scopes-for-workers-and-streams).
+Request-scoped services close before streaming. Use
+[`Inject[Scoped[T]]`](09-database.md#short-scopes-for-workers-and-streams) and call `.open()` inside the stream.
 
 ## Describe an existing raw SSE response
 

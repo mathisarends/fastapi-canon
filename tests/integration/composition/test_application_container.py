@@ -7,7 +7,7 @@ from dishka import Provider, Scope, provide
 from dishka.exceptions import NoFactoryError
 from fastapi import APIRouter, FastAPI
 
-from fastapi_canon import Composition, Feature, ServiceScope
+from fastapi_canon import Composition, Feature, Scoped
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration, ProviderContext
 from fastapi_canon.integrations import Telemetry
@@ -176,8 +176,8 @@ async def test_service_scope_works_with_the_standalone_container() -> None:
     )
 
     async with composition.container() as container:
-        scope = await container.get(ServiceScope[Greeting])
-        async with scope() as greeting:
+        scope = await container.get(Scoped[Greeting])
+        async with scope.open() as greeting:
             text = greeting.text
 
     assert text == "scoped"

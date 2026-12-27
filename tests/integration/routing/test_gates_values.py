@@ -198,7 +198,8 @@ def test_websocket_calls_on_one_connection_receive_their_own_project() -> None:
         later: Inject[Scoped[Rename]],
     ) -> list[str]:
         assert now.project is project
-        return [await now(), await later()]
+        async with later.open() as rename_project:
+            return [await now(), await rename_project()]
 
     @router.ws.stream(requires=small)
     async def changes(

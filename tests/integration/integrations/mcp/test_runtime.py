@@ -30,7 +30,7 @@ from mcp.types import (
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from fastapi_canon import Composition, Error, Feature, Inject, Router, ServiceScope
+from fastapi_canon import Composition, Error, Feature, Inject, Router, Scoped
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Database, Mcp, McpMount
 from tests.fixtures.lifetimes import cancelling
@@ -717,11 +717,11 @@ async def test_nested_service_scopes_close_before_the_tool_request(
 
     @router.mcp.tool(task=background)
     async def identify(
-        service: Inject[Service], services: Inject[ServiceScope[Service]]
+        service: Inject[Service], services: Inject[Scoped[Service]]
     ) -> str:
-        async with services() as outer:
+        async with services.open() as outer:
             assert outer is not service
-            async with services() as inner:
+            async with services.open() as inner:
                 assert inner is not outer and inner is not service
             assert events == ["open", "open", "open", "commit", "close"]
         return service.identifier
@@ -769,12 +769,12 @@ async def test_tool_can_open_a_fresh_service_scope_after_rollback() -> None:
     router = Router(namespace="portfolio")
 
     @router.mcp.tool()
-    async def retry(services: Inject[ServiceScope[Service]]) -> str:
+    async def retry(services: Inject[Scoped[Service]]) -> str:
         with pytest.raises(ValueError, match="operation rejected"):
-            async with services():
+            async with services.open():
                 raise ValueError("operation rejected")
         assert events == ["open", "rollback", "close"]
-        async with services() as service:
+        async with services.open() as service:
             return service.identifier
 
     async with connected(application(router, events)) as client:

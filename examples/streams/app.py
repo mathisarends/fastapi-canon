@@ -15,7 +15,7 @@ from fastapi_canon import (
     Feature,
     Inject,
     Router,
-    ServiceScope,
+    Scoped,
 )
 
 
@@ -105,9 +105,9 @@ router = Router(
     dependencies=[Depends(require_existing_run)],
 )
 async def events(
-    run_id: int, runs: Inject[ServiceScope[RunService]]
+    run_id: int, runs: Inject[Scoped[RunService]]
 ) -> AsyncIterator[RunEvent]:
-    async with runs() as service:
+    async with runs.open() as service:
         snapshot = [event async for event in service.events(run_id)]
     for event in snapshot:
         yield event
@@ -121,9 +121,9 @@ async def events(
     dependencies=[Depends(require_existing_run)],
 )
 async def create_events(
-    run_id: int, body: RunRequest, runs: Inject[ServiceScope[RunService]]
+    run_id: int, body: RunRequest, runs: Inject[Scoped[RunService]]
 ) -> AsyncIterator[RunEvent]:
-    async with runs() as service:
+    async with runs.open() as service:
         snapshot = [event async for event in service.events(run_id, steps=body.steps)]
     for event in snapshot:
         yield event

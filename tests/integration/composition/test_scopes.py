@@ -26,7 +26,6 @@ from fastapi_canon import (
     Inject,
     Router,
     Scoped,
-    ServiceScope,
     WebSocket,
     authenticated,
 )
@@ -105,11 +104,9 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
 
     @router.get("/events", response_class=EventSourceResponse)
     @router.ws.stream()
-    async def events(
-        reads: Inject[ServiceScope[Read]], read: Inject[Scoped[Read]]
-    ) -> AsyncIterator[str]:
+    async def events(reads: Inject[Scoped[Read]]) -> AsyncIterator[str]:
         assert resources[-1].closed
-        async with reads() as service:
+        async with reads.open() as service:
             name = await service()
         assert service.resource.closed
         yield name
@@ -118,7 +115,10 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
                 await resume.wait()
         else:
             resume.set()
-        yield await read()
+        async with reads.open() as second:
+            name = await second()
+        assert second.resource.closed
+        yield name
 
     app = Composition(
         features=[Feature(name="events", routers=[router], providers=[Services])]
@@ -154,11 +154,8 @@ async def test_scoped_worker_uses_the_overridden_use_case() -> None:
     finished = asyncio.Event()
 
     @background.listener()
-    async def listen(
-        read: Inject[Scoped[Read]], services: Inject[ServiceScope[Read]]
-    ) -> None:
-        results.append(await read())
-        async with services() as service:
+    async def listen(services: Inject[Scoped[Read]]) -> None:
+        async with services.open() as service:
             results.append(await service())
         finished.set()
 
@@ -171,7 +168,7 @@ async def test_scoped_worker_uses_the_overridden_use_case() -> None:
     app = composition.override(replacement).build(FastAPI())
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         await finished.wait()
-    assert results == ["replacement", "replacement"]
+    assert results == ["replacement"]
 
 
 @pytest.mark.parametrize("override", [False, True])
@@ -191,10 +188,6 @@ async def test_scoped_alias_respects_explicit_component_bindings(
         def custom(self, container: AsyncContainer) -> Scoped[Read]:
             return Scoped(container, Read, component="named")
 
-        @provide(scope=Scope.APP)
-        def services(self, container: AsyncContainer) -> ServiceScope[Read]:
-            return ServiceScope(container, Read, component="named")
-
     services = Provider(scope=Scope.REQUEST)
     services.provide(Read)
     named = Provider(component="named", scope=Scope.REQUEST)
@@ -209,19 +202,14 @@ async def test_scoped_alias_respects_explicit_component_bindings(
     async with composition.container() as container:
         explicit = await container.get(Scoped[Read])
         automatic = await container.get(Scoped[Read], component="named")
-        assert await explicit() == await automatic() == "named"
-        readers = await container.get(ServiceScope[Read])
-        linked = await container.get(ServiceScope[Read], component="named")
-        async with readers() as first, linked() as second:
+        async with explicit.open() as first, automatic.open() as second:
+            assert await first() == await second() == "named"
             assert isinstance(first, Named) and isinstance(second, Named)
             assert first is not second
 
 
 @pytest.mark.parametrize("binding", ["missing", "action", "context"])
-@pytest.mark.parametrize("scoped", [False, True])
-def test_scoped_worker_rejects_unavailable_use_cases(
-    binding: str, scoped: bool
-) -> None:
+def test_scoped_worker_rejects_unavailable_use_cases(binding: str) -> None:
     class Actor:
         pass
 
@@ -243,39 +231,34 @@ def test_scoped_worker_rejects_unavailable_use_cases(
         )
     background = Background()
 
-    if scoped:
-
-        @background.listener()
-        async def listen(read: Inject[Scoped[Read]]) -> None:
-            await read()
-    else:
-
-        @background.listener()
-        async def listen_with_scope(readers: Inject[ServiceScope[Read]]) -> None:
-            async with readers() as reader:
-                await reader()
+    @background.listener()
+    async def listen(readers: Inject[Scoped[Read]]) -> None:
+        async with readers.open() as reader:
+            await reader()
 
     feature = Feature(name="jobs", providers=[services])
     with pytest.raises(FeatureConfigurationError, match=r"listen.*APP"):
         Composition(features=[feature], background=[background]).build(FastAPI())
 
 
-def test_scoped_requires_an_async_use_case_at_preflight() -> None:
+def test_scoped_resolves_a_service_without_calling_it() -> None:
     class Read:
-        def __call__(self) -> str:
+        def title(self) -> str:
             return "sync"
 
     router = Router()
 
     @router.get("/read")
-    async def read_value(read: Inject[Scoped[Read]]) -> str:
-        raise AssertionError("Preflight must not call the endpoint")
+    async def read_value(reads: Inject[Scoped[Read]]) -> str:
+        async with reads.open() as reader:
+            return reader.title()
 
     services = Provider(scope=Scope.REQUEST)
     services.provide(Read)
     feature = Feature(name="reads", routers=[router], providers=[services])
-    report = Composition(features=[feature]).check(FastAPI())
-    assert [issue.code for issue in report.issues] == ["canon.providers.E003"]
+    app = Composition(features=[feature]).build(FastAPI())
+    with TestClient(app) as client:
+        assert client.get("/read").json() == "sync"
 
 
 async def test_scoped_calls_have_independent_resources_and_close_before_return() -> (
@@ -310,7 +293,11 @@ async def test_scoped_calls_have_independent_resources_and_close_before_return()
 
     @dataclass
     class Worker:
-        run: Scoped[UseCase]
+        cases: Scoped[UseCase]
+
+        async def run(self, value: int) -> int:
+            async with self.cases.open() as execute:
+                return await execute(value)
 
     provider = Resources()
     provider.provide(UseCase, scope=Scope.REQUEST)
@@ -320,12 +307,13 @@ async def test_scoped_calls_have_independent_resources_and_close_before_return()
         asyncio.timeout(5),
         Composition(features=[feature]).container() as container,
     ):
-        scoped = (await container.get(Worker)).run
-        assert await asyncio.gather(scoped(1), scoped(2)) == [2, 3]
+        worker = await container.get(Worker)
+        first, second = await asyncio.gather(worker.run(1), worker.run(2))
+        assert (first, second) == (2, 3)
         assert len(resources) == 2
         assert resources[0] is not resources[1]
         assert resources[0].closed and resources[1].closed
-        assert await scoped(3) == 4
+        assert await worker.run(3) == 4
         assert len(resources) == 3 and resources[2].closed
 
 
@@ -370,7 +358,12 @@ async def test_scoped_unwinds_and_propagates_failures(
     provider = Resources()
     provider.provide(UseCase, scope=Scope.REQUEST)
     async with asyncio.timeout(5), make_async_container(provider) as container:
-        task = asyncio.create_task(Scoped(container, UseCase)())
+
+        async def run() -> int:
+            async with Scoped(container, UseCase).open() as execute:
+                return await execute()
+
+        task = asyncio.create_task(run())
         await started.wait()
         if outcome == "cancel":
             task.cancel()
@@ -446,7 +439,7 @@ def test_websocket_short_scopes_share_only_the_current_session() -> None:
 
     @dataclass(frozen=True)
     class Worker:
-        reads: ServiceScope[Read]
+        reads: Scoped[Read]
 
     class Resources(Provider):
         worker = provide(Worker, scope=Scope.APP)
@@ -471,15 +464,14 @@ def test_websocket_short_scopes_share_only_the_current_session() -> None:
     @router.ws.method()
     async def identify(
         session: Inject[Session],
-        sessions_for_call: Inject[ServiceScope[Session]],
-        reads: Inject[ServiceScope[Read]],
-        read: Inject[Scoped[Read]],
+        sessions_for_call: Inject[Scoped[Session]],
+        reads: Inject[Scoped[Read]],
         worker: Inject[Worker],
     ) -> list[int]:
-        async with sessions_for_call() as current, reads() as service:
+        async with sessions_for_call.open() as current, reads.open() as service:
             observed = [session.number, current.number, await service()]
-        async with worker.reads() as nested:
-            return [*observed, await read(), await nested()]
+        async with reads.open() as another, worker.reads.open() as nested:
+            return [*observed, await another(), await nested()]
 
     app = Composition(
         features=[Feature(name="chat", routers=[router], providers=[Resources])]
@@ -557,39 +549,37 @@ def test_parallel_scopes_share_one_session_service(path: str) -> None:
     shared: list[bool] = []
     router = Router()
 
-    async def load(scopes: ServiceScope[Cart]) -> Cart:
-        async with scopes() as cart:
+    async def load(scopes: Scoped[Cart]) -> Cart:
+        async with scopes.open() as cart:
             return cart
 
     async def finish_loading() -> None:
         carts.loaded.set()
 
-    async def compare(scopes: ServiceScope[Cart]) -> None:
+    async def compare(scopes: Scoped[Cart]) -> None:
         first, second, _ = await asyncio.gather(
             load(scopes), load(scopes), finish_loading()
         )
         shared.append(first is second)
 
     @router.socket("/socket")
-    async def typed(socket: Inject[Socket], scopes: Inject[ServiceScope[Cart]]) -> None:
+    async def typed(socket: Inject[Socket], scopes: Inject[Scoped[Cart]]) -> None:
         await compare(scopes)
         await socket.send("done")
 
     @router.stream("/stream")
-    async def frames(scopes: Inject[ServiceScope[Cart]]) -> AsyncIterator[bytes]:
+    async def frames(scopes: Inject[Scoped[Cart]]) -> AsyncIterator[bytes]:
         await compare(scopes)
         yield b"done"
 
     @router.websocket("/websocket")
-    async def native(
-        websocket: FastAPIWebSocket, scopes: Inject[ServiceScope[Cart]]
-    ) -> None:
+    async def native(websocket: FastAPIWebSocket, scopes: Inject[Scoped[Cart]]) -> None:
         await websocket.accept()
         await compare(scopes)
         await websocket.send_text("done")
 
     @router.webrtc("/webrtc", video=Send())
-    async def watch(scopes: Inject[ServiceScope[Cart]]) -> AsyncIterator[Peer]:
+    async def watch(scopes: Inject[Scoped[Cart]]) -> AsyncIterator[Peer]:
         await compare(scopes)
         yield Viewer()
 

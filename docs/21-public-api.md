@@ -37,7 +37,7 @@ from fastapi_canon import (
 [Scopes](09-database.md) · [background](13-background.md) · [service name](16-logging.md)
 
 ```python
-from fastapi_canon import Background, Lost, Scoped, Service, ServiceScope, Worker
+from fastapi_canon import Background, Lost, Scoped, Service, Worker
 ```
 
 [Contracts](22-contracts.md) · [checks](23-checks-and-diagnostics.md) ·

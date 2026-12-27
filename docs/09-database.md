@@ -70,43 +70,48 @@ exception escapes, including declared errors.
 
 ### Keep a write when you raise
 
-A `Scoped[T]` use case commits before it returns:
+The inner transaction commits when the block exits successfully.
 
 ```python
 @router.post("/connections/{connection_id}/use", raises=[connection_revoked])
-async def use(connection_id: int, revoke: Inject[Scoped[RevokeConnection]]) -> None:
-    await revoke(connection_id)
+async def use(
+    connection_id: int, revocations: Inject[Scoped[RevokeConnection]]
+) -> None:
+    async with revocations.open() as revoke:
+        await revoke(connection_id)
     raise ConnectionRevoked
 ```
 
 ## Short scopes for workers and streams
 
-Inject `Scoped[T]` to run an async callable in its own transaction and release the connection:
+Use `Inject[T]` for the current scope. With `Inject[Scoped[T]]`, each `.open()` block
+gets a fresh REQUEST scope. Calls inside the block share a transaction.
 
 ```python
 from dishka import Provider, Scope, provide
 from fastapi_canon import Inject, Scoped
 
 
-class PrepareTurn:
+class TurnService:
     def __init__(self, turns: TurnRepository) -> None:
         self.turns = turns
 
-    async def __call__(self, turn_id: str) -> TurnPlan:
+    async def prepare(self, turn_id: str) -> TurnPlan:
         return await self.turns.prepare(turn_id)
 
 
 class TurnProvider(Provider):
-    prepare_turn = provide(PrepareTurn, scope=Scope.REQUEST)
+    service = provide(TurnService, scope=Scope.REQUEST)
 
 
 @background.on(TurnRequested)
 async def process_turn(
     event: TurnRequested,
-    prepare: Inject[Scoped[PrepareTurn]],
+    turns: Inject[Scoped[TurnService]],
     engine: Inject[TurnEngine],
 ) -> None:
-    plan = await prepare(event.turn_id)
+    async with turns.open() as service:
+        plan = await service.prepare(event.turn_id)
     await engine.run(plan)
 ```
 
@@ -114,11 +119,10 @@ Return data you can use after the session closes.
 
 ### Authenticated streams
 
-`ServiceScope[T]` shares one transaction across several calls. Both keep the
-[signed-in user](15-authentication.md).
+Each block keeps the [signed-in user](15-authentication.md).
 
 ```python
-from fastapi_canon import ServiceScope
+from fastapi_canon import Scoped
 
 
 class TaskProvider(Provider):
@@ -132,9 +136,9 @@ router = Router(prefix="/tasks", requires=signed_in, include=[tasks])
 @router.get("/recent", response_class=EventSourceResponse)
 @tasks.ws.stream()
 async def recent(
-    tasks: Inject[ServiceScope[TaskService]],
+    tasks: Inject[Scoped[TaskService]],
 ) -> AsyncIterator[TaskResponse]:
-    async with tasks() as service:
+    async with tasks.open() as service:
         items = await service.list_recent()
     for task in items:
         yield to_response(task)

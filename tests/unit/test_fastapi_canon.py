@@ -24,7 +24,6 @@ APPLICATION_NAMES = {
     "Router",
     "Scoped",
     "Service",
-    "ServiceScope",
     "WebSocket",
     "Worker",
     "__version__",
@@ -48,6 +47,7 @@ def test_root_exports_only_application_building_names() -> None:
     assert set(dir(fastapi_canon)) >= APPLICATION_NAMES
     assert all(hasattr(fastapi_canon, name) for name in APPLICATION_NAMES)
     assert not hasattr(fastapi_canon, "APIRouter")
+    assert not hasattr(fastapi_canon, "ServiceScope")
     assert "WebSocket" not in dir(websockets)
 
 

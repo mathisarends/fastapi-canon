@@ -103,7 +103,7 @@ fastapi-canon explain canon.routing.E002
 | HTTP endpoint, dependency or gate | APP, SESSION, REQUEST |
 | Body of an SSE stream | APP |
 
-Inject [`ServiceScope[T]`](09-database.md#short-scopes-for-workers-and-streams) in an SSE body.
+Use [`Inject[Scoped[T]]`](09-database.md#short-scopes-for-workers-and-streams) in an SSE body.
 
 ## WebSocket method dependency checks
 

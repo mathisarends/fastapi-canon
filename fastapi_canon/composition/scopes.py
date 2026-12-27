@@ -1,15 +1,8 @@
 from __future__ import annotations
 
-from collections.abc import (
-    AsyncGenerator,
-    Awaitable,
-    Callable,
-    Collection,
-    Iterable,
-)
+from collections.abc import AsyncGenerator, Collection, Iterable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from inspect import getattr_static, iscoroutinefunction
 
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Provider, Scope
 from dishka.entities.factory_type import FactoryType
@@ -28,7 +21,6 @@ from fastapi_canon.routing import (
     GateValues,
     ScopeFactory,
     SessionGateValues,
-    bind_gate_values,
     gate_scope,
     request_context,
 )
@@ -63,7 +55,7 @@ async def request_scope(
         yield scoped, supplied
 
 
-class ServiceScope[ServiceT](ScopeFactory):
+class Scoped[ServiceT](ScopeFactory):
     def __init__(
         self,
         container: AsyncContainer,
@@ -71,12 +63,14 @@ class ServiceScope[ServiceT](ScopeFactory):
         *,
         component: str = "",
     ) -> None:
+        if container.scope is not Scope.APP:
+            raise ConfigurationError("Scoped requires the application APP container")
         self._container = container
         self._service = service
         self._component = component
 
     @asynccontextmanager
-    async def __call__(self) -> AsyncGenerator[ServiceT]:
+    async def open(self) -> AsyncGenerator[ServiceT]:
         values = self._gate_values
         context = (
             None if values is None else {GateValues: values, SessionGateValues: values}
@@ -86,47 +80,12 @@ class ServiceScope[ServiceT](ScopeFactory):
             yield await scoped.get(self._service, component=self._component)
 
 
-class Scoped[UseCaseT](ScopeFactory):
-    def __init__(
-        self,
-        container: AsyncContainer,
-        use_case: type[UseCaseT],
-        *,
-        component: str = "",
-    ) -> None:
-        _validate_scoped(container, use_case)
-        self._scope = ServiceScope(container, use_case, component=component)
-
-    async def __call__[**Parameters, ResultT](
-        self: Scoped[Callable[Parameters, Awaitable[ResultT]]],
-        *args: Parameters.args,
-        **kwargs: Parameters.kwargs,
-    ) -> ResultT:
-        scope = bind_gate_values(self._scope, self._gate_values)
-        async with scope() as use_case:
-            return await use_case(*args, **kwargs)
-
-
-def _validate_scoped(container: AsyncContainer, use_case: type) -> None:
-    if container.scope is not Scope.APP:
-        raise ConfigurationError("Scoped requires the application APP container")
-    if not _is_async_use_case(use_case):
-        raise ConfigurationError("Scoped requires a use case with async __call__")
-
-
-def _is_async_use_case(use_case: type) -> bool:
-    return iscoroutinefunction(getattr_static(use_case, "__call__", None))
-
-
 @dataclass(frozen=True, slots=True)
 class _ScopedFactory:
     target: DependencyKey
-    wrapper: type[Scoped[object]] | type[ServiceScope[object]]
 
-    def __call__(
-        self, container: AsyncContainer
-    ) -> Scoped[object] | ServiceScope[object]:
-        return self.wrapper(
+    def __call__(self, container: AsyncContainer) -> Scoped[object]:
+        return Scoped(
             container, self.target.type_hint, component=self.target.component or ""
         )
 
@@ -176,12 +135,8 @@ def scoped_factories(
             source = aliases[source]
         if source not in available:
             continue
-        wrappers = (
-            (ServiceScope, Scoped) if _is_async_use_case(service) else (ServiceScope,)
-        )
-        for wrapper in wrappers:
-            key = target.replace(wrapper[service])
-            factories[key] = _ScopedFactory(target, wrapper)
+        key = target.replace(Scoped[service])  # type: ignore[valid-type]  # The registered service class forms a Dishka key at runtime.
+        factories[key] = _ScopedFactory(target)
     return factories
 
 

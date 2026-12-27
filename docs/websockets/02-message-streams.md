@@ -46,15 +46,16 @@ Leaving the block cancels the message stream. Each open starts its own generator
 
 ## Database work in a stream
 
-A stream keeps its REQUEST scope until it ends. Inject `Scoped[T]` to commit each unit of work
-(`canon.database.W001`):
+A stream keeps its REQUEST scope until it ends. Commit before generating tokens
+(`canon.database.W001`).
 
 ```python
 @session.ws.stream()
 async def run(
-    prompt: str, save: Inject[Scoped[SaveMessage]], model: Inject[Model]
+    prompt: str, saves: Inject[Scoped[SaveMessage]], model: Inject[Model]
 ) -> AsyncIterator[Token]:
-    await save(prompt)
+    async with saves.open() as save:
+        await save(prompt)
     async for token in model.generate(prompt):
         yield token
 ```

@@ -20,8 +20,8 @@ event stream starts.
 - `@router.post(..., response_class=EventSourceResponse)` accepts a typed JSON body.
 - Resource checks run in dependencies, so they fail as HTTP problems before
   the response starts. Generator code always runs after the response starts.
-- The generator opens a short `ServiceScope` to materialize its events instead
-  of keeping a request-scoped service alive for the whole event stream.
+- The generator uses `Inject[Scoped[RunService]]` and closes the `runs.open()`
+  block before yielding events.
 - `Feature` collects the router's error catalog; `Composition` installs the
   problem handlers, OpenAPI compiler and Dishka container.
 

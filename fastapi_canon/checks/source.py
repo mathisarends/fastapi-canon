@@ -189,18 +189,11 @@ CONTEXT_MANAGERS = frozenset(
         "typing.ContextManager",
     }
 )
-_SERVICE_SCOPES = frozenset(
+_SCOPED_OPEN = frozenset(
     {
-        "fastapi_canon.ServiceScope",
-        "fastapi_canon.composition.ServiceScope",
-        "fastapi_canon.composition.scopes.ServiceScope",
-    }
-)
-SCOPED_CALLS = frozenset(
-    {
-        "fastapi_canon.Scoped",
-        "fastapi_canon.composition.Scoped",
-        "fastapi_canon.composition.scopes.Scoped",
+        "fastapi_canon.Scoped.open",
+        "fastapi_canon.composition.Scoped.open",
+        "fastapi_canon.composition.scopes.Scoped.open",
     }
 )
 _PROVIDERS = frozenset({"dishka.Provider", "dishka.provider.Provider"})
@@ -2366,7 +2359,7 @@ class SourceIndex:
                             instance=True,
                             element=mapping.arguments[index],
                         )
-                if target.instance and target.name in _SERVICE_SCOPES and not awaited:
+                if target.name in _SCOPED_OPEN and not awaited:
                     return SymbolValue(
                         ASYNC_CONTEXT_MANAGER,
                         instance=True,

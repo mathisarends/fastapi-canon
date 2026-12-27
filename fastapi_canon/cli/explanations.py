@@ -407,8 +407,8 @@ _EXPLANATIONS = {
             "Inject[Conversations]): ...  # Conversations takes an AsyncSession."
         ),
         (
-            "Inject Scoped[T] for a use case or a ServiceScope[T] factory and open a "
-            "short scope for each unit of work."
+            "Use services: Inject[Scoped[T]] and enter a fresh scope with "
+            "`async with services.open() as service:` for each unit of work."
         ),
         _DOCS + "websockets/02-message-streams.md#database-work-in-a-stream",
     ),
@@ -499,7 +499,7 @@ _EXPLANATIONS = {
         ),
         (
             "Bind HTTP services through REQUEST scope. In an SSE body inject APP "
-            "services, Scoped[T] or ServiceScope[T] for short operations."
+            "services or use Inject[Scoped[T]] with .open() for short operations."
         ),
         _DOCS + "23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-checks",
     ),
@@ -513,8 +513,8 @@ _EXPLANATIONS = {
             "REQUEST scope."
         ),
         (
-            "Register session services at APP or SESSION scope or inject "
-            "ServiceScope[T] for short operations. Gates and ICE providers also "
+            "Register session services at APP or SESSION scope or use "
+            "Inject[Scoped[T]] with .open(). Gates and ICE providers also "
             "accept REQUEST scope."
         ),
         _DOCS + "23-checks-and-diagnostics.md#webrtc-dependency-checks",
@@ -529,8 +529,8 @@ _EXPLANATIONS = {
             "bound only at REQUEST scope."
         ),
         (
-            "Register the service at APP scope, or inject an APP-scoped ServiceScope "
-            "factory and open short REQUEST scopes inside the lifespan."
+            "Register the service at APP scope or use Inject[Scoped[T]] and "
+            "call .open() inside the lifespan."
         ),
         _DOCS + "05-composition.md#feature-lifespans",
     ),
@@ -561,8 +561,8 @@ _EXPLANATIONS = {
             "unbound or bound only at REQUEST scope."
         ),
         (
-            "Register the service at APP scope, or inject an APP-scoped ServiceScope "
-            "factory. Do not pass an injected parameter to Middleware(...)."
+            "Register the service at APP scope or use Inject[Scoped[T]] with "
+            ".open(). Do not pass an injected parameter to Middleware(...)."
         ),
         _DOCS + "05-composition.md#middleware",
     ),

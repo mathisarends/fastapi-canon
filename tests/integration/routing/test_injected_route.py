@@ -380,7 +380,7 @@ def test_stream_bodies_cannot_borrow_the_closed_http_request_scope(kind: str) ->
 
     assert issue.code == "canon.providers.E003"
     assert "APP scope" in issue.message
-    assert "ServiceScope" in issue.hint
+    assert "Inject[Scoped[T]]" in issue.hint
     assert lifecycle.opened == lifecycle.closed == []
 
 
