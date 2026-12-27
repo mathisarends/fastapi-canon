@@ -5,7 +5,7 @@ from typing import Any
 
 import httpx2
 import pytest
-from dishka import AsyncContainer, Provider, Scope, make_async_container, provide
+from dishka import AsyncContainer, Provider, Scope, provide
 from fastapi import FastAPI
 from fastmcp import Context, FastMCP, Skill
 from fastmcp.exceptions import ToolError
@@ -30,10 +30,9 @@ from mcp.types import (
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from fastapi_canon import Composition, Error, Feature, Inject, Router
+from fastapi_canon import Composition, Error, Feature, Inject, Router, ServiceScope
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Database, Mcp, McpMount
-from fastapi_canon.integrations.mcp import McpScope
 from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.mcp import Service, Services, application, connected
 
@@ -331,6 +330,35 @@ async def test_schema_and_shared_request_scope() -> None:
         result = await client.call_tool("portfolio_get", {"portfolio_id": "p1"})
         assert result.data.startswith("p1")
     assert events == ["open", "commit", "close"]
+
+
+@pytest.mark.parametrize("stateless", [False, True])
+@pytest.mark.parametrize("scope", [Scope.APP, Scope.SESSION, Scope.REQUEST])
+async def test_calls_from_one_client_share_only_app_services(
+    stateless: bool, scope: Scope
+) -> None:
+    class Resource:
+        pass
+
+    calls: list[Resource] = []
+    provider = Provider(scope=scope)
+    provider.provide(Resource)
+    router = Router()
+
+    @router.mcp.tool()
+    async def identify(resource: Inject[Resource]) -> None:
+        calls.append(resource)
+
+    feature = Feature(name="resources", routers=[router], providers=[provider])
+    app = Composition(features=[feature], mcp=Mcp(stateless_http=stateless)).build(
+        FastAPI()
+    )
+    async with connected(app) as client:
+        await client.call_tool("identify")
+        await client.call_tool("identify")
+
+    first, second = calls
+    assert (first is second) == (scope is Scope.APP)
 
 
 async def test_concurrent_calls_have_independent_scopes() -> None:
@@ -680,77 +708,78 @@ def test_runtime_factory_requires_an_app_container() -> None:
         composition.build(FastAPI())
 
 
-@pytest.fixture
-async def services_container() -> AsyncIterator[tuple[AsyncContainer, list[str]]]:
+@pytest.mark.parametrize("background", [False, True])
+async def test_nested_service_scopes_close_before_the_tool_request(
+    background: bool,
+) -> None:
     events: list[str] = []
-    container = make_async_container(Services(events))
-    yield container, events
-    await container.close()
+    router = Router(namespace="portfolio")
+
+    @router.mcp.tool(task=background)
+    async def identify(
+        service: Inject[Service], services: Inject[ServiceScope[Service]]
+    ) -> str:
+        async with services() as outer:
+            assert outer is not service
+            async with services() as inner:
+                assert inner is not outer and inner is not service
+            assert events == ["open", "open", "open", "commit", "close"]
+        return service.identifier
+
+    extensions = (TasksExtension(),) if background else ()
+    async with connected(application(router, events, extensions=extensions)) as client:
+        result = await client.call_tool("portfolio_identify")
+    assert result.data == "/mcp:0"
+    assert events == ["open"] * 3 + ["commit", "close"] * 3
 
 
-async def test_public_scope_restores_nested_context(
-    services_container: tuple[AsyncContainer, list[str]],
-) -> None:
-    container, events = services_container
-    scope = McpScope(container)
-
-    async with scope() as outer:
-        first = await outer.get(Service)
-        async with scope() as inner:
-            second = await inner.get(Service)
-            assert second is not first
-        assert await outer.get(Service) is first
-    assert events == ["open", "open", "commit", "close", "commit", "close"]
-    async with scope() as fresh:
-        assert (await fresh.get(Service)).identifier != first.identifier
-
-
-async def test_shielded_operation_owns_resources_after_its_waiter_is_cancelled(
-    services_container: tuple[AsyncContainer, list[str]],
-) -> None:
-    container, events = services_container
-    scope = McpScope(container)
+async def test_shielded_tool_keeps_its_scope_after_waiter_cancellation() -> None:
+    events: list[str] = []
+    router = Router(namespace="portfolio")
     started, finish = asyncio.Event(), asyncio.Event()
 
-    async def execute() -> str:
-        async with scope() as scoped:
-            service = await scoped.get(Service)
-            started.set()
-            async with asyncio.timeout(5):
-                await finish.wait()
-            assert events == ["open"]
-            return service.identifier
-
-    task = asyncio.create_task(execute())
-
-    async def wait_for_result() -> str:
-        return await asyncio.shield(task)
-
-    waiter = asyncio.create_task(wait_for_result())
-    async with cancelling(task, waiter):
+    @router.mcp.tool()
+    async def identify(service: Inject[Service]) -> str:
+        started.set()
         async with asyncio.timeout(5):
+            await finish.wait()
+        assert events == ["open"]
+        return service.identifier
+
+    async with connected(application(router, events)) as client:
+        task = asyncio.create_task(client.call_tool("portfolio_identify"))
+
+        async def wait_for_result() -> None:
+            await asyncio.shield(task)
+
+        waiter = asyncio.create_task(wait_for_result())
+        async with cancelling(task, waiter), asyncio.timeout(5):
             await started.wait()
             waiter.cancel()
             with pytest.raises(asyncio.CancelledError):
                 await waiter
             assert not task.done()
             finish.set()
-            assert await task
-        assert events == ["open", "commit", "close"]
+            assert (await task).data == "/mcp:0"
+    assert events == ["open", "commit", "close"]
 
 
-async def test_failed_public_operation_scope_rolls_back_and_remains_reusable(
-    services_container: tuple[AsyncContainer, list[str]],
-) -> None:
-    container, events = services_container
-    scope = McpScope(container)
-    with pytest.raises(ValueError, match="operation rejected"):
-        async with scope() as scoped:
-            await scoped.get(Service)
-            raise ValueError("operation rejected")
-    assert events == ["open", "rollback", "close"]
-    async with scope() as scoped:
-        assert (await scoped.get(Service)).identifier
+async def test_tool_can_open_a_fresh_service_scope_after_rollback() -> None:
+    events: list[str] = []
+    router = Router(namespace="portfolio")
+
+    @router.mcp.tool()
+    async def retry(services: Inject[ServiceScope[Service]]) -> str:
+        with pytest.raises(ValueError, match="operation rejected"):
+            async with services():
+                raise ValueError("operation rejected")
+        assert events == ["open", "rollback", "close"]
+        async with services() as service:
+            return service.identifier
+
+    async with connected(application(router, events)) as client:
+        result = await client.call_tool("portfolio_retry")
+    assert result.data == "/mcp:1"
     assert events == ["open", "rollback", "close", "open", "commit", "close"]
 
 

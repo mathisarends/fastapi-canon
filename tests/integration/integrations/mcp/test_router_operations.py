@@ -20,6 +20,8 @@ from fastapi_canon import (
     Feature,
     Inject,
     Router,
+    Scoped,
+    ServiceScope,
     authenticated,
     gate,
 )
@@ -184,6 +186,42 @@ async def test_tool_receives_the_values_of_router_and_operation_gates() -> None:
     app = application(projects_router())
 
     assert await call(app, "projects_inspect", project_id=1) == (False, "ada:ada:1")
+
+
+async def test_short_scopes_keep_the_tool_gates_and_stay_out_of_its_schema() -> None:
+    @dataclass(frozen=True, slots=True)
+    class Read:
+        user: User
+        project: Project
+        projects: Projects
+
+        async def __call__(self) -> str:
+            return f"{self.user.name}:{self.project.identifier}"
+
+    class Readers(Provider):
+        read = provide(Read, scope=Scope.REQUEST)
+
+    router = Router(namespace="projects", requires=signed_in)
+
+    @router.mcp.tool(requires=accessible_project)
+    async def lookup(
+        project_id: int,
+        projects: Inject[Projects],
+        readers: Inject[ServiceScope[Read]],
+        read: Inject[Scoped[Read]],
+    ) -> str:
+        async with readers() as reader:
+            assert reader.projects is not projects
+            assert reader.project.identifier == project_id
+            assert await reader() == await read()
+            return reader.user.name
+
+    app = application(router, providers=(Services, Readers))
+    async with connected(app, auth="ada") as client:
+        [tool] = await client.list_tools()
+        assert list(tool.input_schema["properties"]) == ["project_id"]
+        result = await client.call_tool("projects_lookup", {"project_id": 1})
+    assert result.data == "ada"
 
 
 async def test_one_membership_gate_protects_http_websocket_and_mcp() -> None:

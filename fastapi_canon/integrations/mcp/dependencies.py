@@ -7,16 +7,15 @@ from typing import Any, get_type_hints
 
 from dishka import AsyncContainer, Scope
 from fastapi import FastAPI, Request
-from starlette.requests import HTTPConnection
 
 from fastapi_canon.errors import ConfigurationError, ContainerUnavailableError
 from fastapi_canon.routing import (
     GateStep,
     GateValues,
-    SessionGateValues,
     bind_gate_values,
     gate_scope,
     injected_dependency,
+    request_context,
 )
 
 from .admission import GateAdmission, admission_request
@@ -27,17 +26,6 @@ _CONNECTION: ContextVar[Request] = ContextVar("canon_mcp_connection")
 _INJECTED = "__canon_mcp_injected__"
 
 
-class McpScope:
-    def __init__(self, container: AsyncContainer) -> None:
-        self._container = container
-
-    @asynccontextmanager
-    async def __call__(self) -> AsyncGenerator[AsyncContainer, None]:
-        async with self._container(scope=Scope.REQUEST) as scoped:
-            with _bound(_ACTIVE, scoped):
-                yield scoped
-
-
 @asynccontextmanager
 async def operation_scope(
     container: AsyncContainer | None, request: Request | None, *, app: FastAPI
@@ -45,12 +33,7 @@ async def operation_scope(
     async with AsyncExitStack() as stack:
         connection = None if request is None else admission_request(request, app, stack)
         if container is not None:
-            scoped = await stack.enter_async_context(
-                container(context=_context(connection), scope=Scope.REQUEST)
-            )
-            stack.enter_context(_bound(_ACTIVE, scoped))
-            if connection is not None:
-                connection.state.dishka_container = scoped
+            await stack.enter_async_context(_request_scope(container, connection))
         if connection is not None:
             stack.enter_context(_bound(_CONNECTION, connection))
         yield
@@ -128,7 +111,7 @@ def inject_handler(  # noqa: C901 -- nested call wrapper for each handler kind
             raise ContainerUnavailableError(
                 "MCP injection requires an active Canon composition"
             )
-        async with McpScope(application)() as scoped:
+        async with _request_scope(application) as scoped:
             result = await call(scoped, arguments, values)
             if prepare_background_result is not None:
                 return prepare_background_result(result)
@@ -164,11 +147,14 @@ def application_container(container: AsyncContainer) -> Generator[None]:
 
 
 @asynccontextmanager
-async def request_scope(
-    container: AsyncContainer,
+async def _request_scope(
+    container: AsyncContainer, connection: Request | None = None
 ) -> AsyncGenerator[AsyncContainer, None]:
-    async with McpScope(container)() as scoped:
-        yield scoped
+    async with container(request_context(connection), scope=Scope.REQUEST) as scoped:
+        if connection is not None:
+            connection.state.dishka_container = scoped
+        with _bound(_ACTIVE, scoped):
+            yield scoped
 
 
 async def _resolve(
@@ -182,19 +168,6 @@ async def _resolve(
         )
     service = await container.get(dependency)
     return bind_gate_values(service, values)
-
-
-def _context(connection: Request | None) -> dict[type[Any], object]:
-    if connection is None:
-        values = GateValues()
-        return {GateValues: values, SessionGateValues: values}
-    scope = gate_scope(connection)
-    return {
-        Request: connection,
-        HTTPConnection: connection,
-        GateValues: scope,
-        SessionGateValues: scope,
-    }
 
 
 @contextmanager

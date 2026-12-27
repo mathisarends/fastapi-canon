@@ -209,7 +209,7 @@ def test_guide_examples_use_public_imports() -> None:
                 "installed_database",
             ),
         ),
-        ("integrations.mcp", ("Mcp", "McpMount")),
+        ("integrations.mcp", ("Mcp", "McpMount", "McpScope")),
         ("integrations.opentelemetry", ("Instrumentation", "Telemetry")),
         ("integrations.webrtc", ("IceServer", "Peer", "WebRTC")),
         ("logging", ("Logging", "Redaction", "RequestLogging")),

@@ -15,7 +15,7 @@ from typing import (
     get_origin,
 )
 
-from fastapi import Depends
+from fastapi import Depends, Request
 from starlette.requests import HTTPConnection
 
 from fastapi_canon.errors import ConfigurationError, ContainerUnavailableError
@@ -130,6 +130,19 @@ def is_scope_factory(dependency: Any) -> bool:
     if origin is None:
         origin = dependency
     return isinstance(origin, type) and issubclass(origin, ScopeFactory)
+
+
+def request_context(request: Request | None) -> dict[type[Any], object]:
+    if request is None:
+        values = GateValues()
+        return {GateValues: values, SessionGateValues: values}
+    values = gate_scope(request)
+    return {
+        Request: request,
+        HTTPConnection: request,
+        GateValues: values,
+        SessionGateValues: values,
+    }
 
 
 def gate_scope(connection: HTTPConnection) -> GateScope:
