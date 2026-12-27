@@ -197,6 +197,7 @@ def _check_reference(canon_wheel: str, python_version: str) -> None:
             str(python),
             canon_wheel,
             str(wheel),
+            "alembic>=1.14,<2",
             "httpx>=0.28",
             "pytest>=8.3",
             "pytest-asyncio>=1",
