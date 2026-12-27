@@ -21,6 +21,19 @@ errors. Waiting requests fail before sending. WebSockets report `WebSocketConnec
 on handshake or reconnect. Inspect `__cause__` or `cause` for the callback error.
 TypeScript renewal timeouts retain `credentials_renewal_timeout`.
 
+Re-export OpenAPI and OpenRPC together and regenerate clients with
+`fastapi-canon generate`. Refresh both saved contracts before offline generation.
+Reuse one `NewType` per ID across HTTP and WebSocket. Rename distinct IDs that share
+a name and resolve model collisions with `model-names`.
+
+TypeScript now requires [typed IDs](docs/26-typescript-client.md#typed-ids) in
+dataclass fields, WebSocket calls, streams and typed socket messages. Pass IDs from
+results directly or replace raw values with `TaskId.parse(value)`. JSON values stay
+unchanged.
+
+If a WebSocket input forbids extra fields and its HTTP counterpart allows them,
+reserve the `Input` suffix for the stricter model. Rename any conflicting model.
+
 ## 0.48.0 - 2026-12-26
 
 ### Breaking changes

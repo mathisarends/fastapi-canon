@@ -1,18 +1,26 @@
 from __future__ import annotations
 
+import warnings
+from collections.abc import Iterable, Iterator
+from copy import deepcopy
 from itertools import chain
 from pathlib import Path
 from typing import Any
 
+from pydantic import JsonValue
+
 from fastapi_canon.codegen import (
+    ClientNameError,
     SharedModels,
     UnsupportedContractError,
     schema_name,
     typescript_identifier,
 )
+from fastapi_canon.openapi import BrandWarning
 from fastapi_canon.websockets.codegen import TypeScriptClientOptions, build_ir
 from fastapi_canon.websockets.codegen.ir import (
     BinaryStreamDecl,
+    ClientIr,
     MessageStreamDecl,
     RouteDecl,
     SocketDecl,
@@ -43,8 +51,7 @@ def websocket_transport(  # noqa: C901, PLR0912 -- renders one file from top to 
     contract: Path,
 ) -> None:
 
-    document = types.models.transport_document(document, websocket=True)
-    ir = build_ir(document)
+    ir, shared = _websocket_ir(document, types)
     if ir.empty:
         return
     if not ir.connections and not ir.dedicated_only:
@@ -61,7 +68,7 @@ def websocket_transport(  # noqa: C901, PLR0912 -- renders one file from top to 
             bindings=tuple(map(load_binding, bindings)),
             contract=contract,
         ),
-        shared_models=SharedModels(module=MODELS, names=types.models.websocket_names()),
+        shared_models=shared,
     )
     include_runtime(result, "websocket", files)
     if any(v.name == "baseUrl" for v in connect_variables(ir)):
@@ -140,6 +147,61 @@ def websocket_transport(  # noqa: C901, PLR0912 -- renders one file from top to 
                 url=_socket_url(op, path) if isinstance(op, SocketDecl) else None,
             )
         )
+
+
+def _websocket_ir(
+    document: dict[str, Any], types: SchemaTypes
+) -> tuple[ClientIr, SharedModels]:
+    document = deepcopy(types.models.transport_document(document, websocket=True))
+    names = types.models.websocket_names()
+    schemas = document.setdefault("components", {}).setdefault("schemas", {})
+    aliases: dict[str, JsonValue] = {}
+    for node in _inline_brands(_inline_schemas(document)):
+        name = types.brand(node)
+        if (
+            name in types.models.reserved
+            or name in schemas
+            or schema_name(name) in {"Promise", "AbortSignal", "Record"}
+        ):
+            raise ClientNameError(f"Duplicate TypeScript SDK export: {name}")
+        aliases[name] = node["type"]
+        node["$ref"] = f"#/components/schemas/{name}"
+    for name, kind in aliases.items():
+        schemas[name] = {"type": kind}
+        names[name] = name
+    return build_ir(document), SharedModels(module=MODELS, names=names)
+
+
+def _inline_schemas(document: dict[str, Any]) -> Iterator[JsonValue]:
+    for method in document.get("methods", ()):
+        yield method["result"]["schema"]
+    for stream in document.get("x-canon-streams", ()):
+        yield stream["payload"]
+    for group in ("servers", "x-canon-sockets", "x-canon-binary-streams"):
+        for endpoint in document.get(group, ()):
+            yield from endpoint.get("messages", {}).values()
+            for key in ("variables", "query"):
+                for item in endpoint.get(key, {}).values():
+                    yield item.get("schema")
+
+
+def _inline_brands(schemas: Iterable[Any]) -> Iterator[dict[str, JsonValue]]:
+    for node in schemas:
+        if not isinstance(node, dict):
+            continue
+        if "x-canon-brand" in node:
+            yield node
+            continue
+        yield from _inline_brands((node.get("items"), node.get("additionalProperties")))
+        yield from _inline_brands(node.get("anyOf", ()))
+        yield from _inline_brands(node.get("oneOf", ()))
+        for item in _inline_brands(node.get("prefixItems", ())):
+            warnings.warn(
+                f"Cannot preserve {item['x-canon-brand']} in inline WebSocket tuples. "
+                "Declare a named type alias for the tuple.",
+                BrandWarning,
+                stacklevel=2,
+            )
 
 
 def _socket_url(op: SocketDecl, path: tuple[str, ...]) -> SdkOperation:

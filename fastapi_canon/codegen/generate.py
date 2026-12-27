@@ -3,6 +3,7 @@ import io
 import json
 import shutil
 import subprocess
+import warnings
 from collections.abc import Callable, Mapping
 from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from dataclasses import dataclass, replace
@@ -14,6 +15,7 @@ from fastapi import FastAPI
 from fastapi_canon.contracts import Contracts, ContractSelection
 from fastapi_canon.contracts.export import export_contracts
 from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.openapi import BrandWarning
 from fastapi_canon.targets import application_path, open_application
 
 from .config import Configuration
@@ -48,6 +50,7 @@ def generate(  # noqa: C901, PLR0912, PLR0915 -- runs the generation steps in or
     selected = _select_targets(config, targets)
     root = config.path.parent
     contracts: dict[Path, str] = {}
+    diagnostics = ""
     reference = None if offline else config.app
     if reference is None:
         filtered = _bundle_contracts(config, selected, contracts, app=None)
@@ -71,9 +74,17 @@ def generate(  # noqa: C901, PLR0912, PLR0915 -- runs the generation steps in or
             redirect_stdout(io.StringIO()),
             redirect_stderr(io.StringIO()),
             open_application(reference, root=root) as app,
+            warnings.catch_warnings(record=True) as caught,
         ):
+            warnings.simplefilter("always", BrandWarning)
             documents = dict(export_contracts(app).documents)
             filtered = _bundle_contracts(config, selected, contracts, app=app)
+        messages = {
+            f"warning: {item.message}"
+            for item in caught
+            if item.category is BrandWarning
+        }
+        diagnostics = "\n".join(sorted(messages))
         for kind in sorted(contract_kinds() | documents.keys()):
             document = documents.get(kind)
             text = "" if document is None else _json(document)
@@ -93,6 +104,7 @@ def generate(  # noqa: C901, PLR0912, PLR0915 -- runs the generation steps in or
         status=contract_status,
         changes=tuple(str(path) for path in changed),
         diff=_diff(contracts, changed) if diff else "",
+        output=diagnostics,
     )
     if check and changed:
         return (
