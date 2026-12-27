@@ -181,13 +181,14 @@ Failed passes and items are logged with a [`job_id`](16-logging.md#correlate-bac
 and the loop continues. A failed listener restarts in the API and
 [stops a worker](#declare-workers).
 
-Running work gets five seconds to finish at shutdown:
+Shutdown logs name unfinished jobs after five seconds by default.
 
 ```python
 app = composition.build(FastAPI(), grace_seconds=10)
+test_app = composition.build(
+    FastAPI(), background=False
+)  # Skip jobs and their dependency checks.
 ```
-
-`build(app, background=False)` starts no groups.
 
 Let `CancelledError` propagate.
 

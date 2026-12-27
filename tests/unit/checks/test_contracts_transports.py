@@ -175,6 +175,24 @@ def admit() -> bool:
     assert [code for _, code, _ in gaps(report)] == ["CAN001"]
 
 
+@pytest.mark.parametrize("form", ["binary stream", "socket", "webrtc"])
+def test_gate_errors_cover_webrtc_but_not_accepted_socket_messages(
+    analyze: Callable[..., dict[str, Any]], form: str
+) -> None:
+    report = analyze(
+        """
+@gate(raises=(missing,))
+async def loaded() -> int:
+    return 42
+"""
+        + HANDLERS[form].format(raises="requires=loaded")
+    )
+    assert report["incomplete_operations"] == 0
+    assert [code for _, code, _ in gaps(report)] == (
+        [] if form == "webrtc" else ["CAN001"]
+    )
+
+
 def test_parent_router_errors_cover_webrtc_sessions(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:

@@ -44,18 +44,18 @@ def main(arguments: Sequence[str]) -> int:
         target, root = application_target(args.app, args.config)
         with installed_application(target, root=root) as app:
             worker = worker_app(app, args.name)
-        if worker.serves_routes:
-            port = DEFAULT_PORT if args.port is None else args.port
-            serve(worker.app, host=args.host, port=port)
-            return 0
-        if args.port is not None:
-            raise ConfigurationError(
-                f"Worker {args.name!r} declares no routers. Remove --port."
-            )
+            if worker.serves_routes:
+                port = DEFAULT_PORT if args.port is None else args.port
+                serve(worker.app, host=args.host, port=port)
+            elif args.port is not None:
+                raise ConfigurationError(
+                    f"Worker {args.name!r} declares no routers. Remove --port."
+                )
+            else:
+                asyncio.run(_run(worker.app, args.name))
     except (ImportError, AttributeError, OSError, ValueError, TypeError) as error:
         print(error, file=sys.stderr)
         return 2
-    asyncio.run(_run(worker.app, args.name))
     return 0
 
 

@@ -10,6 +10,7 @@ import structlog
 from dishka import Provider, Scope, provide
 from fastapi import APIRouter, FastAPI
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from fastapi_canon import (
     Background,
@@ -20,9 +21,10 @@ from fastapi_canon import (
     Router,
     Worker,
     authenticated,
+    check_app,
 )
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import Logging
+from fastapi_canon.integrations import Database, Logging
 
 logger = structlog.get_logger(__name__)
 
@@ -565,7 +567,12 @@ async def test_shutdown_releases_a_late_claim_without_starting_a_delivery() -> N
     assert history == ["claim interrupted", "released"]
 
 
-async def test_shutdown_returns_an_unfinished_event_to_the_source() -> None:
+async def test_shutdown_returns_an_unfinished_event_to_the_source(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(
+        logging.INFO, logger="fastapi_canon.composition.background_shutdown"
+    )
     started = asyncio.Event()
     history: list[str] = []
 
@@ -591,9 +598,17 @@ async def test_shutdown_returns_an_unfinished_event_to_the_source() -> None:
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await started.wait()
     assert history == ["stopped alice", "released"]
+    assert any(
+        "Cancelling 1" in msg and claim.__qualname__ in msg for msg in caplog.messages
+    )
 
 
-async def test_zero_grace_cancels_passes_in_every_group() -> None:
+async def test_zero_grace_cancels_passes_in_every_group(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(
+        logging.INFO, logger="fastapi_canon.composition.background_shutdown"
+    )
     reports = Background()
     mail = Background()
     started = asyncio.Event()
@@ -625,6 +640,12 @@ async def test_zero_grace_cancels_passes_in_every_group() -> None:
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await started.wait()
     assert sorted(cancelled) == ["mail", "reports"]
+    assert any(
+        "Cancelling 2" in msg
+        and generate.__qualname__ in msg
+        and notify.__qualname__ in msg
+        for msg in caplog.messages
+    )
 
 
 @pytest.mark.parametrize("seconds", [True, -1.0, float("nan"), float("inf")])
@@ -733,6 +754,27 @@ def test_one_process_cannot_start_a_background_group_twice() -> None:
         Composition(background=[background, background])
     with pytest.raises(FeatureConfigurationError, match=r"background\[1\] duplicates"):
         Worker("jobs", background=[background, background])
+
+
+def test_disabled_jobs_need_no_database_in_a_partial_app() -> None:
+    background = Background()
+
+    @background.every(seconds=60)
+    async def dispatch(session: Inject[AsyncSession]) -> None:
+        pytest.fail("the test app does not run jobs")
+
+    composition = Composition(
+        features=[Feature(name="web"), Feature(name="shipping")],
+        database=Database.for_test(),
+        background=[background],
+    )
+    web = composition.for_test(features=["web"], database=None)
+    app = web.build(FastAPI(), background=False)
+    assert not check_app(app).has_errors
+    assert web.build(app, background=False) is app
+    assert web.check(FastAPI()).has_errors
+    with pytest.raises(FeatureConfigurationError, match=r"dispatch.*AsyncSession"):
+        web.build(FastAPI())
 
 
 def test_rebuilding_app_cannot_change_background_role() -> None:
