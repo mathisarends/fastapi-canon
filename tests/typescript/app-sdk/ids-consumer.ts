@@ -31,6 +31,9 @@ export async function read(
   const related: TaskId | null | undefined = saved.related[0];
   const teams: Record<string, TeamKey> = saved.teams;
   const recent: TaskId[] = await api.tasks.recent();
+  const page = await api.tasks.page();
+  const entries: { id: TaskId }[] = page.items;
+  entries.push(await api.tasks.latest());
   const assignment = await api.tasks.assign({ body: { assignTo: ownerId } });
   const assigned: UserId = assignment.assignedTo;
   const link = await api.tasks.link({

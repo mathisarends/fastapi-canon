@@ -67,6 +67,166 @@ async def complete(service: Service) -> None:
     ].strip() == "raise Missing()"
 
 
+def test_main_guard_does_not_change_imported_router_declarations(
+    tmp_path: Path,
+) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + """
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app)
+else:
+    imported = Router(raises=[missing])
+
+@imported.get("/")
+def endpoint() -> None:
+    raise Missing()
+""",
+    )
+    assert len(report.operations) == 1
+    assert not codes(report)
+
+
+def test_module_conditions_report_their_own_lines(tmp_path: Path) -> None:
+    source = (
+        PRELUDE
+        + """
+if enabled:
+    first = Router()
+if __name__ == "special":
+    second = Router()
+
+@router.get("/")
+def endpoint() -> None: pass
+"""
+    )
+    report = analyze(tmp_path, source)
+    lines = source.splitlines()
+    assert codes(report) == ["CAN003", "CAN003"]
+    assert [lines[item.line - 1] for item in report.operations[0].diagnostics] == [
+        "if enabled:",
+        'if __name__ == "special":',
+    ]
+
+
+@pytest.mark.parametrize("error", ["ValueError", "Missing"])
+def test_local_raised_helper_uses_its_annotated_result(
+    tmp_path: Path, error: str
+) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + f"""
+@router.get("/")
+def endpoint() -> None:
+    def fail(message: str) -> {error}:
+        return {error}(message)
+    raise fail("empty")
+""",
+    )
+    assert report.operations[0].complete
+    assert codes(report) == (["CAN001"] if error == "Missing" else [])
+
+
+@pytest.mark.parametrize(
+    "annotation",
+    ["Conflict | Missing", "Union[Conflict, Missing]", '"Conflict | Missing"'],
+)
+def test_raised_union_reports_only_the_undeclared_member(
+    tmp_path: Path, annotation: str
+) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + f"""
+from typing import Union
+
+class Conflict(Exception): pass
+conflict = Error(error=Conflict, status=409, code="conflict")
+
+def failure(flag: bool) -> {annotation}: ...
+
+@router.get("/partial", raises=[missing])
+def partial() -> None:
+    raise failure(True)
+
+@router.get("/declared", raises=[missing, conflict])
+def declared() -> None:
+    raise failure(False)
+""",
+    )
+    partial, declared = report.operations
+    assert partial.complete and declared.complete
+    assert codes(report) == ["CAN001"]
+    assert "api.Conflict" in partial.diagnostics[0].message
+    assert not declared.diagnostics
+
+
+def test_raised_union_keeps_a_known_gap_and_an_unresolved_member(
+    tmp_path: Path,
+) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + """
+def failure() -> Missing | Unknown: ...
+
+@router.get("/")
+def endpoint() -> None:
+    raise failure()
+""",
+    )
+    assert codes(report) == ["CAN001", "CAN003"]
+
+
+@pytest.mark.parametrize(
+    ("field", "complete"),
+    [
+        ("data: dict[str, str]", True),
+        ("other: dict[str, str]", False),
+        ("data: ClassVar[dict[str, str]]", False),
+    ],
+)
+def test_dataclass_fields_can_implement_protocol_properties(
+    tmp_path: Path, field: str, *, complete: bool
+) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + f"""
+from dataclasses import dataclass
+from typing import ClassVar, Protocol
+
+class Source(Protocol):
+    @property
+    def data(self) -> dict[str, str]: ...
+
+@dataclass
+class Document:
+    {field}
+
+@router.get("/")
+def endpoint(source: Source) -> dict[str, str]:
+    return source.data
+""",
+        **{
+            "unrelated.py": """
+from dataclasses import dataclass
+if enable_cache:
+    limit = 10
+
+@dataclass
+class Cache:
+    size: int
+"""
+        },
+    )
+    assert report.operations[0].complete is complete
+    assert codes(report) == ([] if complete else ["CAN003"])
+
+
 @pytest.mark.parametrize("annotation", ["Exception", "BaseException"])
 def test_raised_factory_checks_both_returns_at_the_raise(
     tmp_path: Path, annotation: str

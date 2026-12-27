@@ -42,10 +42,10 @@ from .bindings import (
 )
 from .configuration import (
     CompositionConfig,
+    background_run,
     composition_routers,
     owned_routers,
     require_enabled_integrations,
-    validate_background,
 )
 from .integration_routes import (
     GateTypes,
@@ -79,6 +79,8 @@ from .routes import (
     validated_schema,
 )
 
+type _ValidateJobs = Callable[[AsyncContainer | None], None]
+
 
 @dataclass(frozen=True, slots=True)
 class Preparation:
@@ -94,8 +96,13 @@ class Preparation:
     gate_types: frozenset[type]
 
 
-def prepare_composition(app: FastAPI, composition: CompositionConfig) -> Preparation:
-    return _CheckComposition(app, composition)()
+def prepare_composition(
+    app: FastAPI,
+    composition: CompositionConfig,
+    *,
+    validate_jobs: _ValidateJobs | None = None,
+) -> Preparation:
+    return _CheckComposition(app, composition, validate_jobs=validate_jobs)()
 
 
 def prepare_standalone_container(composition: CompositionConfig) -> AsyncContainer:
@@ -141,9 +148,20 @@ class _CheckStep:
 
 
 class _CheckComposition:
-    def __init__(self, app: FastAPI | None, composition: CompositionConfig) -> None:
+    def __init__(
+        self,
+        app: FastAPI | None,
+        composition: CompositionConfig,
+        *,
+        validate_jobs: _ValidateJobs | None = None,
+    ) -> None:
         self._app = app
         self.composition = composition
+        self._validate_jobs = (
+            validate_jobs
+            if validate_jobs is not None
+            else background_run(composition).validate
+        )
         self.issues: list[CheckIssue] = []
         self.checks: list[CheckResult] = []
         self._missing_dependencies: list[ModuleNotFoundError] = []
@@ -422,7 +440,7 @@ class _CheckComposition:
         )
         container = prepared.container
         self._uninstrumented_ports = prepared.uninstrumented_ports
-        validate_background(self.composition, container)
+        self._validate_jobs(container)
         if (
             container is not None
             and self._app is not None

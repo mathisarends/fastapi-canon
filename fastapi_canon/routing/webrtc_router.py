@@ -15,8 +15,9 @@ from .websocket_router import WebSocketRouter
 if TYPE_CHECKING:
     from fastapi_canon.error import AnyError
     from fastapi_canon.integrations.webrtc.declarations import Session
+    from fastapi_canon.integrations.webrtc.media import Media
     from fastapi_canon.integrations.webrtc.peer import Peer
-    from fastapi_canon.integrations.webrtc.signaling import Direction, Offerer
+    from fastapi_canon.integrations.webrtc.signaling import Offerer
     from fastapi_canon.websockets.websocket import WebSocket
 
 
@@ -32,8 +33,8 @@ class WebRTCRouter(WebSocketRouter):
         path: str,
         *,
         name: str | None = None,
-        audio: Direction = "inactive",
-        video: Direction = "inactive",
+        audio: Media | None = None,
+        video: Media | None = None,
         offerer: Offerer = "peer",
         requires: Requirements = (),
         raises: Sequence[AnyError] = (),
@@ -41,6 +42,7 @@ class WebRTCRouter(WebSocketRouter):
         if not isinstance(path, str):
             raise ConfigurationError('Use @router.webrtc("/path") with a string path.')
         from fastapi_canon.integrations.webrtc.declarations import declare_session  # noqa: PLC0415 -- load the transport only when used
+        from fastapi_canon.integrations.webrtc.media import direction  # noqa: PLC0415 -- load the transport only when used
 
         def decorate(handler: Handler) -> Handler:
             session = declare_session(
@@ -48,8 +50,8 @@ class WebRTCRouter(WebSocketRouter):
                 path,
                 handler,
                 name=name,
-                audio=audio,
-                video=video,
+                audio=direction(audio),
+                video=direction(video),
                 offerer=offerer,
                 requires=requires,
                 raises=raises,

@@ -37,6 +37,11 @@ Regenerate TypeScript clients and add `watchVideo()` to any custom
 `ViewerSession` implementations. Use `intervalMs`, `stallTimeoutMs` and `signal`
 to monitor decoded frames independently of the session.
 
+Import `Send`, `Receive` and `Duplex` from `fastapi_canon.integrations.webrtc`.
+In `@router.webrtc`, replace `"sendonly"` with `Send()`, `"recvonly"` with
+`Receive()` and `"sendrecv"` with `Duplex()`. Omit inactive media. The directions
+describe the server peer. Keep the existing strings in signaling messages.
+
 Regenerate TypeScript clients for browser uploads. Pass live `localTracks` for
 each server `recvonly` direction. They are optional for `sendrecv`. Stop local
 tracks in application code. Add `senders` to custom sessions. Align the server's
@@ -49,8 +54,9 @@ viewers and add `offerer` and `renegotiate` to custom sessions. Only browser
 offerers call `renegotiate({ iceRestart: true })`. For peer offerers,
 `renegotiate` is undefined and the browser answers automatically.
 
-`check errors` now follows `raise helper()` when the helper returns `Exception`
-or `BaseException`. Add missing errors to `raises=`. For unresolved returns
+`check errors` now checks local helpers and exception unions in `raise helper()`.
+It follows return statements for `Exception` or `BaseException`. Add any missing
+errors to `raises=`, including all escaping union members. For unresolved returns
 (`CAN003`), give the helper a precise return type before running
 `fastapi-canon check errors src --require-complete` again.
 
@@ -64,15 +70,20 @@ errors. Waiting requests fail before sending. WebSockets report `WebSocketConnec
 on handshake or reconnect. Inspect `__cause__` or `cause` for the callback error.
 TypeScript renewal timeouts retain `credentials_renewal_timeout`.
 
+Regenerate Python clients with `fastapi-canon generate`. Serve downloads with a
+`Content-Type` declared for the returned status. A missing or unexpected media
+type now raises `ProtocolError` before the download opens. Use `error.status`
+to inspect the HTTP response status.
+
 Re-export OpenAPI and OpenRPC together and regenerate clients with
 `fastapi-canon generate`. Refresh both saved contracts before offline generation.
 Reuse one `NewType` per ID across HTTP and WebSocket. Rename distinct IDs that share
 a name and resolve model collisions with `model-names`.
 
 TypeScript now requires [typed IDs](docs/26-typescript-client.md#typed-ids) in
-dataclass fields, WebSocket calls, streams and typed socket messages. Pass IDs from
-results directly or replace raw values with `TaskId.parse(value)`. JSON values stay
-unchanged.
+dataclass fields (including generic results such as `Page[Task]`), WebSocket calls,
+streams and typed socket messages. Pass IDs from results directly or replace raw
+values with `TaskId.parse(value)`. JSON values stay unchanged.
 
 If a WebSocket input forbids extra fields and its HTTP counterpart allows them,
 reserve the `Input` suffix for the stricter model. Rename any conflicting model.

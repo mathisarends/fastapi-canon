@@ -32,6 +32,7 @@ from fastapi_canon import (
 )
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Peer
+from fastapi_canon.integrations.webrtc import Send
 from fastapi_canon.websockets import Socket
 from tests.fixtures.webrtc import Viewer
 
@@ -587,7 +588,7 @@ def test_parallel_scopes_share_one_session_service(path: str) -> None:
         await compare(scopes)
         await websocket.send_text("done")
 
-    @router.webrtc("/webrtc", video="sendonly")
+    @router.webrtc("/webrtc", video=Send())
     async def watch(scopes: Inject[ServiceScope[Cart]]) -> AsyncIterator[Peer]:
         await compare(scopes)
         yield Viewer()

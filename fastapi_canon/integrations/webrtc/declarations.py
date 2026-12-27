@@ -55,7 +55,6 @@ from .signaling import (
 
 type _Servers = Sequence[IceServer]
 type _Source = Callable[..., _Servers | Awaitable[_Servers]]
-_DIRECTION_ADAPTER = TypeAdapter(Direction)
 _OFFERER_ADAPTER = TypeAdapter(Offerer)
 
 
@@ -199,8 +198,8 @@ def declare_session(
             (gates.dependencies[0], *router.dependencies, *gates.dependencies[1:]),
             gates.raises,
             _OFFERER_ADAPTER.validate_python(offerer),
-            _DIRECTION_ADAPTER.validate_python(audio),
-            _DIRECTION_ADAPTER.validate_python(video),
+            audio,
+            video,
         )
     except ValidationError as error:
         raise FeatureConfigurationError(

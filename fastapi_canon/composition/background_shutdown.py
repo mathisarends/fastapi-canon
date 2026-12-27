@@ -30,8 +30,11 @@ class BackgroundShutdown:
             )
             await asyncio.wait(self._active, timeout=self._grace_seconds)
         if self._active:
+            names = {task.get_name() for task in self._active}
             logger.info(
-                "Cancelling %d unfinished background operations", len(self._active)
+                "Cancelling %d unfinished background operations: %s",
+                len(self._active),
+                ", ".join(sorted(names)),
             )
             _cancel(self._active)
 

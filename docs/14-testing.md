@@ -99,11 +99,11 @@ app = composition.for_test(
     features=["watchlist"],
     database=Database.for_test(),
     telemetry=None,
-).build(FastAPI())
+).build(FastAPI(), background=False)
 ```
 
 Only named features contribute routes and lifespans. All features contribute
-providers and errors.
+providers and errors. `background=False` skips API jobs and their dependency checks.
 
 Integrations you omit keep their settings, including the production database.
 Pass a value to replace one or `None` to disable it. Use `[]` for your own.

@@ -11,6 +11,7 @@ from typing import (
     NamedTuple,
     NewType,
     TypeAliasType,
+    TypeVar,
     Union,
     get_args,
     get_origin,
@@ -107,14 +108,15 @@ class AnnotateBrands:
             return
         origin = get_origin(annotation)
         args = get_args(annotation)
+        declaration = annotation if origin is None else origin
         if origin is Annotated:
             self(args[0], schema, output=output)
         elif origin in (UnionType, Union):
             self._union(args, schema, output=output)
         elif isinstance(annotation, NewType):
             self._scalar(annotation, schema)
-        elif isinstance(annotation, TypeAliasType) or _record_type(annotation):
-            self._named(annotation, schema, output=output)
+        elif isinstance(annotation, TypeAliasType) or _record_type(declaration):
+            self._named(declaration, schema, output=output, arguments=args)
         elif args and "items" in schema:
             self(args[0], schema["items"], output=output)
         elif len(args) == 2 and "additionalProperties" in schema:
@@ -147,6 +149,7 @@ class AnnotateBrands:
         schema: dict[str, Any],
         *,
         output: bool,
+        arguments: tuple[Any, ...],
     ) -> None:
         if ref := schema.get("$ref"):
             use = _SchemaUse(ref, declaration, output)
@@ -161,6 +164,8 @@ class AnnotateBrands:
             self(declaration.model_fields["root"].annotation, schema, output=output)
             return
         properties = schema.get("properties", {})
+        parameters = getattr(declaration, "__parameters__", ())
+        bindings = dict(zip(parameters, arguments, strict=False))
         for name, field in _fields(declaration):
             alias = field.serialization_alias if output else field.validation_alias
             if isinstance(alias, AliasChoices):
@@ -168,7 +173,11 @@ class AnnotateBrands:
                     (key for key in alias.choices if isinstance(key, str)), None
                 )
             key = alias if isinstance(alias, str) and alias in properties else name
-            self(field.annotation, properties.get(key), output=output)
+            self(
+                _specialize(field.annotation, bindings),
+                properties.get(key),
+                output=output,
+            )
 
     def _scalar(self, declaration: NewType, schema: dict[str, Any]) -> None:
         base = declaration.__supertype__
@@ -184,6 +193,18 @@ class AnnotateBrands:
             )
         if schema.setdefault("x-canon-brand", name) != name:
             raise ConfigurationError(f"Conflicting x-canon-brand for {name!r}")
+
+
+def _specialize(annotation: Any, bindings: dict[TypeVar, Any]) -> Any:
+    if not bindings:
+        return annotation
+    if isinstance(annotation, TypeVar):
+        return bindings.get(annotation, annotation)
+    if get_origin(annotation) is not None and (
+        parameters := getattr(annotation, "__parameters__", ())
+    ):
+        return annotation[tuple(bindings.get(param, param) for param in parameters)]
+    return annotation
 
 
 def _record_type(annotation: Any) -> bool:
@@ -218,7 +239,10 @@ def _declared_fields(
     hints = get_type_hints(
         holder,
         globalns=getattr(sys.modules.get(owner.__module__), "__dict__", {}),
-        localns={owner.__name__: owner},
+        localns={
+            owner.__name__: owner,
+            **{p.__name__: p for p in getattr(owner, "__parameters__", ())},
+        },
         include_extras=True,
     )
     for field in declared:

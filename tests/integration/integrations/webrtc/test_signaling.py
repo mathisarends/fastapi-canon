@@ -29,10 +29,12 @@ from fastapi_canon.integrations import IceServer, Peer, WebRTC
 from fastapi_canon.integrations.webrtc import (
     Answer,
     ConnectionState,
+    Duplex,
     IceCandidate,
     IceComplete,
     Offer,
     PeerEvent,
+    Send,
 )
 from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets import Disconnect
@@ -90,7 +92,7 @@ async def test_viewer_admission_trickle_and_disconnect() -> None:
 
     router = Router()
 
-    @router.webrtc("/watch/{tracker_id}", video="sendonly", requires=owns_tracker)
+    @router.webrtc("/watch/{tracker_id}", video=Send(), requires=owns_tracker)
     async def watch(tracker_id: int, subscriber: Inject[Viewer]) -> AsyncIterator[Peer]:
         lifecycle.append(f"opened:{tracker_id}")
         try:
@@ -167,7 +169,7 @@ async def test_replaced_gates_admit_a_viewer() -> None:
 
     router = Router()
 
-    @router.webrtc("/watch/{tracker_id}", video="sendonly", requires=owns_tracker)
+    @router.webrtc("/watch/{tracker_id}", video=Send(), requires=owns_tracker)
     async def watch(tracker_id: int) -> AsyncIterator[Peer]:
         yield Viewer()
 
@@ -192,7 +194,7 @@ async def test_browser_offer_and_peer_shutdown(
 
     router = Router()
 
-    @router.webrtc("/audio", audio="sendrecv", offerer="browser")
+    @router.webrtc("/audio", audio=Duplex(), offerer="browser")
     async def talk() -> AsyncIterator[Peer]:
         yield viewer
 
@@ -237,7 +239,7 @@ async def test_invalid_signal_or_timeout_releases_viewer(
 
     router = Router()
 
-    @router.webrtc("/view", video="sendonly")
+    @router.webrtc("/view", video=Send())
     async def watch() -> AsyncIterator[Peer]:
         try:
             yield viewer
@@ -267,7 +269,7 @@ async def test_trickle_stops_at_end_of_candidates() -> None:
 
     router = Router()
 
-    @router.webrtc("/view", video="sendonly")
+    @router.webrtc("/view", video=Send())
     async def watch() -> AsyncIterator[Peer]:
         yield viewer
 
@@ -382,7 +384,7 @@ async def test_connected_viewer_cannot_outlive_its_credentials() -> None:
 
     router = Router()
 
-    @router.webrtc("/view", video="sendonly", requires=temporary_access)
+    @router.webrtc("/view", video=Send(), requires=temporary_access)
     async def watch(user: Inject[User]) -> AsyncIterator[Peer]:
         viewer.outgoing.put_nowait(Offer(sdp=f"tracker-{user.tracker_id}"))
         yield viewer
