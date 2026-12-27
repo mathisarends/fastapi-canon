@@ -1,7 +1,7 @@
 import json
 from collections.abc import Callable
 from pathlib import Path
-from textwrap import dedent
+from textwrap import dedent, indent
 from typing import Any
 
 import pytest
@@ -567,3 +567,166 @@ async def endpoint() -> None:
     )
 
     assert [item["message"] for item in operation["diagnostics"]] == [message]
+
+
+PIPE = """
+class Pipe:
+    def __init__(self, publish: Callable[[str], None]) -> None:
+        self._publish = publish
+
+    def stop(self) -> None:
+        self._publish("x")
+
+@router.get("/")
+async def endpoint(flag: bool = False) -> None:
+"""
+DEFINE = "def publish(event: str) -> None: fail()"
+USE = "Pipe(publish).stop()"
+
+
+@pytest.mark.parametrize(
+    "block",
+    [
+        "try:\n    DEFINE\n    USE\nexcept ValueError:\n    raise",
+        "try:\n    pass\nexcept ValueError:\n    DEFINE\n    USE",
+        "with open('x'):\n    DEFINE\n    USE",
+        "if flag:\n    DEFINE\n    USE",
+        "if flag:\n    pass\nelse:\n    DEFINE\n    USE",
+        "for _ in range(2):\n    DEFINE\n    USE",
+        "while flag:\n    DEFINE\n    USE",
+        "match flag:\n    case True:\n        DEFINE\n        USE",
+    ],
+    ids=["try", "handler", "with", "if", "else", "for", "while", "match"],
+)
+def test_stored_local_function_is_followed_from_a_nested_block(
+    analyze: Callable[[str], dict[str, Any]], block: str
+) -> None:
+    body = block.replace("DEFINE", DEFINE).replace("USE", USE)
+
+    operation = analyze(PIPE + indent(body, "    "))
+
+    [finding] = operation["diagnostics"]
+    assert finding["code"] == "CAN001"
+    assert finding["trace"][1] == "api.Pipe.stop"
+    assert finding["trace"][-1] == "api.fail"
+    assert operation["complete"]
+
+
+def test_local_function_defined_in_two_branches_stays_incomplete(
+    analyze: Callable[[str], dict[str, Any]],
+) -> None:
+    operation = analyze(
+        PIPE
+        + """
+    if flag:
+        def publish(event: str) -> None: fail()
+    else:
+        def publish(event: str) -> None: pass
+    Pipe(publish).stop()
+"""
+    )
+
+    assert [(item["code"], item["message"]) for item in operation["diagnostics"]] == [
+        ("CAN003", "unresolved call: self._publish")
+    ]
+
+
+DOCUMENTS = """
+class Document:
+    def without(self, name: str) -> "Document":
+        return self
+
+    def publish(self) -> None:
+        fail()
+
+class Draft:
+    def without(self, name: str) -> "Draft":
+        return self
+
+    def publish(self) -> None:
+        pass
+
+def draft() -> Draft:
+    return Draft()
+
+def unannotated(value):
+    return value
+
+@router.get("/")
+async def endpoint() -> None:
+    edited(Document(), [])
+
+def edited(document: Document, names: list[str]) -> None:
+"""
+
+
+@pytest.mark.parametrize(
+    "edits",
+    [
+        "if names:\n    document = document.without('x')\n"
+        "if len(names) > 1:\n    document = document.without('y')",
+        "if names:\n    document = document.without('x')\n"
+        "else:\n    document = Document()",
+        "if names:\n    document = draft()\n    return",
+        "for name in names:\n    document = document.without(name)\n"
+        "for name in names:\n    document = document.without(name)",
+        "for name in names:\n    label = name.strip()\n    if not label:\n"
+        "        continue\n    document = document.without(label)",
+        "while names:\n    document = document.without(names.pop())",
+        "count = 0\nfor name in names:\n    count += 1\n"
+        "    document = document.without(name)",
+        "match len(names):\n    case 1:\n        document = document.without('x')\n"
+        "    case 2:\n        document = document.without('y')",
+    ],
+    ids=["ifs", "else", "exit", "loops", "continue", "while", "counter", "match"],
+)
+def test_reassigned_value_keeps_the_type_every_path_gives(
+    analyze: Callable[[str], dict[str, Any]], edits: str
+) -> None:
+    operation = analyze(DOCUMENTS + indent(f"{edits}\ndocument.publish()", "    "))
+
+    [finding] = operation["diagnostics"]
+    assert finding["code"] == "CAN001"
+    assert finding["trace"][-2:] == ["api.Document.publish", "api.fail"]
+    assert operation["complete"]
+
+
+@pytest.mark.parametrize(
+    "edits",
+    [
+        "if names:\n    document = draft()",
+        "if names:\n    document = document.without('x')\n"
+        "else:\n    document = draft()",
+        "if names:\n    document = unannotated(document)",
+        "if names:\n    [(document := draft()) for _ in names]",
+        "for name in names:\n    document = draft()",
+        "for name in names:\n    document = draft()\n    if name:\n        break\n"
+        "    document = Document()",
+        "for name in names:\n    document = draft()\n    if name:\n"
+        "        continue\n    document = Document()",
+        "helper = Document()\nfor name in names:\n"
+        "    document = helper.without(name)\n    helper = unannotated(name)",
+        "match len(names):\n    case 1:\n        document = draft()",
+    ],
+    ids=[
+        "branch",
+        "else",
+        "unannotated",
+        "comprehension",
+        "loop",
+        "break",
+        "continue",
+        "dependent",
+        "match",
+    ],
+)
+def test_reassigned_value_loses_a_type_that_one_path_changes(
+    analyze: Callable[[str], dict[str, Any]], edits: str
+) -> None:
+    operation = analyze(DOCUMENTS + indent(f"{edits}\ndocument.publish()", "    "))
+
+    assert [item["message"] for item in operation["diagnostics"]] == [
+        "ambiguous call document.publish: candidates "
+        "api.Document.publish, api.Draft.publish; annotate the receiver"
+    ]
+    assert not operation["complete"]

@@ -149,7 +149,7 @@ Unresolved returns produce `CAN003` and skip `CAN004`.
 | Cause | Fix |
 | --- | --- |
 | Unknown exception from `raise failure()` | Give the helper a precise return type, e.g. `def failure() -> TaskNotFound:` |
-| Unknown receiver, including after loops or inside lambdas and class patterns | Annotate a local variable or use a named helper with an annotated parameter |
+| Unknown receiver, including inside lambdas and class patterns or after a branch or loop that changes its type | Annotate a local variable or use a named helper with an annotated parameter |
 | `getattr(obj, name)()`, `eval`, `exec` | Call the function directly |
 | Class passed to an unknown library callable | Pass `lambda: Home()` if it constructs the class |
 | Application decorators | Move the wrapped call out of the decorator |

@@ -571,3 +571,82 @@ def endpoint():
         "api.Missing",
         "api.EnterFailure",
     }
+
+
+CLIENTS = """
+from collections.abc import Callable
+class Client:
+    KEYWORD def ENTER(self)RETURNS
+    KEYWORD def EXIT(self, *args): return False
+    def get(self): raise Missing()
+class Other:
+    def get(self): pass
+class Reader:
+    def __init__(self, factory: Callable[[], Client]) -> None:
+        self.factory = factory
+    async def read(self):
+        WITH self.factory() as api: api.get()
+def make() -> Client: return Client()
+@router.get('/')
+async def endpoint(): await Reader(make).read()
+"""
+
+
+def clients(*, asynchronous: bool, returns: str) -> str:
+    names = ("async ", "__aenter__", "__aexit__", "async with")
+    if not asynchronous:
+        names = ("", "__enter__", "__exit__", "with")
+    source = CLIENTS.replace("RETURNS", returns)
+    for placeholder, name in zip(
+        ("KEYWORD ", "ENTER", "EXIT", "WITH"), names, strict=True
+    ):
+        source = source.replace(placeholder, name)
+    return source
+
+
+@pytest.mark.parametrize("asynchronous", [False, True], ids=["sync", "async"])
+@pytest.mark.parametrize(
+    "returns",
+    [' -> "Client": return self', ": return self"],
+    ids=["annotated", "returns-receiver"],
+)
+def test_called_factory_attribute_binds_the_entered_client(
+    analyze: Callable[..., tuple[int, dict[str, Any]]], asynchronous: bool, returns: str
+) -> None:
+    status, report = analyze(clients(asynchronous=asynchronous, returns=returns))
+
+    (operation,) = report["operations"]
+    assert status == 1 and operation["complete"]
+    assert [d["trace"] for d in operation["diagnostics"]] == [
+        ["api.endpoint", "api.Reader.read", "api.Client.get"]
+    ]
+
+
+@pytest.mark.parametrize(
+    ("returns", "factory", "message"),
+    [
+        (": return self.inner", "Callable[[], Client]", "ambiguous call api.get"),
+        (
+            ' -> "Client": return self',
+            "object",
+            "unresolved context manager self.factory()",
+        ),
+    ],
+    ids=["returns-attribute", "untyped-factory"],
+)
+def test_unknown_entered_client_stays_incomplete(
+    analyze: Callable[..., tuple[int, dict[str, Any]]],
+    returns: str,
+    factory: str,
+    message: str,
+) -> None:
+    source = clients(asynchronous=True, returns=returns)
+
+    status, report = analyze(source.replace("Callable[[], Client]", factory))
+
+    (operation,) = report["operations"]
+    assert status == 1 and not operation["complete"]
+    assert any(
+        d["code"] == "CAN003" and d["message"].startswith(message)
+        for d in operation["diagnostics"]
+    )

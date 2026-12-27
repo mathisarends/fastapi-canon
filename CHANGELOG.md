@@ -54,6 +54,10 @@ Keep one offerer and finish each round before starting another. Re-export
 custom sessions. Only opted-in browser offerers can call
 `renegotiate({ iceRestart: true })`. Otherwise the method is undefined.
 
+`check errors` now follows callbacks defined in nested blocks, clients entered from
+annotated factory attributes and values reassigned in branches or loops. Add the
+errors it finds to `raises=` and remove entries reported as `CAN004`.
+
 A worker whose startup fails exits with code 3. Update process supervisors that
 expect code 1 or 2.
 
@@ -66,6 +70,10 @@ expect code 1 or 2.
 
 ### Fixed
 
+- `check errors` follows stored callbacks defined inside `try`, `with`, `if`, loops and
+  `match`. A variable keeps its type after branches and loops when every path gives
+  the same type. `with self.factory() as client` binds the factory's annotated result,
+  and an unannotated `__enter__` that returns `self` binds its manager.
 - `fastapi-canon worker` logs a failed startup through the composition's `Logging`
   with masked secrets.
 - Commands name the invalid fields when settings fail validation during import.
