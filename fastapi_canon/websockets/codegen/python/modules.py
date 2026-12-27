@@ -200,7 +200,9 @@ def render_sockets(ir: ClientIr, options: PythonClientOptions) -> str:
     return render_module(options, imports, body)
 
 
-def render_errors(ir: ClientIr, options: PythonClientOptions) -> str:
+def render_errors(
+    ir: ClientIr, options: PythonClientOptions, *, embedded: bool = False
+) -> str:
     imports = Imports(relative_to=options.package)
     imports.add("typing", "Any")
     imports.add("pydantic", "TypeAdapter", "ValidationError")
@@ -220,7 +222,11 @@ def render_errors(ir: ClientIr, options: PythonClientOptions) -> str:
             if error.name is None or error.name in seen:
                 continue
             seen.add(error.name)
-            if error.data is not None:
+            if embedded:
+                imports.add(
+                    "..contracts", "WebSocket" + schema_name(error.code) + "Error"
+                )
+            elif error.data is not None:
                 imports.add("pydantic", "TypeAdapter")
                 imports.add(f"{options.package}.models", *model_names(error.data))
             errors.append(error)
@@ -228,6 +234,7 @@ def render_errors(ir: ClientIr, options: PythonClientOptions) -> str:
         "python/errors.py.j2",
         filters=template_filters(imports, options).mapping(),
         errors=errors,
+        embedded=embedded,
     )
     body = collapse_blank_lines(body.lstrip("\n"))
     return render_module(options, imports, body)

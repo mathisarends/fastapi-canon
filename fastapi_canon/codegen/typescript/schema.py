@@ -1,20 +1,25 @@
 import json
 import re
-from typing import Any, Literal
+from typing import Any, Literal, NamedTuple
 from urllib.parse import unquote
 
 from pydantic import JsonValue
 
 from fastapi_canon.codegen.errors import ClientNameError, UnsupportedContractError
+from fastapi_canon.codegen.features import Features
 from fastapi_canon.codegen.identifiers import schema_name, typescript_fields
 from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.codegen.openapi import resolve_pointer, resolve_ref
 from fastapi_canon.codegen.schema_emitter import SchemaEmitter
-from fastapi_canon.codegen.templating import template_environment
 
 _SCHEMA_SUFFIX = {"form": "Form", "input": "Input", "output": ""}
 
 type SchemaUse = Literal["input", "output", "form"]
+
+
+class Declaration(NamedTuple):
+    source: str
+    dependencies: frozenset[str]
 
 
 class SchemaTypes:
@@ -26,16 +31,19 @@ class SchemaTypes:
             "components": {**document.get("components", {}), "schemas": models.schemas},
         }
         self.references = 0
+        self._dependencies: set[str] = set()
         self.brands: dict[str, str] = {}
         self._extra: dict[str, tuple[str, SchemaUse]] = {}
         self._directional = _directional_schemas(models.schemas)
 
-    def definitions(self) -> str:
-        lines = []
+    def definitions(self, features: Features) -> dict[str, Declaration]:
+        blocks = {}
         models = self.models
         for raw, name in sorted(models.names.items()):
+            self._dependencies.clear()
             schema = models.schemas[raw]
             if base := models.embedded.get(raw):
+                self._dependencies.add(models.names[base])
                 properties = typescript_fields(schema["properties"], owner=name)
                 keys = " | ".join(json.dumps(key) for key in properties.values())
                 shape = (
@@ -44,23 +52,29 @@ class SchemaTypes:
                 )
             else:
                 shape = self.expression(schema, prefix="")
-            lines.append(f"export type {name} = {shape};")
+            blocks[name] = Declaration(
+                f"export type {name} = {shape};", frozenset(self._dependencies)
+            )
         emitted: set[str] = set()
         while pending := sorted(self._extra.keys() - emitted):
             for name in pending:
+                self._dependencies.clear()
                 ref, use = self._extra[name]
+                if ref.startswith("#/components/schemas/"):
+                    raw = (
+                        unquote(ref.split("/")[3]).replace("~1", "/").replace("~0", "~")
+                    )
+                    features.use(name, features.owner(models.names[raw]))
                 shape = self.expression(
                     resolve_pointer(self._document, ref), prefix="", use=use
                 )
-                lines.append(f"export type {name} = {shape};")
+                blocks[name] = Declaration(
+                    f"export type {name} = {shape};", frozenset(self._dependencies)
+                )
             emitted.update(pending)
-        if self.brands:
-            if conflicts := self.brands.keys() & self._extra.keys():
-                raise ClientNameError(f"Brand collides with schema: {min(conflicts)}")
-            env = template_environment("fastapi_canon.codegen", trim_blocks=True)
-            template = env.get_template("app-brands.ts.j2")
-            lines.append(template.render(brands=self.brands).rstrip())
-        return "\n".join(lines or ["export {};"]) + "\n"
+        if conflicts := self.brands.keys() & self._extra.keys():
+            raise ClientNameError(f"Brand collides with schema: {min(conflicts)}")
+        return blocks
 
     def resolve(self, value: Any) -> Any:
         return resolve_ref(self.document, value)
@@ -136,6 +150,7 @@ class SchemaTypes:
             raise UnsupportedContractError(
                 f"Inconsistent x-canon-brand schema for {name}"
             )
+        self._dependencies.add(name)
         self.references += 1
         return name
 
@@ -153,6 +168,7 @@ class SchemaTypes:
             if use == "output" or (
                 use == "input" and parts[2] not in self._directional
             ):
+                self._dependencies.add(base)
                 return base
         else:
             base = schema_name(
@@ -164,6 +180,7 @@ class SchemaTypes:
             use,
         ):
             raise ClientNameError(f"OpenAPI reference names collide at {name}: {ref}")
+        self._dependencies.add(name)
         return name
 
     def _annotations(self, schema: Any) -> set[str]:

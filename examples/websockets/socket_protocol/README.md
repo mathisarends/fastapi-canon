@@ -20,7 +20,7 @@ that id, so several commands can be in flight at once.
 | [`python/calc_client`](python/calc_client) and [`typescript`](typescript) | Generated clients; each contains the session binding |
 
 Add `python` to `PYTHONPATH` to open a `CalcSession` and handle command errors
-from `calc_client.websocket.bindings.calc`.
+from `calc_client.transport.websocket.bindings.calc`.
 
 ```python
 import asyncio

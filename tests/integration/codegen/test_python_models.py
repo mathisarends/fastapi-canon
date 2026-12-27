@@ -40,7 +40,7 @@ def sdk(tmp_path_factory: pytest.TempPathFactory, policy: str) -> ModuleType:
 
 @pytest.mark.parametrize("name", MODELS)
 def test_omitted_fields_take_their_contract_default(sdk: ModuleType, name: str) -> None:
-    settings = getattr(sdk, name).model_validate({"title": "a"})
+    settings = getattr(sdk.settings, name).model_validate({"title": "a"})
     assert settings.model_dump(mode="json", by_alias=True) == {
         "title": "a",
         "retries": 3,
@@ -54,17 +54,17 @@ def test_omitted_fields_take_their_contract_default(sdk: ModuleType, name: str) 
         "tagList": [],
         "owner": str(UUID(int=1)),
     }
-    assert settings.density is sdk.Density.COMFORTABLE
-    assert settings.densities[0] is sdk.Density.COMPACT
-    assert isinstance(settings.theme, sdk.Theme)
-    assert isinstance(settings.themes[0], sdk.Theme)
+    assert settings.density is sdk.settings.Density.COMFORTABLE
+    assert settings.densities[0] is sdk.settings.Density.COMPACT
+    assert isinstance(settings.theme, sdk.settings.Theme)
+    assert isinstance(settings.themes[0], sdk.settings.Theme)
     assert settings.owner == UUID(int=1)
     assert settings.model_fields_set == {"title"}
 
 
 @pytest.mark.parametrize("name", MODELS)
 def test_defaults_are_not_shared_between_models(sdk: ModuleType, name: str) -> None:
-    changed, untouched = (getattr(sdk, name)(title=title) for title in "ab")
+    changed, untouched = (getattr(sdk.settings, name)(title=title) for title in "ab")
     changed.labels["team"] = "web"
     changed.themes.clear()
     changed.theme.name = "blue"
@@ -79,12 +79,14 @@ async def test_requests_send_only_the_fields_the_caller_set(sdk: ModuleType) -> 
         serve(app) as base,
         sdk.Service(base.replace("ws://", "http://")) as api,
     ):
-        saved = await api.settings.save(body=sdk.Settings(title="a", retries=3))
+        saved = await api.settings.save(
+            body=sdk.settings.Settings(title="a", retries=3)
+        )
         assert saved.model_fields_set == {"title", "retries"}
-        assert saved.density is sdk.Density.COMFORTABLE
+        assert saved.density is sdk.settings.Density.COMFORTABLE
         received = await api.settings.received(
-            settings=sdk.SocketSettings(title="a", parent=None),
-            sealed=sdk.SocketSealed(),
+            settings=sdk.settings.SocketSettings(title="a", parent=None),
+            sealed=sdk.settings.SocketSealed(),
         )
         assert received == {
             "settings": ["parent", "title"],
@@ -99,7 +101,7 @@ async def test_requests_send_only_the_fields_the_caller_set(sdk: ModuleType) -> 
 async def test_every_transport_sends_a_tag_with_a_default(
     sdk: ModuleType, tag: dict[str, str]
 ) -> None:
-    envelope = sdk.Envelope(message=sdk.Ping(value=3, **tag))
+    envelope = sdk.settings.Envelope(message=sdk.settings.Ping(value=3, **tag))
     async with (
         asyncio.timeout(15),
         serve(app) as base,
@@ -108,13 +110,13 @@ async def test_every_transport_sends_a_tag_with_a_default(
         assert await api.settings.echo(body=envelope) == ["type", "value"]
         replayed = [fields async for fields in api.settings.replay(body=envelope)]
         assert replayed == [["type", "value"]]
-        ping = sdk.SocketPing(value=3, **tag)
+        ping = sdk.settings.SocketPing(value=3, **tag)
         assert await api.settings.notify(message=ping) == ["type", "value"]
 
 
 @pytest.mark.parametrize("name", ["Ping", "SocketPing"])
 def test_only_the_tag_is_sent_without_being_set(sdk: ModuleType, name: str) -> None:
-    ping = getattr(sdk, name)()
+    ping = getattr(sdk.settings, name)()
     assert ping.model_dump(mode="json", exclude_unset=True) == {"type": "ping"}
     assert ping.value == 1
 
@@ -124,7 +126,7 @@ def test_undeclared_fields_survive_only_when_kept(
     sdk: ModuleType, policy: str, name: str
 ) -> None:
     received = {"title": "a", "future": {"n": [1]}, "theme": {"name": "x", "hue": 7}}
-    model = getattr(sdk, name).model_validate(received)
+    model = getattr(sdk.settings, name).model_validate(received)
     declared = {"title": "a", "theme": {"name": "x"}}
     expected = received if policy == "keep" else declared
     assert model.model_dump(exclude_unset=True) == expected
@@ -133,7 +135,7 @@ def test_undeclared_fields_survive_only_when_kept(
 @pytest.mark.parametrize("name", ["Sealed", "SocketSealed"])
 def test_closed_models_reject_undeclared_fields(sdk: ModuleType, name: str) -> None:
     with pytest.raises(ValueError, match="Extra inputs are not permitted"):
-        getattr(sdk, name).model_validate({"future": 1})
+        getattr(sdk.settings, name).model_validate({"future": 1})
 
 
 async def test_a_loaded_resource_is_sent_back_with_its_undeclared_fields(
@@ -150,7 +152,7 @@ async def test_a_loaded_resource_is_sent_back_with_its_undeclared_fields(
         httpx2.AsyncClient(transport=httpx2.MockTransport(answer)) as http,
         sdk.Service("http://test", http_client=http) as api,
     ):
-        loaded = await api.settings.save(body=sdk.Settings(title="a"))
+        loaded = await api.settings.save(body=sdk.settings.Settings(title="a"))
         await api.settings.save(body=loaded)
     assert sent[1] == (resource if policy == "keep" else {"title": "a"})
 
@@ -162,13 +164,13 @@ def test_type_checkers_see_defaulted_fields_as_present(
     fields = {
         "retries": "int",
         "note": "str | None",
-        "density": "sdk.Density",
-        "theme": "sdk.Theme",
-        "themes": "list[sdk.Theme]",
+        "density": "sdk.settings.Density",
+        "theme": "sdk.settings.Theme",
+        "themes": "list[sdk.settings.Theme]",
         "owner": "UUID",
     }
     checks = "\n".join(
-        f"    assert_type(sdk.{name}(title='a').{field}, {annotation})"
+        f"    assert_type(sdk.settings.{name}(title='a').{field}, {annotation})"
         for name in MODELS
         for field, annotation in fields.items()
     )

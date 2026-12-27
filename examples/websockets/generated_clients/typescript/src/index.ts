@@ -9,18 +9,9 @@ export type {
   ClientAuth,
   AuthContext,
   AuthCredentials,
-} from "./runtime/auth.js";
-export type * from "./models.js";
+} from "./transport/auth.js";
 export { problemFrom } from "./problems.js";
-export type {
-  ProblemByCode,
-  BrowserScreencastStartProblem,
-  BrowserTabsOpenProblem,
-  TasksCreateProblem,
-  TasksDeleteProblem,
-  TasksListProblem,
-  TasksUpdatedProblem,
-} from "./problems.js";
+export type { ProblemByCode } from "./problems.js";
 export {
   ApiError,
   ProblemError,
@@ -28,7 +19,7 @@ export {
   TransportError,
   type Problem,
   type ValidationIssue,
-} from "./runtime/problem.js";
+} from "./transport/problem.js";
 export type {
   ClientTransport,
   WebSocketClientCall,
@@ -40,7 +31,7 @@ export type {
   ConnectionName,
   Endpoint,
   WebSocketRequestOptions,
-} from "./runtime/websocket/index.js";
+} from "./transport/websocket/index.js";
 export {
   WebSocketError,
   WebSocketConnectError,
@@ -54,5 +45,7 @@ export {
   WebSocketRefusedError,
   WebSocketOpenerError,
   BinaryStreamTimeoutError,
-} from "./runtime/websocket/index.js";
+} from "./transport/websocket/index.js";
 export const problemCodes = {} as const;
+export * as browser from "./browser/index.js";
+export * as tasks from "./tasks/index.js";

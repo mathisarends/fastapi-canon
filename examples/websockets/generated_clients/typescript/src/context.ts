@@ -1,9 +1,9 @@
 import type { createClient } from "./client.js";
-import { sessionAuth, type ClientAuth, type ClientConfig } from "./runtime/auth.js";
-import { connectionVariables, WebSocketClient } from "./runtime/websocket/client.js";
-import { WebSocketRenewals } from "./runtime/websocket/core.js";
-import type { WebSocketConnectionState } from "./runtime/websocket/index.js";
-import { resolveSocketEndpoint, type SocketInfo, type SocketVariables } from "./runtime/websocket/sockets.js";
+import { sessionAuth, type ClientAuth, type ClientConfig } from "./transport/auth.js";
+import { connectionVariables, WebSocketClient } from "./transport/websocket/client.js";
+import { WebSocketRenewals } from "./transport/websocket/core.js";
+import type { WebSocketConnectionState } from "./transport/websocket/index.js";
+import { resolveSocketEndpoint, type SocketInfo, type SocketVariables } from "./transport/websocket/sockets.js";
 
 export interface ClientOptions extends ClientConfig {
   auth?: ClientAuth;

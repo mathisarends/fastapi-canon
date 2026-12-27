@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ApiError, createClient, HttpError, HttpTimeoutError, ProblemError, ProtocolError, EventStreamParseError, TransportError } from "../../../examples/sse/agent_runs/generated/src/index.js";
-import { parseSSE, stream, appendQuery, setHeader } from "../../../examples/sse/agent_runs/generated/src/runtime/sse/transport/sse.js";
+import { parseSSE, stream, appendQuery, setHeader } from "../../../examples/sse/agent_runs/generated/src/transport/sse/transport/sse.js";
 
 const encoder = new TextEncoder();
 

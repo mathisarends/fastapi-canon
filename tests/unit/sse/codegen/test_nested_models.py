@@ -10,8 +10,8 @@ from fastapi_canon.codegen.openapi import (
     validate_contract,
 )
 from fastapi_canon.sse.codegen import build_ir
-from tests.fixtures.sse.generated_python import Client
-from tests.fixtures.sse.generated_python.models import (
+from tests.fixtures.sse.generated_python import (
+    Client,
     FixtureEvent,
     Metadata,
     MetadataMode,

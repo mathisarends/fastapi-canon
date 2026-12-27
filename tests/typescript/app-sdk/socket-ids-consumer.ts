@@ -1,5 +1,6 @@
-import { ChannelId, createClient } from "@example/api";
-import type { ChannelId as ModelId } from "@example/api/models";
+import { createClient } from "@example/api";
+import { ChannelId } from "@example/api/channels";
+import type { ChannelId as ModelId } from "@example/api/channels";
 
 export async function current(api: ReturnType<typeof createClient>) {
   const id: ModelId = await api.channels.current();

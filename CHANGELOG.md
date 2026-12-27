@@ -6,6 +6,15 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Regenerate both SDKs with `fastapi-canon generate`. Keep the root client and
+calls such as `api.projects.get(...)`. Import feature types and errors from
+`projects_client.projects` in Python or `@example/projects/projects` in
+TypeScript. Replace `ProjectsApi` with `ProjectsClient`, `ProjectsGetErrors`
+with `GetErrors` and `ProjectsGetProblem` with `GetProblem`. Import shared
+types from the nearest common package. Replace imports from `api`, `models`
+and transport internals with the [public imports](docs/06-codegen.md#one-python-package).
+Reinstall the `codegen` extra to include the Python formatter.
+
 For [WebRTC](docs/11-webrtc.md), handle both 1000 and 1001 as clean relay
 closures and keep their reasons. After acceptance, check for the declared error
 code in the close reason instead of treating every peer exception as

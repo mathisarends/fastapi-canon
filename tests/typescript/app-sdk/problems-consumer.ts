@@ -1,9 +1,9 @@
 import {
   type Client,
-  type TasksGetProblem,
-  type TasksDeleteProblem,
   type HealthProblem,
 } from "@example/api";
+
+import type { DeleteProblem, GetProblem } from "@example/api/tasks";
 
 declare const health: HealthProblem;
 health satisfies never;
@@ -11,12 +11,12 @@ health satisfies never;
 export function handle(api: Client, error: unknown) {
   const empty: null = api.health.problemFrom(error);
   const problem = api.tasks.get.problemFrom(error);
-  const get: TasksGetProblem | null = problem;
-  const deletion: TasksDeleteProblem | null =
+  const get: GetProblem | null = problem;
+  const deletion: DeleteProblem | null =
     api.tasks.delete.problemFrom(error);
   if (deletion?.code === "task_locked") {
     // @ts-expect-error The get operation does not declare task_locked.
-    const leaked: TasksGetProblem = deletion;
+    const leaked: GetProblem = deletion;
     return deletion.status satisfies 409;
   }
   if (!problem) throw error;

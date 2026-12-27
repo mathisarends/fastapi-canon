@@ -14,7 +14,7 @@ from fastapi_canon.errors import ConfigurationError
 
 @pytest.mark.parametrize(
     ("language", "package", "runtime_path"),
-    [("python", "projects/client", "."), ("typescript", ".", "src/runtime")],
+    [("python", "projects/client", "transport"), ("typescript", ".", "src/transport")],
 )
 @pytest.mark.parametrize(
     ("transports", "operations"),
@@ -69,8 +69,8 @@ import asyncio
 from sdk.projects import client
 from sdk.projects.client import ProjectsClient
 
-assert "WebSocketProjectMissingError" in client.__all__
-assert "ProjectsCancelParams" in client.__all__
+assert "WebSocketProjectMissingError" in client.projects.__all__
+assert "ProjectsCancelParams" in client.projects.__all__
 assert "RequestOptions" in client.__all__
 assert len(client.__all__) == len(set(client.__all__))
 assert all(hasattr(client, name) for name in client.__all__)
@@ -164,7 +164,7 @@ model-names = {"Project" = "PublicProject"}
     generate(config)
     manifest = json.loads((tmp_path / "sdk/.canon-app-sdk.json").read_bytes())
     assert manifest["operations"]["http:projects.get"]["client"] == "catalog.byId"
-    types = (tmp_path / "sdk/src/models.ts").read_text()
+    types = (tmp_path / "sdk/src/catalog/models.ts").read_text()
     assert "PublicProject" in types
     assert "ProjectEvent" not in types
 
@@ -226,7 +226,7 @@ def test_python_target_embeds_custom_socket_bindings(tmp_path: Path) -> None:
         )
     )
     generate(config)
-    root = tmp_path / "sdk/projects/client/websocket"
+    root = tmp_path / "sdk/projects/client/transport/websocket"
     assert "class CalcSession" in (root / "bindings/calc.py").read_text()
     assert "CalcSession" in (root / "namespaces/calculator.py").read_text()
     assert generate(config, offline=True, check=True)[1].status == "current"
@@ -239,7 +239,9 @@ def test_only_websocket_targets_reserve_connection_types(tmp_path: Path) -> None
         'transports = ["http"]\nmodel-names = {Project = "Endpoint"}',
     )
     generate(load_config(path))
-    assert "export type Endpoint" in (tmp_path / "sdk/src/models.ts").read_text()
+    assert (
+        "export type Endpoint" in (tmp_path / "sdk/src/projects/models.ts").read_text()
+    )
     path.write_text(path.read_text().replace('["http"]', '["http", "websocket"]'))
     with pytest.raises(ClientNameError, match="Endpoint"):
         generate(load_config(path))
@@ -253,7 +255,7 @@ def test_explicit_transport_needs_its_own_contract(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["Project", "ProjectsApi", "ApiError", "Root", "AsyncDisposable", "interface"],
+    ["Project", "ClientOptions", "ApiError", "Root", "AsyncDisposable", "interface"],
 )
 def test_typescript_client_name_cannot_hide_imports_or_exports(
     tmp_path: Path, name: str

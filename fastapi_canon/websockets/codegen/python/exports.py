@@ -35,6 +35,7 @@ def render_package_init(
     client_name: str,
     *,
     nodes: tuple[NamespaceViewNode, ...],
+    embedded: bool = False,
 ) -> str:
     imports = Imports(relative_to=options.package)
     imports.add(
@@ -95,14 +96,22 @@ def render_package_init(
             "TransportError",
         ]
     )
+    if embedded:
+        options_types = (
+            "WebSocketAdapter",
+            "WebSocketOptions",
+            "WebSocketStateHandler",
+        )
+        imports.add(f"{options.package}.client", *options_types)
+        exported.extend(options_types)
     error_names = [schema_name(name) + "Error" for name in named_error_codes(ir)]
-    if error_names:
+    if error_names and not embedded:
         imports.add(f"{options.package}.errors", *error_names)
         exported.extend(error_names)
     declaration_names = [
         schema_name(declaration.name) for declaration in ir.declarations
     ]
-    if declaration_names:
+    if declaration_names and not embedded:
         imports.add(options.package, "models")
         imports.add(f"{options.package}.models", *declaration_names)
         exported.extend([*declaration_names, "models"])

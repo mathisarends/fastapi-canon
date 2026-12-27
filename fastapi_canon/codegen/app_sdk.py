@@ -7,12 +7,12 @@ from typing import Any
 
 from fastapi_canon.errors import ConfigurationError
 
-from .metadata import GenerationMetadata
+from . import GenerationMetadata, Rendering, TargetConfig
+from .features import SdkInputs
 from .models import SdkModels, require_discriminator_tags
 from .operation_problems import operation_problems
 from .operations import SdkOperations
 from .python import python_files
-from .registry import Rendering, TargetConfig
 from .streams import sdk_streams
 from .typescript import typescript_files
 from .writer import json_file, write_generated_files
@@ -70,24 +70,9 @@ class AppSdkGenerator:
         streams = sdk_streams(
             target, models.transport_document(documents["openapi"]), generation
         )
-        if target.language == "python":
-            files = python_files(
-                target,
-                documents,
-                contract=contracts / "openrpc.json",
-                streams=streams.contract,
-                catalog=models,
-                names=names,
-            )
-        else:
-            files = typescript_files(
-                target,
-                documents,
-                contract=contracts / "openrpc.json",
-                streams=streams,
-                models=models,
-                names=names,
-            )
+        inputs = SdkInputs(models=models, names=names, streams=streams)
+        render = python_files if target.language == "python" else typescript_files
+        files = render(target, documents, inputs, contract=contracts / "openrpc.json")
         names.validate()
         manifest = _MANIFEST
         if target.language == "python":

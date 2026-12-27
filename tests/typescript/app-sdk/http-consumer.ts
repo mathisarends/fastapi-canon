@@ -1,9 +1,8 @@
+import type { Echo, Record as PublicRecord } from "@example/api/wire";
 import {
   createClient,
   HttpTimeoutError,
   TransportError,
-  type Echo,
-  type Record as PublicRecord,
 } from "@example/api";
 
 export async function upload(

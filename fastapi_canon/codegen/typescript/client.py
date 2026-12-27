@@ -2,11 +2,10 @@ from pathlib import Path
 from typing import Any
 
 from fastapi_canon.codegen import TargetConfig
-from fastapi_canon.codegen.models import SdkModels
-from fastapi_canon.codegen.operations import SdkOperations
-from fastapi_canon.codegen.streams import SdkStreams
+from fastapi_canon.codegen.features import Features, SdkInputs
 
 from .contracts import render_transports
+from .features import feature_files
 from .namespace import namespace
 from .namespaces import namespaces
 from .package import index_module, package_files
@@ -17,12 +16,13 @@ from .schema import SchemaTypes
 def typescript_files(
     target: TargetConfig,
     documents: dict[str, Any],
+    inputs: SdkInputs,
     *,
     contract: Path,
-    streams: SdkStreams,
-    models: SdkModels,
-    names: SdkOperations,
 ) -> dict[str, str]:
+    names = inputs.names
+    models = inputs.models
+    streams = inputs.streams
     models.validate_typescript_client(target.client_name)
     types = SchemaTypes(documents["openapi"], models)
     transports = render_transports(
@@ -39,13 +39,17 @@ def typescript_files(
         name + "Problem": names.problems[source]
         for name, source in sorted(names.problem_names.items())
     }
-    definitions = types.definitions()
+    features = Features(documents, models, names)
+    for name, source in transports.stream_sources.items():
+        features.use(name, features.operations[source][:-1])
+    slices = feature_files(features, types, names, transports=transports)
+    root = slices.pop("src/index.ts")
     return {
         **transports.files,
-        **package_files(target.package_name, bindings=bool(target.bindings)),
+        **package_files(target.package_name, features, bindings=bool(target.bindings)),
         **namespaces(tree, client_name=target.client_name),
-        **runtime_files(transports.flags, models, documents, problems=problems),
-        "src/models.ts": definitions,
+        **runtime_files(transports.flags, models, documents, problems=bool(problems)),
+        **slices,
         "src/index.ts": index_module(
             documents,
             transports,
@@ -53,5 +57,6 @@ def typescript_files(
             brands=set(types.brands),
             client_name=target.client_name,
             problems=tuple(problems),
-        ),
+        )
+        + root,
     }

@@ -2,6 +2,7 @@ import re
 from typing import Any
 
 from fastapi_canon.codegen.errors import ClientNameError
+from fastapi_canon.codegen.features import Features, directory
 from fastapi_canon.codegen.identifiers import typescript_identifier as identifier
 from fastapi_canon.codegen.models import VIEWER_TYPES, SdkModels, websocket_types
 from fastapi_canon.codegen.problems import websocket_errors
@@ -63,14 +64,11 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
         ),
         *import_lines(
             ["ClientAuth", "AuthContext", "AuthCredentials"],
-            "./runtime/auth.js",
+            "./transport/auth.js",
             "export type",
         ),
-        'export * from "./models.js";'
-        if brands
-        else 'export type * from "./models.js";',
         'export { problemFrom } from "./problems.js";',
-        *import_lines(["ProblemByCode", *problems], "./problems.js", "export type"),
+        *import_lines(["ProblemByCode"], "./problems.js", "export type"),
         *import_lines(
             [
                 "ApiError",
@@ -80,30 +78,23 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
                 "type Problem",
                 "type ValidationIssue",
             ],
-            "./runtime/problem.js",
+            "./transport/problem.js",
             "export",
         ),
     ]
     if "http" in transports.flags:
-        lines.append('export type { HttpOptions } from "./runtime/http.js";')
+        lines.append('export type { HttpOptions } from "./transport/http.js";')
     if transports.flags.intersection({"http", "sse"}):
         lines += import_lines(
             ["HttpError", "HttpTimeoutError", "isHttpError"],
-            "./runtime/http-errors.js",
+            "./transport/http-errors.js",
             "export",
         )
     if "sse" in transports.flags:
         lines += import_lines(
             ["EventStreamError", "EventStreamParseError"],
-            "./runtime/http-errors.js",
+            "./transport/http-errors.js",
             "export",
-        )
-        if transports.stream_enums:
-            lines += import_lines(
-                transports.stream_enums, "./runtime/sse/types.js", "export"
-            )
-        lines += import_lines(
-            sorted(transports.stream_types), "./runtime/sse/index.js", "export type"
         )
     if websocket:
         lines += import_lines(
@@ -111,21 +102,20 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
                 *websocket_types(dedicated_only="dedicated_only" in transports.flags),
                 "WebSocketRequestOptions",
             ],
-            "./runtime/websocket/index.js",
+            "./transport/websocket/index.js",
             "export type",
         )
         lines += import_lines(
             [
                 *websocket_errors(transports.flags),
-                *(f"{name} as WebSocket{name}" for name in transports.websocket_errors),
             ],
-            "./runtime/websocket/index.js",
+            "./transport/websocket/index.js",
             "export",
         )
     if "webrtc" in transports.flags:
         lines += import_lines(
             ["WebRtcError", *(f"type {name}" for name in viewer_types)],
-            "./runtime/webrtc.js",
+            "./transport/webrtc.js",
             "export",
         )
     codes: dict[str, str] = {}
@@ -161,16 +151,24 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
     return "\n".join(lines) + "\n"
 
 
-def package_files(name: object, *, bindings: bool) -> dict[str, str]:
+def package_files(
+    name: object, features: Features, *, bindings: bool
+) -> dict[str, str]:
     if (
         not isinstance(name, str)
         or not re.fullmatch(r"(?:@[a-z0-9][a-z0-9._-]*/)?[a-z0-9][a-z0-9._-]*", name)
         or len(name) > 214
     ):
         raise ConfigurationError(f"Invalid SDK package-name: {name!r}")
-    exports = {".": "./dist/index.js", "./models": "./dist/models.js"}
+    exports: dict[str, Any] = {}
+    for path in sorted(features.children):
+        base = "./dist/" + directory(path) + "index"
+        exports[("/".join((".", *path)))] = {
+            "types": base + ".d.ts",
+            "import": base + ".js",
+        }
     if bindings:
-        exports["./bindings/*"] = "./dist/runtime/websocket/bindings/*.js"
+        exports["./bindings/*"] = "./dist/transport/websocket/bindings/*.js"
     return {
         "package.json": json_file(
             {

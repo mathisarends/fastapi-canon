@@ -7,11 +7,9 @@ from examples.sse.agent_runs.generated_python import (
     HttpError,
     Problem,
     ProblemError,
-    TransportError,
-)
-from examples.sse.agent_runs.generated_python.models import (
     RequestValidationProblem,
     StreamRunEventsErrorBody,
+    TransportError,
 )
 
 

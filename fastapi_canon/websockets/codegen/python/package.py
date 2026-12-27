@@ -23,6 +23,7 @@ def render_files(
     options: PythonClientOptions,
     *,
     shared_models: frozenset[str] = frozenset(),
+    embedded: bool = False,
 ) -> dict[str, str]:
     view = client_view(ir)
     client_name = options.client_name or default_client_name(ir.title)
@@ -32,7 +33,7 @@ def render_files(
     )
     files = {
         "__init__.py": render_package_init(
-            ir, options, client_name, nodes=view.children
+            ir, options, client_name, nodes=view.children, embedded=embedded
         ),
         **render_runtime(ir, options),
         "client.py": render_client(
@@ -47,7 +48,7 @@ def render_files(
         files["models.py"] = render_models(ir, options, shared_models)
     if ir.operations or ir.message_streams:
         files["routes.py"] = render_routes(ir, options)
-    files["errors.py"] = render_errors(ir, options)
+    files["errors.py"] = render_errors(ir, options, embedded=embedded)
     if ir.connections:
         files["endpoints.py"] = render_endpoints(ir, options)
     if ir.binary_streams:

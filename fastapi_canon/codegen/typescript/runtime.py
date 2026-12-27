@@ -14,30 +14,30 @@ def runtime_files(
     models: SdkModels,
     documents: dict[str, Any],
     *,
-    problems: dict[str, tuple[str, ...]],
+    problems: bool,
 ) -> dict[str, str]:
     env = template_environment("fastapi_canon.codegen", trim_blocks=True)
     files = {
         "src/context.ts": env.get_template("app-context.ts.j2").render(flags=flags),
-        **problem_files(models, problems),
-        "src/runtime/auth.ts": env.get_template("app-auth.ts.j2").render(flags=flags),
-        "src/runtime/fields.ts": fields_module(documents),
+        **problem_files(models, operations=problems),
+        "src/transport/auth.ts": env.get_template("app-auth.ts.j2").render(flags=flags),
+        "src/transport/fields.ts": fields_module(documents),
     }
     if "http" in flags:
-        files["src/runtime/http.ts"] = env.get_template("app-http.ts").render()
+        files["src/transport/http.ts"] = env.get_template("app-http.ts").render()
     if flags & {"http", "webrtc", "websocket"}:
-        files["src/runtime/url.ts"] = env.get_template("app-url.ts").render()
+        files["src/transport/url.ts"] = env.get_template("app-url.ts").render()
     if "http" in flags or "sse" in flags:
-        files["src/runtime/http-errors.ts"] = (
+        files["src/transport/http-errors.ts"] = (
             resource_files("fastapi_canon.sse.codegen")
             .joinpath("templates/errors.ts")
             .read_text(encoding="utf-8")
         )
     if "webrtc" in flags:
-        files["src/runtime/webrtc.ts"] = env.get_template("app-webrtc.ts").render()
-        files["src/runtime/negotiation.ts"] = env.get_template(
+        files["src/transport/webrtc.ts"] = env.get_template("app-webrtc.ts").render()
+        files["src/transport/negotiation.ts"] = env.get_template(
             "app-negotiation.ts"
         ).render()
-        files["src/runtime/media.ts"] = env.get_template("app-media.ts").render()
-        files["src/runtime/video.ts"] = env.get_template("app-video.ts").render()
+        files["src/transport/media.ts"] = env.get_template("app-media.ts").render()
+        files["src/transport/video.ts"] = env.get_template("app-video.ts").render()
     return files

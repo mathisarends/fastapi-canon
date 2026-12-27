@@ -2,7 +2,7 @@ import {
   ProblemError,
   problemFrom as carriedProblem,
   type Problem,
-} from "./runtime/problem.js";
+} from "./transport/problem.js";
 
 /** The declared problem types of each code. */
 export interface ProblemByCode {
@@ -31,10 +31,10 @@ export function problemFrom(error: unknown, code?: string): Problem | null {
   return problem;
 }
 
-function forOperation<P extends Problem>(
+export function forOperation<P extends Problem>(
   ...matches: ((problem: Problem) => problem is P)[]
 ) {
-  return (error: unknown): P | null => {
+  const problemFrom = (error: unknown): P | null => {
     if (!(error instanceof ProblemError)) return null;
     const problem = carriedProblem(error);
     if (!problem) return null;
@@ -43,20 +43,7 @@ function forOperation<P extends Problem>(
     }
     return null;
   };
+
+  return <Call extends (...args: never[]) => unknown>(call: Call) =>
+    Object.assign(call, { problemFrom });
 }
-
-export type BrowserScreencastStartProblem = never;
-export type BrowserTabsOpenProblem = never;
-export type TasksCreateProblem = never;
-export type TasksDeleteProblem = never;
-export type TasksListProblem = never;
-export type TasksUpdatedProblem = never;
-
-export const operations = {
-  BrowserScreencastStartProblem: forOperation<BrowserScreencastStartProblem>(),
-  BrowserTabsOpenProblem: forOperation<BrowserTabsOpenProblem>(),
-  TasksCreateProblem: forOperation<TasksCreateProblem>(),
-  TasksDeleteProblem: forOperation<TasksDeleteProblem>(),
-  TasksListProblem: forOperation<TasksListProblem>(),
-  TasksUpdatedProblem: forOperation<TasksUpdatedProblem>(),
-};

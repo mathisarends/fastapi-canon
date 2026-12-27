@@ -22,9 +22,7 @@ class HttpProblem(NamedTuple):
     required: list[str]
 
 
-def problem_files(
-    models: SdkModels, operations: dict[str, tuple[str, ...]]
-) -> dict[str, str]:
+def problem_files(models: SdkModels, *, operations: bool) -> dict[str, str]:
     variants = _variants(models)
     declared: dict[str, list[str]] = {}
     http = {}
@@ -36,14 +34,13 @@ def problem_files(
             assert uri is not None
             http[uri] = HttpProblem(variant.code, variant.status, variant.required)
     problems = {code: " | ".join(types) for code, types in sorted(declared.items())}
-    local = {name: [variants[raw] for raw in keys] for name, keys in operations.items()}
     env = template_environment("fastapi_canon.codegen", trim_blocks=True)
     env.filters["identifier"] = typescript_identifier
     return {
         "src/problems.ts": env.get_template("app-problems.ts.j2").render(
-            problems=problems, variants=variants.values(), operations=local
+            problems=problems, variants=variants.values(), operations=operations
         ),
-        "src/runtime/problem.ts": env.get_template("problem.ts.j2").render(
+        "src/transport/problem.ts": env.get_template("problem.ts.j2").render(
             http_problems=http
         ),
     }

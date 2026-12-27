@@ -138,7 +138,7 @@ HTTP calls and SSE streams pass it on unchanged.
 Use the [same ID](22-contracts.md#typed-ids) for HTTP results and WebSocket calls.
 
 ```ts
-import { TaskId } from "@example/projects";
+import { TaskId } from "@example/projects/tasks";
 
 const [recent] = await api.tasks.recent();
 const taskId = recent?.id ?? TaskId.parse(params.taskId);
@@ -168,12 +168,13 @@ project.labels["external_id"]; // dictionary keys stay unchanged
 Calls throw. Handle declared problems locally and rethrow the rest:
 
 ```ts
-import { type TasksGetProblem, problemFrom } from "@example/projects";
+import { problemFrom } from "@example/projects";
+import type { GetProblem } from "@example/projects/tasks";
 
 try {
   return await api.tasks.get({ taskId });
 } catch (error) {
-  const problem: TasksGetProblem | null = api.tasks.get.problemFrom(error);
+  const problem: GetProblem | null = api.tasks.get.problemFrom(error);
   if (!problem) throw error;
   switch (problem.code) {
     case "task_missing":

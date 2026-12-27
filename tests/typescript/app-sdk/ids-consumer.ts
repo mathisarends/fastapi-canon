@@ -1,5 +1,6 @@
-import { createClient, TaskId, TeamKey, TraceId, UserId } from "@example/api";
-import type { TaskId as ModelId } from "@example/api/models";
+import { createClient } from "@example/api";
+import { TaskId, TeamKey, TraceId, UserId } from "@example/api/tasks";
+import type { TaskId as ModelId } from "@example/api/tasks";
 
 export async function read(
   api: ReturnType<typeof createClient>,

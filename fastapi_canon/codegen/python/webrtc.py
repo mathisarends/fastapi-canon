@@ -58,7 +58,11 @@ def _method(session: dict[str, Any], models: PythonModels) -> PythonMethod:
         hint = schema_name(name) + schema_name(wire)
         value = types.parse(schema)
         if isinstance(value, Scalar) and not value.constraints:
-            annotation = models.render_type(value, hint=hint).removeprefix("_formats.")
+            annotation = (
+                models.render_type(value, hint=hint)
+                .removeprefix("_formats.")
+                .removeprefix("_uuid.")
+            )
             if annotation in (*STRING_FORMATS.values(), "JsonValue"):
                 imports.add(annotation)
         else:

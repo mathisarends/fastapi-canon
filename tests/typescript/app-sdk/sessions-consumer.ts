@@ -1,3 +1,5 @@
+import type { JobsUpdatesParams } from "@example/api/jobs";
+import type { TerminalInput } from "@example/api/terminal";
 import {
   createClient,
   WebSocketError,
@@ -5,8 +7,6 @@ import {
   type ClientTransport,
   type WebSocketAdapter,
   type WebSocketRequestOptions,
-  type JobsUpdatesParams,
-  type TerminalInput,
   type TerminalIOFrame,
 } from "@example/api";
 

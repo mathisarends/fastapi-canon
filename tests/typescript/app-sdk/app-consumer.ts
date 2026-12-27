@@ -6,13 +6,15 @@ import {
   WebSocketConnectError,
   WebSocketRemoteError,
   type Problem,
-  type HttpProblem,
-  type ProjectMissingProblem,
-  type ProjectMissingProblemEmbedded,
-  type CancelPayload,
-  type Project,
-  type EventPayload,
 } from "@example/api";
+import type {
+  HttpProblem,
+  ProjectMissingProblem,
+  ProjectMissingProblemEmbedded,
+  CancelPayload,
+  Project,
+  EventPayload,
+} from "@example/api/projects";
 // @ts-expect-error JSON-RPC envelopes stay internal to the transport.
 import type { ProjectsCancelRequest } from "@example/api";
 

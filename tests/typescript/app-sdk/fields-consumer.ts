@@ -1,4 +1,5 @@
-import { createClient, type ProjectInfo, problemFrom } from "@example/api";
+import { createClient, problemFrom } from "@example/api";
+import type { ProjectInfo } from "@example/api/projects";
 
 export async function example(
   api: ReturnType<typeof createClient>,

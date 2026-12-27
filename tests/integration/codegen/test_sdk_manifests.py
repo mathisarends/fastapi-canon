@@ -105,12 +105,12 @@ def test_adoption_stops_before_touching_an_unowned_client_file(tmp_path: Path) -
     old = root / ".fastapi-canon-sse.json"
     old.write_text(json.dumps({"files": ["client.py"]}))
     (root / "client.py").write_text("previous")
-    (root / "models.py").write_text("handwritten")
+    (root / "context.py").write_text("handwritten")
     with pytest.raises(GeneratedOutputError, match="not owned"):
         generate(config)
     assert old.exists()
     assert (root / "client.py").read_text() == "previous"
-    assert (root / "models.py").read_text() == "handwritten"
+    assert (root / "context.py").read_text() == "handwritten"
     assert not (tmp_path / "contracts").exists()
 
 

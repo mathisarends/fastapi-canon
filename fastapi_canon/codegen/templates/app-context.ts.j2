@@ -1,20 +1,20 @@
 import type { createClient } from "./client.js";
-import { sessionAuth, type ClientAuth, type ClientConfig } from "./runtime/auth.js";
+import { sessionAuth, type ClientAuth, type ClientConfig } from "./transport/auth.js";
 {% if "http" in flags %}
-import { createHttp, type Http } from "./runtime/http.js";
+import { createHttp, type Http } from "./transport/http.js";
 {% endif %}
 {% if "webrtc" in flags %}
-import { viewers, type MediaOptions, type ViewerRequest } from "./runtime/webrtc.js";
+import { viewers, type MediaOptions, type ViewerRequest } from "./transport/webrtc.js";
 {% endif %}
 {% if "sse" in flags %}
-import { createClient as createStreams } from "./runtime/sse/client.js";
+import { createClient as createStreams } from "./transport/sse/client.js";
 {% endif %}
 {% if "websocket" in flags %}
-import { {{ "connectionVariables, " if "sockets" in flags else "" }}WebSocketClient } from "./runtime/websocket/client.js";
-import { WebSocketRenewals } from "./runtime/websocket/core.js";
-import type { WebSocketConnectionState } from "./runtime/websocket/index.js";
+import { {{ "connectionVariables, " if "sockets" in flags else "" }}WebSocketClient } from "./transport/websocket/client.js";
+import { WebSocketRenewals } from "./transport/websocket/core.js";
+import type { WebSocketConnectionState } from "./transport/websocket/index.js";
 {% if "sockets" in flags %}
-import { resolveSocketEndpoint, type SocketInfo, type SocketVariables } from "./runtime/websocket/sockets.js";
+import { resolveSocketEndpoint, type SocketInfo, type SocketVariables } from "./transport/websocket/sockets.js";
 {% endif %}
 {% endif %}
 

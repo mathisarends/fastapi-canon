@@ -886,6 +886,7 @@ dependencies = [
 codegen = [
     { name = "jinja2" },
     { name = "jsonschema" },
+    { name = "ruff" },
 ]
 database = [
     { name = "anyio" },
@@ -998,6 +999,7 @@ requires-dist = [
     { name = "pydantic-core", specifier = ">=2.33" },
     { name = "pydantic-settings", marker = "extra == 'settings'", specifier = ">=2.8,<3" },
     { name = "python-multipart", marker = "extra == 'uploads'", specifier = ">=0.0.20,<1" },
+    { name = "ruff", marker = "extra == 'codegen'", specifier = "==0.17.4" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'database'", specifier = ">=2.0.38,<3" },
     { name = "sqlalchemy", extras = ["asyncio"], marker = "extra == 'otel-sqlalchemy'", specifier = ">=2.0,<3" },
     { name = "sqlmodel", marker = "extra == 'sqlmodel'", specifier = ">=0.0.22,<0.1" },

@@ -5,44 +5,24 @@ import asyncio
 import re
 from collections.abc import AsyncGenerator, Mapping, Sequence
 from contextlib import AsyncExitStack, asynccontextmanager
-from enum import Enum
-from functools import cache, partialmethod
+from functools import partialmethod
 from typing import Any, Literal, cast
 from urllib.parse import quote
 
 import {{ http_client }}{{ " as httpx" if http_client != "httpx" else "" }}
-from pydantic import TypeAdapter, ValidationError
+from pydantic import ValidationError
 
 from .auth import AuthContext, AuthSession, ClientAuth
-from .http_errors import PROBLEMS
+from .options import DEFAULT, UNSET, Response, Timeout, adapter, parameter
 from .problem import ApiError, HttpError, ProtocolError, TransportError
+{% if problems %}
+from .registry import PROBLEMS
+{% else %}
+from .problem import PROBLEMS
+{% endif %}
 {% if sse %}
 from .sse.runtime import DEFAULT_TIMEOUT
 {% endif %}
-
-Response = httpx.Response
-
-
-class Unset(Enum):
-    VALUE = 0
-
-
-UNSET = Unset.VALUE
-DEFAULT = UNSET
-type Timeout = float | httpx.Timeout | Unset | None
-
-
-@cache
-def _adapter(annotation: Any) -> TypeAdapter[Any]:
-    return TypeAdapter(annotation)
-
-
-def parameter(annotation: Any, value: object) -> object:
-    if value is None:
-        return None
-    codec = _adapter(annotation)
-    return codec.dump_python(codec.validate_python(value), mode="json")
-
 
 def _segment(value: object) -> str:
     text = _scalar(value)
@@ -104,7 +84,7 @@ def _body(body: Any, body_type: Any, content_type: str) -> dict[str, Any]:
         return {"files": _parts(body)}
     if body_type is UNSET:
         return {"content": body}
-    encoder = _adapter(body_type)
+    encoder = adapter(body_type)
     value = encoder.validate_python(body)
     if media == "application/x-www-form-urlencoded":
         return {
@@ -235,7 +215,7 @@ class Http:
             media = _media(response)
             if media == "application/json" or media.endswith("+json"):
                 try:
-                    return _adapter(_representations(case)[media]).validate_json(
+                    return adapter(_representations(case)[media]).validate_json(
                         response.content
                     )
                 except ValidationError as exc:

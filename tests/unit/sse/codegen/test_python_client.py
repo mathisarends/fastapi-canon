@@ -15,11 +15,12 @@ from examples.sse.agent_runs.generated_python import (
     HttpError,
     ProtocolError,
     RequestOptions,
+    RunEvent,
     RunEventType,
+    RunRequest,
     TransportError,
 )
-from examples.sse.agent_runs.generated_python.models import RunEvent, RunRequest
-from examples.sse.agent_runs.generated_python.sse.runtime import iter_sse
+from examples.sse.agent_runs.generated_python.transport.sse.runtime import iter_sse
 from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.sse.codegen import build_ir, generate_python

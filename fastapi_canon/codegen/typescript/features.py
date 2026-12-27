@@ -1,0 +1,195 @@
+from collections import defaultdict
+from collections.abc import Mapping
+from typing import NamedTuple
+
+from fastapi_canon.codegen.errors import ClientNameError
+from fastapi_canon.codegen.features import FeaturePath, Features, directory
+from fastapi_canon.codegen.identifiers import schema_name
+from fastapi_canon.codegen.operations import SdkOperations
+from fastapi_canon.codegen.templating import template_environment
+
+from .namespaces import client_class, import_lines
+from .schema import Declaration, SchemaTypes
+from .transports import Transports
+
+
+class Module(NamedTuple):
+    path: FeaturePath
+    name: str
+
+    def relative(self, origin: FeaturePath) -> str:
+        root = 0
+        while (
+            root < min(len(origin), len(self.path)) and origin[root] == self.path[root]
+        ):
+            root += 1
+        prefix = "../" * (len(origin) - root) or "./"
+        return prefix + directory(self.path[root:]) + self.name + ".js"
+
+
+def feature_files(
+    features: Features,
+    types: SchemaTypes,
+    names: SdkOperations,
+    *,
+    transports: Transports,
+) -> dict[str, str]:
+    blocks = types.definitions(features)
+    modules: dict[Module, dict[str, Declaration]] = defaultdict(dict)
+    for name, block in blocks.items():
+        kind = "events" if name in features.events else "models"
+        modules[Module(features.owner(name), kind)][name] = block
+    brands: dict[FeaturePath, dict[str, str]] = defaultdict(dict)
+    for name, kind in sorted(types.brands.items()):
+        path = features.owner(name)
+        brands[path][name] = kind
+        modules[Module(path, "models")][name] = Declaration("", frozenset())
+    locations = {}
+    for module, group in modules.items():
+        locations.update(dict.fromkeys(group, module))
+    _errors(modules, features, names, types=types)
+    files = {}
+    contracts = []
+    for module, group in sorted(modules.items()):
+        prefix = "src/" + directory(module.path)
+        ids = brands.get(module.path, {}) if module.name == "models" else {}
+        files[prefix + module.name + ".ts"] = _module(
+            module, group, locations, brands=ids
+        )
+        if module.name != "errors":
+            contracts.extend(
+                import_lines(
+                    sorted(group), module.relative(("transport",)), "export type"
+                )
+            )
+    if contracts:
+        files["src/transport/contracts.ts"] = "\n".join(contracts) + "\n"
+    sockets = _socket_errors(features, types, names)
+    for path in sorted(features.children):
+        files["src/" + directory(path) + "index.ts"] = _index(
+            path,
+            modules,
+            features,
+            types=types,
+            transports=transports,
+            sockets=sockets.get(path, set()),
+        )
+    return files
+
+
+def _errors(
+    modules: dict[Module, dict[str, Declaration]],
+    features: Features,
+    names: SdkOperations,
+    *,
+    types: SchemaTypes,
+) -> None:
+    for source in sorted(names.problem_names.values()):
+        path = features.operations[source][:-1]
+        operation = features.group(source)
+        name = operation + "Problem"
+        members = [types.models.names[raw] for raw in names.problems[source]]
+        shape = " | ".join(members) or "never"
+        checks = ", ".join("is" + model for model in members)
+        module = modules[Module(path, "errors")]
+        if name in module:
+            raise ClientNameError(f"Duplicate operation problem type: {name}")
+        module[name] = Declaration(
+            f"export type {name} = {shape};\n"
+            f"export const with{operation}Errors = forOperation<{name}>({checks});",
+            frozenset(members),
+        )
+
+
+def _module(
+    module: Module,
+    group: Mapping[str, Declaration],
+    locations: Mapping[str, Module],
+    *,
+    brands: dict[str, str],
+) -> str:
+    imports: dict[str, set[str]] = defaultdict(set)
+    blocks = []
+    for _, declaration in sorted(group.items()):
+        for name in declaration.dependencies - group.keys():
+            imports[locations[name].relative(module.path)].add(name)
+        if declaration.source:
+            blocks.append(declaration.source)
+    if brands:
+        env = template_environment("fastapi_canon.codegen", trim_blocks=True)
+        template = env.get_template("app-brands.ts.j2")
+        blocks.append(template.render(brands=brands).strip())
+    lines = []
+    if module.name == "errors":
+        guards = {"forOperation"}
+        for block in group.values():
+            guards.update("is" + name for name in block.dependencies)
+        lines += import_lines(
+            sorted(guards), Module((), "problems").relative(module.path)
+        )
+    for source, symbols in sorted(imports.items()):
+        lines.extend(import_lines(sorted(symbols), source, "import type"))
+    if lines:
+        blocks.insert(0, "\n".join(lines))
+    return "\n\n".join(blocks) + "\n"
+
+
+def _socket_errors(
+    features: Features, types: SchemaTypes, names: SdkOperations
+) -> dict[FeaturePath, set[str]]:
+    exports: dict[FeaturePath, set[str]] = defaultdict(set)
+    models = types.models
+    for source, problems in names.problems.items():
+        if source.startswith("websocket:"):
+            for raw in problems:
+                code = models.schemas[raw]["properties"]["code"]["const"]
+                name = schema_name(code) + "Error"
+                path = features.owner(models.names[raw])
+                exports[path].add(f"{name} as WebSocket{name}")
+    return exports
+
+
+def _index(
+    path: FeaturePath,
+    modules: Mapping[Module, dict[str, Declaration]],
+    features: Features,
+    *,
+    types: SchemaTypes,
+    transports: Transports,
+    sockets: set[str],
+) -> str:
+    lines = []
+    seen = features.children[path].copy()
+    if path:
+        client = client_class(path)
+        seen.add(client)
+        lines.append(f'export type {{ {client} }} from "./client.js";')
+    for kind in ("models", "events", "errors"):
+        names = set(modules.get(Module(path, kind), {}))
+        if duplicate := seen & names:
+            raise ClientNameError(
+                f"Duplicate TypeScript SDK export: {min(duplicate)}."
+                " Set model-names or operation-names"
+            )
+        seen.update(names)
+        for group, statement in (
+            (names & types.brands.keys(), "export"),
+            (names - types.brands.keys() - set(transports.stream_enums), "export type"),
+        ):
+            if group:
+                lines += import_lines(sorted(group), f"./{kind}.js", statement)
+    prefix = "../" * len(path) or "./"
+    if sockets:
+        lines += import_lines(
+            sorted(sockets), f"{prefix}transport/websocket/index.js", "export"
+        )
+    for symbols, filename, mode in (
+        (transports.stream_types, "index", "export type"),
+        (transports.stream_enums, "types", "export"),
+    ):
+        owned = sorted(name for name in symbols if features.owner(name) == path)
+        if owned:
+            lines += import_lines(owned, f"{prefix}transport/sse/{filename}.js", mode)
+    for child in sorted(features.children[path]):
+        lines.append(f'export * as {child} from "./{child}/index.js";')
+    return "".join(line + "\n" for line in lines)

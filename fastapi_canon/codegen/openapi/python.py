@@ -174,6 +174,7 @@ class PythonModels:
                                 " = Field(init=False)"
                                 "  # pyright: ignore["
                                 "reportIncompatibleVariableOverride]"
+                                " -- Pydantic supports typed extras"
                             )
                         if nonnullable_optional:
                             args = ", ".join(
@@ -232,6 +233,8 @@ class PythonModels:
             imports.append("from typing import Any as _Any, cast as _cast")
         if pydantic_names:
             imports.extend(["", "from pydantic import " + ", ".join(pydantic_names)])
+        if self.native_formats and "_uuid." in text:
+            imports.append("import uuid as _uuid")
         if self.native_formats and "_formats." in text:
             imports.extend(["", "from . import formats as _formats"])
         return (
@@ -268,7 +271,8 @@ class PythonModels:
                 annotation = _SCALAR_ANNOTATIONS[name]
                 native = ""
                 if self.native_formats and type_.format in STRING_FORMATS:
-                    native = "_formats." + STRING_FORMATS[type_.format]
+                    module = "_uuid" if type_.format == "uuid" else "_formats"
+                    native = f"{module}.{STRING_FORMATS[type_.format]}"
                 if constraints:
                     if name == "string" and any(
                         key == "pattern" for key, _ in constraints

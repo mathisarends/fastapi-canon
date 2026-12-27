@@ -153,7 +153,7 @@ output = "typescript_sdk"
     if args.runtime in {"all", "python"}:
         sys.path.insert(0, str(directory))
         sdk = importlib.import_module("python_sdk")
-        runtime = importlib.import_module("python_sdk.sse.runtime")
+        runtime = importlib.import_module("python_sdk.transport.sse.runtime")
 
         class Bytes(httpx.AsyncByteStream):
             def __init__(self, chunks):

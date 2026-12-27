@@ -72,7 +72,7 @@ async def test_python_webrtc_opens_a_typed_peer_and_releases_it(
             camera_id=77, quality="hd", tag=["a b", "a&b"]
         ) as camera:
             assert await anext(camera.events()) == Offer(sdp="77 hd ['a b', 'a&b']")
-        with pytest.raises(video_sdk.SessionsVideoErrors) as denied:
+        with pytest.raises(video_sdk.sessions.VideoErrors) as denied:
             async with api.sessions.video(session_id="busy"):
                 pytest.fail("admission should have failed")
         assert isinstance(denied.value, video_sdk.WebRTCVideoUnavailableError)

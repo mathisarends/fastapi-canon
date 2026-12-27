@@ -7,7 +7,6 @@ from typing import Any
 from fastapi_canon.codegen import (
     TargetConfig,
     UnsupportedContractError,
-    pascal_case,
     python_identifier as parameter,
 )
 from fastapi_canon.codegen.models import SdkModels
@@ -24,7 +23,6 @@ from fastapi_canon.websockets.codegen.ir import (
     SocketDecl,
     call_inputs,
     connect_variables,
-    named_error_codes,
 )
 from fastapi_canon.websockets.codegen.options import load_binding
 from fastapi_canon.websockets.codegen.python import (
@@ -37,7 +35,7 @@ from fastapi_canon.websockets.codegen.python import (
 )
 
 from .http import PythonMethod, mapping, python_string
-from .transports import PROBLEM_EXPORTS, PythonTransports, exports, stream_transport
+from .transports import PythonTransports, stream_transport
 
 
 def render_transports(
@@ -96,9 +94,6 @@ def websocket_transport(
     if ir.sockets:
         transports.flags.add("sockets")
     shared = frozenset(models.declarations.keys() & catalog.websocket_names().keys())
-    transports.websocket_errors = tuple(
-        pascal_case(code) + "Error" for code in named_error_codes(ir)
-    )
     files = render_files(
         ir,
         PythonClientOptions(
@@ -109,14 +104,9 @@ def websocket_transport(
             keep_unknown_fields=target.unknown_fields == "keep",
         ),
         shared_models=shared,
+        embedded=True,
     )
-    files["internal/problem.py"] = exports("...problem", PROBLEM_EXPORTS)
-    for name, text in files.items():
-        transports.files[f"websocket/{name}"] = text
-    exported = {
-        d.name: pascal_case(d.name) for d in ir.declarations if d.name not in shared
-    }
-    transports.websocket_exports.update(exported)
+    _embed_runtime(transports, files)
     variables = {item.name: item.call_variables for item in ir.connections}
     for op in chain[RouteDecl | MessageStreamDecl | BinaryStreamDecl | SocketDecl](
         ir.operations, ir.message_streams, ir.binary_streams, ir.sockets
@@ -167,3 +157,14 @@ def _url_method(op: SocketDecl, path: tuple[str, ...]) -> PythonMethod:
             for group in groups
         ),
     )
+
+
+def _embed_runtime(transports: PythonTransports, files: dict[str, str]) -> None:
+    files.pop("internal/problem.py", None)
+    for name, text in files.items():
+        if name.startswith("internal/"):
+            text = text.replace("from .problem import ", "from ...problem import ")
+        if name != "models.py":
+            text = text.replace("from ..models import ", "from ...contracts import ")
+            text = text.replace("from .models import ", "from ..contracts import ")
+        transports.files[f"websocket/{name}"] = text
