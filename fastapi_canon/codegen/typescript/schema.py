@@ -84,7 +84,7 @@ class SchemaTypes:
         if node.pop("nullable", False):
             return {"anyOf": [node, {"type": "null"}]}
         if "x-canon-brand" in node:
-            return self._brand(node)
+            return self.brand(node)
         if "properties" in node:
             hidden = "writeOnly" if use == "output" else "readOnly"
             names = typescript_fields(
@@ -117,7 +117,7 @@ class SchemaTypes:
             return {"allOf": [*parts, node]}
         return node
 
-    def _brand(self, node: dict[str, Any]) -> str:
+    def brand(self, node: dict[str, Any]) -> str:
         name = node["x-canon-brand"]
         if (
             not isinstance(name, str)

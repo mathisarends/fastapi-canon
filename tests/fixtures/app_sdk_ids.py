@@ -1,3 +1,5 @@
+from collections.abc import AsyncIterator
+from dataclasses import dataclass
 from typing import Annotated, NewType
 from uuid import UUID
 
@@ -31,6 +33,12 @@ class Assignment(BaseModel):
     owner: UserId = Field(
         validation_alias="assign_to", serialization_alias="assigned_to"
     )
+
+
+@dataclass(frozen=True, slots=True)
+class Link:
+    task_id: TaskId
+    owners: list[UserId | None]
 
 
 tasks = Router(namespace="tasks")
@@ -69,4 +77,69 @@ async def recent() -> TaskIds:
     return []
 
 
+@tasks.post("/link")
+async def link(body: Link) -> Link:
+    return body
+
+
+@tasks.ws.method()
+async def select(task_id: TaskId, team: TeamKey | None = None) -> TaskId:
+    return task_id
+
+
+@tasks.ws.method()
+async def owners() -> list[UserId | None]:
+    return [UserId(7), None]
+
+
+@tasks.ws.method()
+async def follow(link: Link) -> TaskId:
+    return link.task_id
+
+
+@tasks.ws.stream()
+async def changes(task_id: TaskId) -> AsyncIterator[TaskId]:
+    yield task_id
+
+
+@tasks.socket("/tasks/{task_id}/watch")
+async def watch(message: Link, task_id: TaskId) -> User:
+    return User(id=message.owners[0] or UserId(7))
+
+
+@tasks.socket("/tasks/echo")
+async def echo(message: TaskId) -> TaskId:
+    return message
+
+
 app = Composition(features=[Feature(name="tasks", routers=[tasks])]).build(FastAPI())
+
+ChannelId = NewType("ChannelId", str)
+channels = Router(namespace="channels")
+
+
+@channels.ws.method()
+async def current() -> ChannelId:
+    return ChannelId("main")
+
+
+only = Composition(features=[Feature(name="channels", routers=[channels])]).build(
+    FastAPI()
+)
+
+mixed = Router(namespace="mixed")
+
+
+@mixed.ws.method()
+async def resolve(key: TaskId | UserId) -> dict[TeamKey, TaskId]:
+    return {TeamKey("team"): TaskId(key)}
+
+
+@mixed.ws.method()
+async def pair() -> tuple[TaskId, UserId]:
+    return TaskId(1), UserId(7)
+
+
+ambiguous = Composition(features=[Feature(name="mixed", routers=[mixed])]).build(
+    FastAPI()
+)

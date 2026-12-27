@@ -1,3 +1,9 @@
+import sys
+import warnings
+from collections.abc import Iterator
+from contextlib import contextmanager
+from contextvars import ContextVar
+from dataclasses import Field, fields, is_dataclass
 from types import NoneType, UnionType
 from typing import (
     Annotated,
@@ -8,15 +14,32 @@ from typing import (
     Union,
     get_args,
     get_origin,
+    get_type_hints,
 )
 from uuid import UUID
 
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
-from pydantic import BaseModel, RootModel
+from pydantic import AliasChoices, BaseModel, RootModel
+from pydantic.fields import FieldInfo
 
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.traversal import iter_contract_routes, iter_parameter_types
+
+_declarations: ContextVar[dict[str, NewType]] = ContextVar("brand_declarations")
+
+
+@contextmanager
+def brand_scope() -> Iterator[None]:
+    token = _declarations.set({})
+    try:
+        yield
+    finally:
+        _declarations.reset(token)
+
+
+class BrandWarning(UserWarning):
+    pass
 
 
 def export_brands(app: FastAPI, document: dict[str, Any]) -> None:
@@ -35,15 +58,13 @@ def export_brands(app: FastAPI, document: dict[str, Any]) -> None:
 
 class _SchemaUse(NamedTuple):
     reference: str
-    declaration: type[BaseModel] | TypeAliasType
+    declaration: type | TypeAliasType
     output: bool
 
 
 class _AnnotateOperation:
     def __init__(self, schemas: dict[str, Any]) -> None:
-        self._schemas = schemas
-        self._visited: set[_SchemaUse] = set()
-        self._declarations: dict[str, NewType] = {}
+        self._brands = AnnotateBrands(schemas)
 
     def __call__(self, route: APIRoute, operation: dict[str, Any]) -> None:
         parameters = {
@@ -51,7 +72,7 @@ class _AnnotateOperation:
             for p in operation.get("parameters", [])
         }
         for location, name, annotation in iter_parameter_types(route.dependant):
-            self._visit(annotation, parameters.get((location, name)), output=False)
+            self._brands(annotation, parameters.get((location, name)), output=False)
         if route.body_field:
             self._content(
                 route.body_field.field_info.annotation,
@@ -72,30 +93,36 @@ class _AnnotateOperation:
         self, annotation: Any, message: dict[str, Any], *, output: bool
     ) -> None:
         for media in message.get("content", {}).values():
-            self._visit(annotation, media.get("schema"), output=output)
+            self._brands(annotation, media.get("schema"), output=output)
 
-    def _visit(self, annotation: Any, schema: Any, *, output: bool) -> None:
+
+class AnnotateBrands:
+    def __init__(self, schemas: dict[str, Any]) -> None:
+        self._schemas = schemas
+        self._visited: set[_SchemaUse] = set()
+        self._declarations = _declarations.get({})
+
+    def __call__(self, annotation: Any, schema: Any, *, output: bool) -> None:
         if not isinstance(schema, dict):
             return
         origin = get_origin(annotation)
         args = get_args(annotation)
         if origin is Annotated:
-            self._visit(args[0], schema, output=output)
+            self(args[0], schema, output=output)
         elif origin in (UnionType, Union):
             self._union(args, schema, output=output)
         elif isinstance(annotation, NewType):
             self._scalar(annotation, schema)
-        elif isinstance(annotation, TypeAliasType) or (
-            isinstance(annotation, type) and issubclass(annotation, BaseModel)
-        ):
+        elif isinstance(annotation, TypeAliasType) or _record_type(annotation):
             self._named(annotation, schema, output=output)
         elif args and "items" in schema:
-            self._visit(args[0], schema["items"], output=output)
+            self(args[0], schema["items"], output=output)
         elif len(args) == 2 and "additionalProperties" in schema:
-            self._visit(args[1], schema["additionalProperties"], output=output)
+            _unsupported(args[0], "dictionary keys")
+            self(args[1], schema["additionalProperties"], output=output)
         elif args and "prefixItems" in schema:
             for arg, child in zip(args, schema["prefixItems"], strict=False):
-                self._visit(arg, child, output=output)
+                self(arg, child, output=output)
 
     def _union(
         self, args: tuple[Any, ...], schema: dict[str, Any], *, output: bool
@@ -107,13 +134,16 @@ class _AnnotateOperation:
             if isinstance(choice, dict) and choice.get("type") != "null"
         ]
         members = [arg for arg in args if arg is not NoneType]
-        if len(variants) == len(members):
-            for member, variant in zip(members, variants, strict=True):
-                self._visit(member, variant, output=output)
+        if len(variants) != len(members):
+            for member in members:
+                _unsupported(member, "collapsed unions")
+            return
+        for member, variant in zip(members, variants, strict=True):
+            self(member, variant, output=output)
 
     def _named(
         self,
-        declaration: type[BaseModel] | TypeAliasType,
+        declaration: type | TypeAliasType,
         schema: dict[str, Any],
         *,
         output: bool,
@@ -123,26 +153,29 @@ class _AnnotateOperation:
             if use in self._visited:
                 return
             self._visited.add(use)
-            schema = self._schemas.get(ref.removeprefix("#/components/schemas/"), {})
+            schema = self._schemas.get(ref.rsplit("/", 1)[-1], {})
         if isinstance(declaration, TypeAliasType):
-            self._visit(declaration.__value__, schema, output=output)
+            self(declaration.__value__, schema, output=output)
             return
         if issubclass(declaration, RootModel):
-            self._visit(
-                declaration.model_fields["root"].annotation, schema, output=output
-            )
+            self(declaration.model_fields["root"].annotation, schema, output=output)
             return
         properties = schema.get("properties", {})
-        for name, field in declaration.model_fields.items():
+        for name, field in _fields(declaration):
             alias = field.serialization_alias if output else field.validation_alias
-            key = alias if isinstance(alias, str) else name
-            self._visit(field.annotation, properties.get(key), output=output)
+            if isinstance(alias, AliasChoices):
+                alias = next(
+                    (key for key in alias.choices if isinstance(key, str)), None
+                )
+            key = alias if isinstance(alias, str) and alias in properties else name
+            self(field.annotation, properties.get(key), output=output)
 
     def _scalar(self, declaration: NewType, schema: dict[str, Any]) -> None:
         base = declaration.__supertype__
         if base not in (int, str, UUID):
             return
         if schema.get("type") != ("integer" if base is int else "string"):
+            _unsupported(declaration, "custom wire types")
             return
         name = declaration.__name__
         if self._declarations.setdefault(name, declaration) is not declaration:
@@ -151,3 +184,55 @@ class _AnnotateOperation:
             )
         if schema.setdefault("x-canon-brand", name) != name:
             raise ConfigurationError(f"Conflicting x-canon-brand for {name!r}")
+
+
+def _record_type(annotation: Any) -> bool:
+    return isinstance(annotation, type) and (
+        issubclass(annotation, BaseModel) or is_dataclass(annotation)
+    )
+
+
+def _fields(declaration: type) -> Iterator[tuple[str, FieldInfo]]:
+    if issubclass(declaration, BaseModel):
+        yield from declaration.model_fields.items()
+    elif is_dataclass(declaration):
+        if model_fields := getattr(declaration, "__pydantic_fields__", None):
+            yield from model_fields.items()
+            return
+        pending = set(fields(declaration))
+        for owner in reversed(declaration.__mro__):
+            if not is_dataclass(owner):
+                continue
+            own = [field for field in fields(owner) if field in pending]
+            if own:
+                pending.difference_update(own)
+                yield from _declared_fields(owner, own)
+
+
+def _declared_fields(
+    owner: type, declared: list[Field[Any]]
+) -> Iterator[tuple[str, FieldInfo]]:
+    def holder() -> None: ...
+
+    holder.__annotations__ = {field.name: field.type for field in declared}
+    hints = get_type_hints(
+        holder,
+        globalns=getattr(sys.modules.get(owner.__module__), "__dict__", {}),
+        localns={owner.__name__: owner},
+        include_extras=True,
+    )
+    for field in declared:
+        default = field.default if isinstance(field.default, FieldInfo) else field
+        yield field.name, FieldInfo.from_annotated_attribute(hints[field.name], default)
+
+
+def _unsupported(annotation: Any, position: str) -> None:
+    if isinstance(annotation, NewType) and annotation.__supertype__ in (int, str, UUID):
+        warnings.warn(
+            f"Cannot preserve {annotation.__name__} in {position}. "
+            "Use a separate ID field.",
+            BrandWarning,
+            stacklevel=2,
+        )
+    for arg in get_args(annotation):
+        _unsupported(arg, position)

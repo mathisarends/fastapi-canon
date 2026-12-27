@@ -10,6 +10,7 @@ from pydantic import AliasChoices, BaseModel, TypeAdapter, create_model
 from pydantic.json_schema import GenerateJsonSchema, JsonSchemaMode, JsonSchemaValue
 from pydantic_core import core_schema
 
+from fastapi_canon.openapi import AnnotateBrands
 from fastapi_canon.websockets.documents import (
     InputKey,
     JsonObject,
@@ -50,51 +51,60 @@ def components(
     protocol: ServiceProtocol, input_types: Mapping[InputKey, Any]
 ) -> SchemaComponents:
     annotations = _output_annotations(protocol)
-    adapters: list[_SchemaInput] = [
-        _SchemaInput(name, "serialization", TypeAdapter(annotation))
+    sources: list[_SchemaInput] = [
+        _SchemaInput(name, "serialization", annotation)
         for name, annotation in annotations.items()
     ]
     params_models = _params_models(protocol, reserved_names=set(annotations))
     for model in params_models.values():
         _add(annotations, model)
-    adapters.extend(
-        _SchemaInput(model.__name__, "validation", TypeAdapter(model))
+    sources.extend(
+        _SchemaInput(model.__name__, "validation", model)
         for model in dict.fromkeys(params_models.values())
     )
-    adapters.extend(
-        _SchemaInput(
-            ("method", method.name), "serialization", TypeAdapter(method.result)
-        )
+    sources.extend(
+        _SchemaInput(("method", method.name), "serialization", method.result)
         for method in protocol.methods
     )
-    adapters.extend(
-        _SchemaInput(
-            ("stream", stream.name), "serialization", TypeAdapter(stream.payload)
-        )
+    sources.extend(
+        _SchemaInput(("stream", stream.name), "serialization", stream.payload)
         for stream in protocol.subscriptions
     )
     for socket in protocol.sockets:
-        if socket.message_contract is not None:
-            adapters.extend(
+        if messages := socket.message_contract:
+            sources.extend(
                 [
                     _SchemaInput(
                         ("client", socket.name),
                         "validation",
-                        socket.message_contract.client,
+                        messages.incoming,
+                        messages.client,
                     ),
                     _SchemaInput(
                         ("server", socket.name),
                         "serialization",
-                        socket.message_contract.server,
+                        messages.outgoing,
+                        messages.server,
                     ),
                 ]
             )
-    adapters.extend(
-        _SchemaInput(key, "validation", TypeAdapter(annotation))
+    sources.extend(
+        _SchemaInput(key, "validation", annotation)
         for key, annotation in input_types.items()
     )
+    adapters = [
+        (source.key, source.mode, source.adapter or TypeAdapter(source.annotation))
+        for source in sources
+    ]
     roots, root = TypeAdapter.json_schemas(adapters, schema_generator=_WireJsonSchema)
     definitions: dict[str, Any] = root.get("$defs", {})
+    brands = AnnotateBrands(definitions)
+    for source in sources:
+        brands(
+            source.annotation,
+            roots[source.key, source.mode],
+            output=source.mode == "serialization",
+        )
     params_names = {
         operation: roots[(model.__name__, "validation")]["$ref"].removeprefix(
             "#/$defs/"
@@ -260,7 +270,8 @@ def _ref(name: str) -> SchemaReference:
 class _SchemaInput(NamedTuple):
     key: SchemaKey
     mode: JsonSchemaMode
-    adapter: TypeAdapter[Any]
+    annotation: Any
+    adapter: TypeAdapter[Any] | None = None
 
 
 class _WireJsonSchema(GenerateJsonSchema):

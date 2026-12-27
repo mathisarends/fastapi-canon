@@ -33,5 +33,39 @@ export async function read(
   const recent: TaskId[] = await api.tasks.recent();
   const assignment = await api.tasks.assign({ body: { assignTo: ownerId } });
   const assigned: UserId = assignment.assignedTo;
+  const link = await api.tasks.link({
+    body: { taskId: task.id, owners: [ownerId, null] },
+  });
+  // @ts-expect-error Dataclass fields distinguish task and owner IDs.
+  await api.tasks.link({ body: { taskId: ownerId, owners: [] } });
+  const selected: TaskId = await api.tasks.select({
+    taskId: link.taskId,
+    team,
+  });
+  await api.tasks.follow({ link });
+  // @ts-expect-error Nested dataclass IDs are checked on WebSocket calls.
+  await api.tasks.follow({ link: { ...link, taskId: ownerId } });
+  // @ts-expect-error A WebSocket method requires a parsed task ID.
+  await api.tasks.select({ taskId: 42 });
+  // @ts-expect-error A raw string is not a TeamKey.
+  await api.tasks.select({ taskId: selected, team: "team" });
+  // @ts-expect-error A WebSocket method rejects an unrelated ID.
+  await api.tasks.select({ taskId: user.id });
+  await api.tasks.get({ taskId: selected });
+  const owners: (UserId | null)[] = await api.tasks.owners();
+  await using changes = await api.tasks.changes({ taskId: selected });
+  for await (const taskId of changes) await api.tasks.get({ taskId });
+  await using watch = await api.tasks.watch({ taskId: selected });
+  // @ts-expect-error Socket path inputs require task IDs.
+  await api.tasks.watch({ taskId: user.id });
+  // @ts-expect-error Socket messages retain nested owner IDs.
+  await watch.send({ taskId: selected, owners: [selected] });
+  await watch.send({ taskId: selected, owners });
+  const watched: UserId = (await watch.receive()).id;
+  await using echo = await api.tasks.echo();
+  // @ts-expect-error The socket takes a task ID.
+  await echo.send(watched);
+  await echo.send(selected);
+  await api.tasks.get({ taskId: await echo.receive() });
   return { assigned, parent, related, teams, recent };
 }
