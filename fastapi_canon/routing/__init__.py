@@ -47,6 +47,7 @@ from .injection import (
     injected_dependency,
     injected_resolver_dependency,
     is_scope_factory,
+    request_context,
 )
 from .mcp_groups import (
     McpGroup,
@@ -101,6 +102,7 @@ __all__ = [
     "mcp_groups",
     "mcp_namespaces",
     "normalize_raises",
+    "request_context",
     "route_provenance",
     "supplied_types",
     "unbound_inputs",

@@ -30,6 +30,7 @@ from fastapi_canon.routing import (
     SessionGateValues,
     bind_gate_values,
     gate_scope,
+    request_context,
 )
 
 
@@ -236,15 +237,8 @@ async def http_request_scope(
     if not isinstance(connection, Request):
         yield
         return
-    values = gate_scope(connection)
     async with connection.app.state.dishka_container(
-        {
-            Request: connection,
-            HTTPConnection: connection,
-            GateValues: values,
-            SessionGateValues: values,
-        },
-        scope=Scope.REQUEST,
+        request_context(connection), scope=Scope.REQUEST
     ) as container:
         connection.state.dishka_container = container
         try:

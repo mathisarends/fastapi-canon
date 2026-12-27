@@ -237,11 +237,7 @@ from fastapi_canon.integrations.opentelemetry.sqlalchemy import (
 [MCP](12-mcp.md) · [route helpers](07-error-checking.md#transports)
 
 ```python
-from fastapi_canon.integrations.mcp import (
-    DeclaredMcpError,
-    McpRoutes,
-    McpScope,
-)
+from fastapi_canon.integrations.mcp import DeclaredMcpError, McpRoutes
 ```
 
 [WebRTC](11-webrtc.md)

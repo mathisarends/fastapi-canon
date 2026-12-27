@@ -46,13 +46,43 @@ app = Composition(
 ).build(FastAPI(title="Maximus"))
 ```
 
-Agents call `portfolio_get_portfolio` at `/mcp`. Each call has its own request scope.
+Agents call `portfolio_get_portfolio` at `/mcp`.
 
 | On `Router(namespace="tasks.admin")` | Agents see |
 | --- | --- |
 | `@router.mcp.tool(name="count")` | `tasks_admin_count` |
 | `@router.mcp.prompt(name="review")` | `tasks_admin_review` |
 | `@router.mcp.resource("tasks://{task_id}")` | `tasks://tasks_admin/{task_id}` |
+
+## Request scopes
+
+Each tool call, resource read, prompt, background task and confirmation round has its own
+request scope. Dishka's `Scope.SESSION` also ends with the call.
+
+| Parameter | Lifetime |
+| --- | --- |
+| `service: Inject[PortfolioService]` | Shared by gates and handler |
+| `read: Inject[Scoped[ReadPortfolio]]` | One scope per `await read(portfolio_id)` |
+| `services: Inject[ServiceScope[PortfolioService]]` | One scope per `async with services()` block |
+| `ctx: Context` | This FastMCP call |
+| `session: UserSession` | Authenticated user state across calls |
+
+[Short transactions](09-database.md#short-scopes-for-workers-and-streams) release the connection between reads.
+
+```python
+from fastapi_canon import ServiceScope
+
+
+@router.mcp.tool()
+async def load_portfolios(
+    ids: list[str], services: Inject[ServiceScope[PortfolioService]]
+) -> list[dict[str, str]]:
+    portfolios = []
+    for portfolio_id in ids:
+        async with services() as service:
+            portfolios.append(await service.get(portfolio_id))
+    return portfolios
+```
 
 ## Authentication
 
@@ -274,18 +304,6 @@ async def test_get_portfolio() -> None:
 | `cache_scope="public"` | Share cached results. Never for caller-specific data. |
 | `mask_error_details=True` | Hide internal exception text. Mounted servers need it too. |
 | `session_state_store=store` | Share `UserSession` between replicas |
-
-For work outside a call, open a scope from the container:
-
-```python
-from fastapi_canon.integrations.mcp import McpScope
-
-
-async def refresh(container: AsyncContainer) -> None:
-    async with McpScope(container)() as scoped:
-        service = await scoped.get(PortfolioService)
-        await service.get("p1")
-```
 
 ---
 
