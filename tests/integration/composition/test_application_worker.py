@@ -101,6 +101,14 @@ async def test_each_process_starts_only_its_groups() -> None:
         assert started == names
 
 
+def test_worker_without_routers_serves_no_schema_or_docs() -> None:
+    composition = Composition(workers=[Worker("processor")])
+
+    with TestClient(composition.worker("processor")) as client:
+        for path in ("/openapi.json", "/docs", "/redoc"):
+            assert client.get(path).status_code == 404
+
+
 def test_worker_mounts_no_feature_routes_and_keeps_the_error_catalog() -> None:
     entered: list[str] = []
 

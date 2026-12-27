@@ -54,6 +54,10 @@ Keep one offerer and finish each round before starting another. Re-export
 custom sessions. Only opted-in browser offerers can call
 `renegotiate({ iceRestart: true })`. Otherwise the method is undefined.
 
+## 0.49.0 - 2026-12-27
+
+### Breaking changes
+
 `check errors` now checks local helpers and exception unions in `raise helper()`.
 It follows return statements for `Exception` or `BaseException`. Add any missing
 errors to `raises=`, including all escaping union members. For unresolved returns
@@ -105,6 +109,9 @@ A group that no `background=` lists no longer starts. A feature left out of
 `for_test(features=[...])` no longer removes groups. Pass `background=False` to `build()`
 in such a test.
 
+Workers without routers serve no OpenAPI schema or documentation pages.
+To expose a health endpoint, register its router with `Worker(name, routers=[probes])`.
+
 ### Added
 
 - [`fastapi-canon worker NAME`](docs/13-background.md#declare-workers) runs a declared
@@ -116,6 +123,19 @@ in such a test.
   only while your lock is held.
 - `Worker(grace_seconds=...)` accepts a callable that reads the value from settings.
 - `check composition` and `check_app(app)` report one `workers.NAME` entry per worker.
+
+### Fixed
+
+- `fastapi-canon[server]` includes WebSocket support. If the port is in use,
+  `serve` and workers with routers exit before any background jobs run.
+- `build(app, background=False)` skips dependency checks for disabled jobs.
+  Shutdown logs name the jobs still running when the grace period expires.
+- Python client generation points to the target's `model-names` setting when a
+  WebSocket namespace conflicts with a model.
+- `check errors --reference-root` uses the project's configured roots and checks.
+  `check errors` now recognizes dataclass fields that implement protocol properties
+  and errors declared by WebRTC gates. It skips startup code under
+  `if __name__ == "__main__"` and treats packages in virtual environments as installed.
 
 ## 0.48.0 - 2026-12-26
 
