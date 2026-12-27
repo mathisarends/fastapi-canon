@@ -49,10 +49,16 @@ def _tracker(
     *,
     offerer: Literal["peer", "browser"] = "peer",
     timeout_seconds: float = 10,
+    renegotiation: bool = False,
 ) -> FastAPI:
     router = Router()
 
-    @router.webrtc("/watch/{tracker_id}", video=Send(), offerer=offerer)
+    @router.webrtc(
+        "/watch/{tracker_id}",
+        video=Send(),
+        offerer=offerer,
+        renegotiation=renegotiation,
+    )
     async def watch(tracker_id: int) -> AsyncIterator[Peer]:
         yield viewer
 
@@ -64,10 +70,12 @@ def _tracker(
 
 async def test_route_exchanges_signals_in_process() -> None:
     viewer = Viewer()
-    async with asyncio.timeout(10), InMemorySocketFactory(_tracker(viewer)) as connect:
+    app = _tracker(viewer, renegotiation=True)
+    async with asyncio.timeout(10), InMemorySocketFactory(app) as connect:
         socket = await connect("/watch/42")
         peer = await signaling_peer(send=socket.send, receive=socket.recv)
         assert peer.ice_servers == _SERVERS
+        assert peer.renegotiation is True
         events = peer.events()
 
         viewer.outgoing.put_nowait(Offer(sdp="tracker"))
@@ -110,11 +118,11 @@ async def test_route_exchanges_signals_in_process() -> None:
 
 async def test_peer_relays_between_two_endpoints() -> None:
     tracker = Viewer()
-    worker = _tracker(tracker, offerer="browser")
+    worker = _tracker(tracker, offerer="browser", renegotiation=True)
 
     router = Router()
 
-    @router.webrtc("/view", video=Send(), offerer="browser")
+    @router.webrtc("/view", video=Send(), offerer="browser", renegotiation=True)
     async def view() -> AsyncIterator[Peer]:
         async with InMemorySocketFactory(worker) as connect:
             upstream = await connect("/watch/42")
@@ -155,7 +163,7 @@ async def test_peer_relays_between_two_endpoints() -> None:
     assert (socket.close_code, socket.close_reason) == (1011, "connection_failed")
 
 
-@pytest.mark.parametrize("mismatch", ["offerer", "video", "audio"])
+@pytest.mark.parametrize("mismatch", ["offerer", "video", "audio", "renegotiation"])
 async def test_relay_rejects_an_incompatible_worker_before_accept(
     mismatch: str,
 ) -> None:
@@ -169,6 +177,7 @@ async def test_relay_rejects_an_incompatible_worker_before_accept(
         offerer="browser" if mismatch == "offerer" else "peer",
         audio=Send() if mismatch == "audio" else None,
         video=Receive() if mismatch == "video" else Send(),
+        renegotiation=mismatch == "renegotiation",
     )
     async def view() -> AsyncIterator[Peer]:
         try:
@@ -309,7 +318,7 @@ async def _connected_viewer() -> AsyncGenerator[
     tuple[Viewer, SignalingPeer, AsyncIterator[PeerEvent]]
 ]:
     viewer = Viewer()
-    app = _tracker(viewer, timeout_seconds=0.25)
+    app = _tracker(viewer, timeout_seconds=0.25, renegotiation=True)
     async with asyncio.timeout(5), InMemorySocketFactory(app) as connect:
         socket = await connect("/watch/42")
         browser = await signaling_peer(send=socket.send, receive=socket.recv)
@@ -339,7 +348,7 @@ async def test_unanswered_renegotiation_expires_even_if_the_peer_is_connected() 
 
 async def test_answered_renegotiation_needs_no_duplicate_connected_event() -> None:
     viewer = Viewer()
-    app = _tracker(viewer, offerer="browser", timeout_seconds=0.25)
+    app = _tracker(viewer, offerer="browser", timeout_seconds=0.25, renegotiation=True)
     async with asyncio.timeout(5), InMemorySocketFactory(app) as connect:
         socket = await connect("/watch/42")
         browser = await signaling_peer(send=socket.send, receive=socket.recv)
@@ -427,6 +436,47 @@ async def test_established_session_rejects_unsolicited_descriptions(
 ) -> None:
     async with _connected_viewer() as (_, browser, events):
         await browser.set_remote_description(invalid)
+        with pytest.raises(WebSocketException) as refused:
+            await anext(events)
+        assert (refused.value.code, refused.value.reason) == (
+            1002,
+            "unexpected_description",
+        )
+
+
+async def test_browser_cannot_send_a_second_offer_by_default() -> None:
+    viewer = Viewer()
+    app = _tracker(viewer, offerer="browser")
+    async with asyncio.timeout(5), InMemorySocketFactory(app) as connect:
+        socket = await connect("/watch/42")
+        browser = await signaling_peer(send=socket.send, receive=socket.recv)
+        events = browser.events()
+        await browser.set_remote_description(Offer(sdp="first"))
+        assert await viewer.incoming.get() == Offer(sdp="first")
+        viewer.outgoing.put_nowait(Answer(sdp="first"))
+        assert await anext(events) == Answer(sdp="first")
+        await browser.set_remote_description(Offer(sdp="second"))
+        with pytest.raises(WebSocketException) as refused:
+            await anext(events)
+        assert (refused.value.code, refused.value.reason) == (
+            1002,
+            "unexpected_description",
+        )
+        assert viewer.incoming.empty()
+        assert browser.renegotiation is False
+
+
+async def test_peer_cannot_send_a_second_offer_by_default() -> None:
+    viewer = Viewer()
+    async with asyncio.timeout(5), InMemorySocketFactory(_tracker(viewer)) as connect:
+        socket = await connect("/watch/42")
+        browser = await signaling_peer(send=socket.send, receive=socket.recv)
+        events = browser.events()
+        viewer.outgoing.put_nowait(Offer(sdp="first"))
+        assert await anext(events) == Offer(sdp="first")
+        await browser.set_remote_description(Answer(sdp="first"))
+        assert await viewer.incoming.get() == Answer(sdp="first")
+        viewer.outgoing.put_nowait(Offer(sdp="second"))
         with pytest.raises(WebSocketException) as refused:
             await anext(events)
         assert (refused.value.code, refused.value.reason) == (

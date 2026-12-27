@@ -90,7 +90,13 @@ Both report `framesDecoded`, `megabitsPerSecond`, `bufferMs`, `decodeMs`,
 | Omitted | Omit this kind |
 
 ```python
-@router.webrtc("/talk", audio=Receive(), video=Send(), offerer="browser")
+@router.webrtc(
+    "/talk",
+    audio=Receive(),
+    video=Send(),
+    offerer="browser",
+    renegotiation=True,
+)
 async def talk(trackers: Inject[Trackers]) -> AsyncIterator[Peer]:
     async with trackers.intercom() as peer:
         yield peer
@@ -112,7 +118,8 @@ The caller owns local tracks and stops them.
 
 ## Negotiate again
 
-With `offerer="browser"`, wait for each answer before offering again.
+Sessions accept one offer by default. Set `renegotiation=True` on each relay and
+worker that supports repeated offers. With `offerer="browser"`, await each answer.
 
 ```ts
 await using call = await api.trackers.talk({ localTracks: { audio: microphone } });

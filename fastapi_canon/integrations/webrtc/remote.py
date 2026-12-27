@@ -29,6 +29,7 @@ class SignalingPeer:
     def __init__(self, hello: Hello, send: _Send, receive: _Receive) -> None:
         self.ice_servers: tuple[IceServer, ...] = tuple(hello.ice_servers)
         self.offerer = hello.offerer
+        self.renegotiation = hello.renegotiation
         self.audio = hello.audio
         self.video = hello.video
         self.close_code: int | None = None

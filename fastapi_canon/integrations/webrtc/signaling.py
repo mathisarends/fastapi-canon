@@ -80,6 +80,7 @@ class Hello(BaseModel):
     model_config = ConfigDict(hide_input_in_errors=True, populate_by_name=True)
     type: Literal[_Frame.SESSION] = _Frame.SESSION
     offerer: Offerer
+    renegotiation: bool = Field(default=False, strict=True)
     audio: Direction
     video: Direction
     ice_servers: Sequence[IceServer] = Field(
@@ -107,7 +108,7 @@ class ExchangeSignals:
         self,
         socket: WebSocket,
         peer: Peer,
-        offerer: Offerer,
+        hello: Hello,
         deadline: asyncio.Timeout,
         timeout_seconds: float,
     ) -> None:
@@ -116,7 +117,10 @@ class ExchangeSignals:
         self._timeout_seconds = timeout_seconds
         self._incoming = asyncio.Queue[Signal](maxsize=MAX_CANDIDATES + 1)
         self._negotiation = Negotiation(
-            deadline, timeout_seconds, browser_offers=offerer == "browser"
+            deadline,
+            timeout_seconds,
+            browser_offers=hello.offerer == "browser",
+            renegotiation=hello.renegotiation,
         )
 
     async def __call__(self) -> None:

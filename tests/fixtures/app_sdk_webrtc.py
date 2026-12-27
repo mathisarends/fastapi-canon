@@ -36,6 +36,7 @@ class VideoPeer(Viewer):
 @sessions.webrtc(
     "/sessions/{session_id}/video",
     offerer="browser",
+    renegotiation=True,
     video=Send(),
     raises=[UNAVAILABLE],
 )
@@ -45,7 +46,7 @@ async def video(session_id: str) -> AsyncIterator[Peer]:
     yield VideoPeer()
 
 
-@cameras.webrtc("/cameras/{camera_id}", video=Duplex())
+@cameras.webrtc("/cameras/{camera_id}", video=Duplex(), renegotiation=True)
 async def watch(
     camera_id: CameraId,
     quality: Literal["sd", "hd"],
@@ -66,7 +67,9 @@ async def upload() -> AsyncIterator[Peer]:
     yield Viewer()
 
 
-@cameras.webrtc("/talk", audio=Receive(), video=Duplex(), offerer="browser")
+@cameras.webrtc(
+    "/talk", audio=Receive(), video=Duplex(), offerer="browser", renegotiation=True
+)
 async def talk() -> AsyncIterator[Peer]:
     yield Viewer()
 

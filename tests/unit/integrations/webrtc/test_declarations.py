@@ -49,6 +49,14 @@ def test_wire_directions_are_not_route_declarations() -> None:
         )(no_viewers)
 
 
+def test_renegotiation_requires_explicit_opt_in() -> None:
+    with pytest.raises(FeatureConfigurationError, match="renegotiation"):
+        Router().webrtc(
+            "/live",
+            renegotiation="false",  # type: ignore[arg-type]  # Reject truthy configuration strings.
+        )(no_viewers)
+
+
 def test_features_share_one_default_integration() -> None:
     calls = Router(namespace="calls")
 

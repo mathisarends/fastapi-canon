@@ -47,10 +47,12 @@ def _operation(session: dict[str, Any], types: SchemaTypes) -> SdkOperation:
         annotation = types.expression(field["schema"], use="input")
         inputs.append(f"{fields[key]}{marker}: {annotation}")
     arguments = (input_argument(inputs, required=required),) if inputs else ()
+    renegotiation = session.get("renegotiation") is True
     target: dict[str, Any] = {
         "path": Code(text=path_expression(path)),
         "timeoutMs": session["connectionTimeoutMs"],
         "offerer": session["offerer"],
+        "renegotiation": renegotiation,
         "audio": session["audio"],
         "video": session["video"],
     }
@@ -72,12 +74,13 @@ def _operation(session: dict[str, Any], types: SchemaTypes) -> SdkOperation:
     method = "view" if receive else "publish"
     result = "ViewerSession" if receive else "WebRtcSession"
     offerer = '"browser"' if session["offerer"] == "browser" else '"peer"'
+    enabled = "true" if renegotiation else "false"
     invoke = call(f"return Resource.{method}", ["this", "options", target], BODY_INDENT)
     return SdkOperation(
         path=tuple(identifier(part) for part in name.split(".")),
         source=f"webrtc:{name}",
         arguments=(*arguments, _options(session)),
-        returns=f"Promise<WebRtc.{result}<{offerer}>>",
+        returns=f"Promise<WebRtc.{result}<{offerer}, {enabled}>>",
         body=(invoke,),
         imports=frozenset(imports),
         doc=operation_doc(f"Open the WebRTC session at {path}."),

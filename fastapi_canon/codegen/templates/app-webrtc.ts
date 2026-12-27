@@ -16,8 +16,10 @@ type Offerer = MediaDescription["offerer"];
 
 export interface ViewerRequest<
   O extends Offerer = Offerer,
+  R extends boolean = boolean,
 > extends MediaDescription {
   readonly offerer: O;
+  readonly renegotiation: R;
   readonly path: HttpPath;
   readonly query?: Record<string, unknown>;
   readonly timeoutMs: number;
@@ -56,11 +58,14 @@ interface NegotiationOptions {
 
 export interface WebRtcSession<
   O extends Offerer = Offerer,
+  R extends boolean = boolean,
 > extends AsyncDisposable {
   readonly offerer: O;
   /** Resolves once the new remote answer has been applied. */
   readonly renegotiate: O extends "browser"
-    ? (options?: NegotiationOptions) => Promise<void>
+    ? R extends true
+      ? (options?: NegotiationOptions) => Promise<void>
+      : undefined
     : undefined;
   readonly senders: readonly RTCRtpSender[];
   readonly state: RTCPeerConnectionState;
@@ -69,8 +74,11 @@ export interface WebRtcSession<
   close(): Promise<void>;
 }
 
-export interface ViewerSession<O extends Offerer = Offerer>
-  extends WebRtcSession<O>, VideoReceiver {
+export interface ViewerSession<
+  O extends Offerer = Offerer,
+  R extends boolean = boolean,
+>
+  extends WebRtcSession<O, R>, VideoReceiver {
   readonly stream: MediaStream;
   readonly tracks: readonly MediaStreamTrack[];
   readonly receivers: readonly RTCRtpReceiver[];
@@ -81,6 +89,7 @@ export interface ViewerSession<O extends Offerer = Offerer>
 
 interface Greeting extends MediaDescription {
   type: "session";
+  renegotiation?: boolean;
   iceServers: RTCIceServer[];
 }
 
@@ -96,10 +105,10 @@ export function viewers(
   auth: ReturnType<typeof sessionAuth>,
   lifetime: AbortSignal,
 ) {
-  function open<O extends Offerer>(
-    request: ViewerRequest<O>,
+  function open<O extends Offerer, R extends boolean>(
+    request: ViewerRequest<O, R>,
     options?: MediaOptions,
-  ): Promise<WebRtcSession<O> | ViewerSession<O>>;
+  ): Promise<WebRtcSession<O, R> | ViewerSession<O, R>>;
   async function open(
     request: ViewerRequest,
     options: MediaOptions = {},
@@ -260,7 +269,10 @@ function negotiate(
       const peer = pc;
       const session = {
         offerer: request.offerer,
-        renegotiate: request.offerer === "browser" ? renegotiate : undefined,
+        renegotiate:
+          request.renegotiation && request.offerer === "browser"
+            ? renegotiate
+            : undefined,
         senders: media.senders,
         stream,
         get tracks() {
@@ -304,6 +316,7 @@ function negotiate(
       )
         throw new TypeError("Invalid WebRTC greeting");
       if (
+        (request.renegotiation && hello.renegotiation !== true) ||
         hello.offerer !== request.offerer ||
         hello.audio !== request.audio ||
         hello.video !== request.video
@@ -361,6 +374,8 @@ function negotiate(
       switch (message.type) {
         case "offer":
         case "answer":
+          if (described && !request.renegotiation)
+            throw new TypeError("Unexpected WebRTC renegotiation");
           await negotiation.receive(message);
           if (!ended) {
             media.verifySending(pc);

@@ -352,6 +352,7 @@ for (const offerer of ["browser", "peer"]) {
     type: "session",
     iceServers,
     offerer,
+    renegotiation: true,
     video: offerer === "browser" ? "sendonly" : "sendrecv",
     audio: "inactive",
   });
@@ -547,6 +548,7 @@ for (const mode of ["upload", "talk", "watch"]) {
     type: "session",
     iceServers,
     offerer: mode === "watch" ? "peer" : "browser",
+    renegotiation: mode !== "upload",
     video: mode === "upload" ? "recvonly" : "sendrecv",
     audio: mode === "talk" ? "recvonly" : "inactive",
   });
@@ -562,6 +564,7 @@ for (const mode of ["upload", "talk", "watch"]) {
     Object.values(localTracks),
   );
   if (mode === "upload") {
+    assert.equal(session.renegotiate, undefined);
     assert.equal("track" in session, false);
     assert.equal("videoStats" in session, false);
     assert.equal(pc.transceiver.direction, "sendonly");
@@ -606,6 +609,16 @@ opened.at(-1).emit({
   video: "sendonly",
 });
 await assert.rejects(different, /contract/);
+const missing = client.sessions.video({ sessionId: "stale" });
+await tick();
+opened.at(-1).emit({
+  type: "session",
+  iceServers,
+  offerer: "browser",
+  video: "sendonly",
+  audio: "inactive",
+});
+await assert.rejects(missing, /contract/);
 async function connectedViewer() {
   const opening = client.sessions.video({ sessionId: "renegotiation" });
   await tick();
@@ -614,6 +627,7 @@ async function connectedViewer() {
     type: "session",
     iceServers,
     offerer: "browser",
+    renegotiation: true,
     video: "sendonly",
     audio: "inactive",
   });

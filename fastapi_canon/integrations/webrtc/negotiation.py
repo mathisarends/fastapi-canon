@@ -16,10 +16,12 @@ class Negotiation:
         timeout_seconds: float,
         *,
         browser_offers: bool,
+        renegotiation: bool,
     ) -> None:
         self._deadline = deadline
         self._timeout_seconds = timeout_seconds
         self._browser_offers = browser_offers
+        self._renegotiation = renegotiation
         self._offer = _Description()
         self._answer = _Description()
         self._established = False
@@ -29,7 +31,8 @@ class Negotiation:
         offering = from_browser == self._browser_offers
         match signal:
             case Offer():
-                if not offering or (self._offer.sent and not self._answer.sent):
+                can_restart = self._renegotiation and self._answer.sent
+                if not offering or (self._offer.sent and not can_restart):
                     raise WebSocketException(1002, "unexpected_description")
                 if self._answer.sent:
                     self._offer = self._offer.next_round()

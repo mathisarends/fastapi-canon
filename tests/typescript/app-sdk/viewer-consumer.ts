@@ -75,14 +75,17 @@ void api.sessions.video({ sessionId: "s1", signal: AbortSignal.abort() });
 
 async function publish(audio: MediaStreamTrack, video: MediaStreamTrack) {
   const localTracks = { audio, video };
-  const upload: WebRtcSession = await api.cameras.upload({
+  const upload = await api.cameras.upload({
     localTracks: { video },
   });
   const sender: RTCRtpSender | undefined = upload.senders[0];
   await sender?.replaceTrack(video);
   // @ts-expect-error Uploads have no remote viewer track.
   upload.track;
-  await upload.close();
+  // @ts-expect-error This browser offerer allows only the initial negotiation.
+  await upload.renegotiate();
+  const base: WebRtcSession = upload;
+  await base.close();
   await using duplex = await api.cameras.talk({ localTracks });
   await duplex.renegotiate({ iceRestart: true });
   const remote: MediaStreamTrack = duplex.track;

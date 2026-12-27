@@ -159,6 +159,7 @@ Use each session's `parameters`, `query` and `errors` for signaling.
     "feature": "trackers",
     "path": "/trackers/talk",
     "offerer": "browser",
+    "renegotiation": true,
     "audio": "recvonly",
     "video": "sendonly",
     "parameters": {},
@@ -175,7 +176,7 @@ Other clients receive HTTP Problem Details before acceptance.
 
 | Message | Sender | Content |
 | --- | --- | --- |
-| `session` | Server, first | `iceServers` for `RTCPeerConnection`, `offerer`, `audio`, `video` |
+| `session` | Server, first | `iceServers`, `offerer`, `audio`, `video`, `renegotiation` (defaults to false) |
 | `offer`, `answer` | Both | `sdp` |
 | `candidate` | Both | The fields of `RTCIceCandidate.toJSON()` |
 | `ice_complete` | Both | Ends gathering. A late end from the previous round before new candidates is ignored. |

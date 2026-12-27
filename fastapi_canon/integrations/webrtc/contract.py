@@ -65,6 +65,7 @@ class SessionContract(BaseModel):
         serialization_alias="connectionTimeoutMs"
     )
     offerer: Offerer
+    renegotiation: bool
     audio: Direction
     video: Direction
 
@@ -97,6 +98,7 @@ class MountedSession(IntegrationRoute):
     ice_provider: Callable[..., object] | None
     raises: tuple[AnyError, ...]
     offerer: Offerer
+    renegotiation: bool
     audio: Direction
     video: Direction
     connection_timeout_seconds: float
@@ -140,6 +142,7 @@ class MountedSession(IntegrationRoute):
             errors=errors,
             connection_timeout_ms=self.connection_timeout_seconds * 1000,
             offerer=self.offerer,
+            renegotiation=self.renegotiation,
             audio=self.audio,
             video=self.video,
         )

@@ -36,6 +36,7 @@ class WebRTCRouter(WebSocketRouter):
         audio: Media | None = None,
         video: Media | None = None,
         offerer: Offerer = "peer",
+        renegotiation: bool = False,
         requires: Requirements = (),
         raises: Sequence[AnyError] = (),
     ) -> Callable[[Handler], Handler]:
@@ -53,6 +54,7 @@ class WebRTCRouter(WebSocketRouter):
                 audio=direction(audio),
                 video=direction(video),
                 offerer=offerer,
+                renegotiation=renegotiation,
                 requires=requires,
                 raises=raises,
             )

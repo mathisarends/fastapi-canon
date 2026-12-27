@@ -47,12 +47,12 @@ each server `recvonly` direction. They are optional for `sendrecv`. Stop local
 tracks in application code. Add `senders` to custom sessions. Align the server's
 media directions and offerer with the exported contract before connecting.
 
-Update peers to handle subsequent offer/answer pairs and a fresh ICE candidate
-sequence per round. Keep the same offerer and finish one round before starting
-another. Deploy all relays and workers before enabling renegotiation. Regenerate
-viewers and add `offerer` and `renegotiate` to custom sessions. Only browser
-offerers call `renegotiate({ iceRestart: true })`. For peer offerers,
-`renegotiate` is undefined and the browser answers automatically.
+Keep the single-offer default for peers that require a new connection to restart.
+To allow repeated offers, set `renegotiation=True` on the worker, then each relay.
+Keep one offerer and finish each round before starting another. Re-export
+`webrtc.json` and regenerate both clients. Add `offerer` and `renegotiate` to
+custom sessions. Only opted-in browser offerers can call
+`renegotiate({ iceRestart: true })`. Otherwise the method is undefined.
 
 `check errors` now checks local helpers and exception unions in `raise helper()`.
 It follows return statements for `Exception` or `BaseException`. Add any missing
