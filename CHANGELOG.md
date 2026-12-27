@@ -2,7 +2,7 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## 0.49.0 - unreleased
+## 0.49.0 - 2026-12-27
 
 ### Breaking changes
 
@@ -56,6 +56,9 @@ Background groups are assigned to a process in the composition. Remove `jobs=` f
 A group that no `background=` lists no longer starts. A feature left out of
 `for_test(features=[...])` no longer removes groups. Pass `background=False` to `build()`
 in such a test.
+
+Workers without routers serve no OpenAPI schema or documentation pages.
+To expose a health endpoint, register its router with `Worker(name, routers=[probes])`.
 
 ### Added
 
