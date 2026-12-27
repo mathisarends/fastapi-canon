@@ -2,12 +2,19 @@ import subprocess
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-import ruff  # type: ignore[import-untyped]  # -- Ruff ships no type stubs
-
 from fastapi_canon.codegen.errors import GenerationError
+from fastapi_canon.errors import MissingDependencyError
 
 
 def format_sources(files: dict[str, str]) -> None:
+    try:
+        import ruff  # type: ignore[import-untyped]  # -- Ruff ships no type stubs
+    except ModuleNotFoundError as error:
+        raise MissingDependencyError(
+            "Python client generation requires Ruff. Install fastapi-canon[codegen]",
+            name="ruff",
+        ) from error
+
     executable = ruff.find_ruff_bin()
     with TemporaryDirectory() as temporary:
         root = Path(temporary)

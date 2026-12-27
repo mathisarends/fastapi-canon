@@ -106,6 +106,7 @@ def _main() -> None:
                 "-I",
                 str(_ROOT / "scripts/smoke_installed.py"),
                 "fastapi-canon",
+                *(["--codegen"] if "codegen" in extras else []),
                 *(["--server"] if "server" in extras else []),
                 *(["--settings"] if "settings" in extras else []),
                 *(

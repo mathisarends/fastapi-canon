@@ -58,7 +58,12 @@ def _main() -> None:  # noqa: C901, PLR0915 -- runs its steps in order
             assert installed.__version__ == version("fastapi-canon")
     assert not ({"sqlalchemy", "alembic", "aiosqlite", "asyncpg"} & sys.modules.keys())
     app = FastAPI()
-    if importlib.util.find_spec("jsonschema") and importlib.util.find_spec("jinja2"):
+    codegen = all(
+        importlib.util.find_spec(name) for name in ("jsonschema", "jinja2", "ruff")
+    )
+    if "--codegen" in selected:
+        assert codegen, "The codegen extra must install jsonschema, Jinja and Ruff"
+    if codegen:
         _generation_from_saved_contract()
     from fastapi_canon import (
         Composition,
@@ -74,9 +79,7 @@ def _main() -> None:  # noqa: C901, PLR0915 -- runs its steps in order
 
     _cli("generate")
     _cli("contracts")
-    if not (
-        importlib.util.find_spec("jsonschema") and importlib.util.find_spec("jinja2")
-    ):
+    if not codegen:
         _core_generation_diagnostics()
     _cli("db")
     _skill_check()
@@ -168,7 +171,7 @@ def _main() -> None:  # noqa: C901, PLR0915 -- runs its steps in order
             assert websocket.receive_text() == "ready"
     assert app.openapi()["openapi"]
     _authentication_gates()
-    if importlib.util.find_spec("jinja2"):
+    if codegen:
         _websocket_codegen(app)
     example = runpy.run_path(
         str(Path(__file__).resolve().parents[1] / "examples/stack_service.py")
@@ -424,13 +427,13 @@ output = "typescript"
                 ):
                     assert await client.health.ping() == "pong"
                     async with client.health.messages() as socket:
-                        await socket.send(generated.SocketInput(value=41))
+                        await socket.send(generated.health.SocketInput(value=41))
                         result = await socket.receive()
-                        assert isinstance(result, generated.SocketOutput)
+                        assert isinstance(result, generated.health.SocketOutput)
                         assert result.value == 42
                     async with client.health.session() as socket:
                         assert (await socket.receive()).value == 0
-                        await socket.send(generated.SocketInput(value=41))
+                        await socket.send(generated.health.SocketInput(value=41))
                         assert (await socket.receive()).value == 42
 
             asyncio.run(consume())

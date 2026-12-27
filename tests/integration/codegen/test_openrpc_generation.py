@@ -96,7 +96,8 @@ def test_targets_sharing_an_output_fail_before_writing(
     assert not (project / "python").exists()
 
 
-def test_generation_without_jinja_names_the_missing_extra(project: Path) -> None:
+@pytest.mark.parametrize("dependency", ["jinja2", "ruff"])
+def test_generation_names_the_missing_extra(project: Path, dependency: str) -> None:
     config = project / "fastapi-canon.toml"
     config.write_text(
         "[codegen]\nversion = 2\n[codegen.targets.python]\n"
@@ -108,7 +109,7 @@ def test_generation_without_jinja_names_the_missing_extra(project: Path) -> None
             sys.executable,
             "-c",
             "import sys\n"
-            "sys.modules['jinja2'] = None\n"
+            f"sys.modules[{dependency!r}] = None\n"
             "from fastapi_canon.codegen.cli import main\n"
             f"raise SystemExit(main(['--config', {str(config)!r}]))\n",
         ],

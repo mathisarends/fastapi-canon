@@ -135,6 +135,7 @@ banned-module-level-imports = [
     "jsonschema",
     "mcp",
     "opentelemetry",
+    "ruff",
 ]
 
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
