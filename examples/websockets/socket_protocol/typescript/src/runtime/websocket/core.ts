@@ -829,14 +829,18 @@ export class WebSocketTransportPool implements WebSocketTransportSource {
     signal: AbortSignal,
   ): Promise<void> {
     const confirmed =
-      original instanceof WebSocketConnectionLostError || original.status === 401;
+      original instanceof WebSocketConnectionLostError ||
+      original.status === 401;
     const renewal = this.#renewals.renew(endpoint.connection, applied, () => {
       signal.throwIfAborted();
       return this.#onCredentialsExpired?.({ endpoint, signal, confirmed });
     });
     try {
       const renewed = await withTimeout(
-        renewal, undefined, endpoint.connection, signal,
+        renewal,
+        undefined,
+        endpoint.connection,
+        signal,
       );
       if (renewed !== false) return;
     } catch (cause) {
