@@ -6,8 +6,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
-`check errors` now follows `raise helper()` when the helper returns `Exception`
-or `BaseException`. Add missing errors to `raises=`. For unresolved returns
+`check errors` now checks local helpers and exception unions in `raise helper()`.
+It follows return statements for `Exception` or `BaseException`. Add any missing
+errors to `raises=`, including all escaping union members. For unresolved returns
 (`CAN003`), give the helper a precise return type before running
 `fastapi-canon check errors src --require-complete` again.
 

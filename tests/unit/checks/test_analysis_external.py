@@ -120,6 +120,42 @@ def test_typed_library_receivers_and_fields_are_external(
     assert operation["complete"]
 
 
+@pytest.mark.parametrize("environment", [".venv", "venv"])
+def test_installed_dependencies_can_live_under_the_project_root(
+    analyze: Callable[..., dict[str, dict[str, Any]]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    environment: str,
+) -> None:
+    root = tmp_path / "service"
+    venv = root / environment
+    packages = venv / "Lib/site-packages"
+    package = packages / "installed_lib"
+    package.mkdir(parents=True)
+    (venv / "pyvenv.cfg").write_text("home = python\n", encoding="utf-8")
+    (package / "__init__.py").write_text(
+        "raise AssertionError('imported')\n", encoding="utf-8"
+    )
+    monkeypatch.syspath_prepend(str(packages))
+    operation = analyze("Client()", "from installed_lib import Client")["api.endpoint"]
+    assert operation["complete"]
+    assert _messages(operation) == []
+
+
+def test_nested_import_path_does_not_make_project_code_external(
+    analyze: Callable[..., dict[str, dict[str, Any]]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    source = tmp_path / "service/src"
+    source.mkdir(parents=True)
+    (source / "local_lib.py").write_text("class Client: pass\n", encoding="utf-8")
+    monkeypatch.syspath_prepend(str(source))
+    operation = analyze("Client()", "from local_lib import Client")["api.endpoint"]
+    assert not operation["complete"]
+    assert [code for code, _ in _messages(operation)] == ["CAN003"]
+
+
 def test_attributes_assigned_by_base_constructors_keep_their_type(
     analyze: Callable[..., dict[str, dict[str, Any]]],
 ) -> None:
