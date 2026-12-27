@@ -44,7 +44,6 @@ _CONTEXT_MANAGER_DECORATORS = frozenset(
         "contextlib.asynccontextmanager",
     }
 )
-_BROAD_EXCEPTIONS = frozenset({"builtins.Exception", "builtins.BaseException"})
 _LIBRARY_HOOKS = ("__post_init__", "__attrs_post_init__", "model_post_init")
 _FIXED_POINT_LIMIT = 20
 _SHOWN_CANDIDATES = 3
@@ -85,9 +84,6 @@ class ExceptionFlow:
     def extend(self, other: ExceptionFlow) -> None:
         self._escapes.extend(other.escapes)
         self._unknowns.extend(other.unknowns)
-
-    def add_escape(self, escape: _Escape) -> None:
-        self._escapes.append(escape)
 
     def add_escapes(self, escapes: Iterable[_Escape]) -> None:
         self._escapes.extend(escapes)
@@ -578,24 +574,46 @@ class ContractAnalyzer:
         ):
             flow.add_escapes(scope.reraised)
             return flow
-        value = self.source.infer(exception, function.module, env)
-        constructed = isinstance(exception, ast.Call) and (
-            self.source.resolve(exception.func, function.module, env) == value.name
+        names = self._raised_types(exception, function, env)
+        flow.add_escapes(
+            _Escape(name, (function.name,), node.lineno) for name in names if name
         )
-        name = value.name
-        caught = value.instance and not constructed
-        broad = caught and name in _BROAD_EXCEPTIONS
-        if name and not broad and self.source.exception(name):
-            flow.add_escape(_Escape(name, (function.name,), node.lineno))
-        elif not (name and self.source.library(name)):
+        if None in names:
+            call = exception.value if isinstance(exception, ast.Await) else exception
+            repair = (
+                "Give the helper a precise return type"
+                if isinstance(call, ast.Call)
+                else "Use a precise exception type"
+            )
             flow.add_unknown(
                 UnknownValue(
-                    f"unresolved raised exception: {ast.unparse(exception)}",
+                    f"unresolved raised exception: {ast.unparse(exception)}. {repair}",
                     function.name,
                     node.lineno,
                 )
             )
         return flow
+
+    def _raised_types(
+        self, expression: ast.expr, function: SourceDefinition, env: SymbolEnvironment
+    ) -> list[str | None]:
+        value = self.source.infer(expression, function.module, env)
+        if not self.source.broad_exception(value, expression, function.module, env=env):
+            if value.name and self.source.exception(value.name):
+                return [value.name]
+            return [] if value.name and self.source.library(value.name) else [None]
+        call = expression.value if isinstance(expression, ast.Await) else expression
+        if not isinstance(call, ast.Call):
+            return [None]
+        targets = self._targets(call, function, env)
+        if not targets:
+            return [None]
+        returned: list[str | None] = []
+        for target in targets:
+            returned.extend(
+                self.source.returned_exceptions(target, self._site_environment(target))
+            )
+        return returned
 
     def _try(
         self,
