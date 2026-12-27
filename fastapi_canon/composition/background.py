@@ -470,7 +470,8 @@ class _Job:
     ) -> None:
         with shutdown.task():
             if self.delay_seconds is None:
-                await self.handler.invoke(container)
+                with jobs.execution():
+                    await self.handler.invoke(container)
                 return
             signal = asyncio.Event()
             if self.wakeup is not None:
@@ -499,7 +500,7 @@ class _Job:
             signal.clear()
             with jobs.job_context(self.name):
                 try:
-                    with shutdown.operation():
+                    with shutdown.operation(), jobs.execution():
                         await self.invoke_scoped(container)
                 except Exception:
                     logger.exception("Periodic task %s failed", self.name)
@@ -551,6 +552,7 @@ class _Pump:
                 if item is None:
                     return
                 release.enter_context(self._shutdown.operation())
+                release.enter_context(jobs.execution())
                 if self._job.key is not None:
                     key = self._job.key(item)
                     if key in self._busy:

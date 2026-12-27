@@ -14,6 +14,7 @@ from examples.sse.agent_runs import app
 from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.integrations import Logging
 from fastapi_canon.sse.codegen import build_ir, generate_python
 from tests.unit.sse.codegen.helpers import load_models
 
@@ -220,6 +221,34 @@ async def disconnect_after_first_event(
     async with asyncio.timeout(2):
         await application(scope, receive, send)
     assert sent.is_set()
+
+
+async def test_disconnect_records_one_aborted_stream(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    router = Router(namespace="session")
+
+    @router.get("/events", response_class=EventSourceResponse)
+    async def watch() -> AsyncIterator[Event]:
+        yield Event(value="first")
+        await asyncio.Event().wait()
+
+    application = Composition(
+        service="stream",
+        features=[Feature(name="session", routers=[router])],
+        logging=Logging(),
+    ).build(FastAPI())
+    writable = asyncio.Event()
+    writable.set()
+    async with application.router.lifespan_context(application):
+        await disconnect_after_first_event(application, sending=writable)
+
+    stream, access = map(json.loads, capsys.readouterr().err.splitlines())
+    assert stream["event"] == "sse.stream.aborted"
+    assert access["event"] == "http.request.aborted"
+    assert stream["request_id"] == access["request_id"]
+    assert stream["outcome"] == access["outcome"] == "aborted"
+    assert stream["status"] == access["status"] == 200
 
 
 async def test_disconnect_closes_generator_and_request_dependencies():

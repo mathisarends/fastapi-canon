@@ -88,10 +88,13 @@ class Redaction:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RequestLogging:
+    enabled: bool = True
     exclude_success: Sequence[str] = ()
     slow_ms: float | None = None
 
     def __post_init__(self) -> None:
+        if not isinstance(self.enabled, bool):
+            raise FeatureConfigurationError("requests.enabled must be a bool")
         object.__setattr__(
             self, "exclude_success", _route_templates(self.exclude_success)
         )
@@ -102,8 +105,9 @@ class RequestLogging:
 class LoggingConfig:
     level: _Level = "INFO"
     format: Literal["json", "console"] = "json"
-    stream: Literal["stdout", "stderr"] = "stdout"
+    stream: Literal["stdout", "stderr"] = "stderr"
     dependencies: _Level = "WARNING"
+    packages: Sequence[str] = ()
     overrides: Mapping[str, _LoggerLevel] = field(default_factory=dict)
     requests: RequestLogging = field(default_factory=RequestLogging)
     redaction: Redaction = field(default_factory=Redaction)
@@ -114,6 +118,7 @@ class LoggingConfig:
     def __post_init__(self) -> None:
         _validate_output(self.format, self.stream, exclusive=self.exclusive)
         _validate_sections(self.redaction, self.requests)
+        object.__setattr__(self, "packages", _names(self.packages, "logging.packages"))
         object.__setattr__(self, "overrides", _levels(self))
         object.__setattr__(
             self,

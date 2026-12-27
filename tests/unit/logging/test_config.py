@@ -19,6 +19,8 @@ def test_logging_constructor_annotations_resolve() -> None:
     "options",
     [
         pytest.param({"stream": "file"}, id="unknown-stream"),
+        pytest.param({"packages": "orders"}, id="string-packages"),
+        pytest.param({"packages": [""]}, id="root-package"),
         pytest.param({"fields": {"service": "other"}}, id="shadowed-identity"),
         pytest.param({"fields": {"invalid": []}}, id="nested-field"),
         pytest.param({"fields": {"invalid": float("inf")}}, id="infinite-field"),
@@ -64,6 +66,7 @@ def test_invalid_redaction_settings(options: dict[str, Any]) -> None:
     "options",
     [
         pytest.param({"slow_ms": -1}, id="negative-slow-ms"),
+        pytest.param({"enabled": "false"}, id="string-enabled"),
         pytest.param({"slow_ms": float("nan")}, id="nan-slow-ms"),
         pytest.param({"exclude_success": "/health"}, id="string-exclusion"),
         pytest.param({"exclude_success": ["health"]}, id="relative-exclusion"),
@@ -108,6 +111,7 @@ def test_registration_rejects_plain_text_without_echoing_it() -> None:
 
 
 def test_composition_snapshots_mutable_inputs() -> None:
+    packages = ["orders"]
     routes = ["/health"]
     fields = {"schema_version": 1}
     extra = ["attempt"]
@@ -117,6 +121,7 @@ def test_composition_snapshots_mutable_inputs() -> None:
     composition = Composition(
         service="test",
         logging=Logging(
+            packages=packages,
             overrides=levels,
             fields=fields,
             include_extra=extra,
@@ -124,6 +129,7 @@ def test_composition_snapshots_mutable_inputs() -> None:
             requests=RequestLogging(exclude_success=routes),
         ),
     )
+    packages.clear()
     routes.clear()
     fields.clear()
     extra.clear()
@@ -131,6 +137,7 @@ def test_composition_snapshots_mutable_inputs() -> None:
     secrets.clear()
     levels.clear()
     assert composition.logging is not None
+    assert composition.logging.packages == ("orders",)
     assert composition.logging.overrides == {"httpx": "INFO"}
     assert composition.logging.fields == {"schema_version": 1}
     assert composition.logging.include_extra == ("attempt",)

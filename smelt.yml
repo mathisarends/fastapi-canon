@@ -108,10 +108,9 @@ architecture:
       modules:
         - fastapi_canon.integration
     logging:
-      may_depend_on: [values, responses, adapters, routing, extension, websocket]
+      may_depend_on: [values]
       third_party:
-        allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core,
-              opentelemetry, structlog]
+        allow: [pydantic, opentelemetry, structlog]
       modules:
         - fastapi_canon.logging
     composition:
@@ -121,6 +120,7 @@ architecture:
               pydantic_core, fastmcp, anyio, structlog]
       modules:
         - fastapi_canon.composition
+        - fastapi_canon.integrations.logging
         - fastapi_canon.targets
         - fastapi_canon.routing.api_router
         - fastapi_canon.routing.websocket_router

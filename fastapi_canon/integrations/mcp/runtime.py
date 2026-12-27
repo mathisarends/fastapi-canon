@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Sequence
-from contextlib import AbstractAsyncContextManager, asynccontextmanager
+from contextlib import asynccontextmanager
 from typing import TYPE_CHECKING, Any
 
 from dishka import AsyncContainer
@@ -17,9 +17,12 @@ from fastapi_canon.errors import FeatureConfigurationError
 from .component_validation import ComponentValidation
 from .configuration import MOUNTED_ENDPOINT_PATH
 from .dependencies import application_container, operation_scope
+from .records import record_operation
 
 if TYPE_CHECKING:
     from starlette.routing import Route
+
+    from fastapi_canon.diagnostics import McpKind
 
     from .configuration import McpRuntime
     from .operations import OperationSource
@@ -33,6 +36,7 @@ def prepare_endpoint(
     app: FastAPI,
     container: AsyncContainer | None,
     configuration: McpRuntime,
+    routed: Sequence[OperationSource],
 ) -> FastMCP:
     server = FastMCP(
         name,
@@ -56,7 +60,7 @@ def prepare_endpoint(
             raise FeatureConfigurationError(
                 f"Could not configure MCP extension {type(extension).__name__}"
             ) from error
-    server.add_middleware(_OperationScope(container, app))
+    server.add_middleware(_OperationScope(container, app, routed))
     server.add_middleware(ComponentValidation(server))
     for middleware in (*options.middleware, *configuration.middleware):
         server.add_middleware(middleware)
@@ -170,31 +174,46 @@ def _with_application_container(
 
 
 class _OperationScope(Middleware):
-    def __init__(self, container: AsyncContainer | None, app: FastAPI) -> None:
+    def __init__(
+        self,
+        container: AsyncContainer | None,
+        app: FastAPI,
+        routed: Sequence[OperationSource],
+    ) -> None:
         self._container = container
         self._app = app
+        self._names: set[tuple[McpKind, str]] = set()
+        for source in routed:
+            self._names.update((op.kind, op.name) for op in source.operations)
 
     async def on_call_tool(
         self, context: MiddlewareContext[Any], call_next: Any
     ) -> Any:
-        async with self._scope():
+        async with self._scope("tool", context.message.name):
             return await call_next(context)
 
     async def on_read_resource(
         self, context: MiddlewareContext[Any], call_next: Any
     ) -> Any:
-        async with self._scope():
+        async with self._scope("resource", str(context.message.uri)):
             return await call_next(context)
 
     async def on_get_prompt(
         self, context: MiddlewareContext[Any], call_next: Any
     ) -> Any:
-        async with self._scope():
+        async with self._scope("prompt", context.message.name):
             return await call_next(context)
 
-    def _scope(self) -> AbstractAsyncContextManager[None]:
+    @asynccontextmanager
+    async def _scope(self, kind: McpKind, name: str) -> AsyncGenerator[None]:
         try:
             request: Request | None = get_http_request()
         except RuntimeError:
             request = None
-        return operation_scope(self._container, request, app=self._app)
+        request_id = (
+            request.scope.get("_canon_request_id") if request is not None else None
+        )
+        operation = name if (kind, name) in self._names else None
+        with record_operation(request_id, kind, operation):
+            async with operation_scope(self._container, request, app=self._app):
+                yield

@@ -63,15 +63,15 @@ async def test_overlapping_requests_correlate_with_exported_server_spans(
         records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
         servers = [s for s in capture.spans if s.kind is SpanKind.SERVER]
         assert len(records) == len(servers) == 2
-        by_status = {r.status: r for r in records}
-        assert by_status[200].trace_id == "1" * 32
-        assert by_status[500].trace_id == "2" * 32
-        assert by_status[500].problem_code == "internal_error"
+        by_status = {vars(r)["status"]: vars(r) for r in records}
+        assert by_status[200]["trace_id"] == "1" * 32
+        assert by_status[500]["trace_id"] == "2" * 32
+        assert by_status[500]["problem_code"] == "internal_error"
         for span in servers:
             assert span.context is not None and span.attributes is not None
             record = by_status[span.attributes["http.response.status_code"]]
-            assert record.trace_id == f"{span.context.trace_id:032x}"
-            assert record.span_id == f"{span.context.span_id:016x}"
-            assert record.route == "/tasks/{task_id}"
-            assert record.event == "http.request.completed"
-            assert record.exc_info is None
+            assert record["trace_id"] == f"{span.context.trace_id:032x}"
+            assert record["span_id"] == f"{span.context.span_id:016x}"
+            assert record["route"] == "/tasks/{task_id}"
+            assert record["event"] == "http.request.completed"
+            assert record["exc_info"] is None

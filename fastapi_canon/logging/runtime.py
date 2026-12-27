@@ -62,13 +62,18 @@ def _install(config: LoggingConfig, service: Service, stack: ExitStack) -> None:
         "": config.dependencies,
         "fastapi_canon": config.level,
         APPLICATION_LOGGER: config.level,
+        **dict.fromkeys(config.packages, config.level),
     }
     for name, level in config.overrides.items():
         levels[name] = level
         levels[f"{APPLICATION_LOGGER}.{name}"] = level
     handler.addFilter(_OutputLevels(levels))
     if config.exclusive:
-        _detach_handlers(stack)
+        for target in (root, *root.manager.loggerDict.values()):
+            if isinstance(target, logging.Logger):
+                _detach_handlers(target, stack)
+    elif "fastmcp" in sys.modules:
+        _detach_handlers(logging.getLogger("fastmcp"), stack)
     root.addHandler(handler)
     stack.callback(root.removeHandler, handler)
     for name, threshold in levels.items():
@@ -76,9 +81,13 @@ def _install(config: LoggingConfig, service: Service, stack: ExitStack) -> None:
         stack.callback(target.setLevel, target.level)
         target.setLevel(level_number(threshold))
 
-    access = logging.getLogger("uvicorn.access")
-    access.addFilter(_server_access)
-    stack.callback(access.removeFilter, _server_access)
+    for name, check in (
+        ("uvicorn.access", _server_access),
+        ("fastmcp.server.server", _mcp_diagnostic),
+    ):
+        target = logging.getLogger(name)
+        target.addFilter(check)
+        stack.callback(target.removeFilter, check)
     stack.enter_context(correlated_jobs(log_context))
     if structlog.is_configured():
         stack.callback(structlog.configure, **structlog.get_config())
@@ -104,24 +113,20 @@ class OutputHandler(logging.StreamHandler[TextIO]):
             sys.stderr.write("Canon could not emit a log record\n")
 
 
-def _detach_handlers(stack: ExitStack) -> None:
-    root = logging.getLogger()
-    for target in (root, *root.manager.loggerDict.values()):
-        if not isinstance(target, logging.Logger):
-            continue
-        foreign = [
-            handler
-            for handler in target.handlers
-            if not isinstance(handler, (OutputHandler, logging.NullHandler))
-        ]
-        for handler in reversed(foreign):
-            stack.callback(target.addHandler, handler)
-            target.removeHandler(handler)
-        if foreign and not any(
-            isinstance(handler, OutputHandler) for handler in target.handlers
-        ):
-            stack.callback(setattr, target, "propagate", target.propagate)
-            target.propagate = True
+def _detach_handlers(target: logging.Logger, stack: ExitStack) -> None:
+    foreign = [
+        handler
+        for handler in target.handlers
+        if not isinstance(handler, (OutputHandler, logging.NullHandler))
+    ]
+    for handler in reversed(foreign):
+        stack.callback(target.addHandler, handler)
+        target.removeHandler(handler)
+    if foreign and not any(
+        isinstance(handler, OutputHandler) for handler in target.handlers
+    ):
+        stack.callback(setattr, target, "propagate", target.propagate)
+        target.propagate = True
 
 
 class _OutputLevels(logging.Filter):
@@ -138,6 +143,19 @@ class _OutputLevels(logging.Filter):
 
 def _server_access(_record: logging.LogRecord) -> bool:
     return "request_id" not in structlog.contextvars.get_contextvars()
+
+
+def _mcp_diagnostic(record: logging.LogRecord) -> bool:
+    if str(record.msg).startswith(
+        (
+            "Error calling tool ",
+            "Error reading resource ",
+            "Error rendering prompt ",
+            "Invalid arguments for tool ",
+        )
+    ):
+        return "request_id" not in structlog.contextvars.get_contextvars()
+    return True
 
 
 def _application_logger(name: str = "") -> logging.Logger:

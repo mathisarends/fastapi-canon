@@ -123,6 +123,7 @@ def stream_endpoint(  # noqa: C901, PLR0915 -- follows one stream from start to 
         if inspect.isgenerator(source):
             cleanup.push_async_callback(run_in_threadpool, source.close)
         cleanup.push_async_callback(iterator.aclose)
+        request.scope["_canon_stream_outcome"] = "aborted"
         try:
             async with aclosing(iterator):
                 async for item in iterator:
@@ -174,11 +175,14 @@ def stream_endpoint(  # noqa: C901, PLR0915 -- follows one stream from start to 
                     logger.exception("SSE problem renderer failed for %s", operation)
             if problem is None:
                 problem = internal_problem(catalog)
+            request.scope["_canon_stream_outcome"] = "error"
+            request.scope["_canon_stream_code"] = problem.code
             yield ServerSentEvent(event="canon.problem", data=problem.as_dict())
             return
         finally:
             if inspect.isgenerator(source):
                 source.close()
+        request.scope["_canon_stream_outcome"] = "ok"
         yield ServerSentEvent(event="canon.complete", data={})
 
     parameters = [
