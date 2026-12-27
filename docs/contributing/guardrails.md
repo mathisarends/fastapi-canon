@@ -7,14 +7,14 @@ finding fails CI.
 
 ```console
 uv run --frozen smelt check --changed
-uv run --frozen smelt verify
+uv run --frozen python scripts/check.py lint
 uv run --frozen smelt explain tests/excess-patches
 ```
 
 ## What the policy expects
 
 `smelt explain <rule>` shows the reason and the fix.
-`smelt verify` checks the policy files, Ruff and Smelt.
+The `lint` gate checks the documentation, the policy files, Ruff and Smelt.
 
 | Instead of | Write |
 | --- | --- |
@@ -50,8 +50,8 @@ broad exclusions or weaker rules. Every suppression and test skip needs a reason
 
 ## Upgrade Smelt
 
-1. Pin `smelt-cli[policy]` in `pyproject.toml` and run `uv lock`.
-2. Follow the [Smelt upgrade guide](https://github.com/mathisarends/smelt/blob/v0.37.0/docs/upgrading.md).
+1. Pin `smelt-cli` in `pyproject.toml` and run `uv lock`.
+2. Follow the [Smelt upgrade guide](https://github.com/mathisarends/smelt/blob/v0.38.0/docs/upgrading.md).
 3. Refresh the managed files and remove settings that repeat the policy:
 
 ```console
@@ -60,4 +60,5 @@ uv run --frozen smelt skill install --force
 uv run --frozen smelt policy show
 ```
 
-Never edit `.smelt/` or `.agents/skills/smelt` by hand. Keep Canon's rules in `smelt.yml`.
+Never edit `.smelt/base.yml` or `.agents/skills/smelt` by hand. Keep Canon's rules in
+`smelt.yml` and shared Ruff settings in `.smelt/ruff.toml`.
