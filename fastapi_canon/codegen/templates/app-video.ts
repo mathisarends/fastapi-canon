@@ -125,10 +125,7 @@ export function videoReceiver(
             }
             // Check for progress even between widely spaced samples.
             const remaining = due - performance.now();
-            delay = Math.min(
-              remaining > 0 ? Math.ceil(remaining) : intervalMs,
-              stall / 2,
-            );
+            delay = Math.min(remaining > 0 ? remaining : intervalMs, stall / 2);
           }
         } catch (error) {
           if (cancel.signal.aborted) return;
@@ -182,12 +179,15 @@ async function poll(
     }
   });
   try {
-    if (delay > 0) {
+    const wakeAt = performance.now() + delay;
+    let remaining = delay;
+    while (remaining > 0) {
       const next = new Promise<void>((resolve) => {
-        wake = setTimeout(resolve, delay);
+        wake = setTimeout(resolve, Math.ceil(remaining));
       });
       await Promise.race([next, stopped]);
       signal.throwIfAborted();
+      remaining = wakeAt - performance.now();
     }
     const report = await Promise.race([peer.getStats(track), stopped]);
     signal.throwIfAborted();
