@@ -278,7 +278,7 @@ from fastapi_canon.integration import (
 ## Package and dependencies
 
 ```console
-uv add "fastapi-canon[postgres,otel]~=0.50.0"
+uv add "fastapi-canon[postgres,otel]~=0.51.0"
 ```
 
 | Extra | Adds |
