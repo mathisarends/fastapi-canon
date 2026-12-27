@@ -1,3 +1,4 @@
+import json
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -8,6 +9,7 @@ from textwrap import dedent
 from threading import Timer
 
 import pytest
+from websockets.sync.client import connect
 
 from fastapi_canon.cli import main
 
@@ -24,6 +26,11 @@ _MODULE = dedent(
     @router.get("/health")
     async def health() -> str:
         return "ok"
+
+
+    @router.ws.method()
+    async def ping() -> str:
+        return "pong"
 
 
     composition = Composition(
@@ -71,6 +78,9 @@ def test_serve_answers_requests_and_logs_as_the_service(project: Path) -> None:
         connection.request("GET", "/health")
         response = connection.getresponse()
         assert (response.status, response.read()) == (200, b'"ok"')
+        with connect(f"ws://{address}/ws", proxy=None, open_timeout=10) as client:
+            client.send('{"jsonrpc":"2.0","id":1,"method":"health.ping"}')
+            assert json.loads(client.recv(timeout=10))["result"] == "pong"
     assert '"service":"shop-api"' in line
 
 

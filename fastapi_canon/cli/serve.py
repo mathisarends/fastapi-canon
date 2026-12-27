@@ -1,6 +1,9 @@
 import argparse
+import logging
+import socket
 import sys
 from collections.abc import Sequence
+from contextlib import suppress
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -54,7 +57,34 @@ def serve(app: FastAPI, *, host: str, port: int) -> None:
             'Install "fastapi-canon[server]" to serve an application.'
         ) from None
     log_config = server_logging(app)
-    if log_config is None:
-        uvicorn.run(app, host=host, port=port)
-    else:
-        uvicorn.run(app, host=host, port=port, log_config=log_config, access_log=False)
+    config = uvicorn.Config(
+        app,
+        host=host,
+        port=port,
+        log_config=log_config or uvicorn.config.LOGGING_CONFIG,
+        access_log=log_config is None,
+    )
+    logger = logging.getLogger("uvicorn.error")
+    if config.workers > 1:
+        logger.error("Run one process per replica. Unset WEB_CONCURRENCY.")
+        raise SystemExit(3)
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    try:
+        listener = socket.create_server(
+            (host, port), family=family, backlog=config.backlog
+        )
+    except OSError as error:
+        logger.error("Cannot listen on %s:%d: %s", host, port, error)
+        raise SystemExit(3) from None
+
+    class Server(uvicorn.Server):
+        async def startup(self, sockets: list[socket.socket] | None = None) -> None:
+            await super().startup(sockets=sockets)
+            if not self.started:
+                raise SystemExit(3)
+            logger.info("Uvicorn running on %s (Press CTRL+C to quit)", address)
+
+    with listener, suppress(KeyboardInterrupt):
+        hostname = f"[{host}]" if family == socket.AF_INET6 else host
+        address = f"http://{hostname}:{listener.getsockname()[1]}"
+        Server(config).run(sockets=[listener])

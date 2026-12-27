@@ -1,4 +1,5 @@
 import signal
+import socket
 import subprocess
 import sys
 from collections.abc import Iterator
@@ -28,7 +29,9 @@ _MODULE = dedent(
 
     @failing.listener()
     async def listen() -> None:
-        raise RuntimeError("broker disconnected")
+        from queue_settings import failure
+
+        raise RuntimeError(failure)
 
 
     @busy.listener()
@@ -57,17 +60,20 @@ _MODULE = dedent(
 
     @probes.get("/probe")
     async def probe() -> str:
-        return "ok"
+        from queue_settings import status
+
+        return status
 
 
     composition = Composition(
         service="api",
         logging=Logging(stream="stderr"),
         features=[Feature(name="runs", lifespan=lifespan)],
+        background=[busy],
         workers=[
             Worker("failing", background=[failing]),
             Worker("busy", background=[busy]),
-            Worker("probed", routers=[probes]),
+            Worker("probed", routers=[probes], background=[busy]),
         ],
     )
     app = composition.build(FastAPI())
@@ -78,6 +84,9 @@ _MODULE = dedent(
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
     (tmp_path / "service.py").write_text(_MODULE, encoding="utf-8")
+    (tmp_path / "queue_settings.py").write_text(
+        'failure = "broker disconnected"\nstatus = "ok"\n', encoding="utf-8"
+    )
     (tmp_path / "fastapi-canon.toml").write_text('app = "service:app"\n', "utf-8")
     return tmp_path
 
@@ -87,7 +96,7 @@ def running_worker(
     project: Path, *arguments: str, seconds: float = 60
 ) -> Iterator[subprocess.Popen[str]]:
     with subprocess.Popen(
-        [sys.executable, "-m", "fastapi_canon", "worker", *arguments],
+        [sys.executable, "-I", "-m", "fastapi_canon", "worker", *arguments],
         cwd=project,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -131,6 +140,29 @@ def test_a_worker_with_routers_serves_them(project: Path) -> None:
         response = connection.getresponse()
         assert (response.status, response.read()) == (200, b'"ok"')
     assert '"service":"probed"' in line
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param(["serve"], id="api"),
+        pytest.param(["worker", "probed"], id="worker"),
+    ],
+)
+def test_occupied_port_starts_no_jobs(project: Path, command: list[str]) -> None:
+    with socket.create_server(("127.0.0.1", 0)) as listener:
+        port = str(listener.getsockname()[1])
+        result = subprocess.run(
+            [sys.executable, "-I", "-m", "fastapi_canon", *command, "--port", port],
+            cwd=project,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        )
+    assert result.returncode == 3, result.stderr
+    assert "delivery started" not in result.stdout
+    assert "feature stopped" not in result.stdout
 
 
 @pytest.mark.skipif(
