@@ -27,7 +27,7 @@ The checker reads source and never imports your app. Pass the import root.
 | `--fail-on warning` | Exit 1 for CAN001 and CAN002 |
 | `--fail-on note` | Exit 1 for CAN001, CAN002 and CAN004 |
 | `--require-complete` | Exit 1 for CAN003 |
-| `--reference-root` | Follow calls into shared code without checking its routes |
+| `--reference-root` | Add to configured reference roots. Follow shared code without checking its routes. |
 | `--format json` | One report per application under `applications` |
 
 Invalid input exits 2.
@@ -78,6 +78,7 @@ require-complete = false
 ```
 
 ```console
+fastapi-canon check errors --reference-root ../shared/src
 fastapi-canon check errors --config backend/fastapi-canon.toml --config e2e/fastapi-canon.toml
 ```
 

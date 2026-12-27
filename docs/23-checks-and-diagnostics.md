@@ -15,6 +15,14 @@ fastapi-canon inspect --app app.main:app --format json
 
 ## CLI and JSON
 
+```toml
+# fastapi-canon.toml
+[checks.composition]
+app = "app.main:create_app"
+fail-on = "warning"  # error or warning
+require-complete = true
+```
+
 | Option | Effect |
 | --- | --- |
 | `--fail-on warning` | Warnings also exit 1 |

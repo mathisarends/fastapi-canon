@@ -74,7 +74,7 @@ async def get(project_id: int) -> int:
     return project_id
 
 
-@projects.get("/", name="list")
+@projects.get("/", name="list", summary="List Projects")
 async def list_projects() -> list[int]: ...
 
 
@@ -83,7 +83,8 @@ async def finish() -> None: ...
 ```
 
 Public names join the namespace with `name=` or the function name. On HTTP and SSE,
-`operation_id=` sets the whole name.
+`operation_id=` sets the whole name. Use `summary=` to override the OpenAPI
+summary derived from `name=`.
 
 | Declaration | Public name |
 | --- | --- |
