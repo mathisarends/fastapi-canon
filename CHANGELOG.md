@@ -2,7 +2,7 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## 0.50.0 - unreleased
+## 0.50.0 - 2026-12-27
 
 ### Breaking changes
 
