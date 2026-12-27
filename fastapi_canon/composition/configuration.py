@@ -4,7 +4,7 @@ from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field, replace
 
-from dishka import AsyncContainer, Provider
+from dishka import Provider
 from fastapi import APIRouter
 from starlette.middleware import Middleware
 
@@ -21,7 +21,6 @@ from fastapi_canon.service import Service, as_service
 from .background import (
     DEFAULT_GRACE_SECONDS,
     Background,
-    BackgroundPlan,
     BackgroundRun,
     Worker,
 )
@@ -148,13 +147,6 @@ def provider_overrides(
     overrides: Sequence[OverrideSource],
 ) -> tuple[Provider | Callable[[], Provider], ...]:
     return tuple(source for source in overrides if not isinstance(source, GateResult))
-
-
-def validate_background(
-    composition: CompositionConfig, container: AsyncContainer | None
-) -> None:
-    plan = BackgroundPlan(background_run(composition))
-    plan.validate(container)
 
 
 def background_run(

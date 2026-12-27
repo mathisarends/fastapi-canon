@@ -598,7 +598,8 @@ class ContractAnalyzer:
         self, expression: ast.expr, function: SourceDefinition, env: SymbolEnvironment
     ) -> list[str | None]:
         value = self.source.infer(expression, function.module, env)
-        if not self.source.broad_exception(value, expression, function.module, env=env):
+        broad = self.source.broad_exception(value, expression, function.module, env=env)
+        if not broad and (value.name or not value.instance):
             if value.name and self.source.exception(value.name):
                 return [value.name]
             return [] if value.name and self.source.library(value.name) else [None]
@@ -610,9 +611,14 @@ class ContractAnalyzer:
             return [None]
         returned: list[str | None] = []
         for target in targets:
-            returned.extend(
-                self.source.returned_exceptions(target, self._site_environment(target))
-            )
+            if broad:
+                returned.extend(
+                    self.source.returned_exceptions(
+                        target, self._site_environment(target)
+                    )
+                )
+            else:
+                returned.extend(self.source.exception_union(target))
         return returned
 
     def _try(

@@ -551,7 +551,7 @@ class CheckContracts:
             layers=layers,
             module=declaration.module,
             admission=admission,
-            handshake=True,
+            handshake=operation.transport != "webrtc",
             iterated=True,
         )
 
@@ -759,9 +759,9 @@ class CheckContracts:
             )
         flow.extend(gate_flow)
         for scope in sorted(self.source.touched):
-            for message in dict.fromkeys(self.source.uncertainties(scope)):
+            for message, line in dict.fromkeys(self.source.uncertainties(scope)):
                 operation.report(
-                    _Diagnostic("CAN003", message, str(self.source.paths[scope]), 1)
+                    _Diagnostic("CAN003", message, str(self.source.paths[scope]), line)
                 )
         if operation.complete:
             self._unused(operation, flow, own=own, gated={**accepted, **gated})
