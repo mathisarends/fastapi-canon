@@ -1,6 +1,7 @@
 import json
 import re
 from dataclasses import replace
+from functools import partial
 from importlib.resources import files
 from itertools import chain
 
@@ -39,6 +40,10 @@ def _intersection_member(part: Type, *, prefix: str) -> str:
     if isinstance(part, Union):
         return f"({_render_type(part, prefix=prefix)})"
     return _render_type(part, prefix=prefix)
+
+
+def _public_type(item: Type, prefix: str = "") -> str:
+    return _render_type(_client_fields(item), prefix)
 
 
 def _render_type(type_: Type, prefix: str = "") -> str:  # noqa: C901, PLR0911, PLR0912 -- one branch per schema form
@@ -130,32 +135,19 @@ def generate_typescript(  # noqa: C901, PLR0912, PLR0915 -- renders one file fro
             public_names.add(name)
     env = environment()
 
-    def pascal(value: str) -> str:
-        return schema_name(value)
-
-    def documentation(operation: Operation) -> str:
-        return operation_doc(operation, "typescript")
-
     def event_policy(operation: Operation) -> str | None:
         return _event_policy(contract, operation)
 
-    def public_type(item: Type, prefix: str = "") -> str:
-        return _render_type(_client_fields(item), prefix)
-
-    def error_type(operation: Operation) -> str:
-        types = {public_type(error.type, prefix="Types.") for error in operation.errors}
-        return " | ".join(sorted(types))
-
     add_filters(
         env,
-        ts_type=public_type,
+        ts_type=_public_type,
         json=json.dumps,
-        pascal=pascal,
+        pascal=schema_name,
         input_name=input_name,
         required=_required,
-        error_type=error_type,
+        error_type=_error_type,
         path=_path,
-        operation_doc=documentation,
+        operation_doc=partial(operation_doc, language="typescript"),
         event_policy=event_policy,
     )
     output = {
@@ -197,7 +189,7 @@ def generate_typescript(  # noqa: C901, PLR0912, PLR0915 -- renders one file fro
                     f"export type {name} = {type_.target};"
                 )
             case _:
-                declarations.append(f"export type {name} = {public_type(type_)};")
+                declarations.append(f"export type {name} = {_public_type(type_)};")
     output["types.ts"] = "\n".join([_HEADER, _JSON, "", *declarations]) + "\n"
     by_namespace: dict[tuple[str, ...], list[Operation]] = {}
     directories: dict[tuple[str, ...], str] = {}
@@ -348,6 +340,11 @@ def _required(operation: Operation) -> bool:
     return any(param.required for param in operation.parameters) or (
         operation.body is not None and operation.body.required
     )
+
+
+def _error_type(operation: Operation) -> str:
+    types = {_public_type(error.type, prefix="Types.") for error in operation.errors}
+    return " | ".join(sorted(types))
 
 
 def _client_fields(item: Type) -> Type:

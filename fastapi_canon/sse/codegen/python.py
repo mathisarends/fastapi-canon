@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import replace
+from functools import partial
 from importlib.resources import files
 from itertools import chain
 
@@ -94,16 +95,13 @@ def generate_python(  # noqa: C901, PLR0912, PLR0915 -- renders one file from to
     def render_type(value: Type) -> str:
         return models.render_type(value, hint="Anonymous", prefix="Models.")
 
-    def documentation(operation: Operation) -> str:
-        return operation_doc(operation, "python")
-
     add_filters(
         env,
         snake=python_identifier,
         repr=repr,
         py_type=render_type,
         py_path=_path,
-        operation_doc=documentation,
+        operation_doc=partial(operation_doc, language="python"),
     )
     namespaces: list[dict[str, str]] = []
     output: dict[str, str] = {}
