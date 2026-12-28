@@ -4,7 +4,7 @@ Apply the **Breaking changes** of each release in the [changelog](../CHANGELOG.m
 check the app and regenerate its clients:
 
 ```console
-uv add "fastapi-canon~=0.51.0"
+uv add "fastapi-canon~=0.52.0"
 fastapi-canon check composition --app app.main:app
 fastapi-canon check errors src --fail-on warning --require-complete
 fastapi-canon generate --check --diff
@@ -17,6 +17,8 @@ Keep old client manifests until the first generation finishes.
 
 | Before | Now |
 | --- | --- |
+| `requires=[open_session, signed_in]` when `open_session` requires `signed_in` | [`requires=open_session`](15-authentication.md#sign-in-and-check-access) |
+| `Logging()` for stdout | [`Logging(stream="stdout")`](16-logging.md#structured-logging) |
 | `Inject[ServiceScope[T]]`, `async with services()` | [`Inject[Scoped[T]]`, `async with services.open()`](09-database.md#short-scopes-for-workers-and-streams) |
 | `fastapi-canon db upgrade head` | [`alembic upgrade head`](17-database-migrations.md) |
 | `@router.webrtc(path, video="sendonly")` | [`@router.webrtc(path, video=Send())`](11-webrtc.md#send-from-typescript) |
