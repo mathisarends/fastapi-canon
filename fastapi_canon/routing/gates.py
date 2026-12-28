@@ -264,10 +264,18 @@ def gate_steps(requires: Requirements) -> tuple[GateStep, ...]:
         or not all(isinstance(item, Gate) for item in requires)
     ):
         raise ConfigurationError("requires expects a Gate or a sequence of gates")
-    steps: list[GateStep] = []
+    listed: dict[GateStep, Gate] = {}
     for item in requires:
-        steps.extend(item._steps)
-    return _distinct_steps(steps)
+        own = item._steps[-1]
+        earlier = listed.get(own)
+        if earlier is not None and earlier._steps[-1] is not own:
+            raise ConfigurationError(
+                f"Gate {item.name!r} already runs before {earlier.name!r}. "
+                f"List it before {earlier.name!r} or remove it."
+            )
+        for step in item._steps:
+            listed.setdefault(step, item)
+    return _distinct_steps(tuple(listed))
 
 
 def unbound_inputs(check: Callable[..., object], path: str) -> tuple[str, ...]:

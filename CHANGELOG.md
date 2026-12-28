@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+A [gate list](docs/15-authentication.md#sign-in-and-check-access) now runs as written.
+`requires=[open_session, signed_in]` raises `ConfigurationError` when `open_session`
+already requires `signed_in`. Write `requires=[signed_in, open_session]` or
+`requires=open_session`.
+
 Read [structured logs](docs/16-logging.md) from stderr. Set
 `Logging(stream="stdout")` to keep stdout. Accept `schema_version=1` on JSON
 records or set your own version in `Logging(fields=...)`.

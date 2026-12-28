@@ -15,6 +15,30 @@ def test_invalid_requirements_are_not_treated_as_public(invalid: Any) -> None:
         Router(requires=invalid)
 
 
+def test_a_listed_gate_cannot_follow_a_gate_that_already_runs_it() -> None:
+    @gate()
+    def member() -> bool:
+        return True
+
+    @gate(requires=member)
+    def owner() -> bool:
+        return True
+
+    @gate()
+    def trusted() -> bool:
+        return True
+
+    for ordered in ([member, owner], [trusted, owner, trusted], (owner, owner)):
+        Router(requires=ordered)
+    with pytest.raises(
+        ConfigurationError,
+        match=r"Gate 'member' already runs before 'owner'\. List it before 'owner'",
+    ):
+        Router(requires=[trusted, owner, member])
+    with pytest.raises(ConfigurationError, match="'member' already runs before"):
+        gate(requires=[owner, member])
+
+
 def test_authentication_and_denial_require_matching_statuses() -> None:
     error = Error(error=ValueError, status=400, code="invalid")
     with pytest.raises(ConfigurationError, match="401"):
