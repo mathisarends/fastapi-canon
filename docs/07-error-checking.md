@@ -140,6 +140,19 @@ def build(factory: type[Home]) -> Home:
     return factory()  # constructed for build(Home)
 ```
 
+A lambda parameter and a class pattern type their receiver:
+
+```python
+def using(work: Callable[[Timeline], list[str]]) -> list[str]: ...
+
+
+using(lambda history: history.events())  # history is a Timeline
+
+match value:
+    case Timeline() as timeline:  # value and timeline are Timelines
+        timeline.events()
+```
+
 ## Analysis boundaries
 
 `raise failure()` checks each declared exception type, including unions and local
@@ -149,7 +162,7 @@ Unresolved returns produce `CAN003` and skip `CAN004`.
 | Cause | Fix |
 | --- | --- |
 | Unknown exception from `raise failure()` | Give the helper a precise return type, e.g. `def failure() -> TaskNotFound:` |
-| Unknown receiver, including inside lambdas and class patterns or after a branch or loop that changes its type | Annotate a local variable or use a named helper with an annotated parameter |
+| Unknown receiver: a lambda passed to an unannotated parameter, or a value retyped by a branch or loop | Annotate a local variable or use a named helper with an annotated parameter |
 | `getattr(obj, name)()`, `eval`, `exec` | Call the function directly |
 | Class passed to an unknown library callable | Pass `lambda: Home()` if it constructs the class |
 | Application decorators | Move the wrapped call out of the decorator |

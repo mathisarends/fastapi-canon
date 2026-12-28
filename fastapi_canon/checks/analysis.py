@@ -18,6 +18,7 @@ from .source import (
 )
 from .syntax import (
     always_raises,
+    class_captures,
     executed_nodes,
     exit_suppression,
     exits,
@@ -25,6 +26,7 @@ from .syntax import (
     is_dotted,
     is_generator,
     is_super_call,
+    matched_class,
     nested_statements,
     own_nodes,
     pattern_names,
@@ -871,6 +873,20 @@ class ContractAnalyzer:
             captured.update(names)
             for name in names:
                 local[name] = SymbolValue()
+            narrowed = {
+                name: self._matched(matched, function, env)
+                for name, matched in class_captures(case.pattern).items()
+            }
+            subject = matched_class(case.pattern)
+            if subject is not None and isinstance(
+                node.subject, ast.Name | ast.Attribute
+            ):
+                narrowed[self.source.key(node.subject)] = self._matched(
+                    subject, function, env
+                )
+            local.update(
+                (name, value) for name, value in narrowed.items() if value is not None
+            )
             if case.guard is not None:
                 flow.extend(
                     self.expression(case.guard, function, local, stack=scope.stack)
@@ -882,6 +898,17 @@ class ContractAnalyzer:
         for name in captured:
             env[name] = SymbolValue()
         return flow
+
+    def _matched(
+        self, matched: ast.expr, function: SourceDefinition, env: SymbolEnvironment
+    ) -> SymbolValue | None:
+        name = self.source.resolve(matched, function.module, env) or ""
+        definition = self.source.definition(name)
+        if (
+            definition is not None and isinstance(definition.node, ast.ClassDef)
+        ) or self.source.library(name):
+            return SymbolValue(name, instance=True)
+        return None
 
     def _settle(
         self,
@@ -1015,7 +1042,7 @@ class ContractAnalyzer:
                 )
             )
         elif definition:
-            flow.extend(self._lambdas(node, function, env, stack=stack))
+            flow.extend(self._lambdas(node, definition, function, env=env, stack=stack))
             candidates = [(definition, target.receiver)]
             if definition.owner and isinstance(node.func, ast.Attribute):
                 receiver = self.source.resolve(node.func.value, function.module, env)
@@ -1317,7 +1344,7 @@ class ContractAnalyzer:
                 node, method, function, stack=stack, awaited=awaited, iterated=iterated
             )
         assert isinstance(node.func, ast.Attribute)
-        flow = self._lambdas(node, function, env, stack=stack)
+        flow = self._lambdas(node, method, function, env=env, stack=stack)
         candidates = [(method, owner), *self._overrides(owner, node.func.attr)]
         for candidate, receiver_type in dict(candidates).items():
             flow.extend(
@@ -1943,19 +1970,22 @@ class ContractAnalyzer:
         *,
         stack: tuple[str, ...],
         use: ArgumentUse = ArgumentUse.KEPT,
+        accepted: Sequence[SymbolValue] = (),
     ) -> ExceptionFlow:
         if isinstance(argument, ast.Starred):
             argument = argument.value
         if isinstance(argument, ast.Lambda):
             lambda_env = dict(env)
             parameters = argument.args
+            positional = [*parameters.posonlyargs, *parameters.args]
             for item in [
-                *parameters.posonlyargs,
-                *parameters.args,
+                *positional,
                 *parameters.kwonlyargs,
                 *filter(None, [parameters.vararg, parameters.kwarg]),
             ]:
                 lambda_env[item.arg] = SymbolValue()
+            for item, value in zip(positional, accepted, strict=False):
+                lambda_env[item.arg] = value
             return self.expression(argument.body, function, lambda_env, stack=stack)
         if not isinstance(argument, ast.Name | ast.Attribute | ast.Call):
             return ExceptionFlow()
@@ -2259,15 +2289,26 @@ class ContractAnalyzer:
     def _lambdas(
         self,
         node: ast.Call,
+        callee: SourceDefinition,
         function: SourceDefinition,
-        env: SymbolEnvironment,
         *,
+        env: SymbolEnvironment,
         stack: tuple[str, ...],
     ) -> ExceptionFlow:
         flow = ExceptionFlow()
+        parameters = self.source.parameters(callee, node)
         for argument in [*node.args, *(item.value for item in node.keywords)]:
-            if isinstance(argument, ast.Lambda):
-                flow.extend(self._callback(argument, function, env, stack=stack))
+            if not isinstance(argument, ast.Lambda):
+                continue
+            parameter = parameters.get(id(argument))
+            accepted = (
+                self.source.callable_parameters(parameter.annotation, callee.module)
+                if parameter is not None and parameter.annotation is not None
+                else []
+            )
+            flow.extend(
+                self._callback(argument, function, env, stack=stack, accepted=accepted)
+            )
         return flow
 
     def _callable(

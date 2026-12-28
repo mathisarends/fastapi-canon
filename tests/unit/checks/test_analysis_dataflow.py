@@ -743,3 +743,88 @@ def test_reassigned_value_loses_a_type_that_one_path_changes(
         "api.Document.publish, api.Draft.publish; annotate the receiver"
     ]
     assert not operation["complete"]
+
+
+RECEIVERS = """
+class Document:
+    def publish(self) -> None:
+        fail()
+
+class Draft:
+    def publish(self) -> None:
+        pass
+
+Work = Callable[[Document], None]
+
+def using(work: Callable[[Document], None]) -> None:
+    work(Document())
+
+def aliased(work: Work | None = None) -> None:
+    pass
+
+def untyped(work) -> None:
+    pass
+
+def variadic(work: Callable[..., None]) -> None:
+    pass
+
+class Runner:
+    def using(self, name: str, work: Callable[[str, Document], None]) -> None:
+        pass
+
+@router.get("/")
+async def endpoint() -> None:
+    handle(None)
+
+def handle(value: object) -> None:
+"""
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "using(lambda document: document.publish())",
+        "using(work=lambda document: document.publish())",
+        "aliased(lambda document: document.publish())",
+        "Runner().using('x', lambda name, document: document.publish())",
+        "match value:\n    case Document() as document:\n        document.publish()",
+        "match value:\n    case Document():\n        value.publish()",
+        "match value:\n    case [Document() as document, *_]:\n"
+        "        document.publish()",
+    ],
+    ids=["lambda", "keyword", "alias", "method", "capture", "subject", "nested"],
+)
+def test_receiver_takes_its_type_from_a_callable_parameter_or_class_pattern(
+    analyze: Callable[[str], dict[str, Any]], body: str
+) -> None:
+    operation = analyze(RECEIVERS + indent(body, "    "))
+
+    [finding] = operation["diagnostics"]
+    assert finding["code"] == "CAN001"
+    assert finding["trace"][-2:] == ["api.Document.publish", "api.fail"]
+    assert operation["complete"]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "untyped(lambda document: document.publish())",
+        "variadic(lambda document: document.publish())",
+        "using(lambda item, document: document.publish())",
+        "match value:\n    case Document() | Draft() as document:\n"
+        "        document.publish()",
+        "match value:\n    case Document() as document:\n        pass\n"
+        "document.publish()",
+    ],
+    ids=["unannotated", "ellipsis", "extra-parameter", "alternatives", "after-match"],
+)
+def test_receiver_stays_unknown_without_a_single_declared_type(
+    analyze: Callable[[str], dict[str, Any]], body: str
+) -> None:
+    operation = analyze(RECEIVERS + indent(body, "    "))
+
+    assert [item["message"] for item in operation["diagnostics"]] == [
+        "ambiguous call document.publish: candidates "
+        "api.Document.publish, api.Draft.publish; annotate the receiver"
+    ]
+    assert not operation["complete"]
