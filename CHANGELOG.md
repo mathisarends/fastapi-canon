@@ -2,6 +2,15 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+A [gate list](docs/15-authentication.md#sign-in-and-check-access) now runs as written.
+`requires=[open_session, signed_in]` raises `ConfigurationError` when `open_session`
+already requires `signed_in`. Write `requires=[signed_in, open_session]` or
+`requires=open_session`.
+
 ## 0.51.0 - 2026-12-28
 
 ### Breaking changes

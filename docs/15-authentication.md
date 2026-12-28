@@ -44,6 +44,8 @@ async def star(session: Inject[Session], sessions: Inject[Sessions]) -> SessionR
 `denied=` is the 401 on `@authenticated()` and the 403 on a boolean `@gate()`.
 
 - `Router(requires=...)` protects every operation. Put public routes on another router.
+- A list runs as written. `requires=[signed_in, open_session]` spells out the chain, and
+  `[open_session, signed_in]` is rejected.
 - Give each gate its own return class, without a Dishka provider for it.
 - Return plain data. The gate's scope closes before a stream or WebSocket starts.
 
