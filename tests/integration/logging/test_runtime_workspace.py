@@ -1,0 +1,161 @@
+import json
+import logging
+import subprocess
+import sys
+from textwrap import dedent
+
+import pytest
+import structlog
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from examples.logging_workspace.api import app as orders_api
+from fastapi_canon import Composition, Feature, Router, Service
+from fastapi_canon.integrations import Logging, RequestLogging
+
+
+def test_api_and_worker_use_the_same_packages_in_separate_processes(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with TestClient(orders_api) as client:
+        response = client.post("/total", json=[100, 250])
+    assert response.json() == 350
+    prices, order, access = map(json.loads, capsys.readouterr().err.splitlines())
+    assert prices["request_id"] == order["request_id"] == access["request_id"]
+    assert order["service"] == "orders-api"
+    worker = subprocess.run(
+        [sys.executable, "-m", "examples.logging_workspace.worker"],
+        input="100 250\n120\n",
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    assert worker.stdout.splitlines() == ["350", "120"]
+    first, summary, second, last = map(json.loads, worker.stderr.splitlines())
+    assert first["items"] == prices["items"] == 2
+    assert first["logger"] == prices["logger"]
+    assert summary["logger"] == order["logger"]
+    assert first["run_id"] == summary["run_id"] == 1
+    assert second["run_id"] == last["run_id"] == 2
+    assert summary["service"] == "orders-worker" and "request_id" not in summary
+    assert summary["service_instance_id"] != order["service_instance_id"]
+
+
+def test_standalone_worker_without_web_or_telemetry_imports() -> None:
+    program = dedent("""
+        import logging
+        import sys
+        import structlog
+        from fastapi_canon.integrations import Logging
+        from fastapi_canon.logging import log_context
+
+        sys.modules["opentelemetry"] = None
+        logger = structlog.stdlib.get_logger("orders.worker")
+        with Logging(overrides={"gateway": "INFO"}).activate("orders-worker"):
+            with log_context(run_id="first"):
+                logger.info("order.started")
+                logging.getLogger("gateway.client").info("order.sent")
+            logger.info("queue.idle")
+        assert not {"fastapi", "starlette", "dishka", "uvicorn",
+                    "fastapi_canon.composition"} & sys.modules.keys()
+    """)
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", program],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=True,
+    )
+    assert result.stdout == ""
+    started, sent, idle = map(json.loads, result.stderr.splitlines())
+    assert started["run_id"] == sent["run_id"] == "first"
+    assert "run_id" not in idle
+    assert {r["service"] for r in (started, sent, idle)} == {"orders-worker"}
+    assert "trace_id" not in started
+
+
+def test_packages_share_the_request_and_keep_their_logger_names(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    logs = Logging(
+        level="DEBUG",
+        overrides={"gateway": "INFO", "gateway.wire": "OFF"},
+        include_extra=["attempt"],
+    )
+    service = Service(name="api", environment="test", version="local")
+    app = FastAPI()
+    gateway = logging.getLogger("gateway.client")
+    previous = gateway.getEffectiveLevel()
+
+    @app.get("/orders/{order_id}", operation_id="orders.read")
+    async def read(order_id: int) -> int:
+        structlog.stdlib.get_logger("api.routes").info("order.requested")
+        structlog.stdlib.get_logger("orders.repository").debug("order.loaded")
+        gateway.debug("private")
+        gateway.info("gateway.read", extra={"attempt": 2, "payload": "private"})
+        logging.getLogger("gateway.wire").error("private")
+        logging.getLogger("gateway_vendor").info("private")
+        return order_id
+
+    with TestClient(Composition(service=service, logging=logs).build(app)) as client:
+        response = client.get("/orders/123?query=private")
+    assert gateway.getEffectiveLevel() == previous
+    output = capsys.readouterr()
+    assert output.out == "" and "private" not in output.err
+    records = [json.loads(line) for line in output.err.splitlines()]
+    assert [r["logger"] for r in records] == [
+        "api.routes",
+        "orders.repository",
+        "gateway.client",
+        "fastapi_canon.access",
+    ]
+    assert records[2]["attempt"] == 2
+    assert records[-1]["route"] == "/orders/{order_id}"
+    for record in records:
+        assert record["schema_version"] == 1
+        assert record["service_instance_id"] == service.instance_id
+        assert record["request_id"] == response.headers["X-Request-ID"]
+
+
+def test_standalone_command_can_still_write_logs_to_stdout(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with Logging(stream="stdout").activate("command"):
+        structlog.stdlib.get_logger(__name__).info("command.finished")
+    output = capsys.readouterr()
+    assert output.err == ""
+    assert json.loads(output.out)["event"] == "command.finished"
+
+
+def test_disabled_access_records_keep_request_and_connection_context(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    router = Router(namespace="orders")
+    logger = structlog.stdlib.get_logger(__name__)
+
+    @router.get("/orders")
+    async def orders() -> list[str]:
+        logger.info("orders.listed")
+        return []
+
+    @router.ws.method()
+    async def count() -> int:
+        logger.info("orders.counted")
+        return 0
+
+    app = Composition(
+        service="api",
+        features=[Feature(name="orders", routers=[router])],
+        logging=Logging(requests=RequestLogging(enabled=False)),
+    ).build(FastAPI())
+    with TestClient(app) as client:
+        response = client.get("/orders")
+        with client.websocket_connect("/ws") as socket:
+            socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "orders.count"})
+            assert socket.receive_json()["result"] == 0
+    http, ws = map(json.loads, capsys.readouterr().err.splitlines())
+    assert http["event"] == "orders.listed"
+    assert http["request_id"] == response.headers["X-Request-ID"]
+    assert ws["event"] == "orders.counted" and ws["connection_id"]
+    assert ws["request_id"] != http["request_id"]

@@ -65,7 +65,11 @@ def _run_logged(app: FastAPI, name: str) -> int:
         try:
             return asyncio.run(_run(app, name))
         except Exception:
-            logger.exception("Worker %s failed to stop", name)
+            logger.exception(
+                "Worker %s failed to stop",
+                name,
+                extra={"event": "service.shutdown_failed"},
+            )
             return 1
 
 
@@ -82,11 +86,15 @@ async def _run(app: FastAPI, name: str) -> int:
             try:
                 await stack.enter_async_context(app.router.lifespan_context(app))
             except Exception:
-                logger.exception("Worker %s failed to start", name)
+                logger.exception(
+                    "Worker %s failed to start",
+                    name,
+                    extra={"event": "service.startup_failed"},
+                )
                 return 3
-            logger.info("Worker %s started", name)
+            logger.info("Worker %s started", name, extra={"event": "service.started"})
             await stopping.wait()
-            logger.info("Worker %s stops", name)
+        logger.info("Worker %s stopped", name, extra={"event": "service.stopped"})
     finally:
         for number, handler in previous.items():
             signal.signal(number, handler)

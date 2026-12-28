@@ -37,6 +37,7 @@ app = Composition(
 | `sdk=SdkProviders(tracer_provider=tracer)` | Use existing providers |
 | `exclude=lambda scope: scope["path"] == "/health"` | Skip probes |
 | `port_metrics=True` | Record port durations |
+| `logs=True` | Enable native OpenTelemetry logs independently of Canon JSON logging |
 | `shutdown=` | Clean up providers you pass in |
 | `Telemetry.disabled()` | Keep declarations without recording |
 

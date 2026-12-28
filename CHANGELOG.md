@@ -11,6 +11,17 @@ A [gate list](docs/15-authentication.md#sign-in-and-check-access) now runs as wr
 already requires `signed_in`. Write `requires=[signed_in, open_session]` or
 `requires=open_session`.
 
+Read [structured logs](docs/16-logging.md) from stderr. Set
+`Logging(stream="stdout")` to keep stdout. Accept `schema_version=1` on JSON
+records or set your own version in `Logging(fields=...)`.
+
+Count HTTP requests using `fastapi_canon.access`. Filter `fastapi_canon.operations`
+separately for stream, MCP and job outcomes. Remove duplicate FastMCP console
+configuration. Use `RequestLogging(enabled=False)` to keep request IDs alone.
+Set `Telemetry(logs=True)` to keep native OpenTelemetry log collection.
+Match server and worker lifecycle records by `service.started`, `service.stopped`,
+`service.startup_failed` and `service.shutdown_failed`.
+
 ## 0.51.0 - 2026-12-28
 
 ### Breaking changes

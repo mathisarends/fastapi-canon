@@ -72,6 +72,7 @@ class Mcp(McpOptions):
                     "provider metadata."
                 ),
             ) from error
+        routed = router_sources(context, self)
         name = self.name if self.name is not None else context.app.title
         try:
             server = prepare_endpoint(
@@ -80,6 +81,7 @@ class Mcp(McpOptions):
                 app=context.app,
                 container=context.container,
                 configuration=runtime,
+                routed=routed,
             )
         except FeatureConfigurationError as error:
             raise IntegrationError(
@@ -91,7 +93,6 @@ class Mcp(McpOptions):
                 ),
             ) from error
         mounted = mounted_sources(context)
-        routed = router_sources(context, self)
         sources = (*mounted, *routed)
         check_names(context, sources)
         check_dependencies(context, sources)

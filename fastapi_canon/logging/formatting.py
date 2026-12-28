@@ -14,6 +14,12 @@ from .config import LoggingConfig, Redaction
 from .tracing import trace_fields
 
 APPLICATION_LOGGER = "fastapi_canon.app"
+_UVICORN_EVENTS = {
+    "Application startup complete.": "service.started",
+    "Application shutdown complete.": "service.stopped",
+    "Application startup failed. Exiting.": "service.startup_failed",
+    "Application shutdown failed. Exiting.": "service.shutdown_failed",
+}
 _ACCESS_FIELDS = (
     "method",
     "operation",
@@ -36,10 +42,20 @@ def formatter_factory(
         service,
         stream=config.stream,
         output=config.format,
-        fields=dict(config.fields),
+        fields={"schema_version": 1, **config.fields},
         redaction=config.redaction,
         extra=config.include_extra,
     )
+
+
+def _server_event(record: logging.LogRecord, message: str) -> str:
+    if record.name == "uvicorn.error":
+        if '"WebSocket %s"' in str(record.msg):
+            return "WebSocket handshake"
+        return _UVICORN_EVENTS.get(message, message)
+    if record.name == "fastapi_canon.cli.worker":
+        return str(getattr(record, "event", message))
+    return message
 
 
 def _formatter(
@@ -51,15 +67,14 @@ def _formatter(
     redaction: Redaction,
     extra: Sequence[str],
 ) -> ProcessorFormatter:
-    access = structlog.stdlib.ExtraAdder(allow=_ACCESS_FIELDS)
+    access = structlog.stdlib.ExtraAdder(allow=(*_ACCESS_FIELDS, *extra))
     allowed = structlog.stdlib.ExtraAdder(allow=extra)
 
     def add_fields(logger: WrappedLogger, method: str, event: EventDict) -> EventDict:
         record: logging.LogRecord = event["_record"]
-        if record.name == "fastapi_canon.access":
+        if record.name in {"fastapi_canon.access", "fastapi_canon.operations"}:
             return access(logger, method, event)
-        if record.name == "uvicorn.error" and '"WebSocket %s"' in str(record.msg):
-            event["event"] = "WebSocket handshake"
+        event["event"] = _server_event(record, event["event"])
         return allowed(logger, method, event)
 
     def enrich(_logger: WrappedLogger, _method: str, event: EventDict) -> EventDict:

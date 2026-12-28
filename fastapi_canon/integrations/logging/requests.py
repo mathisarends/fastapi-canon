@@ -7,9 +7,9 @@ from fastapi import FastAPI
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from .config import RequestLogging
-from .context import log_context
-from .tracing import trace_fields
+from fastapi_canon.logging.config import RequestLogging
+from fastapi_canon.logging.context import log_context
+from fastapi_canon.logging.tracing import trace_fields
 
 logger = logging.getLogger("fastapi_canon.access")
 
@@ -48,6 +48,8 @@ class _RequestLogging:
             await self._observe(scope, receive, send, request_id=None)
             return
         request_id = uuid4().hex
+        if self._options.enabled:
+            scope["_canon_request_id"] = request_id
         with log_context(request_id=request_id):
             await self._observe(scope, receive, send, request_id=request_id)
 
@@ -63,8 +65,11 @@ class _RequestLogging:
         completed = False
 
         def record(event: str) -> None:
+            if self._options is not None and not self._options.enabled:
+                return
             duration_ms = (perf_counter() - started) * 1000
             route, operation = _route_fields(scope)
+            stream = scope.get("_canon_stream_outcome")
             level = logging.INFO
             if self._options is not None:
                 threshold = self._options.slow_ms
@@ -77,6 +82,7 @@ class _RequestLogging:
                 elif (
                     status is not None
                     and 200 <= status < 300
+                    and stream in {None, "ok"}
                     and (path if route is None else route)
                     in self._options.exclude_success
                 ):
@@ -95,6 +101,8 @@ class _RequestLogging:
             problem = scope.get("_canon_problem_code")
             if problem is not None and status == scope.get("_canon_problem_status"):
                 fields["problem_code"] = problem
+            if stream is not None and self._options is not None:
+                _record_stream(scope, fields, stream if completed else "aborted")
             logger.log(level, event, extra=fields)
 
         async def observe_send(message: Message) -> None:
@@ -118,6 +126,16 @@ class _RequestLogging:
         finally:
             if not completed:
                 record("http.request.aborted")
+
+
+def _record_stream(scope: Scope, fields: dict[str, object], outcome: str) -> None:
+    event = "sse.stream.aborted" if outcome == "aborted" else "sse.stream.completed"
+    stream = {**fields, "event": event, "outcome": outcome}
+    if outcome == "error":
+        stream["problem_code"] = scope["_canon_stream_code"]
+    logging.getLogger("fastapi_canon.operations").log(
+        logging.INFO if outcome == "ok" else logging.WARNING, event, extra=stream
+    )
 
 
 class _RouteFields(NamedTuple):

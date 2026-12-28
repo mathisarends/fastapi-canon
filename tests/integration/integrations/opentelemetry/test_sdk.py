@@ -38,6 +38,11 @@ if TYPE_CHECKING:
     import fastapi_canon as typing_only
 
 
+def test_native_log_collection_is_separate_from_structured_logging() -> None:
+    assert Telemetry().logs is False
+    assert Telemetry(logs=True).logs is True
+
+
 class RecordingSdk:
     def __init__(self) -> None:
         self.exporters: list[InMemorySpanExporter] = []
@@ -326,7 +331,7 @@ async def test_factory_taking_the_service_shares_its_identity_with_logs(
     async with app.router.lifespan_context(app):
         await get_orders(app)
 
-    record = json.loads(capsys.readouterr().out.splitlines()[-1])
+    record = json.loads(capsys.readouterr().err.splitlines()[-1])
     attributes = exporter.get_finished_spans()[0].resource.attributes
     assert attributes["service.name"] == record["service"] == "orders"
     assert attributes["service.version"] == record["service_version"] == "1.4.0"

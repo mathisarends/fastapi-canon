@@ -203,6 +203,7 @@ from fastapi_canon.integrations.database import (
 ```python
 from fastapi_canon.logging import (
     UvicornConfig,
+    log_context,
     register_secrets,
     uvicorn_config,
 )

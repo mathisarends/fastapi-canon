@@ -18,6 +18,7 @@ Use these when you need the specific behavior; they are not additional quickstar
 - [WebRTC video from a second browser peer](../docs/11-webrtc.md)
 - [Database resources and migrations](database/README.md)
 - [Background handlers and welcome email](background/README.md)
+- [Shared logging for an API and a standalone worker](../docs/16-logging.md#share-configuration-across-packages)
 - [File uploads, multipart forms and downloads](../docs/08-file-transfers.md)
 
 The remaining transport examples and generated artifacts support specialized

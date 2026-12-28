@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from structlog.contextvars import bound_contextvars
 
+from fastapi_canon.logging.config import RequestLogging
 from fastapi_canon.websockets import (
     ConnectionOutcome,
     ConnectionScope,
@@ -17,8 +18,6 @@ from fastapi_canon.websockets.endpoints import (
     StreamEndpoint,
     route_name,
 )
-
-from .config import RequestLogging
 
 logger = logging.getLogger("fastapi_canon.access")
 
@@ -58,6 +57,8 @@ class WebSocketLogging(Middleware):
         operation: str | None,
         outcome: RequestOutcome | ConnectionOutcome,
     ) -> None:
+        if not self._options.enabled:
+            return
         event = (
             "websocket.connection"
             if isinstance(outcome, ConnectionOutcome)

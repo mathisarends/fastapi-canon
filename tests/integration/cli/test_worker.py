@@ -145,7 +145,7 @@ def test_a_failed_startup_is_logged_with_masked_secrets(project: Path) -> None:
         output, _ = process.communicate()
     assert process.returncode == 3
     [line] = output.splitlines()
-    assert '"event":"Worker busy failed to start"' in line
+    assert '"event":"service.startup_failed"' in line
     assert '"service":"busy"' in line
     assert "cannot connect with [REDACTED]" in line
     assert "token-abc" not in line

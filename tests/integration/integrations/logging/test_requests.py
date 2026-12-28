@@ -1,4 +1,5 @@
 import asyncio
+import json
 import logging
 import socket
 import subprocess
@@ -20,6 +21,7 @@ from starlette.types import Message, Scope
 from fastapi_canon import Composition, Error, Feature, Router
 from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integrations import Logging
 from tests.fixtures.lifetimes import uvicorn_running
 
 
@@ -83,18 +85,19 @@ def test_completion_fields(
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
     assert len(records) == 1
     record = records[0]
-    assert record.event == "http.request.completed"
-    assert record.method == "GET"
-    assert record.route == route
-    assert record.status == status
-    assert record.outcome == outcome
-    assert (record.operation is None) == (route is None)
-    assert record.duration_ms >= 0
+    fields = vars(record)
+    assert fields["event"] == "http.request.completed"
+    assert fields["method"] == "GET"
+    assert fields["route"] == route
+    assert fields["status"] == status
+    assert fields["outcome"] == outcome
+    assert (fields["operation"] is None) == (route is None)
+    assert fields["duration_ms"] >= 0
     assert record.exc_info is None
-    assert getattr(record, "problem_code", None) == code
-    assert hasattr(record, "problem_code") is (code is not None)
+    assert fields.get("problem_code") == code
+    assert ("problem_code" in fields) is (code is not None)
     assert not hasattr(record, "trace_id") and not hasattr(record, "span_id")
-    assert "hidden" not in str(vars(record))
+    assert "hidden" not in str(fields)
     assert not any(r.exc_info for r in caplog.records)
 
 
@@ -124,8 +127,8 @@ def test_included_router_logs_complete_template_without_telemetry(
         assert client.get("/api/v1/tasks/17").json() == 17
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
     assert len(records) == 1
-    assert records[0].route == "/api/v1/tasks/{task_id}"
-    assert records[0].operation == "tasks.task"
+    assert vars(records[0])["route"] == "/api/v1/tasks/{task_id}"
+    assert vars(records[0])["operation"] == "tasks.task"
 
 
 def test_event_stream_records_use_the_declared_route_name(
@@ -145,8 +148,45 @@ def test_event_stream_records_use_the_declared_route_name(
     with TestClient(app) as client:
         assert client.get("/updates").status_code == 200
     (access,) = [r for r in caplog.records if r.name == "fastapi_canon.access"]
-    assert access.operation == "session.watch"
+    assert vars(access)["operation"] == "session.watch"
     assert "SSE operation session.watch failed" in caplog.messages
+
+
+@pytest.mark.parametrize(
+    ("fail", "outcome", "code"),
+    [(False, "ok", None), (True, "error", "task_not_found")],
+)
+def test_stream_and_http_report_distinct_outcomes(
+    capsys: pytest.CaptureFixture[str], fail: bool, outcome: str, code: str | None
+) -> None:
+    router = Router(namespace="session")
+    missing = Error(error=TaskNotFound, status=404, code="task_not_found")
+
+    @router.get("/events", response_class=EventSourceResponse, raises=[missing])
+    async def watch() -> AsyncIterator[str]:
+        yield "private-payload"
+        if fail:
+            raise TaskNotFound
+
+    app = Composition(
+        features=[Feature(name="session", routers=[router])],
+        service="stream",
+        logging=Logging(),
+    ).build(FastAPI())
+    with TestClient(app) as client:
+        response = client.get("/events")
+    assert response.status_code == 200 and "private-payload" in response.text
+    output = capsys.readouterr().err
+    assert "private-payload" not in output
+    stream, access = map(json.loads, output.splitlines())
+    assert stream["event"] == "sse.stream.completed"
+    assert stream["operation"] == access["operation"] == "session.watch"
+    assert (
+        stream["request_id"] == access["request_id"] == response.headers["X-Request-ID"]
+    )
+    assert stream["outcome"] == outcome
+    assert stream.get("problem_code") == code
+    assert access["outcome"] == "ok" and "problem_code" not in access
 
 
 def test_stream_duration_stops_before_background_tasks(
@@ -177,8 +217,11 @@ def test_stream_duration_stops_before_background_tasks(
         assert client.get("/stream").content == b"firstlast"
     assert len(background_records) == 1
     record = background_records[0]
-    assert record.event == "http.request.completed" and record.status == 200
-    assert record.duration_ms >= 20
+    assert (
+        vars(record)["event"] == "http.request.completed"
+        and vars(record)["status"] == 200
+    )
+    assert vars(record)["duration_ms"] >= 20
     assert len([r for r in caplog.records if r.name == record.name]) == 1
 
 
@@ -202,9 +245,9 @@ def test_stream_failure_after_headers_is_aborted(
         assert client.get("/stream").status_code == 200
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
     assert len(records) == 1
-    assert records[0].event == "http.request.aborted"
-    assert records[0].outcome == "aborted"
-    assert records[0].status == 200 and records[0].route == "/stream"
+    assert vars(records[0])["event"] == "http.request.aborted"
+    assert vars(records[0])["outcome"] == "aborted"
+    assert vars(records[0])["status"] == 200 and vars(records[0])["route"] == "/stream"
     assert records[0].exc_info is None
     assert not hasattr(records[0], "problem_code")
 
@@ -248,9 +291,9 @@ async def test_send_failure_records_only_successfully_sent_status(
             await app(scope, receive, send)
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
     assert len(records) == 1
-    assert records[0].event == "http.request.aborted"
-    assert records[0].outcome == "aborted"
-    assert records[0].status == sent_status
+    assert vars(records[0])["event"] == "http.request.aborted"
+    assert vars(records[0])["outcome"] == "aborted"
+    assert vars(records[0])["status"] == sent_status
 
 
 def test_composition_logging_identity_and_late_installation() -> None:
@@ -259,10 +302,11 @@ def test_composition_logging_identity_and_late_installation() -> None:
     assert composition.build(app) is app
     with pytest.raises(FeatureConfigurationError, match="different composition"):
         Composition().build(app)
-    with TestClient(FastAPI()) as client:
+    late = FastAPI()
+    with TestClient(late) as client:
         assert client.get("/").status_code == 404
         with pytest.raises(FeatureConfigurationError, match="before the app starts"):
-            Composition(request_logging=True).build(client.app)
+            Composition(request_logging=True).build(late)
 
 
 @pytest.mark.parametrize("failure", ["renderer", "response_validation"])
@@ -303,8 +347,8 @@ def test_consumed_exceptions_retain_one_diagnostic(
     assert diagnostics[0].name == "fastapi_canon.error.handlers"
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
     assert len(records) == 1
-    assert records[0].status == 500
-    assert records[0].problem_code == "internal_error"
+    assert vars(records[0])["status"] == 500
+    assert vars(records[0])["problem_code"] == "internal_error"
     assert records[0].exc_info is None
 
 
@@ -337,8 +381,8 @@ async def test_uvicorn_owns_one_propagated_traceback(
     assert diagnostics[0].exc_info is not None
     assert isinstance(diagnostics[0].exc_info[1], RuntimeError)
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
-    assert len(records) == 1 and records[0].status == 500
-    assert records[0].event == "http.request.completed"
+    assert len(records) == 1 and vars(records[0])["status"] == 500
+    assert vars(records[0])["event"] == "http.request.completed"
 
 
 def test_request_logging_without_optional_telemetry_runtimes() -> None:

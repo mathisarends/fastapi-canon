@@ -64,6 +64,7 @@ def test_invalid_redaction_settings(options: dict[str, Any]) -> None:
     "options",
     [
         pytest.param({"slow_ms": -1}, id="negative-slow-ms"),
+        pytest.param({"enabled": "false"}, id="string-enabled"),
         pytest.param({"slow_ms": float("nan")}, id="nan-slow-ms"),
         pytest.param({"exclude_success": "/health"}, id="string-exclusion"),
         pytest.param({"exclude_success": ["health"]}, id="relative-exclusion"),

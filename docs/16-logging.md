@@ -1,6 +1,6 @@
 # 16. Logging and secrets
 
-Structured JSON logs with request IDs and masked secrets.
+JSON on stderr with `schema_version=1`, UTC timestamps and masked secrets.
 
 ## Structured logging
 
@@ -20,39 +20,62 @@ async def tasks() -> list[str]:
     return []
 ```
 
-Records of one request share a `request_id`, returned in `X-Request-ID`. Add fields with
-`structlog.contextvars.bind_contextvars(run_id=run.id)`.
+Each request shares a `request_id`, returned in `X-Request-ID`. An active span adds
+`trace_id` and `span_id`.
+
+## Share configuration across packages
+
+Run the [API](../examples/logging_workspace/api.py) and [worker](../examples/logging_workspace/worker.py)
+in separate terminals.
+
+```console
+uv run --frozen fastapi-canon serve --app examples.logging_workspace.api:app
+curl -H "Content-Type: application/json" -d "[100,250]" http://127.0.0.1:8000/total
+echo "100 250" | uv run --frozen python -m examples.logging_workspace.worker
+```
 
 ```python
+# observability.py
 from fastapi_canon.integrations import Logging, RequestLogging
 
 logs = Logging(
-    format="console",
-    level="DEBUG",
+    include_extra=["attempt"],
+    overrides={"gateway": "INFO", "gateway.wire": "OFF"},
     requests=RequestLogging(exclude_success=["/health"], slow_ms=1000),
 )
-app = Composition(service="tasks", logging=logs).build(FastAPI())
+```
+
+```python
+# gateway/client.py
+import logging
+
+logger = logging.getLogger(__name__)
+
+
+def connected(attempt: int) -> None:
+    logger.info("gateway.connected", extra={"attempt": attempt})
 ```
 
 | Option on `Logging` | Effect |
 | --- | --- |
 | `level="DEBUG"` | Level for structlog and Canon. Default `INFO`. |
+| `format="console"` | Compact interactive output |
 | `dependencies="WARNING"` | Level for other Python loggers |
-| `overrides={"httpx": "INFO"}` | Level for one logger, or `"OFF"` |
+| `overrides={"httpx": "INFO"}` | Level for a logger and its children, or `"OFF"` |
 | `include_extra=["attempt"]` | Keep these `extra=` fields of Python logs |
 | `exclusive=True` | Detach existing handlers |
-| `stream="stderr"` | Reserve stdout |
+| `stream="stdout"` | Write logs to stdout |
 
-`exclude_success` matches route templates of 2xx responses.
+`exclude_success` matches route templates of 2xx responses. `RequestLogging(enabled=False)`
+keeps IDs without emitting request records.
 
 ## Identify a deployment
 
 ```python
 from fastapi_canon import Composition, Service
-from fastapi_canon.integrations import Logging
+from observability import logs
 
 service = Service(name="tasks", version="1.4.2", environment="production")
-logs = Logging(stream="stderr", fields={"schema_version": 1})
 app = Composition(service=service, logging=logs).build(FastAPI())
 ```
 
@@ -116,6 +139,9 @@ Trace exporters stay unfiltered. In your own structlog pipeline, put
 | `http.request.completed` | `ok`, `error` | `method`, `status`, `problem_code`, `duration_ms`, `operation` |
 | `http.request.aborted` | `aborted` | `method`, `duration_ms`, `operation` |
 | `websocket.request`, `websocket.connection` | `ok`, `error`, `rejected`, `cancelled` | `connection_id`, `duration_ms`, `operation` |
+| `sse.stream.completed`, `sse.stream.aborted` | `ok`, `error`, `aborted` | `operation`, `duration_ms`, `problem_code` |
+| `mcp.tool.completed`, `mcp.prompt.completed`, `mcp.resource.completed` | `ok`, `error`, `cancelled` | `operation`, `duration_ms`, `problem_code` |
+| `job.completed`, `job.failed`, `job.cancelled` | `ok`, `error`, `cancelled` | `job_name`, `job_id`, `duration_ms` |
 
 To log HTTP requests with your own handlers, use `Composition(request_logging=True)`.
 
@@ -132,18 +158,22 @@ async def execute(run: Run, execute_run: Inject[ExecuteRun]) -> None:
 
 ## Workers and commands
 
-Activate logging outside a composition:
+Activate once per process. Isolate each delivery with `log_context`.
 
 ```python
-from fastapi_canon.integrations import Logging
-
-logs = Logging(exclusive=True)
+from fastapi_canon.logging import log_context
+from observability import logs
 
 with logs.activate("market-data"):
-    run_worker()
+    for delivery in deliveries:
+        with log_context(run_id=delivery.id):
+            process(delivery)
 ```
 
 ## Uvicorn
+
+Filter server and worker records by `service.started`, `service.stopped`,
+`service.startup_failed` and `service.shutdown_failed`.
 
 ```python
 import uvicorn

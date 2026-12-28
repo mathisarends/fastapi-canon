@@ -832,15 +832,23 @@ async def test_each_claimed_item_logs_with_its_own_fields_until_it_settles(
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await drained.wait()
         await asyncio.sleep(0)
-    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
     first = [record for record in records if record.get("run_id") == "run-1"]
     second = [record for record in records if record.get("run_id") == "run-2"]
     assert [record["event"] for record in first] == [
         "run.started",
         "run.settled",
+        "job.failed",
         f"Consumer {execute.__qualname__} failed",
     ]
-    assert [record["event"] for record in second] == ["run.started", "run.settled"]
+    assert [record["event"] for record in second] == [
+        "run.started",
+        "run.settled",
+        "job.completed",
+    ]
+    assert first[2]["outcome"] == "error" and "exception" not in first[2]
+    assert second[2]["outcome"] == "ok" and second[2]["duration_ms"] >= 0
+    assert len(records) == len(first) + len(second)
     assert {record["job_name"] for record in records} == {execute.__qualname__}
     (first_id,) = {record["job_id"] for record in first}
     (second_id,) = {record["job_id"] for record in second}
@@ -872,8 +880,13 @@ async def test_each_pass_logs_in_a_fresh_context_including_its_failure(
     app = composition.build(FastAPI(), grace_seconds=0)
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await finished.wait()
-    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
-    started, failed, restarted = [r for r in records if "job_id" in r]
+    records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    started, failure, failed, restarted, cancelled = [
+        r for r in records if "job_id" in r
+    ]
+    assert failure["event"] == "job.failed" and failure["job_id"] == started["job_id"]
+    assert cancelled["event"] == "job.cancelled"
+    assert cancelled["job_id"] == restarted["job_id"]
     assert failed["event"] == f"Periodic task {reconcile.__qualname__} failed"
     assert started["job_id"] == failed["job_id"] != restarted["job_id"]
     assert failed["stale"] is True and "stale" not in restarted
