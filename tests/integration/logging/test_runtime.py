@@ -89,7 +89,7 @@ def test_extra_allowlist_and_custom_rules_apply_after_stdlib_interpolation(
             "https://example.test/prov_hidden?ok=1&Signature=hidden&access%5ftoken=hidden",
             extra={"attempt": 2, "body": "hidden", "details": details},
         )
-    output = capsys.readouterr().out
+    output = capsys.readouterr().err
     assert "hidden" not in output
     record = json.loads(output)
     assert record["attempt"] == 2 and "body" not in record
@@ -107,7 +107,7 @@ def test_recursive_values_do_not_lose_the_event(
     cycle.append(cycle)
     with Logging().activate("cli"):
         logger.info("cycle", items=cycle)
-    assert json.loads(capsys.readouterr().out)["items"] == ["[REDACTED]"]
+    assert json.loads(capsys.readouterr().err)["items"] == ["[REDACTED]"]
 
 
 def test_formatter_failure_does_not_dump_the_original_record(
@@ -141,7 +141,7 @@ def test_secrets_are_masked_in_application_fields_and_exceptions(
                 body='{"password": "sample-body"}',
                 note="sample-known/value",
             )
-    output = capsys.readouterr().out
+    output = capsys.readouterr().err
     assert "sample-" not in output
     assert "provider.call" in output and "attempt=2" in output
     assert "RuntimeError" in output and "[REDACTED]" in output
@@ -167,7 +167,7 @@ def test_running_handlers_mask_settings_loaded_and_rotated_after_startup(
             raise RuntimeError(f"rejected {encoded}")
         except RuntimeError:
             logger.exception("call.failed", detail=current.signing.get_secret_value())
-    output = capsys.readouterr().out
+    output = capsys.readouterr().err
     assert "original" not in output and "replacement" not in output
     assert "sent [REDACTED]" in output and "rejected [REDACTED]" in output
     assert "call.failed" in output and output.count("[REDACTED]") == 3
@@ -219,7 +219,7 @@ async def test_concurrent_events_and_access_records_share_request_and_trace(
                 )
             )
             logger.info("outside.request")
-    output = capsys.readouterr().out
+    output = capsys.readouterr().err
     assert (
         "private" not in output and "secret" not in output and "untrusted" not in output
     )
@@ -287,7 +287,7 @@ def test_websocket_logging_and_telemetry_follow_the_application(
             assert socket.receive_json()["result"] == "private"
         span = capture.one("tasks.create")
         assert span.context is not None
-        output = capsys.readouterr().out
+        output = capsys.readouterr().err
         assert "secret" not in output and "private" not in output
         records = [json.loads(line) for line in output.splitlines()]
         created, request, connection = [r for r in records if "connection_id" in r]
@@ -366,7 +366,7 @@ def test_websocket_routes_carry_the_composition_prefix(
             "/api/v1/media/frames",
             "/api/v1/media/echo",
         }
-        records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+        records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
         assert {
             record["route"]
             for record in records
@@ -431,7 +431,7 @@ def test_console_filters_dependencies_and_honors_named_overrides(
     )
     with TestClient(Composition(service="demo", logging=config).build(app)) as client:
         response = client.get("/items/17")
-    lines = capsys.readouterr().out.splitlines()
+    lines = capsys.readouterr().err.splitlines()
     assert len(lines) == 3
     assert "items.read" in lines[0] and "count=2" in lines[0]
     assert "client connected" in lines[1]
@@ -455,7 +455,7 @@ def test_exclude_only_success_and_keep_failure_problem_code(
         ok = client.get("/health")
         failed = client.get("/health?fail=true")
     assert ok.status_code == 200 and ok.headers["x-request-id"]
-    record = json.loads(capsys.readouterr().out)
+    record = json.loads(capsys.readouterr().err)
     assert record["level"] == "error" and record["status"] == 500
     assert record["problem_code"] == "internal_error"
     assert record["request_id"] == failed.headers["x-request-id"]
@@ -475,7 +475,7 @@ def test_slow_success_is_visible_even_for_excluded_route(
     config = Logging(requests=requests)
     with TestClient(Composition(service="demo", logging=config).build(app)) as client:
         assert client.get("/readiness").status_code == 204
-    record = json.loads(capsys.readouterr().out)
+    record = json.loads(capsys.readouterr().err)
     assert record["duration_ms"] >= 1 and record["level"] == "warning"
 
 
@@ -528,7 +528,7 @@ def test_logging_lifetime_is_shared_and_reversible(
         structlog.get_config(),
     ) == original
     assert [
-        json.loads(line)["event"] for line in capsys.readouterr().out.splitlines()
+        json.loads(line)["event"] for line in capsys.readouterr().err.splitlines()
     ] == [
         "connected",
         "still.active",
@@ -550,13 +550,13 @@ def test_prebuilt_apps_use_their_own_logging_during_sequential_lifespans(
 
     with TestClient(console):
         logger.info("development.ready")
-    output = capsys.readouterr().out
+    output = capsys.readouterr().err
     assert "development.ready" in output and not output.startswith("{")
     assert (tuple(root.handlers), structlog.get_config()) == original
 
     with TestClient(production):
         logger.info("production.ready")
-    record = json.loads(capsys.readouterr().out)
+    record = json.loads(capsys.readouterr().err)
     assert record["event"] == "production.ready" and record["service"] == "demo"
     assert (tuple(root.handlers), structlog.get_config()) == original
 
@@ -576,7 +576,7 @@ def test_failed_startup_restores_logging(capsys: pytest.CaptureFixture[str]) -> 
     Composition(service="demo", logging=Logging()).build(app)
     with pytest.raises(RuntimeError, match="unavailable"), TestClient(app):
         pytest.fail("Startup must fail")
-    assert json.loads(capsys.readouterr().out)["event"] == "starting"
+    assert json.loads(capsys.readouterr().err)["event"] == "starting"
     assert (tuple(root.handlers), structlog.get_config()) == original
 
 
@@ -599,7 +599,7 @@ async def test_standalone_container_logs_exceptions_in_one_json_record(
             raise RuntimeError("job failed")
         except RuntimeError:
             logger.exception("job.failed", attempt=2)
-    record = json.loads(capsys.readouterr().out)
+    record = json.loads(capsys.readouterr().err)
     assert record["event"] == "job.failed" and record["attempt"] == 2
     assert record["level"] == "error" and record["service"] == "jobs"
     assert "RuntimeError: job failed" in record["exception"]
@@ -626,7 +626,7 @@ async def test_requests_neither_inherit_nor_leak_context(
             await client.get("/jobs/first")
             await client.get("/jobs/second")
             assert get_contextvars() == {"stale_job": "old", "request_id": "outer"}
-    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
     assert all("stale_job" not in record for record in records)
     assert [record.get("job") for record in records] == [None, "first", None, "second"]
     first, first_access, second, second_access = [r["request_id"] for r in records]
@@ -656,7 +656,7 @@ async def test_websockets_do_not_inherit_context(
     ):
         socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "tasks.ping"})
         assert socket.receive_json()["result"] == "pong"
-    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
     correlated = [record for record in records if "connection_id" in record]
     assert [record["event"] for record in correlated] == [
         "pinged",
@@ -695,7 +695,7 @@ def test_exclusive_output_detaches_other_handlers_until_exit(
     vendor.warning("restored")
     assert foreign_handler.stream.getvalue() == "restored\n"
     events = [
-        json.loads(line)["event"] for line in capsys.readouterr().out.splitlines()
+        json.loads(line)["event"] for line in capsys.readouterr().err.splitlines()
     ]
     assert events == ["Bearer [REDACTED]", "cli.started"]
 
@@ -710,7 +710,7 @@ def test_off_silences_a_logger_and_its_children(
         logging.getLogger("aiohttp.access.audit").info("audited")
         logging.getLogger("aiohttp.server").warning("slow")
     events = [
-        json.loads(line)["event"] for line in capsys.readouterr().out.splitlines()
+        json.loads(line)["event"] for line in capsys.readouterr().err.splitlines()
     ]
     assert events == ["audited", "slow"]
 
@@ -728,7 +728,7 @@ def test_exclude_success_matches_the_path_without_a_route_template(
             for path in ("/ops/healthz", "/ops/status", "/absent")
         ]
     assert statuses == [200, 200, 404]
-    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
     assert [(record["route"], record["status"]) for record in records] == [
         (None, 200),
         (None, 404),
@@ -741,7 +741,7 @@ def test_uuids_are_readable_and_unseparated_api_keys_are_masked(
     run_id = UUID(int=7)
     with Logging().activate("cli"):
         logger.info("run", run_id=run_id, apiKey="hidden", url="/v1?apikey=hidden")
-    output = capsys.readouterr().out
+    output = capsys.readouterr().err
     assert "hidden" not in output
     assert json.loads(output)["run_id"] == str(run_id)
 
@@ -752,5 +752,5 @@ def test_bearer_tokens_are_masked_after_an_escaped_line_break(
     text = "failed\nBearer hidden"
     with Logging().activate("cli"):
         logger.info("call", error=repr(text), body=json.dumps({"detail": text}))
-    output = capsys.readouterr().out
+    output = capsys.readouterr().err
     assert "hidden" not in output and output.count("Bearer [REDACTED]") == 2

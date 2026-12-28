@@ -127,7 +127,7 @@ class Telemetry(TelemetryIntegration):
     problem_details: bool = True
     tracing: bool = True
     metrics: bool = True
-    logs: bool = True
+    logs: bool = False
     resources: Sequence[ResourceInstrumentation] | None = None
     shutdown: Callable[[], None] | None = None
     sdk: SdkProviders | SdkFactory | None = None

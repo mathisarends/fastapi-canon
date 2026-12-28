@@ -74,6 +74,8 @@ def serving(project: Path, *arguments: str) -> Iterator[subprocess.Popen[str]]:
 def test_serve_answers_requests_and_logs_as_the_service(project: Path) -> None:
     with serving(project) as process:
         assert process.stdout is not None
+        started = json.loads(_line_with(process, "service.started"))
+        assert started["service"] == "shop-api"
         line = next(line for line in process.stdout if "running on" in line)
         address = line.split("http://")[1].split()[0].rstrip('",')
         connection = HTTPConnection(address, timeout=30)

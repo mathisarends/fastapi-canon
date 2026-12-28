@@ -3,7 +3,8 @@
 ```text
 fastapi_canon/          Library and public facades
   composition/         Features, installation, checks and application lifecycle
-  logging/             Log settings, output, redaction and access records
+  logging/             Standalone logging, context and redaction
+  integrations/logging/ HTTP and WebSocket access records
   routing/             HTTP routing, transport composition and dependency injection
   contracts/           Application contract export
   diagnostics/         Immutable descriptions and check results
@@ -30,7 +31,7 @@ scripts/               Development, artifact and release commands
 | Values and responses | Standard library and Pydantic only |
 | HTTP and OpenAPI adapters | Use values and the read-only `ErrorCatalog` |
 | Routing | Builds on HTTP adapters |
-| Logging | Never imports composition |
+| Logging | Values, Pydantic, structlog and optional OpenTelemetry only |
 | Settings | Optional. Core imports work without Pydantic Settings. |
 | Composition | Owns installation, Dishka and lifecycle |
 | Contracts | Export without starting the runtime |

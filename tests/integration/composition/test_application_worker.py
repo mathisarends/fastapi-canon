@@ -244,7 +244,7 @@ def test_worker_replaces_the_service_and_logs_under_its_name(
     assert check_app(app).issues == ()
     with TestClient(app) as client:
         client.get("/probe")
-    records = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
     assert {record["service"] for record in records} == {"scheduler"}
 
 
