@@ -39,9 +39,8 @@ echo "100 250" | uv run --frozen python -m examples.logging_workspace.worker
 from fastapi_canon.integrations import Logging, RequestLogging
 
 logs = Logging(
-    packages=["orders", "gateway"],
     include_extra=["attempt"],
-    overrides={"gateway.wire": "OFF"},
+    overrides={"gateway": "INFO", "gateway.wire": "OFF"},
     requests=RequestLogging(exclude_success=["/health"], slow_ms=1000),
 )
 ```
@@ -60,10 +59,9 @@ def connected(attempt: int) -> None:
 | Option on `Logging` | Effect |
 | --- | --- |
 | `level="DEBUG"` | Level for structlog and Canon. Default `INFO`. |
-| `packages=["gateway"]` | Apply that level to Python loggers in this namespace |
 | `format="console"` | Compact interactive output |
 | `dependencies="WARNING"` | Level for other Python loggers |
-| `overrides={"httpx": "INFO"}` | Level for one logger, or `"OFF"` |
+| `overrides={"httpx": "INFO"}` | Level for a logger and its children, or `"OFF"` |
 | `include_extra=["attempt"]` | Keep these `extra=` fields of Python logs |
 | `exclusive=True` | Detach existing handlers |
 | `stream="stdout"` | Write logs to stdout |

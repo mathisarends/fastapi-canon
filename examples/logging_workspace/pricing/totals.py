@@ -1,9 +1,10 @@
-import logging
 from collections.abc import Sequence
 
-logger = logging.getLogger(__name__)
+import structlog
+
+logger = structlog.stdlib.get_logger(__name__)
 
 
 def subtotal(prices: Sequence[int]) -> int:
-    logger.info("prices.summed", extra={"items": len(prices)})
+    logger.info("prices.summed", items=len(prices))
     return sum(prices)

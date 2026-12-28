@@ -62,7 +62,6 @@ def _install(config: LoggingConfig, service: Service, stack: ExitStack) -> None:
         "": config.dependencies,
         "fastapi_canon": config.level,
         APPLICATION_LOGGER: config.level,
-        **dict.fromkeys(config.packages, config.level),
     }
     for name, level in config.overrides.items():
         levels[name] = level

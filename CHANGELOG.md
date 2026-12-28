@@ -8,8 +8,7 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 Read [structured logs](docs/16-logging.md) from stderr. Set
 `Logging(stream="stdout")` to keep stdout. Accept `schema_version=1` on JSON
-records or set your own version in `Logging(fields=...)`. Add your Python logger
-namespaces to `Logging(packages=...)` to use the application level.
+records or set your own version in `Logging(fields=...)`.
 
 Count HTTP requests using `fastapi_canon.access`. Filter `fastapi_canon.operations`
 separately for stream, MCP and job outcomes. Remove duplicate FastMCP console

@@ -52,7 +52,7 @@ def test_standalone_worker_without_web_or_telemetry_imports() -> None:
 
         sys.modules["opentelemetry"] = None
         logger = structlog.stdlib.get_logger("orders.worker")
-        with Logging(packages=["gateway"]).activate("orders-worker"):
+        with Logging(overrides={"gateway": "INFO"}).activate("orders-worker"):
             with log_context(run_id="first"):
                 logger.info("order.started")
                 logging.getLogger("gateway.client").info("order.sent")
@@ -80,8 +80,7 @@ def test_packages_share_the_request_and_keep_their_logger_names(
 ) -> None:
     logs = Logging(
         level="DEBUG",
-        packages=["orders", "gateway"],
-        overrides={"gateway.wire": "OFF"},
+        overrides={"gateway": "INFO", "gateway.wire": "OFF"},
         include_extra=["attempt"],
     )
     service = Service(name="api", environment="test", version="local")
@@ -92,7 +91,8 @@ def test_packages_share_the_request_and_keep_their_logger_names(
     @app.get("/orders/{order_id}", operation_id="orders.read")
     async def read(order_id: int) -> int:
         structlog.stdlib.get_logger("api.routes").info("order.requested")
-        logging.getLogger("orders.repository").debug("order.loaded")
+        structlog.stdlib.get_logger("orders.repository").debug("order.loaded")
+        gateway.debug("private")
         gateway.info("gateway.read", extra={"attempt": 2, "payload": "private"})
         logging.getLogger("gateway.wire").error("private")
         logging.getLogger("gateway_vendor").info("private")
