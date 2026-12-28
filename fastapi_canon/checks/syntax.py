@@ -305,6 +305,34 @@ def pattern_names(pattern: ast.pattern) -> list[str]:
     return names
 
 
+def class_captures(pattern: ast.pattern) -> dict[str, ast.expr]:
+    captures: dict[str, ast.expr] = {}
+    pending = [pattern]
+    while pending:
+        child = pending.pop()
+        if isinstance(child, ast.MatchOr):
+            continue
+        matched = matched_class(child)
+        if isinstance(child, ast.MatchAs) and child.name and matched is not None:
+            captures[child.name] = matched
+        pending.extend(
+            item
+            for item in ast.iter_child_nodes(child)
+            if isinstance(item, ast.pattern)
+        )
+    return captures
+
+
+def matched_class(pattern: ast.pattern) -> ast.expr | None:
+    match pattern:
+        case (
+            ast.MatchClass(cls=matched)
+            | ast.MatchAs(pattern=ast.MatchClass(cls=matched))
+        ):
+            return matched
+    return None
+
+
 def always_raises(node: ast.AST) -> bool:
     if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
         for statement in node.body:

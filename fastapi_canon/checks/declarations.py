@@ -38,3 +38,11 @@ class GenericAlias(NamedTuple):
     module: str
     value: ast.expr
     parameters: Mapping[str, str] | None
+
+
+class CallableSignature(NamedTuple):
+    module: str
+    accepted: ast.expr
+    returned: ast.expr
+    bindings: Mapping[str, str] | None
+    seen: frozenset[int]

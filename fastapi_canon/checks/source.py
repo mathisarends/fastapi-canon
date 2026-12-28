@@ -12,7 +12,13 @@ from typing import NamedTuple, Self
 
 from fastapi_canon.errors import ConfigurationError
 
-from .declarations import GenericAlias, ProviderAlias, ProviderBinding, SymbolValue
+from .declarations import (
+    CallableSignature,
+    GenericAlias,
+    ProviderAlias,
+    ProviderBinding,
+    SymbolValue,
+)
 from .libraries import inherits, overlaps_source
 from .syntax import (
     FunctionNode,
@@ -2582,6 +2588,15 @@ class SourceIndex:
             or definition.node.returns is not None
         )
 
+    def callable_parameters(self, node: ast.expr, module: str) -> list[SymbolValue]:
+        signature = self._callable_signature(node, module, frozenset())
+        if signature is None or not isinstance(signature.accepted, ast.List):
+            return []
+        return [
+            self.typed(item, signature.module, signature.bindings, seen=signature.seen)
+            for item in signature.accepted.elts
+        ]
+
     def _callable_result(
         self,
         node: ast.expr,
@@ -2590,6 +2605,24 @@ class SourceIndex:
         *,
         bindings: Mapping[str, str] | None = None,
     ) -> SymbolValue | None:
+        signature = self._callable_signature(node, module, seen, bindings=bindings)
+        if signature is None:
+            return None
+        return self._called_result(
+            signature.returned,
+            signature.module,
+            signature.bindings,
+            seen=signature.seen,
+        )
+
+    def _callable_signature(
+        self,
+        node: ast.expr,
+        module: str,
+        seen: frozenset[int],
+        *,
+        bindings: Mapping[str, str] | None = None,
+    ) -> CallableSignature | None:
         step: GenericAlias | None = GenericAlias(module, node, bindings)
         while step is not None:
             module, node, parameters = step
@@ -2610,7 +2643,7 @@ class SourceIndex:
         items = subscript_items(node)
         if len(items) != 2:
             return None
-        return self._called_result(items[1], module, parameters, seen=seen)
+        return CallableSignature(module, items[0], items[1], parameters, seen)
 
     def _unwrapped(
         self,

@@ -22,6 +22,16 @@ Set `Telemetry(logs=True)` to keep native OpenTelemetry log collection.
 Match server and worker lifecycle records by `service.started`, `service.stopped`,
 `service.startup_failed` and `service.shutdown_failed`.
 
+`check errors` now follows calls on lambda parameters and on values matched by a
+class pattern. Add the errors it finds to `raises=` and remove entries reported
+as `CAN004`.
+
+### Fixed
+
+- `check errors` types a lambda parameter from the `Callable[[T], R]` annotation
+  that receives the lambda. `case Timeline() as timeline` types both the capture
+  and the matched value.
+
 ## 0.51.0 - 2026-12-28
 
 ### Breaking changes
