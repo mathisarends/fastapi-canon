@@ -2,7 +2,7 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.52.0 - 2026-12-28
 
 ### Breaking changes
 
@@ -25,6 +25,12 @@ Match server and worker lifecycle records by `service.started`, `service.stopped
 `check errors` now follows calls on lambda parameters and on values matched by a
 class pattern. Add the errors it finds to `raises=` and remove entries reported
 as `CAN004`.
+
+### Added
+
+- Share one [logging configuration](docs/16-logging.md#share-configuration-across-packages)
+  across API services, workers and Python packages. Use `log_context` to isolate
+  each job's fields and correlate logs with the active trace.
 
 ### Fixed
 

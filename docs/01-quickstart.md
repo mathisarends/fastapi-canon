@@ -4,8 +4,8 @@ Build a small Projects API with one HTTP route, one event stream and one WebSock
 method that share an error. Then generate typed clients for it.
 
 ```console
-uv add "fastapi-canon[server]~=0.51.0"
-uv add --dev "fastapi-canon[codegen]~=0.51.0"
+uv add "fastapi-canon[server]~=0.52.0"
+uv add --dev "fastapi-canon[codegen]~=0.52.0"
 ```
 
 Put everything below in `src/app.py` (and an empty `src/__init__.py`). The
