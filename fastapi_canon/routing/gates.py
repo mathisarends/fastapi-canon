@@ -241,17 +241,20 @@ def gate_requirements(requires: Requirements, *, path: str) -> GateRequirements:
 def admission_dependency(
     errors: tuple[AnyError, ...], *, operation_errors: tuple[AnyError, ...] = ()
 ) -> AdmissionDependency:
-    async def admit(connection: HTTPConnection) -> AsyncGenerator[None]:
-        admit_socket = getattr(
-            connection.scope.get("endpoint"), "__canon_admission__", None
-        )
-        if not isinstance(connection, FastAPIWebSocket) or admit_socket is None:
-            yield
-            return
-        async with admit_socket(connection):
-            yield
+    return AdmissionDependency(
+        _admit_connection, errors=errors, operation_errors=operation_errors
+    )
 
-    return AdmissionDependency(admit, errors=errors, operation_errors=operation_errors)
+
+async def _admit_connection(connection: HTTPConnection) -> AsyncGenerator[None]:
+    admit_socket = getattr(
+        connection.scope.get("endpoint"), "__canon_admission__", None
+    )
+    if not isinstance(connection, FastAPIWebSocket) or admit_socket is None:
+        yield
+        return
+    async with admit_socket(connection):
+        yield
 
 
 def gate_steps(requires: Requirements) -> tuple[GateStep, ...]:

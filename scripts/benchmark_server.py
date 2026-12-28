@@ -68,9 +68,6 @@ def _worker(name: str, started: float) -> None:
                 writer.close()
                 await writer.wait_closed()
 
-    async def health() -> dict[str, str]:
-        return {"status": "ok"}
-
     app: FastAPI | str
     if name == "reference":
         app = "app.main:app"
@@ -78,17 +75,21 @@ def _worker(name: str, started: float) -> None:
         from fastapi_canon import Composition, Feature, Router
 
         router = Router()
-        router.get("/health")(health)
+        router.get("/health")(_health)
         composition = Composition(features=[Feature(name="system", routers=[router])])
         app = composition.build(FastAPI())
     else:
         app = FastAPI()
-        app.get("/health")(health)
+        app.get("/health")(_health)
     config = uvicorn.Config(
         app, host="127.0.0.1", port=0, lifespan="on", log_level="error"
     )
     server = Probe(config)
     server.run()
+
+
+async def _health() -> dict[str, str]:
+    return {"status": "ok"}
 
 
 if __name__ == "__main__":

@@ -4,6 +4,7 @@ import platform
 import statistics
 import sys
 import timeit
+from collections.abc import Callable
 from pathlib import Path
 
 from pydantic import BaseModel
@@ -25,13 +26,6 @@ def _main() -> None:
         parser.error("--iterations must be positive")
     messages = SocketMessages.create(Message, Message)
 
-    def measure(function, number: int) -> float:
-        return (
-            statistics.median(timeit.repeat(function, number=number, repeat=5))
-            * 1e6
-            / number
-        )
-
     results = []
     for length in (0, 65_536):
         message = Message(value=41, payload="x" * length)
@@ -42,14 +36,16 @@ def _main() -> None:
             {
                 "bytes": len(raw.encode()),
                 "iterations": count,
-                "validate_incoming_us": measure(
+                "validate_incoming_us": _measure(
                     lambda raw=raw: messages.receive(raw), count
                 ),
-                "validate_and_encode_outgoing_us": measure(
+                "validate_and_encode_outgoing_us": _measure(
                     lambda message=message: messages.send(message), count
                 ),
-                "stdlib_json_loads_us": measure(lambda raw=raw: json.loads(raw), count),
-                "stdlib_json_dumps_us": measure(
+                "stdlib_json_loads_us": _measure(
+                    lambda raw=raw: json.loads(raw), count
+                ),
+                "stdlib_json_dumps_us": _measure(
                     lambda value=value: json.dumps(value), count
                 ),
             }
@@ -61,7 +57,7 @@ def _main() -> None:
             "JSON validation/serialization only; excludes sockets, queues, "
             "network and application"
         ),
-        "adapters_build_us": measure(
+        "adapters_build_us": _measure(
             lambda: SocketMessages.create(Message, Message), 100
         ),
         "results": results,
@@ -71,6 +67,14 @@ def _main() -> None:
         args.output.parent.mkdir(parents=True, exist_ok=True)
         args.output.write_text(encoded, encoding="utf-8")
     print(encoded, end="")
+
+
+def _measure(function: Callable[[], object], number: int) -> float:
+    return (
+        statistics.median(timeit.repeat(function, number=number, repeat=5))
+        * 1e6
+        / number
+    )
 
 
 if __name__ == "__main__":
