@@ -415,7 +415,7 @@ def test_console_omits_schema_version_and_trims_event_line_endings(
 ) -> None:
     with Logging(format="console", fields={"schema_version": 3}).activate("demo"):
         logger.info("tasks.listed", count=0)
-        logging.getLogger("uvicorn.error").error("Exception in ASGI application\r\n")
+        logging.getLogger("example.asgi").error("Exception in ASGI application\r\n")
     listed, failed = capsys.readouterr().err.splitlines()
     assert "schema_version" not in listed and "count=0" in listed
     assert failed.endswith("Exception in ASGI application")
