@@ -4,7 +4,7 @@ import json
 import shutil
 import subprocess
 import warnings
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Collection, Mapping
 from contextlib import nullcontext, redirect_stderr, redirect_stdout
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -54,19 +54,9 @@ def generate(  # noqa: C901, PLR0912, PLR0915 -- runs the generation steps in or
     reference = None if offline else config.app
     if reference is None:
         filtered = _bundle_contracts(config, selected, contracts, app=None)
-        filenames: set[str] = set()
-        for target in selected:
-            if target.generator != "external" and target.name not in filtered:
-                if target.generator == "app-sdk":
-                    filenames.update(target.sdk_contracts)
-                    continue
-                generator = load_generator(target.generator)
-                filenames.add(generator.contract)
-                if isinstance(generator, ApplicationGenerator):
-                    filenames.update(generator.optional_contracts)
         documents = {
             kind: json.loads(path.read_text(encoding="utf-8"))
-            for kind in filenames
+            for kind in _required_contracts(selected, bundled=filtered.keys())
             if (path := config.contracts / f"{kind}.json").is_file()
         }
     else:
@@ -180,6 +170,23 @@ def generate(  # noqa: C901, PLR0912, PLR0915 -- runs the generation steps in or
             )
         )
     return tuple(results)
+
+
+def _required_contracts(
+    targets: tuple[TargetConfig, ...], *, bundled: Collection[str]
+) -> set[str]:
+    filenames: set[str] = set()
+    for target in targets:
+        if target.generator == "external" or target.name in bundled:
+            continue
+        if target.generator == "app-sdk":
+            filenames.update(target.sdk_contracts)
+            continue
+        generator = load_generator(target.generator)
+        filenames.add(generator.contract)
+        if isinstance(generator, ApplicationGenerator):
+            filenames.update(generator.optional_contracts)
+    return filenames
 
 
 def _bundle_contracts(

@@ -31,6 +31,7 @@ from .syntax import (
     is_docstring,
     is_dotted,
     is_generator,
+    is_homogeneous,
     keyword_value,
     local_bindings,
     mounts_router,
@@ -411,6 +412,33 @@ class _StoredParameter(NamedTuple):
     position: int | None
     default: ast.expr | None
     module: str
+
+    @classmethod
+    def assigned_in(
+        cls,
+        constructor: SourceDefinition,
+        stores: Sequence[tuple[SourceDefinition, ast.stmt]],
+    ) -> Self | None:
+        assert isinstance(constructor.node, ast.FunctionDef)
+        arguments = constructor.node.args
+        positional = [*arguments.posonlyargs, *arguments.args][1:]
+        if (
+            len(stores) != 1
+            or stores[0][0] != constructor
+            or not isinstance(stores[0][1], ast.Assign | ast.AnnAssign)
+        ):
+            return None
+        value = stores[0][1].value
+        parameters = {item.arg: item for item in [*positional, *arguments.kwonlyargs]}
+        if not isinstance(value, ast.Name) or value.id not in parameters:
+            return None
+        defaults = parameter_defaults(arguments)
+        index = (
+            [item.arg for item in positional].index(value.id)
+            if any(item.arg == value.id for item in positional)
+            else None
+        )
+        return cls(value.id, index, defaults.get(value.id), constructor.module)
 
 
 class _DeclaredField(NamedTuple):
@@ -1176,12 +1204,7 @@ class SourceIndex:
             binding = self._bindings.get(name)
             if isinstance(binding, tuple):
                 return self.origin(binding[1], binding[0], seen=seen | {name})
-            owner, _, attribute = name.rpartition(".")
-            field = (
-                self.fields(owner).get(attribute)
-                if owner in self._definitions
-                else None
-            )
+            field = self._class_field(name)
             if field is not None:
                 return (
                     field.name if field.instance and self.library(field.name) else None
@@ -1210,6 +1233,12 @@ class SourceIndex:
                     return None
                 return f"{receiver}.{node.attr}"
         return None
+
+    def _class_field(self, name: str) -> SymbolValue | None:
+        owner, _, attribute = name.rpartition(".")
+        if owner not in self._definitions:
+            return None
+        return self.fields(owner).get(attribute)
 
     def library(self, name: str) -> bool:
         return name not in self._definitions and self.external(name)
@@ -1737,55 +1766,65 @@ class SourceIndex:
         return self.resolve(call.func, module) in _PROVIDE - _ALIASES
 
     def _index_provided(self, provider: SourceDefinition) -> None:
-        assert self._provided_values is not None
         assert isinstance(provider.node, ast.ClassDef)
         for member in provider.node.body:
-            port: str | None = None
-            values: list[ValueSource] | None = None
             definition = self._definitions.get(
                 f"{provider.name}.{getattr(member, 'name', '')}"
             )
             if isinstance(member, ast.Assign | ast.AnnAssign) and isinstance(
                 member.value, ast.Call
             ):
-                call = member.value
-                kind = self.resolve(call.func, provider.module)
-                if kind not in _PROVIDE:
-                    continue
-                provides = keyword_value(call, "provides")
-                port = self._port_key(provides, provider.module) if provides else None
-                alias = self._provider_alias(call, provider.module)
-                if port and alias and kind in _ALIASES:
-                    self._provider_aliases.setdefault(port, []).append(alias)
-                    continue
-                if alias is not None and alias.library is not None:
-                    values = [ValueSource(None, provider.module, alias.library)]
+                self._index_provider_call(member.value, provider.module)
             elif definition is not None and self.provider_method(definition):
                 assert isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef)
-                decorator = next(
-                    (
-                        item
-                        for item in member.decorator_list
-                        if isinstance(item, ast.Call)
-                        and self.resolve(item.func, provider.module) in _PROVIDE
-                    ),
-                    None,
-                )
-                provides = keyword_value(decorator, "provides") if decorator else None
-                provides = provides or self._provided(member.returns, provider.module)
-                port = self._port_key(provides, provider.module) if provides else None
-                values = [
-                    ValueSource(definition, provider.module, node.value)
-                    for node in walk_executed(member.body)
-                    if isinstance(node, ast.Return | ast.Yield)
-                    and node.value is not None
-                ]
-            if port is None:
-                continue
-            known = self._provided_values.get(port, [])
-            self._provided_values[port] = (
-                None if values is None or known is None else [*known, *values]
-            )
+                self._index_provider_method(member, definition)
+
+    def _index_provider_call(self, call: ast.Call, module: str) -> None:
+        kind = self.resolve(call.func, module)
+        if kind not in _PROVIDE:
+            return
+        provides = keyword_value(call, "provides")
+        port = self._port_key(provides, module) if provides else None
+        alias = self._provider_alias(call, module)
+        if port and alias and kind in _ALIASES:
+            self._provider_aliases.setdefault(port, []).append(alias)
+            return
+        values = None
+        if alias is not None and alias.library is not None:
+            values = [ValueSource(None, module, alias.library)]
+        self._add_provided(port, values)
+
+    def _index_provider_method(
+        self, node: FunctionNode, definition: SourceDefinition
+    ) -> None:
+        module = definition.module
+        decorator = next(
+            (
+                item
+                for item in node.decorator_list
+                if isinstance(item, ast.Call)
+                and self.resolve(item.func, module) in _PROVIDE
+            ),
+            None,
+        )
+        provides = keyword_value(decorator, "provides") if decorator else None
+        provides = provides or self._provided(node.returns, module)
+        port = self._port_key(provides, module) if provides else None
+        values = [
+            ValueSource(definition, module, item.value)
+            for item in walk_executed(node.body)
+            if isinstance(item, ast.Return | ast.Yield) and item.value is not None
+        ]
+        self._add_provided(port, values)
+
+    def _add_provided(self, port: str | None, values: list[ValueSource] | None) -> None:
+        assert self._provided_values is not None
+        if port is None:
+            return
+        known = self._provided_values.get(port, [])
+        self._provided_values[port] = (
+            None if values is None or known is None else [*known, *values]
+        )
 
     def _provider_alias(self, call: ast.Call, module: str) -> ProviderAlias | None:
         source = call.args[0] if call.args else keyword_value(call, "source")
@@ -2171,7 +2210,7 @@ class SourceIndex:
             else None
         )
 
-    def _stored_parameter(  # noqa: C901, PLR0911 -- one branch per syntax form
+    def _stored_parameter(
         self,
         classes: list[str],
         constructor: SourceDefinition | None,
@@ -2191,30 +2230,7 @@ class SourceIndex:
                     (method, store) for store in attribute_stores(member, name)
                 )
         if constructor is not None:
-            assert isinstance(constructor.node, ast.FunctionDef)
-            arguments = constructor.node.args
-            positional = [*arguments.posonlyargs, *arguments.args][1:]
-            if (
-                len(stores) != 1
-                or stores[0][0] != constructor
-                or not isinstance(stores[0][1], ast.Assign | ast.AnnAssign)
-            ):
-                return None
-            value = stores[0][1].value
-            parameters = {
-                item.arg: item for item in [*positional, *arguments.kwonlyargs]
-            }
-            if not isinstance(value, ast.Name) or value.id not in parameters:
-                return None
-            defaults = parameter_defaults(arguments)
-            index = (
-                [item.arg for item in positional].index(value.id)
-                if any(item.arg == value.id for item in positional)
-                else None
-            )
-            return _StoredParameter(
-                value.id, index, defaults.get(value.id), constructor.module
-            )
+            return _StoredParameter.assigned_in(constructor, stores)
         if stores:
             return None
         fields: list[_DeclaredField] = []
@@ -2276,7 +2292,7 @@ class SourceIndex:
             and self.resolve(expression.func, module, env) == value.name
         )
 
-    def resolve(  # noqa: C901 -- one branch per syntax form
+    def resolve(
         self,
         node: ast.expr,
         module: str,
@@ -2298,28 +2314,37 @@ class SourceIndex:
                 if hasattr(builtins, name):
                     return f"builtins.{name}"
             case ast.Attribute(value=value, attr=attribute):
-                parent = self.resolve(value, module, env, seen=seen)
-                if parent is None and isinstance(value, ast.Call | ast.Await):
-                    parent = self.infer(value, module, env).name
-                getter = self._definitions.get(parent or "")
-                if getter is not None and self.getter(getter):
-                    assert isinstance(getter.node, ast.FunctionDef)
-                    returns = getter.node.returns
-                    parent = (
-                        self.annotation(returns, getter.module) if returns else None
-                    )
-                if parent:
-                    candidate = self._canonical(f"{parent}.{attribute}", seen)
-                    if (
-                        candidate in self._definitions
-                        or parent not in self._definitions
-                    ):
-                        return candidate
-                    method = self.method(parent, attribute)
-                    return method.name if method else candidate
+                return self._resolve_attribute(
+                    value, attribute, module, env=env, seen=seen
+                )
         return None
 
-    def infer(  # noqa: C901, PLR0911, PLR0912, PLR0915 -- one branch per syntax form
+    def _resolve_attribute(
+        self,
+        value: ast.expr,
+        attribute: str,
+        module: str,
+        *,
+        env: SymbolEnvironment,
+        seen: frozenset[str],
+    ) -> str | None:
+        parent = self.resolve(value, module, env, seen=seen)
+        if parent is None and isinstance(value, ast.Call | ast.Await):
+            parent = self.infer(value, module, env).name
+        getter = self._definitions.get(parent or "")
+        if getter is not None and self.getter(getter):
+            assert isinstance(getter.node, ast.FunctionDef)
+            returns = getter.node.returns
+            parent = self.annotation(returns, getter.module) if returns else None
+        if parent:
+            candidate = self._canonical(f"{parent}.{attribute}", seen)
+            if candidate in self._definitions or parent not in self._definitions:
+                return candidate
+            method = self.method(parent, attribute)
+            return method.name if method else candidate
+        return None
+
+    def infer(  # noqa: C901, PLR0911, PLR0912 -- one branch per syntax form
         self,
         node: ast.expr,
         module: str,
@@ -2336,83 +2361,7 @@ class SourceIndex:
                 value = self.infer(node.value, module, env, seen=seen, awaited=True)
                 return value.awaits if value.awaits is not None else value
             case ast.Call():
-                attribute = self.literal_getattr(node, module, env)
-                if attribute is not None:
-                    return self.infer(attribute, module, env, seen=seen)
-                target = self.infer(node.func, module, env, seen=seen)
-                if target.returns is not None and not self._states_result(target.name):
-                    return target.returns
-                copies = target.name in _COPIES and not target.instance
-                if (
-                    copies
-                    and len(node.args) == 1
-                    and not isinstance(node.args[0], ast.Starred)
-                ):
-                    copied = self.infer(node.args[0], module, env, seen=seen)
-                    return SymbolValue(
-                        target.name, instance=True, element=copied.element
-                    )
-                if (
-                    isinstance(node.func, ast.Attribute)
-                    and node.func.attr in {"keys", "values"}
-                    and not node.args
-                ):
-                    mapping = self.infer(node.func.value, module, env, seen=seen)
-                    if mapping.name in _MAPPINGS and len(mapping.arguments) == 2:
-                        index = 0 if node.func.attr == "keys" else 1
-                        return SymbolValue(
-                            LIBRARY_VALUE,
-                            instance=True,
-                            element=mapping.arguments[index],
-                        )
-                if target.name in _SCOPED_OPEN and not awaited:
-                    return SymbolValue(
-                        ASYNC_CONTEXT_MANAGER,
-                        instance=True,
-                        arguments=target.arguments[:1],
-                    )
-                receiver_type = target.receiver
-                definition = self.definition(target.name)
-                if definition and isinstance(definition.node, ast.ClassDef):
-                    if not target.instance:
-                        return SymbolValue(definition.name, instance=True)
-                    receiver_type = definition.name
-                    definition = self.method(definition.name, "__call__")
-                if definition and isinstance(
-                    definition.node, ast.FunctionDef | ast.AsyncFunctionDef
-                ):
-                    if isinstance(definition.node, ast.AsyncFunctionDef) != awaited:
-                        return SymbolValue()
-                    if definition.node.returns:
-                        value = self.typed(
-                            definition.node.returns,
-                            definition.module,
-                            self._type_bindings(definition, target.arguments),
-                        )
-                        if value.name in {"typing.Self", "typing_extensions.Self"}:
-                            value = SymbolValue(receiver_type or "", instance=True)
-                        return value if value.name else SymbolValue(instance=True)
-                returned = _EXTERNAL_RETURNS.get(target.name)
-                if returned and returned[1] == awaited and self.external(target.name):
-                    return SymbolValue(returned[0], instance=True)
-                if isinstance(node.func, ast.Attribute):
-                    receiver = self.infer(node.func.value, module, env, seen=seen)
-                    if receiver.name in _RESULT_TYPES and self.external(receiver.name):
-                        if node.func.attr in {"unique", "yield_per"}:
-                            return receiver
-                        asynchronous = "Async" in receiver.name.rsplit(".", 1)[-1]
-                        prefix = (
-                            "sqlalchemy.ext.asyncio.Async"
-                            if asynchronous
-                            else "sqlalchemy.engine."
-                        )
-                        if node.func.attr == "scalars":
-                            return SymbolValue(f"{prefix}ScalarResult", instance=True)
-                        if node.func.attr == "mappings":
-                            return SymbolValue(f"{prefix}MappingResult", instance=True)
-                if not target.instance and self._library_class(target.name):
-                    return SymbolValue(target.name, instance=True)
-                return SymbolValue()
+                return self._infer_call(node, module, env, seen=seen, awaited=awaited)
             case ast.Constant() if node.value is not None:
                 return SymbolValue(
                     f"builtins.{type(node.value).__name__}", instance=True
@@ -2470,49 +2419,180 @@ class SourceIndex:
                     [body, orelse], module, env, seen=seen, either=True
                 )
             case ast.Name() | ast.Attribute():
-                if isinstance(node, ast.Name):
-                    local = f"{module}.{node.id}"
-                    binding = self._bindings.get(local)
-                    if isinstance(binding, tuple):
-                        if local in seen:
-                            return SymbolValue()
-                        return self.infer(
-                            binding[1], binding[0], {}, seen=seen | {local}
-                        )
-                name = self.resolve(node, module, env)
-                if not name or name in seen:
-                    return SymbolValue()
-                binding = self._bindings.get(name)
-                if isinstance(binding, tuple):
-                    return self.infer(binding[1], binding[0], {}, seen=seen | {name})
-                if isinstance(node, ast.Attribute):
-                    receiver = self.infer(node.value, module, env, seen=seen)
-                    getter = self._definitions.get(name)
-                    if getter is not None and self.getter(getter):
-                        assert isinstance(getter.node, ast.FunctionDef)
-                        annotation = getter.node.returns
-                        value = (
-                            self.typed(
-                                annotation,
-                                getter.module,
-                                self._type_bindings(getter, receiver.arguments),
-                            )
-                            if annotation
-                            else SymbolValue()
-                        )
-                        if value.name in {"typing.Self", "typing_extensions.Self"}:
-                            value = SymbolValue(receiver.name, instance=True)
-                        return value
-                    field = self.fields(receiver.name).get(node.attr)
-                    if field is not None:
-                        return field
-                    return SymbolValue(
-                        name,
-                        receiver=receiver.name or None,
-                        arguments=receiver.arguments,
-                    )
-                return SymbolValue(name)
+                return self._infer_name(node, module, env, seen=seen)
         return SymbolValue()
+
+    def _infer_call(  # noqa: C901, PLR0911, PLR0912 -- one branch per kind of callee
+        self,
+        node: ast.Call,
+        module: str,
+        env: SymbolEnvironment,
+        *,
+        seen: frozenset[str],
+        awaited: bool,
+    ) -> SymbolValue:
+        attribute = self.literal_getattr(node, module, env)
+        if attribute is not None:
+            return self.infer(attribute, module, env, seen=seen)
+        target = self.infer(node.func, module, env, seen=seen)
+        if target.returns is not None and not self._states_result(target.name):
+            return target.returns
+        copies = target.name in _COPIES and not target.instance
+        if copies and len(node.args) == 1 and not isinstance(node.args[0], ast.Starred):
+            copied = self.infer(node.args[0], module, env, seen=seen)
+            return SymbolValue(target.name, instance=True, element=copied.element)
+        view = self._mapping_view(node, module, env, seen=seen)
+        if view is not None:
+            return view
+        if target.name in _SCOPED_OPEN and not awaited:
+            return SymbolValue(
+                ASYNC_CONTEXT_MANAGER,
+                instance=True,
+                arguments=target.arguments[:1],
+            )
+        receiver_type = target.receiver
+        definition = self.definition(target.name)
+        if definition and isinstance(definition.node, ast.ClassDef):
+            if not target.instance:
+                return SymbolValue(definition.name, instance=True)
+            receiver_type = definition.name
+            definition = self.method(definition.name, "__call__")
+        if definition and isinstance(
+            definition.node, ast.FunctionDef | ast.AsyncFunctionDef
+        ):
+            if isinstance(definition.node, ast.AsyncFunctionDef) != awaited:
+                return SymbolValue()
+            if definition.node.returns:
+                value = self._returned(
+                    definition,
+                    definition.node.returns,
+                    target.arguments,
+                    receiver=receiver_type or "",
+                )
+                return value if value.name else SymbolValue(instance=True)
+        returned = _EXTERNAL_RETURNS.get(target.name)
+        if returned and returned[1] == awaited and self.external(target.name):
+            return SymbolValue(returned[0], instance=True)
+        result = self._query_result(node.func, module, env, seen=seen)
+        if result is not None:
+            return result
+        if not target.instance and self._library_class(target.name):
+            return SymbolValue(target.name, instance=True)
+        return SymbolValue()
+
+    def _mapping_view(
+        self,
+        node: ast.Call,
+        module: str,
+        env: SymbolEnvironment,
+        *,
+        seen: frozenset[str],
+    ) -> SymbolValue | None:
+        if (
+            not isinstance(node.func, ast.Attribute)
+            or node.func.attr not in {"keys", "values"}
+            or node.args
+        ):
+            return None
+        mapping = self.infer(node.func.value, module, env, seen=seen)
+        if mapping.name not in _MAPPINGS or len(mapping.arguments) != 2:
+            return None
+        index = 0 if node.func.attr == "keys" else 1
+        return SymbolValue(
+            LIBRARY_VALUE, instance=True, element=mapping.arguments[index]
+        )
+
+    def _query_result(
+        self,
+        node: ast.expr,
+        module: str,
+        env: SymbolEnvironment,
+        *,
+        seen: frozenset[str],
+    ) -> SymbolValue | None:
+        if not isinstance(node, ast.Attribute):
+            return None
+        receiver = self.infer(node.value, module, env, seen=seen)
+        if receiver.name not in _RESULT_TYPES or not self.external(receiver.name):
+            return None
+        if node.attr in {"unique", "yield_per"}:
+            return receiver
+        asynchronous = "Async" in receiver.name.rsplit(".", 1)[-1]
+        prefix = (
+            "sqlalchemy.ext.asyncio.Async" if asynchronous else "sqlalchemy.engine."
+        )
+        if node.attr == "scalars":
+            return SymbolValue(f"{prefix}ScalarResult", instance=True)
+        if node.attr == "mappings":
+            return SymbolValue(f"{prefix}MappingResult", instance=True)
+        return None
+
+    def _infer_name(
+        self,
+        node: ast.Name | ast.Attribute,
+        module: str,
+        env: SymbolEnvironment,
+        *,
+        seen: frozenset[str],
+    ) -> SymbolValue:
+        if isinstance(node, ast.Name):
+            local = f"{module}.{node.id}"
+            binding = self._bindings.get(local)
+            if isinstance(binding, tuple):
+                if local in seen:
+                    return SymbolValue()
+                return self.infer(binding[1], binding[0], {}, seen=seen | {local})
+        name = self.resolve(node, module, env)
+        if not name or name in seen:
+            return SymbolValue()
+        binding = self._bindings.get(name)
+        if isinstance(binding, tuple):
+            return self.infer(binding[1], binding[0], {}, seen=seen | {name})
+        if isinstance(node, ast.Attribute):
+            return self._infer_attribute(node, name, module, env=env, seen=seen)
+        return SymbolValue(name)
+
+    def _infer_attribute(
+        self,
+        node: ast.Attribute,
+        name: str,
+        module: str,
+        *,
+        env: SymbolEnvironment,
+        seen: frozenset[str],
+    ) -> SymbolValue:
+        receiver = self.infer(node.value, module, env, seen=seen)
+        getter = self._definitions.get(name)
+        if getter is not None and self.getter(getter):
+            assert isinstance(getter.node, ast.FunctionDef)
+            if getter.node.returns is None:
+                return SymbolValue()
+            return self._returned(
+                getter,
+                getter.node.returns,
+                receiver.arguments,
+                receiver=receiver.name,
+            )
+        field = self.fields(receiver.name).get(node.attr)
+        if field is not None:
+            return field
+        return SymbolValue(
+            name, receiver=receiver.name or None, arguments=receiver.arguments
+        )
+
+    def _returned(
+        self,
+        function: SourceDefinition,
+        annotation: ast.expr,
+        arguments: tuple[str, ...],
+        *,
+        receiver: str,
+    ) -> SymbolValue:
+        bindings = self._type_bindings(function, arguments)
+        value = self.typed(annotation, function.module, bindings)
+        if value.name in {"typing.Self", "typing_extensions.Self"}:
+            return SymbolValue(receiver, instance=True)
+        return value
 
     def definition(self, name: str) -> SourceDefinition | None:
         found = self._definitions.get(name)
@@ -2878,7 +2958,7 @@ class SourceIndex:
             return LIBRARY_VALUE
         return None
 
-    def element(  # noqa: C901, PLR0911 -- one branch per syntax form
+    def element(  # noqa: PLR0911 -- one branch per syntax form
         self,
         node: ast.expr,
         module: str,
@@ -2911,15 +2991,12 @@ class SourceIndex:
                 return self.element(arguments[0], module, seen, bindings=bindings)
             if wrapper in _UNIONS:
                 members = arguments
-            elif wrapper in _ITERABLES or wrapper in _MAPPINGS:
+            elif (
+                wrapper in _ITERABLES
+                or wrapper in _MAPPINGS
+                or (wrapper in _TUPLES and is_homogeneous(arguments))
+            ):
                 return self.annotation(arguments[0], module, bindings=bindings) or ""
-            elif wrapper in _TUPLES:
-                shared = {ast.unparse(item) for item in arguments} - {"..."}
-                if len(shared) == 1:
-                    return (
-                        self.annotation(arguments[0], module, bindings=bindings) or ""
-                    )
-                return ""
         if members is None:
             return ""
         elements = {

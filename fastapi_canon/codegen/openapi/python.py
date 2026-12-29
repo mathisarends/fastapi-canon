@@ -93,7 +93,7 @@ class PythonModels:
             declaration.name: declaration.type for declaration in declarations
         }
 
-    def render(self) -> str:  # noqa: C901, PLR0912, PLR0915 -- one branch per schema form
+    def render(self) -> str:  # noqa: C901, PLR0912 -- one branch per schema form
         if collisions := _MODEL_SYMBOLS & self.declarations.keys():
             raise ContractError(f"Reserved Python model names: {sorted(collisions)}")
         blocks: dict[str, str] = {}
@@ -118,93 +118,7 @@ class PythonModels:
                             )
                             blocks[name] = f"type {name} = dict[str, {value}]"
                             continue
-                        lines = [f"class {name}(BaseModel):"]
-                        if obj.additional_forbidden:
-                            lines.append(
-                                "    model_config = ConfigDict("
-                                'populate_by_name=True, extra="forbid")'
-                            )
-                        elif obj.additional is not None or (self._keep_unknown_fields):
-                            lines.append(
-                                "    model_config = ConfigDict("
-                                'populate_by_name=True, extra="allow")'
-                            )
-                        else:
-                            lines.append(
-                                "    model_config = ConfigDict(populate_by_name=True)"
-                            )
-                        if self._custom_fields:
-                            lines[-1] = (
-                                lines[-1].removesuffix(")")
-                                + ", protected_namespaces=())"
-                            )
-                        field_names: set[str] = set()
-                        nonnullable_optional: list[str] = []
-                        always_sent: list[str] = []
-                        for field in obj.fields:
-                            field_name = self.field_name(field.name)
-                            if field_name in field_names:
-                                raise ContractError(
-                                    f"Python field name collision in {name}: "
-                                    f"{field_name}"
-                                )
-                            field_names.add(field_name)
-                            annotation = self.render_type(
-                                field.type,
-                                hint=name + schema_name(field.name),
-                            )
-                            default = self._default(name, field)
-                            if self._always_sent(field, default):
-                                always_sent.append(field_name)
-                            if default.value == "None" and not self._nullable(
-                                field.type
-                            ):
-                                annotation = f"{annotation} | None"
-                                nonnullable_optional.append(field_name)
-                            assignment = default.assignment(
-                                alias=field.name if field_name != field.name else None
-                            )
-                            lines.append(f"    {field_name}: {annotation}{assignment}")
-                        if obj.additional is not None:
-                            annotation = self.render_type(
-                                obj.additional, hint=name + "Extra"
-                            )
-                            lines.append(
-                                f"    __pydantic_extra__: dict[str, {annotation}]"
-                                " = Field(init=False)"
-                                "  # pyright: ignore["
-                                "reportIncompatibleVariableOverride]"
-                                " -- Pydantic supports typed extras"
-                            )
-                        if nonnullable_optional:
-                            args = ", ".join(
-                                repr(name) for name in nonnullable_optional
-                            )
-                            lines.extend(
-                                [
-                                    "",
-                                    f"    @field_validator({args}, mode='before')",
-                                    "    @classmethod",
-                                    "    def _reject_explicit_null("
-                                    "cls, value: object) -> object:",
-                                    "        if value is None:",
-                                    "            raise ValueError("
-                                    "'Field may be omitted but cannot be null')",
-                                    "        return value",
-                                ]
-                            )
-                        if always_sent:
-                            names = ", ".join(map(repr, always_sent))
-                            lines.extend(
-                                [
-                                    "",
-                                    "    def model_post_init(self, _: object, /)"
-                                    " -> None:",
-                                    "        self.__pydantic_fields_set__"
-                                    f".update(({names},))",
-                                ]
-                            )
-                        blocks[name] = "\n".join(lines)
+                        blocks[name] = self._model_class(name, obj)
                         classes.append(name)
                     case _:
                         annotation = self.render_type(type_, hint=name)
@@ -267,30 +181,8 @@ class PythonModels:
                 raise ContractError(
                     "The Python generator does not support never schemas"
                 )
-            case Scalar(name=name, constraints=constraints):
-                annotation = _SCALAR_ANNOTATIONS[name]
-                native = ""
-                if self.native_formats and type_.format in STRING_FORMATS:
-                    module = "_uuid" if type_.format == "uuid" else "_formats"
-                    native = f"{module}.{STRING_FORMATS[type_.format]}"
-                if constraints:
-                    if name == "string" and any(
-                        key == "pattern" for key, _ in constraints
-                    ):
-                        pattern = dict(constraints)["pattern"]
-                        assert isinstance(pattern, str)
-                        if requires_python_regex(pattern):
-                            self._python_patterns.add(pattern)
-                    arguments = ", ".join(
-                        self._constraint(key, value) for key, value in constraints
-                    )
-                    if native:
-                        return (
-                            f"Annotated[{native}, "
-                            f"_formats.constrained(Field({arguments}))]"
-                        )
-                    return f"Annotated[{annotation}, Field({arguments})]"
-                return native or annotation
+            case Scalar():
+                return self._scalar_type(type_)
             case LiteralType(value=None):
                 return "None"
             case LiteralType(value=value):
@@ -326,6 +218,100 @@ class PythonModels:
             case Object() | Intersection():
                 reference = self.add(hint, type_)
                 return prefix + reference.name
+
+    def _model_class(self, name: str, obj: Object) -> str:
+        lines = [
+            f"class {name}(BaseModel):",
+            f"    model_config = ConfigDict({self._model_options(obj)})",
+        ]
+        field_names: set[str] = set()
+        nonnullable_optional: list[str] = []
+        always_sent: list[str] = []
+        for field in obj.fields:
+            field_name = self.field_name(field.name)
+            if field_name in field_names:
+                raise ContractError(
+                    f"Python field name collision in {name}: {field_name}"
+                )
+            field_names.add(field_name)
+            annotation = self.render_type(
+                field.type,
+                hint=name + schema_name(field.name),
+            )
+            default = self._default(name, field)
+            if self._always_sent(field, default):
+                always_sent.append(field_name)
+            if default.value == "None" and not self._nullable(field.type):
+                annotation = f"{annotation} | None"
+                nonnullable_optional.append(field_name)
+            assignment = default.assignment(
+                alias=field.name if field_name != field.name else None
+            )
+            lines.append(f"    {field_name}: {annotation}{assignment}")
+        if obj.additional is not None:
+            annotation = self.render_type(obj.additional, hint=name + "Extra")
+            lines.append(
+                f"    __pydantic_extra__: dict[str, {annotation}]"
+                " = Field(init=False)"
+                "  # pyright: ignore["
+                "reportIncompatibleVariableOverride]"
+                " -- Pydantic supports typed extras"
+            )
+        if nonnullable_optional:
+            args = ", ".join(repr(name) for name in nonnullable_optional)
+            lines.extend(
+                [
+                    "",
+                    f"    @field_validator({args}, mode='before')",
+                    "    @classmethod",
+                    "    def _reject_explicit_null(cls, value: object) -> object:",
+                    "        if value is None:",
+                    "            raise ValueError("
+                    "'Field may be omitted but cannot be null')",
+                    "        return value",
+                ]
+            )
+        if always_sent:
+            names = ", ".join(map(repr, always_sent))
+            lines.extend(
+                [
+                    "",
+                    "    def model_post_init(self, _: object, /) -> None:",
+                    f"        self.__pydantic_fields_set__.update(({names},))",
+                ]
+            )
+        return "\n".join(lines)
+
+    def _model_options(self, obj: Object) -> str:
+        options = ["populate_by_name=True"]
+        if obj.additional_forbidden:
+            options.append('extra="forbid"')
+        elif obj.additional is not None or self._keep_unknown_fields:
+            options.append('extra="allow"')
+        if self._custom_fields:
+            options.append("protected_namespaces=()")
+        return ", ".join(options)
+
+    def _scalar_type(self, type_: Scalar) -> str:
+        annotation = _SCALAR_ANNOTATIONS[type_.name]
+        native = ""
+        if self.native_formats and type_.format in STRING_FORMATS:
+            module = "_uuid" if type_.format == "uuid" else "_formats"
+            native = f"{module}.{STRING_FORMATS[type_.format]}"
+        if not type_.constraints:
+            return native or annotation
+        constraints = dict(type_.constraints)
+        if type_.name == "string" and "pattern" in constraints:
+            pattern = constraints["pattern"]
+            assert isinstance(pattern, str)
+            if requires_python_regex(pattern):
+                self._python_patterns.add(pattern)
+        arguments = ", ".join(
+            self._constraint(key, value) for key, value in type_.constraints
+        )
+        if native:
+            return f"Annotated[{native}, _formats.constrained(Field({arguments}))]"
+        return f"Annotated[{annotation}, Field({arguments})]"
 
     def _constraint(self, key: str, value: object) -> str:
         if key == "pattern" and value in self._python_patterns:
@@ -445,66 +431,15 @@ class PythonModels:
             case _:
                 return False
 
-    def _object(self, type_: Type, seen: frozenset[str] = frozenset()) -> Object:  # noqa: C901, PLR0912 -- one branch per schema form
+    def _object(self, type_: Type, seen: frozenset[str] = frozenset()) -> Object:
         match type_:
             case Object():
                 return type_
             case Reference(name=name) if name not in seen:
                 return self._object(self.declarations[name], seen | {name})
             case Intersection(members=members):
-                fields: dict[str, Field] = {}
-                additional: Type | None = None
                 objects = [self._object(member, seen) for member in members]
-                for obj in objects:
-                    for field in obj.fields:
-                        if (
-                            field.name in fields
-                            and fields[field.name].type != field.type
-                        ):
-                            raise ContractError(
-                                f"Conflicting allOf field: {field.name}"
-                            )
-                        previous = fields.get(field.name)
-                        fields[field.name] = replace(
-                            field,
-                            default=field.default
-                            or (previous.default if previous else None),
-                            required=field.required
-                            or bool(previous and previous.required),
-                        )
-                    if obj.additional is not None and obj.additional != Scalar(
-                        name="JsonValue"
-                    ):
-                        if additional not in (
-                            None,
-                            Scalar(name="JsonValue"),
-                            obj.additional,
-                        ):
-                            raise ContractError(
-                                "Conflicting allOf additionalProperties schemas"
-                            )
-                        additional = obj.additional
-                    elif additional is None:
-                        additional = obj.additional
-                forbidden = any(obj.additional_forbidden for obj in objects)
-                for obj in objects:
-                    undeclared = set(fields) - {field.name for field in obj.fields}
-                    if obj.additional_forbidden and undeclared:
-                        raise ContractError(
-                            "Closed-object allOf cannot introduce fields forbidden by "
-                            f"another member: {sorted(undeclared)}"
-                        )
-                    if obj.additional not in (None, Scalar(name="JsonValue")) and any(
-                        fields[name].type != obj.additional for name in undeclared
-                    ):
-                        raise ContractError(
-                            "Conflicting allOf additionalProperties field types"
-                        )
-                return Object(
-                    fields=tuple(fields[name] for name in sorted(fields)),
-                    additional=None if forbidden else additional,
-                    additional_forbidden=forbidden,
-                )
+                return _intersection(objects)
             case _:
                 raise ContractError("Python allOf supports object intersections only")
 
@@ -515,6 +450,48 @@ class PythonModels:
             name += "Value"
         self.declarations[name] = type_
         return Reference(name=name)
+
+
+def _intersection(objects: list[Object]) -> Object:
+    fields: dict[str, Field] = {}
+    additional: Type | None = None
+    for obj in objects:
+        for field in obj.fields:
+            if field.name in fields and fields[field.name].type != field.type:
+                raise ContractError(f"Conflicting allOf field: {field.name}")
+            previous = fields.get(field.name)
+            fields[field.name] = replace(
+                field,
+                default=field.default or (previous.default if previous else None),
+                required=field.required or bool(previous and previous.required),
+            )
+        if obj.additional is not None and obj.additional != Scalar(name="JsonValue"):
+            if additional not in (
+                None,
+                Scalar(name="JsonValue"),
+                obj.additional,
+            ):
+                raise ContractError("Conflicting allOf additionalProperties schemas")
+            additional = obj.additional
+        elif additional is None:
+            additional = obj.additional
+    forbidden = any(obj.additional_forbidden for obj in objects)
+    for obj in objects:
+        undeclared = set(fields) - {field.name for field in obj.fields}
+        if obj.additional_forbidden and undeclared:
+            raise ContractError(
+                "Closed-object allOf cannot introduce fields forbidden by "
+                f"another member: {sorted(undeclared)}"
+            )
+        if obj.additional not in (None, Scalar(name="JsonValue")) and any(
+            fields[name].type != obj.additional for name in undeclared
+        ):
+            raise ContractError("Conflicting allOf additionalProperties field types")
+    return Object(
+        fields=tuple(fields[name] for name in sorted(fields)),
+        additional=None if forbidden else additional,
+        additional_forbidden=forbidden,
+    )
 
 
 def _field_name(value: str) -> str:

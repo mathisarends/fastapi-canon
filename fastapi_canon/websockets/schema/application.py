@@ -81,30 +81,31 @@ def application_websocket_contract(  # noqa: C901, PLR0912, PLR0915 -- adds each
     for path, route in routes:
         handler = getattr(route, "endpoint", None)
         endpoint = getattr(handler, ENDPOINT_ATTRIBUTE, None)
-        if endpoint is not None:
-            default_name = getattr(handler, DEFAULT_ENDPOINT_NAME_ATTRIBUTE, False)
-            dependencies = getattr(route, "dependencies", ())
-            errors_for_mount = mounted_errors(endpoint, dependencies)
-            mounted.append(
-                (replace(endpoint, path=path, raises=errors_for_mount), default_name)
-            )
-            errors: list[AnyError] = []
-            for dependency in dependencies:
-                if isinstance(dependency, AdmissionDependency):
-                    errors.extend(dependency.errors)
-            if errors:
-                handshakes[path] = tuple(dict.fromkeys(errors))
-            dependant = getattr(route, "dependant", None)
-            if dependant is not None:
-                types[path] = dict(iter_path_types(dependant))
-                queries[path] = {}
-                for name, item in query_inputs(dependant).items():
-                    types[path][name] = item.annotation
-                    default = {k: v for k, v in item.schema.items() if k == "default"}
-                    queries[path][name] = {
-                        "schema": default,
-                        "required": item.required,
-                    }
+        if endpoint is None:
+            continue
+        default_name = getattr(handler, DEFAULT_ENDPOINT_NAME_ATTRIBUTE, False)
+        dependencies = getattr(route, "dependencies", ())
+        errors_for_mount = mounted_errors(endpoint, dependencies)
+        mounted.append(
+            (replace(endpoint, path=path, raises=errors_for_mount), default_name)
+        )
+        errors: list[AnyError] = []
+        for dependency in dependencies:
+            if isinstance(dependency, AdmissionDependency):
+                errors.extend(dependency.errors)
+        if errors:
+            handshakes[path] = tuple(dict.fromkeys(errors))
+        dependant = getattr(route, "dependant", None)
+        if dependant is not None:
+            types[path] = dict(iter_path_types(dependant))
+            queries[path] = {}
+            for name, item in query_inputs(dependant).items():
+                types[path][name] = item.annotation
+                default = {k: v for k, v in item.schema.items() if k == "default"}
+                queries[path][name] = {
+                    "schema": default,
+                    "required": item.required,
+                }
 
     name_counts = Counter(endpoint.name for endpoint, _ in mounted)
     for endpoint, default_name in mounted:

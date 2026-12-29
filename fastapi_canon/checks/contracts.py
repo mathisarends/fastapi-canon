@@ -835,20 +835,21 @@ class CheckContracts:
             )
 
     def _catalog(self) -> dict[str, str]:
-        if self._catalog_cache is None:
-            touched = set(self.source.touched)
-            catalog: dict[str, str] = {}
-            for module, node in self.source.error_declarations:
-                scope, sequence = self.source.value(node, module)
-                if not isinstance(sequence, ast.List | ast.Tuple):
-                    continue
-                for element in sequence.elts:
-                    mapped = self._mapped_error(element, scope)
-                    if mapped is not None:
-                        catalog[mapped.exception] = mapped.error
-            self.source.reset_usage(touched)
-            self._catalog_cache = catalog
-        return self._catalog_cache
+        if self._catalog_cache is not None:
+            return self._catalog_cache
+        touched = set(self.source.touched)
+        catalog: dict[str, str] = {}
+        for module, node in self.source.error_declarations:
+            scope, sequence = self.source.value(node, module)
+            if not isinstance(sequence, ast.List | ast.Tuple):
+                continue
+            for element in sequence.elts:
+                mapped = self._mapped_error(element, scope)
+                if mapped is not None:
+                    catalog[mapped.exception] = mapped.error
+        self.source.reset_usage(touched)
+        self._catalog_cache = catalog
+        return catalog
 
     def _mapped_error(self, element: ast.expr, module: str) -> _ErrorMapping | None:
         identity = self.source.resolve(element, module)
@@ -890,52 +891,43 @@ class CheckContracts:
             return flow
         name = self.source.resolve(value, scope)
         predicate = self.source.definition(name or "")
-        if predicate and isinstance(
-            predicate.node, ast.FunctionDef | ast.AsyncFunctionDef
-        ):
-            for decorator in predicate.node.decorator_list:
-                target = (
-                    decorator.func if isinstance(decorator, ast.Call) else decorator
-                )
-                kind = self.source.resolve(target, predicate.module)
-                if kind not in {"fastapi_canon.gate", "fastapi_canon.authenticated"}:
-                    continue
-                if isinstance(decorator, ast.Call):
-                    self._gate_error(
-                        decorator,
+        gate = self._gate_decorator(predicate) if predicate is not None else None
+        if predicate is None or gate is None:
+            self._unknown(operation, f"unresolved gate: {ast.unparse(node)}")
+            return flow
+        if isinstance(gate, ast.Call):
+            self._gate_error(
+                gate, predicate.module, operation=operation, declared=declared
+            )
+            declared.update(
+                self._errors(keyword_value(gate, "raises"), predicate.module, operation)
+            )
+            parent = keyword_value(gate, "requires")
+            if parent is not None:
+                flow.extend(
+                    self._gates(
+                        parent,
                         predicate.module,
-                        operation=operation,
+                        operation,
                         declared=declared,
-                    )
-                    declared.update(
-                        self._errors(
-                            keyword_value(decorator, "raises"),
-                            predicate.module,
-                            operation,
-                        )
-                    )
-                    parent = keyword_value(decorator, "requires")
-                    if parent is not None:
-                        flow.extend(
-                            self._gates(
-                                parent,
-                                predicate.module,
-                                operation,
-                                declared=declared,
-                                seen=seen,
-                            )
-                        )
-                flow.extend(
-                    self._analyzer.function(
-                        predicate, dependency_transport=operation.transport
+                        seen=seen,
                     )
                 )
-                flow.extend(
-                    self._dependencies(predicate, transport=operation.transport)
-                )
-                return flow
-        self._unknown(operation, f"unresolved gate: {ast.unparse(node)}")
+        flow.extend(
+            self._analyzer.function(predicate, dependency_transport=operation.transport)
+        )
+        flow.extend(self._dependencies(predicate, transport=operation.transport))
         return flow
+
+    def _gate_decorator(self, predicate: SourceDefinition) -> ast.expr | None:
+        if not isinstance(predicate.node, ast.FunctionDef | ast.AsyncFunctionDef):
+            return None
+        for decorator in predicate.node.decorator_list:
+            target = decorator.func if isinstance(decorator, ast.Call) else decorator
+            kind = self.source.resolve(target, predicate.module)
+            if kind in {"fastapi_canon.gate", "fastapi_canon.authenticated"}:
+                return decorator
+        return None
 
     def _gate_error(
         self,

@@ -67,30 +67,29 @@ class SdkOperations:
         for path, raw in document.get("paths", {}).items():
             item = {}
             for key, op in resolve_ref(document, raw).items():
-                if key in HTTP_METHODS and isinstance(op, dict):
-                    if target.transports is not None:
-                        sse = any(map(is_event_stream, success_media(document, op)))
-                        if ("sse" if sse else "http") not in target.transports:
-                            continue
-                    matching = (
-                        wanted.intersection(op.get("tags", [])) if wanted else set()
-                    )
-                    if wanted and not matching:
+                if key not in HTTP_METHODS or not isinstance(op, dict):
+                    item[key] = op
+                    continue
+                if target.transports is not None:
+                    sse = any(map(is_event_stream, success_media(document, op)))
+                    if ("sse" if sse else "http") not in target.transports:
                         continue
-                    found.update(matching)
-                    source = op.get("operationId")
-                    if selected:
-                        if source not in selected:
-                            continue
-                        remaining.discard(source)
-                    if isinstance(source, str):
-                        route = f"{key.upper()} {path}"
-                        previous = self._routes.setdefault(source, route)
-                        if previous != route:
-                            raise UnsupportedContractError(
-                                f"Duplicate operation ID {source}: {previous} and "
-                                f"{route}"
-                            )
+                matching = wanted.intersection(op.get("tags", [])) if wanted else set()
+                if wanted and not matching:
+                    continue
+                found.update(matching)
+                source = op.get("operationId")
+                if selected:
+                    if source not in selected:
+                        continue
+                    remaining.discard(source)
+                if isinstance(source, str):
+                    route = f"{key.upper()} {path}"
+                    previous = self._routes.setdefault(source, route)
+                    if previous != route:
+                        raise UnsupportedContractError(
+                            f"Duplicate operation ID {source}: {previous} and {route}"
+                        )
                 item[key] = op
             if HTTP_METHODS.intersection(item):
                 paths[path] = item

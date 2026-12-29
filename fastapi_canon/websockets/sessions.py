@@ -96,7 +96,7 @@ class CallSession:
         self._outgoing: asyncio.Queue[str] = asyncio.Queue(self.limits.max_queue_size)
         self._slow_consumer_reported = False
         self._pending_rejections = 0
-        self.pending = PendingRequests(self.limits.max_pending_requests)
+        self._pending = PendingRequests(self.limits.max_pending_requests)
         self.connection.set_close_handler(self.request_close)
         self._tasks: set[asyncio.Task[None]] = set()
         self._call_tasks: set[asyncio.Task[CallSuccess | CallFailure | None]] = set()
@@ -232,7 +232,7 @@ class CallSession:
     ) -> None:
         self._call_tasks.discard(call.task)
         if call.reservation is not None:
-            self.pending.release(call.reservation)
+            self._pending.release(call.reservation)
         if key is not None and self.requests.get(key) is call:
             del self.requests[key]
 
@@ -336,7 +336,7 @@ class CallSession:
         envelope = request_envelope(item)
         invalid = envelope is None
         draining = self.accepted.drain.draining
-        reservation = None if invalid or draining else self.pending.reserve()
+        reservation = None if invalid or draining else self._pending.reserve()
         key = (
             (type(item["id"]), item["id"])
             if not invalid
@@ -346,7 +346,7 @@ class CallSession:
         )
         if key is not None and key in self.requests:
             if reservation is not None:
-                self.pending.release(reservation)
+                self._pending.release(reservation)
             self.request_close(
                 ConnectionClose.PROTOCOL_ERROR,
                 "Duplicate in-flight request id",
@@ -390,7 +390,7 @@ class CallSession:
             )
         finally:
             if call.reservation is not None:
-                self.pending.release(call.reservation)
+                self._pending.release(call.reservation)
 
     async def _invoke(
         self,

@@ -45,60 +45,7 @@ def _main() -> None:
                 ("-m", "smelt", "check"),
             )
         elif gate == "types":
-            example = "examples/canonical_errors/fastapi-canon.toml"
-            runner(
-                _ROOT,
-                "-m",
-                "fastapi_canon",
-                "generate",
-                "--config",
-                example,
-                "--offline",
-            )
-            runner(
-                _ROOT, "-m", "fastapi_canon", "generate", "--config", example, "--check"
-            )
-            runner(_ROOT, "-m", "mypy")
-            runner(
-                _ROOT,
-                "-m",
-                "pyright",
-                "--project",
-                "pyproject.toml",
-                "--pythonpath",
-                sys.executable,
-            )
-            runner(
-                _ROOT,
-                "-m",
-                "pylint",
-                "--rcfile",
-                "pyproject.toml",
-                "fastapi_canon/sse",
-                "fastapi_canon/codegen/openapi",
-            )
-            runner(_ROOT, "uv", "build", "--out-dir", "dist/typecheck", python=False)
-            metadata = tomllib.loads((_ROOT / "pyproject.toml").read_text("utf-8"))
-            version = metadata["project"]["version"]
-            (wheel,) = (_ROOT / "dist/typecheck").glob(f"fastapi_canon-{version}-*.whl")
-            runner(
-                _ROOT / "dist/typecheck",
-                "uv",
-                "run",
-                "--isolated",
-                "--no-project",
-                "--no-cache",
-                "--python",
-                sys.executable,
-                "--with",
-                str(wheel) + "[codegen,otel]",
-                "--with",
-                "pyright==1.1.414",
-                "python",
-                str(_ROOT / "scripts/websockets/verify_types.py"),
-                python=False,
-            )
-            runner(_REFERENCE, "-m", "mypy", "src", "tests")
+            _check_types(runner)
         elif gate == "test":
             reports = (
                 ("--junitxml", str(runner.directory / "python.xml"))
@@ -196,6 +143,61 @@ class _RunCheck:
                 encoding="utf-8",
             )
         return completed
+
+
+def _check_types(runner: _RunCheck) -> None:
+    example = "examples/canonical_errors/fastapi-canon.toml"
+    runner(
+        _ROOT,
+        "-m",
+        "fastapi_canon",
+        "generate",
+        "--config",
+        example,
+        "--offline",
+    )
+    runner(_ROOT, "-m", "fastapi_canon", "generate", "--config", example, "--check")
+    runner(_ROOT, "-m", "mypy")
+    runner(
+        _ROOT,
+        "-m",
+        "pyright",
+        "--project",
+        "pyproject.toml",
+        "--pythonpath",
+        sys.executable,
+    )
+    runner(
+        _ROOT,
+        "-m",
+        "pylint",
+        "--rcfile",
+        "pyproject.toml",
+        "fastapi_canon/sse",
+        "fastapi_canon/codegen/openapi",
+    )
+    runner(_ROOT, "uv", "build", "--out-dir", "dist/typecheck", python=False)
+    metadata = tomllib.loads((_ROOT / "pyproject.toml").read_text("utf-8"))
+    version = metadata["project"]["version"]
+    (wheel,) = (_ROOT / "dist/typecheck").glob(f"fastapi_canon-{version}-*.whl")
+    runner(
+        _ROOT / "dist/typecheck",
+        "uv",
+        "run",
+        "--isolated",
+        "--no-project",
+        "--no-cache",
+        "--python",
+        sys.executable,
+        "--with",
+        str(wheel) + "[codegen,otel]",
+        "--with",
+        "pyright==1.1.414",
+        "python",
+        str(_ROOT / "scripts/websockets/verify_types.py"),
+        python=False,
+    )
+    runner(_REFERENCE, "-m", "mypy", "src", "tests")
 
 
 if __name__ == "__main__":

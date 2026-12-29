@@ -143,6 +143,31 @@ class _Changelog:
 class _GitHub:
     repository: str
 
+    def verify_run(self, report: ReleaseReport, root: Path) -> None:
+        if os.environ.get("GITHUB_REF") != "refs/heads/main":
+            raise SystemExit("Dispatch the release workflow from main")
+        if os.environ.get("GITHUB_REPOSITORY") != self.repository:
+            raise SystemExit("Release workflow is running in the wrong repository")
+        _git(
+            root,
+            "merge-base",
+            "--is-ancestor",
+            report.commit,
+            "refs/remotes/origin/main",
+        )
+        if _git(root, "status", "--porcelain", "--untracked-files=no"):
+            raise SystemExit("Release checkout contains tracked changes")
+        report.checks.ci = self.ci_url(report.commit)
+        self.check_tag(report.tag, report.commit)
+        if _pypi(report.package, report.version) is not None:
+            raise SystemExit(
+                "Version already exists on PyPI; use original run artifacts to resume"
+            )
+        run_id = os.environ["GITHUB_RUN_ID"]
+        report.workflow_url = (
+            f"https://github.com/{self.repository}/actions/runs/{run_id}"
+        )
+
     def publish(self, report: ReleaseReport, directory: Path, manifest: Path) -> None:
         self.check_tag(report.tag, report.commit)
         existing = self.api(
@@ -213,7 +238,89 @@ class _GitHub:
         return json.loads(result.stdout)
 
 
-def validate_release(  # noqa: C901 -- runs its steps in order
+@dataclass(frozen=True, slots=True)
+class _ReleaseRun:
+    package: Package
+    version: str
+    manifest: Path
+    directory: Path
+
+    def validate(self, *, publish: bool, github: bool) -> ReleaseReport:
+        report = validate_release(
+            self.package.name, self.version, publish=publish, github=github
+        )
+        self.manifest.parent.mkdir(parents=True, exist_ok=True)
+        self._save(report)
+        changelog = _Changelog(ROOT, self.package.directory)
+        notes = changelog.notes(self.version, commit=report.commit)
+        (self.manifest.parent / "release-notes.md").write_text(
+            notes + "\n", encoding="utf-8"
+        )
+        if output := os.environ.get("GITHUB_OUTPUT"):
+            with Path(output).open("a", encoding="utf-8") as handle:
+                handle.write(f"tag={report.tag}\ncommit={report.commit}\n")
+        return report
+
+    def resume(self, command: str) -> ReleaseReport:
+        report = self._load()
+        hashes = artifact_hashes(self.package.name, self.version, self.directory)
+        if command == "artifacts":
+            report.artifacts = hashes
+            report.checks.artifacts = "passed"
+            self._save(report)
+        elif report.artifacts != hashes:
+            raise SystemExit("Artifacts differ from the verified release manifest")
+        elif command == "state":
+            self._print_state(report)
+        elif command == "finish":
+            if publication_state(report) != "complete":
+                raise SystemExit("Verify the complete PyPI release before finalizing")
+            hub = _GitHub(_toml(ROOT / _CONFIG)["repository"])
+            hub.publish(report, self.directory, self.manifest)
+        else:
+            self._await_publication(report)
+            verify_published(report)
+        return report
+
+    def _load(self) -> ReleaseReport:
+        report = ReleaseReport.model_validate_json(self.manifest.read_text("utf-8"))
+        if (
+            report.package,
+            report.version,
+            report.commit,
+            report.tag,
+        ) != (
+            self.package.name,
+            self.version,
+            _git(ROOT, "rev-parse", "HEAD"),
+            self.package.tag_prefix + self.version,
+        ):
+            raise SystemExit(
+                "Release manifest does not match the requested "
+                "package/version/commit/tag"
+            )
+        return report
+
+    def _save(self, report: ReleaseReport) -> None:
+        self.manifest.write_text(report.manifest() + "\n", encoding="utf-8")
+
+    def _print_state(self, report: ReleaseReport) -> None:
+        state = publication_state(report)
+        print(f"PyPI publication state: {state}")
+        if output := os.environ.get("GITHUB_OUTPUT"):
+            with Path(output).open("a", encoding="utf-8") as handle:
+                handle.write(f"state={state}\n")
+
+    def _await_publication(self, report: ReleaseReport) -> None:
+        for attempt in range(12):
+            if publication_state(report) == "complete":
+                return
+            if attempt < 11:
+                time.sleep(_INDEX_POLL_INTERVAL_SECONDS)
+        raise SystemExit("PyPI does not yet expose all expected artifact hashes")
+
+
+def validate_release(
     name: str,
     version: str,
     *,
@@ -277,23 +384,8 @@ def validate_release(  # noqa: C901 -- runs its steps in order
         checks=ReleaseChecks(metadata="passed"),
     )
     if github:
-        if os.environ.get("GITHUB_REF") != "refs/heads/main":
-            raise SystemExit("Dispatch the release workflow from main")
-        repository = _toml(root / _CONFIG)["repository"]
-        if os.environ.get("GITHUB_REPOSITORY") != repository:
-            raise SystemExit("Release workflow is running in the wrong repository")
-        _git(root, "merge-base", "--is-ancestor", commit, "refs/remotes/origin/main")
-        if _git(root, "status", "--porcelain", "--untracked-files=no"):
-            raise SystemExit("Release checkout contains tracked changes")
-        hub = _GitHub(repository)
-        report.checks.ci = hub.ci_url(commit)
-        hub.check_tag(report.tag, commit)
-        if _pypi(name, version) is not None:
-            raise SystemExit(
-                "Version already exists on PyPI; use original run artifacts to resume"
-            )
-        run_id = os.environ["GITHUB_RUN_ID"]
-        report.workflow_url = f"https://github.com/{repository}/actions/runs/{run_id}"
+        hub = _GitHub(_toml(root / _CONFIG)["repository"])
+        hub.verify_run(report, root)
     return report
 
 
@@ -449,7 +541,7 @@ def publication_state(report: ReleaseReport) -> str:
     return "complete" if published == expected else "partial"
 
 
-def _main() -> None:  # noqa: C901, PLR0912, PLR0915 -- runs its steps in order
+def _main() -> None:
     parser = argparse.ArgumentParser(description="Prepare and verify Canon releases")
     parser.add_argument(
         "command", choices=("validate", "artifacts", "state", "verify-pypi", "finish")
@@ -463,60 +555,11 @@ def _main() -> None:  # noqa: C901, PLR0912, PLR0915 -- runs its steps in order
     args = parser.parse_args()
     try:
         package = _selection(args.package, args.version, ROOT)
+        run = _ReleaseRun(package, args.version, args.report, args.directory)
         if args.command == "validate":
-            report = validate_release(
-                args.package, args.version, publish=args.publish, github=args.github
-            )
-            args.report.parent.mkdir(parents=True, exist_ok=True)
-            args.report.write_text(report.manifest() + "\n", encoding="utf-8")
-            changelog = _Changelog(ROOT, package.directory)
-            notes = changelog.notes(args.version, commit=report.commit)
-            (args.report.parent / "release-notes.md").write_text(
-                notes + "\n", encoding="utf-8"
-            )
-            if output := os.environ.get("GITHUB_OUTPUT"):
-                with Path(output).open("a", encoding="utf-8") as handle:
-                    handle.write(f"tag={report.tag}\ncommit={report.commit}\n")
+            report = run.validate(publish=args.publish, github=args.github)
         else:
-            report = ReleaseReport.model_validate_json(args.report.read_text("utf-8"))
-            if (
-                report.package,
-                report.version,
-                report.commit,
-                report.tag,
-            ) != (
-                args.package,
-                args.version,
-                _git(ROOT, "rev-parse", "HEAD"),
-                package.tag_prefix + args.version,
-            ):
-                raise SystemExit(
-                    "Release manifest does not match the requested "
-                    "package/version/commit/tag"
-                )
-            hashes = artifact_hashes(args.package, args.version, args.directory)
-            if args.command == "artifacts":
-                report.artifacts = hashes
-                report.checks.artifacts = "passed"
-                args.report.write_text(report.manifest() + "\n", encoding="utf-8")
-            elif report.artifacts != hashes:
-                raise SystemExit("Artifacts differ from the verified release manifest")
-            elif args.command == "state":
-                state = publication_state(report)
-                print(f"PyPI publication state: {state}")
-                if output := os.environ.get("GITHUB_OUTPUT"):
-                    with Path(output).open("a", encoding="utf-8") as handle:
-                        handle.write(f"state={state}\n")
-            elif args.command == "finish":
-                if publication_state(report) != "complete":
-                    raise SystemExit(
-                        "Verify the complete PyPI release before finalizing"
-                    )
-                hub = _GitHub(_toml(ROOT / _CONFIG)["repository"])
-                hub.publish(report, args.directory, args.report)
-            else:
-                _await_publication(report)
-                verify_published(report)
+            report = run.resume(args.command)
         print(report.manifest())
         if (summary := os.environ.get("GITHUB_STEP_SUMMARY")) and args.command in {
             "artifacts",
@@ -579,15 +622,6 @@ def _check_artifact_metadata(content: bytes, name: str, version: str) -> None:
             for value in metadata.get_all("Requires-Dist", [])
         ):
             raise SystemExit("Extensions must not depend on Canon or each other")
-
-
-def _await_publication(report: ReleaseReport) -> None:
-    for attempt in range(12):
-        if publication_state(report) == "complete":
-            return
-        if attempt < 11:
-            time.sleep(_INDEX_POLL_INTERVAL_SECONDS)
-    raise SystemExit("PyPI does not yet expose all expected artifact hashes")
 
 
 def _pypi(name: str, version: str) -> dict[str, str] | None:

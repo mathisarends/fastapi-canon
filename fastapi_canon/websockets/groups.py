@@ -238,56 +238,57 @@ class OperationGroup:
         return child
 
     def freeze(self) -> ServiceProtocol:
-        if self._protocol is None:
-            definitions = [
-                method_definition(
-                    name=r.name,
-                    function=r.function,
-                    handler_name=r.function.__name__,
-                    summary=r.summary,
-                    raises=r.raises,
-                    gates=r.gates,
-                    connection=None,
-                    timeout_seconds=r.timeout_seconds,
-                    has_timeout=r.has_timeout,
-                    idempotent=r.idempotent,
-                    params_name=r.params_name or r.name,
-                )
-                for r in self.routes
-            ]
-            subscriptions = list(self.streams)
-            streams = list(self._binary_streams)
-            sockets = list(self.sockets)
-            for child in self.children:
-                protocol = child.freeze()
-                definitions.extend(protocol.methods)
-                subscriptions.extend(protocol.subscriptions)
-                streams.extend(protocol.streams)
-                sockets.extend(protocol.sockets)
-            duplicate_requests = {
-                name
-                for name, count in Counter(d.request_name for d in definitions).items()
-                if count > 1
-            }
-            definitions = [
-                replace(
-                    d,
-                    request_name=request_name(d.name)
-                    if d.request_name in duplicate_requests
-                    else d.request_name,
-                )
-                for d in definitions
-            ]
-            if self.session:
-                session = self.name
-                definitions = [replace(d, session=session) for d in definitions]
-                subscriptions = [replace(s, session=session) for s in subscriptions]
-            self._protocol = ServiceProtocol(
-                methods=definitions,
-                subscriptions=subscriptions,
-                streams=streams,
-                sockets=sockets,
+        if self._protocol is not None:
+            return self._protocol
+        definitions = [
+            method_definition(
+                name=r.name,
+                function=r.function,
+                handler_name=r.function.__name__,
+                summary=r.summary,
+                raises=r.raises,
+                gates=r.gates,
+                connection=None,
+                timeout_seconds=r.timeout_seconds,
+                has_timeout=r.has_timeout,
+                idempotent=r.idempotent,
+                params_name=r.params_name or r.name,
             )
+            for r in self.routes
+        ]
+        subscriptions = list(self.streams)
+        streams = list(self._binary_streams)
+        sockets = list(self.sockets)
+        for child in self.children:
+            protocol = child.freeze()
+            definitions.extend(protocol.methods)
+            subscriptions.extend(protocol.subscriptions)
+            streams.extend(protocol.streams)
+            sockets.extend(protocol.sockets)
+        duplicate_requests = {
+            name
+            for name, count in Counter(d.request_name for d in definitions).items()
+            if count > 1
+        }
+        definitions = [
+            replace(
+                d,
+                request_name=request_name(d.name)
+                if d.request_name in duplicate_requests
+                else d.request_name,
+            )
+            for d in definitions
+        ]
+        if self.session:
+            session = self.name
+            definitions = [replace(d, session=session) for d in definitions]
+            subscriptions = [replace(s, session=session) for s in subscriptions]
+        self._protocol = ServiceProtocol(
+            methods=definitions,
+            subscriptions=subscriptions,
+            streams=streams,
+            sockets=sockets,
+        )
         return self._protocol
 
     def merge_raises(self, raises: Sequence[AnyError]) -> tuple[AnyError, ...]:

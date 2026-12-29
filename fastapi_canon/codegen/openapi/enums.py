@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from dataclasses import replace
 from itertools import count
 from typing import NamedTuple
@@ -25,7 +27,7 @@ from .types import (
 )
 
 
-def enum_declarations(  # noqa: C901, PLR0912, PLR0915 -- one branch per schema form
+def enum_declarations(  # noqa: C901, PLR0912 -- one branch per schema form
     declarations: dict[str, Type],
 ) -> tuple[Declaration, ...]:
     candidates: list[_EnumCandidate] = []
@@ -43,48 +45,11 @@ def enum_declarations(  # noqa: C901, PLR0912, PLR0915 -- one branch per schema 
             }
             declarations[name] = StringEnum(members=_members(string_values))
         elif type_.discriminator:
-            fields: set[_DiscriminatorField] = set()
-            values: set[str] = set()
-            members = _discriminator_models(type_.members, declarations)
-            for member in members or ():
-                model = declarations.get(member.name)
-                if not isinstance(model, Object):
-                    break
-                field = next(
-                    (
-                        field
-                        for field in model.fields
-                        if field.name == type_.discriminator
-                    ),
-                    None,
-                )
-                if field and isinstance(field.type, Union):
-                    literals = field.type.members
-                elif field:
-                    literals = (field.type,)
-                else:
-                    literals = ()
-                if not literals or not all(
-                    isinstance(part, LiteralType) and isinstance(part.value, str)
-                    for part in literals
-                ):
-                    break
-                assert field is not None
-                fields.add(_DiscriminatorField(member.name, field.name))
-                values.update(
-                    part.value
-                    for part in literals
-                    if isinstance(part, LiteralType) and isinstance(part.value, str)
-                )
-            else:
-                if members:
-                    candidates.append(
-                        _EnumCandidate(
-                            name + schema_name(type_.discriminator),
-                            fields,
-                            values,
-                        )
-                    )
+            candidate = _discriminator_candidate(
+                name, type_, type_.discriminator, declarations=declarations
+            )
+            if candidate is not None:
+                candidates.append(candidate)
     while candidates:
         name, fields, values = candidates.pop(0)
         aliases = {name}
@@ -149,6 +114,42 @@ def enum_declarations(  # noqa: C901, PLR0912, PLR0915 -- one branch per schema 
         Declaration(name=name, type=type_)
         for name, type_ in sorted(declarations.items())
     )
+
+
+def _discriminator_candidate(
+    name: str,
+    union: Union,
+    discriminator: str,
+    *,
+    declarations: dict[str, Type],
+) -> _EnumCandidate | None:
+    members = _discriminator_models(union.members, declarations)
+    if not members:
+        return None
+    fields: set[_DiscriminatorField] = set()
+    values: set[str] = set()
+    for member in members:
+        model = declarations.get(member.name)
+        if not isinstance(model, Object):
+            return None
+        field = next(
+            (field for field in model.fields if field.name == discriminator), None
+        )
+        if field is None:
+            return None
+        literals = (
+            field.type.members if isinstance(field.type, Union) else (field.type,)
+        )
+        strings = [
+            part.value
+            for part in literals
+            if isinstance(part, LiteralType) and isinstance(part.value, str)
+        ]
+        if not literals or len(strings) < len(literals):
+            return None
+        fields.add(_DiscriminatorField(member.name, field.name))
+        values.update(strings)
+    return _EnumCandidate(name + schema_name(discriminator), fields, values)
 
 
 def _discriminator_models(

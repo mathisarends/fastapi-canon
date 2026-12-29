@@ -1107,7 +1107,7 @@ class ContractAnalyzer:
             receiver=definition.name,
         )
 
-    def _library_call(  # noqa: C901, PLR0912 -- one branch per syntax form
+    def _library_call(
         self,
         node: ast.Call,
         function: SourceDefinition,
@@ -1137,81 +1137,85 @@ class ContractAnalyzer:
         else:
             unlocated = False
         if not library and not unlocated and isinstance(func, ast.Attribute):
-            owner = self._receiver_class(func.value, function, env)
-            receiver = self.source.infer(func.value, function.module, env)
-            method = self.source.method(owner, func.attr) if owner else None
-            if owner is not None and method is not None and self._plain_method(method):
-                flow.extend(
-                    self._method_call(
-                        node,
-                        method,
-                        owner,
-                        function=function,
-                        env=env,
-                        stack=stack,
-                        awaited=awaited,
-                        iterated=iterated,
-                    )
-                )
-                return flow
-            if owner is not None and self.source.attribute(owner, func.attr):
-                held = self._held(
+            flow.extend(
+                self._receiver_call(
                     node,
-                    owner,
-                    function=function,
+                    func,
+                    function,
+                    env=env,
                     stack=stack,
                     awaited=awaited,
                     iterated=iterated,
                 )
-                if held is None:
-                    flow.add_unknown(
-                        UnknownValue(
-                            f"unresolved call: {ast.unparse(func)}",
-                            function.name,
-                            node.lineno,
-                        )
-                    )
-                else:
-                    flow.extend(held)
-                return flow
-            if owner is not None:
-                for candidate, receiver_type in self._overrides(owner, func.attr):
-                    flow.extend(
-                        self._call(
-                            candidate,
-                            function,
-                            stack=stack,
-                            awaited=awaited,
-                            iterated=iterated,
-                            receiver=receiver_type,
-                        )
-                    )
-                flow.extend(self._hooks(owner, function, stack))
-                library = True
-            elif (receiver.instance and self.source.library(receiver.name)) or not (
-                candidates := self._accepting(node, func.attr)
-            ):
-                library = True
-            else:
-                flow.add_unknown(
-                    UnknownValue(
-                        _unknown_receiver(
-                            f"call {ast.unparse(func)}", func.value, candidates
-                        ),
-                        function.name,
-                        node.lineno,
-                    )
-                )
-                return flow
-        if not library:
-            flow.add_unknown(
-                UnknownValue(
-                    f"unresolved call: {ast.unparse(func)}",
-                    function.name,
-                    node.lineno,
-                )
             )
             return flow
+        if not library:
+            flow.add_unknown(_unresolved_call(node, function))
+            return flow
+        flow.extend(self._callbacks(node, function, env, stack=stack))
+        return flow
+
+    def _receiver_call(
+        self,
+        node: ast.Call,
+        func: ast.Attribute,
+        function: SourceDefinition,
+        *,
+        env: SymbolEnvironment,
+        stack: tuple[str, ...],
+        awaited: bool,
+        iterated: bool,
+    ) -> ExceptionFlow:
+        owner = self._receiver_class(func.value, function, env)
+        receiver = self.source.infer(func.value, function.module, env)
+        if owner is None:
+            known = receiver.instance and self.source.library(receiver.name)
+            candidates = () if known else self._accepting(node, func.attr)
+            if not candidates:
+                return self._callbacks(node, function, env, stack=stack)
+            message = _unknown_receiver(
+                f"call {ast.unparse(func)}", func.value, candidates
+            )
+            return ExceptionFlow(
+                unknowns=[UnknownValue(message, function.name, node.lineno)]
+            )
+        method = self.source.method(owner, func.attr)
+        if method is not None and self._plain_method(method):
+            return self._method_call(
+                node,
+                method,
+                owner,
+                function=function,
+                env=env,
+                stack=stack,
+                awaited=awaited,
+                iterated=iterated,
+            )
+        if self.source.attribute(owner, func.attr):
+            held = self._held(
+                node,
+                owner,
+                function=function,
+                stack=stack,
+                awaited=awaited,
+                iterated=iterated,
+            )
+            if held is None:
+                return ExceptionFlow(unknowns=[_unresolved_call(node, function)])
+            return held
+        flow = ExceptionFlow()
+        for candidate, receiver_type in self._overrides(owner, func.attr):
+            flow.extend(
+                self._call(
+                    candidate,
+                    function,
+                    stack=stack,
+                    awaited=awaited,
+                    iterated=iterated,
+                    receiver=receiver_type,
+                )
+            )
+        flow.extend(self._hooks(owner, function, stack))
         flow.extend(self._callbacks(node, function, env, stack=stack))
         return flow
 
@@ -1609,42 +1613,14 @@ class ContractAnalyzer:
         manager = self._context_type(expression, function, env)
         asynchronous = isinstance(node, ast.AsyncWith)
         if manager is None:
-            library = self.source.origin(expression, function.module, env) is not None
-            value = self.source.infer(expression, function.module, env)
-            entered = (
-                value.arguments[0]
-                if value.name in CONTEXT_MANAGERS and value.arguments
-                else ""
+            unknown = self._unknown_manager(
+                expression, function, env, asynchronous=asynchronous
             )
-            protocol = (
-                ("__aenter__", "__aexit__")
-                if asynchronous
-                else ("__enter__", "__exit__")
-            )
-            candidates = (
-                *self.source.candidates(protocol[0]),
-                *self.source.candidates(protocol[1]),
-            )
-            if not library and candidates:
-                flow.add_unknown(
-                    UnknownValue(
-                        _unknown_receiver(
-                            f"context manager {ast.unparse(expression)}",
-                            expression,
-                            candidates,
-                        ),
-                        function.name,
-                        expression.lineno,
-                    )
-                )
-            if isinstance(item.optional_vars, ast.Name) and entered:
-                local[item.optional_vars.id] = SymbolValue(entered, instance=True)
-            elif isinstance(item.optional_vars, ast.Name) and library:
-                local[item.optional_vars.id] = (
-                    value
-                    if value.instance and self.source.library(value.name)
-                    else SymbolValue(LIBRARY_VALUE, instance=True)
-                )
+            if unknown is not None:
+                flow.add_unknown(unknown)
+            entered = self._entered(expression, function, env)
+            if isinstance(item.optional_vars, ast.Name) and entered is not None:
+                local[item.optional_vars.id] = entered
             flow.extend(
                 self._context_manager(
                     node, function, local, scope=scope, index=index + 1
@@ -1695,6 +1671,41 @@ class ContractAnalyzer:
                 )
             )
         return flow
+
+    def _unknown_manager(
+        self,
+        node: ast.expr,
+        function: SourceDefinition,
+        env: SymbolEnvironment,
+        *,
+        asynchronous: bool,
+    ) -> UnknownValue | None:
+        library = self.source.origin(node, function.module, env) is not None
+        protocol = (
+            ("__aenter__", "__aexit__") if asynchronous else ("__enter__", "__exit__")
+        )
+        candidates = (
+            *self.source.candidates(protocol[0]),
+            *self.source.candidates(protocol[1]),
+        )
+        if library or not candidates:
+            return None
+        message = _unknown_receiver(
+            f"context manager {ast.unparse(node)}", node, candidates
+        )
+        return UnknownValue(message, function.name, node.lineno)
+
+    def _entered(
+        self, node: ast.expr, function: SourceDefinition, env: SymbolEnvironment
+    ) -> SymbolValue | None:
+        value = self.source.infer(node, function.module, env)
+        if value.name in CONTEXT_MANAGERS and value.arguments and value.arguments[0]:
+            return SymbolValue(value.arguments[0], instance=True)
+        if self.source.origin(node, function.module, env) is None:
+            return None
+        if value.instance and self.source.library(value.name):
+            return value
+        return SymbolValue(LIBRARY_VALUE, instance=True)
 
     def _suppressed(
         self, node: ast.expr, function: SourceDefinition, env: SymbolEnvironment
@@ -2406,6 +2417,12 @@ def _declared_callable(value: SymbolValue, declared: SymbolValue | None) -> Symb
     if declared is None or declared.returns is None:
         return value
     return replace(value, returns=declared.returns)
+
+
+def _unresolved_call(node: ast.Call, function: SourceDefinition) -> UnknownValue:
+    return UnknownValue(
+        f"unresolved call: {ast.unparse(node.func)}", function.name, node.lineno
+    )
 
 
 def _unknown_receiver(

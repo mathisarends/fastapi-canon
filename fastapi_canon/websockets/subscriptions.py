@@ -109,7 +109,7 @@ class SubscriptionSession:
             task.cancel()
         await asyncio.gather(*tasks, return_exceptions=True)
 
-    async def _handle(self, request: RequestEnvelope) -> None:  # noqa: PLR0911 -- follows one call from start to end
+    async def _handle(self, request: RequestEnvelope) -> None:
         if not request.expects_response:
             return
         if isinstance(request.params, list):
@@ -124,40 +124,7 @@ class SubscriptionSession:
         name = request.method
         if name.endswith(".open"):
             definition = self._definitions[name[: -len(".open")]]
-            try:
-                if len(self._tasks) + self._pending_subscriptions >= self._limit:
-                    raise StreamLimitError
-                params = (
-                    definition.params_default()
-                    if definition.params_default is not None
-                    and "params" not in request.model_fields_set
-                    else _params(definition, request.params)
-                )
-            except CallError as error:
-                scope = self._request.get()
-                if scope is not None:
-                    scope.outcome = RequestOutcome(None, 0.0, error)
-                await self._respond(request, CallFailure.from_error(request.id, error))
-                return
-            self._pending_subscriptions += 1
-            try:
-                admitted = await self._admit(definition, params)
-                if isinstance(admitted, CallError):
-                    await self._respond(
-                        request, CallFailure.from_error(request.id, admitted)
-                    )
-                    return
-                subscription_id = str(self._next_id)
-                self._next_id += 1
-                await self._respond(
-                    request,
-                    CallSuccess(id=request.id, result={"streamId": subscription_id}),
-                )
-            finally:
-                self._pending_subscriptions -= 1
-            task = asyncio.create_task(self._run(admitted, subscription_id))
-            self._tasks[subscription_id] = (definition.name, task)
-            task.add_done_callback(lambda _: self._tasks.pop(subscription_id, None))
+            await self._open(request, definition, request.params)
             return
         requested_id = request.params.get("streamId")
         if isinstance(requested_id, str) and requested_id not in self._tasks:
@@ -180,6 +147,47 @@ class SubscriptionSession:
         task.cancel()
         await asyncio.gather(task, return_exceptions=True)
         await self._respond(request, CallSuccess(id=request.id, result=None))
+
+    async def _open(
+        self,
+        request: RequestEnvelope,
+        definition: SubscriptionDefinition,
+        raw_params: dict[str, Any],
+    ) -> None:
+        try:
+            if len(self._tasks) + self._pending_subscriptions >= self._limit:
+                raise StreamLimitError
+            params = (
+                definition.params_default()
+                if definition.params_default is not None
+                and "params" not in request.model_fields_set
+                else _params(definition, raw_params)
+            )
+        except CallError as error:
+            scope = self._request.get()
+            if scope is not None:
+                scope.outcome = RequestOutcome(None, 0.0, error)
+            await self._respond(request, CallFailure.from_error(request.id, error))
+            return
+        self._pending_subscriptions += 1
+        try:
+            admitted = await self._admit(definition, params)
+            if isinstance(admitted, CallError):
+                await self._respond(
+                    request, CallFailure.from_error(request.id, admitted)
+                )
+                return
+            subscription_id = str(self._next_id)
+            self._next_id += 1
+            await self._respond(
+                request,
+                CallSuccess(id=request.id, result={"streamId": subscription_id}),
+            )
+        finally:
+            self._pending_subscriptions -= 1
+        task = asyncio.create_task(self._run(admitted, subscription_id))
+        self._tasks[subscription_id] = (definition.name, task)
+        task.add_done_callback(lambda _: self._tasks.pop(subscription_id, None))
 
     async def _admit(
         self, definition: SubscriptionDefinition, params: BaseModel | None

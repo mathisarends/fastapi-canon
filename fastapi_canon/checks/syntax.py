@@ -1,6 +1,6 @@
 import ast
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 
 type FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 _SCOPES = (
@@ -47,6 +47,10 @@ def is_dotted(node: ast.expr) -> bool:
 def has_parameters(args: ast.arguments) -> bool:
     named = [*args.posonlyargs, *args.args, *args.kwonlyargs]
     return bool(named or args.vararg or args.kwarg)
+
+
+def is_homogeneous(arguments: Sequence[ast.expr]) -> bool:
+    return len({ast.unparse(item) for item in arguments} - {"..."}) == 1
 
 
 def has_two_arguments(node: ast.Call) -> bool:

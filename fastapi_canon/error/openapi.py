@@ -207,31 +207,9 @@ def _compile_document(  # noqa: C901, PLR0912, PLR0915 -- adds each document par
 
         stream = operation.get("x-canon-stream")
         if stream is not None:
-            if stream.get("version") != 1:
-                raise ErrorConfigurationError(
-                    "Canon event streams require an installed error catalog"
-                )
-            identities = stream.pop("errorIds", [])
-            if inherited is not None and path in inherited:
-                shared = inherited[path].router_errors
-                identities = list(
-                    dict.fromkeys((*identities, *(str(id(error)) for error in shared)))
-                )
-            if any(identity not in lookup for identity in identities):
-                raise ErrorConfigurationError(
-                    "Canon event stream declares an unknown error"
-                )
-            stream["problemEvent"] = "canon.problem"
-            stream["completeEvent"] = "canon.complete"
-            stream["problems"] = []
-            for identity in identities:
-                error = lookup[identity]
-                name = error.effective_schema_name + "Embedded"
-                schema = compile_problem_schema(registry, error, include_status=False)
-                add_problem_component(
-                    components, name, rewrite_local_definitions(schema, name)
-                )
-                stream["problems"].append({"$ref": f"#/components/schemas/{name}"})
+            contract = inherited.get(path) if inherited is not None else None
+            errors = _stream_errors(stream, lookup, contract)
+            _describe_stream_events(stream, components, registry, errors=errors)
         responses = operation.setdefault("responses", {})
         if stream is not None:
             compile_stream_contract(stream, responses, components, registry=registry)
@@ -305,3 +283,38 @@ def _compile_document(  # noqa: C901, PLR0912, PLR0915 -- adds each document par
     if replaced_validation:
         drop_unreferenced_validation_schemas(result)
     return result
+
+
+def _stream_errors(
+    stream: dict[str, Any],
+    lookup: Mapping[str, AnyError],
+    inherited: InheritedResponses | None,
+) -> list[AnyError]:
+    if stream.get("version") != 1:
+        raise ErrorConfigurationError(
+            "Canon event streams require an installed error catalog"
+        )
+    identities = stream.pop("errorIds", [])
+    if inherited is not None:
+        shared = (str(id(error)) for error in inherited.router_errors)
+        identities = list(dict.fromkeys((*identities, *shared)))
+    if any(identity not in lookup for identity in identities):
+        raise ErrorConfigurationError("Canon event stream declares an unknown error")
+    return [lookup[identity] for identity in identities]
+
+
+def _describe_stream_events(
+    stream: dict[str, Any],
+    components: dict[str, Any],
+    registry: ErrorCatalog,
+    *,
+    errors: Collection[AnyError],
+) -> None:
+    stream["problemEvent"] = "canon.problem"
+    stream["completeEvent"] = "canon.complete"
+    stream["problems"] = []
+    for error in errors:
+        name = error.effective_schema_name + "Embedded"
+        schema = compile_problem_schema(registry, error, include_status=False)
+        add_problem_component(components, name, rewrite_local_definitions(schema, name))
+        stream["problems"].append({"$ref": f"#/components/schemas/{name}"})

@@ -54,12 +54,12 @@ def _main():
         print(content, end="")
 
 
-async def _benchmark(args, directory):  # noqa: C901, PLR0915 -- runs its steps in order
+async def _benchmark(args, directory):
     sys.path.insert(0, str(args.source_dir.resolve()))
     import httpx
     from fastapi import APIRouter, FastAPI, Path as PathParameter, Query
     from fastapi.sse import EventSourceResponse
-    from pydantic import BaseModel, Field, TypeAdapter
+    from pydantic import BaseModel, Field
 
     import fastapi_canon.sse
     from fastapi_canon import export_contracts
@@ -151,98 +151,11 @@ output = "typescript_sdk"
         "runtimes": {},
     }
     if args.runtime in {"all", "python"}:
-        sys.path.insert(0, str(directory))
-        sdk = importlib.import_module("python_sdk")
-        runtime = importlib.import_module("python_sdk.transport.sse.runtime")
-
-        class Bytes(httpx.AsyncByteStream):
-            def __init__(self, chunks):
-                self.chunks = chunks
-
-            async def __aiter__(self):
-                for chunk in self.chunks:
-                    yield chunk
-
-        active_chunks = []
-
-        def respond(_request):
-            return httpx.Response(
-                200,
-                headers={"content-type": "text/event-stream"},
-                stream=Bytes(active_chunks),
-            )
-
-        results = {}
-        async with (
-            httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http,
-            sdk.ApiClient("http://benchmark.test", http_client=http) as client,
-        ):
-            adapter = TypeAdapter(
-                Annotated[sdk.Token | sdk.Batch, Field(discriminator="type")]
-            )
-
-            async def prepare():
-                stream = client.bench.events(run_id="run_abc", limit=100)
-                await stream.aclose()
-
-            results["request_preparation"] = await _measure(
-                prepare, args.iterations * args.events, args, units=1
-            )
-            for name in ("small", "nested"):
-
-                async def decode(payload=payloads[name]):
-                    adapter.validate_json(payload)
-
-                results[f"decode_validate_{name}"] = await _measure(
-                    decode, args.iterations * args.events, args, units=1
-                )
-
-            for name in ("small", "nested", "fragmented", "unknown_ignore"):
-                payload = payloads["nested" if name == "nested" else "small"]
-                text = ("data: " + payload + "\n\n") * args.events
-                count = args.events
-                if name == "unknown_ignore":
-                    text = ("data: " + payloads["unknown"] + "\n\n") * args.events
-                    text += "data: " + payloads["small"] + "\n\n"
-                    count += 1
-                raw = text.encode()
-                active_chunks = (
-                    [raw[index : index + 7] for index in range(0, len(raw), 7)]
-                    if name == "fragmented"
-                    else [raw]
-                )
-
-                async def consume(ignore=name == "unknown_ignore"):
-                    received = 0
-                    async for _ in client.bench.events(
-                        run_id="run_abc",
-                        options=sdk.RequestOptions(
-                            unknown_events="ignore" if ignore else "error"
-                        ),
-                    ):
-                        received += 1
-                    if received != (1 if ignore else args.events):
-                        raise SystemExit("Incomplete benchmark stream")
-
-                results[f"stream_{name}"] = await _measure(
-                    consume, args.iterations, args, units=count
-                )
-                if name != "unknown_ignore":
-
-                    async def frame():
-                        response = respond(None)
-                        async for _ in runtime.iter_sse(response):
-                            pass
-                        await response.aclose()
-
-                    results[f"frame_{name}"] = await _measure(
-                        frame, args.iterations, args, units=count
-                    )
         report["runtimes"]["python"] = {
             "version": sys.version,
             "httpx": httpx.__version__,
             "event_validation": "generated Pydantic models and supported constraints",
-            "results": results,
+            "results": await _benchmark_python(args, directory, payloads),
         }
     if args.runtime in {"all", "typescript"}:
         sdk_dir = directory / "typescript_sdk"
@@ -280,6 +193,100 @@ output = "typescript_sdk"
         )
         report["runtimes"]["typescript"] = json.loads(result.stdout)
     return report
+
+
+async def _benchmark_python(args, directory, payloads):  # noqa: C901 -- measures one operation after the other
+    import httpx
+    from pydantic import Field, TypeAdapter
+
+    sys.path.insert(0, str(directory))
+    sdk = importlib.import_module("python_sdk")
+    runtime = importlib.import_module("python_sdk.transport.sse.runtime")
+
+    class Bytes(httpx.AsyncByteStream):
+        def __init__(self, chunks):
+            self.chunks = chunks
+
+        async def __aiter__(self):
+            for chunk in self.chunks:
+                yield chunk
+
+    active_chunks = []
+
+    def respond(_request):
+        return httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            stream=Bytes(active_chunks),
+        )
+
+    results = {}
+    async with (
+        httpx.AsyncClient(transport=httpx.MockTransport(respond)) as http,
+        sdk.ApiClient("http://benchmark.test", http_client=http) as client,
+    ):
+        adapter = TypeAdapter(
+            Annotated[sdk.Token | sdk.Batch, Field(discriminator="type")]
+        )
+
+        async def prepare():
+            stream = client.bench.events(run_id="run_abc", limit=100)
+            await stream.aclose()
+
+        results["request_preparation"] = await _measure(
+            prepare, args.iterations * args.events, args, units=1
+        )
+        for name in ("small", "nested"):
+
+            async def decode(payload=payloads[name]):
+                adapter.validate_json(payload)
+
+            results[f"decode_validate_{name}"] = await _measure(
+                decode, args.iterations * args.events, args, units=1
+            )
+
+        for name in ("small", "nested", "fragmented", "unknown_ignore"):
+            payload = payloads["nested" if name == "nested" else "small"]
+            text = ("data: " + payload + "\n\n") * args.events
+            count = args.events
+            if name == "unknown_ignore":
+                text = ("data: " + payloads["unknown"] + "\n\n") * args.events
+                text += "data: " + payloads["small"] + "\n\n"
+                count += 1
+            raw = text.encode()
+            active_chunks = (
+                [raw[index : index + 7] for index in range(0, len(raw), 7)]
+                if name == "fragmented"
+                else [raw]
+            )
+
+            async def consume(ignore=name == "unknown_ignore"):
+                received = 0
+                async for _ in client.bench.events(
+                    run_id="run_abc",
+                    options=sdk.RequestOptions(
+                        unknown_events="ignore" if ignore else "error"
+                    ),
+                ):
+                    received += 1
+                if received != (1 if ignore else args.events):
+                    raise SystemExit("Incomplete benchmark stream")
+
+            results[f"stream_{name}"] = await _measure(
+                consume, args.iterations, args, units=count
+            )
+            if name != "unknown_ignore":
+
+                async def frame():
+                    response = respond(None)
+                    async for _ in runtime.iter_sse(response):
+                        pass
+                    await response.aclose()
+
+                results[f"frame_{name}"] = await _measure(
+                    frame, args.iterations, args, units=count
+                )
+    return results
 
 
 async def _measure(operation, iterations, args, *, units):

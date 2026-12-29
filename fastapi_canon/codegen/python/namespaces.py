@@ -263,17 +263,7 @@ def _class(  # noqa: C901, PLR0912 -- renders one file from top to bottom
         lines.append("        self._ctx = ctx")
     methods: list[str] = []
     for key, entry in sorted(members.items()):
-        if isinstance(entry, dict):
-            dedicated = isinstance(entry, _SessionNamespace)
-            if not dedicated:
-                child = schema_name(key) + "Client"
-                if child == name or child in imports.children.values():
-                    raise ClientNameError(
-                        f"Python client class name collision at {child}"
-                    )
-                imports.children[key] = child
-                lines.append(f"        self.{key} = {child}({arg})")
-                continue
+        if isinstance(entry, _SessionNamespace):
             child = _class(
                 (*path, key),
                 entry,
@@ -286,6 +276,12 @@ def _class(  # noqa: C901, PLR0912 -- renders one file from top to bottom
             for method in _session_methods(entry):
                 imports.add(method)
             methods.extend(_connect_method(".".join(path), entry, session=child))
+        elif isinstance(entry, dict):
+            child = schema_name(key) + "Client"
+            if child == name or child in imports.children.values():
+                raise ClientNameError(f"Python client class name collision at {child}")
+            imports.children[key] = child
+            lines.append(f"        self.{key} = {child}({arg})")
         elif entry.socket or entry.webrtc:
             imports.add(entry)
             methods.extend(_socket_method(key, entry))
