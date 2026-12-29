@@ -36,25 +36,28 @@ def configured_sdk(
             ("metrics", metrics),
             ("logs", logs),
         )
-        if enabled and _enabled(signal, explicit=sdk is not None)
+        if enabled and (sdk is not None or _enabled(signal))
     }
     if not signals:
         return None
-    return _Otlp(sdk.endpoint if sdk is not None else None, frozenset(signals))
+    selected = _Otlp(sdk.endpoint if sdk is not None else None, frozenset(signals))
+    selected.validate()
+    return selected
 
 
-def _enabled(signal: str, *, explicit: bool) -> bool:
-    if explicit:
-        return True
+def _enabled(signal: str) -> bool:
     key = signal.upper()
     exporter = os.getenv(f"OTEL_{key}_EXPORTER", "").strip().lower()
+    if exporter:
+        return exporter == "otlp"
+    return bool(
+        os.getenv(f"OTEL_EXPORTER_OTLP_{key}_ENDPOINT")
+        or os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
+    )
+
+
+def _check_environment(key: str) -> None:
     specific = f"OTEL_EXPORTER_OTLP_{key}_ENDPOINT"
-    if exporter and exporter != "otlp":
-        return False
-    if not (
-        exporter or os.getenv(specific) or os.getenv("OTEL_EXPORTER_OTLP_ENDPOINT")
-    ):
-        return False
     option = specific if os.getenv(specific) else "OTEL_EXPORTER_OTLP_ENDPOINT"
     if endpoint := os.getenv(option):
         _check_endpoint(endpoint, option)
@@ -67,7 +70,6 @@ def _enabled(signal: str, *, explicit: bool) -> bool:
             f"Set OTEL_EXPORTER_OTLP_{key}_PROTOCOL=http/protobuf "
             "or supply a custom SDK"
         )
-    return True
 
 
 def _check_endpoint(value: str, option: str) -> None:
@@ -96,6 +98,11 @@ class _Otlp:
     endpoint: str | None
     signals: frozenset[str] = frozenset({"traces", "metrics"})
 
+    def validate(self) -> None:
+        if self.endpoint is None:
+            for signal in self.signals:
+                _check_environment(signal.upper())
+
     def _url(self, signal: str) -> str | None:
         if self.endpoint is not None:
             return f"{self.endpoint.rstrip('/')}/v1/{signal}"
@@ -103,6 +110,7 @@ class _Otlp:
 
     @contextmanager
     def __call__(self, service: Service) -> Iterator[SdkProviders]:
+        self.validate()
         try:
             from opentelemetry.exporter.otlp.proto.http._log_exporter import (  # noqa: PLC2701 -- the log SDK is public only here
                 OTLPLogExporter,

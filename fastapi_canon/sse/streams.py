@@ -18,6 +18,7 @@ from typing import (
     Annotated,
     Any,
     TypeAliasType,
+    TypeVar,
     Union,
     cast,
     get_args,
@@ -339,28 +340,35 @@ def _contains_event(item: Any) -> bool:
     )
 
 
-def _unwrapped(item: Any) -> Any:
-    if isinstance(item, TypeAliasType):
-        return _unwrapped(item.__value__)
-    if get_origin(item) is Annotated:
-        return _unwrapped(get_args(item)[0])
-    return item
-
-
 def _payload_type(item: Any) -> Any:
-    if isinstance(item, TypeAliasType):
-        payload = _payload_type(item.__value__)
-        if payload is ServerSentEvent:
-            return payload
-        return item if payload is item.__value__ else payload
-    if get_origin(item) in (UnionType, Union) and ServerSentEvent in get_args(item):
+    declared = _unwrapped(item)
+    if get_origin(declared) in (UnionType, Union) and ServerSentEvent in get_args(
+        declared
+    ):
         payloads = (
-            member for member in get_args(item) if member is not ServerSentEvent
+            member for member in get_args(declared) if member is not ServerSentEvent
         )
         item = next(payloads)
         for member in payloads:
             item = item | member
     return item
+
+
+def _unwrapped(item: Any) -> Any:
+    if isinstance(item, TypeAliasType):
+        return _unwrapped(item.__value__)
+    origin = get_origin(item)
+    if origin is Annotated:
+        return _unwrapped(get_args(item)[0])
+    if not isinstance(origin, TypeAliasType):
+        return item
+    value = origin.__value__
+    bindings = dict(zip(origin.__type_params__, get_args(item), strict=False))
+    if isinstance(value, TypeVar):
+        value = bindings.get(value, value)
+    elif parameters := getattr(value, "__parameters__", ()):
+        value = value[tuple(bindings.get(param, param) for param in parameters)]
+    return _unwrapped(value)
 
 
 def _has_any(annotation: Any, seen: frozenset[int] = frozenset()) -> bool:

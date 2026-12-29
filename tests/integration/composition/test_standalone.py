@@ -195,6 +195,29 @@ def test_standalone_rejects_http_declarations() -> None:
         StandaloneWorker(Composition(prefix="/api", background=[Background()]))
 
 
+@pytest.mark.parametrize(
+    "telemetry",
+    [
+        pytest.param(Telemetry.disabled(), id="disabled"),
+        pytest.param(Telemetry(operation_spans=False), id="no-operation-spans"),
+        pytest.param(Telemetry(tracing=False), id="metrics-only"),
+    ],
+)
+async def test_standalone_starts_without_application_providers(
+    telemetry: Telemetry,
+) -> None:
+    jobs = Background()
+    started = asyncio.Event()
+
+    @jobs.listener()
+    async def listen() -> None:
+        started.set()
+
+    worker = StandaloneWorker(Composition(background=[jobs], telemetry=telemetry))
+    async with asyncio.timeout(5), worker.open():
+        await started.wait()
+
+
 async def test_standalone_owns_telemetry_for_the_feature_lifetime() -> None:
     history: list[str] = []
 

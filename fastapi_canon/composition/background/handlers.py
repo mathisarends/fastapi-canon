@@ -39,6 +39,7 @@ from .invocation import (
     Option,
     Setting,
     SharedEvent,
+    Wakeup,
     bind_option,
     call_kind,
     declared_option,
@@ -62,7 +63,6 @@ _RESTART_DELAY_SECONDS = 1
 type _Handler[**P] = Callable[P, Awaitable[None]]
 type _Consumer[T, **P] = Callable[Concatenate[T, P], Awaitable[None]]
 type _Source[T] = Callable[..., Awaitable[T | None] | AsyncIterator[T | None]]
-type _Wakeup = Callable[..., asyncio.Event]
 
 
 class Background[SettingsT]:
@@ -74,7 +74,7 @@ class Background[SettingsT]:
         source: _Source[object] | None = None,
         poll_seconds: Option[float] = 1.0,
         concurrency: Option[int] = 1,
-        wakeup: _Wakeup | None = None,
+        wakeup: Wakeup | None = None,
     ) -> None: ...
 
     @overload
@@ -85,7 +85,7 @@ class Background[SettingsT]:
         source: _Source[object] | None = None,
         poll_seconds: Option[float] = 1.0,
         concurrency: Option[int] = 1,
-        wakeup: _Wakeup | None = None,
+        wakeup: Wakeup | None = None,
     ) -> None: ...
 
     def __init__(
@@ -95,7 +95,7 @@ class Background[SettingsT]:
         source: _Source[object] | None = None,
         poll_seconds: Option[float] = 1.0,
         concurrency: Option[int] = 1,
-        wakeup: _Wakeup | None = None,
+        wakeup: Wakeup | None = None,
     ) -> None:
         self._settings = settings
         self._jobs: list[_Declaration] = []
@@ -152,7 +152,7 @@ class Background[SettingsT]:
         return register
 
     def every[**P](
-        self, *, seconds: Option[float] | None, wakeup: _Wakeup | None = None
+        self, *, seconds: Option[float] | None, wakeup: Wakeup | None = None
     ) -> Callable[[_Handler[P]], _Handler[P]]:
         delay = declared_option(
             _disabled if seconds is None else seconds, positive_delay
@@ -172,7 +172,7 @@ class Background[SettingsT]:
         key: Callable[[T], Hashable] | None = None,
         concurrency: Option[int] = 1,
         poll_seconds: Option[float] = 1.0,
-        wakeup: _Wakeup | None = None,
+        wakeup: Wakeup | None = None,
     ) -> Callable[[_Consumer[T, P]], _Consumer[T, P]]:
         capacity = declared_option(concurrency, positive_concurrency)
         if key is not None and call_kind(key) != "sync":
@@ -334,14 +334,13 @@ class BackgroundPlan:
         if worker_exit is not None:
             start = partial(_Job.run_or_exit, worker_exit=worker_exit)
 
-        grace_seconds = await self._grace(container)
+        group = await self._resolve(container, start)
         with nullcontext() if worker_exit is None else worker_exit.supervise():
             if self._leadership is None:
-                shutdown = BackgroundShutdown(grace_seconds)
-                async with self._running(container, shutdown, start):
+                async with group.running():
                     yield
                 return
-            term = self._lead(self._leadership, container, grace_seconds, start=start)
+            term = group.lead(self._leadership)
             leading = asyncio.create_task(term, name=self._leadership.name)
             try:
                 yield
@@ -354,32 +353,39 @@ class BackgroundPlan:
             self._worker_exit.finish()
 
     async def run(self, container: AsyncContainer) -> None:
-        grace_seconds = await self._grace(container)
-        shutdown = BackgroundShutdown(grace_seconds)
-        async with self._running(container, shutdown, _Job.run) as tasks:
+        group = await self._resolve(container, _Job.run)
+        async with group.running() as tasks:
             if tasks:
                 await asyncio.wait(tasks)
 
-    async def _grace(self, container: AsyncContainer | None) -> float:
+    async def _resolve(
+        self, container: AsyncContainer | None, start: _Start
+    ) -> _JobGroup:
         seconds = await resolved_option(
             self._grace_seconds, container, nonnegative_grace
         )
-        return DEFAULT_GRACE_SECONDS if seconds is None else seconds
+        jobs = [await declared.job(container) for declared in self._jobs]
+        return _JobGroup(
+            container,
+            tuple(filter(None, jobs)),
+            DEFAULT_GRACE_SECONDS if seconds is None else seconds,
+            start,
+        )
 
-    async def _lead(
-        self,
-        leadership: Leadership,
-        container: AsyncContainer | None,
-        grace_seconds: float,
-        *,
-        start: _Start,
-    ) -> None:
+
+@dataclass(frozen=True, slots=True)
+class _JobGroup:
+    container: AsyncContainer | None
+    jobs: tuple[_Job, ...]
+    grace_seconds: float
+    start: _Start
+
+    async def lead(self, leadership: Leadership) -> None:
         while True:
             try:
-                async with leadership.hold(container) as lost:
+                async with leadership.hold(self.container) as lost:
                     logger.info("Leadership %s acquired", leadership.name)
-                    shutdown = BackgroundShutdown(grace_seconds)
-                    async with self._running(container, shutdown, start):
+                    async with self.running():
                         await lost()
                 logger.warning("Leadership %s lost", leadership.name)
             except Exception:
@@ -387,17 +393,12 @@ class BackgroundPlan:
             await asyncio.sleep(_RESTART_DELAY_SECONDS)
 
     @asynccontextmanager
-    async def _running(
-        self,
-        container: AsyncContainer | None,
-        shutdown: BackgroundShutdown,
-        start: _Start,
-    ) -> AsyncGenerator[list[asyncio.Task[None]]]:
-        jobs = [await declared.job(container) for declared in self._jobs]
+    async def running(self) -> AsyncGenerator[list[asyncio.Task[None]]]:
+        shutdown = BackgroundShutdown(self.grace_seconds)
         tasks = []
         async with asyncio.TaskGroup() as group:
-            for job in filter(None, jobs):
-                run = start(job, container, shutdown)
+            for job in self.jobs:
+                run = self.start(job, self.container, shutdown)
                 tasks.append(group.create_task(run, name=job.name))
             try:
                 yield tasks
@@ -687,7 +688,7 @@ def _validate_polling(
     *,
     poll_seconds: Option[float],
     concurrency: Option[int],
-    wakeup: _Wakeup | None,
+    wakeup: Wakeup | None,
 ) -> None:
     polls = poll_seconds != 1.0 or concurrency != 1
     if source is None and (polls or wakeup is not None):

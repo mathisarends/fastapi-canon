@@ -19,7 +19,15 @@ from pydantic import BaseModel, SecretBytes, SecretStr
 from starlette.responses import PlainTextResponse
 from structlog.contextvars import bind_contextvars, bound_contextvars, get_contextvars
 
-from fastapi_canon import Composition, Feature, Router, Service, WebSocket, inspect_app
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Router,
+    Service,
+    WebSocket,
+    Worker,
+    inspect_app,
+)
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
 from fastapi_canon.integrations import (
@@ -818,6 +826,29 @@ def test_endpoint_reference_selects_one_method_with_nested_prefixes(
         ("POST", 200),
         ("GET", 500),
     ]
+
+
+def test_worker_probe_reference_filters_only_successful_requests(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    probes = Router(prefix="/ops")
+
+    @probes.get("/ready")
+    async def ready(*, fail: bool = False) -> Response:
+        return Response(status_code=503 if fail else 204)
+
+    composition = Composition(
+        service="demo",
+        workers=[Worker("queue", routers=[probes])],
+        logging=Logging(requests=RequestLogging(exclude_success=[ready])),
+    )
+    app = composition.build(FastAPI())
+    assert not composition.check(app).has_errors
+    with TestClient(composition.worker("queue")) as client:
+        assert client.get("/ops/ready").status_code == 204
+        assert client.get("/ops/ready?fail=true").status_code == 503
+    record = json.loads(capsys.readouterr().err)
+    assert (record["route"], record["status"]) == ("/ops/ready", 503)
 
 
 def test_connection_reference_keeps_individual_requests(

@@ -111,6 +111,30 @@ def test_bad_envelope_metadata_ends_with_problem(
         assert "event: canon.complete" not in response.text
 
 
+def test_generic_alias_preserves_event_metadata_and_payload_schema() -> None:
+    type Frame[T] = Event[T]
+    router = Router()
+
+    @router.get("/events", response_class=EventSourceResponse)
+    async def events() -> AsyncIterator[Frame[DoneEvent]]:
+        yield Event(data=DoneEvent(type="done", count=4), event="done", id="17")
+
+    application = FastAPI()
+    application.include_router(router)
+    Composition().build(application)
+    with TestClient(application) as client:
+        response = client.get("/events")
+    assert response.text.replace("\r\n", "\n").split("\n\n")[0] == (
+        'event: done\ndata: {"type":"done","count":4}\nid: 17'
+    )
+    document = export_schema(application)
+    profile = document["paths"]["/events"]["get"]["x-canon-stream"]
+    assert profile["businessItemSchema"]["properties"]["data"]["contentSchema"] == {
+        "$ref": "#/components/schemas/DoneEvent"
+    }
+    assert build_ir(document).operations[0].envelope
+
+
 def test_alias_and_raw_frames_share_the_declared_business_schema() -> None:
     type Snapshot = Event[DoneEvent]
     router = Router()

@@ -76,6 +76,8 @@ for await (const frame of client.runs.updates({ runId })) {
 | Empty `id:` | `""`. Clear the saved cursor. |
 | `event: run.failed` | Business data. Only `canon.*` names are reserved. |
 
+With `type Frame[T] = Event[T]`, use `AsyncIterator[Frame[RunUpdate]]` for the same stream.
+
 `AsyncIterator[T]` keeps payload-only clients. Clients neither reconnect nor replay events.
 
 ## Check before you stream
