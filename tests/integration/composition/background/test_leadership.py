@@ -7,7 +7,15 @@ import pytest
 from dishka import Provider, Scope
 from fastapi import FastAPI
 
-from fastapi_canon import Background, Composition, Feature, Inject, Lost, Worker
+from fastapi_canon import (
+    Background,
+    Composition,
+    Feature,
+    Inject,
+    Lost,
+    Shutdown,
+    Worker,
+)
 from fastapi_canon.errors import ConfigurationError
 
 
@@ -191,3 +199,30 @@ def test_worker_rejects_invalid_options(
 ) -> None:
     with pytest.raises(ConfigurationError, match=message):
         Worker("scheduler", **options)  # type: ignore[arg-type]  # invalid input under test
+
+
+async def test_leadership_loss_drains_and_reacquires_with_a_fresh_signal() -> None:
+    election = Election()
+    jobs = Background()
+    started = asyncio.Event()
+    signals: list[Shutdown] = []
+
+    @jobs.listener()
+    async def listen(shutdown: Inject[Shutdown]) -> None:
+        signals.append(shutdown)
+        started.set()
+        await shutdown.wait()
+        election.history.append("drained")
+
+    worker = Worker("leader", background=[jobs], leadership=election.lock)
+    feature = Feature(name="nodes", providers=[node_provider()])
+    app = Composition(features=[feature], workers=[worker]).worker("leader")
+    async with asyncio.timeout(5), app.router.lifespan_context(app):
+        await started.wait()
+        started.clear()
+        election.lost.set()
+        await election.released.wait()
+        election.lost.clear()
+        await started.wait()
+        assert [signal.requested for signal in signals] == [True, False]
+    assert election.history == ["acquired by node-1", "drained", "released"] * 2
