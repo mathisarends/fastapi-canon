@@ -32,9 +32,15 @@ def activated(config: LoggingConfig, service: str | Service) -> Iterator[None]:
                 _install(config, service, stack)
                 _cleanup.callback(stack.pop_all().close)
             _active = config, service
-        elif _active != (config, service):
+        elif _active[1] != service:
             raise FeatureConfigurationError(
-                "Another application has different process-wide logging settings"
+                f"Process-wide logging is active for {_active[1]!r}. "
+                f"Run {service!r} in a different process or share one service."
+            )
+        elif _active[0] != config:
+            raise FeatureConfigurationError(
+                f"Service {service.name!r} already has different process-wide "
+                "logging settings. Use the same Logging configuration."
             )
         _owners += 1
     try:

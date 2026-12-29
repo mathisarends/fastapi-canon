@@ -26,7 +26,7 @@ Each request shares a `request_id`, returned in `X-Request-ID`. An active span a
 ## Share configuration across packages
 
 Run the [API](../examples/logging_workspace/api.py) and [worker](../examples/logging_workspace/worker.py)
-in separate terminals.
+in separate processes.
 
 ```console
 uv run --frozen fastapi-canon serve --app examples.logging_workspace.api:app
@@ -77,6 +77,14 @@ from observability import logs
 
 service = Service(name="tasks", version="1.4.2", environment="production")
 app = Composition(service=service, logging=logs).build(FastAPI())
+```
+
+Concurrent apps share one `Service` and `Logging` configuration per process.
+For in-process tests with distinct services, omit `logging` on both apps.
+
+```python
+backend = Composition(service="backend").build(FastAPI())
+browser = Composition(service="browser").build(FastAPI())
 ```
 
 ## Protect application events
@@ -147,18 +155,22 @@ To log HTTP requests with your own handlers, use `Composition(request_logging=Tr
 
 ## Correlate background jobs
 
-Each job run adds `job_name` and `job_id`. Log a business ID to find retries:
+Use `bound_contextvars` to add fields alongside job or request IDs.
 
 ```python
+from structlog.contextvars import bound_contextvars
+
+
 @background.consume(claim_run)
 async def execute(run: Run, execute_run: Inject[ExecuteRun]) -> None:
-    logger.info("run.started", run_id=run.id)
-    await execute_run(run)
+    with bound_contextvars(run_id=run.id):
+        logger.info("run.started")
+        await execute_run(run)
 ```
 
 ## Workers and commands
 
-Activate once per process. Isolate each delivery with `log_context`.
+`log_context` starts with only the supplied fields and restores the caller's fields on exit.
 
 ```python
 from fastapi_canon.logging import log_context
@@ -172,8 +184,13 @@ with logs.activate("market-data"):
 
 ## Uvicorn
 
-Filter server and worker records by `service.started`, `service.stopped`,
-`service.startup_failed` and `service.shutdown_failed`.
+| Lifecycle events | Server logger | Worker without routes |
+| --- | --- | --- |
+| `service.started`, `service.stopped` | `uvicorn.error` at `INFO` | `fastapi_canon.cli.worker` at `INFO` |
+| `service.startup_failed`, `service.shutdown_failed` | `uvicorn.error` at `ERROR` | `fastapi_canon.cli.worker` at `ERROR` |
+
+`overrides={"uvicorn": "WARNING"}` hides successful starts and stops unless
+you override `uvicorn.error` separately.
 
 ```python
 import uvicorn
