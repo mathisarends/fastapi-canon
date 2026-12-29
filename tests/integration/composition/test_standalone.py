@@ -9,7 +9,7 @@ from fastapi import FastAPI
 from fastapi_canon import Background, Composition, Feature, Inject, Lost, Router, Worker
 from fastapi_canon.composition.standalone import StandaloneWorker
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import Telemetry
+from fastapi_canon.integrations import JobLogging, Logging, Telemetry
 from fastapi_canon.integrations.opentelemetry import SdkProviders
 
 
@@ -222,3 +222,21 @@ async def test_standalone_owns_telemetry_for_the_feature_lifetime() -> None:
     async with worker.open():
         assert history == ["start", "feature"]
     assert history == ["start", "feature", "closed", "stop"]
+
+
+def test_standalone_job_filters_only_match_this_composition() -> None:
+    jobs = Background()
+
+    @jobs.every(seconds=30)
+    async def refresh() -> None:
+        pass
+
+    logs = Logging(jobs=JobLogging(exclude_success=[refresh]))
+    scheduler = Worker("scheduler", background=[jobs])
+    StandaloneWorker(Composition(service="shop", workers=[scheduler], logging=logs))
+    with pytest.raises(
+        FeatureConfigurationError, match=r"jobs\.exclude_success.*refresh"
+    ):
+        StandaloneWorker(
+            Composition(service="other", background=[Background()], logging=logs)
+        )

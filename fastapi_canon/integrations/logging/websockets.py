@@ -14,6 +14,7 @@ from fastapi_canon.websockets import (
     RequestScope,
 )
 from fastapi_canon.websockets.endpoints import (
+    MethodEndpoint,
     SocketEndpoint,
     StreamEndpoint,
     route_name,
@@ -38,7 +39,14 @@ class WebSocketLogging(Middleware):
                     if isinstance(endpoint, (StreamEndpoint, SocketEndpoint))
                     else None
                 )
-                self._record(endpoint.path, operation, scope.outcome)
+                reference = (
+                    endpoint.declaration
+                    if isinstance(endpoint, MethodEndpoint)
+                    else None
+                )
+                self._record(
+                    endpoint.path, operation, scope.outcome, reference=reference
+                )
 
     @asynccontextmanager
     async def request(self, scope: RequestScope) -> AsyncGenerator[None]:
@@ -55,6 +63,8 @@ class WebSocketLogging(Middleware):
         route: str,
         operation: str | None,
         outcome: RequestOutcome | ConnectionOutcome,
+        *,
+        reference: object | None = None,
     ) -> None:
         if not self._options.enabled:
             return
@@ -71,7 +81,12 @@ class WebSocketLogging(Middleware):
             and threshold is not None
             and duration >= threshold
         )
-        if result == "ok" and not slow and route in self._options.exclude_success:
+        excluded = self._options.exclude_success
+        if (
+            result == "ok"
+            and not slow
+            and (route in excluded or any(item is reference for item in excluded))
+        ):
             return
         logger.log(
             logging.WARNING if slow or result == "error" else logging.INFO,

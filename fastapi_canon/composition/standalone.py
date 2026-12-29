@@ -15,6 +15,7 @@ from fastapi_canon.integration import (
 from .background import BackgroundPlan, BackgroundRun
 from .configuration import CompositionConfig, background_run
 from .lifespans import DeclaredLifespan, lifespan_injection, read_signature
+from .log_references import check_references
 from .runtime import standalone_container
 from .scopes import background_dependency_available
 
@@ -22,6 +23,8 @@ from .scopes import background_dependency_available
 class StandaloneWorker:
     def __init__(self, composition: CompositionConfig) -> None:
         _check_declarations(composition)
+        if composition.logging is not None:
+            check_references(composition)
         self._composition = composition
         self._plan = BackgroundPlan(_work(composition), exits_on_failure=True)
         self.name = composition.service.name if composition.service else "worker"

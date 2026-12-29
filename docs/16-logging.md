@@ -71,8 +71,23 @@ def connected(attempt: int) -> None:
 | `stream="stdout"` | Write logs to stdout |
 | `overrides={"fastapi_canon.operations.jobs": "WARNING"}` | Hide `job.completed` and `job.cancelled` across jobs. Keep failures, stream and MCP events. |
 
-`exclude_success` matches route templates of 2xx responses. `RequestLogging(enabled=False)`
-keeps IDs without emitting request records.
+```python
+from fastapi_canon.integrations import JobLogging, Logging, RequestLogging
+
+logs = Logging(
+    requests=RequestLogging(exclude_success=[live, tunnel, "/ops/ready"], slow_ms=500),
+    jobs=JobLogging(exclude_success=[poll], slow_ms=2000),
+)
+```
+
+| Exclusion | Skips |
+| --- | --- |
+| HTTP handler | Its successful responses across router prefixes. |
+| WebSocket declaration | Successful connections. Individual calls remain visible. |
+| Full route template | Successful requests and connections on that path. |
+| Periodic, consumer or listener function | Successful runs of that handler. |
+| `slow_ms` | Keep slow requests and jobs. Failures and cancellations always survive exclusions. |
+| `RequestLogging(enabled=False)` | Keep IDs without request records. |
 
 ## Identify a deployment
 

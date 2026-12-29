@@ -10,6 +10,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from fastapi_canon.logging.config import RequestLogging
 from fastapi_canon.logging.context import log_context
 from fastapi_canon.logging.tracing import trace_fields
+from fastapi_canon.routing import route_provenance
 
 logger = logging.getLogger("fastapi_canon.access")
 
@@ -83,8 +84,9 @@ class _RequestLogging:
                     status is not None
                     and 200 <= status < 300
                     and stream in {None, "ok"}
-                    and (path if route is None else route)
-                    in self._options.exclude_success
+                    and _excluded(
+                        self._options, scope, path if route is None else route
+                    )
                 ):
                     return
                 duration_ms = round(duration_ms, 2)
@@ -126,6 +128,15 @@ class _RequestLogging:
         finally:
             if not completed:
                 record("http.request.aborted")
+
+
+def _excluded(options: RequestLogging, scope: Scope, path: str) -> bool:
+    if path in options.exclude_success:
+        return True
+    route = scope.get("route")
+    provenance = route_provenance(getattr(route, "openapi_extra", None))
+    endpoint = provenance.endpoint if provenance else getattr(route, "endpoint", None)
+    return any(item is endpoint for item in options.exclude_success)
 
 
 def _record_stream(scope: Scope, fields: dict[str, object], outcome: str) -> None:

@@ -1,5 +1,7 @@
 # 13. Background
 
+Run periodic tasks, listeners and consumers alongside routes.
+
 ```python
 from fastapi import FastAPI
 
@@ -17,7 +19,7 @@ composition = Composition(background=[background])
 app = composition.build(FastAPI())
 ```
 
-These jobs follow the API lifecycle.
+These groups start and stop with the API.
 
 ## Run a standalone composition
 
@@ -34,9 +36,9 @@ scheduler = Composition(
 fastapi-canon run --composition shop.scheduler:scheduler
 ```
 
-Use APP services via `Inject[T]`, database, telemetry and lifespans without FastAPI.
-Allow five seconds to drain or use `workers=[Worker(...)]` instead of
-`background=` for [leadership](#run-one-leader) and custom grace.
+Use APP providers, lifespans, database and telemetry without FastAPI.
+Allow five seconds to drain. For [leadership](#run-one-leader) or custom
+grace, replace `background=` with `workers=[Worker(...)]`.
 
 | Exit | Cause |
 | --- | --- |
@@ -68,16 +70,17 @@ fastapi-canon worker runner --app shop.app:app
 fastapi-canon check composition --app shop.app:app
 ```
 
-Each replica runs its listed groups. The worker name identifies log records.
+Start one process per replica. Logs identify workers by name.
 
 | Worker option | Effect |
 | --- | --- |
-| Default | API providers and lifespans, no feature routes or port |
+| Default | API providers, integrations and lifespans. No feature routes or port. |
 | `routers=[probes]` | Serve probes with `--port 8001` |
-| `grace_seconds=` | Seconds or a [setting](#read-options-from-settings). Default 5. |
+| `grace_seconds=` | Seconds (default 5), [field or callable](#read-options-from-settings) |
 | `check composition` | One `workers.NAME` entry per worker |
+| Startup failure | [Redact secrets](16-logging.md) and exit with code 3 |
 
-Test with `composition.worker("runner")`.
+Test the app with `composition.worker("runner")`.
 
 ## Run one leader
 
@@ -143,7 +146,7 @@ uv run --frozen python -m examples.background.app
 ## Consume an existing queue
 
 ```python
-scheduler = Background()
+scheduler = Background(settings=SchedulerSettings)
 
 
 class Dispatch(asyncio.Event):
@@ -161,24 +164,40 @@ async def claim(
 @scheduler.consume(
     claim,
     key=lambda item: item.request.id,
-    concurrency=4,
-    poll_seconds=5,
+    concurrency=scheduler.settings.capacity,
+    poll_seconds=scheduler.settings.poll_seconds,
     wakeup=Dispatch,
 )
 async def start(item: Reservation, provision: Inject[ProvisionBrowser]) -> None:
     await provision(item)
 ```
 
-Return `None` for an empty queue.
+- With `key=`, the source receives in-flight keys.
+- Return `None` for an empty queue.
+- Provide `Dispatch` in APP scope. Call `set()` when work arrives.
 
-| Option | Effect |
-| --- | --- |
-| `key=` | Pass busy keys to the source |
-| `concurrency=1` | Maximum concurrent items |
-| `poll_seconds=1` | Idle wait |
-| `wakeup=` | APP-scoped Event subclass. Call `set()` to resume. |
+| Option | Default | Effect |
+| --- | --- | --- |
+| `concurrency` | 1 | Maximum simultaneous items |
+| `poll_seconds` | 1 | Longest wait on an empty queue |
+| `wakeup` | None | Event that interrupts polling delays |
 
 ## Read options from settings
+
+```python
+jobs = Background(settings=AgentRunSettings)
+
+
+@jobs.every(seconds=jobs.settings.refresh_seconds)
+async def refresh(catalog: Inject[Catalog]) -> None:
+    await catalog.refresh()
+
+
+runner = Worker("runner", background=[jobs], grace_seconds=jobs.settings.drain_seconds)
+```
+
+Provide settings in APP scope. Canon reads fields at startup. For computed values,
+use a synchronous callable:
 
 ```python
 def refresh_interval(settings: Inject[SyncSettings]) -> float | None:
@@ -194,11 +213,26 @@ async def refresh(catalog: Inject[Catalog]) -> None:
 
 ## Failures and shutdown
 
-Failed passes and items are logged with a [`job_id`](16-logging.md#correlate-background-jobs)
-and the loop continues. A failed listener restarts in the API and
-[stops a worker](#declare-workers).
+Loops log failures with a [`job_id`](16-logging.md#correlate-background-jobs) and continue.
+Failed listeners restart in the API and [stop workers](#declare-workers).
 
-Shutdown logs name unfinished jobs after five seconds by default.
+```python
+from fastapi_canon import Shutdown
+
+
+@background.listener()
+async def listen(queue: Inject[RunQueue], shutdown: Inject[Shutdown]) -> None:
+    while not shutdown.requested:
+        await queue.process_next()
+```
+
+| Handler | Shutdown |
+| --- | --- |
+| Listener with `Inject[Shutdown]` | Finish the current item or use `await shutdown.wait()`. |
+| Other listener | Cancel immediately. |
+| Periodic task, consumer or event handler | Finish current work. Inject the same signal when needed. |
+| Grace expires | Log and cancel unfinished jobs. Zero cancels immediately. |
+| Leadership changes | Signal outgoing jobs. Each new term gets a fresh signal. |
 
 ```python
 app = composition.build(FastAPI(), grace_seconds=10)
