@@ -1,6 +1,6 @@
 # 15. Authentication and access gates
 
-A gate decides who may call an operation. It works on HTTP, SSE, WebSockets, WebRTC and MCP.
+Gates control access across transports.
 
 ## Sign in and check access
 
@@ -44,10 +44,30 @@ async def star(session: Inject[Session], sessions: Inject[Sessions]) -> SessionR
 `denied=` is the 401 on `@authenticated()` and the 403 on a boolean `@gate()`.
 
 - `Router(requires=...)` protects every operation. Put public routes on another router.
-- A list runs as written. `requires=[signed_in, open_session]` spells out the chain, and
-  `[open_session, signed_in]` is rejected.
+- Lists run in order. Put prerequisites first.
 - Give each gate its own return class, without a Dishka provider for it.
 - Return plain data. The gate's scope closes before a stream or WebSocket starts.
+
+## Bind an action
+
+```python
+from fastapi_canon import Gate
+
+
+def can(action: ProjectPermission) -> Gate:
+    @gate(requires=project_member)
+    def check(membership: Inject[Membership]) -> bool:
+        return action in membership.permissions
+
+    return check
+
+
+@projects.delete("/{project_id}", requires=can(ProjectPermission.DELETE))
+async def delete(project_id: UUID) -> None: ...
+```
+
+The closure captures the action. The prerequisite supplies membership.
+Return the local gate directly so `check errors` can follow both.
 
 ## Read request inputs
 

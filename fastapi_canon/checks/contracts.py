@@ -27,6 +27,7 @@ from .source import (
     SourceIndex,
 )
 from .syntax import (
+    is_docstring,
     keyword_value,
     parameter_defaults,
     parsed_annotation,
@@ -900,8 +901,7 @@ class CheckContracts:
                     self._gates(element, owner, operation, declared=declared, seen=seen)
                 )
             return flow
-        name = self.source.resolve(value, scope)
-        predicate = self.source.definition(name or "")
+        predicate = self._gate_predicate(value, scope)
         gate = self._gate_decorator(predicate) if predicate is not None else None
         if predicate is None or gate is None:
             self._unknown(operation, f"unresolved gate: {ast.unparse(node)}")
@@ -929,6 +929,45 @@ class CheckContracts:
         )
         flow.extend(self._dependencies(predicate, transport=operation.transport))
         return flow
+
+    def _gate_predicate(self, value: ast.expr, module: str) -> SourceDefinition | None:
+        target = value.func if isinstance(value, ast.Call) else value
+        definition = self.source.definition(self.source.resolve(target, module) or "")
+        if definition is None or not isinstance(value, ast.Call):
+            return definition
+        factory = definition.node
+        if (
+            not isinstance(factory, ast.FunctionDef)
+            or factory.decorator_list
+            or factory.returns is None
+        ):
+            return None
+        annotation = parsed_annotation(factory.returns)
+        if (
+            annotation is None
+            or self.source.resolve(annotation, definition.module)
+            != "fastapi_canon.Gate"
+        ):
+            return None
+        body = factory.body[1:] if is_docstring(factory.body[0]) else factory.body
+        match body:
+            case [
+                ast.FunctionDef() | ast.AsyncFunctionDef() as predicate,
+                ast.Return(value=ast.Name(id=name)),
+            ] if predicate.name == name and len(predicate.decorator_list) == 1:
+                parameters = {
+                    arg.arg
+                    for arg in ast.walk(factory.args)
+                    if isinstance(arg, ast.arg)
+                }
+                if any(
+                    isinstance(node, ast.Name) and node.id in parameters
+                    for node in ast.walk(predicate.decorator_list[0])
+                ):
+                    return None
+                return self.source.local_definition(predicate)
+            case _:
+                return None
 
     def _gate_decorator(self, predicate: SourceDefinition) -> ast.expr | None:
         if not isinstance(predicate.node, ast.FunctionDef | ast.AsyncFunctionDef):
@@ -1205,7 +1244,6 @@ class CheckContracts:
                 if self.source.websocket_exception(
                     escape.exception
                 ) and operation.transport in {"http", "sse"}:
-                    origin = self.source.definitions[escape.trace[-1]]
                     operation.report(
                         _Diagnostic(
                             "CAN003",
@@ -1213,7 +1251,7 @@ class CheckContracts:
                                 "WebSocketException may escape an HTTP operation; "
                                 "transport narrowing is unresolved"
                             ),
-                            str(self.source.paths[origin.module]),
+                            self._origin_path(escape.trace[-1]),
                             escape.line,
                             escape.trace,
                         )
@@ -1258,12 +1296,11 @@ class CheckContracts:
                     "application catalog"
                 )
             )
-            origin = self.source.definitions[escape.trace[-1]]
             operation.report(
                 _Diagnostic(
                     code,
                     message,
-                    str(self.source.paths[origin.module]),
+                    self._origin_path(escape.trace[-1]),
                     escape.line,
                     escape.trace,
                 )
@@ -1280,6 +1317,11 @@ class CheckContracts:
             )
             if diagnostic not in operation.diagnostics:
                 operation.report(diagnostic)
+
+    def _origin_path(self, name: str) -> str:
+        origin = self.source.definition(name)
+        assert origin is not None
+        return str(self.source.paths[origin.module])
 
 
 def analyze_error_contracts(
