@@ -133,7 +133,7 @@ tasks = Router(namespace="tasks")
 router = Router(prefix="/tasks", requires=signed_in, include=[tasks])
 
 
-@router.get("/recent", response_class=EventSourceResponse)
+@router.sse.get("/recent")
 @tasks.ws.stream()
 async def recent(
     tasks: Inject[Scoped[TaskService]],

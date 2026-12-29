@@ -1,7 +1,6 @@
 from collections.abc import AsyncIterator
 
 from fastapi import Depends, FastAPI, HTTPException
-from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
 from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router
@@ -48,10 +47,9 @@ async def get(status: int) -> int:
     return status
 
 
-@router.get(
+@router.sse.get(
     "/reports/{status}/events",
     dependencies=[Depends(rejected)],
-    response_class=EventSourceResponse,
     raises=[report_missing],
     http_statuses=[401, 403],
 )

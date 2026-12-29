@@ -13,7 +13,6 @@ from dishka import (
 )
 from dishka.integrations.fastapi import inject
 from fastapi import APIRouter, Depends, FastAPI, WebSocket as FastAPIWebSocket
-from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 from starlette.requests import HTTPConnection
@@ -102,7 +101,7 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
 
     router = Router(requires=signed_in, websocket=WebSocket("/ws"))
 
-    @router.get("/events", response_class=EventSourceResponse)
+    @router.sse.get("/events")
     @router.ws.stream()
     async def events(reads: Inject[Scoped[Read]]) -> AsyncIterator[str]:
         assert resources[-1].closed

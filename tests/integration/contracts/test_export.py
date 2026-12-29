@@ -5,7 +5,6 @@ from typing import Any
 import pytest
 from dishka import Provider, Scope, provide
 from fastapi import APIRouter, FastAPI
-from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 
 from fastapi_canon import (
@@ -138,9 +137,7 @@ def test_export_matches_registered_http_sse_and_websocket_paths() -> None:
     async def status() -> str:
         return "ok"
 
-    @http.get(
-        "/events", response_class=EventSourceResponse, operation_id="tunnel.events"
-    )
+    @http.sse.get("/events", operation_id="tunnel.events")
     async def events() -> AsyncIterator[str]:
         yield "ready"
 

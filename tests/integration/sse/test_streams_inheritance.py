@@ -3,7 +3,6 @@ from collections.abc import AsyncIterator, Iterator
 
 import pytest
 from fastapi import FastAPI
-from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 
@@ -73,9 +72,8 @@ def test_inherited_stream_errors_match_terminal_contract(
         yield 1
         raise ProjectMissing("private failure")
 
-    child.get(
+    child.sse.get(
         "/events",
-        response_class=EventSourceResponse,
         raises=[local_error],
         operation_id="projects.events",
     )(synchronous_events if synchronous else asynchronous_events)
@@ -118,7 +116,7 @@ def test_inherited_stream_errors_match_terminal_contract(
 def test_inherited_stream_errors_stay_local_to_each_inclusion() -> None:
     child = Router()
 
-    @child.get("/events", response_class=EventSourceResponse)
+    @child.sse.get("/events")
     async def events() -> AsyncIterator[int]:
         yield 1
         raise ProjectMissing("private failure")

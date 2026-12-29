@@ -9,7 +9,6 @@ import pytest
 import fastapi_canon.cli as canon_cli
 
 PRELUDE = """
-from fastapi.sse import EventSourceResponse
 from fastapi_canon import Router, Error, Feature
 from fastapi_canon import WebSocket
 raise RuntimeError('Source must never be imported')
@@ -147,7 +146,7 @@ def unused_factory():
     [
         ("get('/')", "return 1", "http", 0, []),
         (
-            "get('/', response_class=EventSourceResponse)",
+            "sse.get('/')",
             "yield 1; fail()",
             "sse",
             1,

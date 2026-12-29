@@ -6,6 +6,14 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+On Canon routers, replace `@router.get(path, response_class=EventSourceResponse)`
+with `@router.sse.get(path)` and use `@router.sse.post(path)` for POST. For both
+methods, use `@router.sse.api_route(path, methods=["GET", "POST"])`.
+
+Remove the `EventSourceResponse` import unless you pass a custom subclass.
+Omit `response=`, `idempotent=` and `response_model` options on streams.
+Keep the generator annotation and existing operation IDs.
+
 Regenerate SSE clients with `fastapi-canon generate`. For endpoints changed
 to `Event[T]`, read the payload from `event.data` and metadata from
 `event.event` and `event.id`. This includes generic aliases such as

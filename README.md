@@ -29,7 +29,6 @@ and HTTP routes on one router. `Inject` gives each of them the same service.
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi.sse import EventSourceResponse
 from fastapi_canon import Inject, Router
 
 router = Router(prefix="/jobs", namespace="jobs")
@@ -40,7 +39,7 @@ async def start(scene: str, renders: Inject[RenderService]) -> Job:
     return await renders.start(scene)
 
 
-@router.get("/{job_id}/progress", response_class=EventSourceResponse)
+@router.sse.get("/{job_id}/progress")
 async def progress(
     job_id: int, renders: Inject[RenderService]
 ) -> AsyncIterator[Progress]:

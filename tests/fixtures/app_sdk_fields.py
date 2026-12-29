@@ -1,7 +1,6 @@
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
-from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, Field
 
 from fastapi_canon import Composition, Error, Feature, Router
@@ -49,7 +48,7 @@ async def save(body: ProjectInfo) -> ProjectInfo:
     return body
 
 
-@projects.post("/project/events", response_class=EventSourceResponse, raises=[gone])
+@projects.sse.post("/project/events", raises=[gone])
 async def events(body: ProjectInfo) -> AsyncIterator[ProjectInfo]:
     if body.project_id == 0:
         raise Gone

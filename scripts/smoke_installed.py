@@ -17,7 +17,6 @@ from pathlib import Path
 from typing import Literal
 
 from fastapi import APIRouter, Depends, FastAPI, Header
-from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, ConfigDict
 from starlette.websockets import WebSocketDisconnect
@@ -101,7 +100,7 @@ def _main() -> None:  # noqa: C901, PLR0915 -- runs its steps in order
 
     streams = Router()
 
-    @streams.get("/events", response_class=EventSourceResponse, operation_id="events")
+    @streams.sse.get("/events", operation_id="events")
     async def events() -> AsyncIterator[Event]:
         yield Event()
 

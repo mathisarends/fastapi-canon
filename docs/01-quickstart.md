@@ -67,17 +67,14 @@ The [gate](15-authentication.md) runs first and hands the project to the handler
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi.sse import EventSourceResponse
-
 
 class ProjectEvent(BaseModel):
     sequence: int
 
 
-@router.get(
+@router.sse.get(
     "/projects/{project_id}/events",
     tags=["projects"],
-    response_class=EventSourceResponse,
     requires=accessible_project,
     raises=[project_missing],
 )

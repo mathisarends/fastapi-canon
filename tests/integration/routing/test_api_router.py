@@ -94,9 +94,7 @@ def test_feature_collects_errors_from_sse_routes_declared_after_it(
     feature_first: bool,
 ) -> None:
     def declare(router: Router) -> None:
-        @router.get(
-            "/project", response_class=EventSourceResponse, raises=[MISSING_PROJECT]
-        )
+        @router.sse.get("/project", raises=[MISSING_PROJECT])
         async def events() -> AsyncIterator[int]:
             raise MissingProject("Private stream details")
             yield 1  # pragma: no cover
@@ -510,9 +508,8 @@ def test_sse_serializes_events_and_sends_terminal_completion() -> None:
     async def health() -> str:
         return "ok"
 
-    @router.get(
+    @router.sse.get(
         "/{project_id}/events",
-        response_class=EventSourceResponse,
         operation_id="project_events",
     )
     async def events(project_id: str) -> AsyncIterator[Rename]:
@@ -544,7 +541,7 @@ def test_sse_raises_registers_terminal_errors() -> None:
     )
     router = Router()
 
-    @router.get("/events", response_class=EventSourceResponse, raises=[missing])
+    @router.sse.get("/events", raises=[missing])
     async def events() -> AsyncIterator[str]:
         yield "first"
         raise MissingProject("private failure")
@@ -568,7 +565,7 @@ def test_post_stream_keeps_its_event_source_response_subclass() -> None:
 
     router = Router()
 
-    @router.post("/renames", response_class=Utf8EventSource)
+    @router.sse.post("/renames", response_class=Utf8EventSource)
     async def renames(request: Rename) -> AsyncIterator[Rename | ServerSentEvent]:
         yield ServerSentEvent(data=request, event="renamed", id="1")
 
@@ -618,7 +615,7 @@ def test_streams_reject_untyped_events_and_response_declarations(
     router = Router()
 
     with pytest.raises(error, match=message):
-        router.get("/events", response_class=EventSourceResponse, **options)(endpoint)
+        router.sse.get("/events", **options)(endpoint)
     assert router.routes == []
 
 

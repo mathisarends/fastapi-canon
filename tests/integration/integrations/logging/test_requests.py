@@ -12,7 +12,6 @@ import pytest
 import uvicorn
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
-from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from starlette.background import BackgroundTask
 from starlette.responses import Response
@@ -137,7 +136,7 @@ def test_event_stream_records_use_the_declared_route_name(
     caplog.set_level(logging.INFO, logger="fastapi_canon.access")
     router = Router(namespace="session")
 
-    @router.get("/updates", name="watch", response_class=EventSourceResponse)
+    @router.sse.get("/updates", name="watch")
     async def session_updates() -> AsyncIterator[int]:
         yield 1
         raise TaskNotFound
@@ -162,7 +161,7 @@ def test_stream_and_http_report_distinct_outcomes(
     router = Router(namespace="session")
     missing = Error(error=TaskNotFound, status=404, code="task_not_found")
 
-    @router.get("/events", response_class=EventSourceResponse, raises=[missing])
+    @router.sse.get("/events", raises=[missing])
     async def watch() -> AsyncIterator[str]:
         yield "private-payload"
         if fail:

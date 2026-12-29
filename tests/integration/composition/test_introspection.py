@@ -9,7 +9,6 @@ import pytest
 from dishka import FromDishka, Provider, Scope, provide
 from dishka.integrations.fastapi import DishkaRoute
 from fastapi import APIRouter, Depends, FastAPI, WebSocket as FastAPIWebSocket
-from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 
@@ -352,33 +351,25 @@ def test_sse_lookup_keeps_declarations_across_inclusion_and_injection(  # noqa: 
     match synchronous, injected:
         case False, False:
 
-            @child.get(
-                "/events", response_class=EventSourceResponse, operation_id=operation_id
-            )
+            @child.sse.get("/events", operation_id=operation_id)
             async def events() -> AsyncIterator[str]:
                 calls.append("generator")
                 yield "project"
         case False, True:
 
-            @child.get(
-                "/events", response_class=EventSourceResponse, operation_id=operation_id
-            )
+            @child.sse.get("/events", operation_id=operation_id)
             async def events(service: Inject[ProjectService]) -> AsyncIterator[str]:
                 calls.append("generator")
                 yield service.name
         case True, False:
 
-            @child.get(
-                "/events", response_class=EventSourceResponse, operation_id=operation_id
-            )
+            @child.sse.get("/events", operation_id=operation_id)
             def events() -> Iterator[str]:
                 calls.append("generator")
                 yield "project"
         case True, True:
 
-            @child.get(
-                "/events", response_class=EventSourceResponse, operation_id=operation_id
-            )
+            @child.sse.get("/events", operation_id=operation_id)
             def events(service: Inject[ProjectService]) -> Iterator[str]:
                 calls.append("generator")
                 yield service.name
@@ -413,7 +404,7 @@ def test_sse_lookup_keeps_declarations_across_inclusion_and_injection(  # noqa: 
         schema["paths"][operation.path]["get"]["operationId"] == operation.operation_id
     )
 
-    @child.get("/later", response_class=EventSourceResponse)
+    @child.sse.get("/later")
     async def later() -> AsyncIterator[str]:
         yield "later"
 
@@ -453,9 +444,7 @@ def test_sse_lookup_keeps_an_explicit_user_decorator() -> None:
 
     attributes = dict(vars(decorated))
     router = Router()
-    router.get("/events", response_class=EventSourceResponse, operation_id="events")(
-        decorated
-    )
+    router.sse.get("/events", operation_id="events")(decorated)
     composition = Composition(features=[Feature(name="streams", routers=[router])])
     description = inspect_app(composition.build(FastAPI()))
 
@@ -474,12 +463,8 @@ def test_sse_lookup_rejects_ambiguous_declarations() -> None:
         yield "project"
 
     router = Router()
-    router.get(
-        "/first", response_class=EventSourceResponse, operation_id="first.events"
-    )(events)
-    router.get(
-        "/second", response_class=EventSourceResponse, operation_id="second.events"
-    )(events)
+    router.sse.get("/first", operation_id="first.events")(events)
+    router.sse.get("/second", operation_id="second.events")(events)
     composition = Composition(features=[Feature(name="streams", routers=[router])])
     description = inspect_app(composition.build(FastAPI()))
 
@@ -501,7 +486,7 @@ def test_stream_lookup_preserves_explicit_dishka_declarations() -> None:
 
     router = Router(namespace="legacy", route_class=DishkaRoute)
 
-    @router.get("/events", response_class=EventSourceResponse)
+    @router.sse.get("/events")
     async def events(service: FromDishka[ProjectService]) -> AsyncIterator[str]:
         calls.append("generator")
         yield service.name
@@ -538,7 +523,7 @@ def test_operations_list_their_effective_gates_on_every_transport() -> None:
     async def list_projects() -> list[str]:
         return []
 
-    @router.get("/events", response_class=EventSourceResponse)
+    @router.sse.get("/events")
     async def events() -> AsyncIterator[int]:
         yield 1
 

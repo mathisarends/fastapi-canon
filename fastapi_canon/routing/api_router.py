@@ -8,7 +8,7 @@ from fastapi.routing import iter_route_contexts
 from fastapi.sse import EventSourceResponse
 from starlette.routing import BaseRoute, WebSocketRoute
 
-from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
+from fastapi_canon.errors import ConfigurationError
 
 from .declarations import normalize_raises
 from .gates import (
@@ -16,7 +16,13 @@ from .gates import (
     admission_dependency,
     gate_requirements,
 )
-from .http import HttpRouterKwargs, NativeAPIRouteKwargs, distinct_errors
+from .http import (
+    HttpRouterKwargs,
+    NativeAPIRouteKwargs,
+    RouteDependency,
+    RouteOptions,
+    distinct_errors,
+)
 from .injected_route import InjectedRoute, inject_endpoint
 from .webrtc_router import WebRTCRouter
 
@@ -31,6 +37,33 @@ def _children(routers: Sequence[FastAPIRouter]) -> Sequence[FastAPIRouter]:
     if not isinstance(values, Sequence) or isinstance(values, (str, bytes, bytearray)):
         raise ConfigurationError("include must be a sequence of APIRouter instances")
     return routers
+
+
+class _SseKwargs(RouteOptions[RouteDependency], total=False):
+    raises: Sequence[AnyError]
+    http_statuses: Sequence[int]
+    requires: Requirements
+    response_class: type[EventSourceResponse]
+
+
+class SseRoutes:
+    def __init__(self, router: Router) -> None:
+        self._router = router
+
+    def get[CallableT: Callable[..., Any]](
+        self, path: str, **kwargs: Unpack[_SseKwargs]
+    ) -> Callable[[CallableT], CallableT]:
+        return self.api_route(path, methods=["GET"], **kwargs)
+
+    def post[CallableT: Callable[..., Any]](
+        self, path: str, **kwargs: Unpack[_SseKwargs]
+    ) -> Callable[[CallableT], CallableT]:
+        return self.api_route(path, methods=["POST"], **kwargs)
+
+    def api_route[CallableT: Callable[..., Any]](
+        self, path: str, *, methods: list[str], **kwargs: Unpack[_SseKwargs]
+    ) -> Callable[[CallableT], CallableT]:
+        return self._router._sse_route(path, methods=methods, **kwargs)
 
 
 class Router(WebRTCRouter):
@@ -73,6 +106,10 @@ class Router(WebRTCRouter):
     def routes(self, routes: list[BaseRoute]) -> None:
         self._routes = routes
 
+    @property
+    def sse(self) -> SseRoutes:
+        return SseRoutes(self)
+
     def api_route[CallableT: Callable[..., Any]](
         self,
         path: str,
@@ -85,25 +122,33 @@ class Router(WebRTCRouter):
         **kwargs: Unpack[NativeAPIRouteKwargs],
     ) -> Callable[[CallableT], CallableT]:
         response_class = kwargs.get("response_class")
-        if not (
-            isinstance(response_class, type)
-            and issubclass(response_class, EventSourceResponse)
+        if isinstance(response_class, type) and issubclass(
+            response_class, EventSourceResponse
         ):
-            return super().api_route(
-                path,
-                raises=raises,
-                http_statuses=http_statuses,
-                response=response,
-                idempotent=idempotent,
-                requires=requires,
-                **kwargs,
+            raise ConfigurationError(
+                "Declare event streams with @router.sse.get(), @router.sse.post() "
+                "or @router.sse.api_route() instead of "
+                "response_class=EventSourceResponse"
             )
-        if idempotent is not False:
-            raise ConfigurationError("idempotent is unavailable for event streams")
-        if response is not None:
-            raise ResponseConfigurationError(
-                f"event stream {path!r} infers its event contract; remove response="
-            )
+        return super().api_route(
+            path,
+            raises=raises,
+            http_statuses=http_statuses,
+            response=response,
+            idempotent=idempotent,
+            requires=requires,
+            **kwargs,
+        )
+
+    def _sse_route[CallableT: Callable[..., Any]](
+        self,
+        path: str,
+        *,
+        raises: Sequence[AnyError] = (),
+        http_statuses: Sequence[int] = (),
+        requires: Requirements = (),
+        **kwargs: Unpack[NativeAPIRouteKwargs],
+    ) -> Callable[[CallableT], CallableT]:
         from fastapi_canon.sse.streams import stream_endpoint, stream_operations  # noqa: PLC0415 -- load the transport only when used
 
         local = normalize_raises(raises, parameter="raises")

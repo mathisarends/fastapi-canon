@@ -1,7 +1,6 @@
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
-from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
 from fastapi_canon import (
@@ -55,9 +54,8 @@ async def get(project: Inject[Project]) -> Project:
     return project
 
 
-@router.get(
+@router.sse.get(
     "/projects/{project_id}/events",
-    response_class=EventSourceResponse,
     tags=["projects"],
     requires=accessible_project,
     raises=[project_missing],

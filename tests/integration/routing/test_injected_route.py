@@ -6,7 +6,6 @@ import pytest
 from dishka import Provider, Scope, make_async_container, provide
 from dishka.integrations.fastapi import DishkaRoute, FromDishka, inject, setup_dishka
 from fastapi import Depends, FastAPI, Request
-from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 
@@ -109,7 +108,7 @@ def test_sse_generators_resolve_injected_parameters_without_inject() -> None:
     lifecycle = Lifecycle()
     router = Router()
 
-    @router.get("/events", response_class=EventSourceResponse)
+    @router.sse.get("/events")
     async def events(clock: Inject[Clock]) -> AsyncIterator[str]:
         yield clock.now()
 
@@ -171,9 +170,7 @@ def test_sse_reuses_an_annotated_request(injected: bool) -> None:
     ) -> AsyncIterator[str]:
         yield f"{request.url.path} at {clock.now()}"
 
-    router.get("/events", response_class=EventSourceResponse)(
-        with_clock if injected else plain
-    )
+    router.sse.get("/events")(with_clock if injected else plain)
     app = compose(router, Lifecycle())
     with TestClient(app) as client:
         response = client.get("/events")
@@ -244,14 +241,14 @@ def register_reader(router: Router, kind: str) -> None:
                 return f"{item_id}:{store.identifier}:{store is same}"
         case "sse-async":
 
-            @router.get("/{item_id}", response_class=EventSourceResponse)
+            @router.sse.get("/{item_id}")
             async def read(
                 item_id: int, store: Inject[Store], same: FromDishka[Store]
             ) -> AsyncIterator[str]:
                 yield f"{item_id}:{store.identifier}:{store is same}"
         case "sse-sync":
 
-            @router.get("/{item_id}", response_class=EventSourceResponse)
+            @router.sse.get("/{item_id}")
             def read(
                 item_id: int, store: Inject[Store], same: FromDishka[Store]
             ) -> Iterator[str]:

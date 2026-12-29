@@ -2,7 +2,6 @@ from collections.abc import AsyncIterator
 from typing import Literal
 
 from fastapi import FastAPI
-from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
 from fastapi_canon import Composition, Feature, Router
@@ -54,7 +53,7 @@ async def adopt(envelope: Envelope) -> list[str]:
     return _names(envelope)
 
 
-@router.post("/animal/events", response_class=EventSourceResponse)
+@router.sse.post("/animal/events")
 async def adopted(envelope: Envelope) -> AsyncIterator[list[str]]:
     yield _names(envelope)
 

@@ -6,7 +6,6 @@ import pytest
 from dishka import Provider, Scope
 from fastapi import APIRouter, Body, Depends, FastAPI, File, UploadFile
 from fastapi.responses import HTMLResponse
-from fastapi.sse import EventSourceResponse
 from httpx import ASGITransport, AsyncClient
 
 from fastapi_canon import (
@@ -116,7 +115,7 @@ async def test_binary_body_delivers_bytes_and_aliased_forms(
 async def test_event_stream_receives_the_whole_binary_body() -> None:
     router = Router()
 
-    @router.post("/scans", max_body_size=8, response_class=EventSourceResponse)
+    @router.sse.post("/scans", max_body_size=8)
     async def scan(data: BytesAlias) -> AsyncIterator[int]:
         yield len(data)
 

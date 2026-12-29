@@ -15,7 +15,7 @@ import fastapi_canon.cli as canon_cli
         (
             "sse",
             "Router",
-            "get('/', response_class=EventSourceResponse)",
+            "sse.get('/')",
             "yield 1\n    raise Missing()",
         ),
         ("websocket", "Router", "ws.method()", "raise Missing()"),
@@ -41,7 +41,6 @@ def test_reexported_router_keeps_its_error_contract(
     (package / "router.py").write_text(
         dedent(f"""
 from collections.abc import AsyncIterator
-from fastapi.sse import EventSourceResponse
 from fastapi_canon import Router, Error, Feature
 
 raise RuntimeError('Application source must not be imported')

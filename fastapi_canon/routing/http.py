@@ -85,13 +85,19 @@ class HttpRouterKwargs(FastAPIRouterKwargs[RouteDependency], total=False):
     requires: Requirements
 
 
-class _RouteKwargs[DependencyT](OpenAPIKwargs[DependencyT], total=False):
-    response_model: Any
+class RouteOptions[DependencyT](OpenAPIKwargs[DependencyT], total=False):
     status_code: int | None
     summary: str | None
     description: str | None
     response_description: str
     operation_id: str | None
+    name: str | None
+    # smelt: ignore-next[typing/untyped-dict-field] -- FastAPI's openapi_extra
+    openapi_extra: dict[str, Any] | None
+
+
+class _RouteKwargs[DependencyT](RouteOptions[DependencyT], total=False):
+    response_model: Any
     response_model_include: IncEx | None
     response_model_exclude: IncEx | None
     response_model_by_alias: bool
@@ -99,9 +105,6 @@ class _RouteKwargs[DependencyT](OpenAPIKwargs[DependencyT], total=False):
     response_model_exclude_defaults: bool
     response_model_exclude_none: bool
     response_class: type[Response]
-    name: str | None
-    # smelt: ignore-next[typing/untyped-dict-field] -- FastAPI's openapi_extra
-    openapi_extra: dict[str, Any] | None
 
 
 class NativeRouteKwargs(_RouteKwargs[RouteDependency]):

@@ -6,6 +6,7 @@ from typing import Any
 
 import pytest
 from fastapi import APIRouter
+from fastapi.responses import JSONResponse
 from fastapi.routing import APIRoute
 from fastapi.sse import EventSourceResponse
 
@@ -57,9 +58,24 @@ def test_http_idempotence_requires_an_explicit_boolean() -> None:
         Router().put("/", openapi_extra={"x-canon-idempotent": True})
 
 
+@pytest.mark.parametrize("method", ["get", "post", "api_route"])
+def test_http_declarations_direct_event_streams_to_sse(method: str) -> None:
+    router = Router()
+    with pytest.raises(ConfigurationError, match=f"router.sse.{method}"):
+        getattr(router, method)("/", response_class=EventSourceResponse)
+    assert router.routes == []
+
+
+def test_sse_rejects_non_event_response_classes() -> None:
+    options: dict[str, Any] = {"response_class": JSONResponse}
+    with pytest.raises(ConfigurationError, match="EventSourceResponse"):
+        Router().sse.post("/", **options)
+
+
 def test_event_streams_cannot_opt_in_to_http_retries() -> None:
+    options: dict[str, Any] = {"idempotent": True}
     with pytest.raises(ConfigurationError, match="idempotent"):
-        Router().get("/", response_class=EventSourceResponse, idempotent=True)
+        Router().sse.get("/", **options)
 
 
 def test_router_accepts_canon_and_native_settings() -> None:

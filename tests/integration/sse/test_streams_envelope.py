@@ -4,7 +4,7 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
-from fastapi.sse import EventSourceResponse, ServerSentEvent
+from fastapi.sse import ServerSentEvent
 from fastapi.testclient import TestClient
 
 from fastapi_canon import Composition, Event, Router
@@ -78,13 +78,13 @@ def test_reject_bare_and_ambiguous_envelopes() -> None:
     router = Router()
     with pytest.raises(ConfigurationError, match="concrete"):
 
-        @router.get("/any", response_class=EventSourceResponse)
+        @router.sse.get("/any")
         async def untyped() -> AsyncIterator[Event[Any]]:
             yield Event(data=1)
 
     with pytest.raises(ConfigurationError, match="concrete"):
 
-        @router.get("/mixed", response_class=EventSourceResponse)
+        @router.sse.get("/mixed")
         async def mixed() -> AsyncIterator[Event[str] | int]:
             yield 1
 
@@ -98,7 +98,7 @@ def test_bad_envelope_metadata_ends_with_problem(
 ) -> None:
     router = Router()
 
-    @router.get("/events", response_class=EventSourceResponse)
+    @router.sse.get("/events")
     def events() -> Iterator[Event[DoneEvent]]:
         yield Event(data=DoneEvent(type="done", count=2), event=name, id=position)
 
@@ -115,7 +115,7 @@ def test_generic_alias_preserves_event_metadata_and_payload_schema() -> None:
     type Frame[T] = Event[T]
     router = Router()
 
-    @router.get("/events", response_class=EventSourceResponse)
+    @router.sse.get("/events")
     async def events() -> AsyncIterator[Frame[DoneEvent]]:
         yield Event(data=DoneEvent(type="done", count=4), event="done", id="17")
 
@@ -139,7 +139,7 @@ def test_alias_and_raw_frames_share_the_declared_business_schema() -> None:
     type Snapshot = Event[DoneEvent]
     router = Router()
 
-    @router.get("/events", response_class=EventSourceResponse)
+    @router.sse.get("/events")
     def events() -> Iterator[Snapshot | ServerSentEvent]:
         yield ServerSentEvent(data=DoneEvent(type="done", count=4), id="start")
         yield Event(data=DoneEvent(type="done", count=5))

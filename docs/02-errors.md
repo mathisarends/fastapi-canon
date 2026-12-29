@@ -112,7 +112,7 @@ project = Router(
 async def get_project(project_id: int) -> Project: ...
 
 
-@project.get("/events", response_class=EventSourceResponse)
+@project.sse.get("/events")
 async def events(project_id: int) -> AsyncIterator[ProjectEvent]: ...
 
 

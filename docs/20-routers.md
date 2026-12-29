@@ -3,7 +3,7 @@
 | Declaration | Endpoint behavior |
 | --- | --- |
 | `@router.get(...)`, `post(...)`, etc. | HTTP with Canon error/success contracts |
-| `@router.get(..., response_class=EventSourceResponse)` | Typed HTTP event stream, terminal problems and completion |
+| `@router.sse.get(...)`, `@router.sse.post(...)` | Typed HTTP event stream, terminal problems and completion |
 | `@router.ws.method()`, `@router.ws.stream()` | JSON-RPC methods and message streams over one WebSocket |
 | `@router.stream(path)` | A binary stream on its own WebSocket; the signature sets the direction |
 | `@router.socket(path)` | A typed or raw message socket on its own WebSocket |

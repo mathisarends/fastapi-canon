@@ -3,7 +3,6 @@ from enum import StrEnum
 from typing import Literal
 
 from fastapi import FastAPI
-from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
 from fastapi_canon import Composition, Feature, Router
@@ -34,9 +33,7 @@ async def run(search: Search, sort: Sort = Sort.ASCENDING) -> dict[Sort, Search]
     return {sort: search}
 
 
-@router.post(
-    "/events", operation_id="searches.events", response_class=EventSourceResponse
-)
+@router.sse.post("/events", operation_id="searches.events")
 async def events(search: Search, sort: Sort) -> AsyncIterator[Search]:
     yield search
 
