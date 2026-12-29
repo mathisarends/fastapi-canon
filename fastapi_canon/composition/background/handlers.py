@@ -20,6 +20,12 @@ from typing import Any, Concatenate
 from dishka import AsyncContainer, Scope
 from fastapi import APIRouter, FastAPI
 
+from fastapi_canon.composition.lifespans import ApplicationLifespan
+from fastapi_canon.composition.settings import (
+    sequence_items,
+    single_line_name,
+    unique_instances,
+)
 from fastapi_canon.errors import (
     ConfigurationError,
     FeatureConfigurationError,
@@ -27,7 +33,6 @@ from fastapi_canon.errors import (
 from fastapi_canon.logging import jobs
 from fastapi_canon.routing import keyword_decorator
 
-from .background_shutdown import BackgroundShutdown, Shutdown
 from .invocation import (
     Invocation,
     Option,
@@ -42,8 +47,7 @@ from .invocation import (
     wakeup_invocation,
 )
 from .leadership import DeclaredLeadership, Leadership
-from .lifespans import ApplicationLifespan
-from .settings import sequence_items, single_line_name, unique_instances
+from .shutdown import BackgroundShutdown, Shutdown
 from .worker_exit import WorkerExit
 
 logger = logging.getLogger(__name__)

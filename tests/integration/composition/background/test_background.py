@@ -594,7 +594,7 @@ async def test_shutdown_returns_an_unfinished_event_to_the_source(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(
-        logging.INFO, logger="fastapi_canon.composition.background_shutdown"
+        logging.INFO, logger="fastapi_canon.composition.background.shutdown"
     )
     started = asyncio.Event()
     history: list[str] = []
@@ -630,7 +630,7 @@ async def test_zero_grace_cancels_passes_in_every_group(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(
-        logging.INFO, logger="fastapi_canon.composition.background_shutdown"
+        logging.INFO, logger="fastapi_canon.composition.background.shutdown"
     )
     reports = Background()
     mail = Background()
@@ -1066,7 +1066,9 @@ async def test_interval_and_concurrency_are_read_from_injected_settings() -> Non
 async def test_option_returning_none_disables_only_its_handler(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    caplog.set_level(logging.INFO, logger="fastapi_canon.composition.background")
+    caplog.set_level(
+        logging.INFO, logger="fastapi_canon.composition.background.handlers"
+    )
     background = Background()
     started: list[str] = []
     ran = asyncio.Event()

@@ -9,15 +9,15 @@ from typing import Any, Literal
 
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 
+from fastapi_canon.composition.lifespans import callable_injection, read_signature
+from fastapi_canon.composition.scopes import background_dependency_available
 from fastapi_canon.errors import (
     ConfigurationError,
     ContainerUnavailableError,
     FeatureConfigurationError,
 )
 
-from .background_shutdown import Shutdown
-from .lifespans import callable_injection, read_signature
-from .scopes import background_dependency_available
+from .shutdown import Shutdown
 
 type Role = Literal["source", "handler", "wakeup", "option"]
 type Option[T] = T | Callable[..., T | None]
