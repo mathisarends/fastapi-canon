@@ -8,6 +8,7 @@ from types import MappingProxyType
 from typing import cast, get_type_hints
 
 from pydantic import BaseModel, ValidationError
+from pydantic.alias_generators import to_snake
 
 from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.validation import is_single_line
@@ -333,3 +334,43 @@ def validate_header_name(name: object, *, path: str) -> str:
         msg = f"{path} must not define the managed response header {name!r}"
         raise ErrorConfigurationError(msg)
     return name
+
+
+def _inferred_code(error: object) -> str:
+    if not isinstance(error, type) or not issubclass(error, Exception):
+        raise ErrorConfigurationError("error must be an Exception subclass")
+    return to_snake(error.__name__.removesuffix("Error"))
+
+
+@dataclass(frozen=True, slots=True)
+class _Category:
+    status: int
+
+    def __call__[E: Exception](
+        self,
+        error: type[E],
+        *,
+        code: str | None = None,
+        title: str | None = None,
+        detail: Detail[E] = None,
+        extensions: Extensions[E] = None,
+        extensions_model: type[BaseModel] | None = None,
+    ) -> Error[E]:
+        return Error(
+            error=error,
+            status=self.status,
+            code=_inferred_code(error) if code is None else code,
+            title=title,
+            detail=detail,
+            extensions=extensions,
+            extensions_model=extensions_model,
+        )
+
+
+InvalidArgument = _Category(422)
+Unauthenticated = _Category(401)
+Forbidden = _Category(403)
+NotFound = _Category(404)
+Conflict = _Category(409)
+RateLimited = _Category(429)
+Unavailable = _Category(503)

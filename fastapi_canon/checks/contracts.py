@@ -19,8 +19,15 @@ from .analysis import (
     UnknownValue,
 )
 from .declarations import Dependency, SymbolValue
-from .source import CallRegistration, SourceDefinition, SourceIndex
+from .source import (
+    ERROR_CATEGORIES,
+    ERROR_DECLARATIONS,
+    CallRegistration,
+    SourceDefinition,
+    SourceIndex,
+)
 from .syntax import (
+    is_docstring,
     keyword_value,
     parameter_defaults,
     parsed_annotation,
@@ -65,8 +72,6 @@ _HANDLER_OWNERS = {
 }
 _GAPS = frozenset({"CAN001", "CAN002"})
 _EVENT_STREAM_RESPONSES = frozenset({"fastapi.sse.EventSourceResponse"})
-_ERROR = "fastapi_canon.Error"
-_ERRORS = frozenset({_ERROR, "fastapi_canon.error.error.Error"})
 _DEPENDENCIES = {
     "fastapi.Depends",
     "fastapi.params.Depends",
@@ -212,7 +217,13 @@ def _router_operations(owners: frozenset[str]) -> str | None:
     return None
 
 
-def _error_class(node: ast.Call) -> ast.expr | None:
+def _error_class(node: ast.Call, constructor: str) -> ast.expr | None:
+    if (
+        constructor in ERROR_CATEGORIES
+        and len(node.args) == 1
+        and keyword_value(node, "error") is None
+    ):
+        return node.args[0]
     if node.args or keyword_value(node, "exception") is not None:
         return None
     return keyword_value(node, "error")
@@ -857,10 +868,11 @@ class CheckContracts:
         if (
             identity is None
             or not isinstance(definition, ast.Call)
-            or self.source.resolve(definition.func, scope) not in _ERRORS
+            or (constructor := self.source.resolve(definition.func, scope))
+            not in ERROR_DECLARATIONS
         ):
             return None
-        exception_node = _error_class(definition)
+        exception_node = _error_class(definition, constructor)
         exception = (
             self.source.resolve(exception_node, scope) if exception_node else None
         )
@@ -889,8 +901,7 @@ class CheckContracts:
                     self._gates(element, owner, operation, declared=declared, seen=seen)
                 )
             return flow
-        name = self.source.resolve(value, scope)
-        predicate = self.source.definition(name or "")
+        predicate = self._gate_predicate(value, scope)
         gate = self._gate_decorator(predicate) if predicate is not None else None
         if predicate is None or gate is None:
             self._unknown(operation, f"unresolved gate: {ast.unparse(node)}")
@@ -918,6 +929,45 @@ class CheckContracts:
         )
         flow.extend(self._dependencies(predicate, transport=operation.transport))
         return flow
+
+    def _gate_predicate(self, value: ast.expr, module: str) -> SourceDefinition | None:
+        target = value.func if isinstance(value, ast.Call) else value
+        definition = self.source.definition(self.source.resolve(target, module) or "")
+        if definition is None or not isinstance(value, ast.Call):
+            return definition
+        factory = definition.node
+        if (
+            not isinstance(factory, ast.FunctionDef)
+            or factory.decorator_list
+            or factory.returns is None
+        ):
+            return None
+        annotation = parsed_annotation(factory.returns)
+        if (
+            annotation is None
+            or self.source.resolve(annotation, definition.module)
+            != "fastapi_canon.Gate"
+        ):
+            return None
+        body = factory.body[1:] if is_docstring(factory.body[0]) else factory.body
+        match body:
+            case [
+                ast.FunctionDef() | ast.AsyncFunctionDef() as predicate,
+                ast.Return(value=ast.Name(id=name)),
+            ] if predicate.name == name and len(predicate.decorator_list) == 1:
+                parameters = {
+                    arg.arg
+                    for arg in ast.walk(factory.args)
+                    if isinstance(arg, ast.arg)
+                }
+                if any(
+                    isinstance(node, ast.Name) and node.id in parameters
+                    for node in ast.walk(predicate.decorator_list[0])
+                ):
+                    return None
+                return self.source.local_definition(predicate)
+            case _:
+                return None
 
     def _gate_decorator(self, predicate: SourceDefinition) -> ast.expr | None:
         if not isinstance(predicate.node, ast.FunctionDef | ast.AsyncFunctionDef):
@@ -954,13 +1004,20 @@ class CheckContracts:
             scope, definition = self.source.value(element, scope)
             if (
                 not isinstance(definition, ast.Call)
-                or self.source.resolve(definition.func, scope) not in _ERRORS
+                or (constructor := self.source.resolve(definition.func, scope))
+                not in ERROR_DECLARATIONS
             ):
                 self._unknown(
                     operation, f"unresolved Error definition: {ast.unparse(element)}"
                 )
                 continue
-            exception_node = _error_class(definition)
+            if (
+                identity is None
+                and isinstance(element, ast.Call)
+                and constructor in ERROR_CATEGORIES
+            ):
+                identity = ast.unparse(element)
+            exception_node = _error_class(definition, constructor)
             if exception_node is None:
                 self._unknown(
                     operation,
@@ -1187,7 +1244,6 @@ class CheckContracts:
                 if self.source.websocket_exception(
                     escape.exception
                 ) and operation.transport in {"http", "sse"}:
-                    origin = self.source.definitions[escape.trace[-1]]
                     operation.report(
                         _Diagnostic(
                             "CAN003",
@@ -1195,7 +1251,7 @@ class CheckContracts:
                                 "WebSocketException may escape an HTTP operation; "
                                 "transport narrowing is unresolved"
                             ),
-                            str(self.source.paths[origin.module]),
+                            self._origin_path(escape.trace[-1]),
                             escape.line,
                             escape.trace,
                         )
@@ -1240,12 +1296,11 @@ class CheckContracts:
                     "application catalog"
                 )
             )
-            origin = self.source.definitions[escape.trace[-1]]
             operation.report(
                 _Diagnostic(
                     code,
                     message,
-                    str(self.source.paths[origin.module]),
+                    self._origin_path(escape.trace[-1]),
                     escape.line,
                     escape.trace,
                 )
@@ -1262,6 +1317,11 @@ class CheckContracts:
             )
             if diagnostic not in operation.diagnostics:
                 operation.report(diagnostic)
+
+    def _origin_path(self, name: str) -> str:
+        origin = self.source.definition(name)
+        assert origin is not None
+        return str(self.source.paths[origin.module])
 
 
 def analyze_error_contracts(

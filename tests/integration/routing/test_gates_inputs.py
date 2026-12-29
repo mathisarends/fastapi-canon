@@ -216,3 +216,42 @@ def _app(router: Router) -> FastAPI:
     return Composition(features=[Feature(name="recordings", routers=[router])]).build(
         FastAPI()
     )
+
+
+@dataclass(frozen=True, slots=True)
+class Membership:
+    permissions: frozenset[str]
+
+
+@gate()
+def member(project_id: int) -> Membership:
+    return Membership(frozenset({"read"}) if project_id == 7 else frozenset())
+
+
+def can(action: str) -> Gate:
+    @gate(requires=member)
+    def check(membership: Inject[Membership]) -> bool:
+        return action in membership.permissions
+
+    return check
+
+
+def test_factory_binds_action_and_only_exposes_project_id() -> None:
+    router = Router(prefix="/projects/{project_id}")
+
+    @router.get("", requires=can("read"))
+    async def read() -> None:
+        pass
+
+    @router.delete("", requires=can("delete"))
+    async def delete() -> None:
+        pass
+
+    app = _app(router)
+    with TestClient(app) as client:
+        assert client.get("/projects/7").status_code == 200
+        assert client.delete("/projects/7").status_code == 403
+        assert client.get("/projects/8").status_code == 403
+    for operation in app.openapi()["paths"]["/projects/{project_id}"].values():
+        assert [p["name"] for p in operation["parameters"]] == ["project_id"]
+        assert "requestBody" not in operation

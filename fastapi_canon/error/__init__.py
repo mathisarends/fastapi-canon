@@ -2,6 +2,15 @@ from importlib import import_module
 from typing import TYPE_CHECKING
 
 from .contracts import AnyError, ErrorCatalog
+from .error import (
+    Conflict,
+    Forbidden,
+    InvalidArgument,
+    NotFound,
+    RateLimited,
+    Unauthenticated,
+    Unavailable,
+)
 from .problem import Problem
 
 if TYPE_CHECKING:
@@ -18,8 +27,15 @@ else:
 
 __all__ = [
     "AnyError",
+    "Conflict",
     "ErrorCatalog",
+    "Forbidden",
+    "InvalidArgument",
+    "NotFound",
     "Problem",
+    "RateLimited",
+    "Unauthenticated",
+    "Unavailable",
     "installed_catalog",
 ]
 

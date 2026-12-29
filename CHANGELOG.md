@@ -6,6 +6,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Run `fastapi-canon check errors src` for typed gate factories. Declare newly
+reported failures in `raises=` and remove obsolete `CAN003` reviews.
+
 Match job outcomes on `fastapi_canon.operations.jobs`. Keep using
 `fastapi_canon.operations` for stream and MCP records. Read the traceback
 from `exception` on `job.failed` and remove alerts on the duplicate periodic
@@ -15,6 +18,10 @@ task, consumer and listener messages. Failures before a run starts still use
 For background options, pass `settings=SettingsType` to `Background` and register
 an APP provider before using `jobs.settings.field`. Keep existing callables for
 computed values. Use `None` to disable a periodic job.
+
+When converting an existing mapping to `NotFound(MyError)` or another category,
+pass `code=` to preserve any published code that differs from the inferred one.
+Run `fastapi-canon check errors src` to check the mappings.
 
 ## 0.52.0 - 2026-12-28
 
