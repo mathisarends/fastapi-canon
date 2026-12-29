@@ -1,6 +1,5 @@
 from collections.abc import Callable
 from contextlib import nullcontext
-from contextvars import ContextVar
 from functools import wraps
 from time import perf_counter
 from typing import Any, cast
@@ -27,10 +26,9 @@ from .declarations import (
     instrumented_methods,
     sdk_providers,
 )
+from .operations import excluded
 
 type Registrations = Parts[Instrumentation]
-
-excluded: ContextVar[bool] = ContextVar("canon.telemetry.excluded", default=False)
 
 
 class PortTelemetry:

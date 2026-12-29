@@ -24,6 +24,7 @@ from fastapi_canon.errors import (
     ConfigurationError,
     FeatureConfigurationError,
 )
+from fastapi_canon.integration import OperationTracing, operation_tracing
 from fastapi_canon.logging import jobs
 from fastapi_canon.routing import keyword_decorator
 
@@ -399,8 +400,15 @@ class _Declaration:
         if concurrency is None or (delay is None) != (self.delay_seconds is None):
             logger.info("Background handler %s is disabled", self.handler.name)
             return None
+        tracing = await operation_tracing(container)
         return _Job(
-            self.handler, delay, self.wakeup, self.source, self.key, concurrency
+            self.handler,
+            delay,
+            self.wakeup,
+            self.source,
+            self.key,
+            concurrency,
+            tracing=tracing,
         )
 
 
@@ -412,10 +420,15 @@ class _Job:
     source: Invocation | None = None
     key: Callable[[Any], Hashable] | None = None
     concurrency: int = 1
+    tracing: OperationTracing | None = None
 
     @property
     def name(self) -> str:
         return self.handler.name
+
+    def begin(self, run: jobs.JobRun) -> None:
+        trace = self.tracing
+        run.start(trace.start("job", self.name, None) if trace is not None else None)
 
     async def run_restarting(
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown
@@ -475,7 +488,7 @@ class _Job:
     ) -> None:
         with shutdown.task():
             if self.delay_seconds is None:
-                run.start()
+                self.begin(run)
                 await self.handler.invoke(container)
                 return
             signal = asyncio.Event()
@@ -506,7 +519,7 @@ class _Job:
             with jobs.job_context(self.name) as run:
                 try:
                     with shutdown.operation():
-                        run.start()
+                        self.begin(run)
                         await self.invoke_scoped(container)
                 except Exception:
                     if not run.finish("error"):
@@ -562,7 +575,7 @@ class _Pump:
                 if item is None:
                     return
                 release.enter_context(self._shutdown.operation())
-                run.start()
+                self._job.begin(run)
                 if self._job.key is not None:
                     key = self._job.key(item)
                     if key in self._busy:

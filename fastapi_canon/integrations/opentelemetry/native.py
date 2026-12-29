@@ -18,7 +18,7 @@ from fastapi_canon.error.delivery import install_problem_observer
 from fastapi_canon.errors import FeatureConfigurationError
 
 from .declarations import Telemetry, sdk_providers
-from .ports import excluded
+from .operations import excluded
 
 _CONFIGURATION_FIELDS = frozenset(
     {
@@ -92,11 +92,7 @@ def _use_providers(app: FastAPI, options: Telemetry) -> None:
             "tracing": options.tracing,
             "metrics": options.metrics,
             "logs": options.logs,
-            "tracer_provider": (
-                _ProblemProvider(providers.tracer_provider)
-                if options.problem_details
-                else providers.tracer_provider
-            ),
+            "tracer_provider": _ServerProvider(providers.tracer_provider),
             "meter_provider": providers.meter_provider,
             "logger_provider": providers.logger_provider,
         }
@@ -105,7 +101,7 @@ def _use_providers(app: FastAPI, options: Telemetry) -> None:
 
 def _problem(scope: Scope, code: str, status: int) -> None:
     span = scope.get("_canon_server_span")
-    if isinstance(span, _ProblemSpan):
+    if isinstance(span, _ServerSpan):
         span.set_attribute("canon.problem.code", code)
         if status >= 500:
             span.problem = code
@@ -147,6 +143,10 @@ class _RequestContext:
             if skip or (http and not is_http_instrumentation_enabled())
             else trace.get_current_span()
         )
+        server_span = scope["_canon_server_span"]
+        if http and isinstance(server_span, _ServerSpan):
+            server_span.scope = scope
+            server_span.details = self.options.problem_details
         try:
             with suppress_instrumentation() if http and skip else nullcontext():
                 await self.app(scope, receive, send)
@@ -154,7 +154,7 @@ class _RequestContext:
             excluded.reset(exclusion)
 
 
-class _ProblemProvider(trace.TracerProvider):
+class _ServerProvider(trace.TracerProvider):
     def __init__(self, provider: trace.TracerProvider | None) -> None:
         self.provider = provider
 
@@ -166,7 +166,7 @@ class _ProblemProvider(trace.TracerProvider):
         schema_url: str | None = None,
         attributes: Mapping[str, Any] | None = None,
     ) -> trace.Tracer:
-        return _ProblemTracer(
+        return _ServerTracer(
             trace.get_tracer(
                 instrumenting_module_name,
                 instrumenting_library_version,
@@ -177,26 +177,44 @@ class _ProblemProvider(trace.TracerProvider):
         )
 
 
-class _ProblemTracer(trace.Tracer):
+class _ServerTracer(trace.Tracer):
     def __init__(self, tracer: trace.Tracer) -> None:
         self.tracer = tracer
 
     # smelt: ignore-next[typing/implicit-keyword-contract] -- OpenTelemetry Tracer.start_span signature
     def start_span(self, *args: Any, **kwargs: Any) -> Span:
-        span = self.tracer.start_span(*args, **kwargs)
         kind = kwargs.get("kind", args[2] if len(args) > 2 else SpanKind.INTERNAL)
-        return _ProblemSpan(span) if kind == SpanKind.SERVER else span
+        if kind == SpanKind.SERVER and kwargs.get("attributes"):
+            kwargs["attributes"] = {
+                key: value
+                for key, value in kwargs["attributes"].items()
+                if key not in {"url.path", "url.query"}
+            }
+        span = self.tracer.start_span(*args, **kwargs)
+        return _ServerSpan(span) if kind == SpanKind.SERVER else span
 
     def start_as_current_span(self, *args: Any, **kwargs: Any) -> Any:
         return self.tracer.start_as_current_span(*args, **kwargs)
 
 
-class _ProblemSpan(Span):
+class _ServerSpan(Span):
     def __init__(self, span: Span) -> None:
         self.span = span
         self.problem: str | None = None
+        self.scope: Scope | None = None
+        self.details = True
 
     def end(self, end_time: int | None = None) -> None:
+        scope, self.scope = self.scope, None
+        if scope is not None and (outcome := scope.get("_canon_stream_outcome")):
+            self.span.set_attribute(
+                "canon.stream.outcome", "cancelled" if outcome == "aborted" else outcome
+            )
+            if outcome == "error":
+                self.span.set_status(StatusCode.ERROR)
+                if self.details and (code := scope.get("_canon_stream_code")):
+                    self.problem = code
+                    self.span.set_attribute("canon.problem.code", code)
         if self.problem is not None:
             self.span.set_attribute("error.type", self.problem)
         self.span.end(end_time)

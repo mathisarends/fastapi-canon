@@ -23,6 +23,7 @@ from fastapi_canon.integration import (
     ErrorLookup,
     Installer,
     IntegrationContext,
+    OperationTracing,
     Parts,
     ProviderContext,
     TelemetryIntegration,
@@ -145,6 +146,8 @@ class Telemetry(TelemetryIntegration):
     ) -> Provider:
 
         provider = Provider(component=component)
+        if component == "" and self.tracing and self.operation_spans:
+            provider.provide(_operations, scope=Scope.APP)
         if not callable(self.sdk):
             provider.provide(lambda: self, provides=Telemetry, scope=Scope.APP)
             return provider
@@ -199,7 +202,11 @@ class Telemetry(TelemetryIntegration):
         resources = self._resource_providers(context.providers)
         components = dict.fromkeys(
             (
-                *([""] if callable(self.sdk) else []),
+                *(
+                    [""]
+                    if callable(self.sdk) or (self.tracing and self.operation_spans)
+                    else []
+                ),
                 *(provider.component for provider in (*context.providers, *resources)),
             )
         )
@@ -345,6 +352,12 @@ def sdk_providers(options: Telemetry) -> SdkProviders:
             "when the SDK is a factory"
         )
     return options.sdk or SdkProviders()
+
+
+def _operations(options: Telemetry) -> OperationTracing:
+    from .operations import operation_spans  # noqa: PLC0415 -- optional OpenTelemetry
+
+    return operation_spans(sdk_providers(options).tracer_provider)
 
 
 def _instrumentation(part: Instrumentation | DeclaredPort) -> Instrumentation:

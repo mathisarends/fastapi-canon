@@ -7,7 +7,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, runtime_checkable
 
-from dishka import Scope
+from dishka import DependencyKey, Scope
 
 from .diagnostics import (
     CheckIssue,
@@ -20,7 +20,7 @@ from .errors import ConfigurationError
 from .service import Service
 
 if TYPE_CHECKING:
-    from dishka import AsyncContainer, DependencyKey, Provider
+    from dishka import AsyncContainer, Provider
     from dishka.dependency_source import Factory
     from fastapi import APIRouter, FastAPI
     from fastapi.params import Depends
@@ -86,6 +86,22 @@ class TelemetryIntegration(BuiltinIntegration):
         providers: Parts[Provider],  # noqa: ARG002 -- integrations override this hook
     ) -> Parts[type[Any]] | None:
         return None
+
+
+@dataclass(frozen=True, slots=True)
+class OperationTracing:
+    start: Callable[[str, str | None, object | None], Callable[[str], None] | None]
+
+
+async def operation_tracing(
+    container: AsyncContainer | None,
+) -> OperationTracing | None:
+    if container is None:
+        return None
+    key = DependencyKey(OperationTracing, "")
+    if dependency_factory(container, key, Scope.APP) is None:
+        return None
+    return await container.get(OperationTracing)
 
 
 class McpIntegration(BuiltinIntegration):

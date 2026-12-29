@@ -19,6 +19,10 @@ When converting an existing mapping to `NotFound(MyError)` or another category,
 pass `code=` to preserve any published code that differs from the inferred one.
 Run `fastapi-canon check errors src` to check the mappings.
 
+Group HTTP spans by `http.route`. Remove dashboard filters on raw
+`url.path` and `url.query`. Set `Telemetry(operation_spans=False)` to
+skip background, MCP and native FastAPI operation spans.
+
 ## 0.52.0 - 2026-12-28
 
 ### Breaking changes

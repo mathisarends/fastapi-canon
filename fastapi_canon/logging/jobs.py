@@ -23,12 +23,22 @@ def correlated_jobs(isolate: _Isolate) -> Iterator[None]:
 class JobRun:
     def __init__(self) -> None:
         self._started: float | None = None
+        self._end_span: Callable[[str], None] | None = None
 
-    def start(self) -> None:
+    def start(self, end_span: Callable[[str], None] | None = None) -> None:
+        self._end_span = end_span
         if _active is not None:
             self._started = perf_counter()
 
     def finish(self, outcome: str) -> bool:
+        end_span, self._end_span = self._end_span, None
+        try:
+            return self._record(outcome)
+        finally:
+            if end_span is not None:
+                end_span(outcome)
+
+    def _record(self, outcome: str) -> bool:
         if self._started is None:
             return False
         duration_ms = round((perf_counter() - self._started) * 1000, 2)
