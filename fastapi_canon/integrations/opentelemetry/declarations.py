@@ -30,14 +30,12 @@ from fastapi_canon.integration import (
 )
 from fastapi_canon.service import Service
 
+from .export import configured_sdk
 from .factories import takes_service
 from .listing import undeclared_ports
+from .sdk import SdkFactory, SdkProviders
 
 if TYPE_CHECKING:
-    from opentelemetry._logs import LoggerProvider
-    from opentelemetry.metrics import MeterProvider
-    from opentelemetry.trace import TracerProvider
-
     from fastapi_canon.websockets import ConnectionScope, Middleware, RequestScope
 
 
@@ -106,19 +104,6 @@ def _expected_exceptions(
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class SdkProviders:
-    tracer_provider: TracerProvider | None = None
-    meter_provider: MeterProvider | None = None
-    logger_provider: LoggerProvider | None = None
-
-
-type SdkFactory = (
-    Callable[[], AbstractContextManager[SdkProviders]]
-    | Callable[[Service], AbstractContextManager[SdkProviders]]
-)
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
 class Telemetry(TelemetryIntegration):
     exclude: Callable[[ASGIScope], bool] | None = None
     operation_spans: bool = True
@@ -134,6 +119,14 @@ class Telemetry(TelemetryIntegration):
 
     def __post_init__(self) -> None:
         self._validate_options()
+        if self.shutdown is None:
+            sdk = configured_sdk(
+                self.sdk,
+                tracing=self.tracing,
+                metrics=self.metrics or self.port_metrics,
+                logs=self.logs,
+            )
+            object.__setattr__(self, "sdk", sdk)
         object.__setattr__(self, "resources", _resources(self.resources))
 
     @classmethod

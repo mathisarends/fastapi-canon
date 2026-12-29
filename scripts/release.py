@@ -463,6 +463,7 @@ def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
             "[settings]",
             "[uploads]",
             "[otel]",
+            "[otel-otlp]",
             "[otel-httpx]",
             "[otel-sqlalchemy]",
             "[database]",
@@ -499,8 +500,10 @@ def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
             selected.extend(
                 f"--{name}" for name in ("codegen", "settings") if name in extras
             )
-            if extras & {"otel", "otel-httpx", "otel-sqlalchemy"}:
+            if extras & {"otel", "otel-otlp", "otel-httpx", "otel-sqlalchemy"}:
                 selected.append("--otel")
+            if "otel-otlp" in extras:
+                selected.append("--otlp")
             if "otel-httpx" in extras:
                 selected.append("--httpx")
             if "otel-sqlalchemy" in extras:

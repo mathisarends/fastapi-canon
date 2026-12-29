@@ -909,6 +909,11 @@ otel-httpx = [
     { name = "opentelemetry-instrumentation" },
     { name = "opentelemetry-instrumentation-httpx" },
 ]
+otel-otlp = [
+    { name = "opentelemetry-api" },
+    { name = "opentelemetry-exporter-otlp-proto-http" },
+    { name = "opentelemetry-instrumentation" },
+]
 otel-sqlalchemy = [
     { name = "opentelemetry-api" },
     { name = "opentelemetry-instrumentation" },
@@ -944,7 +949,7 @@ uploads = [
 dev = [
     { name = "alembic" },
     { name = "build" },
-    { name = "fastapi-canon", extra = ["codegen", "mcp", "mcp-tasks", "otel", "postgres", "settings", "sqlite", "sqlmodel", "uploads"] },
+    { name = "fastapi-canon", extra = ["codegen", "mcp", "mcp-tasks", "otel", "otel-otlp", "postgres", "settings", "sqlite", "sqlmodel", "uploads"] },
     { name = "fastapi-canon-reference", extra = ["otel"] },
     { name = "httpx" },
     { name = "httpx2" },
@@ -981,12 +986,14 @@ requires-dist = [
     { name = "fastapi-canon", extras = ["database"], marker = "extra == 'sqlmodel'", editable = "." },
     { name = "fastapi-canon", extras = ["mcp"], marker = "extra == 'mcp-tasks'", editable = "." },
     { name = "fastapi-canon", extras = ["otel"], marker = "extra == 'otel-httpx'", editable = "." },
+    { name = "fastapi-canon", extras = ["otel"], marker = "extra == 'otel-otlp'", editable = "." },
     { name = "fastapi-canon", extras = ["otel"], marker = "extra == 'otel-sqlalchemy'", editable = "." },
     { name = "fastmcp", marker = "extra == 'mcp'", specifier = ">=4.2.0,<5" },
     { name = "fastmcp", extras = ["tasks"], marker = "extra == 'mcp-tasks'", specifier = ">=4.2.0,<5" },
     { name = "jinja2", marker = "extra == 'codegen'", specifier = ">=3.1,<4" },
     { name = "jsonschema", marker = "extra == 'codegen'", specifier = ">=4.23,<5" },
     { name = "opentelemetry-api", marker = "extra == 'otel'", specifier = ">=1.40,<2" },
+    { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'otel-otlp'", specifier = ">=1.40,<2" },
     { name = "opentelemetry-instrumentation", marker = "extra == 'otel'", specifier = ">=0.61b0,<1" },
     { name = "opentelemetry-instrumentation-httpx", marker = "extra == 'otel-httpx'", specifier = ">=0.65b0,<1" },
     { name = "pydantic", specifier = ">=2.11.2,<3" },
@@ -1003,13 +1010,13 @@ requires-dist = [
     { name = "uvicorn", marker = "extra == 'server'", specifier = ">=0.53,<1" },
     { name = "websockets", marker = "extra == 'server'", specifier = ">=15" },
 ]
-provides-extras = ["settings", "uploads", "server", "database", "sqlite", "postgres", "sqlmodel", "otel", "otel-httpx", "otel-sqlalchemy", "codegen", "mcp", "mcp-tasks"]
+provides-extras = ["settings", "uploads", "server", "database", "sqlite", "postgres", "sqlmodel", "otel", "otel-otlp", "otel-httpx", "otel-sqlalchemy", "codegen", "mcp", "mcp-tasks"]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "alembic", specifier = ">=1.14,<2" },
     { name = "build", specifier = ">=1.2" },
-    { name = "fastapi-canon", extras = ["codegen", "mcp", "mcp-tasks", "otel", "postgres", "settings", "sqlite", "sqlmodel", "uploads"], editable = "." },
+    { name = "fastapi-canon", extras = ["codegen", "mcp", "mcp-tasks", "otel", "otel-otlp", "postgres", "settings", "sqlite", "sqlmodel", "uploads"], editable = "." },
     { name = "fastapi-canon-reference", extras = ["otel"], editable = "examples/reference-service" },
     { name = "httpx", specifier = ">=0.28" },
     { name = "httpx2", specifier = ">=2.13.1,<3" },
