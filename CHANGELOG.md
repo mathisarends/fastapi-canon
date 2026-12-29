@@ -15,6 +15,10 @@ from `exception` on `job.failed` and remove alerts on the duplicate periodic
 task, consumer and listener messages. Failures before a run starts still use
 `fastapi_canon.composition.background`.
 
+For background options, pass `settings=SettingsType` to `Background` and register
+an APP provider before using `jobs.settings.field`. Keep existing callables for
+computed values. Use `None` to disable a periodic job.
+
 When converting an existing mapping to `NotFound(MyError)` or another category,
 pass `code=` to preserve any published code that differs from the inferred one.
 Run `fastapi-canon check errors src` to check the mappings.
