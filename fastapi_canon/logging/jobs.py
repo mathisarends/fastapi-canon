@@ -23,21 +23,21 @@ def correlated_jobs(isolate: _Isolate, options: JobLogging) -> Iterator[None]:
 
 
 class JobRun:
-    def __init__(self, handler: object, options: JobLogging | None) -> None:
-        self._options = options
+    def __init__(self, handler: object) -> None:
+        self._options: JobLogging | None = None
         self._handler = handler
         self._started: float | None = None
 
     def start(self) -> None:
-        if self._options is not None:
+        if _active is not None:
+            self._options = _active[1]
             self._started = perf_counter()
 
     def finish(self, outcome: str) -> bool:
-        if self._started is None:
+        if self._started is None or self._options is None:
             return False
         duration_ms = (perf_counter() - self._started) * 1000
         self._started = None
-        assert self._options is not None
         threshold = self._options.slow_ms
         slow = threshold is not None and duration_ms >= threshold
         if (
@@ -74,7 +74,7 @@ def job_context(name: str, handler: object) -> Iterator[JobRun]:
         if active is None
         else active[0](job_name=name, job_id=uuid4().hex)
     )
-    run = JobRun(handler, active[1] if active else None)
+    run = JobRun(handler)
     with context:
         outcome = "cancelled"
         try:

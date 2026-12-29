@@ -85,7 +85,19 @@ from fastapi_canon.testing import (
 [Error mappings](02-errors.md)
 
 ```python
-from fastapi_canon.error import AnyError, ErrorCatalog, Problem, installed_catalog
+from fastapi_canon.error import (
+    AnyError,
+    Conflict,
+    ErrorCatalog,
+    Forbidden,
+    InvalidArgument,
+    NotFound,
+    Problem,
+    RateLimited,
+    Unauthenticated,
+    Unavailable,
+    installed_catalog,
+)
 ```
 
 [Exceptions](#canon-exceptions)
