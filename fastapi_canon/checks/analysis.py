@@ -1680,8 +1680,7 @@ class ContractAnalyzer:
         *,
         asynchronous: bool,
     ) -> UnknownValue | None:
-        if self.source.origin(node, function.module, env) is not None:
-            return None
+        library = self.source.origin(node, function.module, env) is not None
         protocol = (
             ("__aenter__", "__aexit__") if asynchronous else ("__enter__", "__exit__")
         )
@@ -1689,7 +1688,7 @@ class ContractAnalyzer:
             *self.source.candidates(protocol[0]),
             *self.source.candidates(protocol[1]),
         )
-        if not candidates:
+        if library or not candidates:
             return None
         message = _unknown_receiver(
             f"context manager {ast.unparse(node)}", node, candidates

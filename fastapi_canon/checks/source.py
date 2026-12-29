@@ -1776,7 +1776,8 @@ class SourceIndex:
             ):
                 self._index_provider_call(member.value, provider.module)
             elif definition is not None and self.provider_method(definition):
-                self._index_provider_method(definition)
+                assert isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef)
+                self._index_provider_method(member, definition)
 
     def _index_provider_call(self, call: ast.Call, module: str) -> None:
         kind = self.resolve(call.func, module)
@@ -1793,10 +1794,10 @@ class SourceIndex:
             values = [ValueSource(None, module, alias.library)]
         self._add_provided(port, values)
 
-    def _index_provider_method(self, definition: SourceDefinition) -> None:
-        node = definition.node
+    def _index_provider_method(
+        self, node: FunctionNode, definition: SourceDefinition
+    ) -> None:
         module = definition.module
-        assert isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
         decorator = next(
             (
                 item
