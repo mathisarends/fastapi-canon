@@ -37,7 +37,7 @@ class _RequestLogging:
             from .websockets import WebSocketLogging  # noqa: PLC0415 -- load logging parts only when used
 
             add_websocket_middleware(scope, WebSocketLogging(self._options))
-            with log_context():
+            with log_context(connection_id=uuid4().hex):
                 await self._app(scope, receive, send)
             return
         if scope["type"] != "http":

@@ -28,18 +28,17 @@ class WebSocketLogging(Middleware):
 
     @asynccontextmanager
     async def connection(self, scope: ConnectionScope) -> AsyncGenerator[None]:
-        with bound_contextvars(connection_id=uuid4().hex):
-            try:
-                yield
-            finally:
-                if scope.outcome is not None:
-                    endpoint = scope.endpoint
-                    operation = (
-                        route_name(endpoint)
-                        if isinstance(endpoint, (StreamEndpoint, SocketEndpoint))
-                        else None
-                    )
-                    self._record(endpoint.path, operation, scope.outcome)
+        try:
+            yield
+        finally:
+            if scope.outcome is not None:
+                endpoint = scope.endpoint
+                operation = (
+                    route_name(endpoint)
+                    if isinstance(endpoint, (StreamEndpoint, SocketEndpoint))
+                    else None
+                )
+                self._record(endpoint.path, operation, scope.outcome)
 
     @asynccontextmanager
     async def request(self, scope: RequestScope) -> AsyncGenerator[None]:

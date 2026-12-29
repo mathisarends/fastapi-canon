@@ -6,8 +6,9 @@ from textwrap import dedent
 
 import pytest
 import structlog
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
+from starlette.types import ASGIApp, Receive, Scope, Send
 
 from examples.logging_workspace.api import app as orders_api
 from fastapi_canon import Composition, Feature, Router, Service
@@ -126,6 +127,57 @@ def test_standalone_command_can_still_write_logs_to_stdout(
     output = capsys.readouterr()
     assert output.err == ""
     assert json.loads(output.out)["event"] == "command.finished"
+
+
+def test_websocket_middleware_and_routes_share_one_id_per_connection(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    logger = structlog.stdlib.get_logger(__name__)
+    router = Router(namespace="orders")
+
+    class ObserveConnections:
+        def __init__(self, app: ASGIApp) -> None:
+            self.app = app
+
+        async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+            if scope["type"] == "websocket":
+                logger.info("socket.opened")
+            await self.app(scope, receive, send)
+
+    @router.ws.method()
+    async def count() -> int:
+        logger.info("orders.counted")
+        return 0
+
+    async def chat(websocket: WebSocket) -> None:
+        await websocket.accept()
+        logger.info("chat.opened")
+        await websocket.close()
+
+    app = FastAPI()
+    app.add_middleware(ObserveConnections)
+    app.add_api_websocket_route("/chat", chat)
+    Composition(
+        service="api",
+        features=[Feature(name="orders", routers=[router])],
+        logging=Logging(),
+    ).build(app)
+    with TestClient(app) as client:
+        with client.websocket_connect("/chat") as chat_socket:
+            assert chat_socket.receive()["type"] == "websocket.close"
+        with client.websocket_connect("/ws") as socket:
+            socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "orders.count"})
+            assert socket.receive_json()["result"] == 0
+    opened, chat_log, rpc, counted, request, closed = map(
+        json.loads, capsys.readouterr().err.splitlines()
+    )
+    assert opened["connection_id"] == chat_log["connection_id"] != rpc["connection_id"]
+    assert all(
+        record["connection_id"] == rpc["connection_id"]
+        for record in (counted, request, closed)
+    )
+    assert counted["request_id"] == request["request_id"]
+    assert all("request_id" not in record for record in (opened, chat_log, rpc, closed))
 
 
 def test_disabled_access_records_keep_request_and_connection_context(
