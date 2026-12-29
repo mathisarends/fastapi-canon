@@ -546,6 +546,25 @@ def test_logging_lifetime_is_shared_and_reversible(
     ]
 
 
+def test_concurrent_services_report_both_names() -> None:
+    logs = Logging()
+    with (
+        logs.activate("backend"),
+        pytest.raises(FeatureConfigurationError, match=r"backend.*browser"),
+        logs.activate("browser"),
+    ):
+        pytest.fail("A process can only log as one service at a time")
+
+
+def test_concurrent_configurations_identify_the_active_service() -> None:
+    with (
+        Logging().activate("backend"),
+        pytest.raises(FeatureConfigurationError, match=r"backend.*different.*settings"),
+        Logging(format="console").activate("backend"),
+    ):
+        pytest.fail("A service can only use one logging configuration at a time")
+
+
 def test_prebuilt_apps_use_their_own_logging_during_sequential_lifespans(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
