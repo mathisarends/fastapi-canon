@@ -7,6 +7,7 @@ from uuid import uuid4
 from .config import JobLogging
 
 type _Isolate = Callable[..., AbstractContextManager[None]]
+type StartObserver = Callable[[], Callable[[str], None] | None]
 
 JOB_LOGGER = "fastapi_canon.operations.jobs"
 _active: tuple[_Isolate, JobLogging] | None = None
@@ -27,13 +28,25 @@ class JobRun:
         self._options: JobLogging | None = None
         self._handler = handler
         self._started: float | None = None
+        self.on_start: StartObserver | None = None
+        self._on_finish: Callable[[str], None] | None = None
 
     def start(self) -> None:
+        if self.on_start is not None:
+            self._on_finish = self.on_start()
         if _active is not None:
             self._options = _active[1]
             self._started = perf_counter()
 
     def finish(self, outcome: str) -> bool:
+        on_finish, self._on_finish = self._on_finish, None
+        try:
+            return self._record(outcome)
+        finally:
+            if on_finish is not None:
+                on_finish(outcome)
+
+    def _record(self, outcome: str) -> bool:
         if self._started is None:
             return False
         assert self._options is not None

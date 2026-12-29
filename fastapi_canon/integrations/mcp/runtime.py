@@ -7,12 +7,15 @@ from typing import TYPE_CHECKING, Any
 from dishka import AsyncContainer
 from fastapi import APIRouter, FastAPI, Request
 from fastmcp import FastMCP
+from fastmcp.resources.template import match_uri_template
 from fastmcp.server.dependencies import get_http_request
 from fastmcp.server.middleware import Middleware, MiddlewareContext
+from fastmcp.telemetry import suppress_fastmcp_telemetry
 from starlette.routing import Match
-from starlette.types import Lifespan, Scope
+from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
 
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integration import McpTracing
 
 from .component_validation import ComponentValidation
 from .configuration import MOUNTED_ENDPOINT_PATH
@@ -82,6 +85,8 @@ def install_mcp(
     mcp_app = server.http_app(
         path=MOUNTED_ENDPOINT_PATH, stateless_http=options.stateless_http
     )
+    if McpTracing.available(container):
+        mcp_app.add_middleware(_OperationSpans)
     app.router.routes.extend(discovery)
     app.mount(path, mcp_app)
     if container is None:
@@ -173,6 +178,28 @@ def _with_application_container(
     return bound
 
 
+def _operation_names(
+    routed: Sequence[OperationSource],
+) -> tuple[set[tuple[McpKind, str]], tuple[str, ...]]:
+    names: set[tuple[McpKind, str]] = set()
+    templates: list[str] = []
+    for source in routed:
+        for operation in source.operations:
+            names.add((operation.kind, operation.name))
+            if operation.kind == "resource" and "{" in operation.name:
+                templates.append(operation.name)
+    return names, tuple(templates)
+
+
+class _OperationSpans:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        with suppress_fastmcp_telemetry():
+            await self.app(scope, receive, send)
+
+
 class _OperationScope(Middleware):
     def __init__(
         self,
@@ -182,9 +209,9 @@ class _OperationScope(Middleware):
     ) -> None:
         self._container = container
         self._app = app
-        self._names: set[tuple[McpKind, str]] = set()
-        for source in routed:
-            self._names.update((op.kind, op.name) for op in source.operations)
+        names, templates = _operation_names(routed)
+        self._names = names
+        self._templates = templates
 
     async def on_call_tool(
         self, context: MiddlewareContext[Any], call_next: Any
@@ -195,7 +222,11 @@ class _OperationScope(Middleware):
     async def on_read_resource(
         self, context: MiddlewareContext[Any], call_next: Any
     ) -> Any:
-        async with self._scope("resource", str(context.message.uri)):
+        async with self._scope(
+            "resource",
+            str(context.message.uri),
+            templates=self._templates,
+        ):
             return await call_next(context)
 
     async def on_get_prompt(
@@ -205,7 +236,9 @@ class _OperationScope(Middleware):
             return await call_next(context)
 
     @asynccontextmanager
-    async def _scope(self, kind: McpKind, name: str) -> AsyncGenerator[None]:
+    async def _scope(
+        self, kind: McpKind, name: str, *, templates: Sequence[str] = ()
+    ) -> AsyncGenerator[None]:
         try:
             request: Request | None = get_http_request()
         except RuntimeError:
@@ -214,6 +247,23 @@ class _OperationScope(Middleware):
             request.scope.get("_canon_request_id") if request is not None else None
         )
         operation = name if (kind, name) in self._names else None
-        with record_operation(request_id, kind, operation):
+        tracing = await McpTracing.resolve(self._container)
+        parent = (
+            request.scope.get("_canon_server_span") if request is not None else None
+        )
+        finish = None
+        if tracing is not None:
+            label = operation
+            if label is None and templates:
+                label = next(
+                    (
+                        uri
+                        for uri in templates
+                        if match_uri_template(name, uri) is not None
+                    ),
+                    None,
+                )
+            finish = tracing.start(f"mcp.{kind}", label, parent)
+        with record_operation(request_id, kind, operation, end_span=finish):
             async with operation_scope(self._container, request, app=self._app):
                 yield

@@ -30,6 +30,7 @@ from fastapi_canon.errors import (
     ConfigurationError,
     FeatureConfigurationError,
 )
+from fastapi_canon.integration import JobTracing
 from fastapi_canon.logging import jobs
 from fastapi_canon.routing import keyword_decorator
 
@@ -468,8 +469,20 @@ class _Declaration:
         if concurrency is None or (delay is None) != (self.delay_seconds is None):
             logger.info("Background handler %s is disabled", self.handler.name)
             return None
+        tracing = await JobTracing.resolve(container)
+        start_span = (
+            partial(tracing.start, "job", self.handler.name, None)
+            if tracing is not None
+            else None
+        )
         return _Job(
-            self.handler, delay, self.wakeup, self.source, self.key, concurrency
+            self.handler,
+            delay,
+            self.wakeup,
+            self.source,
+            self.key,
+            concurrency,
+            start_span=start_span,
         )
 
 
@@ -481,6 +494,7 @@ class _Job:
     source: Invocation | None = None
     key: Callable[[Any], Hashable] | None = None
     concurrency: int = 1
+    start_span: jobs.StartObserver | None = None
 
     @property
     def name(self) -> str:
@@ -542,6 +556,7 @@ class _Job:
         shutdown: BackgroundShutdown,
         run: jobs.JobRun,
     ) -> None:
+        run.on_start = self.start_span
         with shutdown.task():
             if self.delay_seconds is None:
                 assert isinstance(self.handler, Invocation)
@@ -579,6 +594,7 @@ class _Job:
             with jobs.job_context(self.name, self.handler.target) as run:
                 try:
                     with shutdown.operation():
+                        run.on_start = self.start_span
                         run.start()
                         await self.invoke_scoped(container, shutdown=shutdown.signal)
                 except Exception:
@@ -635,6 +651,7 @@ class _Pump:
                 if item is None:
                     return
                 release.enter_context(self._shutdown.operation())
+                run.on_start = self._job.start_span
                 run.start()
                 if self._job.key is not None:
                     key = self._job.key(item)
