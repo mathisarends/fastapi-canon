@@ -217,17 +217,21 @@ def _fields(declaration: type) -> Iterator[tuple[str, FieldInfo]]:
     if issubclass(declaration, BaseModel):
         yield from declaration.model_fields.items()
     elif is_dataclass(declaration):
-        if model_fields := getattr(declaration, "__pydantic_fields__", None):
-            yield from model_fields.items()
-            return
-        pending = set(fields(declaration))
-        for owner in reversed(declaration.__mro__):
-            if not is_dataclass(owner):
-                continue
-            own = [field for field in fields(owner) if field in pending]
-            if own:
-                pending.difference_update(own)
-                yield from _declared_fields(owner, own)
+        yield from _dataclass_fields(declaration)
+
+
+def _dataclass_fields(declaration: type[Any]) -> Iterator[tuple[str, FieldInfo]]:
+    if model_fields := getattr(declaration, "__pydantic_fields__", None):
+        yield from model_fields.items()
+        return
+    pending = set(fields(declaration))
+    for owner in reversed(declaration.__mro__):
+        if not is_dataclass(owner):
+            continue
+        own = [field for field in fields(owner) if field in pending]
+        if own:
+            pending.difference_update(own)
+            yield from _declared_fields(owner, own)
 
 
 def _declared_fields(

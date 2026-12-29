@@ -153,15 +153,7 @@ class Error[ExceptionT: Exception]:
                 msg = "extensions must be a mapping, callable, or None"
                 raise ErrorConfigurationError(msg)
             if model is None:
-                inferred = _returned_model(extensions)
-                if inferred is None:
-                    msg = (
-                        "callable extensions require extensions_model or a "
-                        "BaseModel return annotation"
-                    )
-                    raise ErrorConfigurationError(msg)
-                self._validate_extension_model(inferred)
-                object.__setattr__(self, "extensions_model", inferred)
+                self._infer_extension_model(extensions)
             return
 
         overlap = _RESERVED_MEMBERS.intersection(extensions)
@@ -183,6 +175,17 @@ class Error[ExceptionT: Exception]:
             )
             frozen_extensions = freeze_json_mapping(serialized, path="extensions")
         object.__setattr__(self, "extensions", frozen_extensions)
+
+    def _infer_extension_model(self, renderer: Callable[..., object]) -> None:
+        inferred = _returned_model(renderer)
+        if inferred is None:
+            msg = (
+                "callable extensions require extensions_model or a "
+                "BaseModel return annotation"
+            )
+            raise ErrorConfigurationError(msg)
+        self._validate_extension_model(inferred)
+        object.__setattr__(self, "extensions_model", inferred)
 
     def _validate_extension_model(self, model: builtins.type[BaseModel]) -> None:
         serialized_names = {
@@ -216,23 +219,7 @@ class Error[ExceptionT: Exception]:
                 )
 
         if openapi_headers is not None:
-            if not isinstance(openapi_headers, Mapping):
-                msg = "openapi_headers must be a mapping or None"
-                raise ErrorConfigurationError(msg)
-            for name, definition in openapi_headers.items():
-                header_name = validate_header_name(name, path="openapi_headers")
-                if not isinstance(definition, Mapping):
-                    msg = f"openapi_headers.{header_name} must be a mapping"
-                    raise ErrorConfigurationError(msg)
-                for documented in [
-                    known
-                    for known in definitions
-                    if known.lower() == header_name.lower()
-                ]:
-                    del definitions[documented]
-                definitions[header_name] = freeze_json_mapping(
-                    definition, path=f"openapi_headers.{header_name}"
-                )
+            definitions = _document_headers(definitions, openapi_headers)
         if definitions:
             object.__setattr__(self, "openapi_headers", MappingProxyType(definitions))
 
@@ -257,6 +244,28 @@ class Error[ExceptionT: Exception]:
                 "example",
                 freeze_json_mapping(example, path="example"),
             )
+
+
+def _document_headers(
+    inferred: Mapping[str, OpenAPIHeader], openapi_headers: object
+) -> dict[str, OpenAPIHeader]:
+    if not isinstance(openapi_headers, Mapping):
+        msg = "openapi_headers must be a mapping or None"
+        raise ErrorConfigurationError(msg)
+    definitions = dict(inferred)
+    for name, definition in openapi_headers.items():
+        header_name = validate_header_name(name, path="openapi_headers")
+        if not isinstance(definition, Mapping):
+            msg = f"openapi_headers.{header_name} must be a mapping"
+            raise ErrorConfigurationError(msg)
+        for documented in [
+            known for known in definitions if known.lower() == header_name.lower()
+        ]:
+            del definitions[documented]
+        definitions[header_name] = freeze_json_mapping(
+            definition, path=f"openapi_headers.{header_name}"
+        )
+    return definitions
 
 
 def freeze_json_mapping[KeyT, ValueT](
