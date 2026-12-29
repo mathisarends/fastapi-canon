@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import Any, Literal, cast
+from typing import Any, Literal, NamedTuple, cast
 
 from pydantic import JsonValue
 
@@ -129,18 +129,22 @@ class Declaration:
     type: Type
 
 
+class ComponentSchema(NamedTuple):
+    ref: str
+    schema: object
+
+
 class OpenApiTypes:
     def __init__(self, document: Document) -> None:
         self.document = document
-        self.names: dict[str, str] = {}
-        self.pending: dict[str, Document | bool] = {}
+        self.components: dict[str, ComponentSchema] = {}
 
     def declarations(self) -> tuple[Declaration, ...]:
         result: dict[str, Declaration] = {}
-        while todo := sorted(set(self.pending) - set(result)):
+        while todo := sorted(set(self.components) - set(result)):
             for name in todo:
                 result[name] = Declaration(
-                    name=name, type=self.parse(self.pending[name])
+                    name=name, type=self.parse(self.components[name].schema)
                 )
         return tuple(result[name] for name in sorted(result))
 
@@ -152,7 +156,7 @@ class OpenApiTypes:
         for uri, variant in http_problem_schemas(self.document, media_type, schema):
             yield uri, self.parse(variant)
 
-    def parse(self, schema: Any) -> Type:  # noqa: C901, PLR0911, PLR0912, PLR0915 -- one branch per schema form
+    def parse(self, schema: Any) -> Type:  # noqa: C901, PLR0911, PLR0912 -- one branch per schema form
         if schema is True or schema == {}:
             return Scalar(name="JsonValue")
         if schema is False:
@@ -161,39 +165,7 @@ class OpenApiTypes:
             raise ContractError(f"Expected a Schema Object, got {schema!r}")
         node = cast(Document, schema)
         if "$ref" in node:
-            ref: str = node["$ref"]
-            if not ref.startswith("#/components/schemas/"):
-                raise ContractError(
-                    f"Type references must point to components/schemas: {ref}"
-                )
-            ref_constraints = sorted(key for key in node if _ref_constraint(key))
-            if ref_constraints:
-                raise ContractError(
-                    f"Unsupported constraints alongside $ref {ref}: {ref_constraints}. "
-                    "Define a standalone schema containing the full restrictions."
-                )
-            target = resolve_pointer(self.document, ref)
-            if isinstance(target, dict):
-                resolve_ref(self.document, cast(Document, target))
-            name = schema_name(
-                ref.rsplit("/", 1)[-1].replace("~1", "/").replace("~0", "~")
-            )
-            if name == "JsonValue":
-                if target == {} or target is True:
-                    return Scalar(name="JsonValue")
-                raise ContractError(f"{ref} collides with the SDK's built-in JsonValue")
-            previous = self.names.get(name)
-            if previous is not None and previous != ref:
-                if previous.rsplit("/", 1)[-1] == ref.rsplit("/", 1)[-1] and json.dumps(
-                    self.pending[name], sort_keys=True
-                ) == json.dumps(target, sort_keys=True):
-                    return Reference(name=name)
-                raise ContractError(
-                    f"Schema name collision for {name}: {previous} and {ref}"
-                )
-            self.names[name] = ref
-            self.pending[name] = target
-            return Reference(name=name)
+            return self._reference(node)
         constraints = {
             "minLength": "min_length",
             "maxLength": "max_length",
@@ -311,6 +283,38 @@ class OpenApiTypes:
         }:
             return Scalar(name="JsonValue")
         raise ContractError(f"Unsupported or ambiguous JSON Schema: {node!r}")
+
+    def _reference(self, node: Document) -> Type:
+        ref: str = node["$ref"]
+        if not ref.startswith("#/components/schemas/"):
+            raise ContractError(
+                f"Type references must point to components/schemas: {ref}"
+            )
+        ref_constraints = sorted(key for key in node if _ref_constraint(key))
+        if ref_constraints:
+            raise ContractError(
+                f"Unsupported constraints alongside $ref {ref}: {ref_constraints}. "
+                "Define a standalone schema containing the full restrictions."
+            )
+        target = resolve_pointer(self.document, ref)
+        if isinstance(target, dict):
+            resolve_ref(self.document, cast(Document, target))
+        name = schema_name(ref.rsplit("/", 1)[-1].replace("~1", "/").replace("~0", "~"))
+        if name == "JsonValue":
+            if target == {} or target is True:
+                return Scalar(name="JsonValue")
+            raise ContractError(f"{ref} collides with the SDK's built-in JsonValue")
+        previous = self.components.get(name)
+        if previous is not None and previous.ref != ref:
+            if previous.ref.rsplit("/", 1)[-1] == ref.rsplit("/", 1)[-1] and json.dumps(
+                previous.schema, sort_keys=True
+            ) == json.dumps(target, sort_keys=True):
+                return Reference(name=name)
+            raise ContractError(
+                f"Schema name collision for {name}: {previous.ref} and {ref}"
+            )
+        self.components[name] = ComponentSchema(ref, target)
+        return Reference(name=name)
 
 
 def _literal(value: Any) -> LiteralType:

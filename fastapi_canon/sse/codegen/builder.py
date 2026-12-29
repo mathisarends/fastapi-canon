@@ -280,7 +280,9 @@ def build_ir(  # noqa: C901, PLR0912, PLR0915 -- one branch per operation form
     )
     contract = with_enums(Contract(tuple(operations), types.declarations(), schemes))
     if component_names is not None:
-        component_names.update((ref, name) for name, ref in types.names.items())
+        component_names.update(
+            (component.ref, name) for name, component in types.components.items()
+        )
     found = collect_diagnostics(document, contract, target)
     if diagnostics is None:
         emit_diagnostics(found)
@@ -324,7 +326,10 @@ def _parameter_type(
             )
         case Reference(name=name) if name not in seen:
             return _parameter_type(
-                types.parse(types.pending[name]), types, seen | {name}, arrays=arrays
+                types.parse(types.components[name].schema),
+                types,
+                seen | {name},
+                arrays=arrays,
             )
         case _:
             return False
