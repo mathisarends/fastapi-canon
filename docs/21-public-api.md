@@ -376,6 +376,7 @@ composition = Composition(service="tasks", integrations=[Audit()])
 ```console
 fastapi-canon serve --app module:app --port 8000
 fastapi-canon worker NAME --app module:app
+fastapi-canon run --composition module:scheduler
 fastapi-canon inspect --app module:app
 fastapi-canon check composition --composition module:composition
 fastapi-canon check errors src

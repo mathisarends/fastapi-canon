@@ -315,31 +315,38 @@ class BackgroundPlan:
             self._leadership.validate(container)
 
     def lifespan(self, container: AsyncContainer | None) -> ApplicationLifespan:
+        @asynccontextmanager
+        async def running(_app: FastAPI) -> AsyncGenerator[None]:
+            async with self.open(container):
+                yield
+
+        return running
+
+    @property
+    def failed(self) -> bool:
+        return self._worker_exit is not None and self._worker_exit.requested
+
+    @asynccontextmanager
+    async def open(self, container: AsyncContainer | None) -> AsyncGenerator[None]:
         worker_exit = self._worker_exit
         start: _Start = _Job.run_restarting
         if worker_exit is not None:
             start = partial(_Job.run_or_exit, worker_exit=worker_exit)
 
-        @asynccontextmanager
-        async def running(_app: FastAPI) -> AsyncGenerator[None]:
-            grace_seconds = await self._grace(container)
-            with nullcontext() if worker_exit is None else worker_exit.supervise():
-                if self._leadership is None:
-                    shutdown = BackgroundShutdown(grace_seconds)
-                    async with self._running(container, shutdown, start):
-                        yield
-                    return
-                term = self._lead(
-                    self._leadership, container, grace_seconds, start=start
-                )
-                leading = asyncio.create_task(term, name=self._leadership.name)
-                try:
+        grace_seconds = await self._grace(container)
+        with nullcontext() if worker_exit is None else worker_exit.supervise():
+            if self._leadership is None:
+                shutdown = BackgroundShutdown(grace_seconds)
+                async with self._running(container, shutdown, start):
                     yield
-                finally:
-                    leading.cancel()
-                    await asyncio.wait([leading])
-
-        return running
+                return
+            term = self._lead(self._leadership, container, grace_seconds, start=start)
+            leading = asyncio.create_task(term, name=self._leadership.name)
+            try:
+                yield
+            finally:
+                leading.cancel()
+                await asyncio.wait([leading])
 
     def finish(self) -> None:
         if self._worker_exit is not None:

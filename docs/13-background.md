@@ -21,9 +21,33 @@ app = composition.build(FastAPI())
 
 These groups start and stop with the API.
 
-## Declare workers
+## Run a standalone composition
 
-Each worker runs its groups in a separate process.
+```python
+scheduler = Composition(
+    service="scheduler",
+    features=[storage],
+    background=[dispatch, reaper],
+    logging=logs,
+)
+```
+
+```console
+fastapi-canon run --composition shop.scheduler:scheduler
+```
+
+Use APP providers, lifespans, database and telemetry without FastAPI.
+Allow five seconds to drain. For [leadership](#run-one-leader) or custom
+grace, replace `background=` with `workers=[Worker(...)]`.
+
+| Exit | Cause |
+| --- | --- |
+| 0 | Signal |
+| 1 | Listener or shutdown failure |
+| 2 | Invalid target |
+| 3 | Startup failure |
+
+## Declare workers
 
 ```python
 composition = Composition(
@@ -46,18 +70,15 @@ fastapi-canon worker runner --app shop.app:app
 fastapi-canon check composition --app shop.app:app
 ```
 
-Start one command per replica. Logs identify workers by name.
+Start one process per replica. Logs identify workers by name.
 
-| In a worker | Behavior |
+| Worker option | Effect |
 | --- | --- |
-| Feature routes, WebSockets, MCP, WebRTC | Not mounted |
-| Providers, integrations, middleware, feature lifespans | Same as in the API |
-| Worker without routers | No port, OpenAPI schema or docs |
-| `routers=[probes]` | `fastapi-canon worker NAME --port 8001` serves them with Uvicorn |
+| Default | API providers, integrations and lifespans. No feature routes or port. |
+| `routers=[probes]` | Serve probes with `--port 8001` |
 | `grace_seconds=` | Seconds (default 5), [field or callable](#read-options-from-settings) |
-| `check composition` | Adds one `workers.NAME` entry per worker |
-| Failed listener | SIGTERM-style shutdown, then exit code 1 |
-| A failed startup | Logged with [masked secrets](16-logging.md), then exit code 3 |
+| `check composition` | One `workers.NAME` entry per worker |
+| Startup failure | [Redact secrets](16-logging.md) and exit with code 3 |
 
 Test the app with `composition.worker("runner")`.
 
@@ -78,7 +99,7 @@ async def scheduler_lock(locks: Inject[Locks]) -> AsyncIterator[Lost]:
         yield lock.wait_until_lost
 ```
 
-When the yielded call returns or raises, groups stop and the worker reenters the context.
+When the yielded call returns or raises, drain jobs before reacquiring the lock.
 
 ## Declare a handler
 
@@ -116,10 +137,11 @@ async def welcome(event: UserCreated, send: Inject[SendWelcomeEmail]) -> None:
     await send(user_id=event.user_id)
 ```
 
-Acknowledge in `claim()` only after a normal exit. A failing handler raises there, and a retry
-runs all handlers again.
+Acknowledge on normal exit. Failure retries all handlers.
 
-Runnable: `uv run --frozen python -m examples.background.app`
+```console
+uv run --frozen python -m examples.background.app
+```
 
 ## Consume an existing queue
 
@@ -223,8 +245,7 @@ Let `CancelledError` propagate.
 
 ### Threads and subprocesses
 
-Cancellation cannot stop a thread; the process waits for it. Run blocking work in a
-subprocess:
+Threads delay shutdown. Use a subprocess for blocking work.
 
 ```python
 @background.consume(claim_render)
@@ -242,8 +263,7 @@ async def render(job: RenderJob) -> None:
 
 ## Scale across processes
 
-Every replica runs its groups, as does each process of `uvicorn --workers N`. Use atomic
-claims in the database or [one leader](#run-one-leader).
+Use atomic claims or [leadership](#run-one-leader) across replicas and Uvicorn processes.
 
 ---
 
