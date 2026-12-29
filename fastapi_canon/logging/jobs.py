@@ -34,8 +34,9 @@ class JobRun:
             self._started = perf_counter()
 
     def finish(self, outcome: str) -> bool:
-        if self._started is None or self._options is None:
+        if self._started is None:
             return False
+        assert self._options is not None
         duration_ms = (perf_counter() - self._started) * 1000
         self._started = None
         threshold = self._options.slow_ms

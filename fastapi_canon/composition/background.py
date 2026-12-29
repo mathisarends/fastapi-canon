@@ -173,12 +173,8 @@ class Background:
             concurrency=self._concurrency,
         )
 
-
-def registered_handlers(
-    groups: Sequence[Background],
-) -> Iterable[Callable[..., object]]:
-    for group in groups:
-        for declaration in group._plan():
+    def _registered_handlers(self) -> Iterable[Callable[..., object]]:
+        for declaration in self._jobs:
             if isinstance(declaration.handler, Invocation):
                 yield declaration.handler.target
 

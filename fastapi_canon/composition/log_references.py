@@ -1,11 +1,11 @@
 from collections.abc import Iterable, Sequence
+from itertools import chain
 
 from fastapi import APIRouter
 
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.websockets.endpoints import ENDPOINT_ATTRIBUTE, MethodEndpoint
 
-from .background import registered_handlers
 from .configuration import CompositionConfig
 from .operations import declared_endpoint, http_routes, websocket_routes
 
@@ -25,7 +25,7 @@ def check_references(composition: CompositionConfig, *routers: APIRouter) -> Non
         _check(
             "jobs",
             config.jobs.exclude_success,
-            registered_handlers(groups),
+            chain.from_iterable(group._registered_handlers() for group in groups),
         )
 
 
