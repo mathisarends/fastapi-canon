@@ -10,15 +10,29 @@ class ProjectMissing(Exception):
 ```
 
 ```python
-from fastapi_canon import Error
+from fastapi_canon.error import NotFound
 
 from app.domain.errors import ProjectMissing
 
-project_missing = Error(
-    error=ProjectMissing,
-    status=404,
-    code="project_missing",
-    detail="Choose another project.",
+project_missing = NotFound(ProjectMissing, detail="Choose another project.")
+```
+
+| Mapping | Status |
+| --- | --- |
+| InvalidArgument | 422 |
+| Unauthenticated | 401 |
+| Forbidden | 403 |
+| NotFound | 404 |
+| Conflict | 409 |
+| RateLimited | 429 |
+| Unavailable | 503 |
+
+Canon drops a trailing `Error` and converts the class name to snake_case.
+Keep the published code when renaming an exception.
+
+```python
+project_missing = NotFound(
+    ProjectNotFoundError, code="project_missing", detail="Choose another project."
 )
 ```
 
@@ -37,6 +51,8 @@ Clients receive [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html) Problem 
 Exception messages stay private. To describe one occurrence, pass a function:
 
 ```python
+from fastapi_canon import Error
+
 project_missing = Error(
     error=ProjectMissing,
     status=404,

@@ -12,6 +12,10 @@ from `exception` on `job.failed` and remove alerts on the duplicate periodic
 task, consumer and listener messages. Failures before a run starts still use
 `fastapi_canon.composition.background`.
 
+When converting an existing mapping to `NotFound(MyError)` or another category,
+pass `code=` to preserve any published code that differs from the inferred one.
+Run `fastapi-canon check errors src` to check the mappings.
+
 ## 0.52.0 - 2026-12-28
 
 ### Breaking changes

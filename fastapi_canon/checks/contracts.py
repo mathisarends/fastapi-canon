@@ -19,7 +19,13 @@ from .analysis import (
     UnknownValue,
 )
 from .declarations import Dependency, SymbolValue
-from .source import CallRegistration, SourceDefinition, SourceIndex
+from .source import (
+    ERROR_CATEGORIES,
+    ERROR_DECLARATIONS,
+    CallRegistration,
+    SourceDefinition,
+    SourceIndex,
+)
 from .syntax import (
     keyword_value,
     parameter_defaults,
@@ -65,8 +71,6 @@ _HANDLER_OWNERS = {
 }
 _GAPS = frozenset({"CAN001", "CAN002"})
 _EVENT_STREAM_RESPONSES = frozenset({"fastapi.sse.EventSourceResponse"})
-_ERROR = "fastapi_canon.Error"
-_ERRORS = frozenset({_ERROR, "fastapi_canon.error.error.Error"})
 _DEPENDENCIES = {
     "fastapi.Depends",
     "fastapi.params.Depends",
@@ -212,7 +216,13 @@ def _router_operations(owners: frozenset[str]) -> str | None:
     return None
 
 
-def _error_class(node: ast.Call) -> ast.expr | None:
+def _error_class(node: ast.Call, constructor: str) -> ast.expr | None:
+    if (
+        constructor in ERROR_CATEGORIES
+        and len(node.args) == 1
+        and keyword_value(node, "error") is None
+    ):
+        return node.args[0]
     if node.args or keyword_value(node, "exception") is not None:
         return None
     return keyword_value(node, "error")
@@ -857,10 +867,11 @@ class CheckContracts:
         if (
             identity is None
             or not isinstance(definition, ast.Call)
-            or self.source.resolve(definition.func, scope) not in _ERRORS
+            or (constructor := self.source.resolve(definition.func, scope))
+            not in ERROR_DECLARATIONS
         ):
             return None
-        exception_node = _error_class(definition)
+        exception_node = _error_class(definition, constructor)
         exception = (
             self.source.resolve(exception_node, scope) if exception_node else None
         )
@@ -954,13 +965,20 @@ class CheckContracts:
             scope, definition = self.source.value(element, scope)
             if (
                 not isinstance(definition, ast.Call)
-                or self.source.resolve(definition.func, scope) not in _ERRORS
+                or (constructor := self.source.resolve(definition.func, scope))
+                not in ERROR_DECLARATIONS
             ):
                 self._unknown(
                     operation, f"unresolved Error definition: {ast.unparse(element)}"
                 )
                 continue
-            exception_node = _error_class(definition)
+            if (
+                identity is None
+                and isinstance(element, ast.Call)
+                and constructor in ERROR_CATEGORIES
+            ):
+                identity = ast.unparse(element)
+            exception_node = _error_class(definition, constructor)
             if exception_node is None:
                 self._unknown(
                     operation,
