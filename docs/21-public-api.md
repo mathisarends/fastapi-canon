@@ -235,6 +235,7 @@ from fastapi_canon.integrations.opentelemetry import (
     SdkFactory,
     SdkProviders,
     console,
+    otlp,
     service_resource,
 )
 from fastapi_canon.integrations.opentelemetry.httpx import (
@@ -303,7 +304,7 @@ uv add "fastapi-canon[postgres,otel]~=0.52.0"
 | `settings` | Pydantic settings with log redaction |
 | `sqlite`, `postgres`, `sqlmodel` | Database drivers and SQLModel sessions |
 | `database` | SQLAlchemy without a driver |
-| `otel`, `otel-httpx`, `otel-sqlalchemy` | OpenTelemetry |
+| `otel`, `otel-otlp`, `otel-httpx`, `otel-sqlalchemy` | OpenTelemetry |
 | `mcp`, `mcp-tasks` | MCP and background tools |
 
 ## Canon exceptions

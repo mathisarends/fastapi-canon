@@ -9,6 +9,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 Run `fastapi-canon check errors src` for typed gate factories. Declare newly
 reported failures in `raises=` and remove obsolete `CAN003` reviews.
 
+With OTLP endpoints or `OTEL_*_EXPORTER=otlp`, install
+`fastapi-canon[otel-otlp]` and set `Composition(service=...)` for automatic
+OTLP/HTTP export. To keep using global providers in those environments,
+pass `Telemetry(sdk=SdkProviders())`.
+
 Match job outcomes on `fastapi_canon.operations.jobs`. Keep using
 `fastapi_canon.operations` for stream and MCP records. Read the traceback
 from `exception` on `job.failed` and remove alerts on the duplicate periodic

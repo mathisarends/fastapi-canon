@@ -43,38 +43,39 @@ app = Composition(
 
 ## Export with OTLP
 
-Install `opentelemetry-exporter-otlp-proto-http`.
+```console
+uv add "fastapi-canon[otel-otlp]"
+```
+
+```dotenv
+OTEL_EXPORTER_OTLP_ENDPOINT=http://collector:4318
+OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
+OTEL_TRACES_EXPORTER=otlp
+OTEL_METRICS_EXPORTER=otlp
+```
 
 ```python
-from collections.abc import Iterator
-from contextlib import contextmanager
-
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
-
-from fastapi_canon import Service
 from fastapi_canon.integrations import Telemetry
-from fastapi_canon.integrations.opentelemetry import (
-    SdkFactory,
-    SdkProviders,
-    service_resource,
-)
+from fastapi_canon.integrations.opentelemetry import otlp
 
+composition = Composition(service="tasks", telemetry=Telemetry())
 
-@contextmanager
-def otlp(service: Service) -> Iterator[SdkProviders]:
-    provider = TracerProvider(resource=service_resource(service))
-    provider.add_span_processor(BatchSpanProcessor(OTLPSpanExporter()))
-    try:
-        yield SdkProviders(tracer_provider=provider)
-    finally:
-        provider.shutdown()
-
-
-sdk: SdkFactory = otlp
-Telemetry(sdk=sdk)
+# Or set the collector base URL in code.
+telemetry = Telemetry(sdk=otlp(endpoint="http://collector:4318"))
 ```
+
+| Configuration | Export |
+| --- | --- |
+| No endpoint or exporter | Use existing global providers |
+| Base URL | Append `/v1/traces`, `/v1/metrics` and, with `logs=True`, `/v1/logs` |
+| `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Full traces URL. Likewise for metrics and logs. |
+| `OTEL_METRICS_EXPORTER=none` | Skip automatic metric export |
+| `OTEL_SDK_DISABLED=true` | Skip OTLP setup |
+| Explicit `sdk=` | Override automatic selection. A context manager can yield `SdkProviders` and close them on exit. |
+
+Supply `service=` for OTLP. Canon closes its providers when the composition stops.
+In a custom `SdkFactory`, pass `service_resource(service)` to your providers.
+Set credentials through `OTEL_EXPORTER_OTLP_HEADERS`.
 
 ## Trace outbound requests and queries
 
