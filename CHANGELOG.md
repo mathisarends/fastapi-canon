@@ -14,10 +14,15 @@ Match job outcomes on `fastapi_canon.operations.jobs`. Keep using
 from `exception` on `job.failed` and remove alerts on the duplicate periodic
 task, consumer and listener messages. Failures before a run starts still use
 `fastapi_canon.composition.background`.
+
 Keep existing route templates in `RequestLogging.exclude_success` or pass
 a single installed endpoint or WebSocket declaration. Use
 `JobLogging(exclude_success=[poll], slow_ms=2000)` for selected jobs and
 remove global logger overrides to keep slow successes visible.
+
+For background options, pass `settings=SettingsType` to `Background` and register
+an APP provider before using `jobs.settings.field`. Keep existing callables for
+computed values. Use `None` to disable a periodic job.
 
 When converting an existing mapping to `NotFound(MyError)` or another category,
 pass `code=` to preserve any published code that differs from the inferred one.

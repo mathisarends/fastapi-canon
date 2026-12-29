@@ -4,24 +4,73 @@ import asyncio
 import math
 from collections.abc import Callable
 from contextlib import asynccontextmanager
+from dataclasses import dataclass
 from inspect import isasyncgenfunction, iscoroutinefunction
-from typing import Any, Literal
+from typing import Any, Literal, cast
 
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 
+from fastapi_canon.composition.lifespans import callable_injection, read_signature
+from fastapi_canon.composition.scopes import background_dependency_available
 from fastapi_canon.errors import (
     ConfigurationError,
     ContainerUnavailableError,
     FeatureConfigurationError,
 )
 
-from .lifespans import callable_injection, read_signature
-from .scopes import background_dependency_available
+from .shutdown import Shutdown
 
 type Role = Literal["source", "handler", "wakeup", "option"]
 type Option[T] = T | Callable[..., T | None]
 
 _SYNCHRONOUS_ROLES = ("wakeup", "option")
+
+
+class _Fields:
+    def __init__(self, model: type[object]) -> None:
+        self._model = model
+
+    def __getattr__(self, name: str) -> Setting:
+        return Setting(self._model, name)
+
+
+def settings_fields[T](model: type[T] | None) -> T:
+    if not isinstance(model, type):
+        raise FeatureConfigurationError(
+            "Declare Background(settings=SettingsType) before using job settings"
+        )
+    return cast(T, _Fields(model))
+
+
+@dataclass(frozen=True, slots=True)
+class Setting:
+    model: type[object]
+    name: str
+    label: str = ""
+
+    def bound(self, label: str) -> Setting:
+        return Setting(
+            self.model, self.name, f"{label} from {self.model.__qualname__}.{self.name}"
+        )
+
+    def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
+        require_dependency(container, self.model, scope, label=self.label)
+
+    async def resolve[T: (int, float)](
+        self, container: AsyncContainer | None, check: Callable[[T], T]
+    ) -> T | None:
+        assert container is not None
+        settings = await container.get(self.model)
+        try:
+            value = getattr(settings, self.name)
+        except AttributeError:
+            raise FeatureConfigurationError(f"{self.label} is missing") from None
+        try:
+            return None if value is None else check(value)
+        except (ConfigurationError, TypeError, OverflowError):
+            raise FeatureConfigurationError(
+                f"{self.label} has an invalid value"
+            ) from None
 
 
 class Invocation:
@@ -42,25 +91,50 @@ class Invocation:
         self._target: Callable[..., Any] = (
             asynccontextmanager(target) if self.managed else target
         )
-        self._dependencies = bound_dependencies(
+        dependencies = bound_dependencies(
             target, label=self._label, positional=positional
         )
+        self._bind(dependencies, role)
+
+    @property
+    def cooperative(self) -> bool:
+        return bool(self._signals)
 
     def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
         for _, dependency in self._dependencies:
             require_dependency(container, dependency, scope, label=self._label)
 
-    async def invoke(self, container: AsyncContainer | None, *args: object) -> Any:
+    async def invoke(
+        self,
+        container: AsyncContainer | None,
+        *args: object,
+        shutdown: Shutdown | None = None,
+    ) -> Any:
         services = {}
         if container is not None:
             services = {
                 name: await container.get(dependency)
                 for name, dependency in self._dependencies
             }
+        if self._signals:
+            assert shutdown is not None
+            services.update(dict.fromkeys(self._signals, shutdown))
         result = self._target(*args, **services)
         if self.managed or self._sync:
             return result
         return await result
+
+    def _bind(self, dependencies: tuple[tuple[str, Any], ...], role: Role) -> None:
+        self._signals = tuple(
+            name
+            for name, dependency in dependencies
+            if role == "handler" and dependency is Shutdown
+        )
+        self._dependencies = tuple(
+            (name, dependency)
+            for name, dependency in dependencies
+            if name not in self._signals
+        )
 
     def _validate_role(self, role: str) -> None:
         if self.managed and role != "source":
@@ -107,19 +181,27 @@ def optional_invocation(
 
 def declared_option[T: (int, float)](
     option: Option[T], check: Callable[[T], T]
-) -> T | Invocation:
+) -> T | Invocation | Setting:
+    if isinstance(option, Setting):
+        return option
     return Invocation(option, role="option") if callable(option) else check(option)
 
 
 async def resolved_option[T: (int, float)](
-    option: T | Invocation | None,
+    option: T | Invocation | Setting | None,
     container: AsyncContainer | None,
     check: Callable[[T], T],
 ) -> T | None:
+    if isinstance(option, Setting):
+        return await option.resolve(container, check)
     if not isinstance(option, Invocation):
         return option
     value = await option.invoke(container)
     return None if value is None else check(value)
+
+
+def bind_option[T](option: T, label: str) -> T | Setting:
+    return option.bound(label) if isinstance(option, Setting) else option
 
 
 def call_kind(target: Callable[..., Any]) -> Literal["sync", "async", "generator"]:
