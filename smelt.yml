@@ -1,4 +1,4 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.39.0/docs/schema/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.40.0/docs/schema/smelt.schema.json
 version: 5
 extends: [.smelt/base.yml]
 project:
@@ -446,6 +446,7 @@ tests:
     tests/unit/websockets/test_typed_socket_example.py,
   ]
 rules:
+  complexity/excess-branch-statements: off
   fastapi-canon/redundant-server-name: on
   fastapi-canon/redundant-channel-name: on
   layout/misplaced-local-helper: on
