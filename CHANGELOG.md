@@ -6,6 +6,9 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Run `fastapi-canon check errors src` for typed gate factories. Declare newly
+reported failures in `raises=` and remove obsolete `CAN003` reviews.
+
 Match job outcomes on `fastapi_canon.operations.jobs`. Keep using
 `fastapi_canon.operations` for stream and MCP records. Read the traceback
 from `exception` on `job.failed` and remove alerts on the duplicate periodic

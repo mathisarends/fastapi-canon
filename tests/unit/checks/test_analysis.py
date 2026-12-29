@@ -1296,6 +1296,85 @@ async def view(): return True
     assert codes(report) == []
 
 
+@pytest.mark.parametrize("target", ["router", "operation"])
+@pytest.mark.parametrize(("declared", "expected"), [(True, []), (False, ["CAN002"])])
+def test_typed_gate_factory_keeps_predicate_and_prerequisite_errors(
+    tmp_path: Path, target: str, declared: bool, expected: list[str]
+) -> None:
+    requirement = "requires=can(Action.DELETE)"
+    report = analyze(
+        tmp_path,
+        f"""
+from fastapi_canon import Router
+from access import Action, can
+
+router = Router({requirement if target == "router" else ""})
+
+@router.delete("/{{project_id}}", {requirement if target == "operation" else ""})
+def endpoint(): return True
+""",
+        **{
+            "access.py": f"""
+from enum import Enum
+from fastapi_canon import Error, Gate as AccessGate, Inject, gate
+
+class Action(Enum):
+    DELETE = "delete"
+
+class Membership:
+    permissions: set[Action]
+
+class Missing(Exception): pass
+class Revoked(Exception): pass
+missing = Error(error=Missing, status=404, code="missing")
+revoked = Error(error=Revoked, status=403, code="revoked")
+
+@gate(raises=[missing])
+def member(project_id: int) -> Membership:
+    raise Missing()
+
+def can(action: Action) -> "AccessGate":
+    @gate(requires=member, raises=[{"revoked" if declared else ""}])
+    async def check(membership: Inject[Membership]) -> bool:
+        if not membership.permissions:
+            raise Revoked()
+        return action in membership.permissions
+    return check
+
+raise RuntimeError("never import")
+"""
+        },
+    )
+    assert len(report.operations) == 1
+    assert codes(report) == expected
+    assert [Path(item.path).name for item in report.operations[0].diagnostics] == [
+        "access.py" for _ in expected
+    ]
+
+
+@pytest.mark.parametrize(
+    "result", ["check if value else other", "other", "wrap(check)"]
+)
+def test_ambiguous_gate_factory_stays_incomplete(tmp_path: Path, result: str) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + f"""
+from fastapi_canon import Gate, gate
+
+def choose(value: bool) -> Gate:
+    @gate()
+    def check() -> bool:
+        return True
+    return {result}
+
+@router.get("/", requires=choose(True))
+def endpoint(): return True
+""",
+    )
+    assert codes(report) == ["CAN003"]
+
+
 def test_dynamic_gate_factory_marks_router_incomplete(tmp_path: Path) -> None:
     report = analyze(
         tmp_path,
