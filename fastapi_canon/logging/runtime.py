@@ -93,7 +93,7 @@ def _install(config: LoggingConfig, service: Service, stack: ExitStack) -> None:
         target = logging.getLogger(name)
         target.addFilter(check)
         stack.callback(target.removeFilter, check)
-    stack.enter_context(correlated_jobs(log_context))
+    stack.enter_context(correlated_jobs(log_context, config.jobs))
     if structlog.is_configured():
         stack.callback(structlog.configure, **structlog.get_config())
     else:

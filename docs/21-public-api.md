@@ -55,7 +55,13 @@ from fastapi_canon import __version__, check_app, export_contracts, inspect_app
 
 ```python
 from fastapi_canon.integrations import Database
-from fastapi_canon.integrations import Logging, Redaction, RequestLogging, Settings
+from fastapi_canon.integrations import (
+    JobLogging,
+    Logging,
+    Redaction,
+    RequestLogging,
+    Settings,
+)
 from fastapi_canon.integrations import Instrumentation, Telemetry
 from fastapi_canon.integrations import IceServer, Mcp, McpMount, Peer, WebRTC
 ```

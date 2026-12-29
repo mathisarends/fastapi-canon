@@ -35,10 +35,11 @@ def check_installation(app: FastAPI, installed: Installation) -> CheckReport:
         log=native,
     )
     logging = None if installed.worker else installed.logging
+    exclusions = () if logging is None else logging.requests.exclude_success
     current = check_installed(
         app,
         description,
-        exclude_success=() if logging is None else logging.requests.exclude_success,
+        exclude_success=tuple(item for item in exclusions if isinstance(item, str)),
     )
     built = installed.report or CheckReport((), ())
     checks = (*later.checks, *native.results, *dependencies.checks, *current.checks)

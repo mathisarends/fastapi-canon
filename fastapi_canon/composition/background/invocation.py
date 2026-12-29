@@ -81,6 +81,7 @@ class Invocation:
         positional: bool = False,
         role: Role = "handler",
     ) -> None:
+        self.target = target
         self.name = getattr(target, "__qualname__", type(target).__qualname__)
         self._label = f"Background {role} {self.name}"
         kind = call_kind(target)

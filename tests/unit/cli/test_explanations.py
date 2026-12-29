@@ -75,6 +75,7 @@ def test_every_guide_link_resolves_to_a_heading(
         "canon.providers.E008",
         "canon.description.E001",
         "canon.contracts.E001",
+        "canon.logging.E001",
         "canon.logging.W001",
     ],
 )

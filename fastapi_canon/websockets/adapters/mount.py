@@ -1,5 +1,5 @@
 from collections.abc import Callable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Unpack
 
 from pydantic import BaseModel, create_model
@@ -78,7 +78,7 @@ def mount_websocket(
     )
     return mount_endpoint(
         router,
-        mounted,
+        replace(mounted, declaration=endpoint),
         mount,
         source_groups=tuple(entry.group for entry in operations),
     )

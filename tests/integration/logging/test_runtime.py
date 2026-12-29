@@ -482,7 +482,7 @@ def test_slow_success_is_visible_even_for_excluded_route(
         await asyncio.sleep(0.04)
         return Response(status_code=204)
 
-    requests = RequestLogging(exclude_success=["/readiness"], slow_ms=1)
+    requests = RequestLogging(exclude_success=[readiness], slow_ms=1)
     config = Logging(requests=requests)
     with TestClient(Composition(service="demo", logging=config).build(app)) as client:
         assert client.get("/readiness").status_code == 204
@@ -784,3 +784,86 @@ def test_bearer_tokens_are_masked_after_an_escaped_line_break(
         logger.info("call", error=repr(text), body=json.dumps({"detail": text}))
     output = capsys.readouterr().err
     assert "hidden" not in output and output.count("Bearer [REDACTED]") == 2
+
+
+def test_endpoint_reference_selects_one_method_with_nested_prefixes(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    child = Router(prefix="/health")
+
+    @child.get("/check")
+    async def probe(*, fail: bool = False) -> None:
+        if fail:
+            raise RuntimeError("unavailable")
+
+    @child.post("/check")
+    async def update() -> None:
+        pass
+
+    parent = Router(prefix="/ops")
+    parent.include_router(child)
+    config = Logging(requests=RequestLogging(exclude_success=[probe]))
+    app = Composition(
+        service="demo",
+        prefix="/v1",
+        logging=config,
+        features=[Feature(name="operations", routers=[parent])],
+    ).build(FastAPI())
+    with TestClient(app, raise_server_exceptions=False) as client:
+        assert client.get("/v1/ops/health/check").status_code == 200
+        assert client.post("/v1/ops/health/check").status_code == 200
+        assert client.get("/v1/ops/health/check?fail=true").status_code == 500
+    records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    assert [(item["method"], item["status"]) for item in records] == [
+        ("POST", 200),
+        ("GET", 500),
+    ]
+
+
+def test_connection_reference_keeps_individual_requests(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    endpoint = WebSocket("/channel")
+    tasks = Router(prefix="/tasks", namespace="tasks", websocket=endpoint)
+
+    @tasks.ws.method()
+    async def ping() -> str:
+        return "ok"
+
+    app = Composition(
+        service="demo",
+        prefix="/v1",
+        features=[Feature(name="tasks", routers=[tasks])],
+        logging=Logging(requests=RequestLogging(exclude_success=[endpoint])),
+    ).build(FastAPI())
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/v1/tasks/channel") as socket,
+    ):
+        socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "tasks.ping"})
+        assert socket.receive_json()["result"] == "ok"
+        socket.close()
+    records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    assert records[0]["event"] == "websocket.request"
+    assert records[0]["route"] == "/v1/tasks/channel"
+    assert all(record["outcome"] == "cancelled" for record in records[1:])
+
+
+@pytest.mark.parametrize("count", [0, 2])
+def test_log_references_must_match_one_operation(count: int) -> None:
+    async def probe() -> None:
+        pass
+
+    router = Router()
+    for number in range(count):
+        router.get(f"/{number}", operation_id=f"check_{number}")(probe)
+    composition = Composition(
+        service="demo",
+        features=[Feature(name="health", routers=[router])],
+        logging=Logging(requests=RequestLogging(exclude_success=[probe])),
+    )
+    issues = composition.check(FastAPI()).issues
+    assert any(
+        item.code == "canon.logging.E001" and f"matches {count}" in item.message
+        for item in issues
+    )

@@ -46,6 +46,7 @@ def test_infrastructure_and_test_entry_points() -> None:
         "Database",
         "IceServer",
         "Instrumentation",
+        "JobLogging",
         "Logging",
         "Mcp",
         "McpMount",
