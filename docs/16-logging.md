@@ -82,7 +82,7 @@ logs = Logging(
 
 | Exclusion | Skips |
 | --- | --- |
-| HTTP handler | Its successful responses across router prefixes. |
+| HTTP handler | Successful responses from the selected API route or worker probe, including router prefixes. |
 | WebSocket declaration | Successful connections. Individual calls remain visible. |
 | Full route template | Successful requests and connections on that path. |
 | Periodic, consumer or listener function | Successful runs of that handler. |

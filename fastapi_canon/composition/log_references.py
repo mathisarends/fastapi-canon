@@ -17,7 +17,8 @@ def check_references(composition: CompositionConfig, *routers: APIRouter) -> Non
         item for item in config.requests.exclude_success if not isinstance(item, str)
     ]
     if references:
-        _check("requests", references, _endpoints(routers))
+        probes = chain.from_iterable(worker.routers for worker in composition.workers)
+        _check("requests", references, _endpoints((*routers, *probes)))
     if config.jobs.exclude_success:
         groups = [*composition.background]
         for worker in composition.workers:

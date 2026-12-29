@@ -86,7 +86,7 @@ async def test_explicit_endpoint_overrides_environment_and_respects_enabled_sign
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     base, received = collector
-    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", base + "/ignored")
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "invalid-but-ignored")
     monkeypatch.setenv("OTEL_LOGS_EXPORTER", "none")
     options = Telemetry(sdk=otlp(endpoint=base + "/"), metrics=False, logs=True)
     async with Composition(service="queue", telemetry=options).container() as container:
@@ -161,6 +161,36 @@ def test_environment_credentials_require_headers(
     ) as caught:
         Telemetry()
     assert "secret" not in str(caught.value)
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("OTEL_EXPORTER_OTLP_ENDPOINT", "http://secret@collector:4318"),
+        ("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "http://collector?token=secret"),
+        ("OTEL_EXPORTER_OTLP_TRACES_PROTOCOL", "grpc"),
+    ],
+)
+def test_explicit_otlp_validates_environment_when_no_url_is_supplied(
+    monkeypatch: pytest.MonkeyPatch, name: str, value: str
+) -> None:
+    monkeypatch.setenv(name, value)
+    with pytest.raises(FeatureConfigurationError, match=name) as caught:
+        Telemetry(sdk=otlp(), metrics=False)
+    assert "secret" not in str(caught.value)
+
+
+async def test_otlp_checks_the_effective_url_when_the_sdk_opens(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://secret@collector:4318")
+    key = "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT"
+    monkeypatch.setenv(key, "http://collector:4318/v1/traces")
+    options = Telemetry(sdk=otlp(), metrics=False)
+    monkeypatch.setenv(key, "http://collector:4318/v1/traces?token=secret")
+    async with Composition(service="test", telemetry=options).container() as container:
+        with pytest.raises(FeatureConfigurationError, match=key):
+            await container.get(Telemetry)
 
 
 def test_missing_exporter_points_to_optional_extra(

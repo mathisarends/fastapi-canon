@@ -79,7 +79,7 @@ app = Composition(
 | `port_metrics=True` | Record port durations |
 | `logs=True` | Enable native OpenTelemetry logs independently of Canon JSON logging |
 | `shutdown=` | Clean up providers you pass in |
-| `Telemetry.disabled()` | Keep declarations without recording |
+| `Telemetry.disabled()` | Keep declarations without recording, including in standalone workers. |
 
 ## Export with OTLP
 
@@ -111,6 +111,7 @@ telemetry = Telemetry(sdk=otlp(endpoint="http://collector:4318"))
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` | Full traces URL. Likewise for metrics and logs. |
 | `OTEL_METRICS_EXPORTER=none` | Skip automatic metric export |
 | `OTEL_SDK_DISABLED=true` | Skip OTLP setup |
+| `sdk=otlp()` | Use HTTP(S) collector URLs from the environment with `http/protobuf`. Put credentials in headers. |
 | Explicit `sdk=` | Override automatic selection. A context manager can yield `SdkProviders` and close them on exit. |
 
 Supply `service=` for OTLP. Canon closes its providers when the composition stops.

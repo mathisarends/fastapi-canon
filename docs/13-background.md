@@ -196,8 +196,8 @@ async def refresh(catalog: Inject[Catalog]) -> None:
 runner = Worker("runner", background=[jobs], grace_seconds=jobs.settings.drain_seconds)
 ```
 
-Provide settings in APP scope. Canon reads fields at startup. For computed values,
-use a synchronous callable:
+Provide APP settings on every replica. Canon resolves fields and synchronous
+callables once at startup, before the first election.
 
 ```python
 def refresh_interval(settings: Inject[SyncSettings]) -> float | None:

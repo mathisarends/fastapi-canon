@@ -42,7 +42,7 @@ class StandaloneWorker:
             self._plan.validate(container)
             hooks = tuple(_hooks(self._composition, container))
             telemetry = self._composition.telemetry
-            if telemetry is not None:
+            if telemetry is not None and callable(telemetry.sdk):
                 await container.get(type(telemetry))
             for hook in hooks:
                 await hook.enter(stack, container)

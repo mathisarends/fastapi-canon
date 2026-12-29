@@ -94,6 +94,23 @@ async def test_groups_run_only_while_the_worker_leads() -> None:
     assert election.history == term * 2
 
 
+async def test_invalid_job_settings_fail_startup_before_election() -> None:
+    election = Election()
+    jobs = Background(settings=Node)
+
+    @jobs.every(seconds=jobs.settings.grace_seconds)
+    async def poll() -> None:
+        pytest.fail("invalid options must prevent execution")
+
+    worker = Worker("leader", background=[jobs], leadership=election.lock)
+    feature = Feature(name="nodes", providers=[node_provider(-1)])
+    app = Composition(features=[feature], workers=[worker]).worker("leader")
+    with pytest.raises(ConfigurationError, match=r"poll seconds.*Node.grace_seconds"):
+        async with app.router.lifespan_context(app):
+            pytest.fail("invalid job settings must fail startup")
+    assert election.history == []
+
+
 async def test_a_refused_election_is_retried() -> None:
     election = Election()
     election.failures = 1

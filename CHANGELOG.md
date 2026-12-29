@@ -8,7 +8,8 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 Regenerate SSE clients with `fastapi-canon generate`. For endpoints changed
 to `Event[T]`, read the payload from `event.data` and metadata from
-`event.event` and `event.id`. Keep `AsyncIterator[T]` for payload-only clients.
+`event.event` and `event.id`. This includes generic aliases such as
+`type Frame[T] = Event[T]`. Keep `AsyncIterator[T]` for payload-only clients.
 
 Run `fastapi-canon check errors src` for typed gate factories. Declare newly
 reported failures in `raises=` and remove obsolete `CAN003` reviews.
@@ -17,6 +18,10 @@ With OTLP endpoints or `OTEL_*_EXPORTER=otlp`, install
 `fastapi-canon[otel-otlp]` and set `Composition(service=...)` for automatic
 OTLP/HTTP export. To keep using global providers in those environments,
 pass `Telemetry(sdk=SdkProviders())`.
+
+For `Telemetry(sdk=otlp())`, set the collector protocol to `http/protobuf`.
+Remove credentials, query strings and fragments from collector URLs and
+move credentials to `OTEL_EXPORTER_OTLP_HEADERS`.
 
 Match job outcomes on `fastapi_canon.operations.jobs`. Keep using
 `fastapi_canon.operations` for stream and MCP records. Read the traceback
@@ -30,8 +35,9 @@ a single installed endpoint or WebSocket declaration. Use
 remove global logger overrides to keep slow successes visible.
 
 For background options, pass `settings=SettingsType` to `Background` and register
-an APP provider before using `jobs.settings.field`. Keep existing callables for
-computed values. Use `None` to disable a periodic job.
+an APP provider before using `jobs.settings.field`. Use `None` to disable a
+periodic job. Provide valid settings on every replica. Workers resolve fields
+and callables once at startup, before the first leadership election.
 
 When converting an existing mapping to `NotFound(MyError)` or another category,
 pass `code=` to preserve any published code that differs from the inferred one.

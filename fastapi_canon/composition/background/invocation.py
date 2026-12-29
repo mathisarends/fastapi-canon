@@ -22,6 +22,7 @@ from .shutdown import Shutdown
 
 type Role = Literal["source", "handler", "wakeup", "option"]
 type Option[T] = T | Callable[..., T | None]
+type Wakeup = Callable[..., asyncio.Event]
 
 _SYNCHRONOUS_ROLES = ("wakeup", "option")
 
@@ -161,7 +162,7 @@ class SharedEvent:
 
 
 def wakeup_invocation(
-    target: Callable[..., asyncio.Event] | None,
+    target: Wakeup | None,
 ) -> Invocation | SharedEvent | None:
     if not isinstance(target, type):
         return optional_invocation(target, role="wakeup")
