@@ -11,7 +11,7 @@ service.py:24: CAN001 [app.router.complete_task] app.service.TaskNotFound: app.e
   app.router.complete_task -> app.service.TaskService.complete
 ```
 
-The checker reads source and never imports your app. Pass the import root.
+Pass the import root. Analysis reads source without importing it.
 
 ## Findings and CI
 
@@ -95,7 +95,7 @@ Gates, parent routers and operations contribute their `raises=`. The checker ski
 routers, `FastMCP` servers and `FastAPI(dependencies=...)`. Verify [feature errors](02-errors.md)
 for global dependencies in OpenAPI.
 
-Register handlers at module level. Annotate helpers that receive a router:
+Register at module level. Annotate router parameters.
 
 ```python
 def register(jobs: Router, tools: McpRoutes, sockets: WebSocketRoutes) -> None:
@@ -106,9 +106,9 @@ def register(jobs: Router, tools: McpRoutes, sockets: WebSocketRoutes) -> None:
 
 ## How the check works
 
-It follows every call and assumes that:
+The checker follows calls and resolves quoted annotations. String defaults remain data.
 
-- Annotations are accurate. Every branch may run except top-level `if __name__ == "__main__"` blocks.
+- Assume accurate annotations. Check all branches except top-level `if __name__ == "__main__"` blocks.
 - Installed packages, including those in a project's virtual environment, raise
   application exceptions only through callbacks. Include first-party packages in
   the roots or as `--reference-root`.

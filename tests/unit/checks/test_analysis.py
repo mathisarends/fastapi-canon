@@ -1353,6 +1353,44 @@ raise RuntimeError("never import")
 
 
 @pytest.mark.parametrize(
+    ("parameter", "expected"),
+    [
+        ('permission: Annotated[str, Header()] = ""', []),
+        ('permission: str = "Depends(blocked)"', []),
+        ("permission: str = Depends(blocked)", ["CAN001"]),
+        ('permission: "Annotated[str, Depends(blocked)]"', ["CAN001"]),
+        ('permission: "Annotated["', ["CAN003"]),
+    ],
+)
+def test_gate_factory_distinguishes_string_defaults_from_annotations(
+    tmp_path: Path, parameter: str, expected: list[str]
+) -> None:
+    report = analyze(
+        tmp_path,
+        PRELUDE
+        + f"""
+from typing import Annotated
+from fastapi import Depends, Header
+from fastapi_canon import Gate, gate
+
+def blocked() -> str:
+    raise Missing()
+
+def can(action: str) -> Gate:
+    @gate()
+    def check({parameter}) -> bool:
+        return permission == action
+    return check
+
+@router.get("/", requires=can("read"))
+def endpoint(): return True
+""",
+    )
+    assert len(report.operations) == 1
+    assert codes(report) == expected
+
+
+@pytest.mark.parametrize(
     "result", ["check if value else other", "other", "wrap(check)"]
 )
 def test_ambiguous_gate_factory_stays_incomplete(tmp_path: Path, result: str) -> None:

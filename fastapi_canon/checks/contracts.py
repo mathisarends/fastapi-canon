@@ -1161,7 +1161,11 @@ class CheckContracts:
         defaults = parameter_defaults(node.args)
         for arg in [*node.args.posonlyargs, *node.args.args, *node.args.kwonlyargs]:
             for expression in filter(None, (arg.annotation, defaults.get(arg.arg))):
-                parsed = parsed_annotation(expression)
+                parsed = (
+                    parsed_annotation(expression)
+                    if expression is arg.annotation
+                    else expression
+                )
                 if parsed is None:
                     yield UnknownValue(
                         "unresolved dependency annotation", function.name, node.lineno
