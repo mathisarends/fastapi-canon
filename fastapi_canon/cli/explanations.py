@@ -239,6 +239,24 @@ _EXPLANATIONS = {
         ),
         _CHECKS,
     ),
+    "canon.access.E001": _Explanation(
+        "An operation has no effective gate or explicit public declaration.",
+        "A router and its GET /projects operation both omit requires=.",
+        (
+            "Choose a shared gate or mark intentional public access with "
+            "requires=public. Decide WebSocket handshake and call access separately."
+        ),
+        _CHECKS,
+    ),
+    "canon.access.E002": _Explanation(
+        "A public declaration conflicts with an inherited gate.",
+        "A router protected by signed_in includes a public login operation.",
+        (
+            "Remove requires=public to inherit protection or move the operation "
+            "outside the protected router."
+        ),
+        _CHECKS,
+    ),
     "canon.routing.E001": _Explanation(
         (
             "Router contributions are repeated or the application router factory is "

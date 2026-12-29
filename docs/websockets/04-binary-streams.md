@@ -7,7 +7,7 @@ Send audio, video frames or uploads as raw bytes on their own WebSocket.
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi_canon import Inject, Router
+from fastapi_canon import Inject, Router, public
 
 
 class FrameSource:
@@ -15,7 +15,7 @@ class FrameSource:
         yield b"frame"
 
 
-router = Router(prefix="/projects", namespace="media")
+router = Router(prefix="/projects", namespace="media", requires=public)
 
 
 @router.stream(
@@ -43,7 +43,7 @@ import asyncio
 from fastapi_canon.websockets import BinaryInput, BinaryOutput
 
 
-uploads = Router(namespace="uploads")
+uploads = Router(namespace="uploads", requires=public)
 
 
 @uploads.stream("/audio", input_media_type="audio/pcm")

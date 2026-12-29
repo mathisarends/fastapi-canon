@@ -24,6 +24,7 @@ from fastapi_canon import (
     Router,
     authenticated,
     gate,
+    public,
 )
 from fastapi_canon.integrations import IceServer, Peer, WebRTC
 from fastapi_canon.integrations.webrtc import (
@@ -192,7 +193,7 @@ async def test_browser_offer_and_peer_shutdown(
 ) -> None:
     viewer = Viewer()
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc("/audio", audio=Duplex(), offerer="browser")
     async def talk() -> AsyncIterator[Peer]:
@@ -237,7 +238,7 @@ async def test_invalid_signal_or_timeout_releases_viewer(
     released = asyncio.Event()
     viewer = Viewer()
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc("/view", video=Send())
     async def watch() -> AsyncIterator[Peer]:
@@ -267,7 +268,7 @@ async def test_invalid_signal_or_timeout_releases_viewer(
 async def test_trickle_stops_at_end_of_candidates() -> None:
     viewer = Viewer()
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc("/view", video=Send())
     async def watch() -> AsyncIterator[Peer]:
@@ -289,7 +290,7 @@ async def test_trickle_stops_at_end_of_candidates() -> None:
 
 
 async def test_declared_error_rejects_before_acceptance() -> None:
-    router = Router()
+    router = Router(requires=public)
     parent = Router(
         include=[router],
         prefix="/view",
@@ -349,7 +350,7 @@ async def test_browser_can_read_a_declared_worker_refusal_after_gates() -> None:
 
 
 async def test_declared_error_after_acceptance_closes_with_its_code() -> None:
-    router = Router()
+    router = Router(requires=public)
     unavailable = Error(error=Denied, status=503, code="capture_unavailable")
 
     class FailedCapture(Viewer):
@@ -531,7 +532,7 @@ def test_invalid_ice_servers_do_not_expose_credentials() -> None:
     def servers() -> list[dict[str, str]]:
         return [{"urls": "relay.test", "username": "42", "credential": "temporary"}]
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc("/watch")
     async def watch() -> AsyncIterator[Peer]:
@@ -555,7 +556,7 @@ def test_engine_timeout_is_reported_as_a_peer_failure() -> None:
         async def set_remote_description(self, description: Offer | Answer) -> None:
             raise TimeoutError("engine unavailable")
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc("/watch", offerer="browser")
     async def watch() -> AsyncIterator[Peer]:
@@ -587,7 +588,7 @@ async def test_browser_leaving_during_a_peer_call_ends_the_session_normally() ->
             await left.wait()
             yield IceComplete()
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc("/watch", offerer="browser")
     async def watch() -> AsyncIterator[Peer]:
@@ -628,7 +629,7 @@ async def test_busy_ice_is_cancelled_and_the_backlog_discarded(
 
     peer = BusyPeer()
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc("/watch", offerer="browser")
     async def watch() -> AsyncIterator[Peer]:
@@ -704,7 +705,7 @@ def _blocking_ice_provider(cancelled: asyncio.Event) -> FastAPI:
         finally:
             cancelled.set()
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc("/watch")
     async def watch() -> AsyncIterator[Peer]:
@@ -742,7 +743,7 @@ async def test_browser_receives_an_ice_provider_timeout() -> None:
 
 
 def _delayed_watch(peer: Viewer) -> FastAPI:
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc("/watch", offerer="browser")
     async def watch() -> AsyncIterator[Peer]:
@@ -803,7 +804,7 @@ def test_root_dependencies_can_use_request_services() -> None:
     async def audit(tracker: Inject[int]) -> None:
         audited.append(tracker)
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc("/watch")
     async def watch() -> AsyncIterator[Peer]:
@@ -827,7 +828,7 @@ def test_root_dependencies_can_use_request_services() -> None:
 def test_client_can_leave_repeatedly_without_cancellation_errors() -> None:
     released: list[int] = []
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc("/watch/{attempt}")
     async def watch(attempt: int) -> AsyncIterator[Peer]:

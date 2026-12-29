@@ -22,6 +22,7 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
+    public,
 )
 from fastapi_canon.websockets import SocketProtocol, TextSocket
 
@@ -33,13 +34,16 @@ OPERATIONS: dict[str, Callable[[float, float], float]] = {
 }
 
 router = Router(
+    requires=public,
     prefix="/calculator",
     namespace="calculator",
     websocket=WebSocket("/ws", name="websocket"),
 )
 
 
-@router.ws.method(summary="List the operations the calc protocol supports.")
+@router.ws.method(
+    requires=public, summary="List the operations the calc protocol supports."
+)
 async def operations() -> list[str]:
     return sorted(OPERATIONS)
 

@@ -1,11 +1,11 @@
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, public
 
 from .observability import logs
 from .orders.summary import total_cents
 
-router = Router(namespace="orders")
+router = Router(requires=public, namespace="orders")
 
 
 @router.post("/total")

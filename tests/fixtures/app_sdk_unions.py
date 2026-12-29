@@ -3,7 +3,7 @@ from typing import Any, Literal
 from fastapi import FastAPI
 from pydantic import BaseModel, create_model
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, public
 
 
 class Failed(BaseModel):
@@ -68,7 +68,7 @@ class Unions(BaseModel):
     expression: Expression | None = None
 
 
-unions = Router(namespace="unions")
+unions = Router(requires=public, namespace="unions")
 
 
 @unions.post("/unions")

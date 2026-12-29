@@ -5,7 +5,7 @@ Send typed JSON messages until the stream ends or the client cancels it.
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi_canon import Feature, Router
+from fastapi_canon import Feature, Router, public
 from pydantic import BaseModel
 
 
@@ -13,7 +13,7 @@ class Progress(BaseModel):
     percent: int
 
 
-jobs = Router(namespace="jobs")
+jobs = Router(namespace="jobs", requires=public)
 
 
 @jobs.ws.stream()

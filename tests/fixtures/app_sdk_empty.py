@@ -3,10 +3,10 @@ from typing import Annotated
 
 from fastapi import APIRouter, FastAPI
 
-from fastapi_canon import BinaryBody, Composition, Feature, Router
+from fastapi_canon import BinaryBody, Composition, Feature, Router, WebSocket, public
 
 received: list[str] = []
-router = Router(namespace="jobs")
+router = Router(requires=public, namespace="jobs")
 native = APIRouter()
 
 
@@ -50,5 +50,6 @@ async def untouched() -> None: ...
 
 
 app = Composition(
-    features=[Feature(name="jobs", routers=[Router(include=[router, native])])]
+    websocket=WebSocket(requires=public),
+    features=[Feature(name="jobs", routers=[Router(include=[router, native])])],
 ).build(FastAPI())

@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, public
 
 
 class Sort(StrEnum):
@@ -26,7 +26,7 @@ class Search(BaseModel):
     ] = "mro"
 
 
-router = Router(prefix="/searches")
+router = Router(requires=public, prefix="/searches")
 
 
 @router.post("", operation_id="searches.run")

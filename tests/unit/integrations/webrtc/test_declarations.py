@@ -4,12 +4,22 @@ import pytest
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI, WebSocket
 
-from fastapi_canon import Composition, Error, Feature, Inject, Router, gate, inspect_app
+from fastapi_canon import (
+    Composition,
+    Error,
+    Feature,
+    Inject,
+    Router,
+    gate,
+    inspect_app,
+    public,
+)
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import IceServer, Peer, WebRTC
 from fastapi_canon.integrations.webrtc import Duplex, Send
+from fastapi_canon.routing import Requirements
 
-trackers = Router(namespace="trackers")
+trackers = Router(namespace="trackers", requires=public)
 
 
 @trackers.webrtc("/trackers/{tracker_id}", video=Send())
@@ -30,9 +40,9 @@ def issue_servers(secrets: Inject[Secrets]) -> list[IceServer]:
     return []
 
 
-def viewers(*, secured: bool = False) -> Router:
+def viewers(*, requires: Requirements = public) -> Router:
     router = Router()
-    router.webrtc("/view", requires=trusted if secured else ())(no_viewers)
+    router.webrtc("/view", requires=requires)(no_viewers)
     return router
 
 
@@ -58,7 +68,7 @@ def test_renegotiation_requires_explicit_opt_in() -> None:
 
 
 def test_features_share_one_default_integration() -> None:
-    calls = Router(namespace="calls")
+    calls = Router(requires=public, namespace="calls")
 
     @calls.webrtc("/voice", audio=Duplex())
     async def voice(peer: Inject[Peer]) -> AsyncIterator[Peer]:
@@ -92,7 +102,7 @@ def test_root_router_cannot_declare_webrtc_sessions() -> None:
 
 
 def test_session_names_must_be_unique_across_features() -> None:
-    other = Router()
+    other = Router(requires=public)
     other.webrtc("/second")(no_viewers)
     production = Composition(
         features=[
@@ -114,7 +124,7 @@ def test_invalid_session_name_fails_at_declaration(name: str) -> None:
 
 @pytest.mark.parametrize("name", ["front.door", "front-door", "_door"])
 def test_session_name_accepts_the_names_of_other_transports(name: str) -> None:
-    router = Router(namespace="cameras")
+    router = Router(requires=public, namespace="cameras")
     router.webrtc("/live", name=name)(no_viewers)
     app = Composition(features=[Feature(name="cameras", routers=[router])]).build(
         FastAPI()
@@ -144,7 +154,7 @@ def test_missing_peer_dependency_fails_at_build_time() -> None:
                 features=[
                     Feature(
                         name="trackers",
-                        routers=[viewers(secured=True)],
+                        routers=[viewers(requires=trusted)],
                     )
                 ]
             ),
@@ -157,7 +167,7 @@ def test_missing_peer_dependency_fails_at_build_time() -> None:
                 features=[
                     Feature(
                         name="trackers",
-                        routers=[viewers()],
+                        routers=[viewers(requires=())],
                     )
                 ],
             ),

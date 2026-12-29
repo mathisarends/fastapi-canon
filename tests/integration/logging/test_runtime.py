@@ -19,7 +19,15 @@ from pydantic import BaseModel, SecretBytes, SecretStr
 from starlette.responses import PlainTextResponse
 from structlog.contextvars import bind_contextvars, bound_contextvars, get_contextvars
 
-from fastapi_canon import Composition, Feature, Router, Service, WebSocket, inspect_app
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Router,
+    Service,
+    WebSocket,
+    inspect_app,
+    public,
+)
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
 from fastapi_canon.integrations import (
@@ -257,11 +265,12 @@ def test_websocket_logging_and_telemetry_follow_the_application(
         )
         endpoint = WebSocket(
             "/ws",
+            requires=public,
             middleware=[telemetry.websocket_middleware()] if explicit else [],
         )
         tasks = Router(namespace="tasks", websocket=endpoint)
 
-        @tasks.ws.method()
+        @tasks.ws.method(requires=public)
         async def create(title: str) -> str:
             logger.info("task.created")
             return title
@@ -327,14 +336,16 @@ def test_websocket_routes_carry_the_composition_prefix(
         ).websocket_middleware(connection_spans=True)
         tasks = Router(
             namespace="tasks",
-            websocket=WebSocket("/ws/{tenant}", middleware=[tracing]),
+            websocket=WebSocket("/ws/{tenant}", requires=public, middleware=[tracing]),
         )
 
-        @tasks.ws.method()
+        @tasks.ws.method(requires=public)
         async def ping() -> str:
             return "pong"
 
-        router = Router(prefix="/media", namespace="media", include=[tasks])
+        router = Router(
+            requires=public, prefix="/media", namespace="media", include=[tasks]
+        )
 
         @router.stream(
             "/frames", media_type="application/octet-stream", middleware=[tracing]
@@ -389,7 +400,7 @@ def test_websocket_routes_carry_the_composition_prefix(
 
 
 def test_excluded_websocket_does_not_create_websocket_spans() -> None:
-    tasks = Router(namespace="tasks")
+    tasks = Router(requires=public, namespace="tasks")
 
     @tasks.ws.method()
     async def ping() -> str:
@@ -401,6 +412,7 @@ def test_excluded_websocket_does_not_create_websocket_spans() -> None:
             exclude=lambda scope: scope["type"] == "websocket",
         )
         app = Composition(
+            websocket=WebSocket(requires=public),
             features=[Feature(name="tasks", routers=[tasks])],
             telemetry=telemetry,
         ).build(FastAPI())
@@ -667,7 +679,7 @@ async def test_requests_neither_inherit_nor_leak_context(
 async def test_websockets_do_not_inherit_context(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    tasks = Router(namespace="tasks")
+    tasks = Router(requires=public, namespace="tasks")
 
     @tasks.ws.method()
     async def ping() -> str:
@@ -675,6 +687,7 @@ async def test_websockets_do_not_inherit_context(
         return "pong"
 
     app = Composition(
+        websocket=WebSocket(requires=public),
         features=[Feature(name="tasks", routers=[tasks])],
         service="tasks",
         logging=Logging(),

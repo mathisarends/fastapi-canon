@@ -16,6 +16,7 @@ from fastapi_canon import (
     ErrorOptions,
     Feature,
     Router,
+    public,
 )
 
 
@@ -31,7 +32,7 @@ def _upload_app(
     include_options: dict[str, Any] | None = None,
     app_options: dict[str, Any] | None = None,
 ) -> FastAPI:
-    files = Router(**(router_options or {}))
+    files = Router(requires=public, **(router_options or {}))
 
     @files.put("/files", **(route_options or {}))
     async def upload(
@@ -79,7 +80,7 @@ async def test_body_over_the_limit_matches_the_canon_problem_contract(
 def test_body_limit_leaves_other_operations_and_plain_text_errors_undocumented() -> (
     None
 ):
-    router = Router()
+    router = Router(requires=public)
 
     @router.post("/limited", max_body_size=8)
     async def limited() -> None: ...
@@ -115,7 +116,7 @@ def test_enclosing_limit_documents_413_only_where_a_body_is_accepted(
     limits: tuple[dict[str, Any], dict[str, Any]],
 ) -> None:
     app_options, router_options = limits
-    router = Router(**router_options)
+    router = Router(requires=public, **router_options)
 
     @router.get("/notes")
     async def notes() -> list[str]: ...
@@ -163,7 +164,7 @@ _JOINED_SCHEMAS = [
 
 
 def _limited_schema(**declared: Any) -> dict[str, Any]:
-    router = Router()
+    router = Router(requires=public)
 
     @router.post("/files", max_body_size=8, **declared)
     async def upload() -> None: ...
@@ -188,7 +189,7 @@ def test_body_limit_keeps_one_schema_beside_a_declared_413(
 
 
 def _declared_413(**media: Any) -> dict[str, Any]:
-    router = Router()
+    router = Router(requires=public)
     content = {"application/problem+json": media}
 
     @router.post(
@@ -235,7 +236,7 @@ def test_body_limit_joins_a_domain_error_with_status_413(
 
 
 async def test_form_limits_reject_extra_fields_with_a_canon_problem() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.post("/notes", form_limits={"max_fields": 1})
     async def note(title: Annotated[str, Form()]) -> str:

@@ -11,7 +11,16 @@ import pytest
 from fastapi import Depends, FastAPI
 
 import fastapi_canon.websockets.sessions as sessions_module
-from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket, gate
+from fastapi_canon import (
+    Composition,
+    Error,
+    Feature,
+    Inject,
+    Router,
+    WebSocket,
+    gate,
+    public,
+)
 from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets import (
@@ -116,7 +125,7 @@ async def test_hung_calls_expire_including_queued_batch_item_and_release_capacit
     entered = asyncio.Queue()
     finished = []
     recorder = DeadlineRecorder()
-    channel = Router(namespace="deadlines")
+    channel = Router(requires=public, namespace="deadlines")
 
     @channel.ws.method()
     async def work() -> None:
@@ -175,7 +184,7 @@ async def test_cancel_bypasses_saturated_slots_preserves_id_types_and_cleans_sco
         async def resolve(self, dependency):
             return "dependency"
 
-    channel = Router(namespace="deadlines")
+    channel = Router(requires=public, namespace="deadlines")
 
     @channel.ws.method()
     async def work(value: Inject[str]) -> None:
@@ -233,7 +242,7 @@ async def test_cancel_bypasses_saturated_slots_preserves_id_types_and_cleans_sco
 
 
 async def test_same_batch_cancel_before_task_start_keeps_one_batch_response():
-    channel = Router(namespace="deadlines")
+    channel = Router(requires=public, namespace="deadlines")
 
     @channel.ws.method()
     async def work() -> None:
@@ -279,7 +288,7 @@ async def test_same_batch_cancel_before_task_start_keeps_one_batch_response():
 async def test_malformed_cancel_notifications_do_not_cancel_work(invalid):
     async with asyncio.timeout(10):
         entered, release = asyncio.Event(), asyncio.Event()
-        channel = Router(namespace="deadlines")
+        channel = Router(requires=public, namespace="deadlines")
 
         @channel.ws.method()
         async def work() -> str:
@@ -303,7 +312,7 @@ async def test_malformed_cancel_notifications_do_not_cancel_work(invalid):
 
 
 def blocking_deadlines(entered, stopped):
-    channel = Router(namespace="deadlines")
+    channel = Router(requires=public, namespace="deadlines")
 
     @channel.ws.method()
     async def work() -> None:
@@ -356,7 +365,7 @@ async def test_cancel_is_processed_while_writer_and_outgoing_queue_are_full(inva
     async with asyncio.timeout(10):
         entered, stopped = asyncio.Event(), asyncio.Event()
         recorder = DeadlineRecorder()
-        channel = Router(namespace="deadlines")
+        channel = Router(requires=public, namespace="deadlines")
 
         @channel.ws.method()
         async def work() -> None:
@@ -412,7 +421,7 @@ async def test_middleware_interruption_returns_and_observes_failure(
                     entered.set()
                     await asyncio.Future()
 
-        channel = Router(namespace="deadlines")
+        channel = Router(requires=public, namespace="deadlines")
 
         @channel.ws.method()
         async def work() -> int:
@@ -445,7 +454,7 @@ async def test_middleware_interruption_returns_and_observes_failure(
 
 
 async def test_boolean_batch_id_cannot_alias_a_valid_request_id():
-    channel = Router(namespace="deadlines")
+    channel = Router(requires=public, namespace="deadlines")
     executions = []
 
     @channel.ws.method()
@@ -467,7 +476,7 @@ async def test_boolean_batch_id_cannot_alias_a_valid_request_id():
 
 
 async def test_response_frames_from_the_client_are_invalid_requests():
-    channel = Router(namespace="deadlines")
+    channel = Router(requires=public, namespace="deadlines")
 
     @channel.ws.method()
     async def work() -> int:
@@ -499,7 +508,7 @@ async def test_shutdown_cancellation_releases_admission_without_cancelled_respon
         before = asyncio.all_tasks()
         entered, stopped, release = asyncio.Event(), asyncio.Event(), asyncio.Event()
         recorder = DeadlineRecorder()
-        channel = Router(namespace="deadlines")
+        channel = Router(requires=public, namespace="deadlines")
 
         @channel.ws.method()
         async def work() -> None:
@@ -529,7 +538,7 @@ class Params(CamelModel):
     value: str
 
 
-channel = Router(namespace="demo")
+channel = Router(requires=public, namespace="demo")
 connections = []
 
 
@@ -654,7 +663,7 @@ async def test_socket_path_model_is_validated_and_injected() -> None:
     class RoomPath(CamelModel):
         room_id: UUID
 
-    room = Router(namespace="room")
+    room = Router(requires=public, namespace="room")
 
     @room.ws.method()
     async def get(path: Inject[RoomPath]) -> str:
@@ -738,7 +747,7 @@ async def test_pending_rejection_logs_are_bounded_even_at_debug(caplog) -> None:
     async with asyncio.timeout(10):
         caplog.set_level(logging.DEBUG, logger="fastapi_canon.websockets")
         entered, release = asyncio.Event(), asyncio.Event()
-        channel = Router(namespace="flood")
+        channel = Router(requires=public, namespace="flood")
         finished = []
 
         class Instrumentation(Middleware):
@@ -786,7 +795,7 @@ async def test_pending_rejection_logs_are_bounded_even_at_debug(caplog) -> None:
 
 async def test_requests_beyond_the_pending_limit_are_rejected() -> None:
     async with asyncio.timeout(10):
-        pending = Router(namespace="pending")
+        pending = Router(requires=public, namespace="pending")
         release = asyncio.Event()
 
         @pending.ws.method()
@@ -831,7 +840,7 @@ async def test_batches_reserve_capacity_per_item_and_preserve_response_shape():
     async with asyncio.timeout(10):
         release = asyncio.Event()
         started = asyncio.Queue()
-        channel = Router(namespace="capacity")
+        channel = Router(requires=public, namespace="capacity")
 
         @channel.ws.method()
         async def wait(params: Params) -> Params:
@@ -935,7 +944,7 @@ async def test_item_capacity_is_released_after_every_outcome(
 ):
     async with asyncio.timeout(10):
         entered, release, finished = asyncio.Event(), asyncio.Event(), asyncio.Event()
-        channel = Router(namespace="release")
+        channel = Router(requires=public, namespace="release")
 
         @channel.ws.method()
         async def work() -> None:
@@ -973,7 +982,7 @@ async def test_item_capacity_is_released_after_every_outcome(
 async def test_item_capacity_is_released_after_disconnect(pending_capacities):
     async with asyncio.timeout(10):
         entered, release, finished = asyncio.Event(), asyncio.Event(), asyncio.Event()
-        channel = Router(namespace="release")
+        channel = Router(requires=public, namespace="release")
 
         @channel.ws.method()
         async def work() -> None:
@@ -1040,17 +1049,21 @@ async def test_documented_shared_capacity_releases_worker_permits(end):
             namespace="shared",
             dependencies=[Depends(capacity.connection_slot)],
             raises=[namespace["capacity_reached"]],
-            websocket=WebSocket("/ws", middleware=[capacity]),
+            websocket=WebSocket("/ws", requires=public, middleware=[capacity]),
         )
 
-        @router.ws.method()
+        @router.ws.method(requires=public)
         async def wait(params: Params) -> None:
             started.put_nowait(params.value)
             await release.wait()
             raise InvalidParamsError(message="controlled failure")
 
         feature = Feature(name="shared", routers=[router])
-        app = TrackedApp(Composition(features=[feature]).build(FastAPI()))
+        app = TrackedApp(
+            Composition(websocket=WebSocket(requires=public), features=[feature]).build(
+                FastAPI()
+            )
+        )
         async with InMemorySocketFactory(app) as factory, released(release):
             for i in (1, 2):
                 client = await factory("ws://test/ws")
@@ -1123,7 +1136,7 @@ async def test_reader_failure_is_logged_and_closes_the_connection(caplog) -> Non
 async def test_unserializable_result_is_logged_and_closes_the_connection(
     caplog,
 ) -> None:
-    channel = Router(namespace="demo")
+    channel = Router(requires=public, namespace="demo")
 
     @channel.ws.method()
     async def broken() -> Any:
@@ -1206,7 +1219,9 @@ def session_app(**error):
         namespace="sessions", websocket=WebSocket("/ws", requires=open_session)
     )
     feature = Feature(name="sessions", routers=[sessions])
-    return Composition(features=[feature]).build(FastAPI())
+    return Composition(websocket=WebSocket(requires=public), features=[feature]).build(
+        FastAPI()
+    )
 
 
 @pytest.mark.parametrize(
@@ -1288,7 +1303,7 @@ async def test_stream_failures_before_the_first_frame_use_declared_errors() -> N
 )
 def test_raises_takes_one_error_per_exception(raises, message) -> None:
     with pytest.raises(ErrorConfigurationError, match=message):
-        WebSocket("/ws", raises=raises)
+        WebSocket("/ws", requires=public, raises=raises)
 
 
 async def test_request_envelope_is_validated_once(monkeypatch) -> None:

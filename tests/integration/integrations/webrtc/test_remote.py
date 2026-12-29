@@ -7,7 +7,7 @@ import pytest
 from fastapi import FastAPI, WebSocketException
 from websockets.asyncio.client import connect as open_websocket
 
-from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon import Composition, Error, Feature, Router, public
 from fastapi_canon.integrations import IceServer, Peer, WebRTC
 from fastapi_canon.integrations.webrtc import (
     Answer,
@@ -51,7 +51,7 @@ def _tracker(
     timeout_seconds: float = 10,
     renegotiation: bool = False,
 ) -> FastAPI:
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc(
         "/watch/{tracker_id}",
@@ -120,7 +120,7 @@ async def test_peer_relays_between_two_endpoints() -> None:
     tracker = Viewer()
     worker = _tracker(tracker, offerer="browser", renegotiation=True)
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc("/view", video=Send(), offerer="browser", renegotiation=True)
     async def view() -> AsyncIterator[Peer]:
@@ -170,7 +170,7 @@ async def test_relay_rejects_an_incompatible_worker_before_accept(
     worker = _tracker(Viewer())
     released = asyncio.Event()
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc(
         "/view",
@@ -243,7 +243,7 @@ async def test_relay_passes_on_how_the_upstream_session_ended(
         asyncio.timeout(10),
         serve(_tracker(viewer, timeout_seconds=0.5)) as worker,
     ):
-        router = Router()
+        router = Router(requires=public)
 
         @router.webrtc("/view", video=Send())
         async def view() -> AsyncIterator[Peer]:
@@ -272,7 +272,7 @@ async def test_silent_upstream_rejects_the_viewer_after_the_connection_timeout()
         await asyncio.Event().wait()
         return ""
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc("/view", video=Send())
     async def view() -> AsyncIterator[Peer]:
@@ -295,7 +295,7 @@ async def test_silent_upstream_rejects_the_viewer_after_the_connection_timeout()
 async def test_declared_timeout_keeps_its_own_status() -> None:
     busy = Error(error=TimeoutError, status=504, code="worker_busy")
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc("/view", raises=[busy])
     async def view(*, full: bool = True) -> AsyncIterator[Peer]:

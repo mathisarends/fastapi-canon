@@ -17,6 +17,7 @@ from fastapi_canon import (
     Router,
     WebSocket,
     authenticated,
+    public,
 )
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.websockets import ConnectionScope, Middleware, Socket
@@ -78,7 +79,7 @@ def test_gates_admit_each_connection_before_accepting_it(kind: str) -> None:
     router = Router(prefix="/me", namespace="me", websocket=session)
     if kind == "channel":
 
-        @router.ws.method()
+        @router.ws.method(requires=public)
         async def name(user: Inject[User]) -> str:
             return user.name
 

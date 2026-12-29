@@ -23,7 +23,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.types import Scope as ASGIScope
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, public
 from fastapi_canon.integrations import Instrumentation, Telemetry
 from fastapi_canon.integrations.opentelemetry import SdkProviders
 from tests.fixtures.telemetry import SpanCapture
@@ -105,7 +105,7 @@ async def scenario(
             )
             provider.provide(Repository, scope=Scope.REQUEST)
             provider.provide(UseCase, scope=Scope.REQUEST)
-            router = Router()
+            router = Router(requires=public)
 
             @router.get("/{name}")
             @inject

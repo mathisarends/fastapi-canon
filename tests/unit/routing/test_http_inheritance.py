@@ -14,6 +14,7 @@ from fastapi_canon import (
     ErrorOptions,
     Feature,
     Router,
+    public as public_access,
 )
 from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
@@ -63,6 +64,7 @@ def test_router_combines_contracts_dependencies_and_dishka_injection() -> None:
             return "injected"
 
     router = Router(
+        requires=public_access,
         raises=[AUTHENTICATION_REQUIRED, FORBIDDEN],
         dependencies=[Depends(require_user), Depends(local_dependency)],
         route_class=DishkaRoute,
@@ -101,7 +103,7 @@ def test_router_combines_contracts_dependencies_and_dishka_injection() -> None:
 
 
 def test_router_factory_extends_nested_feature_routers() -> None:
-    child = Router()
+    child = Router(requires=public_access)
 
     @child.get("/items/{item_id}", raises=[MISSING])
     async def item(item_id: int) -> int:
@@ -187,7 +189,7 @@ def test_router_registry_collisions_are_rejected(scope: str) -> None:
 
 
 def test_inherited_status_rejects_manual_collision_before_installation() -> None:
-    router = Router()
+    router = Router(requires=public_access)
     router.get("/items", responses={401: {"description": "Manual error"}})(lambda: None)
     app = FastAPI()
     original_routes = tuple(app.routes)
@@ -206,7 +208,7 @@ def test_router_dependency_preserves_normalizers_and_deduplicates_execution() ->
     async def prerequisite() -> None:
         calls.append("called")
 
-    router = Router(dependencies=[Depends(prerequisite)])
+    router = Router(requires=public_access, dependencies=[Depends(prerequisite)])
     router.get("/items")(lambda: None)
     app = Composition(
         features=(Feature(name="items", routers=[router]),),
@@ -221,7 +223,7 @@ def test_router_dependency_preserves_normalizers_and_deduplicates_execution() ->
 
 def test_parent_raises_extend_included_operations() -> None:
     parent = Router(raises=[FORBIDDEN])
-    child = Router()
+    child = Router(requires=public_access)
     child.get("/child", raises=[MISSING])(lambda: None)
     sibling = APIRouter()
     sibling.get("/sibling")(lambda: None)
@@ -259,7 +261,7 @@ def test_inherited_422_includes_automatic_validation() -> None:
     invalid = Error(
         error=ValueError, status=422, code="invalid_input", title="Invalid input"
     )
-    router = Router()
+    router = Router(requires=public_access)
 
     @router.get("/items/{item_id}")
     async def item(item_id: int) -> int:

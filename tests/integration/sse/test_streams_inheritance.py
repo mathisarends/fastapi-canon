@@ -15,6 +15,7 @@ from fastapi_canon import (
     Feature,
     Router,
     inspect_app,
+    public as public_access,
 )
 from tests.fixtures.feature_errors import create_app, missing, router
 
@@ -39,7 +40,7 @@ def test_feature_errors_cover_dependencies_before_http_and_stream_responses() ->
 
 
 def test_feature_responses_stay_local_under_a_shared_prefix() -> None:
-    public = Router()
+    public = Router(requires=public_access)
 
     @public.get("/info")
     async def info() -> str:
@@ -63,7 +64,7 @@ def test_inherited_stream_errors_match_terminal_contract(
     inheritance: str, synchronous: bool
 ) -> None:
     local_error = Error(error=ValueError, status=400, code="invalid", title="Invalid")
-    child = Router(prefix="/projects")
+    child = Router(requires=public_access, prefix="/projects")
 
     async def asynchronous_events() -> AsyncIterator[int]:
         yield 1
@@ -116,7 +117,7 @@ def test_inherited_stream_errors_match_terminal_contract(
 
 
 def test_inherited_stream_errors_stay_local_to_each_inclusion() -> None:
-    child = Router()
+    child = Router(requires=public_access)
 
     @child.get("/events", response_class=EventSourceResponse)
     async def events() -> AsyncIterator[int]:

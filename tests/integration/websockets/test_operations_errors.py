@@ -14,6 +14,7 @@ from fastapi_canon import (
     export_contracts,
     gate,
     inspect_app,
+    public,
 )
 from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 from fastapi_canon.testing import WebSocketTestClient
@@ -33,10 +34,10 @@ LOCKED = Error(error=Locked, status=409, code="locked")
 
 
 def _tasks(socket: WebSocket, raises: Sequence[Error[Any]] = ()) -> Router:
-    admin = Router(namespace="tasks.admin")
-    tasks = Router(namespace="tasks", raises=raises, websocket=socket)
+    admin = Router(requires=public, namespace="tasks.admin")
+    tasks = Router(namespace="tasks", requires=public, raises=raises, websocket=socket)
 
-    @tasks.ws.method()
+    @tasks.ws.method(requires=public)
     async def read() -> None:
         raise Missing
 
@@ -44,7 +45,7 @@ def _tasks(socket: WebSocket, raises: Sequence[Error[Any]] = ()) -> Router:
     async def purge() -> None:
         raise Missing
 
-    @tasks.ws.stream()
+    @tasks.ws.stream(requires=public)
     async def events() -> AsyncIterator[int]:
         raise Missing
         yield 1
@@ -125,10 +126,10 @@ def test_a_second_error_for_an_exception_of_the_socket_is_rejected(
     tasks = Router(
         namespace="tasks",
         raises=[gone] if declared_on == "router" else [],
-        websocket=WebSocket("/ws", raises=[MISSING]),
+        websocket=WebSocket("/ws", requires=public, raises=[MISSING]),
     )
 
-    @tasks.ws.method(raises=[gone])
+    @tasks.ws.method(requires=public, raises=[gone])
     async def read() -> None: ...
 
     with pytest.raises(ErrorConfigurationError, match=r"Missing.*missing.*gone"):
@@ -136,13 +137,16 @@ def test_a_second_error_for_an_exception_of_the_socket_is_rejected(
 
 
 def _operations(*, owned: bool = False) -> Router:
-    router = Router(namespace="tasks", websocket=WebSocket("/ws") if owned else None)
+    router = Router(
+        namespace="tasks",
+        websocket=WebSocket("/ws") if owned else None,
+    )
 
-    @router.ws.method(raises=[LOCKED])
+    @router.ws.method(requires=public, raises=[LOCKED])
     async def read() -> None:
         raise Missing
 
-    @router.ws.stream(raises=[LOCKED])
+    @router.ws.stream(requires=public, raises=[LOCKED])
     async def events() -> AsyncIterator[int]:
         raise Missing
         yield 1
@@ -164,7 +168,9 @@ def _inherited(router: Router, *, root: bool) -> FastAPI:
     feature = Feature(name="tasks", routers=[parent])
     return Composition(
         features=[feature],
-        router_factory=lambda: Router(raises=[MISSING] if root else []),
+        router_factory=lambda: Router(
+            requires=public, raises=[MISSING] if root else []
+        ),
     ).build(FastAPI())
 
 
@@ -230,7 +236,7 @@ async def test_inherited_errors_do_not_leak_between_apps_using_the_same_path(
 ) -> None:
     child = _operations(owned=True)
     protected = _inherited(child, root=root)
-    other = _compose(child)
+    other = _compose(Router(requires=public, include=[child]))
     assert await _failure(protected, "/ws", "tasks.read") == "missing"
     assert await _failure(other, "/ws", "tasks.read") == "internal_error"
     assert await _failure(protected, "/ws", "tasks.read") == "missing"
@@ -242,7 +248,7 @@ def test_overlong_close_codes_are_rejected_before_serving(
     inherited: bool, binary: bool
 ) -> None:
     error = Error(error=Missing, status=404, code="a" * 124)
-    router = Router(namespace="tasks")
+    router = Router(requires=public, namespace="tasks")
     errors = [] if inherited else [error]
 
     async def echo(message: str) -> str:
@@ -263,13 +269,13 @@ def test_overlong_close_codes_are_rejected_before_serving(
 def test_close_code_limit_only_applies_to_frame_handlers() -> None:
     boundary = Error(error=Missing, status=404, code="a" * 123)
     long = Error(error=Locked, status=409, code="b" * 124)
-    router = Router(namespace="tasks", websocket=WebSocket("/ws"))
+    router = Router(requires=public, namespace="tasks", websocket=WebSocket("/ws"))
 
     @router.socket("/echo", raises=[boundary])
     async def echo(message: str) -> str:
         raise Missing
 
-    @router.ws.method(raises=[long])
+    @router.ws.method(requires=public, raises=[long])
     async def read() -> None:
         raise Locked
 

@@ -17,6 +17,7 @@ from fastapi_canon import (
     Router,
     WebSocket,
     export_contracts,
+    public as public_access,
 )
 from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.errors import ConfigurationError
@@ -26,7 +27,7 @@ from fastapi_canon.websockets.errors import ProtocolDefinitionError
 
 def test_export_resolves_generated_params_names_across_mounted_namespaces() -> None:  # noqa: C901 -- one scenario with shared setup
     def tasks(namespace: str) -> Router:
-        router = Router(namespace=f"{namespace}.tasks")
+        router = Router(requires=public_access, namespace=f"{namespace}.tasks")
 
         @router.ws.stream()
         async def watch(limit: int) -> AsyncIterator[int]:
@@ -37,11 +38,11 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
     def dotted(path: str) -> Router:
         router = Router(
             namespace="draft.team",
-            websocket=WebSocket(path),
+            websocket=WebSocket(path, requires=public_access),
             include=[tasks("draft.team")],
         )
 
-        @router.ws.method(name="tasks.rename")
+        @router.ws.method(requires=public_access, name="tasks.rename")
         async def rename_title(title: str) -> str:
             return title
 
@@ -50,20 +51,22 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
     def underscored(path: str) -> Router:
         router = Router(
             namespace="draft_team",
-            websocket=WebSocket(path),
+            websocket=WebSocket(path, requires=public_access),
             include=[tasks("draft_team")],
         )
 
-        @router.ws.method(name="tasks.rename")
+        @router.ws.method(requires=public_access, name="tasks.rename")
         async def rename_number(number: int) -> int:
             return number
 
         return router
 
     def published(path: str) -> Router:
-        router = Router(namespace="published", websocket=WebSocket(path))
+        router = Router(
+            namespace="published", websocket=WebSocket(path, requires=public_access)
+        )
 
-        @router.ws.method()
+        @router.ws.method(requires=public_access)
         async def archive(force: bool) -> bool:
             return force
 
@@ -121,10 +124,12 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
 
 def test_export_matches_registered_http_sse_and_websocket_paths() -> None:
     websocket = Router(
-        namespace="control", websocket=WebSocket("/control", name="control")
+        requires=public_access,
+        namespace="control",
+        websocket=WebSocket("/control", name="control"),
     )
 
-    @websocket.ws.method()
+    @websocket.ws.method(requires=public_access)
     async def ping() -> str:
         return "pong"
 
@@ -132,7 +137,7 @@ def test_export_matches_registered_http_sse_and_websocket_paths() -> None:
     async def frames() -> AsyncIterator[bytes]:
         yield b"frame"
 
-    http = Router()
+    http = Router(requires=public_access)
 
     @http.get("/status", operation_id="tunnel.status")
     async def status() -> str:
@@ -188,14 +193,18 @@ def test_export_matches_registered_http_sse_and_websocket_paths() -> None:
 
 
 def test_export_omits_websockets_that_are_not_installed() -> None:
-    public = Router(namespace="public", websocket=WebSocket("/ws"))
-    private = Router(namespace="private", websocket=WebSocket("/private"))
+    public = Router(
+        namespace="public", websocket=WebSocket("/ws", requires=public_access)
+    )
+    private = Router(
+        namespace="private", websocket=WebSocket("/private", requires=public_access)
+    )
 
-    @public.ws.method()
+    @public.ws.method(requires=public_access)
     async def ping() -> str:
         return "pong"
 
-    @private.ws.method()
+    @private.ws.method(requires=public_access)
     async def secret() -> str:
         return "private"
 
@@ -212,9 +221,12 @@ def test_export_omits_websockets_that_are_not_installed() -> None:
 
 
 def test_export_reads_mounted_subapplications() -> None:
-    routes = Router(namespace="custom", websocket=WebSocket("/ws", name="custom"))
+    routes = Router(
+        namespace="custom",
+        websocket=WebSocket("/ws", requires=public_access, name="custom"),
+    )
 
-    @routes.ws.method()
+    @routes.ws.method(requires=public_access)
     async def ping() -> None:
         return None
 
@@ -238,10 +250,11 @@ def test_export_disambiguates_default_websocket_names_using_mount_prefixes() -> 
         ("health", "probe"),
     ):
         router = Router(
-            namespace=namespace, websocket=WebSocket("/ws", name=explicit_name)
+            namespace=namespace,
+            websocket=WebSocket("/ws", requires=public_access, name=explicit_name),
         )
 
-        @router.ws.method()
+        @router.ws.method(requires=public_access)
         async def ping() -> str:
             return "pong"
 
@@ -265,9 +278,12 @@ def test_export_disambiguates_default_websocket_names_using_mount_prefixes() -> 
 
 
 def test_export_rejects_ambiguous_multiple_mounts_with_both_paths() -> None:
-    router = Router(namespace="jobs", websocket=WebSocket("/ws", name="jobs"))
+    router = Router(
+        namespace="jobs",
+        websocket=WebSocket("/ws", requires=public_access, name="jobs"),
+    )
 
-    @router.ws.method()
+    @router.ws.method(requires=public_access)
     async def ping() -> None:
         return None
 
@@ -310,10 +326,12 @@ def test_export_preserves_raw_sockets_and_composed_error_catalog(
 
     missing = Error(error=Missing, status=404, code="missing", title="Missing")
     routes = Router(
-        namespace="browser", websocket=WebSocket("/control", name="control")
+        requires=public_access,
+        namespace="browser",
+        websocket=WebSocket("/control", name="control"),
     )
 
-    @routes.ws.method(raises=[missing])
+    @routes.ws.method(requires=public_access, raises=[missing])
     async def open() -> None:
         raise Missing
 

@@ -5,6 +5,7 @@ from fastapi.params import Depends
 from pydantic import BaseModel
 
 from fastapi_canon.integration import attach_route
+from fastapi_canon.routing import Access, AccessDeclaration
 from fastapi_canon.websockets.connection import Connection
 from fastapi_canon.websockets.endpoints import (
     AnyEndpoint,
@@ -25,17 +26,33 @@ type _Roots = tuple[tuple[str, tuple[type[Any], ...]], ...]
 type _Operation = MethodDefinition | SubscriptionDefinition
 
 
-def attach_dependency_roots(handler: Callable[..., Any], endpoint: AnyEndpoint) -> None:
+def attach_dependency_roots(
+    handler: Callable[..., Any],
+    endpoint: AnyEndpoint,
+    *,
+    access: Access,
+    calls: tuple[AccessDeclaration, ...],
+) -> None:
     operation_errors = (
         {op.name: op.raises for op in _operations(endpoint)}
         if isinstance(endpoint, MethodEndpoint)
         else {route_name(endpoint): endpoint.raises}
     )
+    source: Callable[..., object]
+    match endpoint:
+        case SocketEndpoint(socket=socket):
+            source = socket.function
+        case StreamEndpoint(stream=stream):
+            source = stream.function
+        case MethodEndpoint():
+            source = calls[0].source if calls else handler
     route = RegisteredRoute(
         lambda: _dependency_roots(endpoint),
         _operation_gates(endpoint) if isinstance(endpoint, MethodEndpoint) else {},
         streams=lambda: _stream_dependencies(endpoint),
         operation_errors=operation_errors,
+        handshake=AccessDeclaration(route_name(endpoint), source, access),
+        calls=calls,
     )
     attach_route(handler, route)
 

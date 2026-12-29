@@ -9,7 +9,7 @@ import pytest
 from fastapi import FastAPI, WebSocket
 from starlette.responses import Response
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, public
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from fastapi_canon.integrations import Peer
@@ -229,7 +229,7 @@ async def test_python_webrtc_worker_can_be_yielded_directly_as_a_canon_peer(
         serve(video) as base,
         video_sdk.Service(base) as worker,
     ):
-        router = Router()
+        router = Router(requires=public)
         released = asyncio.Event()
 
         @router.webrtc("/watch", offerer="browser", video=Send())

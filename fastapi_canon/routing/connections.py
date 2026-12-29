@@ -11,6 +11,7 @@ from fastapi_canon.websockets.adapters import RouterOperations, mount_websocket
 from fastapi_canon.websockets.routes import RegisteredRoute
 from fastapi_canon.websockets.websocket import WebSocket
 
+from .access import Access
 from .gates import GateStep
 from .websocket_router import WebSocketRouter, canon_routers, websocket_bindings
 
@@ -34,7 +35,9 @@ def shared_websocket(
     owners: dict[str, str] = {}
     for feature, routers in features:
         for router, guarded in canon_routers(routers):
-            for entry in _operations(router, guarded=guarded, gates=(), raises=()):
+            for entry in _operations(
+                router, guarded=guarded, gates=(), raises=(), access=Access.MISSING
+            ):
                 operations.append(entry)
                 owners.update(dict.fromkeys(entry.names, feature))
     if not operations:
@@ -77,10 +80,18 @@ def _mount(owner: WebSocketRouter) -> None:
         return
     operations: list[RouterOperations] = []
     if socket.session or bindings.has_operations:
-        operations.append(RouterOperations(bindings.group, (), inherited))
+        operations.append(
+            RouterOperations(bindings.group, (), inherited, Access.MISSING)
+        )
     for child, guarded in bindings.children:
         operations.extend(
-            _operations(child, guarded=guarded, gates=(), raises=inherited)
+            _operations(
+                child,
+                guarded=guarded,
+                gates=(),
+                raises=inherited,
+                access=Access.MISSING,
+            )
         )
     bindings.register(mount_websocket(owner, socket, operations))
 
@@ -90,21 +101,27 @@ def _operations(
     *,
     guarded: bool,
     gates: tuple[GateStep, ...],
+    access: Access,
     raises: tuple[AnyError, ...],
 ) -> Iterator[RouterOperations]:
     bindings = websocket_bindings(router)
     if bindings.owned is not None:
         return
     gates = (*gates, *router.gate_steps)
+    access = access.then(router.access)
     raises = (*raises, *router.raises)
     entries: list[RouterOperations] = []
     if bindings.has_operations:
-        entries.append(RouterOperations(bindings.group, gates, raises))
+        entries.append(RouterOperations(bindings.group, gates, raises, access))
     guarded = guarded or bool(router.declared_dependencies)
     for child, dependencies in bindings.children:
         entries.extend(
             _operations(
-                child, guarded=guarded or dependencies, gates=gates, raises=raises
+                child,
+                guarded=guarded or dependencies,
+                gates=gates,
+                raises=raises,
+                access=access,
             )
         )
     if entries and guarded:

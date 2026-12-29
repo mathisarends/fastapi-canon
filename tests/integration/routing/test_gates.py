@@ -23,6 +23,7 @@ from fastapi_canon import (
     authenticated,
     gate,
     inspect_app,
+    public as public_access,
 )
 from fastapi_canon.errors import ConfigurationError
 
@@ -413,7 +414,7 @@ def test_identity_cannot_also_have_a_provider() -> None:
 
 
 def test_other_routes_cannot_inject_an_identity_without_authentication() -> None:
-    router = Router()
+    router = Router(requires=public_access)
     router.get("/me", requires=signed_in)(lambda: True)
 
     @router.get("/public")

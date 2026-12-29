@@ -21,6 +21,7 @@ from fastapi_canon import (
     WebSocket,
     authenticated,
     gate,
+    public,
 )
 from fastapi_canon.websockets import Socket
 
@@ -127,7 +128,7 @@ def test_admission_runs_in_order_and_closes_resources_before_accepting(  # noqa:
     )
     if kind == "websocket":
 
-        @router.ws.method()
+        @router.ws.method(requires=public)
         async def identifier(session: Inject[Session]) -> int:
             assert resources[-1].closed
             return session.access.project_id

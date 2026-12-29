@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Error, Feature, Router, WebSocket, gate
+from fastapi_canon import Composition, Error, Feature, Router, WebSocket, gate, public
 from fastapi_canon.testing import (
     InMemorySocketFactory,
     SocketFaults,
@@ -15,7 +15,7 @@ from fastapi_canon.websockets.testing import HandshakeRejected, InMemorySocket
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websockets import app_for
 
-control_router = Router(namespace="control")
+control_router = Router(requires=public, namespace="control")
 
 
 @control_router.ws.method(name="ping")
@@ -251,7 +251,9 @@ class Login:
 def control_app(requires):
     control = Router(namespace="control", websocket=WebSocket("/ws", requires=requires))
     feature = Feature(name="control", routers=[control])
-    return Composition(features=[feature]).build(FastAPI())
+    return Composition(websocket=WebSocket(requires=public), features=[feature]).build(
+        FastAPI()
+    )
 
 
 async def test_factory_cancellation_during_handshake_leaves_no_tasks():

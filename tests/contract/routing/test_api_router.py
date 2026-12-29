@@ -10,11 +10,12 @@ from fastapi_canon import (
     WebSocket,
     export_contracts,
     inspect_app,
+    public,
 )
 
 
 def test_http_idempotence_is_declared_per_operation() -> None:
-    tasks = Router(prefix="/tasks")
+    tasks = Router(requires=public, prefix="/tasks")
     extra = {"x-audit": "tasks"}
 
     @tasks.put("/{task_id}", idempotent=True, openapi_extra=extra)
@@ -40,8 +41,8 @@ def test_http_idempotence_is_declared_per_operation() -> None:
 
 def test_one_router_exports_http_sse_and_websocket_with_effective_paths() -> None:
     called: list[str] = []
-    projects = Router(namespace="projects")
-    tasks = Router(namespace="tasks")
+    projects = Router(requires=public, namespace="projects")
+    tasks = Router(requires=public, namespace="tasks")
 
     @projects.ws.method(name="rename")
     async def rename() -> None:
@@ -52,6 +53,7 @@ def test_one_router_exports_http_sse_and_websocket_with_effective_paths() -> Non
         called.append("websocket")
 
     router = Router(
+        requires=public,
         prefix="/projects",
         include=[projects, tasks],
         websocket=WebSocket("/{project_id}/session"),
@@ -72,9 +74,10 @@ def test_one_router_exports_http_sse_and_websocket_with_effective_paths() -> Non
         yield project_id
 
     parent = Router(prefix="/v1", include=[router])
-    app = Composition(features=[Feature(name="projects", routers=[parent])]).build(
-        FastAPI()
-    )
+    app = Composition(
+        websocket=WebSocket(requires=public),
+        features=[Feature(name="projects", routers=[parent])],
+    ).build(FastAPI())
     contracts = export_contracts(app)
     assert called == []
     assert contracts.openapi is not None
@@ -98,19 +101,19 @@ def test_multiple_channel_endpoints_with_the_same_suffix_export_separately() -> 
     projects = Router(
         prefix="/projects",
         namespace="projects",
-        websocket=WebSocket("/{project_id}/session"),
+        websocket=WebSocket("/{project_id}/session", requires=public),
     )
     tasks = Router(
         prefix="/projects",
         namespace="tasks",
-        websocket=WebSocket("/{project_id}/tasks/session"),
+        websocket=WebSocket("/{project_id}/tasks/session", requires=public),
     )
 
-    @projects.ws.method(name="rename")
+    @projects.ws.method(requires=public, name="rename")
     async def rename() -> None:
         return None
 
-    @tasks.ws.method(name="create")
+    @tasks.ws.method(requires=public, name="create")
     async def create() -> None:
         return None
 
@@ -134,7 +137,7 @@ def test_multiple_channel_endpoints_with_the_same_suffix_export_separately() -> 
 
 
 def test_operation_overrides_are_relative_to_the_websocket_namespace() -> None:
-    router = Router(namespace="media")
+    router = Router(requires=public, namespace="media")
 
     @router.socket("/chat", name="talk")
     async def echo(message: str) -> str:

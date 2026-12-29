@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import FastAPI, Header, Query
 from pydantic import BaseModel, Field
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, WebSocket, public
 
 TaskId = NewType("TaskId", int)
 UserId = NewType("UserId", int)
@@ -51,7 +51,7 @@ class Entry:
     id: TaskId
 
 
-tasks = Router(namespace="tasks")
+tasks = Router(requires=public, namespace="tasks")
 
 
 @tasks.get("/tasks/{task_id}")
@@ -132,10 +132,13 @@ async def echo(message: TaskId) -> TaskId:
     return message
 
 
-app = Composition(features=[Feature(name="tasks", routers=[tasks])]).build(FastAPI())
+app = Composition(
+    websocket=WebSocket(requires=public),
+    features=[Feature(name="tasks", routers=[tasks])],
+).build(FastAPI())
 
 ChannelId = NewType("ChannelId", str)
-channels = Router(namespace="channels")
+channels = Router(requires=public, namespace="channels")
 
 
 @channels.ws.method()
@@ -143,11 +146,12 @@ async def current() -> ChannelId:
     return ChannelId("main")
 
 
-only = Composition(features=[Feature(name="channels", routers=[channels])]).build(
-    FastAPI()
-)
+only = Composition(
+    websocket=WebSocket(requires=public),
+    features=[Feature(name="channels", routers=[channels])],
+).build(FastAPI())
 
-mixed = Router(namespace="mixed")
+mixed = Router(requires=public, namespace="mixed")
 
 
 @mixed.ws.method()
@@ -160,6 +164,7 @@ async def pair() -> tuple[TaskId, UserId]:
     return TaskId(1), UserId(7)
 
 
-ambiguous = Composition(features=[Feature(name="mixed", routers=[mixed])]).build(
-    FastAPI()
-)
+ambiguous = Composition(
+    websocket=WebSocket(requires=public),
+    features=[Feature(name="mixed", routers=[mixed])],
+).build(FastAPI())

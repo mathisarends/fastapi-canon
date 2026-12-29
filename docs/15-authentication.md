@@ -1,6 +1,59 @@
 # 15. Authentication and access gates
 
-Gates control access across transports.
+## Declare access
+
+Every Canon operation needs a gate or `requires=public` after composition.
+
+```python
+from fastapi_canon import Router, WebSocket, public
+
+health = Router(prefix="/health", requires=public)
+
+
+@health.get("/live")
+async def live() -> str:
+    return "ok"
+
+
+auth = Router()
+
+
+@auth.post("/login", requires=public)
+async def login(body: Credentials) -> Token: ...
+
+
+projects = Router(prefix="/projects", requires=signed_in)
+
+
+@projects.delete("/{project_id}", requires=project_admin)
+async def remove(project_id: UUID) -> None: ...
+```
+
+| Declaration | Applies to |
+| --- | --- |
+| `Router(requires=public)` | Descendants may add gates. |
+| `Router(requires=signed_in)` | Descendants inherit all gates. Declaring `public` below a gate fails composition. |
+| `Router()` | Inherit access or decide per operation. |
+| `WebSocket(requires=signed_in)` | Handshake only. Declare [call access](20-routers.md#protect-websocket-operations) separately. |
+
+```python
+chat = Router(namespace="chat", websocket=WebSocket("/chat", requires=signed_in))
+
+
+@chat.ws.method(requires=public)
+async def version() -> int:
+    return 1
+
+
+@chat.ws.stream(requires=project_member)
+async def changes(project_id: UUID) -> AsyncIterator[Change]: ...
+```
+
+```console
+fastapi-canon check composition --composition shop.main:composition
+```
+
+Review each [reported declaration](23-checks-and-diagnostics.md#test-which-operations-are-public).
 
 ## Sign in and check access
 
@@ -43,7 +96,6 @@ async def star(session: Inject[Session], sessions: Inject[Sessions]) -> SessionR
 
 `denied=` is the 401 on `@authenticated()` and the 403 on a boolean `@gate()`.
 
-- `Router(requires=...)` protects every operation. Put public routes on another router.
 - Lists run in order. Put prerequisites first.
 - Give each gate its own return class, without a Dishka provider for it.
 - Return plain data. The gate's scope closes before a stream or WebSocket starts.
@@ -66,8 +118,7 @@ def can(action: ProjectPermission) -> Gate:
 async def delete(project_id: UUID) -> None: ...
 ```
 
-The closure captures the action. The prerequisite supplies membership.
-Return the local gate directly so `check errors` can follow both.
+Return the local gate directly for `check errors`.
 
 ## Read request inputs
 

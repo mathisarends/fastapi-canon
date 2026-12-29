@@ -25,7 +25,14 @@ from websockets import Subprotocol
 from websockets.asyncio.client import connect
 
 from examples.canonical_errors.app import create_app
-from fastapi_canon import Composition, Feature, Router, export_contracts
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Router,
+    WebSocket as CanonWebSocket,
+    export_contracts,
+    public as public_access,
+)
 from fastapi_canon.codegen import TargetConfig
 from fastapi_canon.codegen.cli import main
 from fastapi_canon.codegen.config import load_config
@@ -1619,15 +1626,16 @@ def test_python_namespace_collision_names_the_target_and_working_alias(
     class Task(BaseModel):
         id: int
 
-    router = Router(namespace="task")
+    router = Router(requires=public_access, namespace="task")
 
     @router.ws.method()
     async def latest() -> Task:
         return Task(id=1)
 
-    server = Composition(features=[Feature(name="tasks", routers=[router])]).build(
-        FastAPI()
-    )
+    server = Composition(
+        websocket=CanonWebSocket(requires=public_access),
+        features=[Feature(name="tasks", routers=[router])],
+    ).build(FastAPI())
     contracts = tmp_path / "contracts"
     contracts.mkdir()
     for kind, document in export_contracts(server).documents.items():

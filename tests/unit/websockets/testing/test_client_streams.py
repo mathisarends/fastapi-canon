@@ -4,7 +4,7 @@ from collections.abc import AsyncIterator
 import pytest
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Error, Feature, Inject, Router
+from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket, public
 from fastapi_canon.testing import WebSocketTestClient
 from fastapi_canon.websockets import Connection, ConnectionClose
 from fastapi_canon.websockets.testing import CallFailed, SocketClosed, StreamCompleted
@@ -24,7 +24,7 @@ def stopped() -> list[int]:
 
 @pytest.fixture
 def app(stopped: list[int]) -> FastAPI:
-    feed = Router(namespace="feed")
+    feed = Router(requires=public, namespace="feed")
 
     @feed.ws.stream()
     async def numbers(first: int) -> AsyncIterator[int]:
@@ -50,7 +50,9 @@ def app(stopped: list[int]) -> FastAPI:
         await connection.close(ConnectionClose.NORMAL, reason="left")
 
     feature = Feature(name="feed", routers=[feed])
-    return Composition(features=[feature]).build(FastAPI())
+    return Composition(websocket=WebSocket(requires=public), features=[feature]).build(
+        FastAPI()
+    )
 
 
 @pytest.fixture

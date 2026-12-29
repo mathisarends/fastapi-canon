@@ -26,10 +26,10 @@ Uvicorn closes connections before it runs the lifespan shutdown. Trigger the
 a pre-stop request from your deployment:
 
 ```python
-from fastapi_canon import Inject, Router
+from fastapi_canon import Inject, Router, public
 from fastapi_canon.websockets import Drain
 
-router = Router(prefix="/internal")
+router = Router(prefix="/internal", requires=public)
 
 
 @router.post("/drain")  # Protect this with your deployment authentication.
@@ -49,10 +49,10 @@ routes, including authentication, middleware and Dishka scopes:
 
 ```python
 from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, WebSocket, public
 from fastapi_canon.testing import WebSocketTestClient
 
-system = Router(namespace="system")
+system = Router(namespace="system", requires=public)
 
 
 @system.ws.method()
@@ -61,7 +61,9 @@ async def ping() -> str:
 
 
 feature = Feature(name="system", routers=[system])
-app = Composition(features=[feature]).build(FastAPI())
+app = Composition(features=[feature], websocket=WebSocket(requires=public)).build(
+    FastAPI()
+)
 
 
 async def check_ping() -> None:

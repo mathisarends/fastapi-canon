@@ -5,7 +5,7 @@ import fastmcp.exceptions
 import mcp.shared.exceptions
 import pytest
 
-from fastapi_canon import Error, Router
+from fastapi_canon import Error, Router, public
 from fastapi_canon.checks import analyze_error_contracts
 from tests.fixtures.mcp import application, connected
 
@@ -53,6 +53,7 @@ def refuse() -> None:
     )
     router = Router(
         namespace="portfolio",
+        requires=public,
         raises=[Error(error=refused, status=409, code="refused")],
     )
 

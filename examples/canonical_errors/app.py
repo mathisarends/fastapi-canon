@@ -11,7 +11,9 @@ from fastapi_canon import (
     Feature,
     Inject,
     Router,
+    WebSocket,
     gate,
+    public,
 )
 
 
@@ -81,6 +83,7 @@ feature = Feature(name="projects", routers=[router])
 
 def create_app() -> FastAPI:
     return Composition(
+        websocket=WebSocket(requires=public),
         features=(feature,),
         errors=ErrorOptions(type_base="https://api.example.com/problems"),
     ).build(FastAPI(title="Projects"))

@@ -4,7 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastmcp import FastMCP
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, public
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Mcp, McpMount
 from tests.fixtures.mcp import connected
@@ -74,7 +74,8 @@ def test_routers_cannot_expose_one_name_twice(
     exposed: str,
     names: tuple[str, str],
 ) -> None:
-    admin, tasks = Router(namespace="tasks.admin"), Router(namespace=namespace)
+    admin = Router(namespace="tasks.admin", requires=public)
+    tasks = Router(namespace=namespace, requires=public)
     declare(admin, tasks)
     app = FastAPI()
     declared = composition(admin, tasks)
@@ -94,7 +95,7 @@ def test_routers_cannot_expose_one_name_twice(
 
 
 def test_a_router_cannot_repeat_an_operation_name() -> None:
-    router = Router(namespace="tasks")
+    router = Router(requires=public, namespace="tasks")
     router.mcp.tool(name="count")(answer)
     router.mcp.tool(name="count")(answer)
 
@@ -106,7 +107,7 @@ def test_a_router_cannot_repeat_an_operation_name() -> None:
 
 
 def test_a_router_cannot_repeat_the_tool_of_a_mounted_server() -> None:
-    router = Router(namespace="tasks")
+    router = Router(requires=public, namespace="tasks")
     router.mcp.tool(name="admin_count")(answer)
     server = FastMCP("Admin")
     server.tool(answer, name="count")
@@ -121,7 +122,7 @@ def test_a_router_cannot_repeat_the_tool_of_a_mounted_server() -> None:
 
 
 async def test_a_disabled_mounted_tool_does_not_occupy_its_name() -> None:
-    router = Router(namespace="tasks")
+    router = Router(requires=public, namespace="tasks")
     router.mcp.tool(name="admin_count")(answer)
     server = FastMCP("Admin")
     server.tool(answer, name="count")

@@ -16,6 +16,7 @@ from fastapi_canon import (
     Feature,
     Inject,
     Router,
+    public,
 )
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.openapi import export_openapi
@@ -27,7 +28,7 @@ type Data = bytes
 
 
 async def test_binary_body_streams_until_the_client_finishes_sending() -> None:
-    router = Router()
+    router = Router(requires=public)
     first_received = asyncio.Event()
 
     @router.put("/files/{file_id}")
@@ -95,7 +96,7 @@ async def _nested(data: Annotated[Data, BinaryBody("image/jpeg")]) -> str:
 async def test_binary_body_delivers_bytes_and_aliased_forms(
     endpoint: Callable[..., object],
 ) -> None:
-    router = Router(max_body_size=4)
+    router = Router(requires=public, max_body_size=4)
     router.put("/avatar")(endpoint)
     app = Composition(features=[Feature(name="uploads", routers=[router])]).build(
         FastAPI()
@@ -114,7 +115,7 @@ async def test_binary_body_delivers_bytes_and_aliased_forms(
 
 
 async def test_event_stream_receives_the_whole_binary_body() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.post("/scans", max_body_size=8, response_class=EventSourceResponse)
     async def scan(data: BytesAlias) -> AsyncIterator[int]:
@@ -132,14 +133,14 @@ async def test_event_stream_receives_the_whole_binary_body() -> None:
 
 
 def test_bytes_body_without_a_limit_names_the_fix() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     with pytest.raises(ConfigurationError, match="Set max_body_size= on the route"):
         router.put("/avatar")(_whole)
 
 
 def test_routes_returning_none_export_null() -> None:
-    router = Router()
+    router = Router(requires=public)
     native = APIRouter()
 
     async def nothing() -> None: ...
@@ -189,7 +190,7 @@ def test_routes_returning_none_export_null() -> None:
 
 
 def test_binary_body_rejects_two_stream_consumers() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     async def upload(first: BinaryChunks, second: BinaryChunks) -> None:
         pass
@@ -204,7 +205,7 @@ def test_binary_body_rejects_two_stream_consumers() -> None:
     ids=["buffered", "multipart"],
 )
 def test_binary_body_rejects_a_second_body_parameter(body_type: object) -> None:
-    router = Router()
+    router = Router(requires=public)
 
     async def upload(chunks: BinaryChunks, parsed: body_type) -> None:  # type: ignore[valid-type]  # Parametrized annotation is a runtime value.
         pass
@@ -214,7 +215,7 @@ def test_binary_body_rejects_a_second_body_parameter(body_type: object) -> None:
 
 
 def test_binary_body_rejects_a_body_dependency_inherited_on_inclusion() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.put("/files")
     async def upload(chunks: BinaryChunks) -> None:
@@ -230,7 +231,7 @@ def test_binary_body_rejects_a_body_dependency_inherited_on_inclusion() -> None:
 
 
 def test_binary_body_rejects_a_handwritten_request_body() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     async def upload(chunks: BinaryChunks) -> None:
         pass

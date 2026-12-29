@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, WebSocket, public
 
 
 class Density(StrEnum):
@@ -78,7 +78,7 @@ class Envelope(BaseModel):
     message: Annotated[Ping | Pong, Field(discriminator="type")]
 
 
-router = Router(namespace="settings")
+router = Router(requires=public, namespace="settings")
 
 
 @router.put("/settings", response_model_exclude_unset=True)
@@ -138,6 +138,7 @@ async def export() -> StreamingResponse:
     return StreamingResponse(iter([b"data"]), media_type="application/octet-stream")
 
 
-app = Composition(features=[Feature(name="settings", routers=[router])]).build(
-    FastAPI()
-)
+app = Composition(
+    websocket=WebSocket(requires=public),
+    features=[Feature(name="settings", routers=[router])],
+).build(FastAPI())

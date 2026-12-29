@@ -16,10 +16,10 @@ _MODULE = dedent(
     """
     from fastapi import FastAPI
 
-    from fastapi_canon import Composition, Feature, Router
+    from fastapi_canon import WebSocket, public, Composition, Feature, Router
     from fastapi_canon.integrations import Logging
 
-    router = Router(namespace="health")
+    router = Router(requires=public, namespace="health")
 
 
     @router.get("/health")
@@ -35,6 +35,7 @@ _MODULE = dedent(
 
 
     composition = Composition(
+        websocket=WebSocket(requires=public),
         service="shop-api",
         logging=Logging(stream="stderr"),
         features=[Feature(name="health", routers=[router])],

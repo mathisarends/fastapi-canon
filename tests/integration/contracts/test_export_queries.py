@@ -14,6 +14,7 @@ from fastapi_canon import (
     WebSocket,
     export_contracts,
     gate,
+    public,
 )
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.websockets import Socket
@@ -106,7 +107,7 @@ def test_export_accepts_a_required_query_kept_out_of_the_schema() -> None:
 def _calls(*gates: Gate) -> Router:
     calls = Router(namespace="calls", websocket=WebSocket("/calls", requires=gates))
 
-    @calls.ws.method()
+    @calls.ws.method(requires=public)
     async def ping() -> str:
         return "pong"
 

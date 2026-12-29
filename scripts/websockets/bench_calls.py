@@ -14,7 +14,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, WebSocket, public
 from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets.testing import InMemoryClientSocket
 
@@ -54,7 +54,7 @@ class _Report(BaseModel):
 
 
 def _application() -> FastAPI:
-    bench = Router(namespace="bench")
+    bench = Router(requires=public, namespace="bench")
 
     @bench.ws.method()
     async def echo(params: Echo) -> Echo:
@@ -68,7 +68,10 @@ def _application() -> FastAPI:
     async def items(params: Echo) -> list[Echo]:
         return [params] * 10
 
-    composition = Composition(features=[Feature(name="bench", routers=[bench])])
+    composition = Composition(
+        websocket=WebSocket(requires=public),
+        features=[Feature(name="bench", routers=[bench])],
+    )
     return composition.build(FastAPI())
 
 

@@ -21,6 +21,7 @@ from fastapi_canon import (
     WebSocket,
     authenticated,
     gate,
+    public,
 )
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.websockets import Socket
@@ -160,7 +161,7 @@ def test_connections_open_the_project_once_before_acceptance(kind: str) -> None:
 
     else:
 
-        @router.ws.method()
+        @router.ws.method(requires=public)
         async def name(project: Inject[Project], rename: Inject[Rename]) -> str:
             assert rename.project is project
             return await rename()
@@ -254,7 +255,7 @@ def test_session_services_build_on_the_project_of_every_transport() -> None:
     async def read(feed: Inject[Feed], project: Inject[Project]) -> str:
         return f"{feed.name} {project.id}"
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def current(feed: Inject[Feed]) -> str:
         return feed.name
 
@@ -295,7 +296,7 @@ def test_a_gate_can_use_a_session_service_built_on_an_earlier_value() -> None:
 
 
 def test_startup_reports_operations_without_the_gate() -> None:
-    router = Router()
+    router = Router(requires=public)
     router.get("/projects/{project_id}", requires=accessible_project)(lambda: True)
 
     @router.get("/latest")
@@ -359,7 +360,7 @@ def test_a_provider_cannot_hide_the_value_of_a_gate(
         websocket=WebSocket("/projects/{project_id}", requires=accessible_project)
     )
 
-    @router.ws.method(requires=requires)
+    @router.ws.method(requires=requires or public)
     async def current(project_id: int) -> int:
         return project_id
 
@@ -407,7 +408,8 @@ def _call(socket: Any, request_id: int, method: str, **params: object) -> Any:
 
 def _composition(router: Router, *, providers: Any = (Services,)) -> Composition:
     return Composition(
-        features=[Feature(name="projects", routers=[router], providers=providers)]
+        websocket=WebSocket(requires=public),
+        features=[Feature(name="projects", routers=[router], providers=providers)],
     )
 
 

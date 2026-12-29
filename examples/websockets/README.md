@@ -3,7 +3,9 @@
 Declare WebSocket handlers on a `Router`. The application serves them at `/ws`.
 
 ```python
-tasks = Router(namespace="tasks")
+from fastapi_canon import Composition, Feature, Router, WebSocket, public
+
+tasks = Router(namespace="tasks", requires=public)
 
 
 @tasks.ws.method()
@@ -12,6 +14,7 @@ async def count() -> int:
 
 
 feature = Feature(name="tasks", routers=[tasks])
+composition = Composition(features=[feature], websocket=WebSocket(requires=public))
 ```
 
 Binary streams and sockets use `@router.stream()` and `@router.socket()`.

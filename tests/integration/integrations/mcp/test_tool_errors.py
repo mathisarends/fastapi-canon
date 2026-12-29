@@ -10,7 +10,7 @@ from fastmcp_tasks import TasksExtension
 from mcp.types import TextContent
 from pydantic import BaseModel, Field
 
-from fastapi_canon import Error, Inject, Router
+from fastapi_canon import Error, Inject, Router, public
 from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.integrations.mcp import DeclaredMcpError
 from tests.fixtures.mcp import Service, application, connected
@@ -61,7 +61,7 @@ async def call(app: FastAPI, **arguments: Any) -> tuple[bool, str]:
 def adding(
     exception: Exception, *, raises: tuple[Error[Any], ...] = (symbol_rejected,)
 ) -> Router:
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool(raises=raises)
     async def add(service: Inject[Service]) -> str:
@@ -73,7 +73,7 @@ def adding(
 @pytest.mark.parametrize("task", [False, True])
 async def test_declared_error_rolls_back_and_reaches_the_agent(task: bool) -> None:
     events: list[str] = []
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool(raises=[symbol_rejected], task=task)
     async def add(
@@ -123,7 +123,7 @@ def add_items() -> Generator[str, None, None]:
     ],
 )
 async def test_every_kind_of_handler_is_mapped(function: Callable[..., Any]) -> None:
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
     router.mcp.tool(name="add", raises=[symbol_rejected])(function)
 
     is_error, text = await call(masked(router))
@@ -148,7 +148,7 @@ async def test_middleware_reads_the_declared_error_of_a_router() -> None:
         on_read_resource = on_call_tool
         on_get_prompt = on_call_tool
 
-    router = Router(namespace="portfolio", raises=[symbol_rejected])
+    router = Router(requires=public, namespace="portfolio", raises=[symbol_rejected])
     router.mcp.tool(name="add")(add_async)
     router.mcp.resource("portfolio://report")(add_async)
     router.mcp.prompt(name="review")(add_async)
@@ -172,7 +172,7 @@ async def test_tool_error_replaces_the_router_error_for_its_exception() -> None:
     unavailable = Error(
         error=SymbolRejected, status=503, code="market_data_unavailable"
     )
-    router = Router(namespace="portfolio", raises=[symbol_rejected])
+    router = Router(requires=public, namespace="portfolio", raises=[symbol_rejected])
     router.mcp.tool(name="add", raises=[unavailable])(add_async)
 
     _, text = await call(masked(router))
@@ -226,7 +226,7 @@ async def test_native_tool_errors_pass_through_and_unknown_errors_are_safe(
 
 
 async def test_invalid_arguments_are_not_a_declared_error() -> None:
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool(raises=[Error(error=ValueError, status=422, code="invalid_value")])
     async def add(quantity: int) -> int:
@@ -247,7 +247,7 @@ async def test_invalid_arguments_are_not_a_declared_error() -> None:
 
 
 async def test_undeclared_failure_on_a_tool_without_gates_has_a_safe_code() -> None:
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool()
     async def add() -> str:
@@ -260,7 +260,7 @@ async def test_undeclared_failure_on_a_tool_without_gates_has_a_safe_code() -> N
 
 
 async def test_prompt_and_resource_inputs_have_safe_validation_issues() -> None:
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.prompt()
     async def review(quantity: int) -> str:
@@ -285,7 +285,7 @@ async def test_prompt_and_resource_inputs_have_safe_validation_issues() -> None:
 
 
 async def test_conversion_errors_from_handlers_keep_their_public_meaning() -> None:
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.prompt()
     async def review(quantity: int) -> str:
@@ -305,7 +305,7 @@ async def test_conversion_errors_from_handlers_keep_their_public_meaning() -> No
 
 
 async def test_raises_keeps_the_input_schema() -> None:
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool(raises=[symbol_rejected])
     async def add(
@@ -349,7 +349,7 @@ async def test_union_paths_use_only_wire_keys_and_indices() -> None:
     class PrivateTeam(BaseModel):
         team_id: int
 
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool()
     async def add(owners: list[PrivateOwner | PrivateTeam]) -> str:

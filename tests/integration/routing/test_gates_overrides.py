@@ -15,6 +15,7 @@ from fastapi_canon import (
     WebSocket,
     authenticated,
     gate,
+    public,
 )
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.testing import WebSocketTestClient
@@ -66,7 +67,9 @@ def _composition(*, socket_gate: Gate | tuple[Gate, ...] = ()) -> Composition:
     async def admin() -> str:
         return "welcome"
 
-    rooms = Router(namespace="rooms", websocket=WebSocket("/ws", requires=socket_gate))
+    rooms = Router(
+        namespace="rooms", websocket=WebSocket("/ws", requires=socket_gate or public)
+    )
 
     @rooms.ws.method(requires=signed_in)
     async def whoami(identity: Inject[Identity]) -> str:
@@ -85,7 +88,7 @@ def _composition(*, socket_gate: Gate | tuple[Gate, ...] = ()) -> Composition:
 
 
 def _with_health(composition: Composition) -> Composition:
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/health")
     async def health() -> str:

@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon import Composition, Feature, Inject, Router, public
 from fastapi_canon.integrations import Database
 
 from .config import database_url
@@ -46,7 +46,7 @@ class ItemProvider(Provider):
     create_item = provide(CreateItem)
 
 
-router = Router(prefix="/items")
+router = Router(requires=public, prefix="/items")
 
 
 @router.post("", operation_id="create_item", status_code=201)

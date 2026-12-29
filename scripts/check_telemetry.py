@@ -61,7 +61,7 @@ def _verify() -> None:  # noqa: PLR0915 -- runs its steps in order
         InMemorySpanExporter,
     )
 
-    from fastapi_canon import Composition, Feature, Router
+    from fastapi_canon import Composition, Feature, Router, public
     from fastapi_canon.integrations import Instrumentation, Telemetry
     from fastapi_canon.integrations.opentelemetry import SdkProviders
 
@@ -79,7 +79,7 @@ def _verify() -> None:  # noqa: PLR0915 -- runs its steps in order
     try:
         provider = Provider()
         provider.provide(Ping, scope=Scope.REQUEST)
-        router = Router()
+        router = Router(requires=public)
 
         @router.get("/{name}")
         @inject

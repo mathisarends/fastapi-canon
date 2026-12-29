@@ -1820,3 +1820,20 @@ def three() -> None:
     )
     assert codes(report) == ["CAN001"]
     assert "api.missing" in report.operations[1].diagnostics[0].message
+
+
+def test_explicit_public_access_has_no_gate_error_contract(tmp_path: Path) -> None:
+    report = analyze(
+        tmp_path,
+        """
+from fastapi_canon import Router, public as anonymous
+
+router = Router(requires=anonymous)
+
+@router.get("/ping", requires=anonymous)
+async def ping() -> str:
+    return "pong"
+""",
+    )
+    assert len(report.operations) == 1
+    assert not codes(report)

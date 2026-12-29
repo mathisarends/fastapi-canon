@@ -35,8 +35,9 @@ Invalid input exits 2.
 `CAN004` covers `raises=` on the operation only:
 
 ```python
-# Errors of a router, Feature or gate are never reported.
-router = Router(raises=[rate_limited])
+from fastapi_canon import Router, public
+
+router = Router(requires=public, raises=[rate_limited])
 
 
 @router.get("/tasks/{task_id}", raises=[task_missing, conflict])  # CAN004 for conflict

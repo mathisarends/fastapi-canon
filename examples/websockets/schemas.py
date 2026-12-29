@@ -9,6 +9,7 @@ from fastapi_canon import (
     Router,
     WebSocket,
     export_contracts,
+    public,
 )
 
 
@@ -17,7 +18,7 @@ class SearchResult(BaseModel):
     next_page_token: str | None = None
 
 
-search = Router(namespace="search")
+search = Router(requires=public, namespace="search")
 
 
 @search.ws.method()
@@ -31,7 +32,7 @@ async def run(
 
 app = Composition(
     features=[Feature(name="search", routers=[search])],
-    websocket=WebSocket(version=3),
+    websocket=WebSocket(requires=public, version=3),
 ).build(FastAPI(title="Search API"))
 
 

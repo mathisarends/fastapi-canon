@@ -14,6 +14,7 @@ from fastapi_canon import (
     check_app,
     gate,
     inspect_app,
+    public,
 )
 from fastapi_canon.diagnostics import ErrorInfo, McpEndpointInfo, McpOperationInfo
 from fastapi_canon.errors import FeatureConfigurationError
@@ -51,7 +52,7 @@ async def signed_in() -> User:
 
 
 def catalog_router() -> Router:
-    router = Router(namespace="sonos")
+    router = Router(namespace="sonos", requires=public)
     mcp = router.mcp
 
     @mcp.tool()
@@ -131,7 +132,7 @@ def test_mounted_server_needs_no_dependency_check() -> None:
 def test_broad_exceptions_in_mcp_errors_warn_once() -> None:
     shared = Error(error=ValueError, status=422, code="invalid_input", detail=str)
     missing = Error(error=KeyError, status=404, code="missing_key")
-    router = Router(namespace="sonos", raises=[shared])
+    router = Router(requires=public, namespace="sonos", raises=[shared])
 
     @router.mcp.tool()
     async def heating(room: str) -> str:
@@ -355,7 +356,7 @@ def test_inspection_lists_mcp_operations_with_gates_and_errors() -> None:
 
 def test_inspection_lists_an_ungated_mcp_operation_as_public() -> None:
     missing = Error(error=RoomMissing, status=404, code="room_missing", title="No room")
-    router = Router()
+    router = Router(requires=public)
 
     @router.mcp.tool(raises=[missing])
     async def play(room: str) -> str:

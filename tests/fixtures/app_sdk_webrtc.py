@@ -3,7 +3,7 @@ from typing import Annotated, Literal, NewType
 
 from fastapi import FastAPI, Query
 
-from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon import Composition, Error, Feature, Router, public
 from fastapi_canon.integrations import Peer
 from fastapi_canon.integrations.webrtc import (
     Answer,
@@ -15,8 +15,8 @@ from fastapi_canon.integrations.webrtc import (
 )
 from tests.fixtures.webrtc import Viewer
 
-sessions = Router(namespace="sessions")
-cameras = Router(namespace="cameras")
+sessions = Router(requires=public, namespace="sessions")
+cameras = Router(requires=public, namespace="cameras")
 CameraId = NewType("CameraId", int)
 
 

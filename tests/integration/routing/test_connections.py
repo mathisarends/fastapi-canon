@@ -18,6 +18,7 @@ from fastapi_canon import (
     authenticated,
     export_contracts,
     inspect_app,
+    public,
 )
 from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
@@ -60,8 +61,8 @@ def _call(
 
 
 def _routers() -> tuple[Router, Router]:
-    tasks = Router(namespace="tasks")
-    projects = Router(namespace="projects")
+    tasks = Router(requires=public, namespace="tasks")
+    projects = Router(requires=public, namespace="projects")
 
     @tasks.ws.method()
     async def complete(task_id: int) -> int:
@@ -87,6 +88,7 @@ def _operations(document: dict[str, Any]) -> list[str]:
 def test_features_share_one_connection() -> None:
     tasks, projects = _routers()
     composition = Composition(
+        websocket=WebSocket(requires=public),
         prefix="/api",
         features=[
             Feature(name="tasks", routers=[tasks]),
@@ -136,7 +138,7 @@ def test_application_websocket_cannot_be_a_session_connection() -> None:
 
 def test_router_gates_run_for_each_call_on_the_shared_connection() -> None:
     tasks = Router(namespace="tasks", requires=signed_in)
-    projects = Router(namespace="projects")
+    projects = Router(requires=public, namespace="projects")
 
     @tasks.ws.method()
     async def complete(task_id: int) -> int:
@@ -147,7 +149,9 @@ def test_router_gates_run_for_each_call_on_the_shared_connection() -> None:
         return 2
 
     feature = Feature(name="workspace", routers=[tasks, projects])
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Composition(websocket=WebSocket(requires=public), features=[feature]).build(
+        FastAPI()
+    )
 
     with TestClient(app).websocket_connect("/ws") as socket:
         assert _call(socket, "projects.rename")["result"] == 2
@@ -158,8 +162,8 @@ def test_router_gates_run_for_each_call_on_the_shared_connection() -> None:
 
 
 def test_router_errors_reach_operations_below_a_router_connection() -> None:
-    members = Router(namespace="members")
-    session = Router(prefix="/session", websocket=WebSocket("/socket"))
+    members = Router(requires=public, namespace="members")
+    session = Router(prefix="/session", websocket=WebSocket("/socket", requires=public))
     session.include_router(members)
     api = Router(raises=[LOCKED], include=[session])
 
@@ -167,7 +171,10 @@ def test_router_errors_reach_operations_below_a_router_connection() -> None:
     async def invite() -> None:
         raise Locked("Locked")
 
-    app = Composition(features=[Feature(name="team", routers=[api])]).build(FastAPI())
+    app = Composition(
+        websocket=WebSocket(requires=public),
+        features=[Feature(name="team", routers=[api])],
+    ).build(FastAPI())
 
     with TestClient(app).websocket_connect("/session/socket") as socket:
         problem = _call(socket, "members.invite")["error"]["data"]["problem"]
@@ -179,7 +186,9 @@ def test_operations_below_a_plain_router_are_served() -> None:
     parent = APIRouter(prefix="/nested")
     parent.include_router(tasks)
     feature = Feature(name="tasks", routers=[parent])
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Composition(features=[feature], websocket=WebSocket(requires=public)).build(
+        FastAPI()
+    )
 
     with TestClient(app).websocket_connect("/ws") as socket:
         assert _call(socket, "tasks.complete", {"task_id": 3})["result"] == 3
@@ -218,11 +227,11 @@ def test_router_dependencies_run_for_its_own_connection() -> None:
 
     tasks = Router(
         namespace="tasks",
-        websocket=WebSocket("/tasks"),
+        websocket=WebSocket("/tasks", requires=public),
         dependencies=[Depends(verified)],
     )
 
-    @tasks.ws.method()
+    @tasks.ws.method(requires=public)
     async def complete() -> int:
         return 1
 
@@ -240,6 +249,7 @@ def test_contract_selection_exports_the_operations_of_its_features() -> None:
     task_feature = Feature(name="tasks", routers=[tasks])
     project_feature = Feature(name="projects", routers=[projects])
     app = Composition(
+        websocket=WebSocket(requires=public),
         features=[project_feature],
         bundles=[Bundle(name="public", features=[task_feature])],
     ).build(FastAPI())

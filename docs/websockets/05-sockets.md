@@ -14,7 +14,7 @@ For media and uploads, use a [binary stream](04-binary-streams.md).
 ```python
 from pydantic import BaseModel, ConfigDict
 
-from fastapi_canon import Router
+from fastapi_canon import Router, public
 
 
 class Ping(BaseModel):
@@ -26,7 +26,7 @@ class Pong(BaseModel):
     value: int
 
 
-router = Router(prefix="/messages", namespace="messages")
+router = Router(prefix="/messages", namespace="messages", requires=public)
 
 
 @router.socket("/ping")
@@ -85,7 +85,7 @@ Forward messages unchanged, for example to a browser's CDP connection:
 ```python
 import asyncio
 
-from fastapi_canon import Error, Inject, Router
+from fastapi_canon import Error, Inject, Router, public
 from fastapi_canon.websockets import Socket
 
 
@@ -98,7 +98,7 @@ class CdpUnavailable(Exception): ...
 browser_not_found = Error(error=BrowserNotFound, status=404, code="browser_not_found")
 cdp_unavailable = Error(error=CdpUnavailable, status=502, code="cdp_unavailable")
 
-router = Router(prefix="/browser", namespace="browser")
+router = Router(prefix="/browser", namespace="browser", requires=public)
 
 
 @router.socket("/cdp", raises=[browser_not_found, cdp_unavailable])

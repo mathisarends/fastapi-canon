@@ -4,7 +4,7 @@ Mark application services with `Inject[T]`. Canon resolves them by type and keep
 them out of the public contract.
 
 ```python
-from fastapi_canon import Inject, Router
+from fastapi_canon import Inject, Router, public
 
 
 class TaskStore:
@@ -12,7 +12,7 @@ class TaskStore:
         return 1
 
 
-tasks = Router(namespace="tasks")
+tasks = Router(namespace="tasks", requires=public)
 
 
 @tasks.ws.method()

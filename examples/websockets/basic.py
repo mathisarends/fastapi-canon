@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon import Composition, Feature, Inject, Router, WebSocket, public
 
 
 class Greeting(BaseModel):
@@ -17,7 +17,7 @@ class Greeter:
     salutation: str
 
 
-greeting = Router(namespace="greeting")
+greeting = Router(requires=public, namespace="greeting")
 
 
 @greeting.ws.method()
@@ -28,7 +28,8 @@ async def say(name: str, greeter: Inject[Greeter]) -> Greeting:
 providers = Provider()
 providers.provide(lambda: Greeter("Hello"), provides=Greeter, scope=Scope.APP)
 app = Composition(
-    features=[Feature(name="greeting", routers=[greeting], providers=[providers])]
+    websocket=WebSocket(requires=public),
+    features=[Feature(name="greeting", routers=[greeting], providers=[providers])],
 ).build(FastAPI())
 
 

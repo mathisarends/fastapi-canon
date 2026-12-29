@@ -15,7 +15,7 @@ event stream starts.
 
 ## What the example shows
 
-- `Router(prefix="/runs", raises=[...])` shares
+- `Router(prefix="/runs", requires=require_authentication)` shares
   authentication and error contracts between both event stream operations.
 - `@router.post(..., response_class=EventSourceResponse)` accepts a typed JSON body.
 - Resource checks run in dependencies, so they fail as HTTP problems before

@@ -22,6 +22,7 @@ from fastapi_canon import (
     Worker,
     authenticated,
     check_app,
+    public,
 )
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Database, Logging
@@ -964,7 +965,7 @@ async def test_event_subclass_wakeup_is_the_instance_request_handlers_set() -> N
     async def process(upload: str) -> None:
         processed.set()
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.post("/uploads")
     async def upload(arrived: Inject[UploadArrived]) -> None:

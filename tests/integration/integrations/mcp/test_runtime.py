@@ -30,7 +30,7 @@ from mcp.types import (
 from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
-from fastapi_canon import Composition, Error, Feature, Inject, Router, Scoped
+from fastapi_canon import Composition, Error, Feature, Inject, Router, Scoped, public
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Database, Mcp, McpMount
 from tests.fixtures.lifetimes import cancelling
@@ -38,7 +38,7 @@ from tests.fixtures.mcp import Service, Services, application, connected
 
 
 def confirming_router(*, background: bool = False) -> Router:
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool(task=background)
     async def sell(
@@ -124,7 +124,7 @@ async def test_mount_serves_skill_catalog_alongside_router_tools() -> None:
         files={"checks.md": "Check asset allocation."},
     )
     skills = FastMCP("Portfolio", providers=[SkillCatalogProvider([review])])
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool()
     async def holdings() -> list[str]:
@@ -197,7 +197,7 @@ async def test_extension_serves_the_endpoint_and_its_router_tools() -> None:
             events.append(f"{self.server.name} {params.name}")
             return await call_next()
 
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool()
     async def holdings() -> list[str]:
@@ -229,7 +229,7 @@ def test_duplicate_extensions_fail_before_adding_routes() -> None:
     class Audit(ServerExtension):
         identifier = "com.example/audit"
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/holdings")
     async def holdings() -> list[str]:
@@ -256,7 +256,7 @@ async def test_background_task_runs_in_its_own_request_scope(
     dataset: str, outcome: str
 ) -> None:
     events: list[str] = []
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool(task=True)
     async def report(dataset: str, ctx: Context, service: Inject[Service]) -> str:
@@ -279,7 +279,7 @@ async def test_replicas_share_user_sessions_through_the_session_state_store() ->
     store = MemoryStore()
 
     def replica() -> FastAPI:
-        router = Router(namespace="portfolio")
+        router = Router(requires=public, namespace="portfolio")
 
         @router.mcp.tool()
         async def remember(
@@ -313,7 +313,7 @@ async def test_replicas_share_user_sessions_through_the_session_state_store() ->
 
 async def test_schema_and_shared_request_scope() -> None:
     events: list[str] = []
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool()
     async def get(
@@ -343,7 +343,7 @@ async def test_calls_from_one_client_share_only_app_services(
     calls: list[Resource] = []
     provider = Provider(scope=scope)
     provider.provide(Resource)
-    router = Router()
+    router = Router(requires=public)
 
     @router.mcp.tool()
     async def identify(resource: Inject[Resource]) -> None:
@@ -363,7 +363,7 @@ async def test_calls_from_one_client_share_only_app_services(
 
 async def test_concurrent_calls_have_independent_scopes() -> None:
     events: list[str] = []
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool(name="identify")
     async def identify_caller(service: Inject[Service]) -> str:
@@ -381,7 +381,7 @@ async def test_concurrent_calls_have_independent_scopes() -> None:
 
 async def test_handler_failure_rolls_back_before_mcp_error() -> None:
     events: list[str] = []
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool()
     async def fail(service: Inject[Service]) -> str:
@@ -396,7 +396,7 @@ async def test_handler_failure_rolls_back_before_mcp_error() -> None:
 async def test_same_router_can_serve_independent_apps() -> None:
     events_a: list[str] = []
     events_b: list[str] = []
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool()
     async def identify(service: Inject[Service]) -> str:
@@ -414,7 +414,7 @@ async def test_same_router_can_serve_independent_apps() -> None:
 
 async def test_resources_and_prompts_use_dishka() -> None:
     events: list[str] = []
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.resource("portfolio://current")
     async def current(service: Inject[Service]) -> str:
@@ -503,7 +503,7 @@ async def test_composition_is_idempotent_with_mcp() -> None:
 async def test_response_serialization_failure_rolls_back(background: bool) -> None:
     events: list[str] = []
     missing_service = Error(error=LookupError, status=404, code="service_missing")
-    router = Router(namespace="portfolio", raises=[missing_service])
+    router = Router(requires=public, namespace="portfolio", raises=[missing_service])
 
     @router.mcp.tool(task=background)
     async def invalid(service: Inject[Service]) -> dict[str, object]:
@@ -518,7 +518,7 @@ async def test_response_serialization_failure_rolls_back(background: bool) -> No
 
 async def test_cancelled_handler_closes_scope() -> None:
     events: list[str] = []
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool()
     async def cancelled(service: Inject[Service]) -> str:
@@ -542,7 +542,7 @@ async def test_shared_database_transactions_commit_and_rollback() -> None:
         def store(self, session: AsyncSession) -> Store:
             return Store(session)
 
-    router = Router(namespace="store")
+    router = Router(requires=public, namespace="store")
 
     async def insert(value: int, store: Inject[Store]) -> int:
         await store.session.execute(
@@ -643,7 +643,7 @@ async def test_runtime_factories_borrow_each_app_container_without_opening_resou
             events.append("call:" + identity.name)
             return await call_next(context)
 
-    router = Router(namespace="identity")
+    router = Router(requires=public, namespace="identity")
 
     @router.mcp.tool()
     async def identify(identity: Inject[Identity]) -> str:
@@ -713,7 +713,7 @@ async def test_nested_service_scopes_close_before_the_tool_request(
     background: bool,
 ) -> None:
     events: list[str] = []
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool(task=background)
     async def identify(
@@ -735,7 +735,7 @@ async def test_nested_service_scopes_close_before_the_tool_request(
 
 async def test_shielded_tool_keeps_its_scope_after_waiter_cancellation() -> None:
     events: list[str] = []
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
     started, finish = asyncio.Event(), asyncio.Event()
 
     @router.mcp.tool()
@@ -766,7 +766,7 @@ async def test_shielded_tool_keeps_its_scope_after_waiter_cancellation() -> None
 
 async def test_tool_can_open_a_fresh_service_scope_after_rollback() -> None:
     events: list[str] = []
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool()
     async def retry(services: Inject[Scoped[Service]]) -> str:
@@ -826,7 +826,7 @@ async def test_root_middleware_wraps_operations_before_dependency_cleanup() -> N
             events.append(self.name + ".after")
             return result
 
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
 
     @router.mcp.tool()
     async def identify(service: Inject[Service]) -> str:

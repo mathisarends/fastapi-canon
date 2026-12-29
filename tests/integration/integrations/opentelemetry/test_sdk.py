@@ -29,6 +29,7 @@ from fastapi_canon import (
     Router,
     Service,
     export_contracts,
+    public,
 )
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Instrumentation, Logging, Telemetry
@@ -98,7 +99,7 @@ class Dependencies(Provider):
 
 
 def orders(**options: Any) -> Feature:
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/orders")
     @inject
@@ -118,7 +119,7 @@ def orders(**options: Any) -> Feature:
 
 
 def health() -> Feature:
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/orders")
     async def get_order() -> str:

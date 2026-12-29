@@ -15,10 +15,10 @@ def application_module(tmp_path: Path) -> Path:
     (tmp_path / "diagnostic_app.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import Composition, Error, Feature, Router
+        from fastapi_canon import public, Composition, Error, Feature, Router
 
         invalid = Error(error=ValueError, status=422, code="invalid_input", detail=str)
-        router = Router(prefix="/projects", raises=[invalid])
+        router = Router(requires=public, prefix="/projects", raises=[invalid])
         router.get("/{project_id}", operation_id="projects.get")(lambda project_id: project_id)
         composition = Composition(features=(Feature(name="projects", routers=[router]),))
 
@@ -76,19 +76,19 @@ def test_cli_inspect_lists_every_websocket_path_and_late_methods(
     (tmp_path / "websocket_app.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import Composition, Feature, Router, WebSocket
+        from fastapi_canon import public, Composition, Feature, Router, WebSocket
 
         from collections.abc import AsyncIterator
 
-        tasks = Router(namespace="tasks")
-        projects = Router(namespace="projects", websocket=WebSocket("/first"))
-        members = Router(namespace="members", websocket=WebSocket("/second"))
+        tasks = Router(requires=public, namespace="tasks")
+        projects = Router(namespace="projects", websocket=WebSocket("/first", requires=public))
+        members = Router(namespace="members", websocket=WebSocket("/second", requires=public))
 
-        @projects.ws.stream()
+        @projects.ws.stream(requires=public)
         async def updates() -> AsyncIterator[int]:
             yield 1
 
-        @projects.ws.method()
+        @projects.ws.method(requires=public)
         async def read() -> str:
             return "first"
 
@@ -96,12 +96,12 @@ def test_cli_inspect_lists_every_websocket_path_and_late_methods(
         async def list_tasks() -> str:
             return "list"
 
-        @members.ws.method()
+        @members.ws.method(requires=public)
         async def invite() -> str:
             return "invited"
 
         projects.include_router(tasks)
-        router = Router(prefix="/projects", include=[projects, members])
+        router = Router(requires=public, prefix="/projects", include=[projects, members])
 
         @router.socket("/messages")
         async def messages(message: str) -> str:
@@ -113,7 +113,7 @@ def test_cli_inspect_lists_every_websocket_path_and_late_methods(
 
         feature = Feature(name="projects", routers=[router])
 
-        @projects.ws.method()
+        @projects.ws.method(requires=public)
         async def update() -> str:
             return "second"
 
@@ -122,6 +122,7 @@ def test_cli_inspect_lists_every_websocket_path_and_late_methods(
             return "archived"
 
         composition = Composition(
+            websocket=WebSocket(requires=public),
             features=[feature],
             router_factory=lambda: Router(prefix="/api"),
         )
@@ -288,9 +289,9 @@ def test_cli_check_reports_a_conflict_before_application_installation(
 ) -> None:
     (tmp_path / "invalid_app.py").write_text(
         dedent("""
-        from fastapi_canon import Composition, Feature, Router
-        first = Router()
-        second = Router()
+        from fastapi_canon import public, Composition, Feature, Router
+        first = Router(requires=public)
+        second = Router(requires=public)
         first.get("/first", operation_id="duplicate")(lambda: "first")
         second.get("/second", operation_id="duplicate")(lambda: "second")
         composition = Composition(features=(Feature(name="first", routers=[first]), Feature(name="second", routers=[second])))
@@ -335,7 +336,7 @@ def test_cli_warns_about_a_raw_get_with_no_documented_content(
     (tmp_path / "downloads.py").write_text(
         dedent("""
         from fastapi import APIRouter, FastAPI, Response
-        from fastapi_canon import Router, CanonResponse, Composition, Feature
+        from fastapi_canon import public, Router, CanonResponse, Composition, Feature
 
         def download() -> Response:
             raise AssertionError("the check must not run the handler")
@@ -352,7 +353,7 @@ def test_cli_warns_about_a_raw_get_with_no_documented_content(
         native.head("/head", operation_id="files.head")(download)
         native.get("/hidden", operation_id="files.hidden", include_in_schema=False)(download)
 
-        router = Router()
+        router = Router(requires=public)
         router.include_router(native, prefix="/files", default_response_class=Response)
         router.get("/empty", operation_id="files.empty", response=CanonResponse.empty(status=200))(download)
         router.get("/binary", operation_id="files.binary", response=CanonResponse.binary("application/pdf"))(download)
@@ -553,10 +554,10 @@ def _check_collisions(
         dedent(f"""
         from collections.abc import AsyncIterator
         from fastapi.sse import EventSourceResponse
-        from fastapi_canon import Router, Composition, Feature
+        from fastapi_canon import Router, Composition, Feature, public
 
-        first = Router(namespace={namespace!r}, prefix="/projects")
-        second = Router(namespace={namespace!r}, prefix="/archive")
+        first = Router(requires=public, namespace={namespace!r}, prefix="/projects")
+        second = Router(requires=public, namespace={namespace!r}, prefix="/archive")
         @first.get("/current")
         def events() -> str:
             return "current"
@@ -801,10 +802,10 @@ def test_cli_accepts_sockets_with_complete_checks(
     (tmp_path / "socket_app.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import Composition, Feature, Inject, Router
+        from fastapi_canon import public, Composition, Feature, Inject, Router
         from fastapi_canon.websockets import Socket
 
-        router = Router(namespace="things")
+        router = Router(requires=public, namespace="things")
 
         @router.socket("/feed")
         async def feed(socket: Inject[Socket]) -> None:
@@ -888,6 +889,7 @@ def _inspect_gated_app(tmp_path: Path, output: str) -> str:
         dedent("""
         from fastapi import FastAPI
         from fastapi_canon import (
+            public,
             Composition, Error, Feature, Router, WebSocket, authenticated
         )
 
@@ -899,7 +901,7 @@ def _inspect_gated_app(tmp_path: Path, output: str) -> str:
             return User()
 
         sessions = Router(prefix="/sessions", namespace="sessions", requires=signed_in)
-        options = Router(prefix="/options", namespace="llm")
+        options = Router(requires=public, prefix="/options", namespace="llm")
         chat = Router(namespace="chat", websocket=WebSocket("/ws"))
 
         @sessions.get("")
@@ -910,7 +912,7 @@ def _inspect_gated_app(tmp_path: Path, output: str) -> str:
         async def list_options() -> list[str]:
             return []
 
-        @chat.ws.method()
+        @chat.ws.method(requires=public)
         async def read() -> str:
             return "message"
 
@@ -1143,3 +1145,49 @@ def test_unserializable_finding_returns_a_json_error(tmp_path: Path) -> None:
     assert result.returncode == 2, result.stdout + result.stderr
     assert "TypeError" in _report(result)["error"]
     assert "Traceback" not in result.stderr
+
+
+def test_cli_lists_uncovered_operations_with_declaration_sites(tmp_path: Path) -> None:
+    (tmp_path / "access_app.py").write_text(
+        dedent("""\
+        from fastapi_canon import Composition, Feature, Router, public
+
+        router = Router(prefix="/projects")
+
+        @router.get("/live", requires=public)
+        async def live() -> str:
+            return "ok"
+
+        @router.get("/private", operation_id="projects.read")
+        async def read() -> str:
+            return "private"
+
+        composition = Composition(features=[Feature(name="projects", routers=[router])])
+        """),
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "fastapi_canon",
+            "check",
+            "composition",
+            "--composition",
+            "access_app:composition",
+            "--format",
+            "json",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 1, result.stderr
+    report = _report(result)
+    [issue] = report["issues"]
+    assert issue["code"] == "canon.access.E001"
+    assert "projects.read" in issue["message"]
+    assert "access_app.py:9" in issue["locations"][0]
+    assert "requires=public" in issue["hint"]

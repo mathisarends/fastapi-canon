@@ -1005,7 +1005,11 @@ class SourceIndex:
                 return True
             case ast.Name() | ast.Attribute():
                 resolved = self.resolve(node, module)
-                if resolved in _FACTORY_DECLARATIONS or resolved in self._definitions:
+                if (
+                    resolved == "fastapi_canon.public"
+                    or resolved in _FACTORY_DECLARATIONS
+                    or resolved in self._definitions
+                ):
                     return True
                 scope, value = self.value(node, module)
                 return (

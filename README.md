@@ -30,9 +30,9 @@ and HTTP routes on one router. `Inject` gives each of them the same service.
 from collections.abc import AsyncIterator
 
 from fastapi.sse import EventSourceResponse
-from fastapi_canon import Inject, Router
+from fastapi_canon import Inject, Router, public
 
-router = Router(prefix="/jobs", namespace="jobs")
+router = Router(prefix="/jobs", namespace="jobs", requires=public)
 
 
 @router.ws.method()
@@ -61,7 +61,7 @@ Canon checks dependencies, scopes and route conflicts before the app starts.
 ```python
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Composition, Feature, WebSocket
 
 
 class RenderProvider(Provider):
@@ -69,7 +69,9 @@ class RenderProvider(Provider):
 
 
 jobs = Feature(name="jobs", routers=[router], providers=[RenderProvider])
-app = Composition(features=[jobs]).build(FastAPI())
+app = Composition(features=[jobs], websocket=WebSocket(requires=public)).build(
+    FastAPI()
+)
 ```
 
 `build()` also accepts an existing FastAPI app. Its routes and `Depends` keep working.
@@ -167,7 +169,7 @@ def can_render(user: Inject[Account]) -> bool:
 router = Router(prefix="/jobs", namespace="jobs", requires=can_render)
 ```
 
-`requires=` applies the gate to every operation of the router.
+Declare a gate or `requires=public` for each operation. Set handshake access separately on `WebSocket`.
 
 ## Handle errors consistently
 

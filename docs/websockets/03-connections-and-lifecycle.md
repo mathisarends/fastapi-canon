@@ -3,10 +3,10 @@
 Read metadata or close the connection from a handler:
 
 ```python
-from fastapi_canon import Inject, Router
+from fastapi_canon import Inject, Router, public
 from fastapi_canon.websockets import Connection
 
-tasks = Router(namespace="tasks")
+tasks = Router(namespace="tasks", requires=public)
 
 
 @tasks.ws.method()
@@ -178,7 +178,7 @@ so clients with `reconnect` move to another instance. See
 ```python
 from contextlib import asynccontextmanager
 
-from fastapi_canon import Composition, Feature, WebSocket
+from fastapi_canon import Composition, Feature, WebSocket, public
 from fastapi_canon.websockets import Middleware
 
 
@@ -210,7 +210,7 @@ class GatewayMetrics(Middleware):
 
 composition = Composition(
     features=[Feature(name="tasks", routers=[tasks])],
-    websocket=WebSocket(middleware=[GatewayMetrics()]),
+    websocket=WebSocket(requires=public, middleware=[GatewayMetrics()]),
 )
 ```
 

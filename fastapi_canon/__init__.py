@@ -26,6 +26,7 @@ if TYPE_CHECKING:
         Inject,
         authenticated,
         gate,
+        public,
     )
     from .service import Service
     from .websockets.websocket import WebSocket
@@ -50,6 +51,7 @@ else:
             "Inject",
             "authenticated",
             "gate",
+            "public",
         }:
             module = "routing"
         else:
@@ -83,6 +85,7 @@ __all__ = [
     "export_contracts",
     "gate",
     "inspect_app",
+    "public",
 ]
 
 

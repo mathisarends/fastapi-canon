@@ -4,7 +4,7 @@ from typing import Annotated, Literal
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, WebSocket, public
 
 
 class Opened(BaseModel):
@@ -19,7 +19,7 @@ class Closed(BaseModel):
 
 type SessionEvent = Annotated[Opened | Closed, Field(discriminator="type")]
 
-sessions = Router(namespace="sessions")
+sessions = Router(requires=public, namespace="sessions")
 
 
 @sessions.ws.stream(name="changed", summary="Publish session changes.")
@@ -27,7 +27,7 @@ async def session_changes() -> AsyncIterator[SessionEvent]:
     yield Opened(id="session-1")
 
 
-router = Router()
+router = Router(requires=public)
 
 
 @router.get(
@@ -40,5 +40,6 @@ async def latest_session() -> Opened:
 
 
 app = Composition(
-    features=[Feature(name="sessions", routers=[router, sessions])]
+    websocket=WebSocket(requires=public),
+    features=[Feature(name="sessions", routers=[router, sessions])],
 ).build(FastAPI(title="Sessions"))

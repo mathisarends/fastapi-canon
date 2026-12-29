@@ -7,6 +7,7 @@ from fastapi_canon import (
     Router,
     WebSocket,
     export_contracts,
+    public,
 )
 
 
@@ -18,8 +19,8 @@ class ProfileResult(BaseModel):
     name: str
 
 
-system = Router(namespace="system")
-account = Router(namespace="account")
+system = Router(requires=public, namespace="system")
+account = Router(requires=public, namespace="account")
 
 
 @system.ws.method()
@@ -34,7 +35,7 @@ async def profile() -> ProfileResult:
 
 app = Composition(
     features=[Feature(name="service", routers=[system, account])],
-    websocket=WebSocket(version=2),
+    websocket=WebSocket(requires=public, version=2),
 ).build(FastAPI(title="Service"))
 
 

@@ -11,7 +11,7 @@ from functools import partial
 from math import isfinite
 from time import time
 from types import NoneType
-from typing import Annotated, Any, get_type_hints
+from typing import Annotated, Any, Literal, get_type_hints
 
 from fastapi import Depends, WebSocket as FastAPIWebSocket
 from fastapi.dependencies.models import Dependant
@@ -32,6 +32,7 @@ from fastapi_canon.errors import (
 )
 from fastapi_canon.traversal import iter_dependants
 
+from .access import Access
 from .declarations import keyword_decorator, normalize_raises
 from .injection import gate_scope, injected_resolver_dependency
 from .inputs import declared_queries, input_validator
@@ -105,7 +106,13 @@ class Gate:
         return GateResult(self.name, step, value)
 
 
-type Requirements = Gate | Sequence[Gate]
+type Requirements = Gate | Sequence[Gate] | Literal[Access.PUBLIC]
+
+
+def declared_access(requires: Requirements) -> Access:
+    if requires is Access.PUBLIC:
+        return Access.PUBLIC
+    return Access.PROTECTED if requires else Access.MISSING
 
 
 def authenticated(
@@ -167,10 +174,12 @@ def authenticated(
 @keyword_decorator("gate", method=False)
 def gate(
     *,
-    requires: Requirements = (),
+    requires: Gate | Sequence[Gate] = (),
     denied: AnyError | None = None,
     raises: Sequence[AnyError] = (),
 ) -> Callable[[_Check], Gate]:
+    if isinstance(requires, Access):
+        raise ConfigurationError("@gate requires a Gate or a sequence of gates")
     prerequisites = gate_steps(requires)
     declared = normalize_raises(raises, parameter="raises")
     error = _FORBIDDEN if denied is None else denied
@@ -246,18 +255,9 @@ def admission_dependency(
     )
 
 
-async def _admit_connection(connection: HTTPConnection) -> AsyncGenerator[None]:
-    admit_socket = getattr(
-        connection.scope.get("endpoint"), "__canon_admission__", None
-    )
-    if not isinstance(connection, FastAPIWebSocket) or admit_socket is None:
-        yield
-        return
-    async with admit_socket(connection):
-        yield
-
-
 def gate_steps(requires: Requirements) -> tuple[GateStep, ...]:
+    if requires is Access.PUBLIC:
+        return ()
     if isinstance(requires, Gate):
         return requires._steps
     raw: object = requires
@@ -266,7 +266,9 @@ def gate_steps(requires: Requirements) -> tuple[GateStep, ...]:
         or not isinstance(raw, Sequence)
         or not all(isinstance(item, Gate) for item in requires)
     ):
-        raise ConfigurationError("requires expects a Gate or a sequence of gates")
+        raise ConfigurationError(
+            "requires expects a Gate or a sequence of gates, or public"
+        )
     listed: dict[GateStep, Gate] = {}
     for item in requires:
         own = item._steps[-1]
@@ -348,6 +350,17 @@ def gate_names(dependencies: Iterable[object]) -> tuple[str, ...]:
         if isinstance(name, str):
             names[id(dependency)] = name
     return tuple(names.values())
+
+
+async def _admit_connection(connection: HTTPConnection) -> AsyncGenerator[None]:
+    admit_socket = getattr(
+        connection.scope.get("endpoint"), "__canon_admission__", None
+    )
+    if not isinstance(connection, FastAPIWebSocket) or admit_socket is None:
+        yield
+        return
+    async with admit_socket(connection):
+        yield
 
 
 class _ForbiddenError(Exception):

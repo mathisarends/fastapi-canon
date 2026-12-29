@@ -16,6 +16,7 @@ from fastapi_canon import (
     Inject,
     Router,
     inspect_app,
+    public,
 )
 from fastapi_canon.errors import FeatureConfigurationError
 
@@ -65,7 +66,7 @@ def compose(router: Router, lifecycle: Lifecycle) -> FastAPI:
 
 def test_async_endpoints_resolve_both_markers_in_one_request_scope() -> None:
     lifecycle = Lifecycle()
-    router = Router(prefix="/tasks")
+    router = Router(requires=public, prefix="/tasks")
 
     @router.get("/{task_id}")
     async def read(
@@ -93,7 +94,7 @@ def test_async_endpoints_resolve_both_markers_in_one_request_scope() -> None:
 
 def test_sync_endpoints_resolve_injected_parameters() -> None:
     lifecycle = Lifecycle()
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/store")
     def read(store: Inject[Store], clock: FromDishka[Clock]) -> str:
@@ -107,7 +108,7 @@ def test_sync_endpoints_resolve_injected_parameters() -> None:
 
 def test_sse_generators_resolve_injected_parameters_without_inject() -> None:
     lifecycle = Lifecycle()
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/events", response_class=EventSourceResponse)
     async def events(clock: Inject[Clock]) -> AsyncIterator[str]:
@@ -122,7 +123,7 @@ def test_sse_generators_resolve_injected_parameters_without_inject() -> None:
 
 
 def test_injected_parameters_are_absent_from_the_public_contract() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/items/{item_id}")
     async def read(item_id: int, request: Request, store: Inject[Store]) -> int:
@@ -141,7 +142,7 @@ def test_injected_parameters_are_absent_from_the_public_contract() -> None:
 @pytest.mark.parametrize("annotated", [False, True])
 def test_http_injection_reuses_the_declared_request(annotated: bool) -> None:
     lifecycle = Lifecycle()
-    router = Router()
+    router = Router(requires=public)
 
     async def read(request: Request, store: Inject[Store]) -> dict[str, object]:
         return {"path": request.url.path, "store": store.identifier}
@@ -159,7 +160,7 @@ def test_http_injection_reuses_the_declared_request(annotated: bool) -> None:
 
 @pytest.mark.parametrize("injected", [False, True])
 def test_sse_reuses_an_annotated_request(injected: bool) -> None:
-    router = Router()
+    router = Router(requires=public)
 
     async def plain(
         request: Annotated[Request, "request metadata"],
@@ -186,8 +187,8 @@ def test_sse_reuses_an_annotated_request(injected: bool) -> None:
 
 def test_existing_dishka_declarations_keep_working() -> None:
     lifecycle = Lifecycle()
-    decorated = Router()
-    explicit = Router(prefix="/explicit", route_class=DishkaRoute)
+    decorated = Router(requires=public)
+    explicit = Router(requires=public, prefix="/explicit", route_class=DishkaRoute)
 
     @decorated.get("/decorated")
     @inject
@@ -214,7 +215,7 @@ def test_existing_dishka_declarations_keep_working() -> None:
 
 
 def test_injection_without_a_container_explains_the_setup() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/store")
     async def read(store: Inject[Store]) -> int:
@@ -275,7 +276,7 @@ def test_missing_endpoint_bindings_reject_before_installation(
             events.append("constructed")
             return Clock()
 
-    router = Router(prefix="/items")
+    router = Router(prefix="/items", requires=public)
     register_reader(router, kind)
     composition = Composition(
         features=[
@@ -331,7 +332,7 @@ def test_bound_http_and_stream_roots_preserve_schemas_and_cleanup(
             finally:
                 events.append("close")
 
-    router = Router(prefix="/items")
+    router = Router(prefix="/items", requires=public)
     register_reader(router, kind)
     composition = Composition(
         features=[Feature(name="items", routers=[router], providers=[Services()])]
@@ -368,7 +369,7 @@ def test_bound_http_and_stream_roots_preserve_schemas_and_cleanup(
 @pytest.mark.parametrize("kind", ["sse-async", "sse-sync"])
 def test_stream_bodies_cannot_borrow_the_closed_http_request_scope(kind: str) -> None:
     lifecycle = Lifecycle()
-    router = Router()
+    router = Router(requires=public)
     register_reader(router, kind)
     composition = Composition(
         features=[
@@ -391,7 +392,7 @@ def test_fastapi_dependencies_are_not_dishka_roots() -> None:
         calls.append("dependency")
         return 9
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/read")
     async def read(item: int = Depends(value)) -> int:
@@ -417,7 +418,7 @@ def test_fastapi_dependencies_are_not_dishka_roots() -> None:
 
 
 def test_predecorated_async_dishka_roots_are_checked() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/read")
     @inject
@@ -437,7 +438,7 @@ def test_custom_route_classes_retain_dependency_ownership() -> None:
         pass
 
     lifecycle = Lifecycle()
-    router = Router(route_class=CustomRoute)
+    router = Router(requires=public, route_class=CustomRoute)
 
     @router.get("/read")
     async def read(store: FromDishka[Store]) -> int:
@@ -473,7 +474,7 @@ def test_external_containers_are_not_replaced_or_resolved_by_preflight() -> None
     container = make_async_container(lifecycle.provider())
     app = FastAPI()
     setup_dishka(container, app)
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/read")
     async def read(store: Inject[Store]) -> int:
@@ -547,7 +548,7 @@ def sync_authenticated_user(token: str, verifier: Inject[Verifier]) -> str:
 def test_fastapi_dependencies_resolve_injected_parameters(
     dependency: object,
 ) -> None:
-    router = Router()
+    router = Router(requires=public)
     user = Annotated[str, Depends(dependency)]
 
     @router.get("/me")
@@ -583,7 +584,7 @@ def test_fastapi_dependencies_resolve_injected_parameters(
 def test_injected_fastapi_dependencies_keep_their_override_identity(
     dependency: object,
 ) -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/me")
     async def me(name: Annotated[str, Depends(dependency)]) -> str:
@@ -604,7 +605,7 @@ def test_injected_fastapi_dependencies_keep_their_override_identity(
 def test_missing_bindings_in_fastapi_dependencies_reject_before_installation(
     dependency: object,
 ) -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/me")
     async def me(name: Annotated[str, Depends(dependency)]) -> str:
@@ -622,7 +623,7 @@ def test_missing_bindings_in_fastapi_dependencies_reject_before_installation(
 
 
 def test_injected_services_are_not_reported_as_prerequisites() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/me")
     async def me(name: Annotated[str, Depends(authenticated_user)]) -> str:

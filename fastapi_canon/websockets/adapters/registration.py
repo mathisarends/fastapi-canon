@@ -11,10 +11,13 @@ from fastapi_canon.error.contributions import (
 )
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.routing import (
+    Access,
+    AccessDeclaration,
     AdmissionDependency,
     HttpRouter,
     Requirements,
     admission_requirements,
+    declared_access,
 )
 from fastapi_canon.websocket_kwargs import MountKwargs
 from fastapi_canon.websockets import Limits, Middleware
@@ -40,6 +43,7 @@ from .serving import LocateEndpoint, endpoint_handler, observed_admission
 @dataclass(frozen=True, slots=True, kw_only=True)
 class RouterMount:
     path: str
+    access: Access
     dependencies: Sequence[Depends]
     raises: tuple[AnyError, ...]
     name: str | None = None
@@ -63,6 +67,7 @@ class RouterMount:
         )
         return cls(
             path=path,
+            access=declared_access(requires),
             dependencies=gates.dependencies,
             raises=tuple(dict.fromkeys((*router.declared_raises, *raises))),
             **options,
@@ -87,6 +92,7 @@ def mount_endpoint(
     mount: RouterMount,
     *,
     source_groups: tuple[OperationGroup, ...] = (),
+    calls: tuple[AccessDeclaration, ...] = (),
 ) -> RegistryContributions:
     mounted_errors(endpoint, mount.dependencies)
     endpoint.service.freeze()
@@ -99,7 +105,7 @@ def mount_endpoint(
         handler.__dict__[DEFAULT_ENDPOINT_NAME_ATTRIBUTE] = True
     if source_groups:
         handler.__dict__[SOURCE_GROUP_ATTRIBUTE] = source_groups
-    attach_dependency_roots(handler, endpoint)
+    attach_dependency_roots(handler, endpoint, access=mount.access, calls=calls)
     attach_error_registries(handler, registries)
     router.add_api_websocket_route(
         mount.path, handler, name=route_name(endpoint), dependencies=mount.dependencies

@@ -18,6 +18,7 @@ from fastapi_canon import (
     Router,
     WebSocket,
     export_contracts,
+    public as public_access,
 )
 from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
@@ -368,10 +369,12 @@ def _websocket_feature(
 ) -> Feature:
     control = Router(
         namespace="control",
-        websocket=WebSocket(path, name=endpoint, version=version),
+        websocket=WebSocket(
+            path, requires=public_access, name=endpoint, version=version
+        ),
     )
 
-    @control.ws.method()
+    @control.ws.method(requires=public_access)
     async def ping() -> str:
         return "pong"
 

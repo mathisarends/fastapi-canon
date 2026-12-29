@@ -9,6 +9,7 @@ from fastapi_canon import (
     Inject,
     Router,
     WebSocket,
+    public,
 )
 from fastapi_canon.websockets import Socket
 
@@ -26,13 +27,14 @@ class Pong(BaseModel):
 
 
 router = Router(
+    requires=public,
     namespace="messages",
     websocket=WebSocket("/ws", name="websocket"),
 )
 type PingSocket = Socket[Ping, Pong]
 
 
-@router.ws.method()
+@router.ws.method(requires=public)
 async def health() -> bool:
     return True
 

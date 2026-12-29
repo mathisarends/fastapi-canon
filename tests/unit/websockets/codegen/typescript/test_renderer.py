@@ -10,7 +10,14 @@ import pytest
 from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
-from fastapi_canon import Composition, Feature, Router, export_contracts
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Router,
+    WebSocket,
+    export_contracts,
+    public,
+)
 from fastapi_canon.codegen import write_generated_files
 from fastapi_canon.websockets.codegen import TypeScriptClientOptions
 from fastapi_canon.websockets.definition import ServiceDefinition
@@ -482,7 +489,7 @@ def test_generated_typescript_passes_strict_type_checking(
 
 
 def test_contracts_without_models_do_not_export_a_models_module() -> None:
-    router = Router(namespace="control")
+    router = Router(requires=public, namespace="control")
 
     @router.ws.method()
     async def ping() -> str:
@@ -566,7 +573,7 @@ def test_default_model_and_directional_aliases_compile_for_both_websocket_calls(
         model_config = ConfigDict(validate_by_name=True, validate_by_alias=False)
         limit: int = Field(alias="maxItems")
 
-    tasks = Router(namespace="tasks")
+    tasks = Router(requires=public, namespace="tasks")
     default_page = Page(limit=10)
 
     class Counts(RootModel[dict[str, int]]):
@@ -585,7 +592,9 @@ def test_default_model_and_directional_aliases_compile_for_both_websocket_calls(
         yield page
 
     feature = Feature(name="tasks", routers=[tasks])
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Composition(websocket=WebSocket(requires=public), features=[feature]).build(
+        FastAPI()
+    )
     document = export_contracts(app, kinds=["openrpc"]).openrpc
     assert document is not None
     write_typescript_runtime(

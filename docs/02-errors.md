@@ -101,10 +101,13 @@ Canon reads the schema from the return annotation. Without one, pass
 ## Declare where it can happen
 
 ```python
-from fastapi_canon import Router
+from fastapi_canon import Router, public
 
 project = Router(
-    prefix="/projects/{project_id}", namespace="projects", raises=[project_missing]
+    prefix="/projects/{project_id}",
+    namespace="projects",
+    requires=public,
+    raises=[project_missing],
 )
 
 

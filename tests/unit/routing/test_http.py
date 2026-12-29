@@ -14,6 +14,7 @@ from fastapi_canon import (
     Composition,
     Error,
     Feature,
+    public,
 )
 from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import (
@@ -102,7 +103,7 @@ def test_router_composes_shared_and_operation_contracts() -> None:
 
 
 def test_auto_registration_preserves_inheritance_and_operation_local_errors() -> None:
-    router = HttpRouter(raises=[AUTHENTICATION_REQUIRED])
+    router = HttpRouter(raises=[AUTHENTICATION_REQUIRED], requires=public)
     router.get("/tasks", operation_id="tasks.list")(list)
     router.post(
         "/tasks/completion", operation_id="tasks.complete", raises=[SESSION_NOT_FOUND]

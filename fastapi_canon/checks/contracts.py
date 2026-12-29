@@ -901,6 +901,8 @@ class CheckContracts:
                     self._gates(element, owner, operation, declared=declared, seen=seen)
                 )
             return flow
+        if self.source.resolve(value, scope) == "fastapi_canon.public":
+            return flow
         predicate = self._gate_predicate(value, scope)
         gate = self._gate_decorator(predicate) if predicate is not None else None
         if predicate is None or gate is None:

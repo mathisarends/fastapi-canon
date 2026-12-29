@@ -14,6 +14,7 @@ from fastapi_canon import (
     ErrorOptions,
     Feature,
     Router,
+    public,
 )
 from fastapi_canon.error import AnyError, ErrorCatalog, Problem, installed_catalog
 from fastapi_canon.error.catalog import (
@@ -56,7 +57,7 @@ def test_http_and_embedded_problems_share_identity_and_public_data() -> None:
     registry = ErrorRegistry(
         errors=[missing], type_base="https://api.example.test/problems"
     )
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/item", raises=[missing])
     async def item() -> None:
@@ -123,7 +124,7 @@ def test_application_catalog_reuses_composition_resolution() -> None:
 
 def test_read_the_installed_mapping_for_an_http_response() -> None:
     missing = Error(error=Missing, status=404, code="item_missing")
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/item", raises=[missing])
     async def item() -> None:
@@ -239,7 +240,7 @@ def test_same_status_problem_union_uses_resolved_type_uris() -> None:
         error=Expired, status=404, code="item_expired", title="Item expired"
     )
     local = ErrorRegistry(errors=[missing, expired])
-    router = Router()
+    router = Router(requires=public)
     router.get("/item", raises=[missing, expired])(lambda: None)
     registry = ErrorRegistry.merge(local, type_base="urn:example:problems")
     app = FastAPI()

@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import FastAPI, Path, Query
 
-from fastapi_canon import Composition, Feature, Inject, Router, WebSocket, gate
+from fastapi_canon import Composition, Feature, Inject, Router, WebSocket, gate, public
 from fastapi_canon.websockets import Socket
 
 
@@ -79,11 +79,13 @@ async def chat(
 
 board = Router(
     namespace="board",
-    websocket=WebSocket("/projects/{project_id}/{layout}/board", session=True),
+    websocket=WebSocket(
+        "/projects/{project_id}/{layout}/board", requires=public, session=True
+    ),
 )
 
 
-@board.ws.method()
+@board.ws.method(requires=public)
 async def describe(
     project_id: Annotated[int, Path()], layout: Annotated[Layout, Path()]
 ) -> str:
@@ -93,11 +95,11 @@ async def describe(
 projects = Router(
     namespace="projects",
     prefix="/projects",
-    websocket=WebSocket("/{project_id}/{owner}/{at}/session"),
+    websocket=WebSocket("/{project_id}/{owner}/{at}/session", requires=public),
 )
 
 
-@projects.ws.method()
+@projects.ws.method(requires=public)
 async def rename(
     title: str,
     project_id: Annotated[int, Path()],

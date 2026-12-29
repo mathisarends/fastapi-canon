@@ -4,7 +4,7 @@ Declare the failures that clients should handle. Canon answers a failed call wit
 JSON-RPC error that carries the [`Error`](../02-errors.md) as a problem.
 
 ```python
-from fastapi_canon import Error, Inject, Router
+from fastapi_canon import Error, Inject, Router, public
 from pydantic import BaseModel
 
 
@@ -25,7 +25,7 @@ task_not_found = Error(
     error=TaskNotFound, status=404, code="task_not_found", extensions=task_ref
 )
 
-tasks = Router(namespace="tasks")
+tasks = Router(namespace="tasks", requires=public)
 
 
 @tasks.ws.method(raises=[task_not_found])
@@ -42,7 +42,7 @@ Set `raises=` on a router to share errors across its sockets, binary streams,
 methods and message streams. Add operation-specific errors on the decorator.
 
 ```python
-tasks = Router(namespace="tasks", raises=[permission_denied])
+tasks = Router(namespace="tasks", raises=[permission_denied], requires=public)
 ```
 
 Included routers inherit these errors, including errors from the root router

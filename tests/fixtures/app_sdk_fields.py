@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, Field
 
-from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon import Composition, Error, Feature, Router, WebSocket, public
 
 
 class Member(BaseModel):
@@ -39,7 +39,7 @@ gone = Error(
     extensions_model=GoneFields,
     extensions={"replacement_id": 42},
 )
-projects = Router(namespace="projects")
+projects = Router(requires=public, namespace="projects")
 
 
 @projects.post("/project", raises=[gone])
@@ -73,6 +73,7 @@ async def echo(message: ProjectInfo, room_id: str) -> ProjectInfo:
     return message
 
 
-app = Composition(features=[Feature(name="projects", routers=[projects])]).build(
-    FastAPI()
-)
+app = Composition(
+    websocket=WebSocket(requires=public),
+    features=[Feature(name="projects", routers=[projects])],
+).build(FastAPI())

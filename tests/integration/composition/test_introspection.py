@@ -24,6 +24,7 @@ from fastapi_canon import (
     authenticated,
     gate,
     inspect_app,
+    public as public_access,
 )
 from fastapi_canon.diagnostics import WebSocketInfo
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
@@ -63,7 +64,7 @@ def test_snapshot_records_effective_paths_dependencies_and_error_origins() -> No
         status=404,
         title="Project missing",
     )
-    router = Router(prefix="/projects")
+    router = Router(requires=public_access, prefix="/projects")
     router.get(
         "/{project_id}",
         operation_id="projects.get",
@@ -129,7 +130,11 @@ def test_snapshot_records_effective_paths_dependencies_and_error_origins() -> No
 
 
 def test_nested_router_prefixes_and_hidden_routes_are_described() -> None:
-    child = Router(prefix="/projects", dependencies=[Depends(require_project)])
+    child = Router(
+        requires=public_access,
+        prefix="/projects",
+        dependencies=[Depends(require_project)],
+    )
     child.get("", operation_id="projects.list")(list)
     child.get("/internal", operation_id="projects.internal", include_in_schema=False)(
         lambda: "ok"
@@ -155,7 +160,7 @@ def test_nested_router_prefixes_and_hidden_routes_are_described() -> None:
 
 
 def test_inspect_requires_an_installation_and_keeps_a_snapshot() -> None:
-    router = Router()
+    router = Router(requires=public_access)
     router.get("/first", operation_id="first")(lambda: "first")
     composition = Composition(features=(Feature(name="projects", routers=[router]),))
     app = FastAPI()
@@ -176,7 +181,7 @@ def test_inspect_requires_an_installation_and_keeps_a_snapshot() -> None:
 
 def test_annotated_dependencies_keep_their_declaration_origins() -> None:
     pytest.importorskip("fastapi", minversion="0.167.0")
-    router = Router()
+    router = Router(requires=public_access)
     router.get(
         "/projects",
         operation_id="projects.list",
@@ -195,7 +200,7 @@ def test_annotated_dependencies_keep_their_declaration_origins() -> None:
 
 
 def test_application_and_factory_dependencies_keep_their_origins() -> None:
-    router = Router()
+    router = Router(requires=public_access)
     router.get("/projects", operation_id="projects.list")(list)
     app = FastAPI(dependencies=[Depends(require_authenticated_user)])
     composition = Composition(
@@ -226,7 +231,7 @@ def test_path_converters_share_openapi_paths_and_inherited_contracts() -> None:
         status=401,
         title="Authentication required",
     )
-    router = Router()
+    router = Router(requires=public_access)
     router.get("/files/{path:path}", operation_id="files.get")(lambda path: path)
     composition = Composition(
         features=(Feature(name="files", routers=[router]),),
@@ -243,7 +248,7 @@ def test_path_converters_share_openapi_paths_and_inherited_contracts() -> None:
 def test_mounted_applications_keep_their_own_ownership_boundary() -> None:
     external = FastAPI()
     external.get("/external", operation_id="external.get")(lambda: "external")
-    router = Router()
+    router = Router(requires=public_access)
     router.get("/projects", operation_id="projects.list")(list)
     router.mount("/mounted", external)
     composition = Composition(features=(Feature(name="projects", routers=[router]),))
@@ -266,7 +271,7 @@ def test_endpoint_lookup_uses_the_registered_symbol_and_keeps_exports_data_only(
     def wrapped_project() -> str:
         return get_project()
 
-    child = Router(prefix="/projects")
+    child = Router(requires=public_access, prefix="/projects")
     child.get("/current", operation_id="projects.get")(wrapped_project)
     parent = APIRouter(prefix="/v1")
     parent.include_router(child)
@@ -301,7 +306,7 @@ def test_endpoint_lookup_reports_every_ambiguous_registration() -> None:
     def get_project() -> str:
         return "project"
 
-    router = Router()
+    router = Router(requires=public_access)
     router.get("/projects", operation_id="projects.get")(get_project)
     router.get("/archive", operation_id="archive.get")(get_project)
     composition = Composition(features=(Feature(name="projects", routers=[router]),))
@@ -313,7 +318,7 @@ def test_endpoint_lookup_reports_every_ambiguous_registration() -> None:
 
 
 def test_endpoint_lookup_keeps_the_declared_symbol_with_dishka_routes() -> None:
-    router = Router(route_class=DishkaRoute)
+    router = Router(requires=public_access, route_class=DishkaRoute)
     provider = Provider()
     provider.provide(ProjectService, scope=Scope.REQUEST)
 
@@ -348,7 +353,7 @@ def test_sse_lookup_keeps_declarations_across_inclusion_and_injection(  # noqa: 
             calls.append("provider")
             return ProjectService()
 
-    child = Router(prefix="/projects", namespace="projects")
+    child = Router(requires=public_access, prefix="/projects", namespace="projects")
     match synchronous, injected:
         case False, False:
 
@@ -452,7 +457,7 @@ def test_sse_lookup_keeps_an_explicit_user_decorator() -> None:
             yield item
 
     attributes = dict(vars(decorated))
-    router = Router()
+    router = Router(requires=public_access)
     router.get("/events", response_class=EventSourceResponse, operation_id="events")(
         decorated
     )
@@ -473,7 +478,7 @@ def test_sse_lookup_rejects_ambiguous_declarations() -> None:
         calls.append("generator")
         yield "project"
 
-    router = Router()
+    router = Router(requires=public_access)
     router.get(
         "/first", response_class=EventSourceResponse, operation_id="first.events"
     )(events)
@@ -499,7 +504,7 @@ def test_stream_lookup_preserves_explicit_dishka_declarations() -> None:
             calls.append("provider")
             return ProjectService()
 
-    router = Router(namespace="legacy", route_class=DishkaRoute)
+    router = Router(requires=public_access, namespace="legacy", route_class=DishkaRoute)
 
     @router.get("/events", response_class=EventSourceResponse)
     async def events(service: FromDishka[ProjectService]) -> AsyncIterator[str]:
@@ -550,7 +555,7 @@ def test_operations_list_their_effective_gates_on_every_transport() -> None:
     async def write() -> str:
         return "written"
 
-    @chat.ws.stream()
+    @chat.ws.stream(requires=public_access)
     async def updates() -> AsyncIterator[int]:
         yield 1
 
@@ -566,9 +571,10 @@ def test_operations_list_their_effective_gates_on_every_transport() -> None:
         ],
         router_factory=lambda: Router(requires=signed_in),
     ).build(FastAPI())
-    ungated = Composition(features=[Feature(name="health", routers=[public])]).build(
-        FastAPI()
-    )
+    ungated = Composition(
+        features=[Feature(name="health", routers=[public])],
+        router_factory=lambda: Router(requires=public_access),
+    ).build(FastAPI())
 
     projects, _ = inspect_app(app).features
     gates = {
@@ -604,7 +610,7 @@ def test_application_routes_are_listed_apart_from_the_features() -> None:
     async def native(socket: FastAPIWebSocket) -> None:
         await socket.close()
 
-    probes = Router(prefix="/probes", namespace="probes")
+    probes = Router(requires=public_access, prefix="/probes", namespace="probes")
     probes.get("/live", operation_id="live")(lambda: "ok")
     probes.get("/admin", operation_id="admin", requires=signed_in)(lambda: "ok")
     projects = Router(prefix="/projects", namespace="projects", requires=signed_in)
@@ -653,7 +659,7 @@ def test_late_route_with_an_undeclared_error_names_the_route_and_the_fix(
     inherited: bool,
 ) -> None:
     missing = Error(error=ProjectMissing, status=404, code="project_missing")
-    late = Router(raises=[missing] if inherited else [])
+    late = Router(requires=public_access, raises=[missing] if inherited else [])
     late.get("/late", operation_id="late", raises=[] if inherited else [missing])(list)
 
     def built(raises: list[Error[ProjectMissing]]) -> FastAPI:
@@ -669,8 +675,8 @@ def test_late_route_with_an_undeclared_error_names_the_route_and_the_fix(
 
 
 def test_operation_ids_find_websocket_and_webrtc_operations() -> None:
-    cameras = Router(prefix="/cameras", namespace="cam")
-    chat = Router(namespace="chat")
+    cameras = Router(requires=public_access, prefix="/cameras", namespace="cam")
+    chat = Router(requires=public_access, namespace="chat")
 
     @cameras.webrtc("/live")
     async def session() -> AsyncIterator[Peer]:
@@ -686,9 +692,10 @@ def test_operation_ids_find_websocket_and_webrtc_operations() -> None:
 
     chat.get("/chat", operation_id="chat.read")(read)
     description = inspect_app(
-        Composition(features=[Feature(name="live", routers=[cameras, chat])]).build(
-            FastAPI()
-        )
+        Composition(
+            websocket=WebSocket(requires=public_access),
+            features=[Feature(name="live", routers=[cameras, chat])],
+        ).build(FastAPI())
     )
 
     assert description.operation_by_id("cam.session").path == "/cameras/live"
@@ -720,13 +727,14 @@ def test_native_websocket_routes_are_listed_without_gates() -> None:
 
 
 def test_inspection_lists_the_prefixed_websocket_connection() -> None:
-    chat = Router(namespace="chat")
+    chat = Router(requires=public_access, namespace="chat")
 
     @chat.ws.method()
     async def read() -> str:
         return "message"
 
     app = Composition(
+        websocket=WebSocket(requires=public_access),
         prefix="/api",
         features=[Feature(name="chat", routers=[chat])],
     ).build(FastAPI())

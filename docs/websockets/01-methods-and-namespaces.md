@@ -8,7 +8,14 @@ The signature is the contract:
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Router, export_contracts
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Router,
+    WebSocket,
+    export_contracts,
+    public,
+)
 
 
 class Task(BaseModel):
@@ -16,7 +23,7 @@ class Task(BaseModel):
     title: str
 
 
-tasks = Router(namespace="tasks")
+tasks = Router(namespace="tasks", requires=public)
 
 
 @tasks.ws.method()
@@ -30,7 +37,9 @@ async def health() -> None:
 
 
 feature = Feature(name="tasks", routers=[tasks])
-app = Composition(features=(feature,)).build(FastAPI(title="Tasks"))
+app = Composition(features=(feature,), websocket=WebSocket(requires=public)).build(
+    FastAPI(title="Tasks")
+)
 contract = export_contracts(
     app, kinds=("openrpc",), base_url="wss://api.example.com"
 ).openrpc
@@ -56,8 +65,8 @@ async def list_tasks() -> list[Task]:
 Clients call `tasks.count` and `internal.admin.health` on the same connection:
 
 ```python
-tasks = Router(namespace="tasks")
-admin = Router(namespace="internal.admin")
+tasks = Router(namespace="tasks", requires=public)
+admin = Router(namespace="internal.admin", requires=public)
 
 
 @tasks.ws.method()
@@ -78,7 +87,7 @@ feature = Feature(name="tasks", routers=[tasks, admin])
 A child carries the full name and inherits gates and errors:
 
 ```python
-admin = Router(namespace="tasks.admin")
+admin = Router(namespace="tasks.admin", requires=public)
 
 
 @admin.ws.method()
@@ -86,25 +95,26 @@ async def count() -> int:
     return 3
 
 
-tasks = Router(namespace="tasks", include=[admin])
+tasks = Router(namespace="tasks", include=[admin], requires=public)
 ```
 
 ## Connections
 
 | Declaration | Connection |
 | --- | --- |
-| No `websocket=` | One that all routers share, at `/ws` below `Composition(prefix=...)` |
+| `Composition(websocket=WebSocket(requires=public))` | A public handshake at `/ws` below `Composition(prefix=...)`. Declare access on each router or call. |
 | `Composition(websocket=WebSocket(...))` | The same one, with your path and settings |
 | `Router(websocket=WebSocket(...))` | Its own, for this router and the routers it includes |
 | `Router(websocket=WebSocket(..., session=True))` | Its own, opened anew for [each client session](#session-connections) |
 | `Router(websocket=WebSocket("/{project_id}/ws"))` | Its own, opened by clients with [`connect(project_id=...)`](../06-codegen.md#websocket-connections) |
 
 ```python
-tasks = Router(namespace="tasks")
+tasks = Router(namespace="tasks", requires=public)
 project = Router(
     prefix="/projects/{project_id}",
     websocket=WebSocket(
         "/ws",
+        requires=public,
         name="project",
         subprotocol="ws.v2",
         summary="Project control API.",
@@ -133,7 +143,7 @@ a terminal:
 ```python
 terminal = Router(
     namespace="terminal",
-    websocket=WebSocket("/terminal", session=True),
+    websocket=WebSocket("/terminal", requires=signed_in, session=True),
 )
 ```
 
@@ -142,7 +152,7 @@ terminal = Router(
 ```python
 composition = Composition(
     features=[Feature(name="tasks", routers=[tasks])],
-    websocket=WebSocket(version=2),
+    websocket=WebSocket(requires=public, version=2),
 )
 ```
 
@@ -151,7 +161,7 @@ composition = Composition(
 ```python
 from fastapi_canon.websockets import Limits
 
-tasks = Router(namespace="tasks")
+tasks = Router(namespace="tasks", requires=public)
 
 
 @tasks.ws.method(timeout_seconds=5.0)
@@ -166,7 +176,7 @@ async def long_running() -> None:
 
 composition = Composition(
     features=[Feature(name="tasks", routers=[tasks])],
-    websocket=WebSocket(limits=Limits(request_timeout_seconds=30.0)),
+    websocket=WebSocket(requires=public, limits=Limits(request_timeout_seconds=30.0)),
 )
 ```
 
@@ -239,7 +249,10 @@ tasks = Router(
     dependencies=[Depends(capacity.connection_slot)],
     raises=[capacity_reached],
     websocket=WebSocket(
-        "/ws", middleware=[capacity], limits=Limits(max_pending_requests=128)
+        "/ws",
+        requires=signed_in,
+        middleware=[capacity],
+        limits=Limits(max_pending_requests=128),
     ),
 )
 ```

@@ -55,10 +55,17 @@ its JSON.
 ```python
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature, Router, export_contracts
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Router,
+    export_contracts,
+    WebSocket,
+    public,
+)
 from fastapi_canon.contracts import ContractSelection
 
-control = Router(namespace="browser")
+control = Router(namespace="browser", requires=public)
 
 
 @control.ws.method()
@@ -67,7 +74,9 @@ async def ping() -> str:
 
 
 browser_tunnel = Feature(name="browser_tunnel", routers=[control])
-app = Composition(features=(browser_tunnel,)).build(FastAPI())
+app = Composition(
+    features=(browser_tunnel,), websocket=WebSocket(requires=public)
+).build(FastAPI())
 contracts = export_contracts(
     app,
     kinds=("openrpc",),
@@ -104,9 +113,9 @@ credentials.
 from dataclasses import dataclass
 from typing import NewType
 
-from fastapi_canon import Router
+from fastapi_canon import Router, public
 
-tasks = Router(namespace="tasks")
+tasks = Router(namespace="tasks", requires=public)
 TaskId = NewType("TaskId", int)
 
 

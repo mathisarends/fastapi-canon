@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from starlette.types import Lifespan
 
-from fastapi_canon import Bundle, Composition, Feature, Inject, Router
+from fastapi_canon import Bundle, Composition, Feature, Inject, Router, public
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
     Installer,
@@ -154,7 +154,7 @@ def test_for_test_mounts_only_selected_parts_of_enabled_integrations(
 
 
 def test_for_test_reports_a_dependency_of_an_omitted_integration_at_build() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/time")
     async def time(clock: Inject[Clock]) -> str:
@@ -170,13 +170,13 @@ def test_for_test_reports_a_dependency_of_an_omitted_integration_at_build() -> N
 
 
 def _production(events: list[str]) -> Composition:
-    auth_router = Router(prefix="/auth")
+    auth_router = Router(requires=public, prefix="/auth")
 
     @auth_router.get("/me")
     async def me(request: Request, auth: Inject[AuthService]) -> str:
         return auth.user(request.headers.get("x-user"))
 
-    watchlist_router = Router(prefix="/watchlist")
+    watchlist_router = Router(requires=public, prefix="/watchlist")
 
     @watchlist_router.get("")
     async def watchlist(request: Request, auth: Inject[AuthService]) -> str:

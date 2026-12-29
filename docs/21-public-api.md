@@ -13,7 +13,7 @@ Only the imports listed below are public.
 
 ```python
 from fastapi_canon import Bundle, Composition, Feature
-from fastapi_canon import Gate, Inject, authenticated, gate
+from fastapi_canon import Gate, Inject, authenticated, gate, public
 ```
 
 [Routers](20-routers.md)

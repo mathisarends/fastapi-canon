@@ -1,8 +1,8 @@
-from fastapi_canon import Router
+from fastapi_canon import Router, public
 
 from .schemas import HealthResponse
 
-router = Router(namespace="system", tags=["system"])
+router = Router(requires=public, namespace="system", tags=["system"])
 
 
 @router.get("/health")

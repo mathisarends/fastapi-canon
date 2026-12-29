@@ -21,6 +21,7 @@ from fastapi_canon import (
     Feature,
     Router,
     WebSocket,
+    public,
 )
 from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
@@ -39,14 +40,14 @@ def test_feature_copies_inputs_and_is_frozen() -> None:
 
 
 def test_feature_mounts_the_websocket_of_its_router() -> None:
-    router = Router(websocket=WebSocket("/ws"))
+    router = Router(websocket=WebSocket("/ws", requires=public))
     feature = Feature(name="tasks", routers=[router])
     assert feature.routers == (router,)
     assert [getattr(route, "path", None) for route in router.routes] == ["/ws"]
 
 
 def test_feature_rejects_repeated_routers() -> None:
-    router = Router(websocket=WebSocket("/ws"))
+    router = Router(websocket=WebSocket("/ws", requires=public))
     with pytest.raises(FeatureConfigurationError, match=r"routers\[1\] duplicates"):
         Feature(name="tasks", routers=[router, router])
 
@@ -202,7 +203,7 @@ def test_router_factory_must_return_a_fresh_router() -> None:
 @pytest.mark.parametrize("transport", ["mcp", "ws"])
 def test_router_factory_rejects_operations_outside_a_feature(transport: str) -> None:
     def root() -> Router:
-        router = Router()
+        router = Router(requires=public)
 
         async def probe() -> str:
             return "ok"
@@ -590,7 +591,7 @@ def test_feature_collects_declared_errors_from_canon_router() -> None:
         code="item_not_found",
         title="Item not found",
     )
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/items/{item_id}", raises=[error])
     async def get_item(item_id: str) -> None:
@@ -616,7 +617,7 @@ def test_replace_keeps_explicit_errors_and_follows_replaced_routers() -> None:
 
     listed = Error(error=NotFoundError, status=404, code="item_not_found")
     declared = Error(error=RouterDeclaredError, status=409, code="item_conflict")
-    router = Router()
+    router = Router(requires=public)
     router.get("/items", operation_id="items.list", raises=[declared])(lambda: None)
     feature = Feature(name="items", routers=[router], raises=[listed])
 
@@ -649,8 +650,8 @@ def test_shared_error_definition_is_registered_once_across_features() -> None:
         code="item_not_found",
         title="Item not found",
     )
-    first = Router()
-    second = Router()
+    first = Router(requires=public)
+    second = Router(requires=public)
     first.get("/first", operation_id="first.get", raises=[error])(lambda: None)
     second.get("/second", operation_id="second.get", raises=[error])(lambda: None)
 
@@ -800,7 +801,9 @@ def test_router_factory_rejects_an_owned_websocket_without_operations() -> None:
     app = FastAPI()
     routes = tuple(app.routes)
     composition = Composition(
-        router_factory=lambda: Router(websocket=WebSocket("/discarded")),
+        router_factory=lambda: Router(
+            websocket=WebSocket("/discarded", requires=public)
+        ),
     )
     with pytest.raises(
         FeatureConfigurationError, match=r"router_factory.*[Ww]eb[Ss]ocket"

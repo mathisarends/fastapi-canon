@@ -4,27 +4,27 @@ from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Router, WebSocket
+from fastapi_canon import Composition, Feature, Router, WebSocket, public
 
 
 class Chunk(BaseModel):
     data: str
 
 
-tabs = Router(namespace="terminal.tabs")
+tabs = Router(requires=public, namespace="terminal.tabs")
 terminal = Router(
     namespace="terminal",
-    websocket=WebSocket("/terminal", session=True),
+    websocket=WebSocket("/terminal", requires=public, session=True),
     include=[tabs],
 )
 
 
-@terminal.ws.method(summary="Echo input back to the session.")
+@terminal.ws.method(requires=public, summary="Echo input back to the session.")
 async def write(data: str) -> str:
     return data
 
 
-@terminal.ws.stream()
+@terminal.ws.stream(requires=public)
 async def output() -> AsyncIterator[Chunk]:
     yield Chunk(data="$ ")
 
@@ -34,7 +34,7 @@ async def count() -> int:
     return 1
 
 
-jobs = Router(namespace="jobs")
+jobs = Router(requires=public, namespace="jobs")
 
 
 @jobs.ws.method(name="list")
@@ -47,7 +47,7 @@ async def updates(prefix: str = "") -> AsyncIterator[Chunk]:
     yield Chunk(data=f"{prefix}build")
 
 
-router = Router()
+router = Router(requires=public)
 
 
 @jobs.get("/jobs/signal")
@@ -76,5 +76,6 @@ async def history() -> list[str]:
 
 
 app = Composition(
-    features=[Feature(name="terminal", routers=[router, terminal, jobs])]
+    websocket=WebSocket(requires=public),
+    features=[Feature(name="terminal", routers=[router, terminal, jobs])],
 ).build(FastAPI(title="Terminal"))

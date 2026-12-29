@@ -19,10 +19,10 @@ def test_core_runtime_and_cli_help_work_without_optional_tools() -> None:
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
         sys.meta_path.insert(0, NoOptionalTools())
-        from fastapi_canon import Router, Composition, Feature
+        from fastapi_canon import Router, Composition, Feature, public
         from http import HTTPMethod
 
-        router = Router()
+        router = Router(requires=public)
         @router.api_route("/health", methods=[HTTPMethod.GET])
         async def health() -> dict[str, str]:
             return {"status": "ok"}

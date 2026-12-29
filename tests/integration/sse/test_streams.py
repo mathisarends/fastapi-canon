@@ -35,6 +35,7 @@ from fastapi_canon import (
     ErrorOptions,
     Feature,
     Router,
+    public,
 )
 from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
@@ -59,7 +60,7 @@ def test_shared_and_local_raises_are_deduplicated_with_shared_status() -> None:
     other = Error(
         error=KeyError, status=404, code="other_missing", title="Other missing"
     )
-    combined = Router(raises=[run_not_found, run_not_found])
+    combined = Router(requires=public, raises=[run_not_found, run_not_found])
 
     @combined.get(
         "/events",
@@ -98,7 +99,7 @@ def test_invalid_canon_declarations(
         if scope == "router":
             Router(**options)
         else:
-            selected = Router()
+            selected = Router(requires=public)
 
             @selected.get(
                 "/events",
@@ -178,6 +179,7 @@ def test_successful_typed_streams(
 @pytest.mark.parametrize("with_errors", [False, True])
 def test_sync_generators_and_composition_router_factory(with_errors: bool) -> None:
     sync = Router(
+        requires=public,
         raises=[run_not_found] if with_errors else (),
     )
 
@@ -202,7 +204,7 @@ def test_feature_discovers_stream_and_rest_registries_together() -> None:
     other_missing = Error(
         error=OtherMissing, status=404, code="other_missing", title="Other missing"
     )
-    rest = Router()
+    rest = Router(requires=public)
 
     @rest.get("/rest", raises=[other_missing])
     async def missing() -> None:
@@ -248,7 +250,7 @@ def test_native_stream_endpoint_must_be_a_typed_generator() -> None:
 
 
 def test_http_method_enum_supports_multiple_native_stream_methods() -> None:
-    selected = Router()
+    selected = Router(requires=public)
 
     @selected.api_route(
         "/events",
@@ -279,7 +281,7 @@ def test_http_method_enum_supports_multiple_native_stream_methods() -> None:
 def test_multi_method_stream_builds_with_one_operation_per_method(
     operation_id: str | None, expected: dict[str, str]
 ) -> None:
-    selected = Router()
+    selected = Router(requires=public)
 
     @selected.api_route(
         "/events",
@@ -423,7 +425,7 @@ def test_compilation_preserves_entire_native_sse_contract() -> None:
 
 
 def test_composition_dependency_preserves_typed_sse_and_runs_before_streaming() -> None:
-    selected = Router()
+    selected = Router(requires=public)
 
     @selected.get(
         "/policy-events", response_class=EventSourceResponse, raises=[run_not_found]
@@ -456,7 +458,7 @@ def test_composition_dependency_preserves_typed_sse_and_runs_before_streaming() 
 
 
 def test_generator_body_errors_happen_after_response_start() -> None:
-    selected = Router()
+    selected = Router(requires=public)
     calls: list[str] = []
 
     async def before_start() -> None:

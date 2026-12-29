@@ -12,7 +12,7 @@ from starlette.testclient import WebSocketDenialResponse
 import fastapi_canon.websockets.middleware as middleware_module
 import fastapi_canon.websockets.runtime as runtime_module
 import fastapi_canon.websockets.server as server_module
-from fastapi_canon import Composition, Error, Feature, Router, WebSocket, gate
+from fastapi_canon import Composition, Error, Feature, Router, WebSocket, gate, public
 from fastapi_canon.websockets import (
     ConnectionClose,
     ConnectionScope,
@@ -49,7 +49,7 @@ async def test_unregistered_middleware_allocates_no_operation_scopes(monkeypatch
         for name in names:
             monkeypatch.setattr(module, name, unexpected_scope)
 
-    router = Router(namespace="demo")
+    router = Router(requires=public, namespace="demo")
 
     @router.ws.method()
     async def ping() -> str:
@@ -91,7 +91,7 @@ async def test_unregistered_middleware_allocates_no_operation_scopes(monkeypatch
 
 
 async def test_nested_uninstrumented_connection_restores_outer_scope():
-    child_router = Router(namespace="child")
+    child_router = Router(requires=public, namespace="child")
 
     @child_router.ws.method()
     async def ping() -> str:
@@ -214,7 +214,7 @@ async def test_batch_scopes_are_isolated_and_ordered():
     order = []
     outer = Recorder("outer", order)
     inner = Recorder("inner", order)
-    router = Router(namespace="batch")
+    router = Router(requires=public, namespace="batch")
     entered = 0
     both = asyncio.Event()
 
@@ -250,7 +250,7 @@ async def test_service_and_endpoint_middleware_compose_once():
     async with asyncio.timeout(10):
         order = []
         service, endpoint = [Recorder(name, order) for name in ("service", "endpoint")]
-        router = Router(namespace="demo")
+        router = Router(requires=public, namespace="demo")
 
         @router.ws.method()
         async def ping() -> str:
@@ -276,7 +276,7 @@ async def test_service_and_endpoint_middleware_compose_once():
 
 async def test_notifications_invalid_json_and_invalid_batches_have_outcomes():
     recorder = Recorder()
-    router = Router(namespace="demo")
+    router = Router(requires=public, namespace="demo")
 
     @router.ws.method()
     async def broken() -> None:
@@ -316,7 +316,7 @@ async def test_request_cancellation_finishes_all_middleware(
                 finally:
                     finished.append(scope.outcome)
 
-        router = Router(namespace="demo")
+        router = Router(requires=public, namespace="demo")
 
         @router.ws.method()
         async def wait() -> None:
@@ -413,7 +413,7 @@ async def test_middleware_failures_cannot_replace_a_response(caplog):
             yield
             raise RuntimeError("exit failed")
 
-    router = Router(namespace="demo")
+    router = Router(requires=public, namespace="demo")
 
     @router.ws.method()
     async def ping() -> str:
@@ -451,7 +451,7 @@ def test_context_refusals_are_observed_once():
 
 
 def ping_app(recorder):
-    router = Router(namespace="demo")
+    router = Router(requires=public, namespace="demo")
 
     @router.ws.method()
     async def ping() -> str:
@@ -492,7 +492,7 @@ async def test_structural_middleware_needs_no_observer_methods():
         def stream(self, scope):
             return nullcontext()
 
-    router = Router(namespace="demo")
+    router = Router(requires=public, namespace="demo")
 
     @router.ws.method()
     async def ping() -> str:
@@ -513,7 +513,7 @@ async def test_partial_middleware_entry_cancellation_unwinds_entered_scopes():
             raise asyncio.CancelledError
             yield
 
-    router = Router(namespace="demo")
+    router = Router(requires=public, namespace="demo")
 
     @router.ws.method()
     async def ping() -> str:

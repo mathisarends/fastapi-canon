@@ -17,7 +17,7 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanE
 from opentelemetry.sdk.trace.sampling import ALWAYS_OFF
 from opentelemetry.trace import SpanKind, StatusCode
 
-from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket
+from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket, public
 from fastapi_canon.integrations import Telemetry
 from fastapi_canon.integrations.opentelemetry import SdkProviders
 from fastapi_canon.websockets import (
@@ -82,7 +82,7 @@ async def test_per_request_contexts_are_remote_independent_and_detached(
 ):
     async with asyncio.timeout(10):
         sdk, exporter, _ = providers
-        router = Router(namespace="trace")
+        router = Router(requires=public, namespace="trace")
         entered = asyncio.Queue()
         release = asyncio.Event()
         baggage_values = []
@@ -153,7 +153,7 @@ async def test_per_request_contexts_are_remote_independent_and_detached(
 async def test_request_metadata_overrides_handshake_and_links_connection(providers):
     async with asyncio.timeout(10):
         sdk, exporter, _ = providers
-        router = Router(namespace="trace")
+        router = Router(requires=public, namespace="trace")
 
         @router.ws.method()
         async def ping() -> str:
@@ -204,7 +204,7 @@ async def test_request_metadata_overrides_handshake_and_links_connection(provide
 @pytest.mark.parametrize("include_baggage", [False, True])
 async def test_remote_handshake_baggage_requires_opt_in(providers, include_baggage):
     sdk, _, _ = providers
-    router = Router(namespace="trace")
+    router = Router(requires=public, namespace="trace")
 
     @router.ws.method()
     async def baggage_value() -> str | None:
@@ -227,7 +227,7 @@ async def test_remote_handshake_baggage_requires_opt_in(providers, include_bagga
 async def test_subscription_metadata_parents_controls_and_generator(providers):
     async with asyncio.timeout(10):
         sdk, exporter, _ = providers
-        router = Router(namespace="updates")
+        router = Router(requires=public, namespace="updates")
         stream_parent = asyncio.get_running_loop().create_future()
 
         @router.ws.stream()
@@ -354,7 +354,7 @@ async def test_duplex_counts_empty_messages_and_excludes_input_end(providers):
 
 async def test_declared_error_is_reported_by_its_code(providers):
     sdk, exporter, reader = providers
-    router = Router(namespace="tasks")
+    router = Router(requires=public, namespace="tasks")
 
     class TaskMissing(Exception):
         pass
@@ -407,7 +407,7 @@ async def test_stream_failures_preserve_original_exception(
 
 async def test_requests_have_separate_spans_with_transport_parent(providers):
     sdk, exporter, reader = providers
-    router = Router(namespace="demo")
+    router = Router(requires=public, namespace="demo")
     custom = sdk.tracer_provider.get_tracer("application")
 
     @router.ws.method()
@@ -445,7 +445,7 @@ async def test_handshake_is_linked_without_parenting_calls_or_recording_unknown_
     providers,
 ):
     sdk, exporter, _reader = providers
-    router = Router(namespace="demo")
+    router = Router(requires=public, namespace="demo")
 
     @router.ws.method()
     async def ping() -> str:
@@ -483,7 +483,7 @@ async def test_handshake_is_linked_without_parenting_calls_or_recording_unknown_
 )
 async def test_signal_settings_are_independent(providers, tracing, metrics):
     sdk, exporter, reader = providers
-    router = Router(namespace="demo")
+    router = Router(requires=public, namespace="demo")
 
     @router.ws.method()
     async def ping() -> None:
@@ -544,13 +544,15 @@ async def test_excluded_connections_are_isolated(providers):
 
 def test_composed_apps_add_real_websocket_spans_and_clean_up(providers):
     sdk, exporter, reader = providers
-    demo = Router(namespace="demo")
+    demo = Router(requires=public, namespace="demo")
 
     @demo.ws.method()
     async def ping() -> str:
         return "pong"
 
-    endpoint = WebSocket(middleware=[Telemetry(sdk=sdk).websocket_middleware()])
+    endpoint = WebSocket(
+        requires=public, middleware=[Telemetry(sdk=sdk).websocket_middleware()]
+    )
     feature = Feature(name="demo", routers=[demo])
     web = Composition(features=[feature], websocket=endpoint).build(FastAPI())
     with TestClient(web) as client, client.websocket_connect("/ws") as socket:
@@ -619,7 +621,7 @@ async def test_metrics_work_with_trace_sampling_disabled(providers, unsampled_tr
 
 async def test_subscription_control_calls_are_instrumented(providers):
     sdk, exporter, reader = providers
-    router = Router(namespace="updates")
+    router = Router(requires=public, namespace="updates")
 
     @router.ws.stream()
     async def values() -> AsyncIterator[int]:
@@ -651,7 +653,7 @@ async def test_subscription_control_calls_are_instrumented(providers):
 
 async def test_request_exclusion_and_optional_connection_span(providers):
     sdk, exporter, reader = providers
-    router = Router(namespace="demo")
+    router = Router(requires=public, namespace="demo")
 
     @router.ws.method()
     async def ping() -> str:
@@ -791,7 +793,7 @@ async def test_refused_handshakes_are_counted_by_code(providers):
 
 
 def _configured_router(options):
-    router = Router(namespace="media")
+    router = Router(requires=public, namespace="media")
 
     @router.stream(
         "/frames",

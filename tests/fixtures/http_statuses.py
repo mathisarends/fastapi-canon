@@ -4,7 +4,7 @@ from fastapi import Depends, FastAPI, HTTPException
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router
+from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router, public
 
 
 class ReportMissing(Exception):
@@ -24,7 +24,7 @@ report_missing = Error(
     extensions_model=MissingFields,
     extensions={"retry_after": 3},
 )
-router = Router(namespace="reports")
+router = Router(requires=public, namespace="reports")
 
 
 async def rejected(status: int) -> None:

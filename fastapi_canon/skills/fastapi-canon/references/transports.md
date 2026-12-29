@@ -6,8 +6,9 @@
   errors in the generator end the event stream with `canon.problem`.
 - **WebSocket** for calls and message streams on one connection.
   Define `@tasks.ws.method()` and `@tasks.ws.stream()` on
-  `tasks = Router(namespace="tasks")` and register it via `Feature(routers=[tasks])`.
-  All routers share `/ws`. Pass `Router(websocket=WebSocket(path))` for a
+  `tasks = Router(namespace="tasks", requires=signed_in)` and register it via `Feature(routers=[tasks])`.
+  Declare handshake access separately with `Composition(websocket=WebSocket(requires=public))`.
+  Pass `Router(websocket=WebSocket(path, requires=signed_in))` for a
   connection of its own below the router prefix.
 - **Dedicated WebSocket** for binary streams (`@router.stream(path)`) or independent
   send and receive loops (`@router.socket(path)`).

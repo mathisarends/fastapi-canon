@@ -20,6 +20,7 @@ from fastapi_canon import (
     authenticated,
     export_contracts,
     gate,
+    public as public_access,
 )
 from fastapi_canon.websockets import Connection, Socket
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
@@ -80,7 +81,7 @@ async def configured(connection: HTTPConnection) -> Account:
 
 
 def test_authentication_declares_its_further_failures_on_every_transport() -> None:
-    public = Router(websocket=WebSocket("/calls"))
+    public = Router(websocket=WebSocket("/calls", requires=public_access))
 
     @public.ws.method(requires=configured)
     async def me(user: Inject[Account]) -> str:
@@ -151,7 +152,7 @@ def test_router_and_endpoint_gates_run_before_accept(kind: str, section: str) ->
 
     else:
 
-        @child.ws.method()
+        @child.ws.method(requires=public_access)
         async def name(user: Inject[Account]) -> str:
             return user.name
 
@@ -327,7 +328,7 @@ def test_websocket_gate_uses_validated_path_and_rejects_spoofed_parameters() -> 
 
 
 def test_websocket_preflight_sees_injections_used_only_for_stream_admission() -> None:
-    router = Router(websocket=WebSocket("/ws"))
+    router = Router(websocket=WebSocket("/ws", requires=public_access))
 
     @gate()
     def needs_service(service: Inject[Account]) -> bool:
@@ -364,7 +365,7 @@ async def test_standalone_websocket_rejection_uses_the_declared_error() -> None:
 
 
 def test_missing_websocket_gate_argument_is_a_configuration_error() -> None:
-    router = Router(websocket=WebSocket("/ws"))
+    router = Router(websocket=WebSocket("/ws", requires=public_access))
 
     @router.ws.method(requires=owner)
     async def view(other_id: int) -> int:
@@ -376,7 +377,7 @@ def test_missing_websocket_gate_argument_is_a_configuration_error() -> None:
 
 
 def test_socket_raises_maps_failure_after_accept_to_close() -> None:
-    router = Router()
+    router = Router(requires=public_access)
 
     @router.socket("/live", raises=[missing])
     async def live(socket: Inject[Socket]) -> None:
@@ -424,7 +425,9 @@ def test_websocket_service_and_stream_reuse_one_authenticated_account(
     def allowed(user: Inject[Account]) -> bool:
         return user is logins[-1]
 
-    router = Router(requires=login if at_handshake else (), websocket=WebSocket("/ws"))
+    router = Router(
+        requires=login if at_handshake else public_access, websocket=WebSocket("/ws")
+    )
 
     @router.ws.method(requires=allowed)
     async def me(user: Inject[Account], service: Inject[Service]) -> str:
@@ -454,7 +457,7 @@ def test_websocket_service_and_stream_reuse_one_authenticated_account(
 
 
 def test_public_socket_denies_unauthenticated_websocket_calls_before_dispatch() -> None:
-    router = Router(websocket=WebSocket("/ws"))
+    router = Router(websocket=WebSocket("/ws", requires=public_access))
 
     @router.ws.method(requires=signed_in)
     async def me(user: Inject[Account]) -> str:
@@ -484,7 +487,7 @@ def test_lazy_websocket_login_keeps_the_earliest_connection_deadline(
     def authorize_device() -> str:
         return "device"
 
-    router = Router(websocket=WebSocket("/ws"))
+    router = Router(websocket=WebSocket("/ws", requires=public_access))
 
     @router.ws.method(requires=login)
     async def deadline(connection: Inject[Connection]) -> float | None:

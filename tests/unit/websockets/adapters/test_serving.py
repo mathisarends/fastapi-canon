@@ -31,6 +31,7 @@ from fastapi_canon import (
     WebSocket,
     authenticated,
     gate,
+    public,
 )
 from fastapi_canon.websockets import (
     BinaryInput,
@@ -99,10 +100,10 @@ def echo_app(
         prefix="/api",
         namespace="demo",
         dependencies=() if dependency is None else (Depends(dependency),),
-        websocket=WebSocket("/ws/{endpoint}"),
+        websocket=WebSocket("/ws/{endpoint}", requires=public),
     )
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def echo(params: EchoParams, connection: Inject[Connection]) -> EchoParams:
         if connections is not None:
             connections.append(connection)
@@ -121,7 +122,7 @@ def job_app(
         websocket=WebSocket("/events", requires=open_job_session),
     )
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def describe(session: Inject[JobSession]) -> str:
         return f"{session.actor.name}:{session.job_id}"
 
@@ -242,7 +243,7 @@ def test_repeated_test_client_disconnects_do_not_leak_cancellation() -> None:
 
 
 def test_router_serves_bidirectional_streams_without_cancellation_leaks() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.stream("/voice/{session_id}/media")
     async def media(
@@ -263,7 +264,7 @@ def test_router_serves_bidirectional_streams_without_cancellation_leaks() -> Non
 
 
 def test_router_rejects_invalid_stream_path_variables_as_not_found() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.stream("/voice/{session_id}/media")
     async def media(session_id: int, output: Inject[BinaryOutput]) -> None: ...
@@ -331,7 +332,7 @@ def test_authentication_denies_the_handshake_with_status_and_headers(
 
 
 def socket_app() -> FastAPI:
-    return app_with(Router(websocket=WebSocket("/ws")))
+    return app_with(Router(websocket=WebSocket("/ws", requires=public)))
 
 
 async def run_after_cancellations(
@@ -568,7 +569,7 @@ def test_failures_before_acceptance_release_request_resources(stage: str) -> Non
 async def test_declared_failures_do_not_close_a_closed_socket_again(
     closed_by: str,
 ) -> None:
-    router = Router(raises=[JOB_NOT_FOUND])
+    router = Router(requires=public, raises=[JOB_NOT_FOUND])
 
     @router.socket("/terminal")
     async def terminal(socket: Inject[Socket]) -> None:
@@ -619,7 +620,7 @@ class SessionResources(Provider):
 def test_disconnects_cancel_pending_work_before_releasing_the_session() -> None:
     calls: list[str] = []
     released = Event()
-    router = Router()
+    router = Router(requires=public)
 
     @router.socket("/jobs")
     async def handler(
@@ -654,7 +655,7 @@ def test_disconnects_cancel_pending_work_before_releasing_the_session() -> None:
 async def test_cancellation_releases_the_handler_before_the_session() -> None:
     calls: list[str] = []
     started = asyncio.Event()
-    router = Router()
+    router = Router(requires=public)
 
     @router.socket("/jobs")
     async def handler(

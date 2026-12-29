@@ -12,7 +12,7 @@ from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 import fastapi_canon.websockets.drain as module
-from fastapi_canon import Error, Inject, Router, authenticated
+from fastapi_canon import Error, Inject, Router, authenticated, public
 from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets import (
     ConnectionClose,
@@ -37,7 +37,7 @@ def request(request_id, method="work.slow"):
 
 def slow_service(*, middleware=()):
     entered, release, cancelled = (asyncio.Event() for _ in range(3))
-    router = Router(namespace="work")
+    router = Router(requires=public, namespace="work")
 
     @router.ws.method()
     async def slow() -> int:
@@ -155,7 +155,7 @@ async def test_controlled_grace_expiry_cancels_stuck_work_and_cleans_sessions(
 async def test_drain_flushes_queued_response_before_closing():
     async with asyncio.timeout(10):
         send_started, allow_send = asyncio.Event(), asyncio.Event()
-        router = Router(namespace="work")
+        router = Router(requires=public, namespace="work")
 
         @router.ws.method()
         async def quick() -> int:
@@ -193,7 +193,7 @@ async def test_drain_flushes_queued_response_before_closing():
 async def test_shutdown_cleans_subscription_while_another_request_is_stuck(draining):
     before = asyncio.all_tasks()
     subscribed, stopped, working = (asyncio.Event() for _ in range(3))
-    router = Router(namespace="work")
+    router = Router(requires=public, namespace="work")
 
     @router.ws.stream()
     async def events() -> AsyncIterator[int]:
@@ -237,7 +237,7 @@ async def test_blocked_flush_is_cancelled_at_grace_expiry(monkeypatch):
         send_started, send_cancelled, expired, timer_started = (
             asyncio.Event() for _ in range(4)
         )
-        router = Router(namespace="work")
+        router = Router(requires=public, namespace="work")
 
         @router.ws.method()
         async def quick() -> int:
@@ -399,7 +399,7 @@ async def test_drain_endpoint_finishes_calls_before_uvicorn_stops():
     async with asyncio.timeout(10):
         service, entered, release, _ = slow_service()
         ready = asyncio.Event()
-        operations = Router()
+        operations = Router(requires=public)
 
         @operations.post("/drain")
         async def stop(drain: Inject[Drain]) -> dict[str, bool]:

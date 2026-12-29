@@ -21,8 +21,10 @@ from fastapi_canon import (
     Inject,
     Router,
     Scoped,
+    WebSocket,
     authenticated,
     gate,
+    public,
 )
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.integrations import Mcp
@@ -241,7 +243,7 @@ async def test_one_membership_gate_protects_http_websocket_and_mcp() -> None:
     async def get(project_id: int, project: Inject[Project]) -> str:
         return f"{project.owner}:{project.identifier}"
 
-    app = application(router)
+    app = application(router, websocket=WebSocket(requires=public))
     with TestClient(app, headers={"Authorization": "Bearer ada"}) as client:
         denied = client.get("/projects/7")
         assert denied.status_code == 403
@@ -371,7 +373,7 @@ async def test_operations_inherit_the_gates_of_the_root_router() -> None:
 
 async def test_operation_error_wins_over_the_router_error_for_one_exception() -> None:
     conflict = Error(error=ProjectMissing, status=409, code="project_archived")
-    router = Router(namespace="projects", raises=[project_missing])
+    router = Router(requires=public, namespace="projects", raises=[project_missing])
 
     @router.mcp.tool(raises=[conflict])
     async def archive() -> None:
@@ -467,7 +469,7 @@ def test_gate_input_needs_the_type_of_the_argument() -> None:
 
 
 async def test_background_tool_without_gates_runs() -> None:
-    router = Router(namespace="reports")
+    router = Router(requires=public, namespace="reports")
 
     @router.mcp.tool(task=True)
     async def build(dataset: str, ctx: Context) -> str:
@@ -501,7 +503,7 @@ def test_router_dependencies_are_rejected_above_operations() -> None:
     def audit() -> None:
         return None
 
-    router = Router(dependencies=[Depends(audit)])
+    router = Router(requires=public, dependencies=[Depends(audit)])
 
     @router.mcp.tool()
     async def report() -> str:
@@ -512,8 +514,8 @@ def test_router_dependencies_are_rejected_above_operations() -> None:
 
 
 def test_duplicate_operations_in_one_namespace_are_rejected() -> None:
-    first = Router(namespace="projects")
-    second = Router(namespace="projects")
+    first = Router(requires=public, namespace="projects")
+    second = Router(requires=public, namespace="projects")
 
     @first.mcp.tool()
     async def report() -> str:

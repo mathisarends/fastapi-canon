@@ -5,6 +5,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 ## Unreleased
 
 ### Breaking changes
+Run `fastapi-canon check composition --composition shop.main:composition` for each
+application. Review every uncovered Canon operation. Put shared gates on the
+router and mark only intentionally public operations or routers with
+`requires=public` from `fastapi_canon`. Decide WebSocket handshake and call
+access separately. Move public operations outside protected routers.
 
 Run `fastapi-canon check errors src` for typed gate factories. Declare newly
 reported failures in `raises=` and remove obsolete `CAN003` reviews.

@@ -4,7 +4,7 @@ import pytest
 from fastapi import FastAPI
 from fastmcp.exceptions import McpError
 
-from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon import Composition, Error, Feature, Router, public
 from fastapi_canon.integrations import Logging, Mcp
 from tests.fixtures.mcp import connected
 
@@ -16,7 +16,7 @@ class Missing(Exception):
 async def test_mcp_logs_only_declared_names_and_codes(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    router = Router(namespace="portfolio")
+    router = Router(requires=public, namespace="portfolio")
     missing = Error(error=Missing, status=404, code="missing")
 
     @router.mcp.tool(raises=[missing])

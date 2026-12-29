@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon import Composition, Error, Feature, Router, public
 from fastapi_canon.error import (
     Conflict,
     Forbidden,
@@ -39,7 +39,7 @@ def test_categories_use_the_same_problem_and_schema_as_error() -> None:
     concise = NotFound(APIKeyMissingError, extensions=fields)
     documents: list[object] = []
     for mapping in (explicit, concise):
-        router = Router()
+        router = Router(requires=public)
 
         @router.get("/keys", raises=[mapping])
         async def keys() -> None:

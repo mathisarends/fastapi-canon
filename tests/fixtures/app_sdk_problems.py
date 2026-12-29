@@ -4,7 +4,16 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 from starlette.requests import HTTPConnection
 
-from fastapi_canon import Composition, Error, Feature, Router, authenticated, gate
+from fastapi_canon import (
+    Composition,
+    Error,
+    Feature,
+    Router,
+    WebSocket,
+    authenticated,
+    gate,
+    public as public_access,
+)
 
 
 class LoginRequired(Exception):
@@ -60,8 +69,8 @@ async def visible(task_id: int) -> Task:
 
 
 tasks = Router(namespace="tasks")
-public = Router()
-audit = Router(raises=[missing])
+public = Router(requires=public_access)
+audit = Router(requires=public_access, raises=[missing])
 
 
 @tasks.get("/tasks/{task_id}", requires=visible)
@@ -91,8 +100,9 @@ async def history() -> str:
 
 
 app = Composition(
+    websocket=WebSocket(requires=public_access),
     features=[
         Feature(name="tasks", routers=[tasks, public]),
         Feature(name="audit", routers=[audit], raises=[locked]),
-    ]
+    ],
 ).build(FastAPI())

@@ -7,7 +7,7 @@ from fastapi.sse import EventSourceResponse
 from openapi_spec_validator import OpenAPIV31SpecValidator
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Router, export_contracts
+from fastapi_canon import Composition, Feature, Router, export_contracts, public
 from fastapi_canon.codegen.openapi import validate_contract
 from fastapi_canon.contracts import ContractSelection
 
@@ -17,7 +17,7 @@ class Item(BaseModel):
 
 
 def exported(app: FastAPI, *, stream: str = "") -> dict[str, Any]:
-    router = Router()
+    router = Router(requires=public)
 
     @router.post("/items")
     async def create(item: Item) -> Item:
@@ -61,7 +61,7 @@ def test_stream_item_schema_exports_openapi_3_2(stream: str) -> None:
     ("path", "version"), [("/items", "3.1.0"), ("/events", "3.2.0")]
 )
 def test_selected_routes_decide_the_version(path: str, version: str) -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/items")
     async def items() -> list[Item]:

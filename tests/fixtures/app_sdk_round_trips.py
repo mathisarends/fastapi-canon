@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, WebSocket, public
 
 
 class Cat(BaseModel):
@@ -42,7 +42,7 @@ class Payload(BaseModel):
     data: str | None = "empty"
 
 
-router = Router(namespace="animals")
+router = Router(requires=public, namespace="animals")
 
 
 def _names(envelope: Envelope | SocketEnvelope) -> list[str]:
@@ -74,4 +74,7 @@ async def inspect(message: Payload) -> list[str]:
     return [message.model_dump_json(exclude_unset=True)]
 
 
-app = Composition(features=[Feature(name="animals", routers=[router])]).build(FastAPI())
+app = Composition(
+    websocket=WebSocket(requires=public),
+    features=[Feature(name="animals", routers=[router])],
+).build(FastAPI())

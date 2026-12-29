@@ -20,6 +20,7 @@ from fastapi_canon import (
     export_contracts,
     gate,
     inspect_app,
+    public,
 )
 from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.integrations import IceServer, Peer, WebRTC
@@ -33,7 +34,7 @@ from tests.fixtures.websocket_runtime import write_typescript_runtime
 
 
 def test_directions_keep_the_wire_contract_from_the_server_perspective() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc("/talk", audio=Duplex(), video=Receive(), renegotiation=True)
     async def talk() -> AsyncIterator[Peer]:
@@ -102,8 +103,8 @@ def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> 
     def unexpected_peer() -> Peer:
         raise AssertionError("Export opened a peer")
 
-    camera_router = Router(namespace="assets")
-    session_router = Router(namespace="sessions")
+    camera_router = Router(requires=public, namespace="assets")
+    session_router = Router(requires=public, namespace="sessions")
 
     @camera_router.webrtc("/cameras/{camera_id:int}", video=Send())
     async def watch(
@@ -220,7 +221,7 @@ async def test_gate_and_ice_dependencies_supply_the_session_inputs() -> None:
 def test_export_preserves_typed_ids_in_the_path_and_ice_query() -> None:
     TrackerId = NewType("TrackerId", int)
     RegionId = NewType("RegionId", str)
-    router = Router()
+    router = Router(requires=public)
 
     def issue(region_id: RegionId) -> list[IceServer]:
         return []
@@ -239,7 +240,7 @@ def test_export_preserves_typed_ids_in_the_path_and_ice_query() -> None:
 
 
 def test_ice_provider_cannot_redefine_an_input() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     def issue(quality: int) -> list[IceServer]:
         return []
@@ -257,7 +258,7 @@ def test_ice_provider_cannot_redefine_an_input() -> None:
 
 
 def test_query_alias_cannot_hide_a_viewer_path_argument() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.webrtc("/live/{room}", video=Send())
     async def watch(
@@ -301,7 +302,7 @@ def test_generated_ice_servers_configure_a_browser_connection(tmp_path: Path) ->
     compiler = Path(__file__).parents[4] / "node_modules/typescript/bin/tsc"
     if node is None or not compiler.is_file():
         pytest.skip("Node.js and the installed TypeScript compiler are required")
-    router = Router(namespace="live")
+    router = Router(requires=public, namespace="live")
 
     @router.socket("/share")
     async def share(socket: Inject[Socket[PeerEvent, LiveSession]]) -> None:
@@ -357,7 +358,7 @@ def test_generated_ice_servers_configure_a_browser_connection(tmp_path: Path) ->
 
 @pytest.mark.parametrize("nested", [False, True])
 def test_webrtc_declared_after_feature_is_checked_and_mounted(nested: bool) -> None:
-    router = Router(namespace="live")
+    router = Router(requires=public, namespace="live")
     owner = Router(prefix="/media", include=[router]) if nested else router
     feature = Feature(name="streams", routers=[owner])
     path = "/media/watch" if nested else "/watch"

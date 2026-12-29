@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon import Composition, Feature, Inject, Router, public
 from fastapi_canon.websockets import Socket, SocketProtocol
 from fastapi_canon.websockets.codegen.bindings import BindingContext, SocketBinding
 
@@ -14,7 +14,7 @@ class Greeting(BaseModel):
     room: str
 
 
-router = Router(namespace="rooms")
+router = Router(requires=public, namespace="rooms")
 
 
 @router.socket("/rooms/{room}", protocol=SocketProtocol(name="room"))

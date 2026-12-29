@@ -22,6 +22,7 @@ from fastapi_canon.error import ErrorCatalog
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.traversal import iter_contract_mounts, iter_contract_routes
 
+from .access import check_access
 from .configuration import (
     CompositionConfig,
     owned_routers,
@@ -94,6 +95,7 @@ def check_installed(
         raise FeatureConfigurationError("Composition description is unavailable")
     issues: list[CheckIssue] = []
     checks: list[CheckResult] = []
+    check_access((app.router,), issues, checks)
     check_operations(
         operation_headers(app.router, description.operations), issues, checks
     )

@@ -9,9 +9,9 @@ Install `fastapi-canon[uploads]` for multipart forms.
 from typing import Annotated
 
 from fastapi import Form, UploadFile
-from fastapi_canon import Router
+from fastapi_canon import Router, public
 
-router = Router(namespace="files")
+router = Router(namespace="files", requires=public)
 
 
 @router.post("/projects/{project_id}/files")

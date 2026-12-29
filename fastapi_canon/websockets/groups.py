@@ -11,8 +11,10 @@ from typing import Any, Unpack
 
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.routing import (
+    AccessDeclaration,
     GateStep,
     Requirements,
+    declared_access,
     gate_errors,
     gate_steps,
     normalize_raises,
@@ -84,6 +86,7 @@ class OperationGroup:
         self._raises: tuple[AnyError, ...] = ()
         self._raises = self.merge_raises(raises)
         self._routes: list[WebSocketMethod] = []
+        self._access: list[AccessDeclaration] = []
         self._streams: list[SubscriptionDefinition] = []
         self._binary_streams: list[StreamDefinition] = []
         self._sockets: list[SocketDefinition] = []
@@ -102,6 +105,10 @@ class OperationGroup:
     @property
     def raises(self) -> tuple[AnyError, ...]:
         return self._raises
+
+    @property
+    def access(self) -> tuple[AccessDeclaration, ...]:
+        return tuple(self._access)
 
     @property
     def routes(self) -> tuple[WebSocketMethod, ...]:
@@ -152,6 +159,9 @@ class OperationGroup:
             wire_name = join_wire_name(namespace.name, local_name or function.__name__)
             merged_raises = namespace.merge_raises(raises)
             namespace.reserve_name(wire_name)
+            namespace._access.append(
+                AccessDeclaration(wire_name, function, declared_access(requires))
+            )
             namespace._routes.append(
                 WebSocketMethod(
                     wire_name,
@@ -212,6 +222,9 @@ class OperationGroup:
                     "Message streams cannot inject binary ports"
                 )
             namespace.reserve_name(wire_name)
+            namespace._access.append(
+                AccessDeclaration(wire_name, function, declared_access(requires))
+            )
             namespace._streams.append(message_stream)
             return handler
 

@@ -7,7 +7,15 @@ from dishka import Provider, Scope, provide
 from fastapi import FastAPI, Form, Response, UploadFile
 from pydantic import BaseModel
 
-from fastapi_canon import CanonResponse, Composition, Error, Feature, Inject, Router
+from fastapi_canon import (
+    CanonResponse,
+    Composition,
+    Error,
+    Feature,
+    Inject,
+    Router,
+    public,
+)
 
 
 class FileMissing(Exception):
@@ -52,7 +60,7 @@ class FileInfo(BaseModel):
 
 
 def create_app() -> FastAPI:
-    router = Router(namespace="files")
+    router = Router(requires=public, namespace="files")
     missing = Error(
         error=FileMissing, status=404, code="file_missing", title="File not found"
     )

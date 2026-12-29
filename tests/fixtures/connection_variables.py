@@ -3,13 +3,14 @@ from typing import Annotated
 
 from fastapi import FastAPI, Path
 
-from fastapi_canon import Composition, Feature, Inject, Router, WebSocket
+from fastapi_canon import Composition, Feature, Inject, Router, WebSocket, public
 from fastapi_canon.websockets import Socket
 
-members = Router(namespace="projects.members")
-tasks = Router(namespace="tasks")
-status = Router(namespace="status")
+members = Router(requires=public, namespace="projects.members")
+tasks = Router(requires=public, namespace="tasks")
+status = Router(requires=public, namespace="status")
 projects = Router(
+    requires=public,
     namespace="projects",
     prefix="/projects",
     websocket=WebSocket("/{project_id}/session"),
@@ -17,12 +18,12 @@ projects = Router(
 )
 
 
-@projects.ws.method()
+@projects.ws.method(requires=public)
 async def rename(title: str, project_id: Annotated[str, Path()]) -> str:
     return f"{project_id}: {title}"
 
 
-@projects.ws.stream()
+@projects.ws.stream(requires=public)
 async def titles(project_id: Annotated[str, Path()]) -> AsyncIterator[str]:
     yield f"{project_id}: first"
 
@@ -58,5 +59,6 @@ async def ready() -> str:
 
 
 app = Composition(
-    features=[Feature(name="projects", routers=[projects, status])]
+    websocket=WebSocket(requires=public),
+    features=[Feature(name="projects", routers=[projects, status])],
 ).build(FastAPI())

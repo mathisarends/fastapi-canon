@@ -19,7 +19,15 @@ from opentelemetry.trace import SpanKind, StatusCode
 from starlette.types import Scope as ASGIScope
 
 import fastapi_canon.integrations.opentelemetry as telemetry_api
-from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router, WebSocket
+from fastapi_canon import (
+    Composition,
+    Error,
+    ErrorOptions,
+    Feature,
+    Router,
+    WebSocket,
+    public,
+)
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Instrumentation, Telemetry
 from fastapi_canon.integrations.opentelemetry import SdkProviders
@@ -77,7 +85,7 @@ def callable_application(options: Telemetry) -> FastAPI:
         repository = provide(MemoryRepository, provides=Repository, scope=Scope.REQUEST)
         service = provide(CallableService, scope=Scope.REQUEST)
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/callable/{key}")
     @inject
@@ -118,7 +126,7 @@ def application(options: Telemetry, *, expected: bool = True) -> FastAPI:
 
     closed: list[Repository] = []
     missing = Error(error=Missing, status=404, code="missing", title="Missing")
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/items/{key}", raises=[missing])
     @inject
@@ -690,11 +698,13 @@ def test_websocket_controllers_export_independent_traces_before_disconnect() -> 
         options = Telemetry(sdk=SdkProviders(tracer_provider=capture.provider))
         router = Router(
             namespace="tasks",
-            websocket=WebSocket("/ws", middleware=(options.websocket_middleware(),)),
+            websocket=WebSocket(
+                "/ws", requires=public, middleware=(options.websocket_middleware(),)
+            ),
         )
         tracer = capture.provider.get_tracer("application")
 
-        @router.ws.method(name="ping")
+        @router.ws.method(requires=public, name="ping")
         async def ping() -> str:
             with tracer.start_as_current_span("controller.work"):
                 await asyncio.sleep(0)

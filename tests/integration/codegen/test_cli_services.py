@@ -122,8 +122,8 @@ def _service(
     root.mkdir()
     (root / "service.py").write_text(
         "from fastapi import FastAPI\n"
-        "from fastapi_canon import Composition, Feature, Router\n"
-        f"router = Router(tags=['{resource}'])\n"
+        "from fastapi_canon import Composition, Feature, Router, public\n"
+        f"router = Router(requires=public, tags=['{resource}'])\n"
         f"@router.get('/{resource}/{{item_id}}', operation_id='{resource}.get')\n"
         "async def get(item_id: int) -> int:\n"
         "    return item_id\n"

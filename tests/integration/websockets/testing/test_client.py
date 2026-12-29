@@ -23,6 +23,7 @@ from fastapi_canon import (
     WebSocket,
     authenticated,
     gate,
+    public,
 )
 from fastapi_canon.testing import WebSocketTestClient
 from fastapi_canon.websockets.testing import CallFailed, HandshakeRejected
@@ -89,13 +90,13 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
         websocket=WebSocket("/ws", requires=authenticate),
     )
 
-    @router.ws.method(raises=[missing])
+    @router.ws.method(requires=public, raises=[missing])
     async def read(params: ReadParams, resource: Inject[Resource]) -> str:
         if params.fail:
             raise Missing
         return resource.value
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def role(owner: Inject[str]) -> str:
         return owner
 
@@ -127,7 +128,7 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
 
 
 async def test_binary_stream_and_raw_socket_use_the_registered_routes() -> None:
-    router = Router(prefix="/api")
+    router = Router(requires=public, prefix="/api")
 
     @router.stream("/{item_id}/frames")
     async def frames(item_id: int) -> AsyncIterator[bytes]:
@@ -165,7 +166,7 @@ async def test_http_handshake_denial_keeps_the_production_status_and_body() -> N
 
 
 async def test_websocket_error_propagates_through_the_application_lifespan() -> None:
-    router = Router(namespace="items")
+    router = Router(requires=public, namespace="items")
     missing = Error(error=Missing, status=404, code="missing", title="Missing")
 
     @router.ws.method(raises=[missing])

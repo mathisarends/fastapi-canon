@@ -21,7 +21,11 @@ from fastapi_canon.integration import (
     RouteContext,
     attached_route,
 )
-from fastapi_canon.routing import AdmissionDependency, admission_services
+from fastapi_canon.routing import (
+    AccessDeclaration,
+    AdmissionDependency,
+    admission_services,
+)
 from fastapi_canon.traversal import iter_contract_routes
 
 from .endpoints import (
@@ -78,6 +82,8 @@ class RegisteredRoute(IntegrationRoute):
     __slots__ = (
         "_roots",
         "_streams",
+        "calls",
+        "handshake",
         "operation_errors",
         "operation_gates",
         "operation_owners",
@@ -90,7 +96,11 @@ class RegisteredRoute(IntegrationRoute):
         *,
         operation_errors: Mapping[str, tuple[AnyError, ...]],
         streams: Callable[[], StreamDependencies],
+        handshake: AccessDeclaration | None = None,
+        calls: tuple[AccessDeclaration, ...] = (),
     ) -> None:
+        self.handshake = handshake
+        self.calls = calls
         self._roots = roots
         self._streams = streams
         self.operation_gates = operation_gates

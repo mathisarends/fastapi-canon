@@ -17,6 +17,7 @@ Keep old client manifests until the first generation finishes.
 
 | Before | Now |
 | --- | --- |
+| Undecided Canon access | [Run `check composition` and add gates or `requires=public`](15-authentication.md#declare-access) |
 | `requires=[open_session, signed_in]` when `open_session` requires `signed_in` | [`requires=open_session`](15-authentication.md#sign-in-and-check-access) |
 | `Logging()` for stdout | [`Logging(stream="stdout")`](16-logging.md#structured-logging) |
 | `Inject[ServiceScope[T]]`, `async with services()` | [`Inject[Scoped[T]]`, `async with services.open()`](09-database.md#short-scopes-for-workers-and-streams) |

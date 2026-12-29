@@ -2,9 +2,9 @@ from typing import Annotated
 
 from fastapi import Body, FastAPI
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, public
 
-tasks = Router(prefix="/tasks", namespace="tasks")
+tasks = Router(requires=public, prefix="/tasks", namespace="tasks")
 
 
 @tasks.put("/{task_id}", idempotent=True)

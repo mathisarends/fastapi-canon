@@ -8,7 +8,7 @@ from fastapi.responses import StreamingResponse
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, Field
 
-from fastapi_canon import Composition, Error, Feature, Router, gate
+from fastapi_canon import Composition, Error, Feature, Router, gate, public
 
 
 class Note(BaseModel):
@@ -88,7 +88,7 @@ async def record_events(
     yield Record(id=record_id, label="event", relatedIds=owners, started_at=since)
 
 
-router = Router()
+router = Router(requires=public)
 router.include_router(records)
 
 

@@ -1,3 +1,4 @@
+from .access import Access, AccessDeclaration, public
 from .admission import (
     admission_scope,
     finish_admission,
@@ -20,6 +21,7 @@ from .gates import (
     admission_requirements,
     admission_services,
     authenticated,
+    declared_access,
     gate,
     gate_errors,
     gate_names,
@@ -62,6 +64,8 @@ from .mcp_routes import (
 
 __all__ = [
     "ADMISSION",
+    "Access",
+    "AccessDeclaration",
     "AdmissionDependency",
     "AuthenticationDependency",
     "BinaryBody",
@@ -86,6 +90,7 @@ __all__ = [
     "admission_services",
     "authenticated",
     "bind_gate_values",
+    "declared_access",
     "declares_mcp",
     "finish_admission",
     "gate",
@@ -102,6 +107,7 @@ __all__ = [
     "mcp_groups",
     "mcp_namespaces",
     "normalize_raises",
+    "public",
     "request_context",
     "route_provenance",
     "supplied_types",

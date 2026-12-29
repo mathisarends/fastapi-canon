@@ -32,6 +32,7 @@ from fastapi_canon.integration import (
     IntegrationError,
 )
 
+from .access import check_access
 from .bindings import (
     ENDPOINT_DEPENDENCIES,
     Availability,
@@ -198,6 +199,7 @@ class _CheckComposition:
                     ),
                 ),
             ),
+            _CheckStep("routing.access", self._access, ("routing.routers",)),
             _CheckStep(
                 "integrations.routes",
                 self._integration_routes,
@@ -410,6 +412,11 @@ class _CheckComposition:
     def _prepare_routers(self) -> None:
         self._contract_routers = prepare_feature_routers(self.app, self.composition)
         self.routers = () if self.composition.is_worker else self._contract_routers
+
+    def _access(self) -> None:
+        check_access(
+            (self.app.router, *self._require_routers()), self.issues, self.checks
+        )
 
     def _handlers(self) -> None:
         validate_handlers(self.app, self.composition)

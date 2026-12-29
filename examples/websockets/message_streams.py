@@ -10,7 +10,9 @@ from fastapi_canon import (
     Feature,
     Inject,
     Router,
+    WebSocket,
     export_contracts,
+    public,
 )
 
 
@@ -27,7 +29,7 @@ class JobFinished(BaseModel):
 
 type JobUpdate = JobStarted | JobFinished
 
-jobs = Router(namespace="jobs")
+jobs = Router(requires=public, namespace="jobs")
 
 
 class JobEvents:
@@ -47,7 +49,8 @@ async def job_changes(events: Inject[JobEvents]) -> AsyncIterator[JobUpdate]:
 providers = Provider()
 providers.provide(JobEvents, scope=Scope.APP)
 app = Composition(
-    features=[Feature(name="jobs", routers=[jobs], providers=[providers])]
+    websocket=WebSocket(requires=public),
+    features=[Feature(name="jobs", routers=[jobs], providers=[providers])],
 ).build(FastAPI(title="Jobs"))
 
 

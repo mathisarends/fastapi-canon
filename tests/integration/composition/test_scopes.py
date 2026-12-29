@@ -28,6 +28,7 @@ from fastapi_canon import (
     Scoped,
     WebSocket,
     authenticated,
+    public,
 )
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Peer
@@ -103,7 +104,7 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
     router = Router(requires=signed_in, websocket=WebSocket("/ws"))
 
     @router.get("/events", response_class=EventSourceResponse)
-    @router.ws.stream()
+    @router.ws.stream(requires=public)
     async def events(reads: Inject[Scoped[Read]]) -> AsyncIterator[str]:
         assert resources[-1].closed
         async with reads.open() as service:
@@ -246,7 +247,7 @@ def test_scoped_resolves_a_service_without_calling_it() -> None:
         def title(self) -> str:
             return "sync"
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/read")
     async def read_value(reads: Inject[Scoped[Read]]) -> str:
@@ -459,9 +460,9 @@ def test_websocket_short_scopes_share_only_the_current_session() -> None:
             yield value
             value.closed = True
 
-    router = Router(websocket=WebSocket("/ws"))
+    router = Router(websocket=WebSocket("/ws", requires=public))
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def identify(
         session: Inject[Session],
         sessions_for_call: Inject[Scoped[Session]],
@@ -496,22 +497,22 @@ def test_websocket_short_scopes_share_only_the_current_session() -> None:
 
 def test_parallel_calls_share_one_session_service() -> None:
     carts = Carts()
-    router = Router(websocket=WebSocket("/ws"))
+    router = Router(websocket=WebSocket("/ws", requires=public))
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def add(item: str, cart: Inject[Cart]) -> int:
         cart.items.append(item)
         return len(cart.items)
 
-    @router.ws.stream()
+    @router.ws.stream(requires=public)
     async def watch(cart: Inject[Cart]) -> AsyncIterator[int]:
         yield len(cart.items)
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def finish_loading() -> None:
         carts.loaded.set()
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def show(cart: Inject[Cart]) -> list[str]:
         return cart.items
 
@@ -547,7 +548,7 @@ def test_parallel_calls_share_one_session_service() -> None:
 def test_parallel_scopes_share_one_session_service(path: str) -> None:
     carts = Carts()
     shared: list[bool] = []
-    router = Router()
+    router = Router(requires=public)
 
     async def load(scopes: Scoped[Cart]) -> Cart:
         async with scopes.open() as cart:

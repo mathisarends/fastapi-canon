@@ -105,7 +105,10 @@ transports.
 ## Step 4: compose and run
 
 ```python
+from fastapi_canon import WebSocket, public
+
 app = Composition(
+    websocket=WebSocket(requires=public),
     features=(Feature(name="projects", routers=[router]),),
     errors=ErrorOptions(type_base="https://api.example.com/problems"),
 ).build(FastAPI())

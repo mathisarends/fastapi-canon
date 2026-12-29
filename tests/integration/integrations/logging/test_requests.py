@@ -18,7 +18,7 @@ from starlette.background import BackgroundTask
 from starlette.responses import Response
 from starlette.types import Message, Scope
 
-from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon import Composition, Error, Feature, Router, public
 from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Logging
@@ -112,7 +112,7 @@ def test_included_router_logs_complete_template_without_telemetry(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.INFO, logger="fastapi_canon.access")
-    router = Router(namespace="tasks")
+    router = Router(requires=public, namespace="tasks")
 
     @router.get("/tasks/{task_id:int}")
     async def task(task_id: int) -> int:
@@ -135,7 +135,7 @@ def test_event_stream_records_use_the_declared_route_name(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(logging.INFO, logger="fastapi_canon.access")
-    router = Router(namespace="session")
+    router = Router(requires=public, namespace="session")
 
     @router.get("/updates", name="watch", response_class=EventSourceResponse)
     async def session_updates() -> AsyncIterator[int]:
@@ -159,7 +159,7 @@ def test_event_stream_records_use_the_declared_route_name(
 def test_stream_and_http_report_distinct_outcomes(
     capsys: pytest.CaptureFixture[str], fail: bool, outcome: str, code: str | None
 ) -> None:
-    router = Router(namespace="session")
+    router = Router(requires=public, namespace="session")
     missing = Error(error=TaskNotFound, status=404, code="task_not_found")
 
     @router.get("/events", response_class=EventSourceResponse, raises=[missing])

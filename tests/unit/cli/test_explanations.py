@@ -53,6 +53,8 @@ def test_every_guide_link_resolves_to_a_heading(
         "CAN003",
         "CAN004",
         "canon.composition.E001",
+        "canon.access.E001",
+        "canon.access.E002",
         "canon.routing.E001",
         "canon.routing.E002",
         "canon.routing.E003",

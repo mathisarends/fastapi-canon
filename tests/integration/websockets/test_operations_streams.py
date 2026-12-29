@@ -13,7 +13,7 @@ from typing import Any
 import pytest
 import uvicorn
 
-from fastapi_canon import Router, export_contracts
+from fastapi_canon import Router, export_contracts, public
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
@@ -33,7 +33,7 @@ async def test_context_opens_before_first_value_and_closes_its_generator(
     tmp_path: Path,
 ) -> None:
     started, stopped = (asyncio.Event(), asyncio.Event())
-    router = Router(namespace="jobs")
+    router = Router(requires=public, namespace="jobs")
 
     @router.ws.stream()
     async def progress(params: Params) -> AsyncIterator[int]:
@@ -54,7 +54,7 @@ async def test_context_opens_before_first_value_and_closes_its_generator(
 async def test_message_and_binary_streams_share_context_iteration(
     tmp_path: Path,
 ) -> None:
-    router = Router(namespace="results")
+    router = Router(requires=public, namespace="results")
 
     @router.ws.stream()
     async def numbers(params: Params) -> AsyncIterator[int]:
@@ -77,7 +77,7 @@ async def test_closing_stream_interrupts_a_pending_read_and_cleans_up(
     tmp_path: Path,
 ) -> None:
     stopped = asyncio.Event()
-    router = Router(namespace="jobs")
+    router = Router(requires=public, namespace="jobs")
 
     @router.ws.stream()
     async def progress() -> AsyncIterator[int]:
@@ -104,7 +104,7 @@ async def test_client_close_cancels_stream_without_closing_borrowed_transport(
     tmp_path: Path,
 ) -> None:
     started, stopped = (asyncio.Event(), asyncio.Event())
-    router = Router(namespace="jobs")
+    router = Router(requires=public, namespace="jobs")
 
     @router.ws.method()
     async def ping() -> str:
@@ -141,7 +141,7 @@ async def test_stream_overflow_reports_failure_and_keeps_diagnostics(
 ) -> None:
     overflow, stopped = (asyncio.Event(), asyncio.Event())
     observations = []
-    router = Router(namespace="jobs")
+    router = Router(requires=public, namespace="jobs")
 
     @router.ws.stream()
     async def progress() -> AsyncIterator[int]:
@@ -182,7 +182,7 @@ async def test_typescript_stream_disposal_cleans_up_a_real_server(
     if pnpm is None or node is None:
         pytest.skip("Node.js and pnpm are required")
     stopped = asyncio.Event()
-    router = Router(namespace="jobs")
+    router = Router(requires=public, namespace="jobs")
 
     @router.ws.stream()
     async def progress(params: Params) -> AsyncIterator[int]:

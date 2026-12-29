@@ -26,9 +26,11 @@ from fastapi_canon.integration import (
     attach_route,
 )
 from fastapi_canon.routing import (
+    Access,
     HttpRouter,
     Requirements,
     admission_requirements,
+    declared_access,
     finish_admission,
     gate_names,
 )
@@ -117,6 +119,7 @@ class Session(IntegrationRoute):
     renegotiation: bool
     audio: Direction
     video: Direction
+    access: Access
 
     @property
     def error_registries(self) -> tuple[ErrorRegistry, ...]:
@@ -205,6 +208,7 @@ def declare_session(
             renegotiation,
             audio,
             video,
+            declared_access(requires),
         )
     except ValidationError as error:
         raise FeatureConfigurationError(

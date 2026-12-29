@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import Column, Integer, MetaData, String, Table
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon import Composition, Error, Feature, Router, public
 from fastapi_canon.integrations import Database
 
 
@@ -72,7 +72,7 @@ def _build(routes: int, rounds: int) -> None:
 def _application(routes: int) -> Composition:
     features = []
     for start in range(0, routes, 10):
-        router = Router()
+        router = Router(requires=public)
         missing: Error[Exception] = Error(
             error=type(f"Missing{start}", (Exception,), {}),
             status=404,

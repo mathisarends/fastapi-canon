@@ -16,6 +16,7 @@ from fastapi_canon import (
     Inject,
     Router,
     Scoped,
+    authenticated,
 )
 
 
@@ -75,13 +76,19 @@ run_not_found = Error(
 )
 
 
+class Viewer:
+    pass
+
+
+@authenticated(denied=authentication_required)
 async def require_authentication(
     authorization: Annotated[str | None, Header()] = None,
-) -> None:
+) -> Viewer:
     if authorization == "Bearer forbidden":
         raise HTTPException(status_code=403, detail="Access denied")
     if authorization != "Bearer demo":
         raise AuthenticationRequired
+    return Viewer()
 
 
 async def require_existing_run(run_id: int, runs: Inject[RunService]) -> None:
@@ -91,8 +98,7 @@ async def require_existing_run(run_id: int, runs: Inject[RunService]) -> None:
 router = Router(
     prefix="/runs",
     tags=["runs"],
-    raises=[authentication_required],
-    dependencies=[Depends(require_authentication)],
+    requires=require_authentication,
     http_statuses=[403],
 )
 

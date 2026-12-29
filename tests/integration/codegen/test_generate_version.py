@@ -3,14 +3,14 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, public
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from fastapi_canon.codegen.openapi import validate_contract
 
 
 def create_app() -> FastAPI:
-    router = Router(tags=["items"])
+    router = Router(requires=public, tags=["items"])
 
     @router.get("/items", operation_id="items.list")
     async def items() -> list[str]:

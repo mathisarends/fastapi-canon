@@ -54,7 +54,7 @@ def _observation_check(*, enabled: bool) -> None:
     from dishka import FromDishka, Provider, Scope, provide
     from dishka.integrations.fastapi import inject
 
-    from fastapi_canon import Composition, Feature, Router
+    from fastapi_canon import Composition, Feature, Router, public
     from fastapi_canon.integrations import Instrumentation, Telemetry
 
     global_provider = None
@@ -71,7 +71,7 @@ def _observation_check(*, enabled: bool) -> None:
     class Dependencies(Provider):
         port = provide(Ping, scope=Scope.REQUEST)
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/observed")
     @inject

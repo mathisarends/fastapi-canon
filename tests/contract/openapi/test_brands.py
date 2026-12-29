@@ -5,7 +5,14 @@ import pytest
 from fastapi import FastAPI, Query
 from pydantic import BaseModel, Field, RootModel
 
-from fastapi_canon import Composition, Feature, Router, export_contracts
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Router,
+    WebSocket,
+    export_contracts,
+    public,
+)
 from fastapi_canon.codegen.openapi import validate_contract
 from fastapi_canon.errors import ConfigurationError
 from tests.fixtures.app_sdk_ids import TaskId, app
@@ -101,7 +108,7 @@ def test_generic_dataclass_keeps_its_type_arguments_per_use() -> None:
         value: T
         history: list[T | None]
 
-    router = Router(namespace="ids")
+    router = Router(requires=public, namespace="ids")
 
     @router.post("/ids")
     async def save(body: Envelope[TaskId]) -> Envelope[int]:
@@ -111,7 +118,10 @@ def test_generic_dataclass_keeps_its_type_arguments_per_use() -> None:
     async def latest() -> Envelope[TaskId]:
         return Envelope(TaskId(42), [None])
 
-    api = Composition(features=[Feature(name="ids", routers=[router])]).build(FastAPI())
+    api = Composition(
+        websocket=WebSocket(requires=public),
+        features=[Feature(name="ids", routers=[router])],
+    ).build(FastAPI())
     documents = export_contracts(api).documents
     assert set(documents) == {"openapi", "openrpc"}
     operation = documents["openapi"]["paths"]["/ids"]["post"]
@@ -159,7 +169,7 @@ def test_recursive_dataclass_uses_directional_field_aliases() -> None:
         ]
         child: "Node | None" = None
 
-    router = Router(namespace="tree")
+    router = Router(requires=public, namespace="tree")
 
     @router.post("/tree")
     async def save(node: Node) -> Node:
@@ -204,7 +214,7 @@ def test_openrpc_brands_inline_results_inputs_and_socket_messages() -> None:
 
 def test_distinct_declarations_cannot_share_a_brand_across_transports() -> None:
     other = NewType("TaskId", int)
-    router = Router(namespace="tasks")
+    router = Router(requires=public, namespace="tasks")
 
     @router.get("/task")
     async def read() -> TaskId:
@@ -214,9 +224,10 @@ def test_distinct_declarations_cannot_share_a_brand_across_transports() -> None:
     async def create() -> other:
         return other(2)
 
-    api = Composition(features=[Feature(name="tasks", routers=[router])]).build(
-        FastAPI()
-    )
+    api = Composition(
+        websocket=WebSocket(requires=public),
+        features=[Feature(name="tasks", routers=[router])],
+    ).build(FastAPI())
     with pytest.raises(ConfigurationError, match="TaskId"):
         export_contracts(api)
     assert export_contracts(api, kinds=("openrpc",)).openrpc is not None

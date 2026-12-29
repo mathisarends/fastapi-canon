@@ -39,10 +39,10 @@ reports:
 
 ```python
 from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, public
 from fastapi_canon.diagnostics import CheckReport
 
-projects = Router(namespace="projects", prefix="/projects")
+projects = Router(namespace="projects", prefix="/projects", requires=public)
 
 
 @projects.get("/{project_id}")
@@ -165,7 +165,17 @@ for connection in inspect_app(app).websockets:  # WebSocketInfo
 
 ## Test which operations are public
 
-Fail when someone adds an operation without a gate, in a feature or on the app:
+`check composition` and `build()` check [access](15-authentication.md#declare-access)
+after router inclusion.
+
+| Code | Action |
+| --- | --- |
+| `canon.access.E001` | Set a shared gate or review the operation before declaring `requires=public`. |
+| `canon.access.E002` | Remove `public` under a gate or move the operation outside the protected router. |
+| Checked | Canon HTTP, SSE, WebSocket handshakes and calls, WebRTC sessions and MCP tools, prompts and resources |
+| Outside the check | Native FastAPI routes, mounted apps and `McpMount` servers |
+
+Use an allowlist to catch unintended public declarations.
 
 ```python
 def test_only_these_operations_are_public() -> None:
@@ -185,6 +195,3 @@ def test_only_these_operations_are_public() -> None:
     assert public == {"health.get", "auth.login"}
     assert public_mcp == {"catalog_search"}
 ```
-
-FastAPI's own `/docs`, `/redoc` and `/openapi.json`, `add_route()` and mounted apps are not
-operations.

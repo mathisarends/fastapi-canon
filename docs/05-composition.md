@@ -8,7 +8,7 @@ Features bundle routes, services and startup code. `Composition` assembles them 
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon import Composition, Feature, Inject, Router, public
 
 
 class ProjectProvider(Provider):
@@ -18,7 +18,7 @@ class ProjectProvider(Provider):
     service = provide(ProjectService, scope=Scope.REQUEST)
 
 
-router = Router(prefix="/projects", tags=["projects"])
+router = Router(prefix="/projects", requires=public, tags=["projects"])
 
 
 @router.get("/{project_id}", raises=[project_not_found])
@@ -76,7 +76,7 @@ Include probes on the app to keep them outside the prefix and gates. Include the
 `build()`, which does not check or document routes added later:
 
 ```python
-health = Router(namespace="health")
+health = Router(namespace="health", requires=public)
 
 
 @health.get("/ready", raises=[service_not_ready])  # also in a feature's raises=

@@ -8,10 +8,10 @@ connection with `middleware=`:
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi_canon import Router
+from fastapi_canon import Router, public
 from fastapi_canon.integrations import Telemetry
 
-router = Router(prefix="/media", namespace="media")
+router = Router(prefix="/media", namespace="media", requires=public)
 
 
 @router.stream(

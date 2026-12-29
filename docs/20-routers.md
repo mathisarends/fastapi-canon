@@ -32,7 +32,7 @@ router.get("/")(list_memories)
 memory = Feature(name="memory", routers=[router])
 ```
 
-Children inherit prefix, tags, gates and errors. Register only the parent.
+Register the parent. Children inherit prefix, tags, gates and errors.
 
 ## Include a FastAPI router
 
@@ -49,7 +49,10 @@ async def private_project() -> dict[str, str]: ...
 
 
 router = Router(
-    include=[generated_router], raises=[project_not_found], http_statuses=[401, 403]
+    include=[generated_router],
+    requires=public,
+    raises=[project_not_found],
+    http_statuses=[401, 403],
 )
 ```
 
@@ -66,7 +69,7 @@ Make repeated requests safe. OpenAPI exports
 ## Operation names
 
 ```python
-projects = Router(namespace="projects")
+projects = Router(namespace="projects", requires=public)
 
 
 @projects.get("/{project_id}")
@@ -103,9 +106,9 @@ from typing import Annotated
 
 from fastapi import FastAPI, Path
 
-from fastapi_canon import Composition, Feature, Router, WebSocket
+from fastapi_canon import Composition, Feature, Router, WebSocket, public
 
-tasks = Router(namespace="tasks")
+tasks = Router(namespace="tasks", requires=public)
 
 
 @tasks.ws.method()
@@ -116,12 +119,12 @@ async def create() -> str:
 projects = Router(
     namespace="projects",
     prefix="/projects",
-    websocket=WebSocket("/{project_id}/session"),
+    websocket=WebSocket("/{project_id}/session", requires=public),
     include=[tasks],
 )
 
 
-@projects.ws.method()
+@projects.ws.method(requires=public)
 async def rename(title: str, project_id: Annotated[int, Path()]) -> str:
     return f"{project_id}: {title}"
 
@@ -201,7 +204,7 @@ async def changes(project_id: int) -> AsyncIterator[ProjectEvent]:
 | `ws.method` | On every call, after parameter validation | One call |
 | `ws.stream` | On each open, before issuing a stream ID | One message stream |
 
-- Use `requires=`, not `dependencies=`, on a router that joins a connection.
+- Set `requires=` separately for handshakes and calls.
 - Recheck permissions that can change in long-running handlers.
 - Inject services with `Inject[T]`. `Depends` only runs for HTTP and handshakes.
 
@@ -212,7 +215,7 @@ from fastapi_canon.websockets import Limits
 
 
 def connection(path: str) -> WebSocket:
-    return WebSocket(path, limits=Limits(), middleware=[audit])
+    return WebSocket(path, requires=signed_in, limits=Limits(), middleware=[audit])
 
 
 projects = Router(namespace="projects", websocket=connection("/session"))
@@ -228,7 +231,7 @@ from functools import partial
 
 from dishka import Provider, Scope
 from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon import Composition, Feature, Inject, Router, public
 
 
 class Store:
@@ -245,7 +248,7 @@ async def read_prefixed(prefix: str, store: Inject[Store]) -> str:
     return prefix + await store.read()
 
 
-router = Router()
+router = Router(requires=public)
 router.get("/read", operation_id="store.read")(Read())
 router.get("/cached", operation_id="store.cached")(partial(read_prefixed, "cached:"))
 bindings = Provider()
@@ -259,7 +262,7 @@ A custom `route_class` replaces Canon's injection.
 
 ## Success response contracts
 
-Describe a response that the return annotation cannot express:
+Use an explicit response when needed.
 
 ```python
 from fastapi_canon import CanonResponse

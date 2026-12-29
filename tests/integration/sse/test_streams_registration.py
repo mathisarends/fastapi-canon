@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field, TypeAdapter
 
 from examples.sse.agent_runs import app
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, public as public_access
 from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integrations import Logging
@@ -65,7 +65,9 @@ def test_nested_routers_dependencies_headers_and_cleanup():
         if x_key != "secret":
             raise HTTPException(403, "Denied")
 
-    router = Router(prefix="/inner", dependencies=[Depends(authorize)])
+    router = Router(
+        requires=public_access, prefix="/inner", dependencies=[Depends(authorize)]
+    )
 
     @router.get("/{name}", response_class=EventSourceResponse, operation_id="nested")
     async def events(
@@ -91,7 +93,7 @@ def test_nested_routers_dependencies_headers_and_cleanup():
 
 
 def test_invalid_annotations_and_options_fail_at_registration():
-    router = Router()
+    router = Router(requires=public_access)
 
     async def untyped():
         yield {}
@@ -129,7 +131,7 @@ def test_invalid_annotations_and_options_fail_at_registration():
     ],
 )
 def test_contract_changing_serialization_is_rejected(option, value):
-    router = Router()
+    router = Router(requires=public_access)
 
     async def events() -> AsyncIterator[ContractEvent]:
         yield ContractEvent(**{"external-value": "ok", "secret": "s", "nullable": None})
@@ -145,7 +147,7 @@ def test_contract_changing_serialization_is_rejected(option, value):
 def test_noop_serialization_preserves_wire_contract_and_generated_model(
     tmp_path, method
 ):
-    router = Router()
+    router = Router(requires=public_access)
 
     @router.api_route(
         "/events",
@@ -226,7 +228,7 @@ async def disconnect_after_first_event(
 async def test_disconnect_records_one_aborted_stream(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    router = Router(namespace="session")
+    router = Router(requires=public_access, namespace="session")
 
     @router.get("/events", response_class=EventSourceResponse)
     async def watch() -> AsyncIterator[Event]:
@@ -258,7 +260,7 @@ async def test_disconnect_closes_generator_and_request_dependencies():
         yield "connection"
         order.append("dependency_closed")
 
-    router = Router()
+    router = Router(requires=public_access)
 
     @router.get("/events", response_class=EventSourceResponse)
     async def events(
@@ -304,7 +306,7 @@ async def test_disconnect_at_a_yield_closes_the_generator_before_its_dependencie
             for event in source:
                 yield event
 
-    router = Router()
+    router = Router(requires=public_access)
     router.get("/events", response_class=EventSourceResponse)(
         async_events if asynchronous else events
     )

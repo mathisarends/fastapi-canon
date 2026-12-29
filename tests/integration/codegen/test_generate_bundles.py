@@ -4,7 +4,14 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 
-from fastapi_canon import Bundle, Composition, Feature, Router, WebSocket
+from fastapi_canon import (
+    Bundle,
+    Composition,
+    Feature,
+    Router,
+    WebSocket,
+    public as public_access,
+)
 from fastapi_canon.codegen import GenerationError
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
@@ -12,9 +19,12 @@ from fastapi_canon.errors import ConfigurationError
 
 
 def create_app() -> FastAPI:
-    public = Router()
-    internal = Router()
-    channel = Router(namespace="audit", websocket=WebSocket("/ws", name="audit"))
+    public = Router(requires=public_access)
+    internal = Router(requires=public_access)
+    channel = Router(
+        namespace="audit",
+        websocket=WebSocket("/ws", requires=public_access, name="audit"),
+    )
 
     @public.get("/orders", operation_id="orders.list")
     async def orders() -> list[str]:
@@ -24,7 +34,7 @@ def create_app() -> FastAPI:
     async def reports() -> str:
         return "report"
 
-    @channel.ws.method()
+    @channel.ws.method(requires=public_access)
     async def ping() -> str:
         return "pong"
 

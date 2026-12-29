@@ -4,7 +4,14 @@ import pytest
 from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Router, WebSocket, export_contracts
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Router,
+    WebSocket,
+    export_contracts,
+    public,
+)
 from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 
@@ -14,7 +21,7 @@ class Message(BaseModel):
 
 
 def media_router() -> Router:
-    router = Router(namespace="media")
+    router = Router(requires=public, namespace="media")
 
     @router.socket("/chat")
     async def chat(message: Message) -> Message:
@@ -28,7 +35,7 @@ def media_router() -> Router:
 
 
 def shared_router() -> Router:
-    router = Router(namespace="shared")
+    router = Router(requires=public, namespace="shared")
 
     @router.ws.method()
     async def ping() -> str:
@@ -40,7 +47,7 @@ def shared_router() -> Router:
 def owned_router(websocket: WebSocket) -> Router:
     router = Router(namespace="owned", websocket=websocket)
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def ping() -> str:
         return "pong"
 
@@ -49,7 +56,11 @@ def owned_router(websocket: WebSocket) -> Router:
 
 def build(routers: Sequence[APIRouter], websocket: WebSocket | None) -> FastAPI:
     feature = Feature(name="media", routers=routers)
-    return Composition(features=[feature], websocket=websocket).build(FastAPI())
+    return Composition(
+        features=[feature],
+        websocket=websocket,
+        router_factory=lambda: Router(requires=public),
+    ).build(FastAPI())
 
 
 def exported_version(app: FastAPI, *, paths: tuple[str, ...] | None = None) -> str:

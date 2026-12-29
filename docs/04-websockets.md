@@ -5,9 +5,9 @@ Declare methods and message streams on a router. All routers share one connectio
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi_canon import Feature, Inject, Router
+from fastapi_canon import Composition, Feature, Inject, Router, WebSocket, public
 
-tasks = Router(namespace="tasks", raises=[task_missing])
+tasks = Router(namespace="tasks", requires=public, raises=[task_missing])
 
 
 @tasks.ws.method()
@@ -22,6 +22,7 @@ async def history(task_id: int, feed: Inject[TaskEvents]) -> AsyncIterator[TaskU
 
 
 feature = Feature(name="tasks", routers=[tasks], providers=[TaskProvider])
+composition = Composition(features=[feature], websocket=WebSocket(requires=public))
 ```
 
 Generated clients call them like functions:
@@ -84,7 +85,7 @@ Use `session=True` when the server state belongs to one session, such as a termi
 ```python
 terminal = Router(
     namespace="terminal",
-    websocket=WebSocket("/terminal", session=True),
+    websocket=WebSocket("/terminal", requires=signed_in, session=True),
 )
 ```
 
@@ -134,10 +135,10 @@ in a message stream or socket loop.
 ```python
 import logging
 
-from fastapi_canon import Inject, Router
+from fastapi_canon import Inject, Router, public
 from fastapi_canon.websockets import Disconnect, Socket, SocketMessage
 
-messages = Router()
+messages = Router(requires=public)
 logger = logging.getLogger(__name__)
 
 

@@ -72,9 +72,9 @@ def _worker(name: str, started: float) -> None:
     if name == "reference":
         app = "app.main:app"
     elif name == "canon":
-        from fastapi_canon import Composition, Feature, Router
+        from fastapi_canon import Composition, Feature, Router, public
 
-        router = Router()
+        router = Router(requires=public)
         router.get("/health")(_health)
         composition = Composition(features=[Feature(name="system", routers=[router])])
         app = composition.build(FastAPI())

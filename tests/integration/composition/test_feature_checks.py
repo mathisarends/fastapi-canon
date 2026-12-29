@@ -23,6 +23,7 @@ from fastapi_canon import (
     WebSocket,
     check_app,
     gate,
+    public,
 )
 from fastapi_canon.diagnostics import CheckReport, CheckResult
 from fastapi_canon.errors import FeatureConfigurationError
@@ -86,7 +87,7 @@ def test_build_compiles_the_final_document_once() -> None:
     app = FastAPI(title="Inventory", version="2", servers=[{"url": "/edge"}])
     app.get("/health")(lambda: "ready")
     app.webhooks.post("created")(lambda: None)
-    router = Router()
+    router = Router(requires=public)
     router.get("/items", response_model=list[Item])(list)
     composition = Composition(features=[Feature(name="items", routers=[router])])
     document = composition.build(app).openapi()
@@ -411,6 +412,7 @@ def test_websocket_paths_are_checked_across_composition_boundaries(
     second_path: str,
 ) -> None:
     first = Router(
+        requires=public,
         prefix=shared_prefix + "/v1" if existing else "/v1",
         websocket=None if native or existing else WebSocket(first_path, name="first"),
     )
@@ -425,7 +427,7 @@ def test_websocket_paths_are_checked_across_composition_boundaries(
         async def messages(message: str) -> str:
             return message
 
-    second = Router(websocket=WebSocket(second_path, name="second"))
+    second = Router(websocket=WebSocket(second_path, requires=public, name="second"))
     parent = Router(prefix="/v1")
     parent.include_router(second)
     app = FastAPI()
@@ -472,9 +474,9 @@ def test_missing_websocket_method_bindings_fail_without_starting_resources(
     unrelated_provider: bool,
 ) -> None:
     events: list[str] = []
-    stores = Router(namespace="stores", websocket=WebSocket("/v1/ws"))
+    stores = Router(namespace="stores", websocket=WebSocket("/v1/ws", requires=public))
 
-    @stores.ws.method(name="read")
+    @stores.ws.method(requires=public, name="read")
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
@@ -509,7 +511,7 @@ def test_missing_websocket_method_bindings_fail_without_starting_resources(
 
 
 def test_websocket_preflight_does_not_freeze_caller_owned_routers() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.ws.method(name="first")
     async def first() -> str:
@@ -517,7 +519,9 @@ def test_websocket_preflight_does_not_freeze_caller_owned_routers() -> None:
 
     def check() -> CheckReport:
         feature = Feature(name="stores", routers=[router])
-        return Composition(features=[feature]).check(FastAPI())
+        return Composition(
+            features=[feature], websocket=WebSocket(requires=public)
+        ).check(FastAPI())
 
     assert not check().has_errors
 
@@ -546,7 +550,7 @@ def test_gate_dependencies_do_not_supply_method_dependencies() -> None:
 
     router = Router(websocket=WebSocket("/ws", requires=open_session))
 
-    @router.ws.method(name="read")
+    @router.ws.method(requires=public, name="read")
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
@@ -571,14 +575,15 @@ def test_websocket_preflight_rejects_bindings_below_the_call_scope(
             created.append(value)
             return value
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.ws.method(name="read")
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
     composition = Composition(
-        features=[Feature(name="stores", routers=[router], providers=[TooDeep()])]
+        websocket=WebSocket(requires=public),
+        features=[Feature(name="stores", routers=[router], providers=[TooDeep()])],
     )
 
     [issue] = composition.check(FastAPI()).issues
@@ -588,7 +593,7 @@ def test_websocket_preflight_rejects_bindings_below_the_call_scope(
 
 
 def test_built_app_reports_exclude_success_entries_that_match_no_route() -> None:
-    router = Router(prefix="/tasks", websocket=WebSocket("/ws"))
+    router = Router(requires=public, prefix="/tasks", websocket=WebSocket("/ws"))
     router.get("/{task_id}")(lambda task_id: task_id)
     composition = Composition(
         prefix="/api/v1",
@@ -613,8 +618,8 @@ def test_built_app_reports_exclude_success_entries_that_match_no_route() -> None
 
 
 def test_installed_check_keeps_build_results_and_covers_later_routes() -> None:
-    router = Router(prefix="/projects")
-    pages = Router(prefix="/pages")
+    router = Router(requires=public, prefix="/projects")
+    pages = Router(requires=public, prefix="/pages")
 
     @router.socket("/messages", name="messages")
     async def messages(message: str) -> str:
@@ -653,7 +658,7 @@ async def supplies_value() -> GateValue:
 
 
 def installed_app(*routers: Router) -> FastAPI:
-    router = Router(prefix="/projects")
+    router = Router(requires=public, prefix="/projects")
     router.get("")(lambda: None)
     feature = Feature(name="projects", routers=[router], providers=[LazyProvider([])])
     app = Composition(features=[feature]).build(FastAPI())
@@ -663,9 +668,11 @@ def installed_app(*routers: Router) -> FastAPI:
 
 
 def test_later_websocket_method_with_an_unbound_service_is_reported() -> None:
-    router = Router(prefix="/late", namespace="late", websocket=WebSocket("/ws"))
+    router = Router(
+        prefix="/late", namespace="late", websocket=WebSocket("/ws", requires=public)
+    )
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def read(service: Inject[MissingService]) -> str:
         return "unreachable"
 
@@ -683,7 +690,7 @@ def test_later_websocket_method_may_inject_a_value_of_its_gate() -> None:
         websocket=WebSocket("/ws"),
     )
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def read(value: Inject[GateValue], text: Inject[str]) -> str:
         return text
 
@@ -694,7 +701,7 @@ def test_later_websocket_method_may_inject_a_value_of_its_gate() -> None:
 
 
 def test_later_socket_with_an_unbound_service_is_reported() -> None:
-    router = Router(prefix="/late")
+    router = Router(requires=public, prefix="/late")
 
     @router.socket("/messages")
     async def messages(message: str, service: Inject[MissingService]) -> str:
@@ -814,6 +821,7 @@ async def session_service(value: Inject[GateValue]) -> None:
 
 
 def echoing(**options: Any) -> Composition:
+    options.setdefault("requires", public)
     router = Router(namespace="live", **options)
 
     @router.socket("/live")
@@ -897,7 +905,7 @@ def test_native_websocket_route_with_a_foreign_container_is_skipped() -> None:
 
 
 def test_binary_stream_with_an_unbound_service_fails_the_build() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.stream("/frames")
     async def frames(service: Inject[MissingService]) -> AsyncIterator[bytes]:
@@ -931,7 +939,7 @@ def test_websocket_gate_with_an_unbound_service_closes_its_operations(
         case "stream":
             router.stream("/ws")(frames)
         case _:
-            router.ws.method()(echo)
+            router.ws.method(requires=public)(echo)
     report = websocket_report(router)
 
     [issue] = report.issues
@@ -942,7 +950,7 @@ def test_websocket_gate_with_an_unbound_service_closes_its_operations(
 
 
 def test_socket_injections_from_a_foreign_container_are_skipped_with_a_reason() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.socket("/feed")
     async def feed(message: str, service: Inject[MissingService]) -> str:
@@ -1044,7 +1052,7 @@ def test_broad_builtin_exception_mappings_warn(
     exception: type[Exception], detail: Any, expected: str
 ) -> None:
     invalid = Error(error=exception, status=422, code="invalid_input", detail=detail)
-    router = Router(prefix="/items", raises=[invalid])
+    router = Router(requires=public, prefix="/items", raises=[invalid])
     router.post("")(lambda: None)
     feature = Feature(name="items", routers=[router])
 
@@ -1062,7 +1070,7 @@ def test_application_owned_exception_mappings_do_not_warn() -> None:
         pass
 
     invalid = Error(error=InvalidInput, status=422, code="invalid_input", detail=str)
-    router = Router(prefix="/items", raises=[invalid])
+    router = Router(requires=public, prefix="/items", raises=[invalid])
     router.post("")(lambda: None)
     feature = Feature(name="items", routers=[router])
 
@@ -1072,13 +1080,13 @@ def test_application_owned_exception_mappings_do_not_warn() -> None:
 def test_failed_graph_keeps_the_method_check_names_and_avoids_secondary_errors() -> (
     None
 ):
-    router = Router(namespace="stores", websocket=WebSocket("/ws"))
+    router = Router(namespace="stores", websocket=WebSocket("/ws", requires=public))
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def read(service: Inject[MissingService]) -> str:
         return "unreachable"
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def ping() -> str:
         return "pong"
 

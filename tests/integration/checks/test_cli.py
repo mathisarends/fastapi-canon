@@ -32,7 +32,7 @@ def test_source_contract_gaps_and_runtime_error_mapping_are_distinct(
         dedent(f"""
 from pathlib import Path
 from fastapi import FastAPI
-from fastapi_canon import Router, Composition, Error, ErrorOptions, Feature
+from fastapi_canon import Router, Composition, Error, ErrorOptions, Feature, public
 
 class Missing(Exception): pass
 missing = Error(error=Missing, status=404, code='missing', title='Missing')
@@ -43,7 +43,7 @@ def require_document() -> str:
     except FileNotFoundError as error:
         raise Missing() from error
 
-router = Router()
+router = Router(requires=public)
 @router.get('/document', raises=[{"missing" if contract == "declared" else ""}])
 def read_document() -> str:
     return require_document()

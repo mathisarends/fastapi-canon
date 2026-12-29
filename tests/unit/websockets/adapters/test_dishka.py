@@ -9,7 +9,16 @@ from dishka import Provider, Scope, from_context, provide
 from fastapi import FastAPI, WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
 
-from fastapi_canon import Composition, Feature, Gate, Inject, Router, Scoped, gate
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Gate,
+    Inject,
+    Router,
+    Scoped,
+    gate,
+    public,
+)
 from fastapi_canon.integration import SessionLock
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.adapters.dishka import DishkaResolver
@@ -115,7 +124,7 @@ def owners_app(router: Router, released: list[int] | None = None) -> FastAPI:
 
 
 def test_applications_sharing_a_router_use_their_own_container() -> None:
-    channel = Router(namespace="demo")
+    channel = Router(requires=public, namespace="demo")
 
     @channel.ws.method()
     async def name(tenant: Inject[Tenant]) -> str:

@@ -26,8 +26,9 @@ from fastapi_canon.errors import (
 )
 from fastapi_canon.response import CanonResponse
 
+from .access import Access
 from .declarations import answers_null, declared_operation_name, normalize_raises
-from .gates import Requirements, gate_requirements, gate_steps
+from .gates import Requirements, declared_access, gate_requirements, gate_steps
 from .mcp_routes import McpRoutes
 
 if TYPE_CHECKING:
@@ -128,6 +129,7 @@ class RouteProvenance:
     endpoint: Callable[..., object]
     error_registry: ErrorRegistry | None
     empty_response_status: int | None
+    access: Access
 
 
 def route_provenance(value: object) -> RouteProvenance | None:
@@ -147,6 +149,7 @@ class HttpRouter(APIRouter):
         _validate_namespace(namespace)
         self.namespace = namespace
         gates = gate_requirements(requires, path=kwargs.get("prefix", ""))
+        self.access = declared_access(requires)
         self.gate_dependencies = gates.dependencies
         self.gate_steps = gate_steps(requires)
         self.gate_errors = gates.raises
@@ -316,6 +319,7 @@ class HttpRouter(APIRouter):
                     endpoint,
                     self.error_registry,
                     empty_response_status=empty_response_status,
+                    access=declared_access(requires),
                 ),
             }
             return super(HttpRouter, self).api_route(
@@ -621,6 +625,7 @@ class _RouteMetadata(dict[str, Any]):
         registry: ErrorRegistry | None,
         *,
         empty_response_status: int | None,
+        access: Access,
     ) -> None:
         super().__init__(values)
         dependency_ids = {int(key): value for key, value in dependencies.items()}
@@ -630,6 +635,7 @@ class _RouteMetadata(dict[str, Any]):
             getattr(endpoint, "__canon_declared_endpoint__", endpoint),
             registry,
             empty_response_status,
+            access,
         )
 
 

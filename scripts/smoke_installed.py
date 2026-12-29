@@ -73,6 +73,7 @@ def _main() -> None:  # noqa: C901, PLR0915 -- runs its steps in order
         Router,
         WebSocket,
         gate,
+        public,
     )
 
     routers = []
@@ -84,7 +85,7 @@ def _main() -> None:  # noqa: C901, PLR0915 -- runs its steps in order
     _cli("db")
     _skill_check()
     _shared_problem_check()
-    http = Router()
+    http = Router(requires=public)
 
     @http.get("/health")
     async def health() -> dict[str, str]:
@@ -99,7 +100,7 @@ def _main() -> None:  # noqa: C901, PLR0915 -- runs its steps in order
             [sys.executable, "-I", str(_SMOKE / script), *sys.argv[1:]], check=True
         )
 
-    streams = Router()
+    streams = Router(requires=public)
 
     @streams.get("/events", response_class=EventSourceResponse, operation_id="events")
     async def events() -> AsyncIterator[Event]:
@@ -108,9 +109,13 @@ def _main() -> None:  # noqa: C901, PLR0915 -- runs its steps in order
     routers.append(streams)
     from fastapi_canon.websockets import Middleware, Socket
 
-    sockets = Router(namespace="health", websocket=WebSocket("/ws", name="methods"))
+    sockets = Router(
+        requires=public,
+        namespace="health",
+        websocket=WebSocket("/ws", name="methods"),
+    )
 
-    @sockets.ws.method(name="ping")
+    @sockets.ws.method(requires=public, name="ping")
     async def ping() -> str:
         return "pong"
 
@@ -222,10 +227,10 @@ def _canon_check() -> None:
         root = Path(temporary)
         source = root / "api.py"
         source.write_text(
-            "from fastapi_canon import Router, Error, Feature\n"
+            "from fastapi_canon import Router, Error, Feature, public\n"
             "class Missing(Exception): pass\n"
             "missing = Error(error=Missing, status=404, code='missing')\n"
-            "router = Router()\n"
+            "router = Router(requires=public)\n"
             "feature = Feature(name='api', routers=[router], raises=[missing])\n"
             "@router.get('/')\n"
             "def endpoint(): raise Missing()\n",
@@ -478,6 +483,7 @@ def _authentication_gates() -> None:
         Feature,
         Router,
         authenticated,
+        public,
     )
 
     class AuthenticationRequired(Exception):
@@ -531,8 +537,12 @@ def _authentication_gates() -> None:
             len(response["content"]["application/problem+json"]["schema"]["oneOf"]) == 2
         )
         if not direct:
-            public = Composition(features=(feature,), errors=problems).build(FastAPI())
-            assert TestClient(public).get("/policy").status_code == 200
+            accessible = Composition(
+                features=(feature,),
+                errors=problems,
+                router_factory=lambda: Router(requires=public),
+            ).build(FastAPI())
+            assert TestClient(accessible).get("/policy").status_code == 200
 
 
 async def _scoped_check() -> None:
@@ -574,7 +584,14 @@ async def _scoped_check() -> None:
 
 
 def _shared_problem_check() -> None:
-    from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router
+    from fastapi_canon import (
+        Composition,
+        Error,
+        ErrorOptions,
+        Feature,
+        Router,
+        public,
+    )
 
     class Missing(Exception):
         pass
@@ -586,7 +603,7 @@ def _shared_problem_check() -> None:
         title="Item missing",
         extensions={"replacement": None},
     )
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/missing", raises=[missing])
     async def fail() -> None:

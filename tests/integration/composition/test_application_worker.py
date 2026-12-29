@@ -30,6 +30,7 @@ from fastapi_canon import (
     authenticated,
     check_app,
     inspect_app,
+    public,
 )
 from fastapi_canon.cli import main
 from fastapi_canon.errors import ConfigurationError
@@ -123,7 +124,9 @@ def test_worker_mounts_no_feature_routes_and_keeps_the_error_catalog() -> None:
         yield
 
     missing = Error(error=TaskMissing, status=404, code="task_missing")
-    tasks = Router(namespace="tasks", prefix="/tasks", lifespan=router_lifespan)
+    tasks = Router(
+        requires=public, namespace="tasks", prefix="/tasks", lifespan=router_lifespan
+    )
 
     @tasks.get("/{task_id}", raises=[missing])
     async def get(task_id: int) -> int:
@@ -159,7 +162,7 @@ def test_worker_mounts_no_feature_routes_and_keeps_the_error_catalog() -> None:
                 ],
             )
         ],
-        websocket=WebSocket("/ws"),
+        websocket=WebSocket("/ws", requires=public),
         mcp=Mcp(),
         workers=[Worker("scheduler", routers=[probes])],
     )
@@ -195,7 +198,7 @@ def test_worker_probe_injects_a_service_and_declares_a_feature_error() -> None:
     not_ready = Error(error=NotReady, status=503, code="service_not_ready")
     provider = Provider(scope=Scope.APP)
     provider.provide(Broker)
-    health = Router(namespace="health")
+    health = Router(requires=public, namespace="health")
 
     @health.get("/ready", raises=[not_ready])
     async def ready(broker: Inject[Broker]) -> None:
@@ -220,13 +223,13 @@ def test_worker_replaces_the_service_and_logs_under_its_name(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     logs = Logging(requests=RequestLogging(exclude_success=["/tasks"]))
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/tasks")
     async def tasks() -> list[str]:
         return []
 
-    probes = Router()
+    probes = Router(requires=public)
 
     @probes.get("/probe")
     async def probe() -> str:
@@ -275,7 +278,7 @@ def test_one_check_covers_the_application_and_its_workers() -> None:
     class Broker:
         pass
 
-    health = Router(namespace="health")
+    health = Router(requires=public, namespace="health")
 
     @health.get("/ready")
     async def ready(broker: Inject[Broker]) -> None:

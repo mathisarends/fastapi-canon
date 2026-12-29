@@ -7,7 +7,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.routing import APIRoute
 from fastapi.sse import EventSourceResponse
 
-from fastapi_canon import Composition, Feature, Router, inspect_app
+from fastapi_canon import Composition, Feature, Router, inspect_app, public
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from tests.fixtures.injected_endpoints import EndpointStore, reader
 
@@ -34,7 +34,7 @@ def test_callable_endpoint_names_retain_the_existing_namespace_policy(
             return EndpointStore(1)
 
     endpoint = reader(kind)
-    router = Router(namespace="api")
+    router = Router(requires=public, namespace="api")
     router.get("/read")(endpoint)
     composition = Composition(
         features=[Feature(name="readers", routers=[router], providers=[Services()])]
@@ -50,7 +50,7 @@ def test_callable_endpoint_names_retain_the_existing_namespace_policy(
 def test_http_and_sse_ids_join_the_declaring_namespace_and_route_name(
     namespace: str | None,
 ) -> None:
-    router = Router(namespace=namespace, prefix="/unrelated")
+    router = Router(requires=public, namespace=namespace, prefix="/unrelated")
 
     @router.get("/{project_id}", name="route_lookup")
     def get_project(project_id: int) -> int:
@@ -86,7 +86,7 @@ def test_http_and_sse_ids_join_the_declaring_namespace_and_route_name(
 
 
 def test_each_method_of_a_named_event_stream_extends_the_route_name() -> None:
-    router = Router(namespace="session")
+    router = Router(requires=public, namespace="session")
 
     @router.api_route(
         "/updates",
@@ -111,7 +111,7 @@ def test_each_method_of_a_named_event_stream_extends_the_route_name() -> None:
 def test_route_name_that_is_not_an_operation_name_fails_at_declaration(
     name: str, options: dict[str, Any]
 ) -> None:
-    router = Router(namespace="session")
+    router = Router(requires=public, namespace="session")
 
     async def updates() -> AsyncIterator[int]:
         yield 1
@@ -123,7 +123,7 @@ def test_route_name_that_is_not_an_operation_name_fails_at_declaration(
 
 
 def test_operation_id_allows_a_title_as_route_name() -> None:
-    router = Router(namespace="session")
+    router = Router(requires=public, namespace="session")
 
     @router.get("/sessions", name="List sessions", operation_id="session.list")
     def sessions() -> list[int]:
@@ -160,7 +160,7 @@ def test_included_native_routes_keep_their_function_names(name: str) -> None:
 
 
 def test_explicit_operation_ids_override_automatic_http_and_sse_names() -> None:
-    router = Router(namespace="projects")
+    router = Router(requires=public, namespace="projects")
 
     @router.get("/current", operation_id="stable.read")
     def renamed_read() -> str:
@@ -183,7 +183,9 @@ def test_custom_id_generator_is_shared_with_streams() -> None:
     def generate_id(route: APIRoute) -> str:
         return f"custom.{route.name}"
 
-    router = Router(namespace="projects", generate_unique_id_function=generate_id)
+    router = Router(
+        requires=public, namespace="projects", generate_unique_id_function=generate_id
+    )
 
     @router.get("/current", name="read")
     def current() -> str:
@@ -215,7 +217,7 @@ def test_parent_names_included_native_fastapi_endpoints() -> None:
 
 
 def test_duplicate_ids_block_composition_before_application_mutation() -> None:
-    router = Router(namespace="projects")
+    router = Router(requires=public, namespace="projects")
 
     def events() -> str:
         return "updated"
@@ -235,8 +237,8 @@ def test_duplicate_ids_block_composition_before_application_mutation() -> None:
 
 
 def test_distinct_namespaces_allow_reusing_an_endpoint() -> None:
-    first = Router(namespace="projects")
-    second = Router(namespace="archive")
+    first = Router(requires=public, namespace="projects")
+    second = Router(requires=public, namespace="archive")
 
     def events() -> str:
         return "updated"
@@ -252,7 +254,7 @@ def test_distinct_namespaces_allow_reusing_an_endpoint() -> None:
 
 
 def test_repeated_router_mounts_do_not_add_suffixes_to_operation_ids() -> None:
-    router = Router(namespace="projects")
+    router = Router(requires=public, namespace="projects")
 
     @router.get("/events")
     def events() -> str:
@@ -271,7 +273,7 @@ def test_repeated_router_mounts_do_not_add_suffixes_to_operation_ids() -> None:
 
 
 def test_explicit_and_automatic_operation_ids_share_the_collision_check() -> None:
-    router = Router(namespace="projects")
+    router = Router(requires=public, namespace="projects")
 
     @router.get("/current")
     def events() -> str:
@@ -293,7 +295,7 @@ def test_explicit_and_automatic_operation_ids_share_the_collision_check() -> Non
 
 
 def test_multi_method_declarations_require_distinct_operation_ids() -> None:
-    router = Router(namespace="projects")
+    router = Router(requires=public, namespace="projects")
 
     @router.api_route("/current", methods=["GET", "POST"])
     def current() -> str:

@@ -6,7 +6,7 @@ from dishka import Provider, Scope
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from fastapi_canon import Composition, Feature, Inject, Router, WebSocket
+from fastapi_canon import Composition, Feature, Inject, Router, WebSocket, public
 from fastapi_canon.errors import ContainerUnavailableError, FeatureConfigurationError
 from fastapi_canon.testing import WebSocketTestClient
 from fastapi_canon.websockets import Drain
@@ -17,9 +17,9 @@ class Settings:
 
 
 def websocket_feature(path: str = "/ws") -> Feature:
-    system = Router(namespace="system", websocket=WebSocket(path))
+    system = Router(namespace="system", websocket=WebSocket(path, requires=public))
 
-    @system.ws.method()
+    @system.ws.method(requires=public)
     async def ping() -> str:
         return "pong"
 
@@ -27,7 +27,7 @@ def websocket_feature(path: str = "/ws") -> Feature:
 
 
 def operations_feature() -> Feature:
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/connections")
     async def connections(drain: Inject[Drain]) -> int:
@@ -110,7 +110,7 @@ def test_an_override_replaces_the_drain() -> None:
 
 
 def test_a_socket_outside_a_composition_names_the_missing_step() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.stream("/frames")
     async def frames() -> AsyncIterator[bytes]:
@@ -127,7 +127,7 @@ def test_a_socket_outside_a_composition_names_the_missing_step() -> None:
 
 
 def test_an_application_without_sockets_or_providers_has_no_container() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/health")
     async def health() -> str:

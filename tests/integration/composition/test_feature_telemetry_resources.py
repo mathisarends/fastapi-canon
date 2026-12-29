@@ -18,7 +18,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, public
 from fastapi_canon.integrations import Database, Instrumentation, Telemetry
 from fastapi_canon.integrations.opentelemetry import (
     ResourceInstrumentation,
@@ -130,7 +130,7 @@ async def test_http_request_shares_configuration_exclusions_and_resource_lifetim
         resources = provide(Resources, scope=Scope.APP)
         service = provide(Service, scope=Scope.REQUEST)
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/{name}")
     @inject

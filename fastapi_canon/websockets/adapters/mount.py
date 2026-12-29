@@ -8,7 +8,7 @@ from pydantic.fields import FieldInfo
 from fastapi_canon.error import AnyError
 from fastapi_canon.error.contributions import RegistryContributions
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.routing import GateStep, HttpRouter
+from fastapi_canon.routing import Access, AccessDeclaration, GateStep, HttpRouter
 from fastapi_canon.websockets.groups import (
     OperationGroup,
     adopt_snapshots,
@@ -32,6 +32,13 @@ class RouterOperations:
     group: OperationGroup
     gates: tuple[GateStep, ...]
     raises: tuple[AnyError, ...]
+    access: Access
+
+    def calls(self) -> tuple[AccessDeclaration, ...]:
+        return tuple(
+            AccessDeclaration(call.name, call.source, self.access.then(call.access))
+            for call in self.group.access
+        )
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -76,11 +83,15 @@ def mount_websocket(
         subprotocol=mount.subprotocol,
         summary=endpoint.summary,
     )
+    calls: list[AccessDeclaration] = []
+    for entry in operations:
+        calls.extend(entry.calls())
     return mount_endpoint(
         router,
         mounted,
         mount,
         source_groups=tuple(entry.group for entry in operations),
+        calls=tuple(calls),
     )
 
 

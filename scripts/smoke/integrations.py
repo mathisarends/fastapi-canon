@@ -51,9 +51,9 @@ def _settings_check(selected: set[str]) -> None:
 
 
 def _uploads_check() -> None:
-    from fastapi_canon import CanonResponse, Composition, Feature, Router
+    from fastapi_canon import CanonResponse, Composition, Feature, Router, public
 
-    router = Router(namespace="files")
+    router = Router(requires=public, namespace="files")
 
     @router.post("/upload")
     async def upload(
@@ -118,7 +118,7 @@ def _mcp_check(selected: set[str]) -> None:
     from fastmcp.client.transports import StreamableHttpTransport
     from fastmcp.utilities.asgi_transport import StreamingASGITransport
 
-    from fastapi_canon import Composition, Feature, Inject, Router
+    from fastapi_canon import Composition, Feature, Inject, Router, public
 
     events: list[str] = []
 
@@ -131,7 +131,7 @@ def _mcp_check(selected: set[str]) -> None:
             finally:
                 events.append("close")
 
-    router = Router(namespace="smoke")
+    router = Router(requires=public, namespace="smoke")
 
     @router.mcp.tool(task="--mcp-tasks" in selected)
     async def echo(value: str, label: Inject[str]) -> str:

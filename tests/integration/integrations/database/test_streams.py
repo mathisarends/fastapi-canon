@@ -4,7 +4,15 @@ from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fastapi_canon import Composition, Feature, Inject, Router, Scoped
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Inject,
+    Router,
+    Scoped,
+    WebSocket,
+    public,
+)
 from fastapi_canon.integrations import Database
 
 
@@ -27,11 +35,15 @@ class ChatProvider(Provider):
 
 def chat(router: Router) -> Composition:
     feature = Feature(name="chat", providers=[ChatProvider], routers=[router])
-    return Composition(features=[feature], database=Database(url="sqlite://"))
+    return Composition(
+        features=[feature],
+        websocket=WebSocket(requires=public),
+        database=Database(url="sqlite://"),
+    )
 
 
 def test_stream_holding_the_request_session_warns() -> None:
-    session = Router(namespace="session")
+    session = Router(requires=public, namespace="session")
 
     @session.ws.stream()
     async def run(
@@ -56,7 +68,7 @@ def test_stream_holding_the_request_session_warns() -> None:
 
 
 def test_stream_holding_a_plain_service_is_pointed_to_a_service_scope() -> None:
-    session = Router(namespace="session")
+    session = Router(requires=public, namespace="session")
 
     @session.ws.stream()
     async def run(prompt: str, database: Inject[AsyncSession]) -> AsyncIterator[str]:
@@ -71,7 +83,7 @@ def test_stream_holding_a_plain_service_is_pointed_to_a_service_scope() -> None:
 
 
 def test_short_scopes_sessionless_services_and_methods_do_not_warn() -> None:
-    session = Router(namespace="session")
+    session = Router(requires=public, namespace="session")
 
     @session.ws.stream()
     async def run(

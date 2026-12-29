@@ -11,7 +11,14 @@ from fastapi.testclient import TestClient
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from examples.logging_workspace.api import app as orders_api
-from fastapi_canon import Composition, Feature, Router, Service
+from fastapi_canon import (
+    Composition,
+    Feature,
+    Router,
+    Service,
+    WebSocket as CanonWebSocket,
+    public,
+)
 from fastapi_canon.integrations import Logging, RequestLogging
 
 
@@ -133,7 +140,7 @@ def test_websocket_middleware_and_routes_share_one_id_per_connection(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     logger = structlog.stdlib.get_logger(__name__)
-    router = Router(namespace="orders")
+    router = Router(requires=public, namespace="orders")
 
     class ObserveConnections:
         def __init__(self, app: ASGIApp) -> None:
@@ -158,6 +165,7 @@ def test_websocket_middleware_and_routes_share_one_id_per_connection(
     app.add_middleware(ObserveConnections)
     app.add_api_websocket_route("/chat", chat)
     Composition(
+        websocket=CanonWebSocket(requires=public),
         service="api",
         features=[Feature(name="orders", routers=[router])],
         logging=Logging(),
@@ -183,7 +191,7 @@ def test_websocket_middleware_and_routes_share_one_id_per_connection(
 def test_disabled_access_records_keep_request_and_connection_context(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    router = Router(namespace="orders")
+    router = Router(requires=public, namespace="orders")
     logger = structlog.stdlib.get_logger(__name__)
 
     @router.get("/orders")
@@ -197,6 +205,7 @@ def test_disabled_access_records_keep_request_and_connection_context(
         return 0
 
     app = Composition(
+        websocket=CanonWebSocket(requires=public),
         service="api",
         features=[Feature(name="orders", routers=[router])],
         logging=Logging(requests=RequestLogging(enabled=False)),

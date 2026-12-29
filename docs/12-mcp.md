@@ -9,7 +9,7 @@ Expose services to AI agents with your existing gates and errors. Install
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon import Composition, Feature, Inject, Router, public
 from fastapi_canon.integrations import Mcp
 
 
@@ -22,7 +22,7 @@ class PortfolioProvider(Provider):
     service = provide(PortfolioService, scope=Scope.REQUEST)
 
 
-router = Router(namespace="portfolio", prefix="/portfolios")
+router = Router(namespace="portfolio", prefix="/portfolios", requires=public)
 
 
 @router.mcp.tool()

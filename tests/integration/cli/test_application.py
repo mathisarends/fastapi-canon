@@ -17,7 +17,7 @@ def application_module(tmp_path: Path) -> Path:
         from contextlib import asynccontextmanager
         from types import SimpleNamespace
         from fastapi import Depends, FastAPI
-        from fastapi_canon import Router, Composition, Feature
+        from fastapi_canon import public, Router, Composition, Feature
 
         calls = 0
         @asynccontextmanager
@@ -26,7 +26,7 @@ def application_module(tmp_path: Path) -> Path:
             yield
         def runtime_dependency():
             raise RuntimeError('private-runtime-value')
-        router = Router(namespace='demo')
+        router = Router(requires=public, namespace='demo')
         @router.get('/ping', dependencies=[Depends(runtime_dependency)])
         def ping() -> str: return 'pong'
         composition = Composition(features=[Feature(name='demo', routers=[router])])
@@ -465,9 +465,9 @@ def test_canon_findings_survive_import_and_factory_failures(
     (application_module / "broken.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import Composition, Feature, Router
+        from fastapi_canon import public, Composition, Feature, Router
 
-        router = Router(namespace="tasks")
+        router = Router(requires=public, namespace="tasks")
 
         @router.mcp.tool()
         def read() -> str: return ""

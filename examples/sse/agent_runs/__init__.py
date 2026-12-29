@@ -7,7 +7,7 @@ from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, Field
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, public
 
 
 class RunStarted(BaseModel):
@@ -46,8 +46,8 @@ def authorize(
         raise HTTPException(status_code=403, detail="Use Bearer demo-token")
 
 
-router = Router(prefix="/v1/runs", tags=["agentRuns"])
-health_router = Router(tags=["health"])
+router = Router(requires=public, prefix="/v1/runs", tags=["agentRuns"])
+health_router = Router(requires=public, tags=["health"])
 
 
 @router.get(

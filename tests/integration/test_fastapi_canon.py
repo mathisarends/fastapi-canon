@@ -21,6 +21,7 @@ from fastapi_canon import (
     ErrorOptions,
     Feature,
     Router,
+    public,
 )
 from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import (
@@ -46,7 +47,7 @@ def test_configuration_errors_have_one_public_base() -> None:
 
 
 def test_composition_normalizes_without_domain_registries() -> None:
-    router = Router(http_statuses=[401])
+    router = Router(requires=public, http_statuses=[401])
 
     @router.get("/items/{item_id}")
     async def item(item_id: int) -> None:
@@ -80,7 +81,7 @@ def test_nested_routers_and_listed_errors_contribute_together() -> None:
     missing = Error(
         error=Missing, status=404, code="item_missing", title="Item missing"
     )
-    child = Router()
+    child = Router(requires=public)
 
     @child.get("/items/{item_id}", raises=[missing])
     async def item(item_id: str) -> None:
@@ -104,7 +105,7 @@ def test_nested_routers_and_listed_errors_contribute_together() -> None:
     "method", ["get", "put", "post", "delete", "options", "head", "patch", "trace"]
 )
 def test_http_contracts_compose_on_every_decorator(method: str) -> None:
-    router = Router(http_statuses=[401])
+    router = Router(requires=public, http_statuses=[401])
     getattr(router, method)("/protected", http_statuses=[401, 403])(lambda: None)
     app = Composition(features=[Feature(name="private", routers=[router])]).build(
         FastAPI()
@@ -131,7 +132,7 @@ def test_invalid_http_contracts_fail_at_declaration(statuses: Any) -> None:
 
 
 def test_http_contracts_respect_normalization_options() -> None:
-    router = Router(http_statuses=[401])
+    router = Router(requires=public, http_statuses=[401])
     router.get("/private")(lambda: None)
     composition = Composition(
         features=[Feature(name="private", routers=[router])],
@@ -146,7 +147,7 @@ def test_framework_and_domain_errors_share_discriminated_contracts(status: int) 
     missing = Error(
         error=Missing, status=status, code="item_missing", title="Item missing"
     )
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/items/{item_id}", raises=[missing])
     async def item(item_id: int) -> None:
@@ -235,7 +236,7 @@ def test_app_router_and_feature_lifespans_run_and_unwind_together() -> None:
 
         return lifespan
 
-    router = Router(lifespan=lifecycle("router"))
+    router = Router(requires=public, lifespan=lifecycle("router"))
     router.get("/health")(lambda: "ok")
     composition = Composition(
         features=[
@@ -272,7 +273,7 @@ def test_composition_validates_before_opening_feature_resources() -> None:
         started.append(True)
         yield
 
-    router = Router()
+    router = Router(requires=public)
     router.get("/one", operation_id="duplicate")(lambda: None)
     router.get("/two", operation_id="duplicate")(lambda: None)
     composition = Composition(
@@ -354,7 +355,7 @@ def test_domain_errors_close_websockets_with_problem_code(
 
 
 def test_stream_authentication_uses_the_same_http_problem_contract() -> None:
-    router = Router(http_statuses=[401])
+    router = Router(requires=public, http_statuses=[401])
 
     @router.get("/events", response=CanonResponse.sse())
     async def events() -> StreamingResponse:
@@ -376,7 +377,7 @@ def test_failure_after_stream_start_does_not_send_a_second_response() -> None:
     missing = Error(
         error=Missing, status=404, code="item_missing", title="Item missing"
     )
-    router = Router()
+    router = Router(requires=public)
 
     async def chunks() -> AsyncIterator[str]:
         yield "data: ready\n\n"

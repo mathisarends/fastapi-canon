@@ -28,6 +28,10 @@ class WebRTCRouter(WebSocketRouter):
         super().__init__(websocket=websocket, **kwargs)
         self._sessions: list[Session] = []
 
+    @property
+    def sessions(self) -> tuple[Session, ...]:
+        return tuple(self._sessions)
+
     def webrtc[Handler: Callable[..., AsyncIterator[Peer]]](
         self,
         path: str,
@@ -74,7 +78,7 @@ def webrtc_sessions(
     for router in routers:
         inherited = raises
         if isinstance(router, WebRTCRouter):
-            for session in router._sessions:
+            for session in router.sessions:
                 yield session.inherit(prefix, dependencies, raises)
             inherited = (*raises, *router.raises)
         for route in router.routes:

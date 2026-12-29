@@ -36,6 +36,7 @@ from fastapi_canon import (
     WebSocket,
     export_contracts,
     gate,
+    public,
 )
 from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.error.registry import ErrorRegistry
@@ -54,7 +55,7 @@ from tests.unit.sse.codegen.helpers import typescript_sdk
 
 
 def test_empty_catalog_keeps_its_configured_internal_problem_identity() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/events", response_class=EventSourceResponse)
     async def events() -> AsyncIterator[ProjectEvent]:
@@ -115,7 +116,7 @@ def test_same_domain_error_across_http_stream_and_websocket() -> None:
 def test_sse_raises_registers_shared_and_local_processing_errors(
     shared: bool, before_first_yield: bool
 ) -> None:
-    router = Router(raises=[project_missing] if shared else [])
+    router = Router(requires=public, raises=[project_missing] if shared else [])
 
     @router.get(
         "/events",
@@ -146,7 +147,7 @@ def test_sse_raises_registers_shared_and_local_processing_errors(
 def test_sse_logs_registered_error_missing_from_raises(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/events", response_class=EventSourceResponse)
     async def events() -> AsyncIterator[int]:
@@ -176,10 +177,14 @@ def test_nested_plain_router_keeps_declarations_isolated_between_applications() 
         parent.include_router(router)
     feature = Feature(name="projects", routers=[parent])
     first = Composition(
-        features=[feature], errors=ErrorOptions(type_base="urn:first:problem")
+        features=[feature],
+        websocket=WebSocket(requires=public),
+        errors=ErrorOptions(type_base="urn:first:problem"),
     ).build(FastAPI())
     second = Composition(
-        features=[feature], errors=ErrorOptions(type_base="urn:second:problem")
+        features=[feature],
+        websocket=WebSocket(requires=public),
+        errors=ErrorOptions(type_base="urn:second:problem"),
     ).build(FastAPI())
     with TestClient(first) as client:
         response = client.get("/nested/projects/0")
@@ -212,13 +217,13 @@ def test_nested_plain_router_keeps_declarations_isolated_between_applications() 
 async def test_websocket_router_contributes_catalog_and_uses_composition_type_base() -> (
     None
 ):
-    system = Router(namespace="system")
+    system = Router(requires=public, namespace="system")
 
     @gate()
     async def session(tenant: str) -> str:
         return tenant
 
-    projects = Router(namespace="projects")
+    projects = Router(requires=public, namespace="projects")
 
     @projects.ws.method(raises=[project_missing])
     async def missing() -> None:
@@ -233,6 +238,7 @@ async def test_websocket_router_contributes_catalog_and_uses_composition_type_ba
         include=[projects, system],
     )
     app = Composition(
+        websocket=WebSocket(requires=public),
         features=(Feature(name="projects", routers=[router]),),
         errors=ErrorOptions(type_base="urn:application:problems"),
     ).build(FastAPI())
@@ -267,10 +273,13 @@ async def test_websocket_router_contributes_catalog_and_uses_composition_type_ba
 
 async def test_websocket_router_serves_all_endpoint_kinds_with_one_contract() -> None:
     router = Router(
-        prefix="/api", namespace="demo", websocket=WebSocket("/ws", version=2)
+        requires=public,
+        prefix="/api",
+        namespace="demo",
+        websocket=WebSocket("/ws", version=2),
     )
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def ping() -> str:
         return "pong"
 
@@ -329,13 +338,14 @@ def test_nested_public_extensions_keep_aliases_and_valid_contract_references() -
         extensions_model=PublicFields,
         extensions=public_fields,
     )
-    router = Router(namespace="items")
+    router = Router(requires=public, namespace="items")
 
     @router.ws.method(raises=[error])
     async def missing() -> None:
         raise Missing("private")
 
     app = Composition(
+        websocket=WebSocket(requires=public),
         features=[Feature(name="items", routers=[router])],
         errors=ErrorOptions(type_base="urn:test:problems"),
     ).build(FastAPI())
@@ -431,7 +441,7 @@ def test_stream_shared_declarations_and_safe_renderer_failures() -> None:
         title="Missing",
         detail=bad_detail,
     )
-    router = Router(raises=[error])
+    router = Router(requires=public, raises=[error])
     closed = []
 
     @router.get("/events", response_class=EventSourceResponse, raises=[error])
@@ -456,7 +466,7 @@ def test_stream_shared_declarations_and_safe_renderer_failures() -> None:
 
 @pytest.mark.asyncio
 async def test_cancelled_server_stream_runs_cleanup_without_terminal_problem() -> None:
-    router = Router()
+    router = Router(requires=public)
     closed = []
 
     @router.get("/events", response_class=EventSourceResponse)

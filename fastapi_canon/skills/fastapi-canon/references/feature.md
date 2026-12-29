@@ -7,7 +7,7 @@ Problem Details response and documents it in OpenAPI.
 from fastapi_canon import Error, Inject, Router
 
 missing = Error(error=ProjectMissing, status=404, code="project_missing")
-router = Router(namespace="projects", prefix="/projects")
+router = Router(namespace="projects", prefix="/projects", requires=signed_in)
 
 
 @router.get("/{project_id}", raises=[missing])
@@ -26,7 +26,8 @@ Omit these options when the defaults fit.
 
 ## Access and files
 
-- For shared access, put `requires=` on the parent router. Use `@authenticated(denied=...)`
+- Every operation must inherit or declare a gate. For deliberately public access,
+  import `public` from `fastapi_canon` and set `requires=public`. Use `@authenticated(denied=...)`
   to supply a typed identity and `@gate()` to check permissions. A gate that
   returns a class instead of `bool` supplies it through `Inject[T]`.
 - Use FastAPI `UploadFile` for multipart, `BinaryBody` on `bytes` or

@@ -14,6 +14,7 @@ from fastapi_canon import (
     WebSocket,
     authenticated,
     gate,
+    public,
 )
 
 
@@ -75,7 +76,7 @@ account = Router(
 )
 
 
-@account.ws.method()
+@account.ws.method(requires=public)
 async def whoami(identity: Inject[RequestIdentity]) -> str:
     return identity.login.user
 

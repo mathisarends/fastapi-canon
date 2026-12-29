@@ -10,8 +10,9 @@ from fastapi_canon.error import AnyError
 from fastapi_canon.error.types import JsonValue
 from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 
+from .access import Access
 from .declarations import keyword_decorator, normalize_raises
-from .gates import GateStep, Requirements, gate_steps
+from .gates import GateStep, Requirements, declared_access, gate_steps
 
 
 class McpOperationKwargs(TypedDict, total=False):
@@ -51,6 +52,7 @@ class McpOperation:
     gates: tuple[GateStep, ...]
     raises: tuple[AnyError, ...]
     options: McpOperationKwargs
+    access: Access
     declared_name: str | None = None
     uri: str | None = None
 
@@ -149,6 +151,7 @@ class McpRoutes:
                 kind,
                 function,
                 gates=gates,
+                access=declared_access(requires),
                 raises=errors,
                 options=options,
                 name=name,
@@ -163,6 +166,7 @@ class McpRoutes:
         function: Handler,
         *,
         gates: tuple[GateStep, ...],
+        access: Access,
         raises: tuple[AnyError, ...],
         options: McpOperationKwargs,
         name: str | None = None,
@@ -175,6 +179,7 @@ class McpRoutes:
                 kind=kind,
                 function=function,
                 gates=gates,
+                access=access,
                 raises=raises,
                 options=options,
                 declared_name=name,

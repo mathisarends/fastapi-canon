@@ -25,6 +25,7 @@ from fastapi_canon import (
     WebSocket,
     export_contracts,
     gate,
+    public,
 )
 from fastapi_canon.errors import (
     ConfigurationError,
@@ -64,11 +65,13 @@ def composed(router: Router, *, prefix: str = "") -> FastAPI:
 def projects_app(
     feature_first: bool, declare: Callable[[Router], None]
 ) -> tuple[Feature, FastAPI]:
-    router = Router()
+    router = Router(requires=public)
     early = Feature(name="projects", routers=[router]) if feature_first else None
     declare(router)
     feature = early or Feature(name="projects", routers=[router])
-    return feature, Composition(features=[feature]).build(FastAPI())
+    return feature, Composition(
+        features=[feature], websocket=WebSocket(requires=public)
+    ).build(FastAPI())
 
 
 @pytest.mark.parametrize("feature_first", [False, True])
@@ -148,9 +151,9 @@ def test_composed_channels_resolve_services_and_close_their_scopes(
             finally:
                 closed.append(identifier)
 
-    router = Router(websocket=WebSocket("/session"))
+    router = Router(websocket=WebSocket("/session", requires=public))
 
-    @router.ws.method(name="read")
+    @router.ws.method(requires=public, name="read")
     async def read(store: Inject[Store]) -> int:
         return store.identifier
 
@@ -192,7 +195,7 @@ def test_websocket_preflight_accepts_gate_values_without_providers() -> None:
 
     router = Router(websocket=WebSocket("/session", requires=prepare))
 
-    @router.ws.method(name="read")
+    @router.ws.method(requires=public, name="read")
     async def read(data: Inject[Rename], connection: Inject[Connection]) -> str:
         return f"{data.title}:{connection.path}"
 
@@ -216,8 +219,8 @@ def test_websocket_preflight_accepts_gate_values_without_providers() -> None:
 
 
 def test_nested_routers_preserve_order_contracts_and_composition_prefix() -> None:
-    fixed = Router()
-    variable = Router()
+    fixed = Router(requires=public)
+    variable = Router(requires=public)
     fixed.get("/me", operation_id="current_user")(lambda: "current")
     variable.get("/{name}", operation_id="by_name")(lambda name: name)
     users = Router(prefix="/users", include=[fixed, variable], tags=["lookup"])
@@ -247,8 +250,8 @@ def test_composition_rejects_competing_router_configuration() -> None:
 
 
 def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
-    projects = Router(namespace="projects")
-    tasks = Router(namespace="tasks")
+    projects = Router(requires=public, namespace="projects")
+    tasks = Router(requires=public, namespace="tasks")
 
     @projects.ws.method(name="rename")
     async def rename(title: str, project_id: Annotated[int, Path()]) -> str:
@@ -260,12 +263,13 @@ def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
 
     router = Router(
         prefix="/projects",
-        websocket=WebSocket("/{project_id}/session"),
+        websocket=WebSocket("/{project_id}/session", requires=public),
         include=[projects, tasks],
     )
-    app = Composition(features=[Feature(name="projects", routers=[router])]).build(
-        FastAPI()
-    )
+    app = Composition(
+        websocket=WebSocket(requires=public),
+        features=[Feature(name="projects", routers=[router])],
+    ).build(FastAPI())
 
     async def scenario() -> tuple[str, str]:
         async with _connection(app, "/projects/42/session") as (incoming, outgoing):
@@ -289,7 +293,7 @@ def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
 
 
 def test_mounting_snapshots_and_reuses_a_router_at_different_paths() -> None:
-    source = Router(namespace="tasks")
+    source = Router(requires=public, namespace="tasks")
 
     @source.ws.method(name="first")
     async def first() -> str:
@@ -297,7 +301,9 @@ def test_mounting_snapshots_and_reuses_a_router_at_different_paths() -> None:
 
     early = Feature(
         name="early",
-        routers=[Router(websocket=WebSocket("/first"), include=[source])],
+        routers=[
+            Router(websocket=WebSocket("/first", requires=public), include=[source])
+        ],
     )
 
     @source.ws.method(name="later")
@@ -306,9 +312,13 @@ def test_mounting_snapshots_and_reuses_a_router_at_different_paths() -> None:
 
     late = Feature(
         name="late",
-        routers=[Router(websocket=WebSocket("/second"), include=[source])],
+        routers=[
+            Router(websocket=WebSocket("/second", requires=public), include=[source])
+        ],
     )
-    app = Composition(features=[early, late]).build(FastAPI())
+    app = Composition(
+        websocket=WebSocket(requires=public), features=[early, late]
+    ).build(FastAPI())
 
     async def scenario() -> tuple[dict[str, Any], dict[str, Any]]:
         async with _connection(app, "/first") as (incoming, outgoing):
@@ -327,10 +337,11 @@ def test_mounting_snapshots_and_reuses_a_router_at_different_paths() -> None:
 def test_typed_channel_paths_include_the_router_prefix(include_prefix: bool) -> None:
     prefix = "/projects/{project_id}"
     router = Router(
-        prefix="" if include_prefix else prefix, websocket=WebSocket("/session")
+        prefix="" if include_prefix else prefix,
+        websocket=WebSocket("/session", requires=public),
     )
 
-    @router.ws.method(name="read")
+    @router.ws.method(requires=public, name="read")
     async def read(project_id: Annotated[UUID, Path()]) -> UUID:
         return project_id
 
@@ -355,13 +366,15 @@ def test_nested_channel_errors_are_collected_and_do_not_close_the_connection() -
         code="project_missing",
         title="Project missing",
     )
-    router = Router(namespace="projects", websocket=WebSocket("/session"))
+    router = Router(
+        namespace="projects", websocket=WebSocket("/session", requires=public)
+    )
 
-    @router.ws.method(name="read", raises=[missing])
+    @router.ws.method(requires=public, name="read", raises=[missing])
     async def read() -> None:
         raise MissingProject("private database context")
 
-    @router.ws.method(name="ping")
+    @router.ws.method(requires=public, name="ping")
     async def ping() -> str:
         return "pong"
 
@@ -389,9 +402,11 @@ def test_nested_channel_errors_are_collected_and_do_not_close_the_connection() -
 
 def test_message_stream_cancel_keeps_methods_available_and_cleans_up() -> None:
     cleaned = asyncio.Event()
-    router = Router(namespace="projects", websocket=WebSocket("/session"))
+    router = Router(
+        namespace="projects", websocket=WebSocket("/session", requires=public)
+    )
 
-    @router.ws.stream(name="events")
+    @router.ws.stream(requires=public, name="events")
     async def events() -> AsyncIterator[str]:
         try:
             yield "updated"
@@ -399,7 +414,7 @@ def test_message_stream_cancel_keeps_methods_available_and_cleans_up() -> None:
         finally:
             cleaned.set()
 
-    @router.ws.method(name="ping")
+    @router.ws.method(requires=public, name="ping")
     async def ping() -> str:
         return "pong"
 
@@ -429,9 +444,9 @@ def test_message_stream_cancel_keeps_methods_available_and_cleans_up() -> None:
 
 def test_disconnect_closes_an_active_message_stream() -> None:
     cleaned = asyncio.Event()
-    router = Router(websocket=WebSocket("/session"))
+    router = Router(websocket=WebSocket("/session", requires=public))
 
-    @router.ws.stream(name="events")
+    @router.ws.stream(requires=public, name="events")
     async def events() -> AsyncIterator[str]:
         try:
             yield "ready"
@@ -460,7 +475,7 @@ def test_nested_router_dependencies_run_once_before_accept() -> None:
 
     sessions = Router(
         dependencies=[Depends(authorize)],
-        websocket=WebSocket("/{project_id}/session"),
+        websocket=WebSocket("/{project_id}/session", requires=public),
     )
     router = Router(prefix="/projects", dependencies=[Depends(authorize)])
     router.include_router(sessions)
@@ -474,17 +489,17 @@ def test_nested_router_dependencies_run_once_before_accept() -> None:
 
 
 def test_methods_execute_concurrently_on_the_same_connection() -> None:
-    router = Router(websocket=WebSocket("/session"))
+    router = Router(websocket=WebSocket("/session", requires=public))
     entered = asyncio.Event()
     release = asyncio.Event()
 
-    @router.ws.method(name="slow")
+    @router.ws.method(requires=public, name="slow")
     async def slow() -> str:
         entered.set()
         await release.wait()
         return "slow finished"
 
-    @router.ws.method(name="fast")
+    @router.ws.method(requires=public, name="fast")
     async def fast() -> str:
         release.set()
         return "fast finished"
@@ -504,7 +519,7 @@ def test_methods_execute_concurrently_on_the_same_connection() -> None:
 
 
 def test_sse_serializes_events_and_sends_terminal_completion() -> None:
-    router = Router(prefix="/projects")
+    router = Router(requires=public, prefix="/projects")
 
     @router.get("/health")
     async def health() -> str:
@@ -542,7 +557,7 @@ def test_sse_raises_registers_terminal_errors() -> None:
         code="project_missing",
         title="Project missing",
     )
-    router = Router()
+    router = Router(requires=public)
 
     @router.get("/events", response_class=EventSourceResponse, raises=[missing])
     async def events() -> AsyncIterator[str]:
@@ -566,7 +581,7 @@ def test_post_stream_keeps_its_event_source_response_subclass() -> None:
     class Utf8EventSource(EventSourceResponse):
         media_type = "text/event-stream; charset=utf-8"
 
-    router = Router()
+    router = Router(requires=public)
 
     @router.post("/renames", response_class=Utf8EventSource)
     async def renames(request: Rename) -> AsyncIterator[Rename | ServerSentEvent]:
@@ -615,7 +630,7 @@ def test_streams_reject_untyped_events_and_response_declarations(
     error: type[Exception],
     message: str,
 ) -> None:
-    router = Router()
+    router = Router(requires=public)
 
     with pytest.raises(error, match=message):
         router.get("/events", response_class=EventSourceResponse, **options)(endpoint)
@@ -628,7 +643,7 @@ def test_binary_streams_and_typed_sockets_are_declared_on_the_router() -> None:
         def store(self) -> Store:
             return Store(3)
 
-    router = Router(prefix="/projects", namespace="projects")
+    router = Router(requires=public, prefix="/projects", namespace="projects")
 
     @router.stream("/{project_id}/preview", media_type="image/jpeg")
     async def preview(project_id: int, store: Inject[Store]) -> AsyncIterator[bytes]:
@@ -659,7 +674,7 @@ def test_binary_streams_and_typed_sockets_are_declared_on_the_router() -> None:
 
 
 def test_binary_stream_rejected_as_an_operation_can_be_mounted_on_router() -> None:
-    router = Router(namespace="media")
+    router = Router(requires=public, namespace="media")
 
     async def preview() -> AsyncIterator[bytes]:
         yield b"frame"
@@ -676,7 +691,9 @@ def test_binary_stream_rejected_as_an_operation_can_be_mounted_on_router() -> No
 
 
 def test_duplicate_websocket_paths_fail_before_mutating_routes() -> None:
-    router = Router(prefix="/projects", websocket=WebSocket("/{other_id}/session"))
+    router = Router(
+        prefix="/projects", websocket=WebSocket("/{other_id}/session", requires=public)
+    )
 
     @router.websocket("/{project_id}/session")
     async def raw(websocket: FastAPIWebSocket) -> None:
@@ -689,11 +706,11 @@ def test_duplicate_websocket_paths_fail_before_mutating_routes() -> None:
 
 
 def test_separate_websocket_urls_and_shared_http_urls_remain_reachable() -> None:
-    first = Router(websocket=WebSocket("/one"))
+    first = Router(requires=public, websocket=WebSocket("/one"))
     second = Router()
     first.get("/one", operation_id="http.one")(lambda: "http")
 
-    @first.ws.method(name="read")
+    @first.ws.method(requires=public, name="read")
     async def read() -> str:
         return "websocket"
 
@@ -793,14 +810,14 @@ async def test_channel_path_parameters_are_validated_before_accepting() -> None:
     router = Router(
         prefix="/projects",
         namespace="projects",
-        websocket=WebSocket("/{project_id}/session"),
+        websocket=WebSocket("/{project_id}/session", requires=public),
     )
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def read(project_id: Annotated[int, Path(gt=0)]) -> int:
         return project_id
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def write(
         project_id: Annotated[
             int, Path(alias="id", validation_alias="project_id", gt=0)
@@ -841,14 +858,14 @@ async def test_channel_path_parameters_are_validated_before_accepting() -> None:
 async def test_channel_reads_aliased_path_parameters_from_the_mounted_url(
     validation_alias: AliasChoices | None,
 ) -> None:
-    router = Router(namespace="projects", websocket=WebSocket("/ws"))
+    router = Router(namespace="projects", websocket=WebSocket("/ws", requires=public))
     parameter = Path(alias="projectId", validation_alias=validation_alias, gt=0)
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def read(project_id: Annotated[int, parameter]) -> int:
         return project_id
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def count(project_key: Annotated[int, parameter]) -> int:
         return project_key + 1
 
@@ -870,10 +887,13 @@ async def test_channel_reads_aliased_path_parameters_from_the_mounted_url(
 
 
 def test_channel_rejects_nested_alias_for_a_url_path_parameter() -> None:
-    router = Router(namespace="projects", websocket=WebSocket("/projects/{project}/ws"))
+    router = Router(
+        namespace="projects",
+        websocket=WebSocket("/projects/{project}/ws", requires=public),
+    )
     parameter = Path(validation_alias=AliasPath("project", "id"))
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def read(project_id: Annotated[int, parameter]) -> int:
         return project_id
 
@@ -882,9 +902,11 @@ def test_channel_rejects_nested_alias_for_a_url_path_parameter() -> None:
 
 
 def test_export_rejects_websocket_path_parameters_missing_from_the_mount() -> None:
-    router = Router(namespace="projects", websocket=WebSocket("/session"))
+    router = Router(
+        namespace="projects", websocket=WebSocket("/session", requires=public)
+    )
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def read(project_id: Annotated[int, Path()]) -> int:
         return project_id
 
@@ -894,13 +916,16 @@ def test_export_rejects_websocket_path_parameters_missing_from_the_mount() -> No
 
 
 def test_channel_rejects_conflicting_path_parameter_types() -> None:
-    router = Router(namespace="projects", websocket=WebSocket("/{project_id}/session"))
+    router = Router(
+        namespace="projects",
+        websocket=WebSocket("/{project_id}/session", requires=public),
+    )
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def read(project_id: Annotated[int, Path()]) -> str:
         return str(project_id)
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def write(project_id: Annotated[str, Path()]) -> str:
         return str(project_id)
 
@@ -913,15 +938,17 @@ def test_channel_rejects_conflicting_path_parameter_types() -> None:
 def test_channel_rejects_conflicting_path_validation_aliases(
     first_alias: str | None, second_alias: str | None
 ) -> None:
-    router = Router(namespace="projects", websocket=WebSocket("/{project_id}/ws"))
+    router = Router(
+        namespace="projects", websocket=WebSocket("/{project_id}/ws", requires=public)
+    )
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def read(
         project_id: Annotated[int, Path(validation_alias=first_alias)],
     ) -> int:
         return project_id
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def write(project_id: Annotated[int, Path(alias=second_alias)]) -> int:
         return project_id
 
@@ -935,13 +962,15 @@ def test_channel_rejects_conflicting_path_validation_aliases(
 
 
 def test_channel_rejects_conflicting_path_constraints() -> None:
-    router = Router(namespace="projects", websocket=WebSocket("/{project_id}/ws"))
+    router = Router(
+        namespace="projects", websocket=WebSocket("/{project_id}/ws", requires=public)
+    )
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def read(project_id: Annotated[int, Path()]) -> int:
         return project_id
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def write(project_id: Annotated[int, Path(gt=0)]) -> int:
         return project_id
 
@@ -951,13 +980,15 @@ def test_channel_rejects_conflicting_path_constraints() -> None:
 
 
 def test_channel_rejects_conflicting_constraints_for_a_shared_alias() -> None:
-    router = Router(namespace="projects", websocket=WebSocket("/{projectId}/ws"))
+    router = Router(
+        namespace="projects", websocket=WebSocket("/{projectId}/ws", requires=public)
+    )
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def read(project_id: Annotated[int, Path(alias="projectId")]) -> int:
         return project_id
 
-    @router.ws.method()
+    @router.ws.method(requires=public)
     async def write(project_key: Annotated[int, Path(alias="projectId", gt=0)]) -> int:
         return project_key
 
@@ -969,8 +1000,8 @@ def test_channel_rejects_conflicting_constraints_for_a_shared_alias() -> None:
 
 
 async def test_routers_of_a_feature_share_the_application_connection() -> None:
-    tasks = Router(namespace="tasks")
-    projects = Router(namespace="projects")
+    tasks = Router(requires=public, namespace="tasks")
+    projects = Router(requires=public, namespace="projects")
     opened = 0
 
     @tasks.ws.method()
@@ -988,7 +1019,9 @@ async def test_routers_of_a_feature_share_the_application_connection() -> None:
         return title
 
     app = Composition(
-        prefix="/api", features=[Feature(name="workspace", routers=[tasks, projects])]
+        websocket=WebSocket(requires=public),
+        prefix="/api",
+        features=[Feature(name="workspace", routers=[tasks, projects])],
     ).build(FastAPI())
 
     async with _connection(app, "/api/ws") as (incoming, outgoing):
@@ -1015,7 +1048,7 @@ async def test_routers_of_a_feature_share_the_application_connection() -> None:
 
 
 def test_dedicated_socket_receives_aliased_path_argument() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.socket("/echo")
     async def echo(
@@ -1034,7 +1067,7 @@ def test_dedicated_socket_receives_aliased_path_argument() -> None:
 
 
 def test_dedicated_stream_receives_aliased_path_argument() -> None:
-    router = Router()
+    router = Router(requires=public)
 
     @router.stream("/echo", media_type="application/octet-stream")
     async def frames(
@@ -1055,11 +1088,11 @@ def test_message_stream_distinguishes_omitted_params_from_an_empty_object() -> N
     class Page(BaseModel):
         size: int = 100
 
-    router = Router(websocket=WebSocket("/pages"))
+    router = Router(websocket=WebSocket("/pages", requires=public))
 
     default_page = Page(size=10)
 
-    @router.ws.stream()
+    @router.ws.stream(requires=public)
     async def sizes(page: Page = default_page) -> AsyncIterator[int]:
         yield page.size
 
