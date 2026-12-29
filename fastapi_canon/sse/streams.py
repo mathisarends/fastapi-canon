@@ -28,7 +28,7 @@ from typing import (
 
 from fastapi import Depends, Request
 from fastapi.routing import APIRoute
-from fastapi.sse import ServerSentEvent
+from fastapi.sse import EventSourceResponse, ServerSentEvent
 from pydantic import TypeAdapter
 from starlette.concurrency import iterate_in_threadpool, run_in_threadpool
 from starlette.routing import Match
@@ -36,7 +36,7 @@ from starlette.routing import Match
 from fastapi_canon.error.catalog import app_registry, internal_problem, problem_for
 from fastapi_canon.error.openapi import inherited_contract
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
-from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
 from fastapi_canon.routing import NativeAPIRouteKwargs
 from fastapi_canon.traversal import iter_contract_routes
 
@@ -69,6 +69,7 @@ def stream_operations(
         "errorIds": [str(id(error)) for error in errors],
     }
     shared: NativeAPIRouteKwargs = {
+        "response_class": EventSourceResponse,
         "response_description": "Event stream of JSON events",
         **options,
         "openapi_extra": extra,
@@ -230,6 +231,17 @@ def _frame(item: Any, adapter: TypeAdapter[Any], *, envelope: bool) -> ServerSen
 
 
 def _check_options(options: Mapping[str, object]) -> None:
+    response_class = options.get("response_class", EventSourceResponse)
+    if not isinstance(response_class, type) or not issubclass(
+        response_class, EventSourceResponse
+    ):
+        raise ConfigurationError("SSE response_class must extend EventSourceResponse")
+    if "idempotent" in options:
+        raise ConfigurationError("idempotent is unavailable for event streams")
+    if "response" in options:
+        raise ResponseConfigurationError(
+            "Event streams infer their event contract; remove response="
+        )
     if "response_model" in options:
         raise ConfigurationError(
             "Omit response_model for event streams, which infer it from the event type"

@@ -113,7 +113,7 @@ def test_text_explanations_keep_existing_code_names(
     [
         (
             "CANON-029-NATIVE-SSE-ROUTES",
-            "response_class=EventSourceResponse",
+            "@router.sse.post('/events')",
             "older-versions",
         ),
         (

@@ -9,7 +9,6 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import FastAPI
-from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from opentelemetry import trace
 from opentelemetry.sdk.trace import ReadableSpan
@@ -308,7 +307,7 @@ async def test_sse_reuses_one_live_server_span_after_the_first_item(
     active: list[int] = []
     closed = asyncio.Event()
 
-    @router.get("/events", response_class=EventSourceResponse)
+    @router.sse.get("/events")
     async def events() -> AsyncIterator[str]:
         try:
             active.append(trace.get_current_span().get_span_context().span_id)

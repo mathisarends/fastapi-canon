@@ -5,7 +5,6 @@ from typing import Annotated, Literal
 
 from dishka import Provider, Scope, provide
 from fastapi import Depends, FastAPI, Header, HTTPException
-from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, Field
 
 from fastapi_canon import (
@@ -97,9 +96,8 @@ router = Router(
 )
 
 
-@router.get(
+@router.sse.get(
     "/{run_id}/events",
-    response_class=EventSourceResponse,
     operation_id="run_events",
     raises=[run_not_found],
     dependencies=[Depends(require_existing_run)],
@@ -113,9 +111,8 @@ async def events(
         yield event
 
 
-@router.post(
+@router.sse.post(
     "/{run_id}/events",
-    response_class=EventSourceResponse,
     operation_id="create_run_events",
     raises=[run_not_found],
     dependencies=[Depends(require_existing_run)],

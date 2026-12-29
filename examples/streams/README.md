@@ -1,7 +1,7 @@
 # Typed event streams with Canon errors
 
 A runnable SSE feature: authenticated GET and POST event streams of a discriminated
-event union, declared with `response_class=EventSourceResponse`. See
+event union. See
 [streaming](../../docs/03-streaming.md) for the complete API.
 
 ```console
@@ -17,7 +17,7 @@ event stream starts.
 
 - `Router(prefix="/runs", raises=[...])` shares
   authentication and error contracts between both event stream operations.
-- `@router.post(..., response_class=EventSourceResponse)` accepts a typed JSON body.
+- `@router.sse.post(...)` accepts a typed JSON body.
 - Resource checks run in dependencies, so they fail as HTTP problems before
   the response starts. Generator code always runs after the response starts.
 - The generator uses `Inject[Scoped[RunService]]` and closes the `runs.open()`

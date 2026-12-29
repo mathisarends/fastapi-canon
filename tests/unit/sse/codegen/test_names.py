@@ -4,7 +4,6 @@ from collections.abc import AsyncIterator
 import httpx
 import pytest
 from fastapi import FastAPI
-from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
 from fastapi_canon import Composition, Feature, Router
@@ -25,21 +24,18 @@ def _app() -> FastAPI:
     members = Router(namespace="projects.members")
     agent = Router(tags=["agent"])
 
-    @projects.get(
+    @projects.sse.get(
         "/projects/{project_id}/events",
-        response_class=EventSourceResponse,
         tags=["projects"],
     )
     async def events(project_id: int) -> AsyncIterator[Event]:
         yield Event(source=f"projects.events:{project_id}")
 
-    @members.get(
-        "/projects/{project_id}/members/updates", response_class=EventSourceResponse
-    )
+    @members.sse.get("/projects/{project_id}/members/updates")
     async def updates(project_id: int) -> AsyncIterator[Event]:
         yield Event(source=f"projects.members.updates:{project_id}")
 
-    @agent.get("/agent/follow", response_class=EventSourceResponse)
+    @agent.sse.get("/agent/follow")
     async def follow() -> AsyncIterator[Event]:
         yield Event(source="agent.follow")
 

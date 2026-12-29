@@ -403,6 +403,12 @@ class SharedSocket(NamedTuple):
     declaration: ast.expr | None
 
 
+class RouteOwner(NamedTuple):
+    module: str
+    subject: ast.expr
+    transport: str
+
+
 class CallRegistration(NamedTuple):
     module: str
     declaration: ast.Attribute | ast.Call
@@ -2622,6 +2628,13 @@ class SourceIndex:
             self.resolve(decorator, function.module) == "builtins.classmethod"
             for decorator in function.node.decorator_list
         )
+
+    def route_owner(self, node: ast.expr, module: str) -> RouteOwner:
+        scope, owner = self.value(node, module)
+        scope, owner = self.aliased(owner, scope)
+        if isinstance(owner, ast.Attribute) and owner.attr == "sse":
+            return RouteOwner(scope, owner.value, "sse")
+        return RouteOwner(module, node, "http")
 
     def value(self, node: ast.expr, module: str) -> tuple[str, ast.expr]:
         seen: set[str] = set()

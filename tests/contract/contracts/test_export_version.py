@@ -3,7 +3,6 @@ from typing import Any
 
 import pytest
 from fastapi import FastAPI
-from fastapi.sse import EventSourceResponse
 from openapi_spec_validator import OpenAPIV31SpecValidator
 from pydantic import BaseModel
 
@@ -25,7 +24,7 @@ def exported(app: FastAPI, *, stream: str = "") -> dict[str, Any]:
 
     if stream == "sse":
 
-        @router.get("/events", response_class=EventSourceResponse)
+        @router.sse.get("/events")
         async def events() -> AsyncIterator[Item]:
             yield Item(name="first")
 
@@ -67,7 +66,7 @@ def test_selected_routes_decide_the_version(path: str, version: str) -> None:
     async def items() -> list[Item]:
         return []
 
-    @router.get("/events", response_class=EventSourceResponse)
+    @router.sse.get("/events")
     async def events() -> AsyncIterator[Item]:
         yield Item(name="first")
 

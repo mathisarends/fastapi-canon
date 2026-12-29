@@ -4,7 +4,6 @@ from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, Field
 
 from fastapi_canon import Composition, Feature, Router
@@ -50,9 +49,8 @@ router = Router(prefix="/v1/runs", tags=["agentRuns"])
 health_router = Router(tags=["health"])
 
 
-@router.get(
+@router.sse.get(
     "/{run_id}/events",
-    response_class=EventSourceResponse,
     operation_id="stream_run_events",
 )
 async def stream_run_events(
@@ -66,9 +64,8 @@ async def stream_run_events(
     yield RunCompleted(type="run.completed", run_id=run_id)
 
 
-@router.post(
+@router.sse.post(
     "/{run_id}/events",
-    response_class=EventSourceResponse,
     operation_id="stream_prompt",
     dependencies=[Depends(authorize)],
 )

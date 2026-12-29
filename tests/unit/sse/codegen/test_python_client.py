@@ -5,7 +5,6 @@ from enum import StrEnum
 import httpx
 import pytest
 from fastapi import FastAPI
-from fastapi.sse import EventSourceResponse
 from pydantic import TypeAdapter, ValidationError
 
 from examples.sse.agent_runs import app
@@ -221,9 +220,7 @@ async def test_python_client_keeps_parameters_named_like_its_locals(tmp_path):
     received = []
     router = Router()
 
-    @router.get(
-        "/search", response_class=EventSourceResponse, operation_id="events.search"
-    )
+    @router.sse.get("/search", operation_id="events.search")
     async def search(
         query: str, headers: str, content: str, adapter: str
     ) -> AsyncIterator[str]:

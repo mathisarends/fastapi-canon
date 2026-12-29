@@ -5,7 +5,6 @@ from uuid import UUID
 
 from fastapi import Body, FastAPI, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
-from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, Field
 
 from fastapi_canon import Composition, Error, Feature, Router, gate
@@ -77,10 +76,9 @@ async def save_record(
     return record
 
 
-@records.get(
+@records.sse.get(
     "/events",
     operation_id="records.events",
-    response_class=EventSourceResponse,
 )
 async def record_events(
     record_id: UUID, since: datetime, owners: Annotated[list[UUID], Query()]

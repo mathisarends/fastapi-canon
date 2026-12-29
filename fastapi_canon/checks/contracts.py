@@ -71,7 +71,6 @@ _HANDLER_OWNERS = {
     "prompt": _MCP_ROUTES,
 }
 _GAPS = frozenset({"CAN001", "CAN002"})
-_EVENT_STREAM_RESPONSES = frozenset({"fastapi.sse.EventSourceResponse"})
 _DEPENDENCIES = {
     "fastapi.Depends",
     "fastapi.params.Depends",
@@ -337,6 +336,7 @@ class CheckContracts:
         module, declaration, handler, enclosing = registration
         if not isinstance(target, ast.Attribute):
             return None
+        subject = target.value
         if target.attr in _HANDLER_OWNERS:
             owners = _HANDLER_OWNERS[target.attr]
             transport = _handler_transport(target.attr)
@@ -344,19 +344,19 @@ class CheckContracts:
             target.attr in HTTP_ROUTE_METHODS or target.attr == "add_api_route"
         ):
             owners = _API_ROUTERS
-            transport = "sse" if self._event_stream(declaration, module) else "http"
+            module, subject, transport = self.source.route_owner(subject, module)
         else:
             return None
         attribute = _router_operations(owners)
-        scope, owner = self.source.value(target.value, module)
+        scope, owner = self.source.value(subject, module)
         if enclosing is None and self._operations_router(owner, scope, attribute):
             return transport
-        order = self._owner_classes(target.value, module, enclosing, owners=owners)
+        order = self._owner_classes(subject, module, enclosing, owners=owners)
         if order is not None:
             return transport if owners.intersection(order) else None
         if enclosing is None and target.attr == "add_api_route":
             return transport
-        for location, argument in self.source.helper_arguments(enclosing, target.value):
+        for location, argument in self.source.helper_arguments(enclosing, subject):
             if self._operations_router(argument, location, attribute) is not None:
                 return transport
             if (
@@ -382,7 +382,8 @@ class CheckContracts:
             return False
         if target.attr in _HANDLER_OWNERS:
             return self._handler_contract(operation, declaration)
-        scope, router = self.source.value(target.value, declaration.module)
+        module, subject, _ = self.source.route_owner(target.value, declaration.module)
+        scope, router = self.source.value(subject, module)
         if (
             not isinstance(router, ast.Call)
             or self.source.resolve(router.func, scope) not in _API_ROUTERS
@@ -411,8 +412,8 @@ class CheckContracts:
         *,
         nested: bool,
     ) -> _CheckOperation | None:
-        module, router = self.source.value(owner, function.module)
-        transport = "sse" if self._event_stream(decorator, function.module) else "http"
+        module, subject, transport = self.source.route_owner(owner, function.module)
+        module, router = self.source.value(subject, module)
         operation = self._new_operation(function, decorator, transport)
         if nested:
             self._unknown(
@@ -582,13 +583,6 @@ class CheckContracts:
             module=declaration.module,
             admission=routers,
             iterated=True,
-        )
-
-    def _event_stream(self, decorator: ast.Call, module: str) -> bool:
-        response_class = keyword_value(decorator, "response_class")
-        return (
-            response_class is not None
-            and self.source.resolve(response_class, module) in _EVENT_STREAM_RESPONSES
         )
 
     def _operations_router(

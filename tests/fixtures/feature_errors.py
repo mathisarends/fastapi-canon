@@ -1,7 +1,6 @@
 from collections.abc import AsyncIterator
 
 from fastapi import Depends, FastAPI
-from fastapi.sse import EventSourceResponse
 
 from fastapi_canon import Composition, Feature, Router
 from fastapi_canon.error import NotFound
@@ -24,7 +23,7 @@ async def read() -> int:
     return 1
 
 
-@router.get("/events", response_class=EventSourceResponse)
+@router.sse.get("/events")
 async def events() -> AsyncIterator[int]:
     yield 1
 

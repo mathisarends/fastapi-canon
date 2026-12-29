@@ -6,7 +6,6 @@ from typing import Annotated, Any
 
 import pytest
 from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException
-from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field, TypeAdapter
 
@@ -67,7 +66,7 @@ def test_nested_routers_dependencies_headers_and_cleanup():
 
     router = Router(prefix="/inner", dependencies=[Depends(authorize)])
 
-    @router.get("/{name}", response_class=EventSourceResponse, operation_id="nested")
+    @router.sse.get("/{name}", operation_id="nested")
     async def events(
         name: str,
         resource: Annotated[str, Depends(resource)],
@@ -107,13 +106,13 @@ def test_invalid_annotations_and_options_fail_at_registration():
 
     for endpoint in (untyped, ambiguous, aliased_any, coroutine):
         with pytest.raises(ConfigurationError):
-            router.get("/bad", response_class=EventSourceResponse)(endpoint)
+            router.sse.get("/bad")(endpoint)
     with pytest.raises(ConfigurationError, match="GET and POST"):
-        router.api_route("/bad", methods=["DELETE"], response_class=EventSourceResponse)
+        router.sse.api_route("/bad", methods=["DELETE"])
     with pytest.raises(ConfigurationError, match="GET and POST"):
-        router.api_route("/bad", methods=[], response_class=EventSourceResponse)
+        router.sse.api_route("/bad", methods=[])
     with pytest.raises(ConfigurationError, match="infer"):
-        router.get("/bad", response_model=Event, response_class=EventSourceResponse)
+        router.sse.get("/bad", response_model=Event)
 
 
 @pytest.mark.parametrize(
@@ -135,9 +134,7 @@ def test_contract_changing_serialization_is_rejected(option, value):
         yield ContractEvent(**{"external-value": "ok", "secret": "s", "nullable": None})
 
     with pytest.raises(ConfigurationError, match=option):
-        router.get("/events", response_class=EventSourceResponse, **{option: value})(
-            events
-        )
+        router.sse.get("/events", **{option: value})(events)
     assert router.routes == []
 
 
@@ -147,10 +144,9 @@ def test_noop_serialization_preserves_wire_contract_and_generated_model(
 ):
     router = Router()
 
-    @router.api_route(
+    @router.sse.api_route(
         "/events",
         methods=[method],
-        response_class=EventSourceResponse,
         operation_id="events",
         response_model_include=None,
         response_model_exclude=set(),
@@ -228,7 +224,7 @@ async def test_disconnect_records_one_aborted_stream(
 ) -> None:
     router = Router(namespace="session")
 
-    @router.get("/events", response_class=EventSourceResponse)
+    @router.sse.get("/events")
     async def watch() -> AsyncIterator[Event]:
         yield Event(value="first")
         await asyncio.Event().wait()
@@ -260,7 +256,7 @@ async def test_disconnect_closes_generator_and_request_dependencies():
 
     router = Router()
 
-    @router.get("/events", response_class=EventSourceResponse)
+    @router.sse.get("/events")
     async def events(
         resource: Annotated[str, Depends(resource)],
     ) -> AsyncIterator[Event]:
@@ -305,9 +301,7 @@ async def test_disconnect_at_a_yield_closes_the_generator_before_its_dependencie
                 yield event
 
     router = Router()
-    router.get("/events", response_class=EventSourceResponse)(
-        async_events if asynchronous else events
-    )
+    router.sse.get("/events")(async_events if asynchronous else events)
     application = FastAPI()
     application.include_router(router)
     with suppress(ExceptionGroup):

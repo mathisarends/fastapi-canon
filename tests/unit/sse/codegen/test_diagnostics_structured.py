@@ -4,7 +4,6 @@ from dataclasses import replace
 
 import pytest
 from fastapi import FastAPI
-from fastapi.sse import EventSourceResponse
 
 from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router, __version__
 from fastapi_canon.codegen.openapi import ContractError, export_schema, resolve_pointer
@@ -178,9 +177,8 @@ def canon_stream_document():
     async def follow(turn_id: str) -> AsyncIterator[int]:
         yield 1
 
-    router.get(
+    router.sse.get(
         "/turns/{turn_id}/events",
-        response_class=EventSourceResponse,
         raises=[
             Error(error=LookupError, status=404, code="turn_missing", title="Missing"),
             Error(

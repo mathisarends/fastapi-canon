@@ -1,11 +1,9 @@
 from collections.abc import AsyncIterator
-from typing import Any
 
 import pytest
 from dishka import Provider, Scope, provide
 from fastapi import APIRouter, FastAPI
 from fastapi.routing import APIRoute
-from fastapi.sse import EventSourceResponse
 
 from fastapi_canon import Composition, Feature, Router, inspect_app
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
@@ -56,9 +54,8 @@ def test_http_and_sse_ids_join_the_declaring_namespace_and_route_name(
     def get_project(project_id: int) -> int:
         return project_id
 
-    @router.get(
+    @router.sse.get(
         "/{project_id}/events",
-        response_class=EventSourceResponse,
         name="route_subscription",
     )
     async def events(project_id: int) -> AsyncIterator[int]:
@@ -88,10 +85,9 @@ def test_http_and_sse_ids_join_the_declaring_namespace_and_route_name(
 def test_each_method_of_a_named_event_stream_extends_the_route_name() -> None:
     router = Router(namespace="session")
 
-    @router.api_route(
+    @router.sse.api_route(
         "/updates",
         methods=["GET", "POST"],
-        response_class=EventSourceResponse,
         name="watch",
     )
     async def session_updates() -> AsyncIterator[int]:
@@ -104,12 +100,10 @@ def test_each_method_of_a_named_event_stream_extends_the_route_name() -> None:
     assert operations["post"]["operationId"] == "session.watch_post"
 
 
-@pytest.mark.parametrize(
-    "options", [{}, {"response_class": EventSourceResponse}], ids=["http", "sse"]
-)
+@pytest.mark.parametrize("streaming", [False, True], ids=["http", "sse"])
 @pytest.mark.parametrize("name", ["List sessions", "", "session:list", "1st"])
 def test_route_name_that_is_not_an_operation_name_fails_at_declaration(
-    name: str, options: dict[str, Any]
+    name: str, streaming: bool
 ) -> None:
     router = Router(namespace="session")
 
@@ -119,7 +113,8 @@ def test_route_name_that_is_not_an_operation_name_fails_at_declaration(
     with pytest.raises(
         ConfigurationError, match="summary= for a title or operation_id="
     ):
-        router.get("/sessions", name=name, **options)(updates)
+        routes = router.sse if streaming else router
+        routes.get("/sessions", name=name)(updates)
 
 
 def test_operation_id_allows_a_title_as_route_name() -> None:
@@ -166,9 +161,7 @@ def test_explicit_operation_ids_override_automatic_http_and_sse_names() -> None:
     def renamed_read() -> str:
         return "current"
 
-    @router.get(
-        "/updates", response_class=EventSourceResponse, operation_id="stable.events"
-    )
+    @router.sse.get("/updates", operation_id="stable.events")
     async def renamed_events() -> AsyncIterator[str]:
         yield "updated"
 
@@ -189,7 +182,7 @@ def test_custom_id_generator_is_shared_with_streams() -> None:
     def current() -> str:
         return "current"
 
-    @router.get("/updates", response_class=EventSourceResponse, name="watch")
+    @router.sse.get("/updates", name="watch")
     async def updates() -> AsyncIterator[str]:
         yield "updated"
 
@@ -277,9 +270,7 @@ def test_explicit_and_automatic_operation_ids_share_the_collision_check() -> Non
     def events() -> str:
         return "updated"
 
-    @router.get(
-        "/events", response_class=EventSourceResponse, operation_id="projects.events"
-    )
+    @router.sse.get("/events", operation_id="projects.events")
     async def subscription() -> AsyncIterator[str]:
         yield "updated"
 

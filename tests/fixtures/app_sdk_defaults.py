@@ -5,7 +5,6 @@ from uuid import UUID
 
 from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
-from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, ConfigDict, Field
 
 from fastapi_canon import Composition, Feature, Router
@@ -91,7 +90,7 @@ async def seal(sealed: Sealed) -> Sealed:
     return sealed
 
 
-@router.get("/settings/events", response_class=EventSourceResponse)
+@router.sse.get("/settings/events")
 async def events() -> AsyncIterator[SettingsEvent]:
     yield SettingsEvent(title="event", tagList=[])
 
@@ -117,7 +116,7 @@ async def echo(envelope: Envelope) -> list[str]:
     return sorted(envelope.message.model_fields_set)
 
 
-@router.post("/message/events", response_class=EventSourceResponse)
+@router.sse.post("/message/events")
 async def replay(envelope: Envelope) -> AsyncIterator[list[str]]:
     yield sorted(envelope.message.model_fields_set)
 

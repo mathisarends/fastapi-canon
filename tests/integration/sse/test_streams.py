@@ -61,9 +61,8 @@ def test_shared_and_local_raises_are_deduplicated_with_shared_status() -> None:
     )
     combined = Router(raises=[run_not_found, run_not_found])
 
-    @combined.get(
+    @combined.sse.get(
         "/events",
-        response_class=EventSourceResponse,
         raises=[run_not_found, other, other],
     )
     async def events() -> AsyncIterator[RunEvent]:
@@ -100,9 +99,8 @@ def test_invalid_canon_declarations(
         else:
             selected = Router()
 
-            @selected.get(
+            @selected.sse.get(
                 "/events",
-                response_class=EventSourceResponse,
                 raises=options.get("raises", ()),
             )
             async def events() -> AsyncIterator[RunEvent]:
@@ -181,7 +179,7 @@ def test_sync_generators_and_composition_router_factory(with_errors: bool) -> No
         raises=[run_not_found] if with_errors else (),
     )
 
-    @sync.get("/sync", response_class=EventSourceResponse)
+    @sync.sse.get("/sync")
     def events() -> Iterator[RunEvent]:
         yield RunCompleted(run_id=2)
 
@@ -236,13 +234,13 @@ def test_native_stream_contract_validation_is_preserved(
     options: dict[str, Any], exception: type[Exception]
 ) -> None:
     with pytest.raises(exception):
-        Router().api_route("/events", response_class=EventSourceResponse, **options)
+        Router().sse.api_route("/events", **{"methods": ["GET"], **options})
 
 
 def test_native_stream_endpoint_must_be_a_typed_generator() -> None:
     with pytest.raises(ConfigurationError, match="generator"):
 
-        @Router().get("/events", response_class=EventSourceResponse)
+        @Router().sse.get("/events")
         async def invalid() -> RunCompleted:
             return RunCompleted(run_id=1)
 
@@ -250,9 +248,8 @@ def test_native_stream_endpoint_must_be_a_typed_generator() -> None:
 def test_http_method_enum_supports_multiple_native_stream_methods() -> None:
     selected = Router()
 
-    @selected.api_route(
+    @selected.sse.api_route(
         "/events",
-        response_class=EventSourceResponse,
         methods=[HTTPMethod.GET, HTTPMethod.POST],
     )
     async def events() -> AsyncIterator[RunEvent]:
@@ -281,9 +278,8 @@ def test_multi_method_stream_builds_with_one_operation_per_method(
 ) -> None:
     selected = Router()
 
-    @selected.api_route(
+    @selected.sse.api_route(
         "/events",
-        response_class=EventSourceResponse,
         methods=[HTTPMethod.GET, HTTPMethod.POST],
         operation_id=operation_id,
     )
@@ -425,9 +421,7 @@ def test_compilation_preserves_entire_native_sse_contract() -> None:
 def test_composition_dependency_preserves_typed_sse_and_runs_before_streaming() -> None:
     selected = Router()
 
-    @selected.get(
-        "/policy-events", response_class=EventSourceResponse, raises=[run_not_found]
-    )
+    @selected.sse.get("/policy-events", raises=[run_not_found])
     async def events() -> AsyncIterator[RunEvent]:
         yield RunCompleted(run_id=1)
 
@@ -462,9 +456,8 @@ def test_generator_body_errors_happen_after_response_start() -> None:
     async def before_start() -> None:
         calls.append("dependency")
 
-    @selected.get(
+    @selected.sse.get(
         "/late/{run_id}",
-        response_class=EventSourceResponse,
         raises=[run_not_found],
         dependencies=[Depends(before_start)],
     )

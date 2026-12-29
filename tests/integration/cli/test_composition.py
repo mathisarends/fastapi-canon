@@ -552,7 +552,6 @@ def _check_collisions(
     (tmp_path / "collision.py").write_text(
         dedent(f"""
         from collections.abc import AsyncIterator
-        from fastapi.sse import EventSourceResponse
         from fastapi_canon import Router, Composition, Feature
 
         first = Router(namespace={namespace!r}, prefix="/projects")
@@ -560,7 +559,7 @@ def _check_collisions(
         @first.get("/current")
         def events() -> str:
             return "current"
-        @second.get("/events", response_class=EventSourceResponse)
+        @second.sse.get("/events")
         async def events() -> AsyncIterator[str]:
             yield "updated"
         parent = Router(namespace="ignored", prefix="/v1")

@@ -13,8 +13,8 @@ from fastapi_canon.checks.contracts import Review
 
 PRELUDE = """
 from collections.abc import AsyncIterator
+
 from fastapi import Depends
-from fastapi.sse import EventSourceResponse
 from fastapi_canon import Router, Error, Feature, Inject
 from fastapi_canon import Composition, WebSocket
 
@@ -111,9 +111,8 @@ class Denied(Missing):
 def authenticate() -> str:
     raise Denied()
 
-@router.get(
+@router.sse.get(
     '/events',
-    response_class=EventSourceResponse,
     dependencies=[Depends(authenticate)],
     {declaration}
 )
@@ -127,6 +126,27 @@ async def events() -> AsyncIterator[int]:
     assert report["operations"][0]["complete"]
 
 
+@pytest.mark.parametrize(
+    "registration",
+    [
+        "router.sse.post('/events')(events)",
+        "streams = router.sse\nstreams.get('/events')(events)",
+        "router.sse.api_route('/events', methods=['GET', 'POST'])(events)",
+    ],
+)
+def test_sse_registration_checks_generator_errors(
+    analyze: Callable[..., dict[str, Any]], registration: str
+) -> None:
+    report = analyze(f"""
+async def events() -> AsyncIterator[int]:
+    yield 1
+    raise Missing()
+
+{registration}
+""")
+    assert findings(report) == [("sse", "CAN001", "raises")]
+
+
 def test_sse_follows_iterated_service_generators(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:
@@ -137,7 +157,7 @@ class Service:
         yield 1
         raise Missing()
 
-@router.get('/events', response_class=EventSourceResponse)
+@router.sse.get('/events')
 async def events(service: Inject[Service]) -> AsyncIterator[int]:
     async for item in service.items():
         yield item

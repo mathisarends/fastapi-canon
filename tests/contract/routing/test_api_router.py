@@ -1,7 +1,6 @@
 from collections.abc import AsyncIterator
 
 from fastapi import FastAPI
-from fastapi.sse import EventSourceResponse
 
 from fastapi_canon import (
     Composition,
@@ -62,9 +61,8 @@ def test_one_router_exports_http_sse_and_websocket_with_effective_paths() -> Non
         called.append("http")
         return project_id
 
-    @router.get(
+    @router.sse.get(
         "/{project_id}/events",
-        response_class=EventSourceResponse,
         operation_id="project_events",
     )
     async def events(project_id: str) -> AsyncIterator[str]:

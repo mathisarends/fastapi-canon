@@ -7,7 +7,6 @@ Send typed events over HTTP with SSE.
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
 from fastapi_canon import Inject, Router, gate
@@ -25,7 +24,7 @@ async def open_run(run_id: str, runs: Inject[RunService]) -> Run:
     return await runs.get(run_id)
 
 
-@router.get("/{run_id}/events", response_class=EventSourceResponse, requires=open_run)
+@router.sse.get("/{run_id}/events", requires=open_run)
 async def events(run: Inject[Run]) -> AsyncIterator[RunEvent]:
     yield RunEvent(run_id=run.id, message="Started")
     yield RunEvent(run_id=run.id, message="Completed")
@@ -49,7 +48,7 @@ from fastapi_canon import Event
 type RunUpdate = Annotated[TokenDelta | RunFailed, Field(discriminator="type")]
 
 
-@router.get("/{run_id}/updates", response_class=EventSourceResponse, requires=open_run)
+@router.sse.get("/{run_id}/updates", requires=open_run)
 async def updates(run: Inject[Run]) -> AsyncIterator[Event[RunUpdate]]:
     async for item in run.follow():
         yield Event(data=item.payload, event=item.payload.type, id=item.position)
@@ -98,7 +97,7 @@ Declare public generator failures in `raises=`. Others send `internal_error`.
 Send a failure of the job itself as your own event. Catch only that exception:
 
 ```python
-@router.get("/{run_id}/log", response_class=EventSourceResponse)
+@router.sse.get("/{run_id}/log")
 async def log(run_id: str, runs: Inject[Runs]) -> AsyncIterator[RunEvent | RunFailed]:
     try:
         async for event in runs.follow(run_id):
@@ -110,11 +109,14 @@ async def log(run_id: str, runs: Inject[Runs]) -> AsyncIterator[RunEvent | RunFa
 ## POST event streams
 
 ```python
-@router.post("/chat", response_class=EventSourceResponse, raises=[quota_exceeded])
+@router.sse.post("/chat", raises=[quota_exceeded])
 async def chat(prompt: Prompt) -> AsyncIterator[Token]:
     async for text in model.stream(prompt.text):
         yield Token(text=text)
 ```
+
+For one handler serving both methods, use
+`@router.sse.api_route("/events", methods=["GET", "POST"])`.
 
 ## Event unions
 

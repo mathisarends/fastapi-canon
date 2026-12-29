@@ -12,7 +12,6 @@ from typing import Any
 import httpx
 import pytest
 from fastapi import APIRouter, FastAPI
-from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 from jsonschema.exceptions import ValidationError as SchemaValidationError
@@ -56,7 +55,7 @@ from tests.unit.sse.codegen.helpers import typescript_sdk
 def test_empty_catalog_keeps_its_configured_internal_problem_identity() -> None:
     router = Router()
 
-    @router.get("/events", response_class=EventSourceResponse)
+    @router.sse.get("/events")
     async def events() -> AsyncIterator[ProjectEvent]:
         yield ProjectEvent(sequence=1)
         raise ValueError("private")
@@ -117,9 +116,8 @@ def test_sse_raises_registers_shared_and_local_processing_errors(
 ) -> None:
     router = Router(raises=[project_missing] if shared else [])
 
-    @router.get(
+    @router.sse.get(
         "/events",
-        response_class=EventSourceResponse,
         raises=[] if shared else [project_missing],
     )
     async def events() -> AsyncIterator[int]:
@@ -148,7 +146,7 @@ def test_sse_logs_registered_error_missing_from_raises(
 ) -> None:
     router = Router()
 
-    @router.get("/events", response_class=EventSourceResponse)
+    @router.sse.get("/events")
     async def events() -> AsyncIterator[int]:
         yield 1
         raise ProjectMissing("private failure")
@@ -434,7 +432,7 @@ def test_stream_shared_declarations_and_safe_renderer_failures() -> None:
     router = Router(raises=[error])
     closed = []
 
-    @router.get("/events", response_class=EventSourceResponse, raises=[error])
+    @router.sse.get("/events", raises=[error])
     def events() -> Iterator[ProjectEvent]:
         try:
             yield ProjectEvent(sequence=1)
@@ -459,7 +457,7 @@ async def test_cancelled_server_stream_runs_cleanup_without_terminal_problem() -
     router = Router()
     closed = []
 
-    @router.get("/events", response_class=EventSourceResponse)
+    @router.sse.get("/events")
     async def events() -> AsyncIterator[ProjectEvent]:
         try:
             yield ProjectEvent(sequence=1)

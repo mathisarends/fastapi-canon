@@ -5,7 +5,6 @@ from typing import Any
 import pytest
 from dishka import Provider, Scope, from_context, provide
 from fastapi import FastAPI
-from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from starlette.requests import HTTPConnection
 from starlette.testclient import WebSocketDenialResponse
@@ -111,7 +110,7 @@ def test_http_and_sse_share_the_opened_project_with_gates_and_services() -> None
         assert rename.project is project
         return await rename()
 
-    @router.get("/events", response_class=EventSourceResponse)
+    @router.sse.get("/events")
     async def events(project: Inject[Project]) -> AsyncIterator[str]:
         yield f"project-{project.id}"
 

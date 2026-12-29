@@ -8,7 +8,6 @@ from dishka import AsyncContainer, Provider, Scope, provide
 from dishka.exceptions import NoContextValueError
 from fastapi import Depends, FastAPI, Request
 from fastapi.responses import StreamingResponse
-from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 from starlette.requests import HTTPConnection
@@ -180,9 +179,7 @@ def test_nested_gate_errors_are_shared_by_http_and_sse() -> None:
     async def settings() -> str:
         raise ReadOnly
 
-    @router.get(
-        "/{project_id}/events", requires=editor, response_class=EventSourceResponse
-    )
+    @router.sse.get("/{project_id}/events", requires=editor)
     async def events() -> AsyncIterator[int]:
         yield 1
 
@@ -217,7 +214,7 @@ def test_stream_admission_rejects_before_the_generator_runs() -> None:
 
     router = Router()
 
-    @router.get("/events", requires=editor, response_class=EventSourceResponse)
+    @router.sse.get("/events", requires=editor)
     async def events() -> AsyncIterator[int]:
         opened.append(True)
         yield 1
@@ -343,7 +340,7 @@ def test_sse_receives_the_verified_value_after_authentication_scope_closes() -> 
 
     router = Router(requires=login)
 
-    @router.get("/events", response_class=EventSourceResponse)
+    @router.sse.get("/events")
     async def events(user: CurrentUser) -> AsyncIterator[str]:
         lifecycle.append("stream")
         yield user.name

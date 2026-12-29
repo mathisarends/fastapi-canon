@@ -70,7 +70,7 @@ type RunUpdate = Annotated[TokenDelta | RunFailed, Field(discriminator="type")]
 updates = Router()
 
 
-@updates.get("/updates", response_class=EventSourceResponse, operation_id="runs.events")
+@updates.sse.get("/updates", operation_id="runs.events")
 async def events(*, fail: bool = False) -> AsyncIterator[Event[RunUpdate]]:
     token = TokenDelta.model_validate({"type": "token.delta", "token-text": "one"})
     yield Event(data=token, event=token.type, id="shard:7 /opaque==")
@@ -82,7 +82,7 @@ async def events(*, fail: bool = False) -> AsyncIterator[Event[RunUpdate]]:
     )
 
 
-@updates.get("/end", response_class=EventSourceResponse, operation_id="runs.end")
+@updates.sse.get("/end", operation_id="runs.end")
 async def end() -> AsyncIterator[Event[DoneEvent]]:
     yield Event(data=DoneEvent(type="done", count=2))
 
