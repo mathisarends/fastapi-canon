@@ -63,6 +63,7 @@ class MethodEndpoint:
     path_model: type[BaseModel] | None = None
     middleware: tuple[Middleware, ...] = ()
     raises: tuple[AnyError, ...] = ()
+    declaration: WebSocket | None = None
     _protocol: ServiceProtocol | None = field(default=None, init=False, repr=False)
 
     @property

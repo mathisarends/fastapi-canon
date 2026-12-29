@@ -231,6 +231,14 @@ class _CheckComposition:
             ),
             _CheckStep("routing.paths", self._http_paths, ("description.http",)),
             _CheckStep(
+                "logging.references",
+                self._logging_references,
+                ("routing.routers",),
+                code="canon.logging.E001",
+                hint="Use an endpoint, socket or job installed exactly once.",
+                enabled=self._has_log_references,
+            ),
+            _CheckStep(
                 ENDPOINT_DEPENDENCIES,
                 self._http_dependencies,
                 ("description.http", "providers"),
@@ -555,6 +563,25 @@ class _CheckComposition:
             issues=self.issues,
             checks=self.checks,
         )
+
+    def _has_log_references(self) -> bool:
+        config = self.composition.logging
+        return (
+            not self.composition.is_worker
+            and config is not None
+            and (
+                bool(config.jobs.exclude_success)
+                or any(
+                    not isinstance(item, str)
+                    for item in config.requests.exclude_success
+                )
+            )
+        )
+
+    def _logging_references(self) -> None:
+        from .log_references import check_references  # noqa: PLC0415 -- load transports only for references
+
+        check_references(self.composition, self.app.router, self._validation_app.router)
 
     def _http_paths(self) -> None:
         check_http_paths(

@@ -19,6 +19,7 @@ from fastapi_canon import (
     Feature,
     Inject,
     Router,
+    Shutdown,
     Worker,
     authenticated,
     check_app,
@@ -594,7 +595,7 @@ async def test_shutdown_returns_an_unfinished_event_to_the_source(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(
-        logging.INFO, logger="fastapi_canon.composition.background_shutdown"
+        logging.INFO, logger="fastapi_canon.composition.background.shutdown"
     )
     started = asyncio.Event()
     history: list[str] = []
@@ -630,7 +631,7 @@ async def test_zero_grace_cancels_passes_in_every_group(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     caplog.set_level(
-        logging.INFO, logger="fastapi_canon.composition.background_shutdown"
+        logging.INFO, logger="fastapi_canon.composition.background.shutdown"
     )
     reports = Background()
     mail = Background()
@@ -1066,7 +1067,9 @@ async def test_interval_and_concurrency_are_read_from_injected_settings() -> Non
 async def test_option_returning_none_disables_only_its_handler(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    caplog.set_level(logging.INFO, logger="fastapi_canon.composition.background")
+    caplog.set_level(
+        logging.INFO, logger="fastapi_canon.composition.background.handlers"
+    )
     background = Background()
     started: list[str] = []
     ran = asyncio.Event()
@@ -1130,3 +1133,117 @@ def test_option_factory_must_be_synchronous() -> None:
 
     with pytest.raises(FeatureConfigurationError, match="synchronous"):
         Background().every(seconds=interval)
+
+
+async def test_cooperative_handlers_share_shutdown_and_keep_services_until_done() -> (
+    None
+):
+    jobs = Background()
+    signals: list[Shutdown] = []
+    history: list[str] = []
+    ready = asyncio.Event()
+
+    class Services(Provider):
+        @provide(scope=Scope.APP)
+        async def service(self) -> AsyncGenerator[str]:
+            yield "open"
+            history.append("closed")
+
+    async def wait(signal: Shutdown) -> None:
+        assert not signal.requested
+        signals.append(signal)
+        if len(signals) == 3:
+            ready.set()
+        await signal.wait()
+        assert signal.requested
+        await signal.wait()
+        history.append("finished")
+
+    @jobs.listener()
+    async def listen(shutdown: Inject[Shutdown], service: Inject[str]) -> None:
+        assert service == "open"
+        await wait(shutdown)
+
+    @jobs.every(seconds=10)
+    async def poll(shutdown: Inject[Shutdown]) -> None:
+        await wait(shutdown)
+
+    async def claim() -> int:
+        history.append("claim")
+        return 1
+
+    @jobs.consume(claim)
+    async def execute(item: int, shutdown: Inject[Shutdown]) -> None:
+        await wait(shutdown)
+
+    feature = Feature(name="services", providers=[Services])
+    app = Composition(features=[feature], background=[jobs]).build(FastAPI())
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await ready.wait()
+    assert history == ["claim", "finished", "finished", "finished", "closed"]
+    assert len(set(signals)) == 1
+
+
+@pytest.mark.parametrize("grace", [0, 0.02])
+async def test_blocked_cooperative_listener_is_cancelled_after_grace(
+    grace: float,
+) -> None:
+    jobs = Background()
+    started = asyncio.Event()
+    signals: list[bool] = []
+
+    @jobs.listener()
+    async def listen(shutdown: Inject[Shutdown]) -> None:
+        started.set()
+        try:
+            await asyncio.Event().wait()
+        finally:
+            signals.append(shutdown.requested)
+
+    app = Composition(background=[jobs]).build(FastAPI(), grace_seconds=grace)
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await started.wait()
+    assert signals == [True]
+
+
+async def test_shutdown_is_local_to_each_runtime() -> None:
+    jobs = Background()
+    started = asyncio.Event()
+    signals: list[Shutdown] = []
+
+    @jobs.listener()
+    async def listen(shutdown: Inject[Shutdown]) -> None:
+        signals.append(shutdown)
+        started.set()
+        await shutdown.wait()
+
+    api = Composition(background=[jobs]).build(FastAPI())
+    worker = Composition(workers=[Worker("runner", background=[jobs])]).worker("runner")
+    async with asyncio.timeout(3), api.router.lifespan_context(api):
+        await started.wait()
+        started.clear()
+        async with worker.router.lifespan_context(worker):
+            await started.wait()
+        assert [signal.requested for signal in signals] == [False, True]
+    assert all(signal.requested for signal in signals)
+
+
+async def test_event_handler_has_a_signal_without_providers() -> None:
+    started = asyncio.Event()
+    finished: list[str] = []
+
+    async def claim() -> str:
+        return "event"
+
+    group = Background(source=claim)
+
+    @group.on(str)
+    async def receive(item: str, shutdown: Inject[Shutdown]) -> None:
+        started.set()
+        await shutdown.wait()
+        finished.append(item)
+
+    app = Composition(background=[group]).build(FastAPI())
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await started.wait()
+    assert finished == ["event"]

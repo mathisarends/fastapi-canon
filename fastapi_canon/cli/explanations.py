@@ -645,6 +645,12 @@ _EXPLANATIONS = {
         ),
         _DOCS + "08-file-transfers.md#downloads",
     ),
+    "canon.logging.E001": _Explanation(
+        "An exclude_success reference matches no operation or several operations.",
+        "A function is mounted under two prefixes and passed to RequestLogging.",
+        "Pass a handler installed once or use a full route template.",
+        _DOCS + "16-logging.md#structured-logging",
+    ),
     "canon.logging.W001": _Explanation(
         (
             "An exclude_success entry matches no installed route, so no access record "

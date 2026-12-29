@@ -77,7 +77,7 @@ class Composition(CompositionConfig):
         mcp: Mcp | None = None,
         webrtc: WebRTC | None = None,
         integrations: Sequence[Integration] = (),
-        background: Sequence[Background] = (),
+        background: Sequence[Background[object]] = (),
         workers: Sequence[Worker] = (),
         _derivation: Derivation = _NOT_DERIVED,
     ) -> None:

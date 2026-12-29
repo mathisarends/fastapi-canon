@@ -24,6 +24,7 @@ APPLICATION_NAMES = {
     "Router",
     "Scoped",
     "Service",
+    "Shutdown",
     "WebSocket",
     "Worker",
     "__version__",
