@@ -135,6 +135,33 @@ async def test_standalone_leadership_stops_jobs_before_releasing_lock() -> None:
     assert events == ["stopped", "released"]
 
 
+async def test_all_standalone_lifespan_bindings_are_checked_before_startup() -> None:
+    started = asyncio.Event()
+
+    @asynccontextmanager
+    async def first() -> AsyncGenerator[None]:
+        started.set()
+        yield
+
+    @asynccontextmanager
+    async def second(resource: Inject[Resource]) -> AsyncGenerator[None]:
+        yield
+
+    worker = StandaloneWorker(
+        Composition(
+            features=[
+                Feature(name="ready", lifespan=first),
+                Feature(name="queue", lifespan=second),
+            ],
+            background=[Background()],
+        )
+    )
+    with pytest.raises(FeatureConfigurationError, match=r"queue.*Resource.*APP"):
+        async with worker.open():
+            pytest.fail("missing provider")
+    assert not started.is_set()
+
+
 async def test_http_lifespan_and_missing_services_fail_before_startup() -> None:
     @asynccontextmanager
     async def http(app: FastAPI) -> AsyncGenerator[None]:
@@ -143,7 +170,7 @@ async def test_http_lifespan_and_missing_services_fail_before_startup() -> None:
     jobs = Background()
     api = Feature(name="api", lifespan=http)
     worker = StandaloneWorker(Composition(features=[api], background=[jobs]))
-    with pytest.raises(FeatureConfigurationError, match=r"api.*Inject"):
+    with pytest.raises(FeatureConfigurationError, match=r"api.*Inject.*FastAPI"):
         async with worker.open():
             pytest.fail("HTTP lifespan must not run")
 

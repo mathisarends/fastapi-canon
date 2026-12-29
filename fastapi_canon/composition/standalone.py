@@ -3,7 +3,7 @@ from contextlib import AsyncExitStack, asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 
-from dishka import AsyncContainer, Scope
+from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
@@ -14,9 +14,9 @@ from fastapi_canon.integration import (
 
 from .background import BackgroundPlan, BackgroundRun
 from .configuration import CompositionConfig, background_run
-from .invocation import bound_dependencies, require_dependency
-from .lifespans import DeclaredLifespan
+from .lifespans import DeclaredLifespan, lifespan_injection, read_signature
 from .runtime import standalone_container
+from .scopes import background_dependency_available
 
 
 class StandaloneWorker:
@@ -115,9 +115,19 @@ def _hooks(
         if feature.lifespan is None:
             continue
         label = f"Standalone feature {feature.name!r} lifespan"
-        dependencies = bound_dependencies(
-            feature.lifespan, label=label, positional=False
-        )
-        for _, dependency in dependencies:
-            require_dependency(container, dependency, Scope.APP, label=label)
-        yield _Hook(feature.lifespan, dependencies)
+        injection = lifespan_injection(feature.lifespan, feature_name=feature.name)
+        try:
+            read_signature(feature.lifespan).bind(**dict(injection.dependencies))
+        except TypeError as error:
+            raise FeatureConfigurationError(
+                f"{label} accepts Inject[...] services without a FastAPI application. "
+                f"Remove the application parameter: {error}"
+            ) from error
+        for _, dependency in injection.dependencies:
+            key = DependencyKey(dependency, DEFAULT_COMPONENT)
+            if not background_dependency_available(container, key, Scope.APP):
+                raise FeatureConfigurationError(
+                    f"{label} cannot resolve {dependency!r} in APP scope. "
+                    "Register an APP provider for the standalone composition."
+                )
+        yield _Hook(feature.lifespan, injection.dependencies)
