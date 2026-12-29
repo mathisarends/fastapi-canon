@@ -310,11 +310,12 @@ async def test_sse_reuses_one_live_server_span_after_the_first_item(
         _assert_private(capture)
 
 
-def test_fastmcp_native_tracing_owns_the_operation_when_using_the_global_sdk() -> None:
+def test_global_sdk_traces_one_safe_operation_without_changing_client_spans() -> None:
     program = dedent("""
         import asyncio
         from fastapi import FastAPI
         from opentelemetry import trace
+        from opentelemetry.trace import SpanKind
         from fastapi_canon import Composition, Feature, Router
         from fastapi_canon.integrations import Mcp, Telemetry
         from tests.fixtures.mcp import connected
@@ -327,6 +328,10 @@ def test_fastmcp_native_tracing_owns_the_operation_when_using_the_global_sdk() -
             async def ping() -> str:
                 return "pong"
 
+            @router.mcp.resource("report://{value}")
+            async def report(value: str) -> str:
+                return value
+
             with SpanCapture() as capture:
                 trace.set_tracer_provider(capture.provider)
                 app = Composition(
@@ -335,11 +340,20 @@ def test_fastmcp_native_tracing_owns_the_operation_when_using_the_global_sdk() -
                 ).build(FastAPI())
                 async with connected(app) as client:
                     await client.call_tool("products_ping", {})
-                [span] = [s for s in capture.spans
-                          if s.attributes.get("canon.operation.kind") == "mcp.tool"]
-                assert span.attributes["mcp.method.name"] == "tools/call"
-                assert span.attributes["canon.operation.outcome"] == "ok"
-                assert not any(s.name == "mcp.tool products_ping" for s in capture.spans)
+                    await client.read_resource("report://products/private-record")
+                server = [s for s in capture.spans if s.kind != SpanKind.CLIENT]
+                for span in server:
+                    assert "private-" not in str((span.name, span.attributes, span.events))
+                    assert "fastmcp.span.seam" not in span.attributes
+                tool = capture.one("mcp.tool products_ping")
+                resource = capture.one("mcp.resource report://products/{value}")
+                for span in (tool, resource):
+                    assert span.attributes["canon.operation.outcome"] == "ok"
+                    assert any(s.kind is SpanKind.SERVER and
+                               s.context.span_id == span.parent.span_id for s in server)
+                assert any(s.kind is SpanKind.CLIENT and
+                           s.attributes.get("mcp.method.name") == "resources/read"
+                           for s in capture.spans)
 
         asyncio.run(run())
     """)

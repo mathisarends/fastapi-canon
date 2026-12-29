@@ -23,7 +23,7 @@ app = Composition(
 | HTTP | FastAPI server span with route template, dependencies, endpoint and serialization |
 | SSE | Same server span through the last frame. Read `canon.stream.outcome` for success, failure or disconnect. |
 | WebSocket | Separate method and stream spans. [Connection spans](websockets/09-observability.md) are optional. |
-| MCP | Tool, prompt or resource operation under its request. Resource labels use declared templates. |
+| MCP | Tool, prompt or resource operation under its request. Server spans use templates. Configure FastMCP client spans separately. |
 | Background | One root per listener attempt, periodic pass or claimed item, including cleanup. Empty polls are skipped. |
 | SQLAlchemy | Child span per statement with [engine instrumentation](#trace-outbound-requests-and-queries) |
 

@@ -96,12 +96,14 @@ class OperationTracing:
 async def operation_tracing(
     container: AsyncContainer | None,
 ) -> OperationTracing | None:
-    if container is None:
-        return None
-    key = DependencyKey(OperationTracing, "")
-    if dependency_factory(container, key, Scope.APP) is None:
+    if container is None or not has_operation_tracing(container):
         return None
     return await container.get(OperationTracing)
+
+
+def has_operation_tracing(container: AsyncContainer) -> bool:
+    key = DependencyKey(OperationTracing, "")
+    return dependency_factory(container, key, Scope.APP) is not None
 
 
 class McpIntegration(BuiltinIntegration):

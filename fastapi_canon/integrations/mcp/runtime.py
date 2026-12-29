@@ -10,11 +10,12 @@ from fastmcp import FastMCP
 from fastmcp.resources.template import match_uri_template
 from fastmcp.server.dependencies import get_http_request
 from fastmcp.server.middleware import Middleware, MiddlewareContext
+from fastmcp.telemetry import suppress_fastmcp_telemetry
 from starlette.routing import Match
-from starlette.types import Lifespan, Scope
+from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import operation_tracing
+from fastapi_canon.integration import has_operation_tracing, operation_tracing
 
 from .component_validation import ComponentValidation
 from .configuration import MOUNTED_ENDPOINT_PATH
@@ -84,6 +85,8 @@ def install_mcp(
     mcp_app = server.http_app(
         path=MOUNTED_ENDPOINT_PATH, stateless_http=options.stateless_http
     )
+    if container is not None and has_operation_tracing(container):
+        mcp_app.add_middleware(_OperationSpans)
     app.router.routes.extend(discovery)
     app.mount(path, mcp_app)
     if container is None:
@@ -186,6 +189,15 @@ def _operation_names(
             if operation.kind == "resource" and "{" in operation.name:
                 templates.append(operation.name)
     return names, tuple(templates)
+
+
+class _OperationSpans:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        with suppress_fastmcp_telemetry():
+            await self.app(scope, receive, send)
 
 
 class _OperationScope(Middleware):

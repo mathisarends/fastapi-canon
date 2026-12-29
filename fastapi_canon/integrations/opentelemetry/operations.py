@@ -32,28 +32,18 @@ def operation_spans(provider: TracerProvider | None) -> OperationTracing:
             attributes["canon.operation.name"] = name
         title = f"{kind} {name}" if name is not None else kind
         stack = ExitStack()
-        current = trace.get_current_span()
-        native = getattr(current, "attributes", None) or {}
-        if (
-            kind.startswith("mcp.")
-            and native.get("fastmcp.span.seam")
-            and (provider is None or provider is trace.get_tracer_provider())
-        ):
-            span = current
-            span.set_attributes(attributes)
-        else:
-            context = Context() if kind == "job" else None
-            if isinstance(parent, trace.Span):
-                context = trace.set_span_in_context(parent)
-            span = stack.enter_context(
-                tracer.start_as_current_span(
-                    title,
-                    attributes=attributes,
-                    context=context,
-                    record_exception=False,
-                    set_status_on_exception=False,
-                )
+        context = Context() if kind == "job" else None
+        if isinstance(parent, trace.Span):
+            context = trace.set_span_in_context(parent)
+        span = stack.enter_context(
+            tracer.start_as_current_span(
+                title,
+                attributes=attributes,
+                context=context,
+                record_exception=False,
+                set_status_on_exception=False,
             )
+        )
 
         def finish(outcome: str) -> None:
             try:
