@@ -6,7 +6,15 @@ import pytest
 from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 
-from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router, __version__
+from fastapi_canon import (
+    Composition,
+    Error,
+    ErrorOptions,
+    Feature,
+    Router,
+    __version__,
+    public,
+)
 from fastapi_canon.codegen.openapi import ContractError, export_schema, resolve_pointer
 from fastapi_canon.sse.codegen import accepted_diagnostics, build_ir
 from tests.fixtures.generation import run_generate, save_contract, stream_sdk
@@ -173,7 +181,7 @@ def test_strict_reports_accepts_reviewed_limits_and_rejects_changed_constraints(
 
 
 def canon_stream_document():
-    router = Router()
+    router = Router(requires=public)
 
     async def follow(turn_id: str) -> AsyncIterator[int]:
         yield 1

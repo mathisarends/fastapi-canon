@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Composition, Feature, Router, public
 from fastapi_canon.codegen.openapi import ContractError, export_schema
 from fastapi_canon.sse.codegen import build_ir, generate_python
 from tests.unit.sse.codegen.helpers import (
@@ -21,9 +21,9 @@ class Event(BaseModel):
 
 
 def _app() -> FastAPI:
-    projects = Router(namespace="projects")
-    members = Router(namespace="projects.members")
-    agent = Router(tags=["agent"])
+    projects = Router(namespace="projects", requires=public)
+    members = Router(namespace="projects.members", requires=public)
+    agent = Router(tags=["agent"], requires=public)
 
     @projects.get(
         "/projects/{project_id}/events",
