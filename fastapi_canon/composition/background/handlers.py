@@ -20,6 +20,12 @@ from typing import Any, Concatenate
 from dishka import AsyncContainer, Scope
 from fastapi import APIRouter, FastAPI
 
+from fastapi_canon.composition.lifespans import ApplicationLifespan
+from fastapi_canon.composition.settings import (
+    sequence_items,
+    single_line_name,
+    unique_instances,
+)
 from fastapi_canon.errors import (
     ConfigurationError,
     FeatureConfigurationError,
@@ -27,7 +33,6 @@ from fastapi_canon.errors import (
 from fastapi_canon.logging import jobs
 from fastapi_canon.routing import keyword_decorator
 
-from .background_shutdown import BackgroundShutdown
 from .invocation import (
     Invocation,
     Option,
@@ -42,8 +47,7 @@ from .invocation import (
     wakeup_invocation,
 )
 from .leadership import DeclaredLeadership, Leadership
-from .lifespans import ApplicationLifespan
-from .settings import sequence_items, single_line_name, unique_instances
+from .shutdown import BackgroundShutdown, Shutdown
 from .worker_exit import WorkerExit
 
 logger = logging.getLogger(__name__)
@@ -364,7 +368,9 @@ class _EventHandlers:
             for call in calls:
                 call.validate(container, scope)
 
-    async def invoke(self, container: AsyncContainer | None, *args: object) -> None:
+    async def invoke(
+        self, container: AsyncContainer | None, *args: object, shutdown: Shutdown
+    ) -> None:
         (event,) = args
         calls = self._handlers.get(type(event))
         if calls is None:
@@ -372,7 +378,7 @@ class _EventHandlers:
                 f"No background handler for {type(event).__qualname__} from {self.name}"
             )
         for call in calls:
-            await call.invoke(container, event)
+            await call.invoke(container, event, shutdown=shutdown)
 
 
 @dataclass(frozen=True, slots=True)
@@ -459,13 +465,13 @@ class _Job:
             await self._start(container, shutdown, run)
 
     async def invoke_scoped(
-        self, container: AsyncContainer | None, *args: object
+        self, container: AsyncContainer | None, *args: object, shutdown: Shutdown
     ) -> None:
         if container is None:
-            await self.handler.invoke(None, *args)
+            await self.handler.invoke(None, *args, shutdown=shutdown)
         else:
             async with container(scope=Scope.REQUEST) as scoped:
-                await self.handler.invoke(scoped, *args)
+                await self.handler.invoke(scoped, *args, shutdown=shutdown)
 
     async def _start(
         self,
@@ -475,8 +481,12 @@ class _Job:
     ) -> None:
         with shutdown.task():
             if self.delay_seconds is None:
-                run.start()
-                await self.handler.invoke(container)
+                assert isinstance(self.handler, Invocation)
+                with (
+                    shutdown.operation() if self.handler.cooperative else nullcontext()
+                ):
+                    run.start()
+                    await self.handler.invoke(container, shutdown=shutdown.signal)
                 return
             signal = asyncio.Event()
             if self.wakeup is not None:
@@ -507,7 +517,7 @@ class _Job:
                 try:
                     with shutdown.operation():
                         run.start()
-                        await self.invoke_scoped(container)
+                        await self.invoke_scoped(container, shutdown=shutdown.signal)
                 except Exception:
                     if not run.finish("error"):
                         logger.exception("Periodic task %s failed", self.name)
@@ -573,7 +583,9 @@ class _Pump:
                     release.callback(self._busy.remove, key)
                 release.callback(self._signal.set)
                 self._idle = False
-            await self._job.invoke_scoped(self._container, item)
+            await self._job.invoke_scoped(
+                self._container, item, shutdown=self._shutdown.signal
+            )
 
     @asynccontextmanager
     async def _claim(self, source: Invocation) -> AsyncGenerator[Any]:

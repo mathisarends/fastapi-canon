@@ -182,7 +182,23 @@ Failed passes and items are logged with a [`job_id`](16-logging.md#correlate-bac
 and the loop continues. A failed listener restarts in the API and
 [stops a worker](#declare-workers).
 
-Shutdown logs name unfinished jobs after five seconds by default.
+```python
+from fastapi_canon import Shutdown
+
+
+@background.listener()
+async def listen(queue: Inject[RunQueue], shutdown: Inject[Shutdown]) -> None:
+    while not shutdown.requested:
+        await queue.process_next()
+```
+
+| Handler | Shutdown |
+| --- | --- |
+| Listener with `Inject[Shutdown]` | Finish the current item or use `await shutdown.wait()`. |
+| Other listener | Cancel immediately. |
+| Periodic task, consumer or event handler | Finish current work. Inject the same signal when needed. |
+| Grace expires | Log and cancel unfinished jobs. Zero cancels immediately. |
+| Leadership changes | Signal outgoing jobs. Each new term gets a fresh signal. |
 
 ```python
 app = composition.build(FastAPI(), grace_seconds=10)
