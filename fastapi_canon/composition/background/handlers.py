@@ -30,7 +30,7 @@ from fastapi_canon.errors import (
     ConfigurationError,
     FeatureConfigurationError,
 )
-from fastapi_canon.integration import operation_tracing
+from fastapi_canon.integration import JobTracing
 from fastapi_canon.logging import jobs
 from fastapi_canon.routing import keyword_decorator
 
@@ -469,7 +469,7 @@ class _Declaration:
         if concurrency is None or (delay is None) != (self.delay_seconds is None):
             logger.info("Background handler %s is disabled", self.handler.name)
             return None
-        tracing = await operation_tracing(container)
+        tracing = await JobTracing.resolve(container)
         start_span = (
             partial(tracing.start, "job", self.handler.name, None)
             if tracing is not None

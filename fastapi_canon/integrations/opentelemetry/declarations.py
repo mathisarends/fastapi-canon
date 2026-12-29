@@ -23,7 +23,8 @@ from fastapi_canon.integration import (
     ErrorLookup,
     Installer,
     IntegrationContext,
-    OperationTracing,
+    JobTracing,
+    McpTracing,
     Parts,
     ProviderContext,
     TelemetryIntegration,
@@ -34,6 +35,7 @@ from fastapi_canon.service import Service
 from .export import configured_sdk
 from .factories import takes_service
 from .listing import undeclared_ports
+from .operations import operation_spans
 from .sdk import SdkFactory, SdkProviders
 
 if TYPE_CHECKING:
@@ -104,10 +106,27 @@ def _expected_exceptions(
     return failures
 
 
+def _require_bool(name: str, value: object) -> None:
+    if not isinstance(value, bool):
+        raise FeatureConfigurationError(f"{name} must be a bool")
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class OperationSpans:
+    fastapi: bool = True
+    jobs: bool = True
+    mcp: bool = True
+
+    def __post_init__(self) -> None:
+        _require_bool("OperationSpans.fastapi", self.fastapi)
+        _require_bool("OperationSpans.jobs", self.jobs)
+        _require_bool("OperationSpans.mcp", self.mcp)
+
+
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Telemetry(TelemetryIntegration):
     exclude: Callable[[ASGIScope], bool] | None = None
-    operation_spans: bool = True
+    operation_spans: bool | OperationSpans = True
     port_spans: bool = True
     port_metrics: bool = False
     problem_details: bool = True
@@ -139,8 +158,12 @@ class Telemetry(TelemetryIntegration):
     ) -> Provider:
 
         provider = Provider(component=component)
-        if component == "" and self.tracing and self.operation_spans:
-            provider.provide(_operations, scope=Scope.APP)
+        if component == "" and self.tracing:
+            spans = resolve_spans(self)
+            if spans.jobs:
+                provider.provide(_job_tracing, scope=Scope.APP)
+            if spans.mcp:
+                provider.provide(_mcp_tracing, scope=Scope.APP)
         if not callable(self.sdk):
             provider.provide(lambda: self, provides=Telemetry, scope=Scope.APP)
             return provider
@@ -167,8 +190,7 @@ class Telemetry(TelemetryIntegration):
             ("propagate_baggage", propagate_baggage),
             ("record_exceptions", record_exceptions),
         ):
-            if not isinstance(value, bool):
-                raise FeatureConfigurationError(f"{name} must be a bool")
+            _require_bool(name, value)
         if exclude is not None and not callable(exclude):
             raise FeatureConfigurationError("exclude must be callable or None")
         from fastapi_canon.websockets.adapters.opentelemetry import WebSocketTelemetry  # noqa: PLC0415 -- load the optional dependency only when used
@@ -193,13 +215,11 @@ class Telemetry(TelemetryIntegration):
     def final_providers(self, context: ProviderContext) -> tuple[Provider, ...]:
         _reject_reserved_binding(context.providers)
         resources = self._resource_providers(context.providers)
+        spans = resolve_spans(self)
+        needs_root = callable(self.sdk) or (self.tracing and (spans.jobs or spans.mcp))
         components = dict.fromkeys(
             (
-                *(
-                    [""]
-                    if callable(self.sdk) or (self.tracing and self.operation_spans)
-                    else []
-                ),
+                *([""] if needs_root else []),
                 *(provider.component for provider in (*context.providers, *resources)),
             )
         )
@@ -251,8 +271,11 @@ class Telemetry(TelemetryIntegration):
         )
 
     def _validate_options(self) -> None:
+        if not isinstance(self.operation_spans, bool | OperationSpans):
+            raise FeatureConfigurationError(
+                "operation_spans must be a bool or OperationSpans"
+            )
         for name in (
-            "operation_spans",
             "port_spans",
             "port_metrics",
             "problem_details",
@@ -260,8 +283,7 @@ class Telemetry(TelemetryIntegration):
             "metrics",
             "logs",
         ):
-            if not isinstance(getattr(self, name), bool):
-                raise FeatureConfigurationError(f"{name} must be a bool")
+            _require_bool(name, getattr(self, name))
         for name in ("exclude", "shutdown"):
             value = getattr(self, name)
             if value is not None and not callable(value):
@@ -347,10 +369,19 @@ def sdk_providers(options: Telemetry) -> SdkProviders:
     return options.sdk or SdkProviders()
 
 
-def _operations(options: Telemetry) -> OperationTracing:
-    from .operations import operation_spans  # noqa: PLC0415 -- optional OpenTelemetry
+def resolve_spans(options: Telemetry) -> OperationSpans:
+    value = options.operation_spans
+    if isinstance(value, OperationSpans):
+        return value
+    return OperationSpans(fastapi=value, jobs=value, mcp=value)
 
-    return operation_spans(sdk_providers(options).tracer_provider)
+
+def _job_tracing(options: Telemetry) -> JobTracing:
+    return operation_spans(sdk_providers(options).tracer_provider, JobTracing)
+
+
+def _mcp_tracing(options: Telemetry) -> McpTracing:
+    return operation_spans(sdk_providers(options).tracer_provider, McpTracing)
 
 
 def _instrumentation(part: Instrumentation | DeclaredPort) -> Instrumentation:

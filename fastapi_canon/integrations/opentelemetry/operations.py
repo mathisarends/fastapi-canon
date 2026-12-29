@@ -14,7 +14,9 @@ if TYPE_CHECKING:
 excluded: ContextVar[bool] = ContextVar("canon.telemetry.excluded", default=False)
 
 
-def operation_spans(provider: TracerProvider | None) -> OperationTracing:
+def operation_spans[T: OperationTracing](
+    provider: TracerProvider | None, tracing: type[T]
+) -> T:
     from opentelemetry import trace
     from opentelemetry.context import Context
     from opentelemetry.instrumentation.utils import is_instrumentation_enabled
@@ -55,4 +57,4 @@ def operation_spans(provider: TracerProvider | None) -> OperationTracing:
 
         return finish
 
-    return OperationTracing(start)
+    return tracing(start)

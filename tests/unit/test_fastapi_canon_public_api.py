@@ -50,6 +50,7 @@ def test_infrastructure_and_test_entry_points() -> None:
         "Logging",
         "Mcp",
         "McpMount",
+        "OperationSpans",
         "Peer",
         "Redaction",
         "RequestLogging",

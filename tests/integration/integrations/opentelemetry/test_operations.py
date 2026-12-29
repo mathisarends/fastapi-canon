@@ -6,6 +6,7 @@ from collections.abc import AsyncIterator
 from textwrap import dedent
 from typing import Any
 
+import httpx
 import pytest
 from fastapi import FastAPI
 from fastapi.sse import EventSourceResponse
@@ -18,14 +19,16 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.types import Message, Scope
 
 from fastapi_canon import Background, Composition, Error, Feature, Inject, Router
-from fastapi_canon.integrations import Database, Logging, Mcp, Telemetry
+from fastapi_canon.integrations import Database, Logging, Mcp, OperationSpans, Telemetry
 from fastapi_canon.integrations.opentelemetry import SdkProviders
 from fastapi_canon.integrations.opentelemetry.sqlalchemy import SqlAlchemyEngines
 from tests.fixtures.mcp import connected
 from tests.fixtures.telemetry import SpanCapture
 
 
-def _options(capture: SpanCapture, *, operations: bool = True) -> Telemetry:
+def _options(
+    capture: SpanCapture, *, operations: bool | OperationSpans = True
+) -> Telemetry:
     return Telemetry(
         sdk=SdkProviders(tracer_provider=capture.provider), operation_spans=operations
     )
@@ -129,6 +132,55 @@ async def test_background_tracing_is_independent_of_logging(*, enabled: bool) ->
             await called.wait()
         assert len(capture.spans) == int(enabled)
         assert not trace.get_current_span().get_span_context().is_valid
+
+
+@pytest.mark.parametrize(
+    "spans",
+    [
+        pytest.param(OperationSpans(fastapi=False), id="no-fastapi"),
+        pytest.param(OperationSpans(jobs=False), id="no-jobs"),
+        pytest.param(OperationSpans(mcp=False), id="no-mcp"),
+        pytest.param(OperationSpans(jobs=False, mcp=False), id="fastapi-only"),
+    ],
+)
+async def test_operation_spans_are_independent(spans: OperationSpans) -> None:
+    jobs = Background()
+    called = asyncio.Event()
+    router = Router(namespace="store")
+
+    @jobs.listener()
+    async def watch() -> None:
+        called.set()
+
+    @router.get("/health")
+    async def health() -> str:
+        return "ok"
+
+    @router.mcp.tool()
+    async def ping() -> str:
+        return "pong"
+
+    with SpanCapture() as capture:
+        app = Composition(
+            features=[Feature(name="store", routers=[router])],
+            background=[jobs],
+            mcp=Mcp(),
+            telemetry=_options(capture, operations=spans),
+        ).build(FastAPI())
+        async with (
+            connected(app) as client,
+            httpx.AsyncClient(
+                transport=httpx.ASGITransport(app=app), base_url="http://test"
+            ) as http,
+        ):
+            await asyncio.wait_for(called.wait(), timeout=5)
+            assert (await http.get("/health")).status_code == 200
+            assert not (await client.call_tool("store_ping", {})).is_error
+        names = {span.name for span in capture.spans}
+        assert "GET /health" in names
+        assert ("fastapi.endpoint" in names) == spans.fastapi
+        assert (f"job {watch.__qualname__}" in names) == spans.jobs
+        assert ("mcp.tool store_ping" in names) == spans.mcp
 
 
 class Unknown(Exception):

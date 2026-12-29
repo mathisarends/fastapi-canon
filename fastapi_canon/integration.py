@@ -92,18 +92,25 @@ class TelemetryIntegration(BuiltinIntegration):
 class OperationTracing:
     start: Callable[[str, str | None, object | None], Callable[[str], None] | None]
 
+    @classmethod
+    def available(cls, container: AsyncContainer | None) -> bool:
+        return (
+            dependency_factory(container, DependencyKey(cls, ""), Scope.APP) is not None
+        )
 
-async def operation_tracing(
-    container: AsyncContainer | None,
-) -> OperationTracing | None:
-    if container is None or not has_operation_tracing(container):
-        return None
-    return await container.get(OperationTracing)
+    @classmethod
+    async def resolve(cls, container: AsyncContainer | None) -> OperationTracing | None:
+        if container is None or not cls.available(container):
+            return None
+        return await container.get(cls)
 
 
-def has_operation_tracing(container: AsyncContainer) -> bool:
-    key = DependencyKey(OperationTracing, "")
-    return dependency_factory(container, key, Scope.APP) is not None
+class JobTracing(OperationTracing):
+    __slots__ = ()
+
+
+class McpTracing(OperationTracing):
+    __slots__ = ()
 
 
 class McpIntegration(BuiltinIntegration):

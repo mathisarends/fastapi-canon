@@ -63,7 +63,7 @@ from fastapi_canon.integrations import (
     RequestLogging,
     Settings,
 )
-from fastapi_canon.integrations import Instrumentation, Telemetry
+from fastapi_canon.integrations import Instrumentation, OperationSpans, Telemetry
 from fastapi_canon.integrations import IceServer, Mcp, McpMount, Peer, WebRTC
 ```
 

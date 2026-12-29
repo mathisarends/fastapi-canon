@@ -30,6 +30,19 @@ app = Composition(
 Jobs and MCP report `canon.operation.outcome` as `ok`, `error` or `cancelled`.
 Join logs on `trace_id` and `span_id`.
 
+```python
+from fastapi_canon.integrations import OperationSpans, Telemetry
+
+telemetry = Telemetry(operation_spans=OperationSpans(jobs=False))
+```
+
+| `operation_spans` | Effect |
+| --- | --- |
+| `True` (default) or `False` | Enable or disable all three groups together. |
+| `OperationSpans(fastapi=False)` | Skip FastAPI operation spans. Keep the HTTP server span and SSE outcome. |
+| `OperationSpans(jobs=False)` | Skip background job spans. |
+| `OperationSpans(mcp=False)` | Skip Canon MCP spans and leave FastMCP tracing unchanged. |
+
 ## Tracing
 
 Install `fastapi-canon[otel]`.

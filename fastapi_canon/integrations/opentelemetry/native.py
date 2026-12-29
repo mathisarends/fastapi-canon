@@ -17,7 +17,7 @@ from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
 from fastapi_canon.error.delivery import install_problem_observer
 from fastapi_canon.errors import FeatureConfigurationError
 
-from .declarations import Telemetry, sdk_providers
+from .declarations import Telemetry, resolve_spans, sdk_providers
 from .operations import excluded
 
 _CONFIGURATION_FIELDS = frozenset(
@@ -57,7 +57,7 @@ def install(
     config.update(
         {
             "auto_configure": False,
-            "operation_spans": options.operation_spans,
+            "operation_spans": resolve_spans(options).fastapi,
             "exclude": lambda scope: (
                 _skip(scope, options)
                 or (scope["type"] == "http" and not is_http_instrumentation_enabled())

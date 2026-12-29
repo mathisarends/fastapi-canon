@@ -15,7 +15,7 @@ from starlette.routing import Match
 from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import has_operation_tracing, operation_tracing
+from fastapi_canon.integration import McpTracing
 
 from .component_validation import ComponentValidation
 from .configuration import MOUNTED_ENDPOINT_PATH
@@ -85,7 +85,7 @@ def install_mcp(
     mcp_app = server.http_app(
         path=MOUNTED_ENDPOINT_PATH, stateless_http=options.stateless_http
     )
-    if container is not None and has_operation_tracing(container):
+    if McpTracing.available(container):
         mcp_app.add_middleware(_OperationSpans)
     app.router.routes.extend(discovery)
     app.mount(path, mcp_app)
@@ -247,7 +247,7 @@ class _OperationScope(Middleware):
             request.scope.get("_canon_request_id") if request is not None else None
         )
         operation = name if (kind, name) in self._names else None
-        tracing = await operation_tracing(self._container)
+        tracing = await McpTracing.resolve(self._container)
         parent = (
             request.scope.get("_canon_server_span") if request is not None else None
         )

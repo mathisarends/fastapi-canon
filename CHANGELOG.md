@@ -39,8 +39,10 @@ Run `fastapi-canon check errors src` to check the mappings.
 
 Group HTTP spans by `http.route`. Remove dashboard filters on raw
 `url.path` and `url.query`. Set `Telemetry(operation_spans=False)` to
-skip background, MCP and native FastAPI operation spans. With operation spans
-enabled, filter MCP server spans by `canon.operation.kind` and
+skip background, MCP and native FastAPI operation spans. To keep only native
+FastAPI operation spans, import `OperationSpans` from `fastapi_canon.integrations`
+and pass `Telemetry(operation_spans=OperationSpans(jobs=False, mcp=False))`.
+With MCP spans enabled, filter MCP server spans by `canon.operation.kind` and
 `canon.operation.name` instead of FastMCP's concrete resource URIs.
 
 ## 0.52.0 - 2026-12-28

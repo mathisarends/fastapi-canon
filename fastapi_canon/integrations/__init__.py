@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from .database.database import Database
     from .environment import Settings
     from .mcp.declarations import Mcp, McpMount
-    from .opentelemetry.declarations import Instrumentation, Telemetry
+    from .opentelemetry.declarations import Instrumentation, OperationSpans, Telemetry
     from .webrtc.declarations import WebRTC
     from .webrtc.peer import Peer
     from .webrtc.signaling import IceServer
@@ -21,6 +21,7 @@ else:
         "Logging": "fastapi_canon.logging.activation",
         "Mcp": ".mcp.declarations",
         "McpMount": ".mcp.declarations",
+        "OperationSpans": ".opentelemetry.declarations",
         "Peer": ".webrtc.peer",
         "Redaction": "fastapi_canon.logging.config",
         "RequestLogging": "fastapi_canon.logging.config",
@@ -46,6 +47,7 @@ __all__ = [
     "Logging",
     "Mcp",
     "McpMount",
+    "OperationSpans",
     "Peer",
     "Redaction",
     "RequestLogging",
