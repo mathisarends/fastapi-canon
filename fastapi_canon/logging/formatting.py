@@ -132,6 +132,7 @@ def _formatter(
 
 
 def _compact(_logger: WrappedLogger, _method: str, event: EventDict) -> EventDict:
+    event.pop("schema_version")
     event.pop("service_instance_id")
     event.pop("service")
     if event.pop("logger") == "fastapi_canon.access":
@@ -142,6 +143,8 @@ def _compact(_logger: WrappedLogger, _method: str, event: EventDict) -> EventDic
         event["event"] = (
             f"{event.pop('method')} {route}  {result}  {event.pop('duration_ms'):g}ms"
         )
+    elif isinstance(event.get("event"), str):
+        event["event"] = event["event"].rstrip("\r\n")
     if "request_id" in event:
         event["rid"] = str(event.pop("request_id"))[:8]
     return event

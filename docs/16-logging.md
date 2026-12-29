@@ -59,7 +59,7 @@ def connected(attempt: int) -> None:
 | Option on `Logging` | Effect |
 | --- | --- |
 | `level="DEBUG"` | Level for structlog and Canon. Default `INFO`. |
-| `format="console"` | Compact interactive output |
+| `format="console"` | Compact output without `schema_version` or trailing line breaks in event names |
 | `dependencies="WARNING"` | Level for other Python loggers |
 | `overrides={"httpx": "INFO"}` | Level for a logger and its children, or `"OFF"` |
 | `include_extra=["attempt"]` | Keep these `extra=` fields of Python logs |
