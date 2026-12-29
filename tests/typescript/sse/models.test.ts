@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { createClient } from "../../fixtures/sse/generated/src/index.js";
+import { createClient, TransportError } from "../../fixtures/sse/generated/src/index.js";
 import { MetadataMode } from "../../fixtures/sse/generated/src/index.js";
 import type { FixtureEvent, NestedEvent } from "../../fixtures/sse/generated/src/index.js";
 
@@ -35,4 +35,22 @@ test("nested models, recursive arrays, nullable fields, aliases and typed parame
     assert.deepEqual(event, nested);
     assert.equal(narrow(event), "1");
   }
+});
+
+
+test("envelope metadata is per frame and a missing completion is a transport error", async () => {
+  const wire = [
+    "id: stale\n\n",
+    "event: unknown\nid: 3\ndata: {\"type\":\"future\"}\n\n",
+    "event: token.delta\r\nid: a\x00b\r\ndata: {\"type\":\"token.delta\",\"token-text\":\"one\"}\r\n\r\n",
+  ].join("");
+  const fetch: typeof globalThis.fetch = async () => new Response(wire, {
+    headers: { "Content-Type": "text/event-stream" },
+  });
+  const client = createClient({baseUrl: "http://example.test",fetch});
+  const events = client.runs.events({}, {unknownEvents:"ignore"})[Symbol.asyncIterator]();
+  assert.deepEqual((await events.next()).value, {
+    event: "token.delta", id: undefined, data: {type:"token.delta", tokenText:"one"},
+  });
+  await assert.rejects(events.next(), TransportError);
 });

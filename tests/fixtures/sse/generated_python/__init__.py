@@ -1,16 +1,18 @@
+from . import runs
 from .client import Client
+from .errors import InternalServerError, RequestValidationError
 from .events import DoneEvent, FixtureEvent, Metadata, NestedEvent
 from .models import (
     FixtureEventType,
-    HttpValidationError,
+    InternalServerProblem,
     MetadataLimits,
     MetadataMode,
     NestedEventsError,
     NestedEventsErrorBody,
     NestedEventsLabels,
     NestedEventsXTrace,
-    ValidationError,
-    ValidationErrorCtx,
+    RequestValidationProblem,
+    RequestValidationProblemIssuesItem,
 )
 from .transport import (
     ApiError,
@@ -23,7 +25,12 @@ from .transport import (
     TransportError,
     ValidationIssue,
 )
-from .transport.sse import EventStreamError, EventStreamParseError, RequestOptions
+from .transport.sse import (
+    Event,
+    EventStreamError,
+    EventStreamParseError,
+    RequestOptions,
+)
 
 __all__ = [
     "ApiError",
@@ -31,12 +38,14 @@ __all__ = [
     "Client",
     "ClientAuth",
     "DoneEvent",
+    "Event",
     "EventStreamError",
     "EventStreamParseError",
     "FixtureEvent",
     "FixtureEventType",
     "HttpError",
-    "HttpValidationError",
+    "InternalServerError",
+    "InternalServerProblem",
     "Metadata",
     "MetadataLimits",
     "MetadataMode",
@@ -49,8 +58,10 @@ __all__ = [
     "ProblemError",
     "ProtocolError",
     "RequestOptions",
+    "RequestValidationError",
+    "RequestValidationProblem",
+    "RequestValidationProblemIssuesItem",
     "TransportError",
-    "ValidationError",
-    "ValidationErrorCtx",
     "ValidationIssue",
+    "runs",
 ]

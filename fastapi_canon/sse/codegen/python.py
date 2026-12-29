@@ -139,6 +139,8 @@ def generate_python(  # noqa: C901, PLR0912, PLR0915 -- renders one file from to
                 }
             )
         functions = ["Transport"]
+        if any(op.envelope for op in operations):
+            functions.append("Event")
         if operations:
             functions.append("RequestOptions")
         params = list(chain.from_iterable(op.parameters for op in operations))
@@ -203,9 +205,13 @@ def generate_python(  # noqa: C901, PLR0912, PLR0915 -- renders one file from to
         "    EventStreamParseError as EventStreamParseError,\n"
         ")\n"
     )
+    envelopes = any(op.envelope for op in contract.operations)
+    if envelopes:
+        output["__init__.py"] += "from .runtime import Event as Event\n"
     for name, type_ in sorted(models.declarations.items()):
         if isinstance(type_, StringEnum | EnumAlias):
             if name in {
+                *({"Event"} if envelopes else ()),
                 "Client",
                 "ApiError",
                 "RequestOptions",

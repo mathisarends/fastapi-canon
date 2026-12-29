@@ -7,6 +7,7 @@ import httpx
 
 from .context import Context
 from .operations import Operations
+from .runs import RunsClient
 from .transport import ClientAuth
 from .transport.options import DEFAULT, Timeout
 
@@ -29,6 +30,7 @@ class Client(Operations):
             timeout_seconds=timeout_seconds,
         )
         super().__init__(self._ctx)
+        self.runs = RunsClient(self._ctx)
 
     async def __aenter__(self) -> Self:
         return self

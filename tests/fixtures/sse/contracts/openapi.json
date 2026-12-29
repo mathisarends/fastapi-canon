@@ -1,6 +1,40 @@
 {
   "components": {
     "schemas": {
+      "CanonInternalServerErrorEmbedded": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "internal_error",
+            "pattern": "^[a-z][a-z0-9_]{2,}$",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:fastapi-canon:problem/internal_error",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "code"
+        ],
+        "title": "Problem",
+        "type": "object",
+        "x-canon-problem": true
+      },
       "DoneEvent": {
         "properties": {
           "count": {
@@ -37,18 +71,43 @@
           }
         ]
       },
-      "HTTPValidationError": {
+      "InternalServerProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
         "properties": {
+          "code": {
+            "const": "internal_error",
+            "type": "string"
+          },
           "detail": {
-            "items": {
-              "$ref": "#/components/schemas/ValidationError"
-            },
-            "title": "Detail",
-            "type": "array"
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "status": {
+            "const": 500,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:fastapi-canon:problem/internal_error",
+            "format": "uri-reference",
+            "type": "string"
           }
         },
-        "title": "HTTPValidationError",
-        "type": "object"
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code"
+        ],
+        "title": "InternalServerProblem",
+        "type": "object",
+        "x-canon-problem": true
       },
       "Metadata": {
         "properties": {
@@ -124,44 +183,173 @@
         "title": "NestedEvent",
         "type": "object"
       },
-      "ValidationError": {
+      "Problem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
         "properties": {
-          "ctx": {
-            "title": "Context",
-            "type": "object"
+          "code": {
+            "pattern": "^[a-z][a-z0-9_]{2,}$",
+            "type": "string"
           },
-          "input": {
-            "title": "Input"
+          "detail": {
+            "type": "string"
           },
-          "loc": {
-            "items": {
-              "anyOf": [
-                {
-                  "type": "string"
-                },
-                {
-                  "type": "integer"
-                }
-              ]
-            },
-            "title": "Location",
-            "type": "array"
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
           },
-          "msg": {
-            "title": "Message",
+          "status": {
+            "maximum": 599,
+            "minimum": 100,
+            "type": "integer"
+          },
+          "title": {
             "type": "string"
           },
           "type": {
-            "title": "Error Type",
+            "format": "uri-reference",
             "type": "string"
           }
         },
         "required": [
-          "loc",
-          "msg",
-          "type"
+          "type",
+          "title",
+          "status",
+          "code"
         ],
-        "title": "ValidationError",
+        "title": "Problem",
+        "type": "object",
+        "x-canon-problem": true
+      },
+      "RequestValidationProblem": {
+        "additionalProperties": true,
+        "description": "RFC 9457 Problem Details with a stable application code.",
+        "properties": {
+          "code": {
+            "const": "validation_error",
+            "type": "string"
+          },
+          "detail": {
+            "type": "string"
+          },
+          "instance": {
+            "format": "uri-reference",
+            "type": "string"
+          },
+          "issues": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "code": {
+                  "title": "Code",
+                  "type": "string"
+                },
+                "message": {
+                  "title": "Message",
+                  "type": "string"
+                },
+                "path": {
+                  "items": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "integer"
+                      }
+                    ]
+                  },
+                  "title": "Path",
+                  "type": "array"
+                }
+              },
+              "required": [
+                "path",
+                "message",
+                "code"
+              ],
+              "title": "ValidationIssue",
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "status": {
+            "const": 422,
+            "type": "integer"
+          },
+          "title": {
+            "type": "string"
+          },
+          "type": {
+            "const": "urn:fastapi-canon:problem/validation_error",
+            "format": "uri-reference",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "title",
+          "status",
+          "code",
+          "issues"
+        ],
+        "title": "RequestValidationProblem",
+        "type": "object",
+        "x-canon-problem": true
+      },
+      "RunFailed": {
+        "properties": {
+          "reason": {
+            "title": "Reason",
+            "type": "string"
+          },
+          "type": {
+            "const": "run.failed",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "reason"
+        ],
+        "title": "RunFailed",
+        "type": "object"
+      },
+      "RunUpdate": {
+        "discriminator": {
+          "mapping": {
+            "run.failed": "#/components/schemas/RunFailed",
+            "token.delta": "#/components/schemas/TokenDelta"
+          },
+          "propertyName": "type"
+        },
+        "oneOf": [
+          {
+            "$ref": "#/components/schemas/TokenDelta"
+          },
+          {
+            "$ref": "#/components/schemas/RunFailed"
+          }
+        ]
+      },
+      "TokenDelta": {
+        "properties": {
+          "token-text": {
+            "title": "Token-Text",
+            "type": "string"
+          },
+          "type": {
+            "const": "token.delta",
+            "title": "Type",
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "token-text"
+        ],
+        "title": "TokenDelta",
         "type": "object"
       }
     }
@@ -172,6 +360,140 @@
   },
   "openapi": "3.2.0",
   "paths": {
+    "/end": {
+      "get": {
+        "operationId": "runs.end",
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "data": {
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "$ref": "#/components/schemas/DoneEvent"
+                          },
+                          "type": "string"
+                        },
+                        "event": {
+                          "not": {
+                            "pattern": "^canon\\."
+                          },
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "retry": {
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/components/schemas/CanonInternalServerErrorEmbedded"
+                              }
+                            ]
+                          },
+                          "type": "string"
+                        },
+                        "event": {
+                          "const": "canon.problem",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "event",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "maxProperties": 0,
+                            "type": "object"
+                          },
+                          "type": "string"
+                        },
+                        "event": {
+                          "const": "canon.complete",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "event",
+                        "data"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Event stream of JSON events"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "End",
+        "x-canon-stream": {
+          "businessItemSchema": {
+            "properties": {
+              "data": {
+                "contentMediaType": "application/json",
+                "contentSchema": {
+                  "$ref": "#/components/schemas/DoneEvent"
+                },
+                "type": "string"
+              },
+              "event": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "retry": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "data"
+            ],
+            "type": "object"
+          },
+          "completeEvent": "canon.complete",
+          "envelope": true,
+          "problemEvent": "canon.problem",
+          "problems": [],
+          "version": 1
+        }
+      }
+    },
     "/nested/{item_id}": {
       "get": {
         "operationId": "nested_events",
@@ -256,19 +578,185 @@
           },
           "422": {
             "content": {
-              "application/json": {
+              "application/problem+json": {
                 "schema": {
-                  "$ref": "#/components/schemas/HTTPValidationError"
+                  "$ref": "#/components/schemas/RequestValidationProblem"
                 }
               }
             },
-            "description": "Validation Error"
+            "description": "Request validation failed"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
           }
         },
         "summary": "Nested Events",
         "tags": [
           "fixtures"
         ]
+      }
+    },
+    "/updates": {
+      "get": {
+        "operationId": "runs.events",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "fail",
+            "required": false,
+            "schema": {
+              "default": false,
+              "title": "Fail",
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "oneOf": [
+                    {
+                      "properties": {
+                        "data": {
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "$ref": "#/components/schemas/RunUpdate"
+                          },
+                          "type": "string"
+                        },
+                        "event": {
+                          "not": {
+                            "pattern": "^canon\\."
+                          },
+                          "type": "string"
+                        },
+                        "id": {
+                          "type": "string"
+                        },
+                        "retry": {
+                          "minimum": 0,
+                          "type": "integer"
+                        }
+                      },
+                      "required": [
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "anyOf": [
+                              {
+                                "$ref": "#/components/schemas/CanonInternalServerErrorEmbedded"
+                              }
+                            ]
+                          },
+                          "type": "string"
+                        },
+                        "event": {
+                          "const": "canon.problem",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "event",
+                        "data"
+                      ],
+                      "type": "object"
+                    },
+                    {
+                      "properties": {
+                        "data": {
+                          "contentMediaType": "application/json",
+                          "contentSchema": {
+                            "maxProperties": 0,
+                            "type": "object"
+                          },
+                          "type": "string"
+                        },
+                        "event": {
+                          "const": "canon.complete",
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "event",
+                        "data"
+                      ],
+                      "type": "object"
+                    }
+                  ]
+                }
+              }
+            },
+            "description": "Event stream of JSON events"
+          },
+          "422": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestValidationProblem"
+                }
+              }
+            },
+            "description": "Request validation failed"
+          },
+          "500": {
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InternalServerProblem"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "summary": "Events",
+        "x-canon-stream": {
+          "businessItemSchema": {
+            "properties": {
+              "data": {
+                "contentMediaType": "application/json",
+                "contentSchema": {
+                  "$ref": "#/components/schemas/RunUpdate"
+                },
+                "type": "string"
+              },
+              "event": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "retry": {
+                "minimum": 0,
+                "type": "integer"
+              }
+            },
+            "required": [
+              "data"
+            ],
+            "type": "object"
+          },
+          "completeEvent": "canon.complete",
+          "envelope": true,
+          "problemEvent": "canon.problem",
+          "problems": [],
+          "version": 1
+        }
       }
     }
   }

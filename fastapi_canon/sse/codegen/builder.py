@@ -232,6 +232,7 @@ def build_ir(  # noqa: C901, PLR0912, PLR0915 -- one branch per operation form
             if profile is not None:
                 if (
                     profile.get("version") != 1
+                    or not isinstance(profile.get("envelope", False), bool)
                     or profile.get("problemEvent") != "canon.problem"
                     or profile.get("completeEvent") != "canon.complete"
                 ):
@@ -261,6 +262,7 @@ def build_ir(  # noqa: C901, PLR0912, PLR0915 -- one branch per operation form
                     profile is not None,
                     tuple(problem_bindings),
                     tuple(http_problems.items()),
+                    envelope=bool(profile and profile.get("envelope")),
                 )
             )
     for keys, name in names:

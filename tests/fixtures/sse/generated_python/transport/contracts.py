@@ -6,22 +6,34 @@ from tests.fixtures.sse.generated_python.events import (
 )
 from tests.fixtures.sse.generated_python.models import (
     FixtureEventType,
-    HttpValidationError,
+    InternalServerProblem,
     MetadataLimits,
     MetadataMode,
     NestedEventsError,
     NestedEventsErrorBody,
     NestedEventsLabels,
     NestedEventsXTrace,
-    ValidationError,
-    ValidationErrorCtx,
+    RequestValidationProblem,
+    RequestValidationProblemIssuesItem,
+)
+from tests.fixtures.sse.generated_python.runs.events import (
+    RunFailed,
+    RunUpdate,
+    TokenDelta,
+)
+from tests.fixtures.sse.generated_python.runs.models import (
+    RunsEndError,
+    RunsEndErrorBody,
+    RunsEventsError,
+    RunsEventsErrorBody,
+    RunUpdateType,
 )
 
 __all__ = [
     "DoneEvent",
     "FixtureEvent",
     "FixtureEventType",
-    "HttpValidationError",
+    "InternalServerProblem",
     "Metadata",
     "MetadataLimits",
     "MetadataMode",
@@ -30,6 +42,14 @@ __all__ = [
     "NestedEventsErrorBody",
     "NestedEventsLabels",
     "NestedEventsXTrace",
-    "ValidationError",
-    "ValidationErrorCtx",
+    "RequestValidationProblem",
+    "RequestValidationProblemIssuesItem",
+    "RunFailed",
+    "RunUpdate",
+    "RunUpdateType",
+    "RunsEndError",
+    "RunsEndErrorBody",
+    "RunsEventsError",
+    "RunsEventsErrorBody",
+    "TokenDelta",
 ]

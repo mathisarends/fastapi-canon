@@ -9,6 +9,10 @@
     "src/models.ts",
     "src/operations.ts",
     "src/problems.ts",
+    "src/runs/client.ts",
+    "src/runs/events.ts",
+    "src/runs/index.ts",
+    "src/runs/models.ts",
     "src/transport/auth.ts",
     "src/transport/contracts.ts",
     "src/transport/fields.ts",
@@ -18,6 +22,8 @@
     "src/transport/sse/_root/index.ts",
     "src/transport/sse/client.ts",
     "src/transport/sse/index.ts",
+    "src/transport/sse/namespaces/runs/api.ts",
+    "src/transport/sse/namespaces/runs/index.ts",
     "src/transport/sse/transport/errors.ts",
     "src/transport/sse/transport/problem.ts",
     "src/transport/sse/transport/sse.ts",
@@ -27,15 +33,23 @@
   "generation": {
     "generator": "fastapi-canon",
     "generator_version": "0.52.0",
-    "schema_sha256": "34b0a7b121fcf2d1794ef71515e03ed9a4f93ad6d4e7766d25aff189cc0e0b2b",
+    "schema_sha256": "271b5039ebe3c00736d6a179534905e313272e5fce453cef59d6cf552e9a163e",
     "schema_hash_encoding": "canonical-json-v1",
     "target": "typescript",
     "python_http_client": null
   },
   "operations": {
+    "sse:runs.end": {
+      "route": "GET /end",
+      "client": "runs.end"
+    },
     "sse:nested_events": {
       "route": "GET /nested/{item_id}",
       "client": "nestedEvents"
+    },
+    "sse:runs.events": {
+      "route": "GET /updates",
+      "client": "runs.events"
     }
   }
 }

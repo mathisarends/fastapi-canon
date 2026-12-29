@@ -1,4 +1,10 @@
 from .client import Client
-from .runtime import EventStreamError, EventStreamParseError, RequestOptions
+from .runtime import Event, EventStreamError, EventStreamParseError, RequestOptions
 
-__all__ = ["Client", "EventStreamError", "EventStreamParseError", "RequestOptions"]
+__all__ = [
+    "Client",
+    "Event",
+    "EventStreamError",
+    "EventStreamParseError",
+    "RequestOptions",
+]

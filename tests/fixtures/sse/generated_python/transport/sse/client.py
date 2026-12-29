@@ -6,6 +6,7 @@ from types import TracebackType
 import httpx
 
 from ._root.api import Api as _Root
+from .namespaces.runs.api import RunsApi
 from .runtime import OpenStream, Transport
 
 
@@ -25,6 +26,7 @@ class Client(_Root):
             open_stream=open_stream,
         )
         super().__init__(self._transport)
+        self.runs = RunsApi(self._transport)
 
     async def aclose(self) -> None:
         await self._transport.aclose()

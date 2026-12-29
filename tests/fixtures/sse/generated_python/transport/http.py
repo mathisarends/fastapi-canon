@@ -13,7 +13,8 @@ from pydantic import ValidationError
 
 from .auth import AuthContext, AuthSession, ClientAuth
 from .options import DEFAULT, UNSET, Response, Timeout, adapter, parameter
-from .problem import PROBLEMS, ApiError, HttpError, ProtocolError, TransportError
+from .problem import ApiError, HttpError, ProtocolError, TransportError
+from .registry import PROBLEMS
 from .sse.runtime import DEFAULT_TIMEOUT
 
 

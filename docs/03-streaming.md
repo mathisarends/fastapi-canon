@@ -37,6 +37,47 @@ Every stream ends with `canon.complete` or `canon.problem`, so clients can tell 
 For event IDs or names, annotate `AsyncIterator[RunEvent | ServerSentEvent]` and yield
 `ServerSentEvent(data=event, id=event.run_id)` from `fastapi.sse`.
 
+## Read IDs and event names in generated clients
+
+```python
+from typing import Annotated
+
+from pydantic import Field
+
+from fastapi_canon import Event
+
+type RunUpdate = Annotated[TokenDelta | RunFailed, Field(discriminator="type")]
+
+
+@router.get("/{run_id}/updates", response_class=EventSourceResponse, requires=open_run)
+async def updates(run: Inject[Run]) -> AsyncIterator[Event[RunUpdate]]:
+    async for item in run.follow():
+        yield Event(data=item.payload, event=item.payload.type, id=item.position)
+```
+
+```python
+async for frame in client.runs.updates(run_id=run_id):
+    if isinstance(frame.data, TokenDelta):
+        print(frame.data.text)
+    if frame.id is not None:
+        save_position(frame.id)
+```
+
+```ts
+for await (const frame of client.runs.updates({ runId })) {
+  if (frame.data.type === "token.delta") console.log(frame.data.text);
+  if (frame.id != null) savePosition(frame.id);
+}
+```
+
+| Frame | Meaning |
+| --- | --- |
+| No `id:` | `None` or `undefined`. Keep the saved cursor. |
+| Empty `id:` | `""`. Clear the saved cursor. |
+| `event: run.failed` | Business data. Only `canon.*` names are reserved. |
+
+`AsyncIterator[T]` keeps payload-only clients. Clients neither reconnect nor replay events.
+
 ## Check before you stream
 
 The generator runs **after** the response has started. Put checks in a

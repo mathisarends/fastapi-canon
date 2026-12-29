@@ -15,14 +15,44 @@ interface Shape {
 const roots = new Map<string, number>([
   [
     "[\"event\",\"nested_events\",\"\"]",
-    1
+    32
+  ],
+  [
+    "[\"event\",\"runs.events\",\"\"]",
+    46
   ]
 ]);
 const shapes: Readonly<Record<number, Shape>> = {
-  "1": {
+  "29": {
+    "fields": [
+      [
+        "count",
+        "count",
+        30,
+        true
+      ],
+      [
+        "type",
+        "type",
+        31,
+        true
+      ]
+    ],
+    "kind": "object"
+  },
+  "30": {
+    "kind": "integer"
+  },
+  "31": {
+    "values": [
+      "done"
+    ],
+    "kind": "string"
+  },
+  "32": {
     "one": [
-      2,
-      15
+      33,
+      29
     ],
     "tag": [
       "type",
@@ -30,142 +60,188 @@ const shapes: Readonly<Record<number, Shape>> = {
       [
         [
           "done",
-          15
+          29
         ],
         [
           "nested",
-          2
+          33
         ]
       ]
     ]
   },
-  "2": {
+  "33": {
     "fields": [
       [
         "children",
         "children",
-        3,
+        34,
         false
       ],
       [
         "external-id",
         "externalId",
-        4,
+        35,
         true
       ],
       [
         "metadata",
         "metadata",
-        5,
+        36,
         true
       ],
       [
         "type",
         "type",
-        14,
+        45,
         true
       ]
     ],
     "kind": "object"
   },
-  "3": {
-    "items": 2,
+  "34": {
+    "items": 33,
     "kind": "array"
   },
-  "4": {
+  "35": {
     "kind": "string"
   },
-  "5": {
+  "36": {
     "fields": [
       [
         "labels",
         "labels",
-        6,
+        37,
         true
       ],
       [
         "limits",
         "limits",
-        8,
+        39,
         true
       ],
       [
         "mode",
         "mode",
-        10,
+        41,
         false
       ],
       [
         "note",
         "note",
-        11,
+        42,
         false
       ]
     ],
     "kind": "object"
   },
-  "6": {
-    "items": 7,
+  "37": {
+    "items": 38,
     "kind": "array"
   },
-  "7": {
+  "38": {
     "kind": "string"
   },
-  "8": {
-    "dictionary": 9,
+  "39": {
+    "dictionary": 40,
     "kind": "object"
   },
-  "9": {
+  "40": {
     "kind": "integer"
   },
-  "10": {
+  "41": {
     "values": [
       "fast",
       "full"
     ],
     "kind": "string"
   },
-  "11": {
+  "42": {
     "one": [
-      12,
-      13
+      43,
+      44
     ]
   },
-  "12": {
+  "43": {
     "kind": "string"
   },
-  "13": {
+  "44": {
     "kind": "null"
   },
-  "14": {
+  "45": {
     "values": [
       "nested"
     ],
     "kind": "string"
   },
-  "15": {
+  "46": {
+    "one": [
+      47,
+      50
+    ],
+    "tag": [
+      "type",
+      "type",
+      [
+        [
+          "run.failed",
+          50
+        ],
+        [
+          "token.delta",
+          47
+        ]
+      ]
+    ]
+  },
+  "47": {
     "fields": [
       [
-        "count",
-        "count",
-        16,
+        "token-text",
+        "tokenText",
+        48,
         true
       ],
       [
         "type",
         "type",
-        17,
+        49,
         true
       ]
     ],
     "kind": "object"
   },
-  "16": {
-    "kind": "integer"
+  "48": {
+    "kind": "string"
   },
-  "17": {
+  "49": {
     "values": [
-      "done"
+      "token.delta"
+    ],
+    "kind": "string"
+  },
+  "50": {
+    "fields": [
+      [
+        "reason",
+        "reason",
+        51,
+        true
+      ],
+      [
+        "type",
+        "type",
+        52,
+        true
+      ]
+    ],
+    "kind": "object"
+  },
+  "51": {
+    "kind": "string"
+  },
+  "52": {
+    "values": [
+      "run.failed"
     ],
     "kind": "string"
   }

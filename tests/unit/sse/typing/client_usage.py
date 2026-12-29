@@ -1,8 +1,10 @@
 """Intentional type errors asserted by test_python_typing.py."""
 
-from typing import assert_never
+from typing import assert_never, assert_type
 
 from examples.sse.agent_runs.generated_python import Client, RunEventType
+from tests.fixtures.sse.generated_python import Client as FixtureClient, Event
+from tests.fixtures.sse.generated_python.runs import RunFailed, RunUpdate, TokenDelta
 
 
 async def valid_usage(client: Client) -> None:
@@ -25,3 +27,15 @@ async def invalid_usage(client: Client) -> None:
     async for event in client.stream_run_events(run_id="demo"):
         if event.type == RunEventType.TOKEN_DELTA:
             print(event.run_id)  # pyright: ignore[reportAttributeAccessIssue, reportUnknownMemberType, reportUnknownArgumentType]  # token events have no run_id
+
+
+async def typed_frames(client: FixtureClient) -> None:
+    async for frame in client.runs.events():
+        assert_type(frame, Event[RunUpdate])
+        assert_type(frame.id, str | None)
+        assert_type(frame.event, str | None)
+        if isinstance(frame.data, TokenDelta):
+            assert_type(frame.data.token_text, str)
+        else:
+            assert_type(frame.data, RunFailed)
+            assert_type(frame.data.reason, str)
