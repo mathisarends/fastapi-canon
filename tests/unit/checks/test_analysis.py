@@ -1713,3 +1713,31 @@ def endpoint(): work()
         "from api import Missing\ndef work(): raise Missing()\n", encoding="utf-8"
     )
     assert codes(analyze_error_contracts([tmp_path])) == ["CAN001"]
+
+
+def test_problem_category_in_declaration_and_catalog(tmp_path: Path) -> None:
+    report = analyze(
+        tmp_path,
+        """
+from fastapi_canon import Router
+from fastapi_canon.error import NotFound as MissingMapping
+
+class RunMissingError(Exception): pass
+missing = MissingMapping(RunMissingError)
+router = Router()
+
+@router.get("/one", raises=[missing])
+def one() -> None:
+    raise RunMissingError()
+
+@router.get("/two")
+def two() -> None:
+    raise RunMissingError()
+
+@router.get("/inline", raises=[MissingMapping(RunMissingError)])
+def three() -> None:
+    raise RunMissingError()
+""",
+    )
+    assert codes(report) == ["CAN001"]
+    assert "api.missing" in report.operations[1].diagnostics[0].message
