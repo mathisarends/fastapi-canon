@@ -44,11 +44,14 @@ def stream_transport(
         models=models,
     )
     transports.files["models.py"] = files.pop("models.py")
-    files["__init__.py"] = """from .client import Client
-from .runtime import EventStreamError, EventStreamParseError, RequestOptions
-
-__all__ = ["Client", "EventStreamError", "EventStreamParseError", "RequestOptions"]
-"""
+    if any(operation.envelope for operation in contract.operations):
+        transports.flags.add("sse_envelope")
+    exports = _stream_exports(transports.flags)
+    files["__init__.py"] = (
+        "from .client import Client\n"
+        f"from .runtime import {', '.join(exports)}\n\n"
+        f"__all__ = {['Client', *exports]!r}\n"
+    )
     files.pop("problem.py", None)
     for name, text in files.items():
         if name == "runtime.py":
@@ -89,7 +92,7 @@ def protocol_exports(
     if "webrtc" in flags:
         groups["webrtc"] = ("SignalingPeer", *webrtc_errors)
     if "sse" in flags:
-        groups["sse"] = ("RequestOptions", "EventStreamError", "EventStreamParseError")
+        groups["sse"] = _stream_exports(flags)
     if "websocket" in flags:
         groups["websocket"] = (
             "WebSocketOptions",
@@ -100,3 +103,8 @@ def protocol_exports(
             "WebSocketStreamValidationError",
         )
     return groups
+
+
+def _stream_exports(flags: Set[str]) -> tuple[str, ...]:
+    names = ("EventStreamError", "EventStreamParseError", "RequestOptions")
+    return ("Event", *names) if "sse_envelope" in flags else names

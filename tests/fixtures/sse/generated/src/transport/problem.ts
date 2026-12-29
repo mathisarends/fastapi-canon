@@ -119,6 +119,11 @@ export class ProtocolError extends ApiError {
   }
 }
 
+const httpProblems = new Map<string, [string, number, string[]]>([
+  ["urn:fastapi-canon:problem/internal_error", ["internal_error", 500, []]],
+  ["urn:fastapi-canon:problem/validation_error", ["validation_error", 422, ["issues"]]],
+]);
+
 export function parseProblem(
   value: unknown,
   embedded = false,
@@ -150,6 +155,21 @@ export function parseProblem(
     throw new ProtocolError("Problem status differs from HTTP response");
   }
   const uri = p.type === "about:blank" ? `about:blank#${p.code}` : p.type;
+  if (httpStatus !== undefined) {
+    const binding = httpProblems.get(uri);
+    if (binding) {
+      const [code, status, required] = binding;
+      if (
+        p.code !== code ||
+        httpStatus !== status ||
+        required.some((key) => !Object.prototype.hasOwnProperty.call(p, key)) ||
+        (code === "validation_error" &&
+          (!Array.isArray(p.issues) || !p.issues.every(isIssue)))
+      ) {
+        throw new ProtocolError("Invalid declared HTTP problem");
+      }
+    }
+  }
   return decodeFields("problem", uri, p) as Problem;
 }
 

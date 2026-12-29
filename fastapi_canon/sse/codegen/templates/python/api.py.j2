@@ -55,7 +55,7 @@ class {{ class_name }}:
         body: {{ operation.body.type | py_type }}{{ ' | None = None' if not operation.body.required else '' }},
 {% endif %}
         options: RequestOptions | None = None,
-    ) -> AsyncGenerator[{{ operation.event | py_type }}, None]:
+    ) -> AsyncGenerator[{% if operation.envelope %}Event[{{ operation.event | py_type }}]{% else %}{{ operation.event | py_type }}{% endif %}, None]:
         """
 {% for line in (operation | operation_doc).splitlines() %}
 {{ '        ' + line if line else '' }}
@@ -88,6 +88,11 @@ class {{ class_name }}:
             self._{{ operation.operation_id | snake }}_event_adapter,
             operation_id={{ operation.operation_id | repr }},
             canon_stream={{ operation.canon_stream }},
+{% if operation.envelope %}
+            decode=lambda data, event, event_id: Event(data=data, event=event, id=event_id),
+{% else %}
+            decode=lambda data, _event, _event_id: data,
+{% endif %}
             problem_adapters=self._{{ operation.operation_id | snake }}_problem_adapters,
 {% if operation.http_problems %}
             http_problem_adapters=self._{{ operation.operation_id | snake }}_http_problem_adapters,

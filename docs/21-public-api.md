@@ -30,6 +30,7 @@ from fastapi_canon import (
     CanonResponse,
     Error,
     ErrorOptions,
+    Event,
     ResponseHeaders,
 )
 ```

@@ -6,6 +6,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Regenerate SSE clients with `fastapi-canon generate`. For endpoints changed
+to `Event[T]`, read the payload from `event.data` and metadata from
+`event.event` and `event.id`. Keep `AsyncIterator[T]` for payload-only clients.
+
 Run `fastapi-canon check errors src` for typed gate factories. Declare newly
 reported failures in `raises=` and remove obsolete `CAN003` reviews.
 

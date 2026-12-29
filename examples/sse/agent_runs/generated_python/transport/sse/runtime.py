@@ -30,6 +30,13 @@ _LINE_END = re.compile(r"\r\n|\r|\n")
 DEFAULT_TIMEOUT = httpx.Timeout(None, connect=10.0)
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Event[T]:
+    data: T
+    event: str | None = None
+    id: str | None = None
+
+
 class EventStreamError(ProtocolError):
     code = "event_stream_error"
 
@@ -124,29 +131,29 @@ def set_header(
 
 
 async def iter_sse(response: httpx.Response) -> AsyncGenerator[str, None]:
-    async for _, payload in _iter_frames(response):
-        yield payload
+    async for frame in _iter_frames(response):
+        yield frame.data
 
 
 async def _iter_frames(
     response: httpx.Response, *, strict: bool = False
-) -> AsyncGenerator[tuple[str, str], None]:
+) -> AsyncGenerator[Event[str], None]:
     decoder = codecs.getincrementaldecoder("utf-8-sig")("strict")
     # Fragments of the current unterminated line, joined once it ends.
     pending: list[str] = []
     data: list[str] = []
     skip_lf = False
-    event = ""
+    event: str | None = None
+    event_id: str | None = None
 
-    def accept_line(current: str) -> tuple[str, str] | None:
-        nonlocal data, event
+    def accept_line(current: str) -> Event[str] | None:
+        nonlocal data, event, event_id
         if not current:
-            if not data:
-                event = ""
-                return None
-            payload, data = "\n".join(data), []
-            name, event = event, ""
-            return name, payload
+            frame = (
+                Event(data="\n".join(data), event=event, id=event_id) if data else None
+            )
+            data, event, event_id = [], None, None
+            return frame
         field, _, value = current.partition(":")
         if value.startswith(" "):
             value = value[1:]
@@ -154,6 +161,8 @@ async def _iter_frames(
             data.append(value)
         elif field == "event":
             event = value
+        elif field == "id" and "\x00" not in value:
+            event_id = value
         return None
 
     async for chunk in response.aiter_bytes():
@@ -184,7 +193,7 @@ async def _iter_frames(
     if line := "".join(pending):
         accept_line(line)
     if data and not strict:
-        yield event, "\n".join(data)
+        yield Event(data="\n".join(data), event=event, id=event_id)
 
 
 type OpenStream = Callable[..., AbstractAsyncContextManager[httpx.Response]]
@@ -210,12 +219,13 @@ class Transport:
         if self.owns_client:
             await self.http_client.aclose()
 
-    async def stream[T](
+    async def stream[T, Result](
         self,
         path: str,
         method: str,
         adapter: TypeAdapter[T],
         *,
+        decode: Callable[[T, str | None, str | None], Result],
         operation_id: str | None = None,
         canon_stream: bool = False,
         problem_adapters: Mapping[str, TypeAdapter[Any]] | None = None,
@@ -224,7 +234,7 @@ class Transport:
         headers: Mapping[str, str],
         body: bytes | None = None,
         options: RequestOptions | None = None,
-    ) -> AsyncGenerator[T, None]:
+    ) -> AsyncGenerator[Result, None]:
         discriminator: str | None = None
         known_tags: frozenset[str] = frozenset()
         if options and options.unknown_events not in {"error", "ignore"}:
@@ -279,8 +289,9 @@ class Transport:
                     raise EventStreamError(
                         f"Expected text/event-stream, received {media!r}"
                     )
-                async for event, payload in _iter_frames(response, strict=canon_stream):
-                    if canon_stream and event.startswith("canon."):
+                async for frame in _iter_frames(response, strict=canon_stream):
+                    event, payload = frame.event, frame.data
+                    if canon_stream and event and event.startswith("canon."):
                         if event == "canon.complete":
                             try:
                                 complete = _JSON_ADAPTER.validate_json(payload)
@@ -317,7 +328,7 @@ class Transport:
                             raise ProblemError(problem)
                         raise EventStreamError("Unknown Canon control event")
                     try:
-                        yield adapter.validate_json(payload)
+                        yield decode(adapter.validate_json(payload), event, frame.id)
                     except ValidationError as exc:
                         if discriminator is not None:
                             try:

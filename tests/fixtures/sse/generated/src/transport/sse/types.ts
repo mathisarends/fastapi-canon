@@ -9,7 +9,7 @@ export const FixtureEventType = {
   NESTED: "nested",
 } as const;
 export type FixtureEventType = (typeof FixtureEventType)[keyof typeof FixtureEventType];
-export type HttpValidationError = import("../contracts.ts").HttpValidationError;
+export type InternalServerProblem = import("../contracts.ts").InternalServerProblem;
 export type Metadata = import("../contracts.ts").Metadata;
 export const MetadataMode = {
   FAST: "fast",
@@ -17,4 +17,12 @@ export const MetadataMode = {
 } as const;
 export type MetadataMode = (typeof MetadataMode)[keyof typeof MetadataMode];
 export type NestedEvent = import("../contracts.ts").NestedEvent;
-export type ValidationError = import("../contracts.ts").ValidationError;
+export type RequestValidationProblem = import("../contracts.ts").RequestValidationProblem;
+export type RunFailed = import("../contracts.ts").RunFailed;
+export type RunUpdate = import("../contracts.ts").RunUpdate;
+export const RunUpdateType = {
+  RUN_FAILED: "run.failed",
+  TOKEN_DELTA: "token.delta",
+} as const;
+export type RunUpdateType = (typeof RunUpdateType)[keyof typeof RunUpdateType];
+export type TokenDelta = import("../contracts.ts").TokenDelta;

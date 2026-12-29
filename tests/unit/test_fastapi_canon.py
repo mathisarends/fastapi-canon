@@ -16,6 +16,7 @@ APPLICATION_NAMES = {
     "Composition",
     "Error",
     "ErrorOptions",
+    "Event",
     "Feature",
     "Gate",
     "Inject",
