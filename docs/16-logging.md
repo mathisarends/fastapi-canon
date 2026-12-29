@@ -20,8 +20,12 @@ async def tasks() -> list[str]:
     return []
 ```
 
-Each request shares a `request_id`, returned in `X-Request-ID`. An active span adds
-`trace_id` and `span_id`.
+| Scope | Log fields |
+| --- | --- |
+| HTTP request | `request_id`, returned in `X-Request-ID` |
+| WebSocket, including FastAPI routes and middleware | One `connection_id` per connection |
+| Canon WebSocket call | The same `connection_id` and a fresh `request_id` |
+| Active span | `trace_id` and `span_id` |
 
 ## Share configuration across packages
 
