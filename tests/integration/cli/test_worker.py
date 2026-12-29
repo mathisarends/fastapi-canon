@@ -133,6 +133,8 @@ def test_a_failed_listener_ends_the_worker_with_exit_code_one(project: Path) -> 
         output, _ = process.communicate()
     assert process.returncode == 1
     assert "broker disconnected" in output
+    assert output.count('"level":"error"') == 1
+    assert '"event":"job.failed"' in output
     assert '"service":"failing"' in output
     assert "feature stopped" in output
     assert "Uvicorn" not in output

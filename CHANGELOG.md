@@ -2,6 +2,16 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+Match job outcomes on `fastapi_canon.operations.jobs`. Keep using
+`fastapi_canon.operations` for stream and MCP records. Read the traceback
+from `exception` on `job.failed` and remove alerts on the duplicate periodic
+task, consumer and listener messages. Failures before a run starts still use
+`fastapi_canon.composition.background`.
+
 ## 0.52.0 - 2026-12-28
 
 ### Breaking changes
@@ -16,7 +26,8 @@ Read [structured logs](docs/16-logging.md) from stderr. Set
 records or set your own version in `Logging(fields=...)`.
 
 Count HTTP requests using `fastapi_canon.access`. Filter `fastapi_canon.operations`
-separately for stream, MCP and job outcomes. Remove duplicate FastMCP console
+separately for stream, MCP and job outcomes, including `job.completed` after
+each successful run. Remove duplicate FastMCP console
 configuration. Use `RequestLogging(enabled=False)` to keep request IDs alone.
 Set `Telemetry(logs=True)` to keep native OpenTelemetry log collection.
 Match server and worker lifecycle records by `service.started`, `service.stopped`,

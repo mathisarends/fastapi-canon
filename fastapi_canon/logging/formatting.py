@@ -11,6 +11,7 @@ from structlog.typing import EventDict, Processor, WrappedLogger
 from fastapi_canon.service import Service
 
 from .config import LoggingConfig, Redaction
+from .jobs import JOB_LOGGER
 from .tracing import trace_fields
 
 APPLICATION_LOGGER = "fastapi_canon.app"
@@ -72,7 +73,11 @@ def _formatter(
 
     def add_fields(logger: WrappedLogger, method: str, event: EventDict) -> EventDict:
         record: logging.LogRecord = event["_record"]
-        if record.name in {"fastapi_canon.access", "fastapi_canon.operations"}:
+        if record.name in {
+            "fastapi_canon.access",
+            "fastapi_canon.operations",
+            JOB_LOGGER,
+        }:
             return access(logger, method, event)
         event["event"] = _server_event(record, event["event"])
         return allowed(logger, method, event)

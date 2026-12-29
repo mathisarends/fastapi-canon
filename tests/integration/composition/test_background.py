@@ -236,7 +236,9 @@ async def test_standalone_task_failure_cancels_siblings() -> None:
     assert stopped.is_set()
 
 
-async def test_embedded_task_failure_restarts_it_and_keeps_the_app_running() -> None:
+async def test_embedded_task_failure_restarts_it_and_keeps_the_app_running(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     background = Background()
     restarted = asyncio.Event()
     starts: list[str] = []
@@ -256,15 +258,24 @@ async def test_embedded_task_failure_restarts_it_and_keeps_the_app_running() -> 
         restarted.set()
 
     feature = Feature(name="listeners", providers=[Services])
-    app = Composition(features=[feature], background=[background]).build(FastAPI())
+    app = Composition(
+        service="api", logging=Logging(), features=[feature], background=[background]
+    ).build(FastAPI())
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         await restarted.wait()
         assert closed == []
     assert starts == ["service", "service"]
     assert closed == ["service"]
+    failed, completed = map(json.loads, capsys.readouterr().err.splitlines())
+    assert failed["event"] == "job.failed"
+    assert "RuntimeError: disconnected" in failed["exception"]
+    assert completed["event"] == "job.completed"
+    assert failed["job_id"] != completed["job_id"]
 
 
-async def test_failed_item_does_not_delay_the_next_claim() -> None:
+async def test_failed_item_does_not_delay_the_next_claim(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     background = Background()
     pending = ["invalid", "valid"]
     handled = asyncio.Event()
@@ -281,9 +292,13 @@ async def test_failed_item_does_not_delay_the_next_claim() -> None:
     app = Composition(background=[background]).build(FastAPI())
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await handled.wait()
+    assert caplog.messages == [f"Consumer {handle.__qualname__} failed"]
+    assert caplog.records[0].exc_info is not None
 
 
-async def test_failed_claim_backs_off_until_a_wakeup() -> None:
+async def test_failed_claim_backs_off_until_a_wakeup(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
     background = Background()
     wakeup = asyncio.Event()
     failed = asyncio.Event()
@@ -301,7 +316,9 @@ async def test_failed_claim_backs_off_until_a_wakeup() -> None:
     async def handle(item: int) -> None:
         handled.set()
 
-    app = Composition(background=[background]).build(FastAPI())
+    app = Composition(service="jobs", logging=Logging(), background=[background]).build(
+        FastAPI()
+    )
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await failed.wait()
         for _ in range(20):
@@ -309,6 +326,11 @@ async def test_failed_claim_backs_off_until_a_wakeup() -> None:
         assert claims == [0]
         wakeup.set()
         await handled.wait()
+    failure, completed = map(json.loads, capsys.readouterr().err.splitlines())
+    assert failure["event"] == f"Consumer {handle.__qualname__} failed"
+    assert "ConnectionError: queue unavailable" in failure["exception"]
+    assert completed["event"] == "job.completed"
+    assert failure["job_id"] != completed["job_id"]
 
 
 async def test_generator_source_settles_items_after_the_handler_scope() -> None:
@@ -839,14 +861,15 @@ async def test_each_claimed_item_logs_with_its_own_fields_until_it_settles(
         "run.started",
         "run.settled",
         "job.failed",
-        f"Consumer {execute.__qualname__} failed",
     ]
     assert [record["event"] for record in second] == [
         "run.started",
         "run.settled",
         "job.completed",
     ]
-    assert first[2]["outcome"] == "error" and "exception" not in first[2]
+    assert first[2]["outcome"] == "error" and first[2]["duration_ms"] >= 0
+    assert "RuntimeError: run failed" in first[2]["exception"]
+    assert first[2]["logger"] == second[2]["logger"] == "fastapi_canon.operations.jobs"
     assert second[2]["outcome"] == "ok" and second[2]["duration_ms"] >= 0
     assert len(records) == len(first) + len(second)
     assert {record["job_name"] for record in records} == {execute.__qualname__}
@@ -881,15 +904,42 @@ async def test_each_pass_logs_in_a_fresh_context_including_its_failure(
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await finished.wait()
     records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
-    started, failure, failed, restarted, cancelled = [
-        r for r in records if "job_id" in r
-    ]
+    started, failure, restarted, cancelled = [r for r in records if "job_id" in r]
     assert failure["event"] == "job.failed" and failure["job_id"] == started["job_id"]
     assert cancelled["event"] == "job.cancelled"
     assert cancelled["job_id"] == restarted["job_id"]
-    assert failed["event"] == f"Periodic task {reconcile.__qualname__} failed"
-    assert started["job_id"] == failed["job_id"] != restarted["job_id"]
-    assert failed["stale"] is True and "stale" not in restarted
+    assert "RuntimeError: temporary failure" in failure["exception"]
+    assert failure["level"] == "error" and failure["outcome"] == "error"
+    assert started["job_id"] != restarted["job_id"]
+    assert failure["stale"] is True and "stale" not in restarted
+
+
+async def test_job_level_leaves_other_operation_records_visible(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    background = Background()
+    finished = asyncio.Event()
+    wakeup = asyncio.Event()
+    attempts = iter((False, True))
+
+    @background.every(seconds=60, wakeup=lambda: wakeup)
+    async def poll() -> None:
+        if not next(attempts):
+            wakeup.set()
+            raise RuntimeError("offline")
+        finished.set()
+
+    logs = Logging(overrides={"fastapi_canon.operations.jobs": "WARNING"})
+    app = Composition(service="api", logging=logs, background=[background]).build(
+        FastAPI()
+    )
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await finished.wait()
+        logging.getLogger("fastapi_canon.operations").info("sse.stream.completed")
+    failure, stream = map(json.loads, capsys.readouterr().err.splitlines())
+    assert stream["event"] == "sse.stream.completed"
+    assert failure["event"] == "job.failed"
+    assert "RuntimeError: offline" in failure["exception"]
 
 
 class UploadArrived(asyncio.Event):

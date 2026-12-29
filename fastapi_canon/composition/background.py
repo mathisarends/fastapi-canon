@@ -421,14 +421,15 @@ class _Job:
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown
     ) -> None:
         while not shutdown.stopping:
-            with jobs.job_context(self.name):
+            with jobs.job_context(self.name) as run:
                 try:
-                    await self._start(container, shutdown)
+                    await self._start(container, shutdown, run)
                 except Exception:
-                    with shutdown.task():
+                    if not run.finish("error"):
                         logger.exception(
                             "Background listener %s failed and restarts", self.name
                         )
+                    with shutdown.task():
                         await asyncio.sleep(_RESTART_DELAY_SECONDS)
                 else:
                     return
@@ -440,21 +441,22 @@ class _Job:
         *,
         worker_exit: WorkerExit,
     ) -> None:
-        with jobs.job_context(self.name):
+        with jobs.job_context(self.name) as run:
             try:
-                await self._start(container, shutdown)
+                await self._start(container, shutdown, run)
             except Exception:
-                logger.exception(
-                    "Background listener %s failed and stops the worker", self.name
-                )
+                if not run.finish("error"):
+                    logger.exception(
+                        "Background listener %s failed and stops the worker", self.name
+                    )
                 if not shutdown.stopping:
                     worker_exit.request()
 
     async def run(
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown
     ) -> None:
-        with jobs.job_context(self.name):
-            await self._start(container, shutdown)
+        with jobs.job_context(self.name) as run:
+            await self._start(container, shutdown, run)
 
     async def invoke_scoped(
         self, container: AsyncContainer | None, *args: object
@@ -466,12 +468,15 @@ class _Job:
                 await self.handler.invoke(scoped, *args)
 
     async def _start(
-        self, container: AsyncContainer | None, shutdown: BackgroundShutdown
+        self,
+        container: AsyncContainer | None,
+        shutdown: BackgroundShutdown,
+        run: jobs.JobRun,
     ) -> None:
         with shutdown.task():
             if self.delay_seconds is None:
-                with jobs.execution():
-                    await self.handler.invoke(container)
+                run.start()
+                await self.handler.invoke(container)
                 return
             signal = asyncio.Event()
             if self.wakeup is not None:
@@ -498,12 +503,14 @@ class _Job:
         assert self.delay_seconds is not None
         while not shutdown.stopping:
             signal.clear()
-            with jobs.job_context(self.name):
+            with jobs.job_context(self.name) as run:
                 try:
-                    with shutdown.operation(), jobs.execution():
+                    with shutdown.operation():
+                        run.start()
                         await self.invoke_scoped(container)
                 except Exception:
-                    logger.exception("Periodic task %s failed", self.name)
+                    if not run.finish("error"):
+                        logger.exception("Periodic task %s failed", self.name)
             if not shutdown.stopping:
                 await _wait(signal, self.delay_seconds)
 
@@ -533,14 +540,17 @@ class _Pump:
     async def run(self, source: Invocation, delay_seconds: float) -> None:
         with self._shutdown.task():
             while not self._shutdown.stopping:
-                with jobs.job_context(self._job.name):
+                with jobs.job_context(self._job.name) as run:
                     try:
-                        await self._deliver(source, delay_seconds)
+                        await self._deliver(source, delay_seconds, run)
                     except Exception:
-                        logger.exception("Consumer %s failed", self._job.name)
+                        if not run.finish("error"):
+                            logger.exception("Consumer %s failed", self._job.name)
                 await asyncio.sleep(0)
 
-    async def _deliver(self, source: Invocation, delay_seconds: float) -> None:
+    async def _deliver(
+        self, source: Invocation, delay_seconds: float, run: jobs.JobRun
+    ) -> None:
         async with AsyncExitStack() as release, AsyncExitStack() as stack:
             async with self._lock:
                 if self._idle:
@@ -552,7 +562,7 @@ class _Pump:
                 if item is None:
                     return
                 release.enter_context(self._shutdown.operation())
-                release.enter_context(jobs.execution())
+                run.start()
                 if self._job.key is not None:
                     key = self._job.key(item)
                     if key in self._busy:
