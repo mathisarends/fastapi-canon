@@ -6,6 +6,7 @@ from uuid import uuid4
 
 type _Isolate = Callable[..., AbstractContextManager[None]]
 
+JOB_LOGGER = "fastapi_canon.operations.jobs"
 _active: _Isolate | None = None
 
 
@@ -19,37 +20,48 @@ def correlated_jobs(isolate: _Isolate) -> Iterator[None]:
         _active = None
 
 
-def job_context(name: str) -> AbstractContextManager[None]:
-    if _active is None:
-        return nullcontext()
-    return _active(job_name=name, job_id=uuid4().hex)
+class JobRun:
+    def __init__(self) -> None:
+        self._started: float | None = None
 
+    def start(self) -> None:
+        if _active is not None:
+            self._started = perf_counter()
 
-@contextmanager
-def execution() -> Iterator[None]:
-    if _active is None:
-        yield
-        return
-    started = perf_counter()
-    outcome = "cancelled"
-    try:
-        yield
-    except Exception:
-        outcome = "error"
-        raise
-    else:
-        outcome = "ok"
-    finally:
+    def finish(self, outcome: str) -> bool:
+        if self._started is None:
+            return False
+        duration_ms = round((perf_counter() - self._started) * 1000, 2)
+        self._started = None
         event = {
             "ok": "job.completed",
             "error": "job.failed",
             "cancelled": "job.cancelled",
         }
-        logging.getLogger("fastapi_canon.operations").log(
+        logging.getLogger(JOB_LOGGER).log(
             logging.ERROR if outcome == "error" else logging.INFO,
             event[outcome],
-            extra={
-                "outcome": outcome,
-                "duration_ms": round((perf_counter() - started) * 1000, 2),
-            },
+            exc_info=outcome == "error",
+            extra={"outcome": outcome, "duration_ms": duration_ms},
         )
+
+        return True
+
+
+@contextmanager
+def job_context(name: str) -> Iterator[JobRun]:
+    context = (
+        nullcontext() if _active is None else _active(job_name=name, job_id=uuid4().hex)
+    )
+    run = JobRun()
+    with context:
+        outcome = "cancelled"
+        try:
+            yield run
+        except Exception:
+            outcome = "error"
+            raise
+        else:
+            outcome = "ok"
+        finally:
+            run.finish(outcome)

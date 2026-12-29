@@ -65,6 +65,7 @@ def connected(attempt: int) -> None:
 | `include_extra=["attempt"]` | Keep these `extra=` fields of Python logs |
 | `exclusive=True` | Detach existing handlers |
 | `stream="stdout"` | Write logs to stdout |
+| `overrides={"fastapi_canon.operations.jobs": "WARNING"}` | Hide `job.completed` and `job.cancelled` across jobs. Keep failures, stream and MCP events. |
 
 `exclude_success` matches route templates of 2xx responses. `RequestLogging(enabled=False)`
 keeps IDs without emitting request records.
@@ -141,7 +142,7 @@ Trace exporters stay unfiltered. In your own structlog pipeline, put
 | `websocket.request`, `websocket.connection` | `ok`, `error`, `rejected`, `cancelled` | `connection_id`, `duration_ms`, `operation` |
 | `sse.stream.completed`, `sse.stream.aborted` | `ok`, `error`, `aborted` | `operation`, `duration_ms`, `problem_code` |
 | `mcp.tool.completed`, `mcp.prompt.completed`, `mcp.resource.completed` | `ok`, `error`, `cancelled` | `operation`, `duration_ms`, `problem_code` |
-| `job.completed`, `job.failed`, `job.cancelled` | `ok`, `error`, `cancelled` | `job_name`, `job_id`, `duration_ms` |
+| `job.completed`, `job.failed`, `job.cancelled` | `ok`, `error`, `cancelled` | `job_name`, `job_id`, `duration_ms`, plus `exception` on failure |
 
 To log HTTP requests with your own handlers, use `Composition(request_logging=True)`.
 
