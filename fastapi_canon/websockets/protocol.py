@@ -414,7 +414,7 @@ def stream_payload(function: FunctionType, kind: str) -> Any:
     return resolve_alias(payload) if isinstance(normalized, type) else payload
 
 
-def socket_definition(  # noqa: C901, PLR0912 -- validates each option in order
+def socket_definition(  # noqa: C901 -- validates each option in order
     *,
     name: str,
     function: FunctionType,
@@ -463,14 +463,8 @@ def socket_definition(  # noqa: C901, PLR0912 -- validates each option in order
         message_parameter = parameter.name
     else:
         socket_parameter, annotation = socket_parameters[0]
-        arguments = get_args(annotation)
-        if arguments:
-            if len(arguments) != 2:
-                raise ProtocolDefinitionError(
-                    "Typed sockets must inject Socket[Incoming, Outgoing]"
-                )
-            payload_types = arguments
-        else:
+        payload_types = _socket_payload_types(annotation)
+        if payload_types is None:
             socket_type = annotation
             messages = _SOCKET_MESSAGES[annotation]
         injected = tuple(_socket_injection(p, socket_parameter) for p in injected)
@@ -540,6 +534,17 @@ def check_path_inputs(
             f"{', '.join(sorted(missing))} are not path variables of {path!r}; "
             "annotate dependencies as Inject[T]"
         )
+
+
+def _socket_payload_types(annotation: Any) -> tuple[Any, ...] | None:
+    arguments = get_args(annotation)
+    if not arguments:
+        return None
+    if len(arguments) != 2:
+        raise ProtocolDefinitionError(
+            "Typed sockets must inject Socket[Incoming, Outgoing]"
+        )
+    return arguments
 
 
 def _router_params_model(function: Any, name: str, kind: str) -> _ParamsModel:

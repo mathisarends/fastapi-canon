@@ -35,8 +35,10 @@ from fastapi_canon.websockets.connection import (
 )
 from fastapi_canon.websockets.envelopes import CallFailure
 from fastapi_canon.websockets.middleware import (
+    ConnectionOutcome,
     ConnectionScope,
     Middleware,
+    RequestOutcome,
     RequestScope,
     StreamScope,
     current_serving,
@@ -79,20 +81,20 @@ class _Instruments:
         meter = otel_metrics.get_meter(
             "fastapi_canon.websockets", meter_provider=meter_provider
         )
-        self.requests = meter.create_counter("canon.websocket.calls", unit="{call}")
+        self._requests = meter.create_counter("canon.websocket.calls", unit="{call}")
         self.active_requests = meter.create_up_down_counter(
             "canon.websocket.calls.active", unit="{call}"
         )
-        self.request_duration = meter.create_histogram(
+        self._request_duration = meter.create_histogram(
             "canon.websocket.calls.duration", unit="s"
         )
-        self.connections = meter.create_counter(
+        self._connections = meter.create_counter(
             "canon.websocket.connections", unit="{connection}"
         )
-        self.active_connections = meter.create_up_down_counter(
+        self._active_connections = meter.create_up_down_counter(
             "canon.websocket.connections.active", unit="{connection}"
         )
-        self.connection_duration = meter.create_histogram(
+        self._connection_duration = meter.create_histogram(
             "canon.websocket.connections.duration", unit="s"
         )
         self.streams = meter.create_counter("canon.websocket.streams", unit="{stream}")
@@ -114,8 +116,40 @@ class _Instruments:
         )
 
     def opened(self, attributes: _Attributes) -> None:
-        self.active_connections.add(1, attributes)
-        self.connections.add(1, {**attributes, "canon.websocket.outcome": "accepted"})
+        self._active_connections.add(1, attributes)
+        self._connections.add(1, {**attributes, "canon.websocket.outcome": "accepted"})
+
+    def connection_finished(
+        self, outcome: ConnectionOutcome, attributes: _Attributes
+    ) -> None:
+        if outcome.code is not None:
+            name = outcome.code
+        elif outcome.accepted:
+            name = "accepted"
+        else:
+            name = "failed"
+        result = {**attributes, "canon.websocket.outcome": name}
+        if not outcome.accepted:
+            self._connections.add(1, result)
+            return
+        self._active_connections.add(-1, attributes)
+        self._connection_duration.record(
+            outcome.accepted_duration_seconds or 0.0,
+            _close_attributes(result, outcome.close_code),
+        )
+
+    def request_finished(
+        self, outcome: RequestOutcome, attributes: _Attributes
+    ) -> None:
+        if outcome.cancelled:
+            name = "cancelled"
+        elif outcome.error is not None or outcome.code is not None:
+            name = "error"
+        else:
+            name = "success"
+        result = {**attributes, "canon.websocket.outcome": name}
+        self._requests.add(1, result)
+        self._request_duration.record(outcome.duration_seconds, result)
 
     def frame(self, attributes: _Attributes, size: int) -> None:
         self._frames.add(1, attributes)
@@ -221,8 +255,36 @@ class WebSocketTelemetry(Middleware):
             if self._record_exceptions and error is not None:
                 span.record_exception(error)
 
+    def _finish_connection(
+        self, span: Span | None, outcome: ConnectionOutcome, attributes: _Attributes
+    ) -> None:
+        self._finish(
+            span,
+            outcome.error,
+            cancelled=outcome.cancelled,
+            error_type=outcome.code or _close_error(outcome.close_code),
+        )
+        if self._metrics:
+            self._instruments.connection_finished(outcome, attributes)
+
+    def _finish_request(
+        self, span: Span | None, outcome: RequestOutcome, attributes: _Attributes
+    ) -> None:
+        self._finish(
+            span,
+            outcome.error,
+            cancelled=outcome.cancelled,
+            error_type=outcome.code,
+        )
+        if span is not None and isinstance(outcome.response, CallFailure):
+            span.set_attribute(
+                "rpc.response.status_code", str(outcome.response.error.code)
+            )
+        if self._metrics:
+            self._instruments.request_finished(outcome, attributes)
+
     @asynccontextmanager
-    async def connection(self, scope: ConnectionScope) -> AsyncGenerator[None, None]:  # noqa: C901, PLR0912 -- follows one call from start to end
+    async def connection(self, scope: ConnectionScope) -> AsyncGenerator[None, None]:
         excluded = self._exclude is not None and self._exclude(scope)
         exclusion = self._excluded.set(excluded)
         attached = None
@@ -253,39 +315,14 @@ class WebSocketTelemetry(Middleware):
                     self._connection_span.reset(connection_token)
                     outcome = scope.outcome
                     if outcome is not None:
-                        error_type = outcome.code or _close_error(outcome.close_code)
-                        self._finish(
-                            span,
-                            outcome.error,
-                            cancelled=outcome.cancelled,
-                            error_type=error_type,
-                        )
-                        if outcome.code is not None:
-                            outcome_name = outcome.code
-                        elif outcome.accepted:
-                            outcome_name = "accepted"
-                        else:
-                            outcome_name = "failed"
-                        result = {
-                            **attributes,
-                            "canon.websocket.outcome": outcome_name,
-                        }
-                        if self._metrics:
-                            if not outcome.accepted:
-                                self._instruments.connections.add(1, result)
-                            if outcome.accepted:
-                                self._instruments.active_connections.add(-1, attributes)
-                                self._instruments.connection_duration.record(
-                                    outcome.accepted_duration_seconds or 0.0,
-                                    _close_attributes(result, outcome.close_code),
-                                )
+                        self._finish_connection(span, outcome, attributes)
         finally:
             if attached is not None:
                 context.detach(attached)
             self._excluded.reset(exclusion)
 
     @asynccontextmanager
-    async def request(self, scope: RequestScope) -> AsyncGenerator[None, None]:  # noqa: C901, PLR0912 -- follows one call from start to end
+    async def request(self, scope: RequestScope) -> AsyncGenerator[None, None]:
         if self._excluded.get() or (self._exclude is not None and self._exclude(scope)):
             yield
             return
@@ -323,31 +360,7 @@ class WebSocketTelemetry(Middleware):
                     self._instruments.active_requests.add(-1, attributes)
                 outcome = scope.outcome
                 if outcome is not None:
-                    self._finish(
-                        span,
-                        outcome.error,
-                        cancelled=outcome.cancelled,
-                        error_type=outcome.code,
-                    )
-                    if span is not None and isinstance(outcome.response, CallFailure):
-                        span.set_attribute(
-                            "rpc.response.status_code", str(outcome.response.error.code)
-                        )
-                    if outcome.cancelled:
-                        outcome_name = "cancelled"
-                    elif outcome.error is not None or outcome.code is not None:
-                        outcome_name = "error"
-                    else:
-                        outcome_name = "success"
-                    result = {
-                        **attributes,
-                        "canon.websocket.outcome": outcome_name,
-                    }
-                    if self._metrics:
-                        self._instruments.requests.add(1, result)
-                        self._instruments.request_duration.record(
-                            outcome.duration_seconds, result
-                        )
+                    self._finish_request(span, outcome, attributes)
 
     @asynccontextmanager
     async def stream(self, scope: StreamScope) -> AsyncGenerator[None, None]:
