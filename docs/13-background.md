@@ -1,6 +1,6 @@
 # 13. Background
 
-Run periodic work, listeners and queue consumers next to your routes.
+Schedule work, listen or consume queues.
 
 ```python
 from fastapi import FastAPI
@@ -21,9 +21,30 @@ app = composition.build(FastAPI())
 
 Groups in `Composition(background=[...])` start and stop with the API.
 
-## Declare workers
+## Run a standalone composition
 
-A worker runs its groups in its own process:
+```python
+scheduler = Composition(
+    service="scheduler",
+    features=[storage],
+    background=[dispatch, reaper],
+    logging=logs,
+)
+```
+
+```console
+fastapi-canon run --composition shop.scheduler:scheduler
+```
+
+| Declaration | Runtime |
+| --- | --- |
+| `background=[...]` | Isolated container, logging, providers and lifespans. Five seconds to drain. |
+| `workers=[Worker(...)]` instead | Worker grace period and leadership. Drain before reacquiring. |
+| Feature lifespan | Use `Inject[T]` for APP services. Omit FastAPI. |
+| Integrations | Database, telemetry and providers only. Keep HTTP declarations in the API. |
+| Exit | Signal 0, listener or shutdown failure 1, invalid target 2, startup failure 3. |
+
+## Declare workers
 
 ```python
 composition = Composition(

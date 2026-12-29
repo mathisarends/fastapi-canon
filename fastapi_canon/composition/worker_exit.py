@@ -12,6 +12,10 @@ class WorkerExit:
         self._lifespan: asyncio.Task[object] | None = None
         self._cancelled = False
 
+    @property
+    def requested(self) -> bool:
+        return self._requested
+
     def request(self) -> None:
         if self._requested:
             return
