@@ -12,6 +12,7 @@ from pydantic import SecretBytes, SecretStr
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.validation import is_positive_number
 
+from .exclusions import Handler, Reference, job_handlers, references
 from .literals import SecretSource, checked_secrets
 from .names import SecretNames
 
@@ -87,17 +88,25 @@ class Redaction:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class JobLogging:
+    exclude_success: Sequence[Handler] = ()
+    slow_ms: float | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "exclude_success", job_handlers(self.exclude_success))
+        _validate_slow_ms(self.slow_ms)
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class RequestLogging:
     enabled: bool = True
-    exclude_success: Sequence[str] = ()
+    exclude_success: Sequence[Reference] = ()
     slow_ms: float | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.enabled, bool):
             raise FeatureConfigurationError("requests.enabled must be a bool")
-        object.__setattr__(
-            self, "exclude_success", _route_templates(self.exclude_success)
-        )
+        object.__setattr__(self, "exclude_success", references(self.exclude_success))
         _validate_slow_ms(self.slow_ms)
 
 
@@ -109,6 +118,7 @@ class LoggingConfig:
     dependencies: _Level = "WARNING"
     overrides: Mapping[str, _LoggerLevel] = field(default_factory=dict)
     requests: RequestLogging = field(default_factory=RequestLogging)
+    jobs: JobLogging = field(default_factory=JobLogging)
     redaction: Redaction = field(default_factory=Redaction)
     fields: Mapping[str, _Field] = field(default_factory=dict)
     include_extra: Sequence[str] = ()
@@ -116,7 +126,7 @@ class LoggingConfig:
 
     def __post_init__(self) -> None:
         _validate_output(self.format, self.stream, exclusive=self.exclusive)
-        _validate_sections(self.redaction, self.requests)
+        _validate_sections(self.redaction, self.requests, self.jobs)
         object.__setattr__(self, "overrides", _levels(self))
         object.__setattr__(
             self,
@@ -137,20 +147,14 @@ def _patterns(patterns: Sequence[re.Pattern[str]]) -> tuple[re.Pattern[str], ...
     return tuple(patterns)
 
 
-def _route_templates(routes: Sequence[str]) -> tuple[str, ...]:
-    if not isinstance(routes, (tuple, list)) or any(
-        not isinstance(route, str) or not route.startswith("/") for route in routes
-    ):
-        raise FeatureConfigurationError("exclude_success expects route templates")
-    return tuple(routes)
-
-
 def _validate_slow_ms(slow_ms: float | None) -> None:
     if slow_ms is not None and not is_positive_number(slow_ms):
         raise FeatureConfigurationError("slow_ms must be finite and positive")
 
 
-def _validate_sections(redaction: object, requests: object) -> None:
+def _validate_sections(redaction: object, requests: object, jobs: object) -> None:
+    if not isinstance(jobs, JobLogging):
+        raise FeatureConfigurationError("logging.jobs must be JobLogging")
     if not isinstance(redaction, Redaction):
         raise FeatureConfigurationError("logging.redaction must be Redaction")
     if not isinstance(requests, RequestLogging):

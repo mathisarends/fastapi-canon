@@ -174,6 +174,15 @@ class Background:
         )
 
 
+def registered_handlers(
+    groups: Sequence[Background],
+) -> Iterable[Callable[..., object]]:
+    for group in groups:
+        for declaration in group._plan():
+            if isinstance(declaration.handler, Invocation):
+                yield declaration.handler.target
+
+
 @dataclass(frozen=True, slots=True)
 class BackgroundRun:
     groups: tuple[Background, ...]
@@ -357,6 +366,7 @@ class _EventHandlers:
         self, source: str, handlers: dict[type[object], list[Invocation]]
     ) -> None:
         self.name = source
+        self.target = None
         self._handlers = {event: tuple(calls) for event, calls in handlers.items()}
 
     def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
@@ -421,7 +431,7 @@ class _Job:
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown
     ) -> None:
         while not shutdown.stopping:
-            with jobs.job_context(self.name) as run:
+            with jobs.job_context(self.name, self.handler.target) as run:
                 try:
                     await self._start(container, shutdown, run)
                 except Exception:
@@ -441,7 +451,7 @@ class _Job:
         *,
         worker_exit: WorkerExit,
     ) -> None:
-        with jobs.job_context(self.name) as run:
+        with jobs.job_context(self.name, self.handler.target) as run:
             try:
                 await self._start(container, shutdown, run)
             except Exception:
@@ -455,7 +465,7 @@ class _Job:
     async def run(
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown
     ) -> None:
-        with jobs.job_context(self.name) as run:
+        with jobs.job_context(self.name, self.handler.target) as run:
             await self._start(container, shutdown, run)
 
     async def invoke_scoped(
@@ -503,7 +513,7 @@ class _Job:
         assert self.delay_seconds is not None
         while not shutdown.stopping:
             signal.clear()
-            with jobs.job_context(self.name) as run:
+            with jobs.job_context(self.name, self.handler.target) as run:
                 try:
                     with shutdown.operation():
                         run.start()
@@ -540,7 +550,7 @@ class _Pump:
     async def run(self, source: Invocation, delay_seconds: float) -> None:
         with self._shutdown.task():
             while not self._shutdown.stopping:
-                with jobs.job_context(self._job.name) as run:
+                with jobs.job_context(self._job.name, self._job.handler.target) as run:
                     try:
                         await self._deliver(source, delay_seconds, run)
                     except Exception:

@@ -3,7 +3,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from fastapi_canon.logging.activation import Logging
-    from fastapi_canon.logging.config import Redaction, RequestLogging
+    from fastapi_canon.logging.config import JobLogging, Redaction, RequestLogging
 
     from .database.database import Database
     from .environment import Settings
@@ -17,6 +17,7 @@ else:
         "Database": ".database.database",
         "IceServer": ".webrtc.signaling",
         "Instrumentation": ".opentelemetry.declarations",
+        "JobLogging": "fastapi_canon.logging.config",
         "Logging": "fastapi_canon.logging.activation",
         "Mcp": ".mcp.declarations",
         "McpMount": ".mcp.declarations",
@@ -41,6 +42,7 @@ __all__ = [
     "Database",
     "IceServer",
     "Instrumentation",
+    "JobLogging",
     "Logging",
     "Mcp",
     "McpMount",

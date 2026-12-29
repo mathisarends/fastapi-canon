@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Keep existing route templates in `RequestLogging.exclude_success` or pass
+a single installed endpoint or WebSocket declaration. Use
+`JobLogging(exclude_success=[poll], slow_ms=2000)` for selected jobs and
+remove global logger overrides to keep slow successes visible.
+
 Match job outcomes on `fastapi_canon.operations.jobs`. Keep using
 `fastapi_canon.operations` for stream and MCP records. Read the traceback
 from `exception` on `job.failed` and remove alerts on the duplicate periodic
