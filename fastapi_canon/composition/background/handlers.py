@@ -15,11 +15,17 @@ from collections.abc import (
 from contextlib import AsyncExitStack, asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, Concatenate
+from typing import Any, Concatenate, overload
 
 from dishka import AsyncContainer, Scope
 from fastapi import APIRouter, FastAPI
 
+from fastapi_canon.composition.lifespans import ApplicationLifespan
+from fastapi_canon.composition.settings import (
+    sequence_items,
+    single_line_name,
+    unique_instances,
+)
 from fastapi_canon.errors import (
     ConfigurationError,
     FeatureConfigurationError,
@@ -28,11 +34,12 @@ from fastapi_canon.integration import operation_tracing
 from fastapi_canon.logging import jobs
 from fastapi_canon.routing import keyword_decorator
 
-from .background_shutdown import BackgroundShutdown
 from .invocation import (
     Invocation,
     Option,
+    Setting,
     SharedEvent,
+    bind_option,
     call_kind,
     declared_option,
     nonnegative_grace,
@@ -40,11 +47,11 @@ from .invocation import (
     positive_concurrency,
     positive_delay,
     resolved_option,
+    settings_fields,
     wakeup_invocation,
 )
 from .leadership import DeclaredLeadership, Leadership
-from .lifespans import ApplicationLifespan
-from .settings import sequence_items, single_line_name, unique_instances
+from .shutdown import BackgroundShutdown, Shutdown
 from .worker_exit import WorkerExit
 
 logger = logging.getLogger(__name__)
@@ -58,15 +65,39 @@ type _Source[T] = Callable[..., Awaitable[T | None] | AsyncIterator[T | None]]
 type _Wakeup = Callable[..., asyncio.Event]
 
 
-class Background:
+class Background[SettingsT]:
+    @overload
+    def __init__(
+        self: Background[object],
+        *,
+        settings: None = None,
+        source: _Source[object] | None = None,
+        poll_seconds: Option[float] = 1.0,
+        concurrency: Option[int] = 1,
+        wakeup: _Wakeup | None = None,
+    ) -> None: ...
+
+    @overload
     def __init__(
         self,
         *,
+        settings: type[SettingsT],
+        source: _Source[object] | None = None,
+        poll_seconds: Option[float] = 1.0,
+        concurrency: Option[int] = 1,
+        wakeup: _Wakeup | None = None,
+    ) -> None: ...
+
+    def __init__(
+        self,
+        *,
+        settings: type[SettingsT] | None = None,
         source: _Source[object] | None = None,
         poll_seconds: Option[float] = 1.0,
         concurrency: Option[int] = 1,
         wakeup: _Wakeup | None = None,
     ) -> None:
+        self._settings = settings
         self._jobs: list[_Declaration] = []
         self._handlers: dict[type[object], list[Invocation]] = {}
         self._source = optional_invocation(source, role="source")
@@ -85,6 +116,10 @@ class Background:
         for handlers in self._handlers.values():
             calls.extend(handler.name for handler in handlers)
         return f"Background({', '.join(dict.fromkeys(calls)) or 'no handlers'})"
+
+    @property
+    def settings(self) -> SettingsT:
+        return settings_fields(self._settings)
 
     def on[T, **P](
         self,
@@ -117,9 +152,11 @@ class Background:
         return register
 
     def every[**P](
-        self, *, seconds: Option[float], wakeup: _Wakeup | None = None
+        self, *, seconds: Option[float] | None, wakeup: _Wakeup | None = None
     ) -> Callable[[_Handler[P]], _Handler[P]]:
-        delay = declared_option(seconds, positive_delay)
+        delay = declared_option(
+            _disabled if seconds is None else seconds, positive_delay
+        )
         signal = wakeup_invocation(wakeup)
 
         def register(handler: _Handler[P]) -> _Handler[P]:
@@ -174,15 +211,20 @@ class Background:
             concurrency=self._concurrency,
         )
 
+    def _registered_handlers(self) -> Iterable[Callable[..., object]]:
+        for declaration in self._jobs:
+            if isinstance(declaration.handler, Invocation):
+                yield declaration.handler.target
+
 
 @dataclass(frozen=True, slots=True)
 class BackgroundRun:
-    groups: tuple[Background, ...]
-    grace_seconds: float | Invocation
+    groups: tuple[Background[object], ...]
+    grace_seconds: float | Invocation | Setting
     leadership: Leadership | None = None
 
     def __post_init__(self) -> None:
-        if not isinstance(self.grace_seconds, Invocation):
+        if not isinstance(self.grace_seconds, Invocation | Setting):
             nonnegative_grace(self.grace_seconds)
 
     def validate(self, container: AsyncContainer | None) -> None:
@@ -193,16 +235,16 @@ class BackgroundRun:
 @dataclass(frozen=True, slots=True, init=False)
 class Worker:
     name: str
-    background: tuple[Background, ...]
+    background: tuple[Background[object], ...]
     routers: tuple[APIRouter, ...]
-    grace_seconds: float | Invocation
+    grace_seconds: float | Invocation | Setting
     leadership: Leadership | None
 
     def __init__(
         self,
         name: str,
         *,
-        background: Sequence[Background] = (),
+        background: Sequence[Background[object]] = (),
         leadership: DeclaredLeadership | None = None,
         grace_seconds: Option[float] = DEFAULT_GRACE_SECONDS,
         routers: Sequence[APIRouter] = (),
@@ -229,7 +271,12 @@ class Worker:
             ),
         )
         object.__setattr__(
-            self, "grace_seconds", declared_option(grace_seconds, nonnegative_grace)
+            self,
+            "grace_seconds",
+            bind_option(
+                declared_option(grace_seconds, nonnegative_grace),
+                f"{owner} grace_seconds",
+            ),
         )
         object.__setattr__(
             self,
@@ -263,37 +310,44 @@ class BackgroundPlan:
             )
         for job in self._jobs:
             job.validate(container)
-        if isinstance(self._grace_seconds, Invocation):
+        if isinstance(self._grace_seconds, Invocation | Setting):
             self._grace_seconds.validate(container, Scope.APP)
         if self._leadership is not None:
             self._leadership.validate(container)
 
     def lifespan(self, container: AsyncContainer | None) -> ApplicationLifespan:
+        @asynccontextmanager
+        async def running(_app: FastAPI) -> AsyncGenerator[None]:
+            async with self.open(container):
+                yield
+
+        return running
+
+    @property
+    def failed(self) -> bool:
+        return self._worker_exit is not None and self._worker_exit.requested
+
+    @asynccontextmanager
+    async def open(self, container: AsyncContainer | None) -> AsyncGenerator[None]:
         worker_exit = self._worker_exit
         start: _Start = _Job.run_restarting
         if worker_exit is not None:
             start = partial(_Job.run_or_exit, worker_exit=worker_exit)
 
-        @asynccontextmanager
-        async def running(_app: FastAPI) -> AsyncGenerator[None]:
-            grace_seconds = await self._grace(container)
-            with nullcontext() if worker_exit is None else worker_exit.supervise():
-                if self._leadership is None:
-                    shutdown = BackgroundShutdown(grace_seconds)
-                    async with self._running(container, shutdown, start):
-                        yield
-                    return
-                term = self._lead(
-                    self._leadership, container, grace_seconds, start=start
-                )
-                leading = asyncio.create_task(term, name=self._leadership.name)
-                try:
+        grace_seconds = await self._grace(container)
+        with nullcontext() if worker_exit is None else worker_exit.supervise():
+            if self._leadership is None:
+                shutdown = BackgroundShutdown(grace_seconds)
+                async with self._running(container, shutdown, start):
                     yield
-                finally:
-                    leading.cancel()
-                    await asyncio.wait([leading])
-
-        return running
+                return
+            term = self._lead(self._leadership, container, grace_seconds, start=start)
+            leading = asyncio.create_task(term, name=self._leadership.name)
+            try:
+                yield
+            finally:
+                leading.cancel()
+                await asyncio.wait([leading])
 
     def finish(self) -> None:
         if self._worker_exit is not None:
@@ -358,6 +412,7 @@ class _EventHandlers:
         self, source: str, handlers: dict[type[object], list[Invocation]]
     ) -> None:
         self.name = source
+        self.target = None
         self._handlers = {event: tuple(calls) for event, calls in handlers.items()}
 
     def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
@@ -365,7 +420,9 @@ class _EventHandlers:
             for call in calls:
                 call.validate(container, scope)
 
-    async def invoke(self, container: AsyncContainer | None, *args: object) -> None:
+    async def invoke(
+        self, container: AsyncContainer | None, *args: object, shutdown: Shutdown
+    ) -> None:
         (event,) = args
         calls = self._handlers.get(type(event))
         if calls is None:
@@ -373,23 +430,35 @@ class _EventHandlers:
                 f"No background handler for {type(event).__qualname__} from {self.name}"
             )
         for call in calls:
-            await call.invoke(container, event)
+            await call.invoke(container, event, shutdown=shutdown)
 
 
 @dataclass(frozen=True, slots=True)
 class _Declaration:
     handler: Invocation | _EventHandlers
-    delay_seconds: float | Invocation | None = None
+    delay_seconds: float | Invocation | Setting | None = None
     wakeup: Invocation | SharedEvent | None = None
     source: Invocation | None = None
     key: Callable[[Any], Hashable] | None = None
-    concurrency: int | Invocation = 1
+    concurrency: int | Invocation | Setting = 1
+
+    def __post_init__(self) -> None:
+        owner = self.handler.name
+        interval = "seconds" if self.source is None else "poll_seconds"
+        object.__setattr__(
+            self,
+            "delay_seconds",
+            bind_option(self.delay_seconds, f"{owner} {interval}"),
+        )
+        object.__setattr__(
+            self, "concurrency", bind_option(self.concurrency, f"{owner} concurrency")
+        )
 
     def validate(self, container: AsyncContainer | None) -> None:
         scope = Scope.APP if self.delay_seconds is None else Scope.REQUEST
         self.handler.validate(container, scope)
         for call in (self.source, self.wakeup, self.delay_seconds, self.concurrency):
-            if isinstance(call, Invocation | SharedEvent):
+            if isinstance(call, Invocation | SharedEvent | Setting):
                 call.validate(container, Scope.APP)
 
     async def job(self, container: AsyncContainer | None) -> _Job | None:
@@ -435,7 +504,7 @@ class _Job:
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown
     ) -> None:
         while not shutdown.stopping:
-            with jobs.job_context(self.name) as run:
+            with jobs.job_context(self.name, self.handler.target) as run:
                 try:
                     await self._start(container, shutdown, run)
                 except Exception:
@@ -455,7 +524,7 @@ class _Job:
         *,
         worker_exit: WorkerExit,
     ) -> None:
-        with jobs.job_context(self.name) as run:
+        with jobs.job_context(self.name, self.handler.target) as run:
             try:
                 await self._start(container, shutdown, run)
             except Exception:
@@ -469,17 +538,17 @@ class _Job:
     async def run(
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown
     ) -> None:
-        with jobs.job_context(self.name) as run:
+        with jobs.job_context(self.name, self.handler.target) as run:
             await self._start(container, shutdown, run)
 
     async def invoke_scoped(
-        self, container: AsyncContainer | None, *args: object
+        self, container: AsyncContainer | None, *args: object, shutdown: Shutdown
     ) -> None:
         if container is None:
-            await self.handler.invoke(None, *args)
+            await self.handler.invoke(None, *args, shutdown=shutdown)
         else:
             async with container(scope=Scope.REQUEST) as scoped:
-                await self.handler.invoke(scoped, *args)
+                await self.handler.invoke(scoped, *args, shutdown=shutdown)
 
     async def _start(
         self,
@@ -490,8 +559,12 @@ class _Job:
         run.on_start = self.start_span
         with shutdown.task():
             if self.delay_seconds is None:
-                run.start()
-                await self.handler.invoke(container)
+                assert isinstance(self.handler, Invocation)
+                with (
+                    shutdown.operation() if self.handler.cooperative else nullcontext()
+                ):
+                    run.start()
+                    await self.handler.invoke(container, shutdown=shutdown.signal)
                 return
             signal = asyncio.Event()
             if self.wakeup is not None:
@@ -518,12 +591,12 @@ class _Job:
         assert self.delay_seconds is not None
         while not shutdown.stopping:
             signal.clear()
-            with jobs.job_context(self.name) as run:
+            with jobs.job_context(self.name, self.handler.target) as run:
                 try:
                     with shutdown.operation():
                         run.on_start = self.start_span
                         run.start()
-                        await self.invoke_scoped(container)
+                        await self.invoke_scoped(container, shutdown=shutdown.signal)
                 except Exception:
                     if not run.finish("error"):
                         logger.exception("Periodic task %s failed", self.name)
@@ -556,7 +629,7 @@ class _Pump:
     async def run(self, source: Invocation, delay_seconds: float) -> None:
         with self._shutdown.task():
             while not self._shutdown.stopping:
-                with jobs.job_context(self._job.name) as run:
+                with jobs.job_context(self._job.name, self._job.handler.target) as run:
                     try:
                         await self._deliver(source, delay_seconds, run)
                     except Exception:
@@ -590,7 +663,9 @@ class _Pump:
                     release.callback(self._busy.remove, key)
                 release.callback(self._signal.set)
                 self._idle = False
-            await self._job.invoke_scoped(self._container, item)
+            await self._job.invoke_scoped(
+                self._container, item, shutdown=self._shutdown.signal
+            )
 
     @asynccontextmanager
     async def _claim(self, source: Invocation) -> AsyncGenerator[Any]:
@@ -601,6 +676,10 @@ class _Pump:
                 yield item
         else:
             yield result
+
+
+def _disabled() -> None:
+    return None
 
 
 def _validate_polling(

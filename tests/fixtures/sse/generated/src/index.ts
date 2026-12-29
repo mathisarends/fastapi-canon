@@ -24,8 +24,14 @@ export {
   EventStreamError,
   EventStreamParseError,
 } from "./transport/http-errors.ts";
-export const problemCodes = {} as const;
-export type { HttpValidationError, ValidationError } from "./models.ts";
+export const problemCodes = {
+  internalError: "internal_error",
+  validationError: "validation_error",
+} as const;
+export type {
+  InternalServerProblem,
+  RequestValidationProblem,
+} from "./models.ts";
 export type {
   DoneEvent,
   FixtureEvent,
@@ -33,8 +39,14 @@ export type {
   NestedEvent,
 } from "./events.ts";
 export type {
+  Event,
   NestedEventsErrorBody,
   NestedEventsParams,
   RequestOptions,
 } from "./transport/sse/index.ts";
-export { FixtureEventType, MetadataMode } from "./transport/sse/types.ts";
+export {
+  FixtureEventType,
+  MetadataMode,
+  RunUpdateType,
+} from "./transport/sse/types.ts";
+export * as runs from "./runs/index.ts";

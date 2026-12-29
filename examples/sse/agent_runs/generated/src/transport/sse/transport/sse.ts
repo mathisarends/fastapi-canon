@@ -25,6 +25,18 @@ export interface RequestOptions {
   unknownEvents?: "forward" | "ignore" | undefined;
 }
 
+export interface Event<T> {
+  readonly data: T;
+  readonly event?: string | undefined;
+  readonly id?: string | undefined;
+}
+
+interface Frame {
+  event: string | undefined;
+  id: string | undefined;
+  payload: string;
+}
+
 export interface EventPolicy {
   discriminator: string;
   known: readonly string[];
@@ -37,7 +49,7 @@ export interface StreamRequest {
   headers?: HeadersInit | undefined;
   body?: string | undefined;
   events?: EventPolicy | undefined;
-  decode?: (value: unknown) => unknown;
+  decode?: (value: unknown, event?: string, id?: string) => unknown;
   canonStream?: boolean | undefined;
 }
 
@@ -109,6 +121,16 @@ export async function* parseSSE<T>(
   signal?: AbortSignal,
   canonStream = false,
 ): AsyncGenerator<T, void, unknown> {
+  for await (const frame of parseFrames<T>(body, signal, canonStream)) {
+    yield frame.data;
+  }
+}
+
+async function* parseFrames<T>(
+  body: ReadableStream<Uint8Array>,
+  signal?: AbortSignal,
+  canonStream = false,
+): AsyncGenerator<Event<T>, void, unknown> {
   const reader = body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
   function utf8(value?: Uint8Array): string {
@@ -123,15 +145,16 @@ export async function* parseSSE<T>(
   let data: string[] = [];
   let skipLF = false;
   let ended = false;
-  let event = "";
+  let event: string | undefined;
+  let id: string | undefined;
   let completed = false;
 
-  function acceptLine(current: string): { event: string; payload: string } | undefined {
+  function acceptLine(current: string): Frame | undefined {
     if (current === "") {
-      if (data.length === 0) { event = ""; return undefined; }
-      const frame = { event, payload: data.join("\n") };
+      const frame = data.length ? { event, id, payload: data.join("\n") } : undefined;
       data = [];
-      event = "";
+      event = undefined;
+      id = undefined;
       return frame;
     }
     const colon = current.indexOf(":");
@@ -140,25 +163,26 @@ export async function* parseSSE<T>(
     if (value.startsWith(" ")) value = value.slice(1);
     if (field === "data") data.push(value);
     if (field === "event") event = value;
+    if (field === "id" && !value.includes("\0")) id = value;
     return undefined;
   }
 
-  function decode(frame: { event: string; payload: string }): T {
+  function decode(frame: Frame): Event<T> {
     let value: unknown;
     try {
       value = JSON.parse(frame.payload) as unknown;
     } catch (cause) {
-      if (canonStream && frame.event.startsWith("canon.")) throw new EventStreamError("Invalid Canon control JSON", { cause });
+      if (canonStream && frame.event?.startsWith("canon.")) throw new EventStreamError("Invalid Canon control JSON", { cause });
       throw new EventStreamParseError(frame.payload, cause);
     }
-    if (canonStream && frame.event.startsWith("canon.")) {
+    if (canonStream && frame.event?.startsWith("canon.")) {
       if (frame.event === "canon.problem") throw new ProblemError(parseProblem(value, true));
       if (frame.event !== "canon.complete" || typeof value !== "object" || value === null || Array.isArray(value) || Object.keys(value).length !== 0) {
         throw new EventStreamError("Invalid Canon control event");
       }
       completed = true;
     }
-    return value as T;
+    return { data: value as T, event: frame.event, id: frame.id };
   }
 
   try {
@@ -192,7 +216,7 @@ export async function* parseSSE<T>(
         ended = true;
         if (line !== "") acceptLine(line);
         if (canonStream) throw new TransportError("SSE connection ended without canon.complete");
-        if (data.length > 0) yield decode({ event, payload: data.join("\n") });
+        if (data.length > 0) yield decode({ event, id, payload: data.join("\n") });
         return;
       }
     }
@@ -324,18 +348,19 @@ export async function* stream<T>(
     if (!response.body) throw new EventStreamError("SSE response has no body");
     bodyHandled = true;
     try {
-      const events = parseSSE<T>(response.body, controller.signal, request.canonStream);
+      const events = parseFrames<T>(response.body, controller.signal, request.canonStream);
       const iterator = events[Symbol.asyncIterator]();
       try {
         for (;;) {
           stopTimer = expireAfter(options.idleTimeoutMs, expire, "Waiting for the next event");
           let item = await iterator.next();
-          while (!item.done && known !== undefined && request.events !== undefined && isUnknownEvent(item.value, request.events.discriminator, known)) {
+          while (!item.done && known !== undefined && request.events !== undefined && isUnknownEvent(item.value.data, request.events.discriminator, known)) {
             item = await iterator.next();
           }
           stopTimer();
           if (item.done) return;
-          yield request.decode ? request.decode(item.value) as T : item.value;
+          const { data, event, id } = item.value;
+          yield request.decode ? request.decode(data, event, id) as T : data;
         }
       } finally {
         await iterator.return?.();

@@ -114,6 +114,9 @@ def generate_typescript(  # noqa: C901, PLR0912, PLR0915 -- renders one file fro
         "ValidationIssue",
         "TransportError",
     }
+    envelopes = any(op.envelope for op in contract.operations)
+    if envelopes:
+        public_names.add("Event")
     for declaration in contract.declarations:
         if shared_models is not None and declaration.name in shared_models.names:
             continue
@@ -220,6 +223,8 @@ def generate_typescript(  # noqa: C901, PLR0912, PLR0915 -- renders one file fro
         "EventStreamError, EventStreamParseError } "
         'from "./transport/errors.ts";',
     ]
+    if envelopes:
+        exports.append('export type { Event } from "./transport/sse.ts";')
     for keys, operations in sorted(by_namespace.items()):
         operations.sort(key=lambda operation: operation.name)
         directory = f"namespaces/{directories[keys]}" if keys else "_root"
@@ -248,8 +253,10 @@ def generate_typescript(  # noqa: C901, PLR0912, PLR0915 -- renders one file fro
             functions.append("appendQuery")
         if "header" in locations:
             functions.append("setHeader")
+        uses_envelope = any(op.envelope for op in operations)
         output[f"{directory}/api.ts"] = env.get_template("typescript/api.ts.j2").render(
             operations=operations,
+            envelopes=uses_envelope,
             functions=functions,
             factory=factory,
             children=children,

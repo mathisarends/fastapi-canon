@@ -30,6 +30,7 @@ from fastapi_canon import (
     CanonResponse,
     Error,
     ErrorOptions,
+    Event,
     ResponseHeaders,
 )
 ```
@@ -37,7 +38,7 @@ from fastapi_canon import (
 [Scopes](09-database.md) · [background](13-background.md) · [service name](16-logging.md)
 
 ```python
-from fastapi_canon import Background, Lost, Scoped, Service, Worker
+from fastapi_canon import Background, Lost, Scoped, Service, Shutdown, Worker
 ```
 
 [Contracts](22-contracts.md) · [checks](23-checks-and-diagnostics.md) ·
@@ -55,7 +56,13 @@ from fastapi_canon import __version__, check_app, export_contracts, inspect_app
 
 ```python
 from fastapi_canon.integrations import Database
-from fastapi_canon.integrations import Logging, Redaction, RequestLogging, Settings
+from fastapi_canon.integrations import (
+    JobLogging,
+    Logging,
+    Redaction,
+    RequestLogging,
+    Settings,
+)
 from fastapi_canon.integrations import Instrumentation, Telemetry
 from fastapi_canon.integrations import IceServer, Mcp, McpMount, Peer, WebRTC
 ```
@@ -235,6 +242,7 @@ from fastapi_canon.integrations.opentelemetry import (
     SdkFactory,
     SdkProviders,
     console,
+    otlp,
     service_resource,
 )
 from fastapi_canon.integrations.opentelemetry.httpx import (
@@ -303,7 +311,7 @@ uv add "fastapi-canon[postgres,otel]~=0.52.0"
 | `settings` | Pydantic settings with log redaction |
 | `sqlite`, `postgres`, `sqlmodel` | Database drivers and SQLModel sessions |
 | `database` | SQLAlchemy without a driver |
-| `otel`, `otel-httpx`, `otel-sqlalchemy` | OpenTelemetry |
+| `otel`, `otel-otlp`, `otel-httpx`, `otel-sqlalchemy` | OpenTelemetry |
 | `mcp`, `mcp-tasks` | MCP and background tools |
 
 ## Canon exceptions
@@ -370,6 +378,7 @@ composition = Composition(service="tasks", integrations=[Audit()])
 ```console
 fastapi-canon serve --app module:app --port 8000
 fastapi-canon worker NAME --app module:app
+fastapi-canon run --composition module:scheduler
 fastapi-canon inspect --app module:app
 fastapi-canon check composition --composition module:composition
 fastapi-canon check errors src

@@ -217,3 +217,81 @@ def test_invalid_targets_exit_with_code_two(
         output, _ = process.communicate()
     assert process.returncode == 2
     assert message in output
+
+
+@pytest.mark.parametrize(
+    ("action", "code", "event"),
+    [
+        ("stop", 0, "service.stopped"),
+        ("fail", 1, "job.failed"),
+        ("startup", 3, "service.startup_failed"),
+    ],
+)
+def test_run_loads_only_the_selected_composition(
+    tmp_path: Path, action: str, code: int, event: str
+) -> None:
+    (tmp_path / "api.py").write_text(
+        "raise RuntimeError('API imported')", encoding="utf-8"
+    )
+    (tmp_path / "fastapi-canon.toml").write_text('app = "api:app"', encoding="utf-8")
+    (tmp_path / "scheduler.py").write_text(
+        dedent(f"""
+        import signal
+        import sys
+        from contextlib import asynccontextmanager
+        from fastapi import FastAPI
+        from fastapi_canon import Background, Composition, Feature
+        from fastapi_canon.integrations import Logging
+
+        def observe(frame, event, arg):
+            if event == "call" and frame.f_code is FastAPI.__init__.__code__:
+                raise RuntimeError("constructed a FastAPI application")
+
+        sys.setprofile(observe)
+        jobs = Background()
+
+        @jobs.listener()
+        async def listen():
+            if {action!r} == "fail":
+                raise RuntimeError("queue unavailable")
+            signal.raise_signal(signal.SIGINT)
+
+        @asynccontextmanager
+        async def startup():
+            if {action!r} == "startup":
+                raise RuntimeError("startup failed")
+            try:
+                yield
+            finally:
+                print("closed")
+
+        scheduler = Composition(
+            service="scheduler",
+            background=[jobs],
+            features=[Feature(name="queue", lifespan=startup)],
+            logging=Logging(),
+        )
+    """),
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [
+            sys.executable,
+            "-I",
+            "-m",
+            "fastapi_canon",
+            "run",
+            "--composition",
+            "scheduler:scheduler",
+        ],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert result.returncode == code, result.stderr
+    assert event in result.stderr
+    assert '"service":"scheduler"' in result.stderr
+    assert "Uvicorn" not in result.stderr
+    assert ("closed" in result.stdout) == (action != "startup")

@@ -118,16 +118,6 @@ class Router(WebRTCRouter):
         )
         self._register_errors(errors)
         registry = self.error_registry
-        register = [
-            super(Router, self).api_route(
-                path,
-                raises=local,
-                http_statuses=http_statuses,
-                requires=requires,
-                **operation,
-            )
-            for operation in operations
-        ]
 
         def decorate(endpoint: CallableT) -> CallableT:
             source = (
@@ -135,9 +125,22 @@ class Router(WebRTCRouter):
                 if issubclass(self.route_class, InjectedRoute)
                 else endpoint
             )
-            streamed = stream_endpoint(source, registry, errors)
-            for add in register:
-                add(streamed)
+            streamed, envelope = stream_endpoint(source, registry, errors)
+            for operation in operations:
+                if envelope:
+                    extra = dict(operation.get("openapi_extra") or {})
+                    extra["x-canon-stream"] = {
+                        **extra["x-canon-stream"],
+                        "envelope": True,
+                    }
+                    operation = {**operation, "openapi_extra": extra}
+                super(Router, self).api_route(
+                    path,
+                    raises=local,
+                    http_statuses=http_statuses,
+                    requires=requires,
+                    **operation,
+                )(streamed)
             return endpoint
 
         return decorate

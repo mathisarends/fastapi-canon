@@ -7,6 +7,8 @@ from fastapi import APIRouter, FastAPI, Header, Query
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, Field
 
+from fastapi_canon import Composition, Event, Router
+
 
 class Metadata(BaseModel):
     labels: list[str]
@@ -53,5 +55,39 @@ async def nested_events(
     yield DoneEvent(type="done", count=1)
 
 
+class TokenDelta(BaseModel):
+    type: Literal["token.delta"]
+    token_text: str = Field(alias="token-text")
+
+
+class RunFailed(BaseModel):
+    type: Literal["run.failed"]
+    reason: str
+
+
+type RunUpdate = Annotated[TokenDelta | RunFailed, Field(discriminator="type")]
+
+updates = Router()
+
+
+@updates.get("/updates", response_class=EventSourceResponse, operation_id="runs.events")
+async def events(*, fail: bool = False) -> AsyncIterator[Event[RunUpdate]]:
+    token = TokenDelta.model_validate({"type": "token.delta", "token-text": "one"})
+    yield Event(data=token, event=token.type, id="shard:7 /opaque==")
+    if fail:
+        raise RuntimeError("private storage failure")
+    yield Event(data=token, event=token.type, id="")
+    yield Event(
+        data=RunFailed(type="run.failed", reason="no quota"), event="run.failed"
+    )
+
+
+@updates.get("/end", response_class=EventSourceResponse, operation_id="runs.end")
+async def end() -> AsyncIterator[Event[DoneEvent]]:
+    yield Event(data=DoneEvent(type="done", count=2))
+
+
 app = FastAPI()
 app.include_router(router)
+app.include_router(updates)
+Composition().build(app)

@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from fastapi_canon.errors import MissingDependencyError
 from fastapi_canon.service import Service
 
-from .declarations import SdkProviders
+from .sdk import SdkProviders
 
 if TYPE_CHECKING:
     from opentelemetry.sdk.resources import Resource

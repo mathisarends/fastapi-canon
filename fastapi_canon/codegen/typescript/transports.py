@@ -40,6 +40,8 @@ def sse_transport(result: Transports, streams: SdkStreams) -> None:
     include_runtime(result, "sse", files)
     result.stream_enums = ir.enum_names
     result.stream_types.append("RequestOptions")
+    if any(op.envelope for op in ir.operations):
+        result.stream_types.append("Event")
     for op in ir.operations:
         path = (*map(identifier, op.namespace), op.name)
         start = len(result.stream_types)

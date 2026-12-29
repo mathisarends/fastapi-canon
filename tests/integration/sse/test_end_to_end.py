@@ -15,6 +15,7 @@ from pydantic import ValidationError
 from examples.sse.agent_runs.generated_python import Client, RunRequest
 from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.sse.codegen import build_ir, generate_python
+from tests.fixtures.sse import generated_python as fixture
 from tests.fixtures.sse.integration_app import app
 from tests.unit.sse.codegen.helpers import load_package, typescript_sdk
 
@@ -89,6 +90,27 @@ def test_generated_typescript_client_over_real_http(server):
         timeout=20,
     )
     assert "generated Fetch client: passed" in result.stdout
+
+
+async def test_generated_envelopes_over_real_http(server: str) -> None:
+    async with fixture.Client(server) as client:
+        frames = [event async for event in client.runs.events()]
+        assert [(frame.event, frame.id) for frame in frames] == [
+            ("token.delta", "shard:7 /opaque=="),
+            ("token.delta", ""),
+            ("run.failed", None),
+        ]
+        assert isinstance(frames[0].data, fixture.runs.TokenDelta)
+        assert frames[0].data.token_text == "one"
+        assert isinstance(frames[-1].data, fixture.runs.RunFailed)
+        assert frames[-1].data.reason == "no quota"
+        [end] = [event async for event in client.runs.end()]
+        assert end.data.count == 2
+        assert end.id is None and end.event is None
+        broken = client.runs.events(fail=True)
+        assert (await anext(broken)).event == "token.delta"
+        with pytest.raises(fixture.ProblemError):
+            await anext(broken)
 
 
 async def test_generated_python_client_over_real_http(server):

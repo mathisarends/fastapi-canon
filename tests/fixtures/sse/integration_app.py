@@ -8,7 +8,7 @@ from pydantic import BaseModel
 
 from examples.sse.agent_runs import router as runs_router
 from fastapi_canon import Composition, ErrorOptions
-from tests.fixtures.sse.models_app import router as models_router
+from tests.fixtures.sse.models_app import router as models_router, updates
 
 lifecycles: dict[str, list[str]] = {}
 
@@ -87,6 +87,7 @@ app = FastAPI()
 app.include_router(parent)
 app.include_router(runs_router)
 app.include_router(models_router)
+app.include_router(updates)
 Composition(errors=ErrorOptions(type_base="urn:test:problems")).build(app)
 
 

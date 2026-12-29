@@ -24,6 +24,14 @@ class Api:
         Models.FixtureEvent
     )
     _nested_events_problem_adapters: dict[str, TypeAdapter[Any]] = {}
+    _nested_events_http_problem_adapters: dict[str, TypeAdapter[Any]] = {
+        "urn:fastapi-canon:problem/validation_error": TypeAdapter(
+            Models.RequestValidationProblem
+        ),
+        "urn:fastapi-canon:problem/internal_error": TypeAdapter(
+            Models.InternalServerProblem
+        ),
+    }
 
     def __init__(self, transport: Transport) -> None:
         self._transport = transport
@@ -47,7 +55,7 @@ class Api:
 
         HTTP failures raise HttpError; reading or decoding failures raise TransportError or EventStreamParseError. Application error events remain events.
 
-        Declared HTTP response bodies: NestedEventsErrorBody (422 application/json). HttpError.details may also contain undeclared JSON, text, or no body; validate it before accessing application fields.
+        Declared HTTP response bodies: NestedEventsErrorBody (422 application/problem+json; 500 application/problem+json). HttpError.details may also contain undeclared JSON, text, or no body; validate it before accessing application fields.
 
         Path, query and header parameters and JSON bodies are validated with Pydantic at the method call, before serialization or HTTP I/O. Optional None parameters are omitted. Pydantic's normal type coercion applies; invalid arguments raise ValidationError.
 
@@ -74,7 +82,9 @@ class Api:
             self._nested_events_event_adapter,
             operation_id="nested_events",
             canon_stream=False,
+            decode=lambda data, _event, _event_id: data,
             problem_adapters=self._nested_events_problem_adapters,
+            http_problem_adapters=self._nested_events_http_problem_adapters,
             query=_query,
             headers=_headers,
             options=options,

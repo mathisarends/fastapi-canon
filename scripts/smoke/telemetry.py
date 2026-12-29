@@ -61,7 +61,14 @@ def _observation_check(*, enabled: bool) -> None:
     if enabled:
         from opentelemetry import trace
 
-        assert importlib.util.find_spec("opentelemetry.sdk") is None
+        if "--otlp" in sys.argv:
+            from fastapi_canon import Service
+            from fastapi_canon.integrations.opentelemetry import otlp
+
+            with otlp(endpoint="http://localhost:4318")(Service(name="smoke")) as sdk:
+                assert sdk.tracer_provider is not None
+        else:
+            assert importlib.util.find_spec("opentelemetry.sdk") is None
         global_provider = trace.get_tracer_provider()
 
     class Ping:

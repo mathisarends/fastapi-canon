@@ -1,6 +1,6 @@
 # 13. Background
 
-Run periodic work, listeners and queue consumers next to your routes.
+Run periodic tasks, listeners and consumers alongside routes.
 
 ```python
 from fastapi import FastAPI
@@ -19,11 +19,35 @@ composition = Composition(background=[background])
 app = composition.build(FastAPI())
 ```
 
-Groups in `Composition(background=[...])` start and stop with the API.
+These groups start and stop with the API.
+
+## Run a standalone composition
+
+```python
+scheduler = Composition(
+    service="scheduler",
+    features=[storage],
+    background=[dispatch, reaper],
+    logging=logs,
+)
+```
+
+```console
+fastapi-canon run --composition shop.scheduler:scheduler
+```
+
+Use APP providers, lifespans, database and telemetry without FastAPI.
+Allow five seconds to drain. For [leadership](#run-one-leader) or custom
+grace, replace `background=` with `workers=[Worker(...)]`.
+
+| Exit | Cause |
+| --- | --- |
+| 0 | Signal |
+| 1 | Listener or shutdown failure |
+| 2 | Invalid target |
+| 3 | Startup failure |
 
 ## Declare workers
-
-A worker runs its groups in its own process:
 
 ```python
 composition = Composition(
@@ -46,19 +70,15 @@ fastapi-canon worker runner --app shop.app:app
 fastapi-canon check composition --app shop.app:app
 ```
 
-Each process runs its listed groups. Start one command per replica.
-The worker name identifies the service in logs.
+Start one process per replica. Logs identify workers by name.
 
-| In a worker | Behavior |
+| Worker option | Effect |
 | --- | --- |
-| Feature routes, WebSockets, MCP, WebRTC | Not mounted |
-| Providers, integrations, middleware, feature lifespans | Same as in the API |
-| `fastapi-canon worker NAME` without routers | Opens no port. The app serves no OpenAPI schema or docs. |
-| `routers=[probes]` | `fastapi-canon worker NAME --port 8001` serves them with Uvicorn |
-| `grace_seconds=` | Seconds or a [settings callable](#read-options-from-settings), 5 by default |
-| `check composition` | Adds one `workers.NAME` entry per worker |
-| A failed `@background.listener()` | The worker shuts down as on SIGTERM, then exits with code 1. In the API, the listener restarts. |
-| A failed startup | Logged with [masked secrets](16-logging.md), then exit code 3 |
+| Default | API providers, integrations and lifespans. No feature routes or port. |
+| `routers=[probes]` | Serve probes with `--port 8001` |
+| `grace_seconds=` | Seconds (default 5), [field or callable](#read-options-from-settings) |
+| `check composition` | One `workers.NAME` entry per worker |
+| Startup failure | [Redact secrets](16-logging.md) and exit with code 3 |
 
 Test the app with `composition.worker("runner")`.
 
@@ -79,8 +99,7 @@ async def scheduler_lock(locks: Inject[Locks]) -> AsyncIterator[Lost]:
         yield lock.wait_until_lost
 ```
 
-Groups run inside the context. When the yielded call returns or raises, they stop and the
-worker enters it again.
+When the yielded call returns or raises, drain jobs before reacquiring the lock.
 
 ## Declare a handler
 
@@ -118,15 +137,16 @@ async def welcome(event: UserCreated, send: Inject[SendWelcomeEmail]) -> None:
     await send(user_id=event.user_id)
 ```
 
-Acknowledge in `claim()` only after a normal exit. A failing handler raises there, and a retry
-runs all handlers again.
+Acknowledge on normal exit. Failure retries all handlers.
 
-Runnable: `uv run --frozen python -m examples.background.app`
+```console
+uv run --frozen python -m examples.background.app
+```
 
 ## Consume an existing queue
 
 ```python
-scheduler = Background()
+scheduler = Background(settings=SchedulerSettings)
 
 
 class Dispatch(asyncio.Event):
@@ -144,25 +164,40 @@ async def claim(
 @scheduler.consume(
     claim,
     key=lambda item: item.request.id,
-    concurrency=4,
-    poll_seconds=5,
+    concurrency=scheduler.settings.capacity,
+    poll_seconds=scheduler.settings.poll_seconds,
     wakeup=Dispatch,
 )
 async def start(item: Reservation, provision: Inject[ProvisionBrowser]) -> None:
     await provision(item)
 ```
 
-- With `key=`, the source receives the keys already in flight.
-- Return `None` when the queue is empty.
-- Provide the `asyncio.Event` subclass at APP scope and call `set()` when work arrives.
+- With `key=`, the source receives in-flight keys.
+- Return `None` for an empty queue.
+- Provide `Dispatch` in APP scope. Call `set()` when work arrives.
 
 | Option | Default | Effect |
 | --- | --- | --- |
-| `concurrency` | 1 | Items handled at the same time |
+| `concurrency` | 1 | Maximum simultaneous items |
 | `poll_seconds` | 1 | Longest wait on an empty queue |
-| `wakeup` | None | Event subclass that ends the wait early |
+| `wakeup` | None | Event that interrupts polling delays |
 
 ## Read options from settings
+
+```python
+jobs = Background(settings=AgentRunSettings)
+
+
+@jobs.every(seconds=jobs.settings.refresh_seconds)
+async def refresh(catalog: Inject[Catalog]) -> None:
+    await catalog.refresh()
+
+
+runner = Worker("runner", background=[jobs], grace_seconds=jobs.settings.drain_seconds)
+```
+
+Provide settings in APP scope. Canon reads fields at startup. For computed values,
+use a synchronous callable:
 
 ```python
 def refresh_interval(settings: Inject[SyncSettings]) -> float | None:
@@ -178,11 +213,26 @@ async def refresh(catalog: Inject[Catalog]) -> None:
 
 ## Failures and shutdown
 
-Failed passes and items are logged with a [`job_id`](16-logging.md#correlate-background-jobs)
-and the loop continues. A failed listener restarts in the API and
-[stops a worker](#declare-workers).
+Loops log failures with a [`job_id`](16-logging.md#correlate-background-jobs) and continue.
+Failed listeners restart in the API and [stop workers](#declare-workers).
 
-Shutdown logs name unfinished jobs after five seconds by default.
+```python
+from fastapi_canon import Shutdown
+
+
+@background.listener()
+async def listen(queue: Inject[RunQueue], shutdown: Inject[Shutdown]) -> None:
+    while not shutdown.requested:
+        await queue.process_next()
+```
+
+| Handler | Shutdown |
+| --- | --- |
+| Listener with `Inject[Shutdown]` | Finish the current item or use `await shutdown.wait()`. |
+| Other listener | Cancel immediately. |
+| Periodic task, consumer or event handler | Finish current work. Inject the same signal when needed. |
+| Grace expires | Log and cancel unfinished jobs. Zero cancels immediately. |
+| Leadership changes | Signal outgoing jobs. Each new term gets a fresh signal. |
 
 ```python
 app = composition.build(FastAPI(), grace_seconds=10)
@@ -195,8 +245,7 @@ Let `CancelledError` propagate.
 
 ### Threads and subprocesses
 
-Cancellation cannot stop a thread; the process waits for it. Run blocking work in a
-subprocess:
+Threads delay shutdown. Use a subprocess for blocking work.
 
 ```python
 @background.consume(claim_render)
@@ -214,8 +263,7 @@ async def render(job: RenderJob) -> None:
 
 ## Scale across processes
 
-Every replica runs its groups, as does each process of `uvicorn --workers N`. Use atomic
-claims in the database or [one leader](#run-one-leader).
+Use atomic claims or [leadership](#run-one-leader) across replicas and Uvicorn processes.
 
 ---
 

@@ -59,6 +59,7 @@ def _main() -> None:
             "settings",
             "uploads",
             "otel",
+            "otel-otlp",
             "otel-httpx",
             "otel-sqlalchemy",
             "database",
@@ -111,9 +112,10 @@ def _main() -> None:
                 *(["--settings"] if "settings" in extras else []),
                 *(
                     ["--otel"]
-                    if extras & {"otel", "otel-httpx", "otel-sqlalchemy"}
+                    if extras & {"otel", "otel-otlp", "otel-httpx", "otel-sqlalchemy"}
                     else []
                 ),
+                *(["--otlp"] if "otel-otlp" in extras else []),
                 *(["--httpx"] if "otel-httpx" in extras else []),
                 *(["--sqlalchemy"] if "otel-sqlalchemy" in extras else []),
                 *(["--database"] if "database" in extras else []),

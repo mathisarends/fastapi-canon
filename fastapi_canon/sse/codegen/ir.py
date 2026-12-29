@@ -63,6 +63,7 @@ class Operation:
     canon_stream: bool = False
     problems: tuple[tuple[str, Type], ...] = ()
     http_problems: tuple[tuple[str, Type], ...] = ()
+    envelope: bool = False
 
 
 @dataclass(frozen=True, slots=True)

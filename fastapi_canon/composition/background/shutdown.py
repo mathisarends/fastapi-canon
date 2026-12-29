@@ -6,12 +6,29 @@ from contextlib import AbstractContextManager, contextmanager
 logger = logging.getLogger(__name__)
 
 
+class Shutdown:
+    def __init__(self, signal: asyncio.Event) -> None:
+        self._signal = signal
+
+    @property
+    def requested(self) -> bool:
+        return self._signal.is_set()
+
+    async def wait(self) -> None:
+        await self._signal.wait()
+
+
 class BackgroundShutdown:
     def __init__(self, grace_seconds: float) -> None:
-        self.stopping = False
+        self._signal = asyncio.Event()
+        self.signal = Shutdown(self._signal)
         self._grace_seconds = grace_seconds
         self._tasks: set[asyncio.Task[object]] = set()
         self._active: set[asyncio.Task[object]] = set()
+
+    @property
+    def stopping(self) -> bool:
+        return self.signal.requested
 
     def task(self) -> AbstractContextManager[None]:
         return self._track(self._tasks)
@@ -20,7 +37,7 @@ class BackgroundShutdown:
         return self._track(self._active)
 
     async def stop(self) -> None:
-        self.stopping = True
+        self._signal.set()
         _cancel(self._tasks - self._active)
         if self._active and self._grace_seconds > 0:
             logger.info(

@@ -39,6 +39,8 @@ from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing import NativeAPIRouteKwargs
 from fastapi_canon.traversal import iter_contract_routes
 
+from .events import Event
+
 logger = logging.getLogger(__name__)
 
 _MODEL_FILTERS = (
@@ -82,8 +84,8 @@ def stream_endpoint(  # noqa: C901, PLR0915 -- follows one stream from start to 
     endpoint: Callable[..., Any],
     registry: ErrorRegistry | None,
     errors: Sequence[AnyError],
-) -> Callable[..., Any]:
-    item_type = _event_type(endpoint)
+) -> tuple[Callable[..., Any], bool]:
+    item_type, envelope = _event_type(endpoint)
     hints = get_type_hints(endpoint, include_extras=True)
     adapter = TypeAdapter(item_type)
     signature = inspect.signature(endpoint)
@@ -105,7 +107,7 @@ def stream_endpoint(  # noqa: C901, PLR0915 -- follows one stream from start to 
         cleanup_name += "_"
 
     @wraps(endpoint)
-    async def wrapped(*args: Any, **kwargs: Any) -> AsyncIterator[Any]:  # noqa: C901, PLR0912 -- follows one stream from start to end
+    async def wrapped(*args: Any, **kwargs: Any) -> AsyncIterator[Any]:
         request: Request = kwargs[request_name]
         if existing_request is None:
             kwargs.pop(request_name)
@@ -127,33 +129,7 @@ def stream_endpoint(  # noqa: C901, PLR0915 -- follows one stream from start to 
         try:
             async with aclosing(iterator):
                 async for item in iterator:
-                    if isinstance(item, ServerSentEvent):
-                        if item.event and item.event.startswith("canon."):
-                            raise ConfigurationError(
-                                "canon.* SSE event names are reserved"
-                            )
-                        if item.raw_data is not None or (
-                            item.comment is not None and item.data is None
-                        ):
-                            raise ConfigurationError(
-                                "Canon event streams require typed JSON business events"
-                            )
-                        value = adapter.validate_python(item.data)
-                        yield item.model_copy(
-                            update={
-                                "data": None,
-                                "raw_data": adapter.dump_json(
-                                    value, by_alias=True
-                                ).decode("utf-8"),
-                            }
-                        )
-                    else:
-                        value = adapter.validate_python(item)
-                        yield ServerSentEvent(
-                            raw_data=adapter.dump_json(value, by_alias=True).decode(
-                                "utf-8"
-                            )
-                        )
+                    yield _frame(item, adapter, envelope=envelope)
         except Exception as exc:  # pylint: disable=broad-exception-caught  # generator boundary
             declared = catalog.resolve(exc)
             effective_errors = (*errors, *_inherited_stream_errors(request))
@@ -220,12 +196,36 @@ def stream_endpoint(  # noqa: C901, PLR0915 -- follows one stream from start to 
     wrapped.__dict__["__canon_declared_endpoint__"] = getattr(
         endpoint, "__canon_declared_endpoint__", endpoint
     )
-    return wrapped
+    return wrapped, envelope
 
 
 async def stream_cleanup() -> AsyncGenerator[AsyncExitStack]:
     async with AsyncExitStack() as stack:
         yield stack
+
+
+def _frame(item: Any, adapter: TypeAdapter[Any], *, envelope: bool) -> ServerSentEvent:
+    if isinstance(item, ServerSentEvent):
+        if item.raw_data is not None or (
+            item.comment is not None and item.data is None
+        ):
+            raise ConfigurationError(
+                "Canon event streams require typed JSON business events"
+            )
+        frame, payload = item, item.data
+    elif envelope:
+        if not isinstance(item, Event):
+            raise ConfigurationError("An Event[T] stream must yield Event instances")
+        typed = cast(Event[Any], item)
+        frame = ServerSentEvent(event=typed.event, id=typed.id)
+        payload = typed.data
+    else:
+        frame, payload = ServerSentEvent(), item
+    if frame.event and frame.event.startswith("canon."):
+        raise ConfigurationError("canon.* SSE event names are reserved")
+    value = adapter.validate_python(payload)
+    raw = adapter.dump_json(value, by_alias=True).decode("utf-8")
+    return frame.model_copy(update={"data": None, "raw_data": raw})
 
 
 def _check_options(options: Mapping[str, object]) -> None:
@@ -290,7 +290,7 @@ def _method_operation(
     return operation
 
 
-def _event_type(endpoint: Callable[..., Any]) -> Any:
+def _event_type(endpoint: Callable[..., Any]) -> tuple[Any, bool]:
     try:
         annotation = get_type_hints(endpoint, include_extras=True).get("return")
     except (NameError, TypeError) as exc:
@@ -312,7 +312,11 @@ def _event_type(endpoint: Callable[..., Any]) -> Any:
             "(or Iterable[Event] for def)"
         )
     item = _payload_type(args[0])
-    if _has_any(item) or item is ServerSentEvent:
+    declared = _unwrapped(item)
+    envelope = get_origin(declared) is Event
+    if envelope:
+        (item,) = get_args(declared)
+    if _has_any(item) or _unwrapped(item) is ServerSentEvent or _contains_event(item):
         raise ConfigurationError(
             "Declare a concrete JSON event type, not Any or ServerSentEvent"
         )
@@ -323,6 +327,23 @@ def _event_type(endpoint: Callable[..., Any]) -> Any:
         raise ConfigurationError(
             f"Unsupported event stream item type: {item!r}"
         ) from exc
+    return item, envelope
+
+
+def _contains_event(item: Any) -> bool:
+    item = _unwrapped(item)
+    if item is Event or get_origin(item) is Event:
+        return True
+    return get_origin(item) in (Union, UnionType) and any(
+        _contains_event(member) for member in get_args(item)
+    )
+
+
+def _unwrapped(item: Any) -> Any:
+    if isinstance(item, TypeAliasType):
+        return _unwrapped(item.__value__)
+    if get_origin(item) is Annotated:
+        return _unwrapped(get_args(item)[0])
     return item
 
 

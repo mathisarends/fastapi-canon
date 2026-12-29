@@ -13,6 +13,7 @@ if TYPE_CHECKING:
         Lost,
         Router,
         Scoped,
+        Shutdown,
         Worker,
         check_app,
         inspect_app,
@@ -28,6 +29,7 @@ if TYPE_CHECKING:
         gate,
     )
     from .service import Service
+    from .sse.events import Event
     from .websockets.websocket import WebSocket
 else:
 
@@ -40,6 +42,8 @@ else:
             module = "contracts.export"
         elif name == "Service":
             module = "service"
+        elif name == "Event":
+            module = "sse.events"
         elif name == "Error":
             module = "error.error"
         elif name in {"CanonResponse", "ResponseHeaders"}:
@@ -67,6 +71,7 @@ __all__ = [
     "Composition",
     "Error",
     "ErrorOptions",
+    "Event",
     "Feature",
     "Gate",
     "Inject",
@@ -75,6 +80,7 @@ __all__ = [
     "Router",
     "Scoped",
     "Service",
+    "Shutdown",
     "WebSocket",
     "Worker",
     "__version__",

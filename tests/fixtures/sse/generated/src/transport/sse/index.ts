@@ -7,4 +7,6 @@ export type { ClientOptions, RequestOptions } from "./transport/sse.ts";
 export { ApiError, ProblemError, ProtocolError, problemFrom } from "./transport/problem.ts";
 export type { Problem, ValidationIssue } from "./transport/problem.ts";
 export { HttpError, isHttpError, TransportError, EventStreamError, EventStreamParseError } from "./transport/errors.ts";
+export type { Event } from "./transport/sse.ts";
 export type * from "./_root/api.ts";
+export type * from "./namespaces/runs/api.ts";

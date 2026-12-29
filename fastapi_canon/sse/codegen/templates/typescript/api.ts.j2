@@ -2,7 +2,7 @@
 {% if operations %}
 import type * as Types from "{{ root }}types.ts";
 import { decodeFields, encodeFields } from "{{ root }}../fields.ts";
-import type { ClientOptions, RequestOptions } from "{{ root }}transport/sse.ts";
+import type { ClientOptions,{% if envelopes %} Event,{% endif %} RequestOptions } from "{{ root }}transport/sse.ts";
 import { {{ functions | join(', ') }} } from "{{ root }}transport/sse.ts";
 {% else %}
 import type { ClientOptions } from "{{ root }}transport/sse.ts";
@@ -38,12 +38,14 @@ export function {{ factory }}(client: ClientOptions) {
      *{{ ' ' + line if line else '' }}
 {% endfor %}
      */
+{% set item = operation.event | ts_type('Types.') %}
+{% set result = 'Event<' ~ item ~ '>' if operation.envelope else item %}
     {{ operation.name }}(
 {% if operation.parameters or operation.body %}
       input: {{ operation | input_name }}{{ '' if operation | required else ' = {}' }},
 {% endif %}
       options: RequestOptions = {},
-    ): AsyncIterable<{{ operation.event | ts_type('Types.') }}> {
+    ): AsyncIterable<{{ result }}> {
       const query = new URLSearchParams();
       const headers = new Headers();
 {% for param in operation.parameters %}
@@ -53,7 +55,7 @@ export function {{ factory }}(client: ClientOptions) {
       setHeader(headers, {{ param.name | json }}, input.{{ param.argument }}{{ ', true' if param.required else '' }});
 {% endif %}
 {% endfor %}
-      return stream<{{ operation.event | ts_type('Types.') }}>(client, {
+      return stream<{{ result }}>(client, {
         path: {{ operation | path }},
         method: {{ operation.method | json }},
       canonStream: {{ "true" if operation.canon_stream else "false" }},
@@ -64,7 +66,11 @@ export function {{ factory }}(client: ClientOptions) {
           body: JSON.stringify(encodeFields("body", {{ operation.operation_id | json }}, input.body, "application/json")),
         }),
 {% endif %}
+{% if operation.envelope %}
+        decode: (value, event, id) => ({ data: decodeFields("event", {{ operation.operation_id | json }}, value), event, id }),
+{% else %}
         decode: (value) => decodeFields("event", {{ operation.operation_id | json }}, value),
+{% endif %}
 {% set policy = operation | event_policy %}
 {% if policy %}
         events: {{ policy }},
