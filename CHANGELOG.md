@@ -12,6 +12,10 @@ from `exception` on `job.failed` and remove alerts on the duplicate periodic
 task, consumer and listener messages. Failures before a run starts still use
 `fastapi_canon.composition.background`.
 
+For background options, pass `settings=SettingsType` to `Background` and register
+an APP provider before using `jobs.settings.field`. Keep existing callables for
+computed values. Use `None` to disable a periodic job.
+
 ## 0.52.0 - 2026-12-28
 
 ### Breaking changes

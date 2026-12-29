@@ -165,6 +165,32 @@ async def start(item: Reservation, provision: Inject[ProvisionBrowser]) -> None:
 ## Read options from settings
 
 ```python
+jobs = Background(settings=AgentRunSettings)
+
+
+@jobs.consume(
+    claim_run,
+    concurrency=jobs.settings.max_concurrent_runs,
+    poll_seconds=jobs.settings.queue_poll_seconds,
+)
+async def execute(run: ClaimedRun, execution: Inject[RunExecution]) -> None:
+    await execution.execute(run)
+
+
+@jobs.every(seconds=jobs.settings.refresh_seconds)
+async def refresh(catalog: Inject[Catalog]) -> None:
+    await catalog.refresh()
+
+
+runner = Worker("runner", background=[jobs], grace_seconds=jobs.settings.drain_seconds)
+```
+
+| Option | Source |
+| --- | --- |
+| Field | Provide the settings type in APP scope. Canon reads referenced fields at startup. |
+| Computed value | Use a synchronous callable with injected settings. |
+
+```python
 def refresh_interval(settings: Inject[SyncSettings]) -> float | None:
     return settings.refresh_seconds or None
 
