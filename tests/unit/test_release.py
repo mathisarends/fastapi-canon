@@ -376,10 +376,8 @@ def test_github_release_requires_successful_ci_for_exact_commit(
         )
 
 
-# smelt: ignore-next[tests/excess-patches] -- replaces the GitHub and PyPI requests
-def test_existing_pypi_version(
-    release_repo: Path, monkeypatch: pytest.MonkeyPatch
-) -> None:
+@pytest.fixture
+def release_workflow(release_repo: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     monkeypatch.setenv("GITHUB_REF", "refs/heads/main")
     monkeypatch.setenv("GITHUB_REPOSITORY", "mathisarends/fastapi-canon")
     monkeypatch.setenv("GITHUB_RUN_ID", "123")
@@ -405,11 +403,60 @@ def test_existing_pypi_version(
         )
 
     monkeypatch.setattr(release._GitHub, "api", github)
+    return release_repo
+
+
+def test_existing_pypi_version(
+    release_workflow: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(release, "_pypi", lambda name, version: {})
     with pytest.raises(SystemExit, match="already exists on PyPI"):
         release.validate_release(
-            "fastapi-canon", _RELEASE_VERSION, root=release_repo, github=True
+            "fastapi-canon", _RELEASE_VERSION, root=release_workflow, github=True
         )
+
+
+def test_validation_records_the_workflow_run(
+    release_workflow: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(release, "_pypi", lambda name, version: None)
+
+    report = release.validate_release(
+        "fastapi-canon", _RELEASE_VERSION, root=release_workflow, github=True
+    )
+
+    assert report.checks.ci == "https://example.test/ci"
+    assert (
+        report.workflow_url
+        == "https://github.com/mathisarends/fastapi-canon/actions/runs/123"
+    )
+
+
+# smelt: ignore-next[tests/excess-patches] -- replaces the artifacts and the PyPI request
+def test_verified_artifacts_decide_the_publication_state(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    hashes = {"wheel.whl": "a", "source.tar.gz": "b"}
+    monkeypatch.setattr(release, "artifact_hashes", lambda *_: hashes)
+    monkeypatch.setattr(release, "_pypi", lambda name, version: {"wheel.whl": "a"})
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "output"))
+    package = release.packages()["fastapi-canon"]
+    manifest = tmp_path / "release.json"
+    report = _report(_RELEASE_VERSION).model_copy(
+        update={
+            "commit": release._git(release.ROOT, "rev-parse", "HEAD"),
+            "tag": package.tag_prefix + _RELEASE_VERSION,
+        }
+    )
+    manifest.write_text(report.manifest(), encoding="utf-8")
+    run = release._ReleaseRun(package, _RELEASE_VERSION, manifest, tmp_path)
+
+    with pytest.raises(SystemExit, match="Artifacts differ"):
+        run.resume("state")
+    run.resume("artifacts")
+    assert run.resume("state").artifacts == hashes
+
+    assert (tmp_path / "output").read_text("utf-8") == "state=partial\n"
 
 
 @pytest.mark.parametrize(
