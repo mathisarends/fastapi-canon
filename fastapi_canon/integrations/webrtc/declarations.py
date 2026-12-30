@@ -14,6 +14,7 @@ from pydantic import TypeAdapter, ValidationError
 from starlette.routing import WebSocketRoute, compile_path
 
 from fastapi_canon.diagnostics import ErrorInfo, OperationInfo
+from fastapi_canon.error import ErrorDeclaration
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
@@ -176,7 +177,7 @@ def declare_session(
     offerer: Offerer,
     renegotiation: bool,
     requires: Requirements,
-    raises: Sequence[AnyError],
+    raises: Sequence[ErrorDeclaration],
 ) -> Session:
     if not isinstance(path, str) or not path.startswith("/"):
         raise FeatureConfigurationError(

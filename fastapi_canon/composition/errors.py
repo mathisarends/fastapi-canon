@@ -3,6 +3,7 @@ from collections.abc import Iterator, Mapping, Sequence
 from fastapi import APIRouter
 from starlette.types import ExceptionHandler
 
+from fastapi_canon.error import ErrorDeclaration
 from fastapi_canon.error.contributions import error_registries
 from fastapi_canon.error.openapi import InheritedContract
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
@@ -23,7 +24,9 @@ def with_feature_errors(router: APIRouter, errors: tuple[AnyError, ...]) -> APIR
     return wrapper
 
 
-def declared_errors(errors: Sequence[AnyError], *, owner: str) -> tuple[AnyError, ...]:
+def declared_errors(
+    errors: Sequence[ErrorDeclaration], *, owner: str
+) -> tuple[AnyError, ...]:
     try:
         return normalize_raises(errors, parameter=f"{owner} raises")
     except ErrorConfigurationError as error:

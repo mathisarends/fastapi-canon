@@ -2,6 +2,15 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+For a category with several exceptions, pass it once in `raises=[...]`.
+Keep separate mappings for explicit codes. Use `ErrorDeclaration` to annotate
+a group or a single mapping. Choose either `data=` or `extensions=` for public
+fields and regenerate clients after adding fields or codes.
+
 ## 0.53.0 - 2026-12-30
 
 ### Breaking changes

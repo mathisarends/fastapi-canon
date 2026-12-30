@@ -7,6 +7,7 @@ from dishka import Provider
 from fastapi import APIRouter
 from starlette.types import ExceptionHandler
 
+from fastapi_canon.error import ErrorDeclaration
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
 from fastapi_canon.integration import (
@@ -62,7 +63,7 @@ class Feature:
         name: str,
         routers: Sequence[APIRouter] = (),
         providers: Sequence[Provider | Callable[[], Provider]] = (),
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         exception_handlers: Mapping[type[Exception], ExceptionHandler] | None = None,
         lifespan: DeclaredLifespan | None = None,
         tables: Sequence[type | SqlTable] = (),

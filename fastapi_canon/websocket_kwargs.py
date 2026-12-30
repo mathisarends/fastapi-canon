@@ -4,7 +4,7 @@ from collections.abc import Sequence
 from typing import TYPE_CHECKING, TypedDict
 
 if TYPE_CHECKING:
-    from .error import AnyError
+    from .error import ErrorDeclaration
     from .routing import Requirements
     from .websockets import Limits, Middleware
 
@@ -16,7 +16,7 @@ class WebSocketTransportKwargs(TypedDict, total=False):
 
 
 class ConnectionKwargs(WebSocketTransportKwargs, total=False):
-    raises: Sequence[AnyError]
+    raises: Sequence[ErrorDeclaration]
     requires: Requirements
 
 

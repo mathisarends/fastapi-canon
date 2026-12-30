@@ -1,7 +1,9 @@
+from dataclasses import dataclass
+
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from fastapi_canon import Composition, Error, Feature, Router
 from fastapi_canon.error import (
@@ -87,3 +89,86 @@ def test_categories_preserve_explicit_codes_and_catalog_validation() -> None:
         NotFound(APIKeyMissingError, code="")
     with pytest.raises(ErrorConfigurationError, match="key_missing"):
         ErrorRegistry(errors=[mapping, Conflict(LookupError, code="key_missing")])
+
+
+class QuotaReached(Exception):
+    limit = 7
+    secret = "credentials"
+
+
+class TeamLimit(QuotaReached):
+    limit = 9
+
+
+@dataclass(frozen=True)
+class Limit:
+    limit: int
+
+
+class Retry(BaseModel):
+    seconds: int = Field(serialization_alias="retryAfter")
+
+
+def retry_fields(exc: QuotaReached) -> Retry:
+    return Retry(seconds=exc.limit)
+
+
+def test_grouped_errors_project_only_declared_fields() -> None:
+    mapping = Conflict(QuotaReached, TeamLimit, data=Limit)
+    router = Router()
+
+    @router.get("/limit/{team}", raises=[mapping])
+    def quota(team: bool) -> None:
+        if team:
+            raise TeamLimit("private")
+        raise QuotaReached("private")
+
+    app = Composition(features=[Feature(name="quota", routers=[router])]).build(
+        FastAPI()
+    )
+    schemas = app.openapi()["components"]["schemas"]
+    for name in ("TeamLimitProblem", "QuotaReachedProblem"):
+        assert "limit" in schemas[name]["required"]
+        assert "secret" not in schemas[name]["properties"]
+    with TestClient(app) as client:
+        for path, code, limit in (
+            ("true", "team_limit", 9),
+            ("false", "quota_reached", 7),
+        ):
+            response = client.get("/limit/" + path)
+            assert response.status_code == 409
+            assert response.json()["code"] == code
+            assert response.json()["limit"] == limit
+            assert "credentials" not in response.text
+            assert "private" not in response.text
+
+
+def test_typed_converter_preserves_serialization_aliases() -> None:
+    router = Router()
+
+    @router.get("/limit", raises=[Conflict(QuotaReached, data=retry_fields)])
+    def quota() -> None:
+        raise QuotaReached
+
+    app = Composition(features=[Feature(name="quota", routers=[router])]).build(
+        FastAPI()
+    )
+    with TestClient(app) as client:
+        assert client.get("/limit").json()["retryAfter"] == 7
+    schema = app.openapi()["components"]["schemas"]["QuotaReachedProblem"]
+    assert "retryAfter" in schema["required"]
+
+
+def test_invalid_projection_declarations() -> None:
+    @dataclass
+    class Reserved:
+        status: int
+
+    with pytest.raises(ErrorConfigurationError, match="reserved"):
+        Conflict(QuotaReached, data=Reserved)
+    with pytest.raises(ErrorConfigurationError, match="dataclass"):
+        Conflict(QuotaReached, data=str)
+    with pytest.raises(ErrorConfigurationError, match="extensions"):
+        Conflict(QuotaReached, data=Limit, extensions={})
+    with pytest.raises(ErrorConfigurationError, match="return annotation"):
+        Conflict(QuotaReached, data=lambda error: error)

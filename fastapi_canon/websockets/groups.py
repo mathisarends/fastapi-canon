@@ -9,6 +9,7 @@ from enum import Enum
 from types import FunctionType
 from typing import Any, Unpack
 
+from fastapi_canon.error import ErrorDeclaration
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.routing import (
     GateStep,
@@ -75,7 +76,7 @@ class OperationGroup:
         self,
         name: str = "",
         *,
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         session: bool = False,
     ) -> None:
         self._name = _namespace_name(name, session=session)
@@ -128,7 +129,7 @@ class OperationGroup:
         *,
         name: str | None = None,
         summary: str | None = None,
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         requires: Requirements = (),
         timeout_seconds: float | _TimeoutDefault | None = _INHERIT_TIMEOUT,
         idempotent: bool = False,
@@ -174,7 +175,7 @@ class OperationGroup:
         *,
         name: str | None = None,
         summary: str | None = None,
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         requires: Requirements = (),
     ) -> Callable[[Handler], Handler]:
         namespace = self
@@ -222,7 +223,7 @@ class OperationGroup:
         name: str,
         /,
         *,
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         session: bool = False,
     ) -> OperationGroup:
         self.ensure_mutable()
@@ -291,7 +292,7 @@ class OperationGroup:
         )
         return self._protocol
 
-    def merge_raises(self, raises: Sequence[AnyError]) -> tuple[AnyError, ...]:
+    def merge_raises(self, raises: Sequence[ErrorDeclaration]) -> tuple[AnyError, ...]:
         declared = normalize_raises(raises, parameter="raises")
         if declared:
             self.error_registry = ErrorRegistry.merge(

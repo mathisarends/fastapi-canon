@@ -216,16 +216,13 @@ def _router_operations(owners: frozenset[str]) -> str | None:
     return None
 
 
-def _error_class(node: ast.Call, constructor: str) -> ast.expr | None:
-    if (
-        constructor in ERROR_CATEGORIES
-        and len(node.args) == 1
-        and keyword_value(node, "error") is None
-    ):
-        return node.args[0]
-    if node.args or keyword_value(node, "exception") is not None:
-        return None
-    return keyword_value(node, "error")
+def _error_classes(node: ast.Call, constructor: str) -> list[ast.expr]:
+    error = keyword_value(node, "error")
+    if constructor in ERROR_CATEGORIES and node.args and error is None:
+        return node.args
+    if node.args or keyword_value(node, "exception") is not None or error is None:
+        return []
+    return [error]
 
 
 @dataclass(frozen=True, slots=True)
@@ -849,14 +846,12 @@ class CheckContracts:
             if not isinstance(sequence, ast.List | ast.Tuple):
                 continue
             for element in sequence.elts:
-                mapped = self._mapped_error(element, scope)
-                if mapped is not None:
-                    catalog[mapped.exception] = mapped.error
+                catalog.update(self._mapped_errors(element, scope))
         self.source.reset_usage(touched)
         self._catalog_cache = catalog
         return catalog
 
-    def _mapped_error(self, element: ast.expr, module: str) -> _ErrorMapping | None:
+    def _mapped_errors(self, element: ast.expr, module: str) -> dict[str, str]:
         identity = self.source.resolve(element, module)
         scope, definition = self.source.value(element, module)
         if (
@@ -865,14 +860,13 @@ class CheckContracts:
             or (constructor := self.source.resolve(definition.func, scope))
             not in ERROR_DECLARATIONS
         ):
-            return None
-        exception_node = _error_class(definition, constructor)
-        exception = (
-            self.source.resolve(exception_node, scope) if exception_node else None
-        )
-        if exception is None or not self.source.exception(exception):
-            return None
-        return _ErrorMapping(exception, identity)
+            return {}
+        return {
+            name: identity
+            for node in _error_classes(definition, constructor)
+            if (name := self.source.resolve(node, scope))
+            and self.source.exception(name)
+        }
 
     def _gates(
         self,
@@ -1011,8 +1005,8 @@ class CheckContracts:
                 and constructor in ERROR_CATEGORIES
             ):
                 identity = ast.unparse(element)
-            exception_node = _error_class(definition, constructor)
-            if exception_node is None:
+            nodes = _error_classes(definition, constructor)
+            if not nodes:
                 self._unknown(
                     operation,
                     (
@@ -1021,17 +1015,18 @@ class CheckContracts:
                     ),
                 )
                 continue
-            exception = self.source.resolve(exception_node, scope)
-            if (
-                identity is None
-                or exception is None
-                or not self.source.exception(exception)
-            ):
-                self._unknown(
-                    operation, f"unresolved Error exception: {ast.unparse(element)}"
-                )
-                continue
-            result[exception] = identity
+            for item in nodes:
+                exception = self.source.resolve(item, scope)
+                if (
+                    identity is None
+                    or exception is None
+                    or not self.source.exception(exception)
+                ):
+                    self._unknown(
+                        operation, f"unresolved Error exception: {ast.unparse(element)}"
+                    )
+                else:
+                    result[exception] = identity
         return result
 
     def _router_dependencies(
@@ -1331,11 +1326,6 @@ class _CauseLocation(NamedTuple):
     path: str
     line: int
     message: str
-
-
-class _ErrorMapping(NamedTuple):
-    exception: str
-    error: str
 
 
 class _Finding(NamedTuple):

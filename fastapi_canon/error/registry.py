@@ -14,11 +14,11 @@ from fastapi_canon.response import CanonResponse
 from fastapi_canon.validation import is_single_line
 
 from .contracts import AnyError as AnyError
-from .error import Error
+from .error import ErrorDeclaration
 from .handlers import install_handlers
 from .responses import compile_responses
 from .types import OpenAPIResponses, is_absolute_uri
-from .validation import unique_instances
+from .validation import expand_errors, unique_instances
 
 
 @dataclass(frozen=True, slots=True)
@@ -40,7 +40,7 @@ class ErrorRegistry:
     def __init__(
         self,
         *,
-        errors: Sequence[AnyError],
+        errors: Sequence[ErrorDeclaration],
         name: str | None = None,
         type_base: str | None = None,
     ) -> None:
@@ -53,7 +53,7 @@ class ErrorRegistry:
                 type_uri=_resolve_type_uri(error, normalized_base),
                 source=source,
             )
-            for error in unique_instances(errors, Error, parameter="errors")
+            for error in expand_errors(errors, parameter="errors")
         )
         self._initialize(
             entries=entries,

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 from .contracts import AnyError, ErrorCatalog
 from .error import (
     Conflict,
+    ErrorDeclaration,
     Forbidden,
     InvalidArgument,
     NotFound,
@@ -29,6 +30,7 @@ __all__ = [
     "AnyError",
     "Conflict",
     "ErrorCatalog",
+    "ErrorDeclaration",
     "Forbidden",
     "InvalidArgument",
     "NotFound",

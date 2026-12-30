@@ -5,6 +5,7 @@ from typing import Self, Unpack
 from fastapi import APIRouter
 from fastapi.params import Depends
 
+from fastapi_canon.error import ErrorDeclaration
 from fastapi_canon.error.contributions import (
     RegistryContributions,
     attach_error_registries,
@@ -15,6 +16,7 @@ from fastapi_canon.routing import (
     HttpRouter,
     Requirements,
     admission_requirements,
+    normalize_raises,
 )
 from fastapi_canon.websocket_kwargs import MountKwargs
 from fastapi_canon.websockets import Limits, Middleware
@@ -55,7 +57,7 @@ class RouterMount:
         path: str,
         *,
         requires: Requirements,
-        raises: Sequence[AnyError],
+        raises: Sequence[ErrorDeclaration],
         **options: Unpack[MountKwargs],
     ) -> Self:
         gates = admission_requirements(
@@ -64,7 +66,9 @@ class RouterMount:
         return cls(
             path=path,
             dependencies=gates.dependencies,
-            raises=tuple(dict.fromkeys((*router.declared_raises, *raises))),
+            raises=normalize_raises(
+                (*router.declared_raises, *raises), parameter="raises"
+            ),
             **options,
         )
 

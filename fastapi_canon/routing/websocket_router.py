@@ -15,7 +15,8 @@ from .gates import Requirements
 from .http import HttpRouter, HttpRouterKwargs, IncludeRouterKwargs, RouteDependency
 
 if TYPE_CHECKING:
-    from fastapi_canon.error.registry import AnyError, ErrorRegistry
+    from fastapi_canon.error import ErrorDeclaration
+    from fastapi_canon.error.registry import ErrorRegistry
     from fastapi_canon.websockets import (
         SocketProtocol,
         WebSocketRoutes,
@@ -123,7 +124,7 @@ class WebSocketRouter(HttpRouter):
         summary: str | None = None,
         name: str | None = None,
         requires: Requirements = (),
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         subprotocol: str | None = None,
         **options: Unpack[WebSocketTransportKwargs],
     ) -> Callable[[Stream], Stream]:
@@ -164,7 +165,7 @@ class WebSocketRouter(HttpRouter):
         summary: str | None = None,
         name: str | None = None,
         requires: Requirements = (),
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         subprotocol: str | None = None,
         **options: Unpack[WebSocketTransportKwargs],
     ) -> Callable[[Handler], Handler]:

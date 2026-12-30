@@ -14,6 +14,7 @@ from fastapi.types import IncEx
 from starlette.routing import BaseRoute, get_name
 from starlette.types import ASGIApp, Lifespan
 
+from fastapi_canon.error import ErrorDeclaration
 from fastapi_canon.error.contracts import BODY_LIMIT_EXTENSION, SUCCESS_EXTENSION
 from fastapi_canon.error.contributions import attach_error_registries, error_registries
 from fastapi_canon.error.openapi import InheritedContract
@@ -80,7 +81,7 @@ class FastAPIRouterKwargs[DependencyT](_IncludeRouterKwargs[DependencyT], total=
 
 class HttpRouterKwargs(FastAPIRouterKwargs[RouteDependency], total=False):
     namespace: str | None
-    raises: Sequence[AnyError]
+    raises: Sequence[ErrorDeclaration]
     http_statuses: Sequence[int]
     requires: Requirements
 
@@ -142,7 +143,7 @@ class HttpRouter(APIRouter):
         self,
         *,
         namespace: str | None = None,
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         **kwargs: Unpack[FastAPIRouterKwargs[RouteDependency]],
@@ -239,7 +240,7 @@ class HttpRouter(APIRouter):
         self,
         path: str,
         *,
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         idempotent: bool = False,
@@ -331,7 +332,7 @@ class HttpRouter(APIRouter):
         self,
         path: str,
         *,
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         idempotent: bool = False,
@@ -353,7 +354,7 @@ class HttpRouter(APIRouter):
         self,
         path: str,
         *,
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         idempotent: bool = False,
@@ -375,7 +376,7 @@ class HttpRouter(APIRouter):
         self,
         path: str,
         *,
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         idempotent: bool = False,
@@ -397,7 +398,7 @@ class HttpRouter(APIRouter):
         self,
         path: str,
         *,
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         idempotent: bool = False,
@@ -419,7 +420,7 @@ class HttpRouter(APIRouter):
         self,
         path: str,
         *,
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         idempotent: bool = False,
@@ -441,7 +442,7 @@ class HttpRouter(APIRouter):
         self,
         path: str,
         *,
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         idempotent: bool = False,
@@ -463,7 +464,7 @@ class HttpRouter(APIRouter):
         self,
         path: str,
         *,
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         idempotent: bool = False,
@@ -485,7 +486,7 @@ class HttpRouter(APIRouter):
         self,
         path: str,
         *,
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         idempotent: bool = False,
@@ -537,7 +538,7 @@ class HttpRouter(APIRouter):
         self,
         method: str,
         path: str,
-        raises: Sequence[AnyError],
+        raises: Sequence[ErrorDeclaration],
         *,
         http_statuses: Sequence[int],
         response: CanonResponse | None,

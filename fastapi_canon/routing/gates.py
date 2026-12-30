@@ -23,7 +23,7 @@ from fastapi.params import Depends as Dependency
 from starlette.requests import HTTPConnection
 from starlette.routing import compile_path
 
-from fastapi_canon.error import AnyError
+from fastapi_canon.error import AnyError, ErrorDeclaration
 from fastapi_canon.error.error import Error
 from fastapi_canon.errors import (
     ConfigurationError,
@@ -112,7 +112,7 @@ def authenticated(
     *,
     denied: AnyError,
     expires_at: Callable[[Any], float] | None = None,
-    raises: Sequence[AnyError] = (),
+    raises: Sequence[ErrorDeclaration] = (),
 ) -> Callable[[Callable[..., object]], Gate]:
     _validate_error(denied, status=401)
     declared = tuple(
@@ -169,7 +169,7 @@ def gate(
     *,
     requires: Requirements = (),
     denied: AnyError | None = None,
-    raises: Sequence[AnyError] = (),
+    raises: Sequence[ErrorDeclaration] = (),
 ) -> Callable[[_Check], Gate]:
     prerequisites = gate_steps(requires)
     declared = normalize_raises(raises, parameter="raises")
@@ -215,7 +215,7 @@ def admission_requirements(
     *,
     path: str,
     inherited: Sequence[AnyError],
-    raises: Sequence[AnyError] = (),
+    raises: Sequence[ErrorDeclaration] = (),
 ) -> GateRequirements:
     gates = gate_requirements(requires, path=path)
     local = normalize_raises(raises, parameter="raises")

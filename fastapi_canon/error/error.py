@@ -3,11 +3,11 @@ import inspect
 import math
 import re
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, fields, is_dataclass
 from types import MappingProxyType
-from typing import cast, get_type_hints
+from typing import Any, Self, cast, get_type_hints, overload
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, TypeAdapter, ValidationError
 from pydantic.alias_generators import to_snake
 
 from fastapi_canon.errors import ErrorConfigurationError
@@ -30,6 +30,60 @@ _FORBIDDEN_RESPONSE_HEADERS = frozenset(
 )
 
 
+type Data[E: Exception] = type | Callable[[E], object] | None
+
+
+@dataclass(frozen=True, slots=True)
+class ProblemData:
+    names: tuple[str, ...]
+    adapter: TypeAdapter[Any]
+    convert: Callable[[Any], object] | None
+
+    @classmethod
+    def compile(
+        cls, data: Data[Any], *, extensions: object, model_type: type | None
+    ) -> Self | None:
+        if data is None:
+            return None
+        if extensions is not None or model_type is not None:
+            raise ErrorConfigurationError("Choose data= or extensions=")
+        if not callable(data):
+            raise ErrorConfigurationError("data= expects a type or converter")
+        convert = None if isinstance(data, type) else data
+        model = data if convert is None else get_type_hints(convert).get("return")
+        if not isinstance(model, type):
+            raise ErrorConfigurationError("data= converter needs a return annotation")
+        if issubclass(model, BaseModel):
+            names = tuple(model.model_fields)
+        elif is_dataclass(model):
+            names = tuple(field.name for field in fields(model) if field.init)
+        else:
+            raise ErrorConfigurationError("data= expects a dataclass or Pydantic model")
+        adapter = TypeAdapter[Any](model)
+        schema = adapter.json_schema(mode="serialization", by_alias=True)
+        if "properties" not in schema or _RESERVED_MEMBERS.intersection(
+            schema["properties"]
+        ):
+            raise ErrorConfigurationError(
+                "data= must describe an object without reserved members"
+            )
+        return cls(names, adapter, convert)
+
+    def render(self, error: Exception) -> dict[str, JsonValue]:
+        source = self.convert(error) if self.convert is not None else error
+        missing = object()
+        values = {
+            name: value
+            for name in self.names
+            if (value := getattr(source, name, missing)) is not missing
+        }
+        validated = self.adapter.validate_python(values, by_name=True, by_alias=False)
+        return cast(
+            dict[str, JsonValue],
+            self.adapter.dump_python(validated, mode="json", by_alias=True),
+        )
+
+
 @dataclass(frozen=True, slots=True, eq=False, init=False, kw_only=True)
 class Error[ExceptionT: Exception]:
     error: builtins.type[ExceptionT]
@@ -38,6 +92,7 @@ class Error[ExceptionT: Exception]:
     title: str
     type: str | None = None
     detail: Detail[ExceptionT] = None
+    data: ProblemData | None = None
     extensions_model: builtins.type[BaseModel] | None = None
     extensions: Extensions[ExceptionT] = None
     headers: Headers[ExceptionT] = None
@@ -55,6 +110,7 @@ class Error[ExceptionT: Exception]:
         title: str | None = None,
         type: str | None = None,
         detail: Detail[ExceptionT] = None,
+        data: Data[ExceptionT] = None,
         extensions_model: builtins.type[BaseModel] | None = None,
         extensions: Extensions[ExceptionT] = None,
         headers: Headers[ExceptionT] = None,
@@ -70,6 +126,13 @@ class Error[ExceptionT: Exception]:
         object.__setattr__(self, "type", type)
         object.__setattr__(self, "detail", detail)
         object.__setattr__(self, "extensions_model", extensions_model)
+        object.__setattr__(
+            self,
+            "data",
+            ProblemData.compile(
+                data, extensions=extensions, model_type=extensions_model
+            ),
+        )
         object.__setattr__(self, "extensions", extensions)
         object.__setattr__(self, "headers", headers)
         object.__setattr__(self, "openapi_headers", openapi_headers)
@@ -343,9 +406,18 @@ def _inferred_code(error: object) -> str:
 
 
 @dataclass(frozen=True, slots=True)
+class ErrorGroup:
+    members: tuple[Error[Any], ...]
+
+
+type ErrorDeclaration = Error[Any] | ErrorGroup
+
+
+@dataclass(frozen=True, slots=True)
 class _Category:
     status: int
 
+    @overload
     def __call__[E: Exception](
         self,
         error: type[E],
@@ -353,18 +425,52 @@ class _Category:
         code: str | None = None,
         title: str | None = None,
         detail: Detail[E] = None,
+        data: Data[E] = None,
         extensions: Extensions[E] = None,
         extensions_model: type[BaseModel] | None = None,
-    ) -> Error[E]:
-        return Error(
-            error=error,
-            status=self.status,
-            code=_inferred_code(error) if code is None else code,
-            title=title,
-            detail=detail,
-            extensions=extensions,
-            extensions_model=extensions_model,
+    ) -> Error[E]: ...
+
+    @overload
+    def __call__[E: Exception](
+        self,
+        error: type[E],
+        second: type[E],
+        /,
+        *others: type[E],
+        title: str | None = None,
+        detail: Detail[E] = None,
+        data: Data[E] = None,
+        extensions: Extensions[E] = None,
+        extensions_model: type[BaseModel] | None = None,
+    ) -> ErrorGroup: ...
+
+    def __call__[E: Exception](
+        self,
+        error: type[E],
+        *others: type[E],
+        code: str | None = None,
+        title: str | None = None,
+        detail: Detail[E] = None,
+        data: Data[E] = None,
+        extensions: Extensions[E] = None,
+        extensions_model: type[BaseModel] | None = None,
+    ) -> Error[E] | ErrorGroup:
+        if others and code is not None:
+            raise ErrorConfigurationError("A custom code requires a single exception")
+        members = tuple(
+            Error(
+                error=cls,
+                status=self.status,
+                code=_inferred_code(cls) if code is None else code,
+                title=title,
+                detail=detail,
+                data=data,
+                extensions=extensions,
+                extensions_model=extensions_model,
+            )
+            for cls in (error, *others)
         )
+        return ErrorGroup(members) if others else members[0]
 
 
 InvalidArgument = _Category(422)

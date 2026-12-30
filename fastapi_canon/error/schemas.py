@@ -2,7 +2,7 @@ import copy
 from collections.abc import Mapping
 from typing import Any, cast
 
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
 from fastapi_canon.errors import ErrorConfigurationError
 
@@ -44,10 +44,9 @@ def compile_problem_schema(
         code=error.code,
     )
     properties, required = schema["properties"], schema["required"]
-    if error.extensions_model is not None:
-        extension_schema = error.extensions_model.model_json_schema(
-            mode="serialization", by_alias=True
-        )
+    adapter = _extension_adapter(error)
+    if adapter is not None:
+        extension_schema = adapter.json_schema(mode="serialization", by_alias=True)
         extension_properties = extension_schema.get("properties", {})
         properties.update(extension_properties)
         required.extend(extension_schema.get("required", []))
@@ -221,13 +220,13 @@ def _validate_example(error: AnyError, type_uri: str, example: dict[str, Any]) -
                 raise ErrorConfigurationError(msg)
     try:
         Problem.model_validate(example)
-        if error.extensions_model is not None:
+        if (adapter := _extension_adapter(error)) is not None:
             extension_values = {
                 name: value
                 for name, value in example.items()
                 if name not in {"type", "title", "status", "code", "detail", "instance"}
             }
-            error.extensions_model.model_validate(extension_values)
+            adapter.validate_python(extension_values)
     except ValidationError as validation_error:
         msg = f"example for error {error.code!r} has invalid extension members"
         raise ErrorConfigurationError(msg) from validation_error
@@ -241,3 +240,13 @@ def thaw(value: Any) -> Any:
             return [thaw(item) for item in value]
         case _:
             return value
+
+
+def _extension_adapter(error: AnyError) -> TypeAdapter[Any] | None:
+    if error.data is not None:
+        return error.data.adapter
+    return (
+        TypeAdapter(error.extensions_model)
+        if error.extensions_model is not None
+        else None
+    )

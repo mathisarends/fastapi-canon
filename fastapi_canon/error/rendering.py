@@ -77,6 +77,8 @@ def _render_detail(error: AnyError, exception: Exception) -> str | None:
 
 
 def _render_extensions(error: AnyError, exception: Exception) -> dict[str, JsonValue]:
+    if error.data is not None:
+        return error.data.render(exception)
     renderer: object = error.extensions
     rendered: object = renderer(exception) if callable(renderer) else renderer
     if rendered is None:

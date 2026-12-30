@@ -13,7 +13,7 @@ from .http import HttpRouterKwargs
 from .websocket_router import WebSocketRouter
 
 if TYPE_CHECKING:
-    from fastapi_canon.error import AnyError
+    from fastapi_canon.error import AnyError, ErrorDeclaration
     from fastapi_canon.integrations.webrtc.declarations import Session
     from fastapi_canon.integrations.webrtc.media import Media
     from fastapi_canon.integrations.webrtc.peer import Peer
@@ -38,7 +38,7 @@ class WebRTCRouter(WebSocketRouter):
         offerer: Offerer = "peer",
         renegotiation: bool = False,
         requires: Requirements = (),
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
     ) -> Callable[[Handler], Handler]:
         if not isinstance(path, str):
             raise ConfigurationError('Use @router.webrtc("/path") with a string path.')

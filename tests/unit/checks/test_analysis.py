@@ -1820,3 +1820,30 @@ def three() -> None:
     )
     assert codes(report) == ["CAN001"]
     assert "api.missing" in report.operations[1].diagnostics[0].message
+
+
+def test_grouped_categories_cover_each_exception(tmp_path: Path) -> None:
+    report = analyze(
+        tmp_path,
+        """
+from fastapi_canon import Router
+from fastapi_canon.error import NotFound
+
+class TaskMissing(Exception): pass
+class UserMissing(Exception): pass
+missing = NotFound(TaskMissing, UserMissing)
+router = Router()
+
+@router.get("/one", raises=[missing])
+def one(user: bool) -> None:
+    if user:
+        raise UserMissing()
+    raise TaskMissing()
+
+@router.get("/two")
+def two() -> None:
+    raise UserMissing()
+""",
+    )
+    assert codes(report) == ["CAN001"]
+    assert "api.missing" in report.operations[1].diagnostics[0].message
