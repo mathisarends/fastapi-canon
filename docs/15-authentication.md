@@ -42,7 +42,8 @@ async def star(session: Inject[Session], sessions: Inject[Sessions]) -> SessionR
 | A class | `Inject[T]` supplies the value. An exception from `raises=` denies access. |
 | `bool` | Only `True` grants access. Set `denied=` to replace the `forbidden` problem. |
 
-`denied=` is the 401 on `@authenticated()` and the 403 on a boolean `@gate()`.
+Use exceptions callable without arguments for `denied=` (401 for authentication,
+403 for boolean gates).
 
 - `Router(requires=...)` protects every operation. Put public routes on another router.
 - Lists and `&` run left to right. Shared prerequisites run once.
