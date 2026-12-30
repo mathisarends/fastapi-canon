@@ -9,10 +9,10 @@ from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 from dishka.integrations.base import is_dishka_injected
 from dishka.integrations.fastapi import DishkaRoute
 from fastapi import APIRouter, FastAPI
-from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 from starlette.middleware import Middleware
 
+from fastapi_canon.dependency_graph import DependencyNode
 from fastapi_canon.diagnostics import (
     CheckIssue,
     CheckReport,
@@ -27,6 +27,7 @@ from fastapi_canon.routing import (
     supplied_types,
 )
 from fastapi_canon.routing.injected_route import InjectedRoute, endpoint_dependencies
+from fastapi_canon.traversal import route_node
 
 from .lifespans import DeclaredLifespan, lifespan_injection
 from .middleware import middleware_dependencies
@@ -203,21 +204,21 @@ def uses_external_container(app: FastAPI, container: AsyncContainer | None) -> b
 
 
 def websocket_injections(route: Any) -> tuple[DependencyKey, ...]:
-    injected = nested_injections(getattr(route, "dependant", None))
+    injected = nested_injections(route_node(route))
     if is_dishka_injected(route.endpoint):
         injected = (*endpoint_dependencies(route.endpoint), *injected)
     return tuple(dict.fromkeys(injected))
 
 
-def nested_injections(dependant: Dependant | None) -> tuple[DependencyKey, ...]:
-    pending = list(dependant.dependencies) if dependant is not None else []
+def nested_injections(root: DependencyNode | None) -> tuple[DependencyKey, ...]:
+    pending = list(root.children) if root is not None else []
     keys: list[DependencyKey] = []
     while pending:
         current = pending.pop(0)
         service = injected_resolver_dependency(current.call)
         if service is not None:
             keys.append(DependencyKey(service, DEFAULT_COMPONENT))
-        pending.extend(current.dependencies)
+        pending.extend(current.children)
     return tuple(dict.fromkeys(keys))
 
 
@@ -243,7 +244,7 @@ def _check_endpoints(
             or is_dishka_injected(original.endpoint)
             or hasattr(original.endpoint, "__canon_http_dependency_roots__")
         )
-        nested = nested_injections(route.dependant)
+        nested = nested_injections(route.graph)
         if not (custom or injected or nested):
             continue
         provenance = route_provenance(route.openapi_extra)

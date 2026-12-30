@@ -14,16 +14,15 @@ from types import NoneType
 from typing import Annotated, Any, Concatenate, Self, get_type_hints
 
 from fastapi import Depends, WebSocket as FastAPIWebSocket
-from fastapi.dependencies.models import Dependant
-from fastapi.dependencies.utils import (  # noqa: TID251 -- FastAPI has no public API for its dependency graph
-    get_dependant,
-    get_parameterless_sub_dependant,
-)
 from fastapi.params import Depends as Dependency
 from starlette.requests import HTTPConnection
-from starlette.routing import compile_path
 from starlette.types import Scope
 
+from fastapi_canon.dependency_graph import (
+    DependencyNode,
+    call_node,
+    dependencies_node,
+)
 from fastapi_canon.error import AnyError, ErrorDeclaration
 from fastapi_canon.error.error import Error
 from fastapi_canon.errors import (
@@ -31,7 +30,7 @@ from fastapi_canon.errors import (
     ErrorConfigurationError,
     FeatureConfigurationError,
 )
-from fastapi_canon.traversal import iter_dependants
+from fastapi_canon.traversal import matched_route
 
 from .alternatives import alternative
 from .credentials import authentication_inputs, bound_check
@@ -291,12 +290,9 @@ def gate_requirements(requires: Requirements, *, path: str) -> GateRequirements:
 
 
 def handshake_declares(scope: Scope, error: AnyError) -> bool:
-    route = scope.get("fastapi", {}).get("effective_route_context")
-    if not getattr(route, "path_format", None):
-        route = scope.get("route")
     return any(
         isinstance(dep, AdmissionDependency) and error in dep.errors
-        for dep in getattr(route, "dependencies", ())
+        for dep in getattr(matched_route(scope), "dependencies", ())
     )
 
 
@@ -344,12 +340,11 @@ def gate_steps(requires: Requirements) -> tuple[GateStep, ...]:
 
 
 def unbound_inputs(check: Callable[..., object], path: str) -> tuple[str, ...]:
-    _, path_format, _ = compile_path(path)
-    predicate = get_dependant(path=path_format, call=check)
+    predicate = call_node(check, path=path)
     declared = declared_queries(check)
     return (
-        *(field.name for field in predicate.query_params if field.name not in declared),
-        *(field.name for field in predicate.body_params),
+        *(name for name in predicate.query_names if name not in declared),
+        *predicate.body_names,
     )
 
 
@@ -395,20 +390,11 @@ def supplied_types(
 def admission_services(
     dependencies: Iterable[Dependency], *, path: str
 ) -> tuple[Any, ...]:
-    services: list[Any] = []
-    for dependency in dependencies:
-        services.extend(
-            injected_services(
-                get_parameterless_sub_dependant(depends=dependency, path=path)
-            )
-        )
-    return tuple(dict.fromkeys(services))
+    return injected_services(dependencies_node(dependencies, path=path))
 
 
-def injected_services(dependant: Dependant) -> tuple[Any, ...]:
-    services = (
-        injected_resolver_dependency(item.call) for item in iter_dependants(dependant)
-    )
+def injected_services(root: DependencyNode) -> tuple[Any, ...]:
+    services = (injected_resolver_dependency(node.call) for node in root.walk())
     return tuple(dict.fromkeys(item for item in services if item is not None))
 
 

@@ -25,7 +25,7 @@ from pydantic import AliasChoices, BaseModel, RootModel
 from pydantic.fields import FieldInfo
 
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.traversal import iter_contract_routes, iter_parameter_types
+from fastapi_canon.traversal import iter_contract_routes, route_node
 
 _declarations: ContextVar[dict[str, NewType]] = ContextVar("brand_declarations")
 
@@ -72,7 +72,9 @@ class _AnnotateOperation:
             (p.get("in"), p.get("name")): p.get("schema")
             for p in operation.get("parameters", [])
         }
-        for location, name, annotation in iter_parameter_types(route.dependant):
+        graph = route_node(route)
+        assert graph is not None
+        for location, name, annotation in graph.parameter_types():
             self._brands(annotation, parameters.get((location, name)), output=False)
         if route.body_field:
             self._content(

@@ -6,14 +6,10 @@ from typing import Annotated, Any
 
 from dishka import DependencyKey, Scope
 from fastapi import Depends, HTTPException, WebSocket, WebSocketException
-from fastapi.dependencies.utils import (  # noqa: TID251 -- FastAPI has no public API for its dependency graph
-    get_dependant,
-    solve_dependencies,
-)
 from fastapi.exceptions import WebSocketRequestValidationError
-from starlette.routing import compile_path
 from starlette.websockets import WebSocketState
 
+from fastapi_canon.dependency_graph import call_node
 from fastapi_canon.diagnostics import CheckIssue, CheckResult, qualified_name
 from fastapi_canon.error.delivery import close_code
 from fastapi_canon.error.registry import ErrorRegistry
@@ -49,14 +45,14 @@ def check_session(
         context.record(CheckResult(check, "skipped", EXTERNAL_CONTAINER))
         return
     path = context.path
-    session = injected_services(get_dependant(path=path, call=factory))
+    session = injected_services(call_node(factory, path=path))
     issues = _missing_services(context, "session", session, scope=Scope.SESSION)
     gates = admission_services(context.dependencies, path=path)
     issues.extend(
         _missing_services(context, "gate or dependency", gates, scope=Scope.REQUEST)
     )
     if servers is not None:
-        provider = injected_services(get_dependant(path=path, call=servers))
+        provider = injected_services(call_node(servers, path=path))
         issues.extend(
             _missing_services(context, "ICE provider", provider, scope=Scope.REQUEST)
         )
@@ -75,20 +71,13 @@ def resolver_after_gates(
     def result(value: Annotated[Any, Depends(dependency)]) -> Any:
         return value
 
-    _, path_format, _ = compile_path(path)
-    dependant = get_dependant(path=path_format, call=result)
+    graph = call_node(result, path=path)
 
     async def resolve(socket: WebSocket) -> Any:
-        solved = await solve_dependencies(
-            request=socket,
-            dependant=dependant,
-            dependency_overrides_provider=socket.app,
-            async_exit_stack=socket.scope["fastapi_inner_astack"],
-            embed_body_fields=False,
-        )
-        if solved.errors:
-            raise WebSocketRequestValidationError(solved.errors)
-        return result(**solved.values)
+        resolved = await graph.resolve(socket)
+        if resolved.errors:
+            raise WebSocketRequestValidationError(resolved.errors)
+        return result(**resolved.arguments)
 
     return resolve
 

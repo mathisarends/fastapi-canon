@@ -5,12 +5,14 @@ from typing import Any
 from pydantic import BaseModel, create_model
 from pydantic.fields import FieldInfo
 from starlette.routing import compile_path
+from starlette.types import Scope
 
 from fastapi_canon.error import AnyError
 from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.traversal import matched_route
 
 from .definition import ServiceDefinition
-from .endpoints import AnyEndpoint, MethodEndpoint
+from .endpoints import AnyEndpoint, MethodEndpoint, mounted_errors
 from .groups import endpoint_path_variables
 from .path_params import WebSocketPathParams, path_input_names
 from .protocol import ServiceProtocol
@@ -43,6 +45,23 @@ def mounted_endpoint(
                 path_model=websocket_path_model(service.freeze()),
             )
     return replace(endpoint, path=path, raises=errors)
+
+
+class LocateEndpoint:
+    def __init__(self, endpoint: AnyEndpoint) -> None:
+        self._declared = endpoint
+        self._mounted: dict[tuple[str, tuple[AnyError, ...]], AnyEndpoint] = {}
+
+    def __call__(self, scope: Scope) -> AnyEndpoint:
+        route = matched_route(scope)
+        template = getattr(route, "path_format", None) or self._declared.path
+        errors = mounted_errors(self._declared, getattr(route, "dependencies", ()))
+        if template == self._declared.path and errors == self._declared.raises:
+            return self._declared
+        key = (template, errors)
+        if key not in self._mounted:
+            self._mounted[key] = mounted_endpoint(self._declared, template, errors)
+        return self._mounted[key]
 
 
 def websocket_path_model(protocol: ServiceProtocol) -> type[BaseModel] | None:

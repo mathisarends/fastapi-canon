@@ -31,10 +31,10 @@ from fastapi_canon.websockets.endpoints import (
     route_name,
 )
 from fastapi_canon.websockets.groups import OperationGroup
-from fastapi_canon.websockets.mounting import endpoint_name_for_path
+from fastapi_canon.websockets.mounting import LocateEndpoint, endpoint_name_for_path
 
 from .roots import attach_dependency_roots
-from .serving import LocateEndpoint, endpoint_handler, observed_admission
+from .serving import endpoint_handler, observed_admission
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

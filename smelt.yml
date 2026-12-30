@@ -95,6 +95,7 @@ architecture:
         - fastapi_canon.error
         - fastapi_canon.openapi
         - fastapi_canon.traversal
+        - fastapi_canon.dependency_graph
     routing:
       may_depend_on: [values, responses, adapters]
       third_party:
@@ -314,6 +315,10 @@ architecture:
   import_graph:
     transitive: true
   importers:
+    fastapi-dependency-graph:
+      dependencies: [fastapi.dependencies]
+      only: [fastapi_canon.dependency_graph]
+      reason: FastAPI does not document its dependency graph. Other modules read a DependencyNode.
     fastapi_canon.integrations.environment:
       only: [fastapi_canon.integrations]
       reason: Applications import Settings from fastapi_canon.integrations.

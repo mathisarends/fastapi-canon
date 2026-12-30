@@ -43,8 +43,8 @@ Canon uses undocumented behavior of these packages:
 | FastAPI | `app._telemetry` | `otel` |
 | FastAPI | `APIRoute.dependant`, `Dependant`, `ModelField` | `inspect_app()` |
 | FastAPI | `include_router` event handlers | Router lifespans |
-| FastAPI | `iter_route_contexts`, `RouteContext` | Route paths and contract export |
-| FastAPI | `solve_dependencies`, `fastapi_inner_astack` | WebRTC |
+| FastAPI | `iter_route_contexts`, `effective_route_context` | Route paths, handshakes and contract export |
+| FastAPI | `solve_dependencies`, `fastapi_inner_astack` | Gates and WebRTC |
 | FastAPI | `request_params_to_args` | Gate inputs |
 | FastAPI | `router.routes` changes before `include_router` | Request scopes |
 | FastAPI | `openapi_extra` identity | Endpoint lookup |

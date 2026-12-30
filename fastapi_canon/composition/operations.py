@@ -5,11 +5,11 @@ from dataclasses import dataclass
 from typing import Any, NamedTuple
 
 from fastapi import APIRouter
-from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 from starlette.routing import WebSocketRoute
 from starlette.types import Scope
 
+from fastapi_canon.dependency_graph import DependencyNode
 from fastapi_canon.diagnostics import (
     DependencyInfo,
     ErrorInfo,
@@ -34,7 +34,7 @@ from fastapi_canon.routing import (
     injected_resolver_dependency,
     route_provenance,
 )
-from fastapi_canon.traversal import iter_contract_routes
+from fastapi_canon.traversal import iter_contract_routes, matched_route, route_node
 
 from .scopes import http_request_scope
 
@@ -51,7 +51,7 @@ class HttpRoute:
     # smelt: ignore-next[typing/untyped-dict-field] -- FastAPI route responses
     responses: Mapping[str, Any]
     dependencies: tuple[RouteDependency, ...]
-    dependant: Dependant | None
+    graph: DependencyNode | None
     # smelt: ignore-next[typing/untyped-dict-field] -- FastAPI route openapi_extra
     openapi_extra: Mapping[str, Any] | None
     original_route: APIRoute
@@ -76,7 +76,7 @@ def http_routes(router: APIRouter) -> Iterator[HttpRoute]:
                 route.include_in_schema,
                 route.responses,
                 tuple(route.dependencies),
-                route.dependant,
+                route_node(route),
                 route.openapi_extra,
                 original,
                 tuple(route.callbacks or ()),
@@ -95,9 +95,7 @@ def operation_contracts(catalog: ErrorCatalog) -> Callable[[Scope, AnyError], bo
     def declares(scope: Scope, error: AnyError) -> bool:
         if scope["type"] == "websocket":
             return handshake_declares(scope, error)
-        route = scope.get("fastapi", {}).get("effective_route_context") or scope.get(
-            "route"
-        )
+        route = matched_route(scope)
         if route is None:
             return False
         shared = inherited_contract(route)
@@ -237,7 +235,7 @@ def _dependencies(
             if isinstance(dependency, AdmissionDependency)
         ),
     )
-    pending = list(route.dependant.dependencies) if route.dependant is not None else []
+    pending = list(route.graph.children) if route.graph is not None else []
     result = [
         DependencyInfo(
             qualified_name(resolved.call),
@@ -256,5 +254,5 @@ def _dependencies(
         name = qualified_name(parameter_dependency.call)
         if not any(item.name == name for item in result):
             result.append(DependencyInfo(name, "dependency"))
-        pending.extend(parameter_dependency.dependencies)
+        pending.extend(parameter_dependency.children)
     return tuple(result)

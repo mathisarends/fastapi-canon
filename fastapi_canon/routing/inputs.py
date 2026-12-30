@@ -1,21 +1,18 @@
-from collections.abc import Awaitable, Callable, Iterable, Iterator
+from collections.abc import Awaitable, Callable, Iterable
 from inspect import BoundArguments, Parameter, Signature
 from typing import Annotated, Any, TypeAliasType, get_args, get_origin
 
 from fastapi import Request, WebSocket
-from fastapi.dependencies.models import Dependant
-from fastapi.dependencies.utils import (  # noqa: TID251 -- FastAPI has no public API for its dependency graph
-    get_dependant,
-    get_typed_signature,
-    request_params_to_args,
-    solve_dependencies,
-)
 from fastapi.exceptions import RequestValidationError, WebSocketRequestValidationError
 from fastapi.params import Body, Depends, Param, Path, Query
 from starlette.requests import HTTPConnection
 
+from fastapi_canon.dependency_graph import (
+    DependencyNode,
+    call_node,
+    call_parameters,
+)
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.traversal import iter_dependants
 
 
 def gate_arguments(
@@ -24,10 +21,10 @@ def gate_arguments(
     *,
     operation: str,
 ) -> tuple[Parameter, ...]:
-    inputs = dict(get_typed_signature(handler).parameters)
+    inputs = dict(call_parameters(handler))
     added = []
     for check in checks:
-        for param in get_typed_signature(check).parameters.values():
+        for param in call_parameters(check).values():
             if not _is_argument(param):
                 continue
             current = inputs.get(param.name)
@@ -105,7 +102,7 @@ def branch_dependencies(
 
     fields = Signature(parameters)
     inputs.__dict__["__signature__"] = fields
-    graphs: dict[frozenset[str], Dependant] = {}
+    graphs: dict[frozenset[str], DependencyNode] = {}
 
     async def resolve(connection: HTTPConnection) -> BoundArguments:
         if not isinstance(connection, (Request, WebSocket)):
@@ -113,26 +110,20 @@ def branch_dependencies(
         names = frozenset(connection.path_params)
         if names not in graphs:
             path = "".join(f"/{{{name}}}" for name in names)
-            graphs[names] = get_dependant(path=path, call=inputs)
-        solved = await solve_dependencies(
-            request=connection,
-            dependant=graphs[names],
-            dependency_overrides_provider=connection.app,
-            async_exit_stack=connection.scope["fastapi_inner_astack"],
-            embed_body_fields=False,
-        )
-        if solved.errors:
+            graphs[names] = call_node(inputs, path=path)
+        resolved = await graphs[names].resolve(connection)
+        if resolved.errors:
             if isinstance(connection, WebSocket):
-                raise WebSocketRequestValidationError(solved.errors)
-            raise RequestValidationError(solved.errors)
-        return fields.bind(**solved.values)
+                raise WebSocketRequestValidationError(resolved.errors)
+            raise RequestValidationError(resolved.errors)
+        return fields.bind(**resolved.arguments)
 
     return resolve
 
 
 def declared_queries(check: Callable[..., object]) -> frozenset[str]:
     names = []
-    for name, parameter in get_typed_signature(check).parameters.items():
+    for name, parameter in call_parameters(check).items():
         annotation = parameter.annotation
         while isinstance(annotation, TypeAliasType):
             annotation = annotation.__value__
@@ -147,17 +138,15 @@ def declared_queries(check: Callable[..., object]) -> frozenset[str]:
 def input_validator(
     check: Callable[..., object],
 ) -> Callable[[HTTPConnection], Awaitable[None]]:
-    inputs: dict[frozenset[str], Dependant] = {}
+    inputs: dict[frozenset[str], DependencyNode] = {}
 
     async def validate(connection: HTTPConnection) -> None:
         names = frozenset(connection.path_params)
         if names not in inputs:
             path = "".join(f"/{{{name}}}" for name in names)
-            inputs[names] = get_dependant(path=path, call=check)
+            inputs[names] = call_node(check, path=path)
         overrides = getattr(connection.app, "dependency_overrides", {})
-        errors: list[Any] = []
-        for dependant in iter_dependants(inputs[names], skip=overrides):
-            errors.extend(_input_errors(dependant, connection))
+        errors = inputs[names].input_errors(connection, skip=overrides)
         if not errors:
             return
         if isinstance(connection, WebSocket):
@@ -168,14 +157,3 @@ def input_validator(
         f"inputs_{getattr(check, '__name__', type(check).__name__)}"
     )
     return validate
-
-
-def _input_errors(dependant: Dependant, connection: HTTPConnection) -> Iterator[Any]:
-    for expected, received in (
-        (dependant.path_params, connection.path_params),
-        (dependant.query_params, connection.query_params),
-        (dependant.header_params, connection.headers),
-        (dependant.cookie_params, connection.cookies),
-    ):
-        _, errors = request_params_to_args(expected, received)
-        yield from errors

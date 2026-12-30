@@ -30,6 +30,7 @@ scripts/               Development, artifact and release commands
 | --- | --- |
 | Values and responses | Standard library and Pydantic only |
 | HTTP and OpenAPI adapters | Use values and the read-only `ErrorCatalog` |
+| FastAPI internals | Read only in `dependency_graph.py` and `traversal.py` |
 | Routing | Builds on HTTP adapters |
 | Logging | Values, Pydantic, structlog and optional OpenTelemetry only |
 | Settings | Optional. Core imports work without Pydantic Settings. |
