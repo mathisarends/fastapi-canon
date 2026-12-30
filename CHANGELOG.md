@@ -57,6 +57,9 @@ A worker no longer inherits `logging=`, `database=`, `telemetry=` and `integrati
 the API. Pass them to each `Worker`. `JobLogging(exclude_success=[job])` accepts only jobs
 of the same process.
 
+Re-export OpenAPI and regenerate clients for routes combining authentication gates.
+Send every credential in one security requirement. Choose one of the listed alternatives.
+
 In worker features, remove the `FastAPI` parameter from lifespans. Replace custom
 integrations that override `prepare()` with a provider or a lifespan. Move gates whose
 values a provider needs from `router_factory=` to the feature's router. A worker check
