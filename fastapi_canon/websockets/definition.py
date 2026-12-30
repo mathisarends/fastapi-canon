@@ -309,12 +309,6 @@ class ServiceDefinition:
             )
 
 
-def endpoint_name_for_path(path: str) -> str:
-    value = re.sub(r"[{}]", "", path)
-    value = re.sub(r"[^A-Za-z0-9_-]+", "_", value).strip("_")
-    return f"websocket_{value}" if value else "websocket_root"
-
-
 def _name_for(path: str, options: EndpointKwargs) -> str:
     name = options.get("name")
     return name if name is not None else _endpoint_name(path)

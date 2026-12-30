@@ -13,7 +13,7 @@ from fastapi_canon.errors import ConfigurationError
 
 from .injection import injected_dependency
 
-_bearer = HTTPBearer(auto_error=False)
+bearer_scheme = HTTPBearer(auto_error=False)
 
 
 @dataclass(frozen=True, slots=True)
@@ -28,7 +28,9 @@ class BearerInput:
 
     def __call__(
         self,
-        credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer)],
+        credentials: Annotated[
+            HTTPAuthorizationCredentials | None, Depends(bearer_scheme)
+        ],
     ) -> BearerToken:
         if (
             credentials is None
@@ -39,7 +41,7 @@ class BearerInput:
         return BearerToken(credentials.credentials)
 
     async def read(self, connection: HTTPConnection) -> BearerToken:
-        credentials = await _bearer(connection)
+        credentials = await bearer_scheme(connection)
         return self(credentials)
 
 

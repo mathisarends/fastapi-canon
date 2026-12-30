@@ -4,6 +4,7 @@ import inspect
 from collections.abc import Awaitable, Callable, Mapping
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
+from types import MappingProxyType
 
 from starlette.concurrency import run_in_threadpool
 
@@ -28,13 +29,13 @@ class _Context:
     scope: GateScope | None
     argument: Callable[[str], object]
     resolve: Resolve
+    contextual: Mapping[type, object]
     deadline: float | None = None
 
     async def call(
         self, item: Candidate, values: GateValues, resolve: Resolve
     ) -> object:
         check = item.step.check
-        dependency = item.step.dependency
         inputs = {key: self.argument(key) for key in item.arguments}
         if self.scope is not None:
             connection = self.scope.connection
@@ -42,15 +43,7 @@ class _Context:
             override = getattr(app, "dependency_overrides", {}).get(check)
             if isinstance(override, GateResult):
                 return override()
-            if item.connection is not None:
-                inputs[item.connection] = connection
-            if (
-                isinstance(dependency, AuthenticationDependency)
-                and dependency.bearer is not None
-            ):
-                inputs[dependency.bearer.name] = await dependency.bearer.read(
-                    connection
-                )
+            await _request_inputs(item, self.scope, inputs)
         for key, service in item.injected:
             inputs[key] = (
                 values.get(service) if service in values else await resolve(service)
@@ -68,8 +61,9 @@ async def choose(
     *,
     scope: GateScope | None,
     resolve: Resolve,
+    contextual: Mapping[type, object] = MappingProxyType({}),
 ) -> None:
-    context = _Context(scope, arguments.__getitem__, resolve)
+    context = _Context(scope, arguments.__getitem__, resolve, contextual)
     denied = await _decide(choice, context, values)
     if denied is not None:
         raise denied.error()
@@ -79,6 +73,23 @@ async def choose(
         and (scope.expires_at is None or context.deadline < scope.expires_at)
     ):
         scope.expires_at = context.deadline
+
+
+async def _request_inputs(
+    item: Candidate, scope: GateScope, inputs: dict[str, object]
+) -> None:
+    connection = scope.connection
+    if item.dependencies is not None:
+        resolved = await item.dependencies(connection)
+        inputs.update(resolved.arguments)
+    if item.connection is not None:
+        inputs[item.connection] = connection
+    dependency = item.step.dependency
+    if (
+        isinstance(dependency, AuthenticationDependency)
+        and dependency.bearer is not None
+    ):
+        inputs[dependency.bearer.name] = await dependency.bearer.read(connection)
 
 
 async def _decide(
@@ -139,6 +150,8 @@ async def _services(
     container = await stack.enter_async_context(factory(connection, values))
 
     async def resolve(service: type) -> object:
+        if service in context.contextual:
+            return context.contextual[service]
         value = await container.get(service)
         return bind_gate_values(value, values)
 

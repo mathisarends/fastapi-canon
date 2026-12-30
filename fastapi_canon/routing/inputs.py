@@ -1,13 +1,14 @@
 from collections.abc import Awaitable, Callable, Iterable, Iterator
-from inspect import Parameter
+from inspect import BoundArguments, Parameter, Signature
 from typing import Annotated, Any, TypeAliasType, get_args, get_origin
 
-from fastapi import WebSocket
+from fastapi import Request, WebSocket
 from fastapi.dependencies.models import Dependant
 from fastapi.dependencies.utils import (  # noqa: TID251 -- FastAPI has no public API for its dependency graph
     get_dependant,
     get_typed_signature,
     request_params_to_args,
+    solve_dependencies,
 )
 from fastapi.exceptions import RequestValidationError, WebSocketRequestValidationError
 from fastapi.params import Body, Depends, Param, Path, Query
@@ -46,6 +47,10 @@ def gate_arguments(
     return tuple(added)
 
 
+def same_input(left: Parameter, right: Parameter) -> bool:
+    return _parts(left) == _parts(right)
+
+
 def _is_argument(param: Parameter) -> bool:
     hint = param.annotation
     if hint is Parameter.empty or (
@@ -62,6 +67,67 @@ def _is_argument(param: Parameter) -> bool:
 def _type(param: Parameter) -> Any:
     hint = param.annotation
     return get_args(hint)[0] if get_origin(hint) is Annotated else hint
+
+
+def _parts(param: Parameter) -> tuple[object, ...]:
+    hint = param.annotation
+    items = get_args(hint) if get_origin(hint) is Annotated else (hint,)
+    return tuple(_field(item) for item in (*items, param.default))
+
+
+def is_dependency(param: Parameter) -> bool:
+    hint = param.annotation
+    metadata = get_args(hint)[1:] if get_origin(hint) is Annotated else ()
+    return any(isinstance(item, Depends) for item in (*metadata, param.default))
+
+
+def _field(value: object) -> object:
+    if not isinstance(value, Param):
+        return value
+    return (
+        type(value),
+        value.metadata,
+        tuple(
+            getattr(value, name, None)
+            for name in Signature.from_callable(type(value)).parameters
+        ),
+    )
+
+
+def branch_dependencies(
+    parameters: list[Parameter],
+) -> Callable[[HTTPConnection], Awaitable[BoundArguments]] | None:
+    if not parameters:
+        return None
+
+    def inputs() -> None:
+        pass
+
+    fields = Signature(parameters)
+    inputs.__dict__["__signature__"] = fields
+    graphs: dict[frozenset[str], Dependant] = {}
+
+    async def resolve(connection: HTTPConnection) -> BoundArguments:
+        if not isinstance(connection, (Request, WebSocket)):
+            raise ConfigurationError("Gate dependencies require a request or WebSocket")
+        names = frozenset(connection.path_params)
+        if names not in graphs:
+            path = "".join(f"/{{{name}}}" for name in names)
+            graphs[names] = get_dependant(path=path, call=inputs)
+        solved = await solve_dependencies(
+            request=connection,
+            dependant=graphs[names],
+            dependency_overrides_provider=connection.app,
+            async_exit_stack=connection.scope["fastapi_inner_astack"],
+            embed_body_fields=False,
+        )
+        if solved.errors:
+            if isinstance(connection, WebSocket):
+                raise WebSocketRequestValidationError(solved.errors)
+            raise RequestValidationError(solved.errors)
+        return fields.bind(**solved.values)
+
+    return resolve
 
 
 def declared_queries(check: Callable[..., object]) -> frozenset[str]:

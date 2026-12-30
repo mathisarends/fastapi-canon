@@ -6,6 +6,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+For WebSocket gates under a router prefix such as `/projects/{project_id}`,
+send `project_id` only in the connection URL. Remove the duplicate message
+argument and regenerate clients with `fastapi-canon generate`.
+
 When combining gates with `&` and `|`, provide each injected value on every
 successful path. Override individual gates in alternatives. Return `False`
 for a permission fallback. Raised exceptions end the operation.
@@ -41,6 +45,16 @@ Categories such as `NotFound` now also drop a trailing `Exception` from inferred
 codes. For `NotFound(ProjectMissingException)`, pass
 `code="project_missing_exception"` to keep the published code. Otherwise
 regenerate clients and handle `project_missing`.
+
+### Fixed
+
+- Gate alternatives skip unused FastAPI dependencies, accept equivalent request
+  fields and expose bearer authentication in OpenAPI.
+- Services can consume values from their own gate branch. WebSocket gates
+  retain the active connection when resolving those services.
+- Typed problem converters preserve validated Pydantic values.
+- `require-installed` follows router and feature imports through sibling
+  modules in the application package.
 
 ### Added
 

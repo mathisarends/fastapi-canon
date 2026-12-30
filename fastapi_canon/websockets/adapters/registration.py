@@ -20,10 +20,7 @@ from fastapi_canon.routing import (
 )
 from fastapi_canon.websocket_kwargs import MountKwargs
 from fastapi_canon.websockets import Limits, Middleware
-from fastapi_canon.websockets.definition import (
-    ServiceDefinition,
-    endpoint_name_for_path,
-)
+from fastapi_canon.websockets.definition import ServiceDefinition
 from fastapi_canon.websockets.endpoints import (
     DEFAULT_ENDPOINT_NAME_ATTRIBUTE,
     ENDPOINT_ATTRIBUTE,
@@ -34,6 +31,7 @@ from fastapi_canon.websockets.endpoints import (
     route_name,
 )
 from fastapi_canon.websockets.groups import OperationGroup
+from fastapi_canon.websockets.mounting import endpoint_name_for_path
 
 from .roots import attach_dependency_roots
 from .serving import LocateEndpoint, endpoint_handler, observed_admission

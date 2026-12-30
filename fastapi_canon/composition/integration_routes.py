@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from functools import partial
+from itertools import chain
 from typing import Any, NamedTuple
 
 from dishka import AsyncContainer, Scope
@@ -30,6 +31,7 @@ from fastapi_canon.routing import (
     constituent_dependencies,
     mcp_groups,
     mcp_namespaces,
+    outputs,
     supplied_types,
 )
 from fastapi_canon.traversal import iter_contract_routes
@@ -191,19 +193,19 @@ def gate_types(
             if isinstance(part, IntegrationRoute):
                 dependencies = (*inherited, *getattr(part, "dependencies", ()))
                 path = getattr(part, "path", feature.name)
-                supplied |= supplied_types(dependencies, operation=path)
+                supplied |= _gate_bindings(dependencies, operation=path)
     for router in routers:
         for path, route in iter_contract_routes(router.routes, include_mounts=False):
             dependencies = (*router.dependencies, *getattr(route, "dependencies", ()))
-            supplied |= supplied_types(dependencies, operation=path)
+            supplied |= _gate_bindings(dependencies, operation=path)
             integration = attached_route(getattr(route, "endpoint", None))
             operations = getattr(integration, "operation_gates", {})
             for name, gates in operations.items():
                 operation = f"{path} ({name})"
-                supplied |= supplied_types((*dependencies, *gates), operation=operation)
+                supplied |= _gate_bindings((*dependencies, *gates), operation=operation)
                 per_call.update(
-                    supplied_types(
-                        (
+                    _gate_bindings(
+                        tuple(
                             gate
                             for gate in gates
                             if not isinstance(gate, AuthenticationDependency)
@@ -212,7 +214,7 @@ def gate_types(
                     )
                 )
     for label, gates in _mcp_gates(composition, root):
-        supplied |= supplied_types(gates, operation=label)
+        supplied |= _gate_bindings(gates, operation=label)
     return GateTypes(frozenset(supplied), frozenset(per_call))
 
 
@@ -231,6 +233,15 @@ def reject_unmatched_gates(
                 "Override a gate that a router, route or WebSocket lists in "
                 "requires=, or remove the override.",
             )
+
+
+def _gate_bindings(
+    dependencies: Sequence[Depends], *, operation: str
+) -> frozenset[type]:
+    supplied_types(dependencies, operation=operation)
+    return frozenset(
+        chain.from_iterable(map(outputs, constituent_dependencies(dependencies)))
+    )
 
 
 def _required_gates(
