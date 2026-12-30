@@ -126,6 +126,8 @@ async def admit_operation(
         for name in definition.path_parameters:
             inputs[name] = getattr(values, name)
     gate_values = await authorize(definition.gates, inputs, resolver)
+    for name in definition.gate_fields:
+        del inputs[name]
     return AdmittedOperation(definition, inputs, gate_values)
 
 

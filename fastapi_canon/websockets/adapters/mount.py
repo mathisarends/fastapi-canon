@@ -15,6 +15,7 @@ from fastapi_canon.websockets.groups import (
     binary_stream,
     combine_snapshots,
     declare_socket,
+    endpoint_path_variables,
 )
 from fastapi_canon.websockets.options import SocketDeclaration
 from fastapi_canon.websockets.path_params import (
@@ -45,9 +46,12 @@ def mount_websocket(
     router: HttpRouter, endpoint: WebSocket, operations: Sequence[RouterOperations]
 ) -> RegistryContributions:
     path = endpoint.path
+    variables = endpoint_path_variables(router.prefix + path)
     snapshots = [
         entry.group.snapshot(
-            raises=(*endpoint.raises, *entry.raises), gates=entry.gates
+            raises=(*endpoint.raises, *entry.raises),
+            gates=entry.gates,
+            connection_variables=variables,
         )
         for entry in operations
     ]

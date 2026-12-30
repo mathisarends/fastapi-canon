@@ -36,7 +36,7 @@ from fastapi_canon.traversal import iter_dependants
 from .credentials import BearerInput, authentication_inputs, bound_check
 from .declarations import keyword_decorator, normalize_raises
 from .injection import gate_scope, injected_resolver_dependency
-from .inputs import declared_queries, input_validator
+from .inputs import declared_queries, gate_arguments, input_validator
 
 type _Check = Callable[..., object]
 
@@ -360,6 +360,19 @@ def unbound_inputs(check: Callable[..., object], path: str) -> tuple[str, ...]:
         *(field.name for field in predicate.query_params if field.name not in declared),
         *(field.name for field in predicate.body_params),
     )
+
+
+def operation_inputs(
+    handler: _Check, steps: Sequence[GateStep], *, operation: str
+) -> tuple[inspect.Parameter, ...]:
+    if not steps:
+        return ()
+    checks = (
+        step.check
+        for step in steps
+        if not isinstance(step.dependency, AuthenticationDependency)
+    )
+    return gate_arguments(handler, checks, operation=operation)
 
 
 def gate_errors(steps: Sequence[GateStep]) -> tuple[AnyError, ...]:

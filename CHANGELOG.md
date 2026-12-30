@@ -6,6 +6,13 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Match shared gate and handler parameters by type and default. Remove
+unused handler parameters supplied by gates. For WebSocket methods,
+message streams and MCP tools, pass new gate inputs by name. Supply
+connection path values only when connecting. Mark shared handler arguments
+from the connection path with `Path()`. Regenerate clients with
+`fastapi-canon generate` after changing inputs.
+
 To bind an action with `@permission`, replace the local gate factory with a
 boolean predicate accepting the action first. When adopting `Inject[BearerToken]`,
 remove manual header parsing from `@authenticated` and keep token verification

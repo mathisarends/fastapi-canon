@@ -19,6 +19,7 @@ from typing import (
     get_type_hints,
 )
 
+from fastapi import Path
 from pydantic import (
     BaseModel,
     ConfigDict,
@@ -29,8 +30,10 @@ from pydantic import (
 
 from fastapi_canon.error.contracts import DEFAULT_TYPE_BASE
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
+from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing import (
     GateStep,
+    operation_inputs,
 )
 
 from .access import CallGate, call_gates
@@ -88,6 +91,7 @@ class MethodDefinition:
     params_default: Callable[[], Any] | None = None
     session: str | None = None
     gates: tuple[CallGate, ...] = ()
+    gate_fields: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if type(self.idempotent) is not bool:
@@ -116,6 +120,7 @@ class SubscriptionDefinition:
     params_default: Callable[[], Any] | None = None
     session: str | None = None
     gates: tuple[CallGate, ...] = ()
+    gate_fields: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -240,10 +245,14 @@ def method_definition(
     request_name: str | None = None,
     params_name: str | None = None,
     gates: tuple[GateStep, ...] = (),
+    connection_variables: tuple[str, ...] = (),
 ) -> MethodDefinition:
     request_name = request_name or f"{pascal_case(handler_name)}Request"
     params_name = params_name if params_name is not None else name
-    signature = _router_params_model(function, params_name, "method")
+    extra = _gate_inputs(
+        function, gates, name, connection_variables=connection_variables
+    )
+    signature = _router_params_model(function, params_name, "method", extra=extra)
     params_parameter = signature.parameter
     params_origin = (
         get_type_hints(function, include_extras=True)[params_parameter]
@@ -270,7 +279,14 @@ def method_definition(
         params_default=signature.default,
         path_parameters=signature.path_parameters,
         path_model=signature.path_model,
-        gates=call_gates(gates, function, operation=name),
+        gates=call_gates(
+            gates,
+            function,
+            operation=name,
+            added=extra,
+            connection_variables=connection_variables,
+        ),
+        gate_fields=tuple(param.name for param in extra),
     )
 
 
@@ -281,6 +297,7 @@ def subscription_definition(
     summary: str | None,
     raises: tuple[AnyError, ...] = (),
     gates: tuple[GateStep, ...] = (),
+    connection_variables: tuple[str, ...] = (),
 ) -> SubscriptionDefinition:
     if not inspect.isasyncgenfunction(function):
         raise ProtocolDefinitionError(
@@ -290,7 +307,10 @@ def subscription_definition(
     payload = stream_payload(function, "Message stream")
     adapter = TypeAdapter(payload)
     adapter.json_schema()
-    signature = _router_params_model(function, name, "message stream")
+    extra = _gate_inputs(
+        function, gates, name, connection_variables=connection_variables
+    )
+    signature = _router_params_model(function, name, "message stream", extra=extra)
     params_parameter = signature.parameter
     return SubscriptionDefinition(
         name=name,
@@ -308,7 +328,14 @@ def subscription_definition(
         params_default=signature.default,
         path_parameters=signature.path_parameters,
         path_model=signature.path_model,
-        gates=call_gates(gates, function, operation=name),
+        gates=call_gates(
+            gates,
+            function,
+            operation=name,
+            added=extra,
+            connection_variables=connection_variables,
+        ),
+        gate_fields=tuple(param.name for param in extra),
     )
 
 
@@ -547,8 +574,33 @@ def _socket_payload_types(annotation: Any) -> tuple[Any, ...] | None:
     return arguments
 
 
-def _router_params_model(function: Any, name: str, kind: str) -> _ParamsModel:
+def _gate_inputs(
+    function: FunctionType,
+    gates: tuple[GateStep, ...],
+    name: str,
+    *,
+    connection_variables: tuple[str, ...],
+) -> tuple[inspect.Parameter, ...]:
+    try:
+        extra = operation_inputs(function, gates, operation=name)
+    except ConfigurationError as error:
+        raise ProtocolDefinitionError(str(error)) from error
+    bound = []
+    for param in extra:
+        if param.name in connection_variables and not is_path_parameter(
+            param.annotation
+        ):
+            param = param.replace(annotation=Annotated[param.annotation, Path()])
+        bound.append(param)
+    return tuple(bound)
+
+
+def _router_params_model(
+    function: Any, name: str, kind: str, *, extra: tuple[inspect.Parameter, ...]
+) -> _ParamsModel:
     hints, injected, parameters = _split_parameters(function)
+    parameters.extend(extra)
+    hints.update((p.name, p.annotation) for p in extra)
     path_parameters = [p for p in parameters if is_path_parameter(hints[p.name])]
     wire_parameters = [p for p in parameters if p not in path_parameters]
     path_model = (

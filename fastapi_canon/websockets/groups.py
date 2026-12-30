@@ -24,7 +24,6 @@ from fastapi_canon.validation import (
     operation_name_error,
 )
 
-from .access import call_gates
 from .errors import ProtocolDefinitionError
 from .options import (
     SocketDeclaration,
@@ -65,6 +64,7 @@ class WebSocketMethod:
     idempotent: bool = False
     params_name: str = ""
     gates: tuple[GateStep, ...] = ()
+    connection_variables: tuple[str, ...] = ()
 
     @property
     def has_timeout(self) -> bool:
@@ -249,6 +249,7 @@ class OperationGroup:
                 summary=r.summary,
                 raises=r.raises,
                 gates=r.gates,
+                connection_variables=r.connection_variables,
                 connection=None,
                 timeout_seconds=r.timeout_seconds,
                 has_timeout=r.has_timeout,
@@ -310,7 +311,11 @@ class OperationGroup:
         self._names.add(name)
 
     def snapshot(
-        self, *, raises: Sequence[AnyError], gates: tuple[GateStep, ...] = ()
+        self,
+        *,
+        raises: Sequence[AnyError],
+        gates: tuple[GateStep, ...] = (),
+        connection_variables: tuple[str, ...] = (),
     ) -> OperationGroup:
         snapshot = OperationGroup(self.name, raises=raises, session=self.session)
         snapshot._raises = snapshot.merge_raises(self.raises)
@@ -318,18 +323,21 @@ class OperationGroup:
             replace(
                 route,
                 raises=snapshot.merge_raises(route.raises),
-                gates=(*gates, *route.gates),
+                gates=tuple(dict.fromkeys((*gates, *route.gates))),
+                connection_variables=connection_variables,
             )
             for route in self.routes
         ]
         snapshot._streams = [
-            replace(
-                stream,
+            subscription_definition(
+                name=stream.name,
+                function=stream.function,
+                summary=stream.summary,
                 raises=snapshot.merge_raises(stream.raises),
-                gates=(
-                    *call_gates(gates, stream.function, operation=stream.name),
-                    *stream.gates,
+                gates=tuple(
+                    dict.fromkeys((*gates, *(item.step for item in stream.gates)))
                 ),
+                connection_variables=connection_variables,
             )
             for stream in self.streams
         ]
@@ -337,7 +345,10 @@ class OperationGroup:
         snapshot._sockets = list(self.sockets)
         snapshot._names = set(self._names)
         snapshot._children = [
-            child.snapshot(raises=raises, gates=gates) for child in self.children
+            child.snapshot(
+                raises=raises, gates=gates, connection_variables=connection_variables
+            )
+            for child in self.children
         ]
         return snapshot
 

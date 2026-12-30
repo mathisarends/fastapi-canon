@@ -18,6 +18,7 @@ from fastapi_canon import (
     authenticated,
     gate,
 )
+from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.websockets import Socket
 
 
@@ -255,3 +256,28 @@ def test_factory_binds_action_and_only_exposes_project_id() -> None:
     for operation in app.openapi()["paths"]["/projects/{project_id}"].values():
         assert [p["name"] for p in operation["parameters"]] == ["project_id"]
         assert "requestBody" not in operation
+
+
+def test_gate_and_http_handler_must_agree_on_path_type() -> None:
+    router = Router()
+
+    with pytest.raises(ConfigurationError, match="project_id"):
+
+        @router.get("/{project_id}", requires=member)
+        async def read(project_id: str) -> str:
+            return project_id
+
+
+def test_gate_alone_provides_the_sse_path_input() -> None:
+    router = Router()
+
+    @router.sse.get("/{project_id}", requires=can("read"))
+    async def events() -> AsyncIterator[int]:
+        yield 1
+
+    app = _app(router)
+    with TestClient(app) as client:
+        assert client.get("/8").status_code == 403
+        assert "canon.complete" in client.get("/7").text
+    (param,) = app.openapi()["paths"]["/{project_id}"]["get"]["parameters"]
+    assert param["name"] == "project_id"

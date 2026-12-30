@@ -3,7 +3,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 from typing import Annotated, Any, get_args, get_origin, get_type_hints
 
-from fastapi.params import Depends
+from fastapi.params import Cookie, Depends, Header, Query
 from starlette.concurrency import run_in_threadpool
 from starlette.requests import HTTPConnection
 
@@ -24,6 +24,7 @@ from .dependencies import (
     supply_values,
 )
 from .errors import ProtocolDefinitionError
+from .path_params import is_path_parameter
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,12 +39,18 @@ class CallGate:
 
 
 def call_gates(
-    steps: tuple[GateStep, ...], handler: Callable[..., Any], *, operation: str
+    steps: tuple[GateStep, ...],
+    handler: Callable[..., Any],
+    *,
+    operation: str,
+    added: tuple[inspect.Parameter, ...] = (),
+    connection_variables: tuple[str, ...] = (),
 ) -> tuple[CallGate, ...]:
     if not steps:
         return ()
     hints = get_type_hints(handler, include_extras=True)
     hints.pop("return", None)
+    hints.update((param.name, param.annotation) for param in added)
     gates = []
     for step in steps:
         inputs = []
@@ -71,15 +78,38 @@ def call_gates(
                         "Use HTTPConnection or Inject[T]."
                     )
                 inputs.append(name)
-            elif not _binds_argument(parameter, annotation, hints):
-                raise ProtocolDefinitionError(
-                    f"Gate for {operation!r} cannot bind {name!r}. "
-                    "Use Inject[T] or a matching typed operation argument."
-                )
             else:
+                _check_argument(
+                    parameter,
+                    annotation,
+                    hints,
+                    operation=operation,
+                    connection_variables=connection_variables,
+                )
                 inputs.append(name)
         gates.append(CallGate(step, tuple(inputs), tuple(injected)))
     return tuple(gates)
+
+
+def _check_argument(
+    parameter: inspect.Parameter,
+    annotation: object,
+    hints: Mapping[str, Any],
+    *,
+    operation: str,
+    connection_variables: tuple[str, ...],
+) -> None:
+    name = parameter.name
+    if not _binds_argument(parameter, annotation, hints):
+        raise ProtocolDefinitionError(
+            f"Gate for {operation!r} cannot bind {name!r}. "
+            "Use Inject[T] or a matching typed operation argument."
+        )
+    if name in connection_variables and not is_path_parameter(hints[name]):
+        raise ProtocolDefinitionError(
+            f"Gate for {operation!r} reads connection path {name!r}. "
+            "Mark the handler parameter with Path() or remove it."
+        )
 
 
 def _binds_argument(
@@ -89,7 +119,8 @@ def _binds_argument(
     if name not in hints or injected_parameter(name, hints[name]) is not None:
         return False
     if isinstance(parameter.default, Depends) or any(
-        isinstance(item, Depends) for item in get_args(annotation)
+        isinstance(item, (Depends, Header, Cookie, Query))
+        for item in get_args(annotation)
     ):
         return False
     return bool(_base_type(annotation) == _base_type(hints[name]))

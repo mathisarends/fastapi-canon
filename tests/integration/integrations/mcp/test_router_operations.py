@@ -444,15 +444,21 @@ async def test_gate_input_missing_from_the_request_is_reported() -> None:
     ]
 
 
-def test_gate_input_needs_a_matching_argument() -> None:
+async def test_gate_contributes_a_tool_argument() -> None:
     router = Router()
 
     @router.mcp.tool(requires=accessible_project)
-    async def inspect(name: str) -> str:
-        return name
+    async def inspect(name: str, project: Inject[Project]) -> str:
+        return f"{project.identifier}:{name}"
 
-    with pytest.raises(ConfigurationError, match="cannot bind 'project_id'"):
-        application(router)
+    app = application(router)
+    async with connected(app) as client:
+        (tool,) = await client.list_tools()
+        assert set(tool.input_schema["properties"]) == {"name", "project_id"}
+    assert await call(app, "inspect", project_id=1, name="demo") == (False, "1:demo")
+    failed, text = await call(app, "inspect", project_id=2, name="demo")
+    assert failed
+    assert json.loads(text)["code"] == "project_missing"
 
 
 def test_gate_input_needs_the_type_of_the_argument() -> None:
