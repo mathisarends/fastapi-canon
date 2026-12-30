@@ -37,6 +37,16 @@ Keep separate mappings for explicit codes. Use `ErrorDeclaration` to annotate
 a group or a single mapping. Choose either `data=` or `extensions=` for public
 fields and regenerate clients after adding fields or codes.
 
+Categories such as `NotFound` now also drop a trailing `Exception` from inferred
+codes. For `NotFound(ProjectMissingException)`, pass
+`code="project_missing_exception"` to keep the published code. Otherwise
+regenerate clients and handle `project_missing`.
+
+### Added
+
+- Set response headers on [HTTP error categories](docs/02-errors.md#add-fields)
+  with `headers=`.
+
 ## 0.53.0 - 2026-12-30
 
 ### Breaking changes

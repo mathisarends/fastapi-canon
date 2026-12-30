@@ -113,6 +113,39 @@ def retry_fields(exc: QuotaReached) -> Retry:
     return Retry(seconds=exc.limit)
 
 
+@pytest.mark.parametrize(
+    ("name", "code"),
+    [
+        pytest.param("BrowserMissingError", "browser_missing", id="error"),
+        pytest.param("BrowserMissingException", "browser_missing", id="exception"),
+        pytest.param("RetryErrorException", "retry_error", id="one-suffix"),
+        pytest.param("ExceptionGroupClosed", "exception_group_closed", id="prefix"),
+    ],
+)
+def test_inferred_codes_drop_one_exception_suffix(name: str, code: str) -> None:
+    assert NotFound(type(name, (Exception,), {})).code == code
+
+
+def test_categories_send_and_document_headers() -> None:
+    router = Router()
+    limited = RateLimited(QuotaReached, TeamLimit, headers={"Retry-After": "300"})
+
+    @router.get("/limit/{team}", raises=[limited])
+    def quota(team: bool) -> None:
+        raise TeamLimit if team else QuotaReached
+
+    app = Composition(features=[Feature(name="quota", routers=[router])]).build(
+        FastAPI()
+    )
+    with TestClient(app) as client:
+        for path in ("true", "false"):
+            response = client.get("/limit/" + path)
+            assert response.status_code == 429
+            assert response.headers["Retry-After"] == "300"
+    documented = app.openapi()["paths"]["/limit/{team}"]["get"]["responses"]["429"]
+    assert "Retry-After" in documented["headers"]
+
+
 def test_grouped_errors_project_only_declared_fields() -> None:
     mapping = Conflict(QuotaReached, TeamLimit, data=Limit)
     router = Router()
