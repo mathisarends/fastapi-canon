@@ -472,10 +472,11 @@ def test_generated_python_error_boundaries_are_smelt_clean(
               source_roots: [src]
             architecture:
               layers:
-                infrastructure:
-                  may_depend_on: []
-                  third_party: allow
-                  modules: [{PACKAGE}]
+                infrastructure: []
+              layer_modules:
+                infrastructure: [{PACKAGE}]
+              third_party:
+                infrastructure: any
             rules:
               api/prefer-facade-import: on
               visibility/prefer-private-symbol: on
