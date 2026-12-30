@@ -21,6 +21,7 @@ APPLICATION_NAMES = {
     "Feature",
     "Gate",
     "Inject",
+    "Lease",
     "Lost",
     "ResponseHeaders",
     "Router",

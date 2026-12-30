@@ -52,6 +52,7 @@ from .invocation import (
     wakeup_invocation,
 )
 from .leadership import DeclaredLeadership, Leadership
+from .lease import ClaimLease, DeclaredLease, Lease, claim_deadline
 from .shutdown import BackgroundShutdown, Shutdown
 from .worker_exit import WorkerExit
 
@@ -173,6 +174,7 @@ class Background[SettingsT]:
         concurrency: Option[int] = 1,
         poll_seconds: Option[float] = 1.0,
         wakeup: Wakeup | None = None,
+        lease: Lease[T] | None = None,
     ) -> Callable[[_Consumer[T, P]], _Consumer[T, P]]:
         capacity = declared_option(concurrency, positive_concurrency)
         if key is not None and call_kind(key) != "sync":
@@ -183,7 +185,10 @@ class Background[SettingsT]:
 
         def register(handler: _Consumer[T, P]) -> _Consumer[T, P]:
             call = Invocation(handler, positional=True)
-            self._jobs.append(_Declaration(call, delay, signal, claim, key, capacity))
+            held = None if lease is None else DeclaredLease(lease, owner=call.name)
+            self._jobs.append(
+                _Declaration(call, delay, signal, claim, key, capacity, held)
+            )
             return handler
 
         return register
@@ -442,6 +447,7 @@ class _Declaration:
     source: Invocation | None = None
     key: Callable[[Any], Hashable] | None = None
     concurrency: int | Invocation | Setting = 1
+    lease: DeclaredLease | None = None
 
     def __post_init__(self) -> None:
         owner = self.handler.name
@@ -461,13 +467,20 @@ class _Declaration:
         for call in (self.source, self.wakeup, self.delay_seconds, self.concurrency):
             if isinstance(call, Invocation | SharedEvent | Setting):
                 call.validate(container, Scope.APP)
+        if self.lease is not None:
+            self.lease.validate(container)
 
     async def job(self, container: AsyncContainer | None) -> _Job | None:
         delay = await resolved_option(self.delay_seconds, container, positive_delay)
         concurrency = await resolved_option(
             self.concurrency, container, positive_concurrency
         )
-        if concurrency is None or (delay is None) != (self.delay_seconds is None):
+        lease = None if self.lease is None else await self.lease.resolve(container)
+        if (
+            concurrency is None
+            or (delay is None) != (self.delay_seconds is None)
+            or (lease is None) != (self.lease is None)
+        ):
             logger.info("Background handler %s is disabled", self.handler.name)
             return None
         tracing = await JobTracing.resolve(container)
@@ -483,6 +496,7 @@ class _Declaration:
             self.source,
             self.key,
             concurrency,
+            lease,
             start_span=start_span,
         )
 
@@ -495,6 +509,7 @@ class _Job:
     source: Invocation | None = None
     key: Callable[[Any], Hashable] | None = None
     concurrency: int = 1
+    lease: ClaimLease | None = None
     start_span: jobs.StartObserver | None = None
 
     @property
@@ -632,14 +647,22 @@ class _Pump:
             while not self._shutdown.stopping:
                 with jobs.job_context(self._job.name, self._job.handler.target) as run:
                     try:
-                        await self._deliver(source, delay_seconds, run)
+                        async with claim_deadline(run) as deadline:
+                            await self._deliver(
+                                source, delay_seconds, run, deadline=deadline
+                            )
                     except Exception:
                         if not run.finish("error"):
                             logger.exception("Consumer %s failed", self._job.name)
                 await asyncio.sleep(0)
 
     async def _deliver(
-        self, source: Invocation, delay_seconds: float, run: jobs.JobRun
+        self,
+        source: Invocation,
+        delay_seconds: float,
+        run: jobs.JobRun,
+        *,
+        deadline: asyncio.Timeout,
     ) -> None:
         async with AsyncExitStack() as release, AsyncExitStack() as stack:
             async with self._lock:
@@ -647,6 +670,7 @@ class _Pump:
                     await _wait(self._signal, delay_seconds)
                 self._signal.clear()
                 self._idle = True
+                claimed_at = asyncio.get_running_loop().time()
                 claim = self._claim(source)
                 item = await stack.enter_async_context(claim)
                 if item is None:
@@ -664,9 +688,15 @@ class _Pump:
                     release.callback(self._busy.remove, key)
                 release.callback(self._signal.set)
                 self._idle = False
-            await self._job.invoke_scoped(
-                self._container, item, shutdown=self._shutdown.signal
-            )
+            lease = self._job.lease
+            async with (
+                nullcontext()
+                if lease is None
+                else lease.hold(self._container, item, deadline, claimed_at=claimed_at)
+            ):
+                await self._job.invoke_scoped(
+                    self._container, item, shutdown=self._shutdown.signal
+                )
 
     @asynccontextmanager
     async def _claim(self, source: Invocation) -> AsyncGenerator[Any]:

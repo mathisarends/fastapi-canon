@@ -20,7 +20,7 @@ from fastapi_canon.errors import (
 
 from .shutdown import Shutdown
 
-type Role = Literal["source", "handler", "wakeup", "option"]
+type Role = Literal["source", "handler", "wakeup", "option", "lease"]
 type Option[T] = T | Callable[..., T | None]
 type Wakeup = Callable[..., asyncio.Event]
 
@@ -229,9 +229,11 @@ def nonnegative_grace(seconds: float) -> float:
 
 
 def positive_delay(seconds: float) -> float:
-    if isinstance(seconds, bool) or not math.isfinite(seconds) or seconds <= 0:
-        raise ConfigurationError("Background delay must be finite and positive")
-    return seconds
+    return _positive_seconds(seconds, "Background delay")
+
+
+def positive_ttl(seconds: float) -> float:
+    return _positive_seconds(seconds, "ttl_seconds")
 
 
 def require_dependency(
@@ -258,3 +260,9 @@ def bound_dependencies(
         msg = f"{label} expects Inject[...] dependencies: {error}"
         raise FeatureConfigurationError(msg) from error
     return dependencies
+
+
+def _positive_seconds(seconds: float, label: str) -> float:
+    if isinstance(seconds, bool) or not math.isfinite(seconds) or seconds <= 0:
+        raise ConfigurationError(f"{label} must be finite and positive")
+    return seconds
