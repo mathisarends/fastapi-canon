@@ -2,8 +2,10 @@ from __future__ import annotations
 
 from collections.abc import Callable, Container, Iterable, Iterator, Mapping
 from contextlib import AsyncExitStack
+from copy import copy
 from dataclasses import dataclass, field
 from inspect import Parameter
+from types import SimpleNamespace
 from typing import Any, NamedTuple
 
 from fastapi import Request, WebSocket
@@ -17,7 +19,7 @@ from fastapi.dependencies.utils import (  # noqa: TID251 -- FastAPI has no publi
     solve_dependencies,
 )
 from fastapi.params import Depends
-from pydantic import JsonValue, TypeAdapter
+from pydantic import JsonValue, SkipValidation, TypeAdapter
 from starlette.requests import HTTPConnection
 from starlette.routing import compile_path
 
@@ -80,6 +82,39 @@ class DependencyNode:
         for node in self.walk():
             for parameter in node._dependant.path_params:
                 yield parameter.alias, parameter.field_info.rebuild_annotation()
+
+    def contract_inputs(
+        self, *, optional: bool, queries: frozenset[str]
+    ) -> Iterator[Parameter]:
+        root = self._dependant
+        explicit = [*root.header_params, *root.cookie_params]
+        for param in root.query_params:
+            if param.name in queries:
+                explicit.append(param)
+                continue
+            info = copy(param.field_info)
+            info.metadata = [*info.metadata, SkipValidation]
+            default = Parameter.empty if info.is_required() else info.default
+            if optional:
+                default = None
+            yield Parameter(
+                param.name,
+                Parameter.KEYWORD_ONLY,
+                annotation=info.rebuild_annotation(),
+                default=default,
+            )
+        for param in explicit:
+            info = copy(param.field_info)
+            info.metadata = [*info.metadata, SkipValidation]
+            if optional or info.default_factory is not None:
+                info.default = None
+            info.default_factory = None
+            yield Parameter(
+                param.name,
+                Parameter.KEYWORD_ONLY,
+                annotation=info.annotation,
+                default=info,
+            )
 
     def parameter_types(self) -> Iterator[ParameterType]:
         for node in self.walk():
@@ -147,11 +182,21 @@ class DependencyNode:
                 found.extend(errors)
         return found
 
-    async def resolve(self, connection: Request | WebSocket) -> ResolvedDependencies:
+    async def resolve(
+        self,
+        connection: Request | WebSocket,
+        *,
+        overrides: Mapping[Callable[..., Any], Callable[..., Any]] | None = None,
+    ) -> ResolvedDependencies:
+        provider = connection.app
+        if overrides:
+            provider = SimpleNamespace(
+                dependency_overrides={**overrides, **provider.dependency_overrides}
+            )
         solved = await solve_dependencies(
             request=connection,
             dependant=self._dependant,
-            dependency_overrides_provider=connection.app,
+            dependency_overrides_provider=provider,
             async_exit_stack=connection.scope[_REQUEST_STACK],
             embed_body_fields=False,
         )

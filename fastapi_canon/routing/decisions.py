@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import inspect
-from collections.abc import Awaitable, Callable, Mapping
+from collections.abc import Callable, Mapping
 from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -18,10 +18,9 @@ from .steps import (
     Branch,
     Candidate,
     GateResult,
+    Resolve,
     ValueDependency,
 )
-
-type Resolve = Callable[[type], Awaitable[object]]
 
 
 @dataclass(frozen=False, slots=True)
@@ -43,7 +42,7 @@ class _Context:
             override = getattr(app, "dependency_overrides", {}).get(check)
             if isinstance(override, GateResult):
                 return override()
-            await _request_inputs(item, self.scope, inputs)
+            await _request_inputs(item, self.scope, inputs, resolve=resolve)
         for key, service in item.injected:
             inputs[key] = (
                 values.get(service) if service in values else await resolve(service)
@@ -76,11 +75,11 @@ async def choose(
 
 
 async def _request_inputs(
-    item: Candidate, scope: GateScope, inputs: dict[str, object]
+    item: Candidate, scope: GateScope, inputs: dict[str, object], *, resolve: Resolve
 ) -> None:
     connection = scope.connection
     if item.dependencies is not None:
-        resolved = await item.dependencies(connection)
+        resolved = await item.dependencies.resolve(connection, resolve)
         inputs.update(resolved.arguments)
     if item.connection is not None:
         inputs[item.connection] = connection
@@ -122,7 +121,8 @@ async def _evaluate(
                     return denied
                 isolated = False
                 continue
-            if not isolated and item.injected and context.scope is not None:
+            needs_services = item.injected or item.dependencies is not None
+            if not isolated and needs_services and context.scope is not None:
                 resolve = await _services(context, stack, values)
                 isolated = True
             result = await context.call(item, values, resolve)

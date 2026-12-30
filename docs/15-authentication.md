@@ -89,12 +89,25 @@ Bind actions at registration. Override individual gates with `.returning(True)`.
 
 ## Read request inputs
 
-Gates accept `Header()`, `Cookie()` and `Query()`. A missing input answers 422.
+Gates accept `Header()`, `Cookie()` and `Query()`. Missing required inputs return
+422 only when their gate runs.
 
 ```python
 @gate(requires=signed_in)
 def supported(x_client_version: Annotated[int, Header()]) -> bool:
     return x_client_version >= 3
+
+
+@gate()
+def api_key(x_api_key: Annotated[str, Header()], keys: Inject[Keys]) -> bool:
+    return keys.valid(x_api_key)
+
+
+reports_router = Router()
+
+
+@reports_router.get("/reports", requires=valid_session | api_key)
+async def reports() -> list[Report]: ...
 ```
 
 ## Use the user in a service

@@ -8,11 +8,13 @@ from typing import Any
 from fastapi.params import Depends as Dependency
 from starlette.requests import HTTPConnection
 
+from fastapi_canon.dependency_graph import DependencyNode
 from fastapi_canon.error import AnyError
 
 from .credentials import BearerInput
 
 type Check = Callable[..., object]
+type Resolve = Callable[[type], Awaitable[object]]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -51,13 +53,19 @@ class GateResult:
         return self.value
 
 
+@dataclass(frozen=True, slots=True, eq=False)
+class BranchInputs:
+    graph: DependencyNode
+    resolve: Callable[[HTTPConnection, Resolve], Awaitable[BoundArguments]]
+
+
 @dataclass(frozen=True, slots=True)
 class Candidate:
     step: GateStep
     arguments: tuple[str, ...]
     injected: tuple[tuple[str, type], ...]
     connection: str | None
-    dependencies: Callable[[HTTPConnection], Awaitable[BoundArguments]] | None
+    dependencies: BranchInputs | None
 
 
 type Branch = tuple[Candidate, ...]

@@ -4,7 +4,8 @@ from typing import Annotated
 
 import pytest
 from dishka import Provider, Scope, provide
-from fastapi import Depends, FastAPI, Header, HTTPException
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException
+from fastapi.security import APIKeyHeader
 from fastapi.testclient import TestClient
 
 from fastapi_canon import (
@@ -338,6 +339,114 @@ def test_selected_branch_validates_dependencies_and_honors_overrides() -> None:
         assert client.get("/", headers={"x-token": "ok"}).status_code == 200
         app.dependency_overrides[token] = lambda: "ok"
         assert client.get("/").status_code == 200
+    operation = app.openapi()["paths"]["/"]["get"]
+    (token_header,) = operation["parameters"]
+    assert token_header["name"] == "x-token"
+    assert not token_header["required"]
+    assert "422" in operation["responses"]
+
+
+def test_dependency_reads_the_member_of_the_selected_branch() -> None:
+    seen: list[str] = []
+
+    def role(project_id: int, member: Inject[Member], service: Inject[Service]) -> str:
+        assert project_id == 42
+        assert service.member is member
+        seen.append(member.name)
+        return member.name
+
+    @gate()
+    def owner(name: Annotated[str, Depends(role)]) -> bool:
+        return name == "second"
+
+    router = Router()
+
+    @router.get("/{project_id}", requires=(first & owner) | (second & owner))
+    async def read(member: Inject[Member]) -> str:
+        return member.name
+
+    feature = Feature(name="projects", routers=[router], providers=[Services])
+    app = Composition(features=[feature]).build(FastAPI())
+    with TestClient(app) as client:
+        assert client.get("/42").json() == "second"
+    (project,) = app.openapi()["paths"]["/{project_id}"]["get"]["parameters"]
+    assert project["in"] == "path"
+    assert seen == ["first", "second"]
+
+
+@gate()
+def session(session_id: Annotated[str | None, Cookie()] = None) -> bool:
+    return session_id == "active"
+
+
+def test_session_skips_fallback_header_validation() -> None:
+    @gate()
+    def by_key(x_api_key: Annotated[int, Header()]) -> bool:
+        return x_api_key == 42
+
+    router = Router()
+
+    @router.get("/", requires=session | by_key)
+    async def read() -> str:
+        return "ok"
+
+    app = _app(router)
+    with TestClient(app) as client:
+        assert client.get("/").status_code == 422
+        assert client.get("/", headers={"x-api-key": "bad"}).status_code == 422
+        assert client.get("/", headers={"x-api-key": "42"}).status_code == 200
+        client.cookies.set("session_id", "active")
+        assert client.get("/").status_code == 200
+        assert client.get("/", headers={"x-api-key": "bad"}).status_code == 200
+    operation = app.openapi()["paths"]["/"]["get"]
+    header = next(p for p in operation["parameters"] if p["in"] == "header")
+    assert header["name"] == "x-api-key"
+    assert not header["required"]
+    assert header["schema"]["type"] == "integer"
+
+
+def test_nested_dependency_is_checked_when_the_app_is_built() -> None:
+    def role(service: Inject[Service]) -> str:
+        return service.member.name
+
+    @gate()
+    def owner(name: Annotated[str, Depends(role)]) -> bool:
+        return name == "owner"
+
+    router = Router()
+
+    @router.get("/", requires=session | owner)
+    async def read() -> str:
+        return "ok"
+
+    with pytest.raises(ConfigurationError, match="Service"):
+        _app(router)
+
+
+def test_session_skips_api_key_but_keeps_its_openapi_scheme() -> None:
+    key = APIKeyHeader(name="X-API-Key", scheme_name="ProjectKey")
+
+    @gate()
+    def by_key(value: Annotated[str, Depends(key)]) -> bool:
+        return value == "demo"
+
+    router = Router()
+
+    @router.get("/", requires=session | by_key)
+    async def read() -> str:
+        return "ok"
+
+    app = _app(router)
+    with TestClient(app) as client:
+        assert (
+            client.get("/", headers={"cookie": "session_id=active"}).status_code == 200
+        )
+        assert client.get("/", headers={"X-API-Key": "demo"}).status_code == 200
+    document = app.openapi()
+    assert document["paths"]["/"]["get"]["security"] == [{"ProjectKey": []}]
+    assert (
+        document["components"]["securitySchemes"]["ProjectKey"]["name"] == "X-API-Key"
+    )
 
 
 def test_alternatives_share_equivalent_header_fields() -> None:
@@ -359,10 +468,13 @@ def test_alternatives_share_equivalent_header_fields() -> None:
     async def read() -> str:
         return "ok"
 
-    with TestClient(_app(router)) as client:
+    app = _app(router)
+    with TestClient(app) as client:
         assert client.get("/", headers={"x-tenant": "partner"}).status_code == 200
         assert client.get("/", headers={"x-tenant": "other"}).status_code == 403
         assert client.get("/").status_code == 422
+    (tenant,) = app.openapi()["paths"]["/"]["get"]["parameters"]
+    assert tenant["required"]
     with pytest.raises(ConfigurationError, match="x_tenant"):
         _ = employee | other
 
