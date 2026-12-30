@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Replace `jobs = Background(settings=Settings)` with `jobs = Background()` and
+`settings = ref(Settings)`. Import `ref` from `fastapi_canon`. Replace
+`jobs.settings.field` with `settings.field` in job, lease and worker options.
+Use `Background` in type annotations instead of `Background[Settings]`.
+
 Replace `token: Inject[BearerToken]` with `token: Annotated[str, Bearer()]` in
 `@authenticated`. Import `Annotated` from `typing` and `Bearer` from `fastapi_canon`.
 Pass `token` directly to your verifier instead of `token.value`. Keep the raw
