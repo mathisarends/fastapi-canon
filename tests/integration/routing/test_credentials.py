@@ -1,3 +1,4 @@
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -246,3 +247,99 @@ def test_credential_declaration_requires_a_single_string() -> None:
             token: Annotated[str, Bearer()],
         ) -> User:
             return User("wrong")
+
+
+def test_cookie_or_api_key_uses_the_first_present_credential() -> None:
+    router = Router(websocket=WebSocket("/ws"))
+    access = session | client
+
+    @router.get("/me", requires=access)
+    async def me(user: Inject[User]) -> str:
+        return user.name
+
+    @router.sse.get("/events", requires=access)
+    async def events(user: Inject[User]) -> AsyncIterator[str]:
+        yield user.name
+
+    @router.ws.method(requires=access)
+    async def read(user: Inject[User]) -> str:
+        return user.name
+
+    provider = _provider(Names("sid", "X-Key"), [])
+    feature = Feature(name="accounts", routers=[router], providers=[provider])
+    app = Application(features=[feature]).build()
+    key = {"X-Key": "access"}
+    with TestClient(app) as http:
+        assert http.get("/me", headers=key).json() == "service"
+        assert http.get("/me").status_code == 401
+        assert http.get("/me", headers={"X-Key": "wrong"}).status_code == 401
+        for cookie in ("sid=", "sid=expired"):
+            assert http.get("/me", headers={**key, "cookie": cookie}).status_code == 401
+        both = {**key, "cookie": "sid=session"}
+        assert http.get("/me", headers=both).json() == "alice"
+        assert "service" in http.get("/events", headers=key).text
+        assert (
+            http.get("/events", headers={**key, "cookie": "sid=bad"}).status_code == 401
+        )
+        with http.websocket_connect("/ws", headers=key) as socket:
+            socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "read"})
+            assert socket.receive_json()["result"] == "service"
+
+
+def test_bearer_fallback_skips_services_and_rejects_malformed_credentials() -> None:
+    calls: list[str] = []
+    provider = Provider(scope=Scope.REQUEST)
+
+    def verify() -> int:
+        calls.append("opened")
+        return 1
+
+    provider.provide(verify)
+
+    @authenticated(denied=denied)
+    def bearer(token: Annotated[str, Bearer()], verifier: Inject[int]) -> User:
+        return User("bearer")
+
+    @authenticated(denied=denied)
+    def key(token: Annotated[str, ApiKeyHeader("X-Key")]) -> User:
+        return User("service")
+
+    router = Router()
+
+    @router.get("/", requires=bearer | key)
+    async def me(user: Inject[User]) -> str:
+        return user.name
+
+    feature = Feature(name="accounts", routers=[router], providers=[provider])
+    with TestClient(Application(features=[feature]).build()) as http:
+        headers = {"X-Key": "access"}
+        assert http.get("/", headers=headers).json() == "service"
+        headers["Authorization"] = "Bearer"
+        assert http.get("/", headers=headers).status_code == 401
+        assert not calls
+        headers["Authorization"] = "Bearer ok"
+        assert http.get("/", headers=headers).json() == "bearer"
+        assert calls == ["opened"]
+
+
+def test_nested_credentials_honor_overrides_and_propagate_verifier_failures() -> None:
+    @authenticated(denied=denied)
+    def bearer(token: Annotated[str, Bearer()]) -> User:
+        raise LoginRequired
+
+    router = Router()
+
+    @router.get("/", requires=(session | bearer) | client)
+    async def me(user: Inject[User]) -> str:
+        return user.name
+
+    provider = _provider(Names("sid", "X-Key"), [])
+    feature = Feature(name="accounts", routers=[router], providers=[provider])
+    app = Application(features=[feature])
+    headers = {"X-Key": "access"}
+    with TestClient(app.build()) as http:
+        assert http.get("/", headers=headers).json() == "service"
+        headers["Authorization"] = "Bearer rejected"
+        assert http.get("/", headers=headers).status_code == 401
+    with TestClient(app.override(session.returning(User("test"))).build()) as http:
+        assert http.get("/").json() == "test"

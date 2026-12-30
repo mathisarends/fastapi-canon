@@ -87,6 +87,11 @@ Replace `token: Inject[BearerToken]` with `token: Annotated[str, Bearer()]` in
 Pass `token` directly to your verifier instead of `token.value`. Keep the raw
 string out of logs.
 
+With `browser | service`, a missing credential now tries the next authentication
+gate. Put the preferred method first. Remove the
+alternative if a missing cookie must always fail. Empty and invalid credentials
+still stop evaluation.
+
 ### Added
 
 - Serve an [`Application`](docs/05-composition.md#features) directly with

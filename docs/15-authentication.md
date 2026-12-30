@@ -79,6 +79,20 @@ async def service(
 | Name | Use a literal or `ref(AuthSettings).field`. Names appear in OpenAPI. Never reference secret values. |
 | Settings | Register a cached synchronous APP provider without managed resources. Building the app resolves the settings for export. |
 
+For alternative credentials, put the preferred method first:
+
+```python
+access = browser | service
+```
+
+| First credential | Result |
+| --- | --- |
+| Missing | Try the next credential. If all are missing, return the last 401. |
+| Empty, invalid or expired | Stop with 401. |
+| Valid | Use this identity. |
+
+Return the same identity type from both gates to inject it in the handler.
+
 ## Bind an action
 
 ```python
@@ -108,7 +122,7 @@ Bind actions at registration. Override individual gates with `.returning(True)`.
 | Expression | Result |
 | --- | --- |
 | `a & b` | Run `b` only if `a` succeeds. |
-| `a \| b` | Resolve `b`'s dependencies and run `b` only when `a` returns `False`. Exceptions stop evaluation. |
+| `a \| b` | Resolve `b`'s dependencies and run `b` when `a` returns `False` or lacks an alternative credential. Exceptions stop evaluation. |
 | Both deny | Return the last denial. |
 
 | Gate input | Supplied by |
