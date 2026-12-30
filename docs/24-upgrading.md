@@ -4,7 +4,8 @@ Apply the **Breaking changes** of each release in the [changelog](../CHANGELOG.m
 check the app and regenerate its clients:
 
 ```console
-uv add "fastapi-canon~=0.54.0"
+uv add "fastapi-canon @ git+https://github.com/mathisarends/fastapi-canon.git@main"
+uv lock --upgrade-package fastapi-canon
 fastapi-canon check composition --app app.main:app
 fastapi-canon check errors src --fail-on warning --require-complete
 fastapi-canon generate --check --diff

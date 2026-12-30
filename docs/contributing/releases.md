@@ -9,7 +9,8 @@ wheel, sdist and manifest.
 1. Before 1.0, a breaking change needs the next minor version. Write its migration under
    `### Breaking changes`.
 2. Update `pyproject.toml`, `fastapi_canon/_version.py`, self-pins, the reference service
-   range, `uv.lock` and the `uv add` bounds in the README and guides.
+   range, `uv.lock` and the README and guide installs. Replace Git sources
+   with the published package bounds when available.
 3. [Regenerate the committed clients](development.md#regenerate-clients) with their manifests.
 4. Run the [release checks](development.md#verify-release-artifacts) and the validation below.
 5. Merge to `main` and wait for `ci.yml` on that commit.
