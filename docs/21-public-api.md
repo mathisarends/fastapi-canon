@@ -1,7 +1,5 @@
 # 21. Public API
 
-Build features with `fastapi_canon`, configure infrastructure with
-`fastapi_canon.integrations` and test the app with `fastapi_canon.testing`.
 Only the imports listed below are public.
 
 ## Import paths
@@ -13,7 +11,8 @@ Only the imports listed below are public.
 
 ```python
 from fastapi_canon import Application, Bundle, Feature
-from fastapi_canon import BearerToken, Gate, Inject, authenticated, gate, permission
+from fastapi_canon import ApiKeyHeader, Bearer, CookieAuth, ref
+from fastapi_canon import Gate, Inject, authenticated, gate, permission
 ```
 
 [Routers](20-routers.md)

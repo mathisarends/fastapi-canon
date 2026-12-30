@@ -64,12 +64,24 @@ reports all three.
 `Application("shop-api")` sets the OpenAPI title unless you pass your own FastAPI app.
 Regenerate clients with `fastapi-canon generate` after the title or version changes.
 
+Replace `jobs = Background(settings=Settings)` with `jobs = Background()` and
+`settings = ref(Settings)`. Import `ref` from `fastapi_canon`. Replace
+`jobs.settings.field` with `settings.field` in job, lease and worker options.
+Use `Background` in type annotations instead of `Background[Settings]`.
+
+Replace `token: Inject[BearerToken]` with `token: Annotated[str, Bearer()]` in
+`@authenticated`. Import `Annotated` from `typing` and `Bearer` from `fastapi_canon`.
+Pass `token` directly to your verifier instead of `token.value`. Keep the raw
+string out of logs.
+
 ### Added
 
 - Serve an [`Application`](docs/05-composition.md#features) directly with
   `fastapi-canon serve --app shop.api:app`. Its `Service` sets the OpenAPI title and version.
 - Test a [worker](docs/13-background.md#check-and-test-every-process) with
   `running(worker)`. A failed listener raises its exception.
+- Read [cookies and API keys](docs/15-authentication.md#read-a-cookie-or-api-key)
+  with `CookieAuth` and `ApiKeyHeader`. Use `ref(Settings).field` for their names.
 - Read binary downloads as they arrive with [`.stream()`](docs/08-file-transfers.md#read-a-download-while-it-arrives)
   on TypeScript operations. Regenerate clients with `fastapi-canon generate`.
 - Renew queue claims while a consumer runs with

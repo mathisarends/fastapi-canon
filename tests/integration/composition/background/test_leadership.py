@@ -13,6 +13,7 @@ from fastapi_canon import (
     Lost,
     Shutdown,
     Worker,
+    ref,
 )
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.testing import running
@@ -88,9 +89,9 @@ async def test_groups_run_only_while_the_worker_leads() -> None:
 
 async def test_invalid_job_settings_fail_startup_before_election() -> None:
     election = Election()
-    jobs = Background(settings=Node)
+    jobs = Background()
 
-    @jobs.every(seconds=jobs.settings.grace_seconds)
+    @jobs.every(seconds=ref(Node).grace_seconds)
     async def poll() -> None:
         pytest.fail("invalid options must prevent execution")
 

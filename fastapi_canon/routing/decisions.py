@@ -86,9 +86,9 @@ async def _request_inputs(
     dependency = item.step.dependency
     if (
         isinstance(dependency, AuthenticationDependency)
-        and dependency.bearer is not None
+        and dependency.credential is not None
     ):
-        inputs[dependency.bearer.name] = await dependency.bearer.read(connection)
+        inputs[dependency.credential.name] = await dependency.credential(connection)
 
 
 async def _decide(

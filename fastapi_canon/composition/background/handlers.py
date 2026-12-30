@@ -14,7 +14,7 @@ from collections.abc import (
 from contextlib import AsyncExitStack, asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from functools import partial
-from typing import Any, Concatenate, overload
+from typing import Any, Concatenate
 
 from dishka import AsyncContainer, Scope
 
@@ -41,7 +41,6 @@ from .invocation import (
     positive_concurrency,
     positive_delay,
     resolved_option,
-    settings_fields,
     wakeup_invocation,
 )
 from .leadership import Leadership
@@ -59,39 +58,15 @@ type _Consumer[T, **P] = Callable[Concatenate[T, P], Awaitable[None]]
 type _Source[T] = Callable[..., Awaitable[T | None] | AsyncIterator[T | None]]
 
 
-class Background[SettingsT]:
-    @overload
-    def __init__(
-        self: Background[object],
-        *,
-        settings: None = None,
-        source: _Source[object] | None = None,
-        poll_seconds: Option[float] = 1.0,
-        concurrency: Option[int] = 1,
-        wakeup: Wakeup | None = None,
-    ) -> None: ...
-
-    @overload
+class Background:
     def __init__(
         self,
         *,
-        settings: type[SettingsT],
-        source: _Source[object] | None = None,
-        poll_seconds: Option[float] = 1.0,
-        concurrency: Option[int] = 1,
-        wakeup: Wakeup | None = None,
-    ) -> None: ...
-
-    def __init__(
-        self,
-        *,
-        settings: type[SettingsT] | None = None,
         source: _Source[object] | None = None,
         poll_seconds: Option[float] = 1.0,
         concurrency: Option[int] = 1,
         wakeup: Wakeup | None = None,
     ) -> None:
-        self._settings = settings
         self._jobs: list[_Declaration] = []
         self._handlers: dict[type[object], list[Invocation]] = {}
         self._source = optional_invocation(source, role="source")
@@ -110,10 +85,6 @@ class Background[SettingsT]:
         for handlers in self._handlers.values():
             calls.extend(handler.name for handler in handlers)
         return f"Background({', '.join(dict.fromkeys(calls)) or 'no handlers'})"
-
-    @property
-    def settings(self) -> SettingsT:
-        return settings_fields(self._settings)
 
     def on[T, **P](
         self,
@@ -217,7 +188,7 @@ class Background[SettingsT]:
 
 @dataclass(frozen=True, slots=True)
 class BackgroundRun:
-    groups: tuple[Background[object], ...]
+    groups: tuple[Background, ...]
     grace_seconds: GraceSeconds
     leadership: Leadership | None = None
 

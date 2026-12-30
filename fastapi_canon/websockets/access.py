@@ -73,8 +73,8 @@ def call_gates(
             if dependency is not None:
                 injected.append(dependency)
             elif isinstance(step.dependency, AuthenticationDependency):
-                bearer = step.dependency.bearer
-                if bearer is not None and name == bearer.name:
+                credential = step.dependency.credential
+                if credential is not None and name == credential.name:
                     continue
                 if annotation is not HTTPConnection:
                     raise ProtocolDefinitionError(
@@ -225,8 +225,8 @@ async def _authenticate(
             return scope.get(auth.value_type)
         replaced = _replaced(auth.source, scope)
         inputs: dict[str, Any] = dict.fromkeys(gate.inputs, scope.connection)
-        if not replaced and auth.bearer is not None:
-            inputs[auth.bearer.name] = await auth.bearer.read(scope.connection)
+        if not replaced and auth.credential is not None:
+            inputs[auth.credential.name] = await auth.credential(scope.connection)
         for item in () if replaced else gate.injected:
             inputs[item.name] = await resolver.resolve(item.dependency)
         value = replaced() if replaced else await _call(auth.source, inputs)

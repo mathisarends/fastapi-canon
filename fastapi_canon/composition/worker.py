@@ -45,7 +45,7 @@ class Worker:
         service: str | Service,
         *,
         features: Sequence[Feature] = (),
-        background: Sequence[Background[object]] = (),
+        background: Sequence[Background] = (),
         leadership: DeclaredLeadership | None = None,
         grace_seconds: Option[float] = DEFAULT_GRACE_SECONDS,
         routers: Sequence[APIRouter] = (),

@@ -6,7 +6,7 @@ from collections.abc import Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from inspect import isasyncgenfunction, iscoroutinefunction
-from typing import Any, Literal, cast
+from typing import Any, Literal
 
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 
@@ -17,6 +17,7 @@ from fastapi_canon.errors import (
     ContainerUnavailableError,
     FeatureConfigurationError,
 )
+from fastapi_canon.routing.references import FieldRef
 
 from .shutdown import Shutdown
 
@@ -27,43 +28,24 @@ type Wakeup = Callable[..., asyncio.Event]
 _SYNCHRONOUS_ROLES = ("wakeup", "option")
 
 
-class _Fields:
-    def __init__(self, model: type[object]) -> None:
-        self._model = model
-
-    def __getattr__(self, name: str) -> Setting:
-        return Setting(self._model, name)
-
-
-def settings_fields[T](model: type[T] | None) -> T:
-    if not isinstance(model, type):
-        raise FeatureConfigurationError(
-            "Declare Background(settings=SettingsType) before using job settings"
-        )
-    return cast(T, _Fields(model))
-
-
 @dataclass(frozen=True, slots=True)
 class Setting:
-    model: type[object]
-    name: str
+    field: FieldRef
     label: str = ""
 
     def bound(self, label: str) -> Setting:
-        return Setting(
-            self.model, self.name, f"{label} from {self.model.__qualname__}.{self.name}"
-        )
+        return Setting(self.field, f"{label} from {self.field.label}")
 
     def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
-        require_dependency(container, self.model, scope, label=self.label)
+        require_dependency(container, self.field.model, scope, label=self.label)
 
     async def resolve[T: (int, float)](
         self, container: AsyncContainer | None, check: Callable[[T], T]
     ) -> T | None:
         assert container is not None
-        settings = await container.get(self.model)
+        settings = await container.get(self.field.model)
         try:
-            value = getattr(settings, self.name)
+            value = getattr(settings, self.field.name)
         except AttributeError:
             raise FeatureConfigurationError(f"{self.label} is missing") from None
         try:
@@ -184,19 +166,20 @@ type GraceSeconds = float | Invocation | Setting
 
 
 def declared_grace(
-    grace_seconds: Option[float] | Invocation, *, owner: str = ""
+    grace_seconds: Option[float] | Invocation | Setting,
 ) -> GraceSeconds:
-    if isinstance(grace_seconds, Invocation):
+    if isinstance(grace_seconds, Invocation | Setting):
         return grace_seconds
-    label = f"{owner} grace_seconds".strip()
-    return bind_option(declared_option(grace_seconds, nonnegative_grace), label)
+    return bind_option(
+        declared_option(grace_seconds, nonnegative_grace), "grace_seconds"
+    )
 
 
 def declared_option[T: (int, float)](
     option: Option[T], check: Callable[[T], T]
 ) -> T | Invocation | Setting:
-    if isinstance(option, Setting):
-        return option
+    if isinstance(option, FieldRef):
+        return Setting(option)
     return Invocation(option, role="option") if callable(option) else check(option)
 
 

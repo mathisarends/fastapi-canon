@@ -81,7 +81,7 @@ class Application(CompositionConfig):
         mcp: Mcp | None = None,
         webrtc: WebRTC | None = None,
         integrations: Sequence[Integration] = (),
-        background: Sequence[Background[object]] = (),
+        background: Sequence[Background] = (),
         grace_seconds: Option[float] = DEFAULT_GRACE_SECONDS,
         _derivation: Derivation = _NOT_DERIVED,
     ) -> None:

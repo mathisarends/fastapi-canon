@@ -6,7 +6,7 @@ import pytest
 
 _EXAMPLE = """
 from dataclasses import dataclass
-from fastapi_canon import Background, Application, Lease, Worker
+from fastapi_canon import Application, Background, Lease, Worker, ref
 
 @dataclass
 class Settings:
@@ -15,7 +15,8 @@ class Settings:
     interval: float | None
     label: str
 
-jobs = Background(settings=Settings)
+settings = ref(Settings)
+jobs = Background()
 
 async def claim() -> str | None:
     return None
@@ -25,20 +26,20 @@ async def renew(item: object) -> bool:
 
 @jobs.consume(
     claim,
-    concurrency=jobs.settings.workers,
-    poll_seconds=jobs.settings.poll,
-    lease=Lease(renew, ttl_seconds=jobs.settings.poll),
+    concurrency=settings.workers,
+    poll_seconds=settings.poll,
+    lease=Lease(renew, ttl_seconds=settings.poll),
 )
 async def consume(item: str) -> None:
     pass
 
-@jobs.every(seconds=jobs.settings.interval)
+@jobs.every(seconds=settings.interval)
 async def refresh() -> None:
     pass
 
-worker = Worker("runner", background=[jobs], grace_seconds=jobs.settings.poll)
+worker = Worker("runner", background=[jobs], grace_seconds=settings.poll)
 application = Application(
-    "api", background=[jobs, Background()], grace_seconds=jobs.settings.poll
+    "api", background=[jobs, Background()], grace_seconds=settings.poll
 )
 """
 
@@ -62,7 +63,7 @@ def test_background_settings_type_checks(tmp_path: Path, checker: str) -> None:
     assert valid.returncode == 0, valid.stdout + valid.stderr
     example = (
         _EXAMPLE.replace("settings.workers", "settings.misspelled")
-        .replace("seconds=jobs.settings.interval", "seconds=jobs.settings.label")
+        .replace("seconds=settings.interval", "seconds=settings.label")
         .replace("renew(item: object)", "renew(item: bytes)")
     )
     sample.write_text(example, encoding="utf-8")

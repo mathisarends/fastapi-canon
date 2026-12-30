@@ -9,7 +9,7 @@ import pytest
 from dishka import Provider, Scope
 from fastapi import FastAPI
 
-from fastapi_canon import Application, Background, Feature, Inject, Lease
+from fastapi_canon import Application, Background, Feature, Inject, Lease, ref
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.integrations import Logging
 
@@ -304,7 +304,7 @@ class LeaseSettings:
 
 
 async def test_ttl_setting_of_none_turns_the_consumer_off() -> None:
-    background = Background(settings=LeaseSettings)
+    background = Background()
     ready = asyncio.Event()
     provider = Provider(scope=Scope.APP)
     provider.provide(lambda: LeaseSettings(None), provides=LeaseSettings)
@@ -322,7 +322,7 @@ async def test_ttl_setting_of_none_turns_the_consumer_off() -> None:
         pass
 
     @background.consume(
-        claim, lease=Lease(renew, ttl_seconds=background.settings.ttl_seconds)
+        claim, lease=Lease(renew, ttl_seconds=ref(LeaseSettings).ttl_seconds)
     )
     async def publish(item: str) -> None:
         pass

@@ -9,12 +9,14 @@ import fastapi_canon
 from fastapi_canon import websockets
 
 APPLICATION_NAMES = {
+    "ApiKeyHeader",
     "Background",
-    "BearerToken",
+    "Bearer",
     "BinaryBody",
     "Bundle",
     "CanonResponse",
     "Application",
+    "CookieAuth",
     "Error",
     "ErrorOptions",
     "Event",
@@ -37,6 +39,7 @@ APPLICATION_NAMES = {
     "gate",
     "permission",
     "inspect_app",
+    "ref",
 }
 
 

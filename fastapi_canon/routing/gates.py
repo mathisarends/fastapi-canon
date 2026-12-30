@@ -145,9 +145,9 @@ def authenticated(
                 "concrete identity class"
             )
 
-        authenticate, bearer = authentication_inputs(authenticate, denied)
+        authenticate, credential = authentication_inputs(authenticate, denied)
         dependency = AuthenticationDependency(
-            bearer=bearer,
+            credential=credential,
             dependency=_supplier(identity, authenticate, expires_at=expiry),
             value_type=identity,
             source=authenticate,

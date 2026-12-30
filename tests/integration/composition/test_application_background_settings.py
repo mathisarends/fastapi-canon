@@ -5,7 +5,7 @@ import pytest
 from dishka import Provider, Scope
 from fastapi import FastAPI
 
-from fastapi_canon import Application, Background, Feature, Inject, Worker
+from fastapi_canon import Application, Background, Feature, Inject, Worker, ref
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.testing import running
 
@@ -18,6 +18,9 @@ class JobSettings:
     grace: float
 
 
+options = ref(JobSettings)
+
+
 def job_settings(settings: JobSettings, scope: Scope = Scope.APP) -> Provider:
     provider = Provider(scope=scope)
     provider.provide(lambda: settings, provides=JobSettings)
@@ -25,7 +28,7 @@ def job_settings(settings: JobSettings, scope: Scope = Scope.APP) -> Provider:
 
 
 async def test_settings_fields_resolve_per_runtime_after_overrides() -> None:
-    jobs = Background(settings=JobSettings)
+    jobs = Background()
     calls: list[int] = []
     started = asyncio.Event()
     release = asyncio.Event()
@@ -34,16 +37,14 @@ async def test_settings_fields_resolve_per_runtime_after_overrides() -> None:
     async def claim() -> int:
         return len(calls)
 
-    @jobs.consume(
-        claim, concurrency=jobs.settings.concurrency, poll_seconds=jobs.settings.poll
-    )
+    @jobs.consume(claim, concurrency=options.concurrency, poll_seconds=options.poll)
     async def execute(item: int, settings: Inject[JobSettings]) -> None:
         calls.append(item)
         if len(calls) == settings.concurrency:
             started.set()
         await release.wait()
 
-    @jobs.every(seconds=jobs.settings.refresh)
+    @jobs.every(seconds=options.refresh)
     async def refresh() -> None:
         refreshed.set()
 
@@ -52,7 +53,7 @@ async def test_settings_fields_resolve_per_runtime_after_overrides() -> None:
         "runner",
         features=[feature],
         background=[jobs],
-        grace_seconds=jobs.settings.grace,
+        grace_seconds=options.grace,
     )
     override = production.override(job_settings(JobSettings(2, 1, 30, 0)))
     async with asyncio.timeout(3), running(production):
@@ -69,9 +70,9 @@ async def test_settings_fields_resolve_per_runtime_after_overrides() -> None:
 
 @pytest.mark.parametrize("scope", [None, Scope.REQUEST])
 def test_field_must_have_an_app_provider(scope: Scope | None) -> None:
-    jobs = Background(settings=JobSettings)
+    jobs = Background()
 
-    @jobs.every(seconds=jobs.settings.refresh)
+    @jobs.every(seconds=options.refresh)
     async def update() -> None:
         pass
 
@@ -106,14 +107,12 @@ def test_field_must_have_an_app_provider(scope: Scope | None) -> None:
 async def test_invalid_field_diagnostic_names_job_and_omits_values(
     setting: JobSettings, expected: str
 ) -> None:
-    jobs = Background(settings=JobSettings)
+    jobs = Background()
 
     async def claim() -> int:
         pytest.fail("options must be validated before claiming")
 
-    @jobs.consume(
-        claim, concurrency=jobs.settings.concurrency, poll_seconds=jobs.settings.poll
-    )
+    @jobs.consume(claim, concurrency=options.concurrency, poll_seconds=options.poll)
     async def do_work(item: int) -> None:
         pass
 
@@ -121,7 +120,7 @@ async def test_invalid_field_diagnostic_names_job_and_omits_values(
         "runner",
         features=[Feature(name="jobs", providers=[job_settings(setting)])],
         background=[jobs],
-        grace_seconds=jobs.settings.grace,
+        grace_seconds=options.grace,
     )
     with pytest.raises(FeatureConfigurationError, match=expected) as failure:
         async with running(worker):
@@ -130,9 +129,9 @@ async def test_invalid_field_diagnostic_names_job_and_omits_values(
 
 
 def test_settings_are_not_constructed_for_checks_or_contract_export() -> None:
-    jobs = Background(settings=JobSettings)
+    jobs = Background()
 
-    @jobs.every(seconds=jobs.settings.refresh)
+    @jobs.every(seconds=options.refresh)
     async def refresh() -> None:
         pass
 
@@ -148,6 +147,39 @@ def test_settings_are_not_constructed_for_checks_or_contract_export() -> None:
     assert app.openapi()["paths"] == {}
 
 
-def test_background_requires_a_declared_settings_type_for_references() -> None:
-    with pytest.raises(FeatureConfigurationError, match="settings="):
-        _ = Background().settings
+@dataclass(frozen=True, slots=True)
+class QueueSettings:
+    capacity: int
+
+
+async def test_consumer_combines_fields_from_two_async_app_providers() -> None:
+    jobs = Background()
+    calls: list[str] = []
+    ready = asyncio.Event()
+
+    async def load_jobs() -> JobSettings:
+        calls.append("jobs")
+        return JobSettings(1, 60, None, 0)
+
+    async def load_queue() -> QueueSettings:
+        calls.append("queue")
+        return QueueSettings(2)
+
+    async def claim() -> None:
+        ready.set()
+
+    @jobs.consume(
+        claim, concurrency=ref(QueueSettings).capacity, poll_seconds=options.poll
+    )
+    async def execute(item: object) -> None:
+        pytest.fail("no items available")
+
+    provider = Provider(scope=Scope.APP)
+    provider.provide(load_jobs)
+    provider.provide(load_queue)
+    feature = Feature(name="jobs", providers=[provider])
+    app = Application(features=[feature], background=[jobs]).build(FastAPI())
+    assert not calls
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await ready.wait()
+    assert sorted(calls) == ["jobs", "queue"]
