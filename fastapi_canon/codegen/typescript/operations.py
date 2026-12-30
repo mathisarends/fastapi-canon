@@ -46,6 +46,7 @@ class SdkOperation:
     connection: str | None = None
     path_variables: Mapping[str, str] = field(default_factory=dict)
     url: Self | None = None
+    download: bool = False
 
 
 def operation_doc(*parts: str | None, deprecated: bool = False) -> str:
@@ -84,11 +85,9 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:  # n
         )
     if request and method in {"get", "head"}:
         raise UnsupportedContractError("Fetch cannot send a body with GET or HEAD")
-    media: list[str] = []
     if request:
         inputs.append(_body(types, request))
         required |= request.required
-        media = [content.name for content in request.contents]
     parts: dict[Any, Any] = {"operation": source, "responses": responses}
     for location in ("query", "header"):
         if values := {
@@ -97,22 +96,25 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:  # n
             if p.location == location
         }:
             parts[location] = values
-    if media:
+    if request:
         parts["body"] = Code(text=input_expression("body"))
-        if len(media) > 1:
-            parts["contentType"] = media
-        elif JSON_MEDIA not in media:
-            parts["contentType"] = media[0]
+        if content_type := _content_type(request):
+            parts["contentType"] = content_type
     accept = ", ".join(dict.fromkeys(chain.from_iterable(responses.values())))
     if accept and accept != JSON_MEDIA:
         parts["accept"] = accept
     if REDIRECTS & responses.keys():
         parts["redirect"] = "manual"
+    download = _is_download(endpoint.responses)
+    if download:
+        parts[Code(text="stream")] = None
     target = path_expression(path)
     options = {Code(text="...options"): None, **parts}
     arguments = (input_argument(inputs, required=required),) if inputs else ()
     member = operation_path(source)
-    imports = {"http", "path"} if target.startswith("path`") else {"http"}
+    imports = {"download" if download else "http"}
+    if target.startswith("path`"):
+        imports.add("path")
     statement = call(
         f"return Resource.context(this).http.{method}",
         [target, options, "true"] if endpoint.idempotent else [target, options],
@@ -133,6 +135,14 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:  # n
             f"HTTP {method.upper()} {path}",
             deprecated=endpoint.deprecated,
         ),
+        download=download,
+    )
+
+
+def _is_download(responses: Mapping[str, tuple[HttpContent, ...]]) -> bool:
+    return bool(responses) and all(
+        contents and all(content.kind not in {"json", "text"} for content in contents)
+        for contents in responses.values()
     )
 
 
@@ -201,6 +211,13 @@ def _response_types(
                     variants.append("Blob")
         statuses[status] = media
     return variants, statuses
+
+
+def _content_type(request: HttpRequest) -> str | list[str] | None:
+    media = [content.name for content in request.contents]
+    if len(media) > 1:
+        return media
+    return None if media == [JSON_MEDIA] else media[0]
 
 
 def _body(types: SchemaTypes, request: HttpRequest) -> str:

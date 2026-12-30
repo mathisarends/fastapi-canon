@@ -124,6 +124,18 @@ cut it short. For a `StreamingResponse`, open [short scopes](09-database.md#auth
 inside the iterator when you need database access. More response contracts are in the
 [router reference](20-routers.md#success-response-contracts).
 
+### Read a download while it arrives
+
+```ts
+const response = await api.documents.document.stream({ documentId }, { signal });
+console.log(response.headers.get("Content-Disposition"));
+await response.body?.pipeTo(destination);
+```
+
+Read or cancel the body. `timeoutMs` covers opening, `signal` also reading. A dropped
+connection raises the native Fetch error, without retries. Python
+[always streams](06-codegen.md#one-python-package).
+
 ## Stop work when the client disconnects
 
 A plain handler keeps running after the client has gone. To stop long work, wait

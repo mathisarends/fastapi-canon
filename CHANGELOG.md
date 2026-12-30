@@ -74,6 +74,8 @@ regenerate clients and handle `project_missing`.
 - Find routers and features you forgot to install with
   [`require-installed = ["app.features"]`](docs/23-checks-and-diagnostics.md#find-forgotten-routers-and-features)
   under `[checks.composition]`.
+- Read binary downloads as they arrive with [`.stream()`](docs/08-file-transfers.md#read-a-download-while-it-arrives)
+  on TypeScript operations. Regenerate clients with `fastapi-canon generate`.
 
 ## 0.53.0 - 2026-12-30
 
