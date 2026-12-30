@@ -3,7 +3,7 @@ from dataclasses import dataclass
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from fastapi_canon import Composition, Error, Feature, Router
 from fastapi_canon.error import (
@@ -205,3 +205,30 @@ def test_invalid_projection_declarations() -> None:
         Conflict(QuotaReached, data=Limit, extensions={})
     with pytest.raises(ErrorConfigurationError, match="return annotation"):
         Conflict(QuotaReached, data=lambda error: error)
+
+
+def test_typed_converter_does_not_repeat_field_validation() -> None:
+    class Amount(BaseModel, extra="allow"):
+        cents: int
+
+        @field_validator("cents")
+        @classmethod
+        def convert(cls, value: int) -> int:
+            return value * 100
+
+    def amount(exc: QuotaReached) -> Amount:
+        return Amount.model_validate({"cents": exc.limit, "private": "secret"})
+
+    router = Router()
+
+    @router.get("/quota", raises=[Conflict(QuotaReached, data=amount)])
+    def quota() -> None:
+        raise QuotaReached
+
+    app = Composition(features=[Feature(name="quota", routers=[router])]).build(
+        FastAPI()
+    )
+    with TestClient(app) as client:
+        problem = client.get("/quota").json()
+        assert problem["cents"] == 700
+        assert "private" not in problem

@@ -155,3 +155,26 @@ def test_permission_expression_keeps_authentication_on_streams_and_calls() -> No
         with client.websocket_connect("/ws") as socket:
             socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "read"})
             assert socket.receive_json()["result"] == "ada"
+
+
+def test_bearer_in_an_alternative_is_visible_to_clients() -> None:
+    @gate()
+    def denied() -> bool:
+        return False
+
+    router = Router()
+
+    @router.get("/me", requires=signed_in | denied)
+    async def me() -> str:
+        return "ok"
+
+    app = Composition(features=[Feature(name="accounts", routers=[router])]).build(
+        FastAPI()
+    )
+    with TestClient(app) as client:
+        assert client.get("/me").status_code == 401
+        assert (
+            client.get("/me", headers={"Authorization": "Bearer example"}).status_code
+            == 200
+        )
+    assert app.openapi()["paths"]["/me"]["get"]["security"] == [{"HTTPBearer": []}]

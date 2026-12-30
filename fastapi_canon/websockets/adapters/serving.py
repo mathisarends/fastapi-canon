@@ -1,7 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppress
-from dataclasses import replace
 from typing import cast
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -25,6 +24,7 @@ from fastapi_canon.websockets.middleware import (
     ServingState,
     serving_scope,
 )
+from fastapi_canon.websockets.mounting import mounted_endpoint
 from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.runtime import serve
 
@@ -105,7 +105,7 @@ class LocateEndpoint:
             return self._declared
         key = (template, errors)
         if key not in self._mounted:
-            self._mounted[key] = replace(self._declared, path=template, raises=errors)
+            self._mounted[key] = mounted_endpoint(self._declared, template, errors)
         return self._mounted[key]
 
 

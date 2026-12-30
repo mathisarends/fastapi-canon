@@ -80,8 +80,9 @@ canon.composition.E002: Router 'router' in app.features.orders.refunds is not in
   app/features/orders/refunds.py:4
 ```
 
-Covers module-level `Router(...)` and `Feature(...)`. Give each process its own config
-and packages. `--app` with another target skips this check.
+Covers module-level `Router(...)` and `Feature(...)`, including imports re-exported
+within the application package. Give each process its own config and packages.
+`--app` with another target skips this check.
 
 ## Findings and coverage
 

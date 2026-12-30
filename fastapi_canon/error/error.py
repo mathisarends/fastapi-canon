@@ -36,6 +36,7 @@ type Data[E: Exception] = type | Callable[[E], object] | None
 
 @dataclass(frozen=True, slots=True)
 class ProblemData:
+    model: type
     names: tuple[str, ...]
     adapter: TypeAdapter[Any]
     convert: Callable[[Any], object] | None
@@ -68,20 +69,35 @@ class ProblemData:
             raise ErrorConfigurationError(
                 "data= must describe an object without reserved members"
             )
-        return cls(names, adapter, convert)
+        return cls(model, names, adapter, convert)
 
     def render(self, error: Exception) -> dict[str, JsonValue]:
         source = self.convert(error) if self.convert is not None else error
-        missing = object()
-        values = {
-            name: value
-            for name in self.names
-            if (value := getattr(source, name, missing)) is not missing
-        }
-        validated = self.adapter.validate_python(values, by_name=True, by_alias=False)
+        if isinstance(source, BaseModel) and isinstance(source, self.model):
+            validated = source
+        else:
+            missing = object()
+            values = {
+                name: value
+                for name in self.names
+                if (value := getattr(source, name, missing)) is not missing
+            }
+            validated = self.adapter.validate_python(
+                values, by_name=True, by_alias=False
+            )
+        exclude = (
+            set(validated.model_extra or ())
+            if isinstance(validated, BaseModel)
+            else None
+        )
         return cast(
             dict[str, JsonValue],
-            self.adapter.dump_python(validated, mode="json", by_alias=True),
+            self.adapter.dump_python(
+                validated,
+                mode="json",
+                by_alias=True,
+                exclude=exclude,
+            ),
         )
 
 

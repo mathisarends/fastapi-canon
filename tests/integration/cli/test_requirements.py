@@ -203,3 +203,32 @@ def test_a_package_without_declarations_is_not_complete(shop: Path) -> None:
     assert requirement is not None
     assert requirement["status"] == "skipped"
     assert "shop.domain" in requirement["reason"]
+
+
+def test_finds_router_reexported_outside_checked_package(shop: Path) -> None:
+    _write(
+        shop,
+        "shop/web.py",
+        """
+        from fastapi_canon import Router as ApiRouter
+
+        unused = ApiRouter()
+        raise RuntimeError("The check must not import this module")
+    """,
+    )
+    _write(
+        shop,
+        "shop/features/refunds.py",
+        """
+        from ..web import ApiRouter
+
+        router = ApiRouter(prefix="/refunds")
+    """,
+    )
+
+    status, report = _check(shop, "--require-complete")
+
+    assert status == 1
+    (issue,) = report["issues"]
+    assert issue["code"] == "canon.composition.E002"
+    assert "shop.features.refunds" in issue["message"]
