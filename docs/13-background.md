@@ -196,7 +196,8 @@ async def execute(run: ClaimedRun, execution: Inject[RunExecution]) -> None:
 | `False` | Cancel. Claim lost or run stopped. |
 | Exception or hang | Retry, then cancel before the TTL ends |
 
-Use the TTL of your claim query. Save the result last, guarded by the claim.
+Use the TTL of your claim query. Late claims need a successful renewal before work
+starts. Guard the final write with the claim.
 
 ## Read options from settings
 

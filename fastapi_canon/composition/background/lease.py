@@ -56,6 +56,10 @@ class DeclaredLease:
         return ClaimLease(self._owner, self._renew, ttl_seconds)
 
 
+class _LostClaim(asyncio.CancelledError):
+    pass
+
+
 @dataclass(frozen=True, slots=True)
 class ClaimLease:
     owner: str
@@ -72,8 +76,16 @@ class ClaimLease:
         claimed_at: float,
     ) -> AsyncGenerator[None]:
         now = asyncio.get_running_loop().time()
-        reserve = self.ttl_seconds - self._usable_seconds
-        deadline.reschedule(max(claimed_at + self._usable_seconds, now + reserve))
+        if claimed_at + self._usable_seconds <= now:
+            async with asyncio.timeout(self._interval):
+                held = await self._renewed(container, item)
+            if (
+                not held
+                or asyncio.get_running_loop().time() >= now + self._usable_seconds
+            ):
+                raise _LostClaim
+            claimed_at = now
+        deadline.reschedule(claimed_at + self._usable_seconds)
         renewing = asyncio.create_task(
             self._keep(container, item, deadline, due=claimed_at + self._interval),
             name=f"{self.owner} lease",
@@ -87,6 +99,7 @@ class ClaimLease:
                 "Consumer %s failed after it lost its lease", self.owner, exc_info=True
             )
         finally:
+            expires = deadline.when()
             if not deadline.expired():
                 deadline.reschedule(None)
             elif not renewing.done():
@@ -99,6 +112,8 @@ class ClaimLease:
             await asyncio.wait([renewing])
         if deadline.expired():
             raise asyncio.CancelledError
+        if expires is not None and expires <= asyncio.get_running_loop().time():
+            raise _LostClaim
 
     @property
     def _interval(self) -> float:
@@ -153,6 +168,8 @@ async def claim_deadline(run: JobRun) -> AsyncGenerator[asyncio.Timeout]:
     try:
         async with deadline:
             yield deadline
+    except _LostClaim:
+        run.finish("cancelled")
     except TimeoutError:
         if not deadline.expired():
             raise
