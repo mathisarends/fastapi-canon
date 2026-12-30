@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.sse import ServerSentEvent
 from fastapi.testclient import TestClient
 
-from fastapi_canon import Composition, Event, Router
+from fastapi_canon import Application, Event, Router
 from fastapi_canon.codegen.openapi import ContractError, export_schema
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.sse.codegen import build_ir
@@ -104,7 +104,7 @@ def test_bad_envelope_metadata_ends_with_problem(
 
     application = FastAPI()
     application.include_router(router)
-    Composition().build(application)
+    Application().build(application)
     with TestClient(application) as client:
         response = client.get("/events")
         assert "event: canon.problem" in response.text
@@ -121,7 +121,7 @@ def test_generic_alias_preserves_event_metadata_and_payload_schema() -> None:
 
     application = FastAPI()
     application.include_router(router)
-    Composition().build(application)
+    Application().build(application)
     with TestClient(application) as client:
         response = client.get("/events")
     assert response.text.replace("\r\n", "\n").split("\n\n")[0] == (
@@ -146,7 +146,7 @@ def test_alias_and_raw_frames_share_the_declared_business_schema() -> None:
 
     application = FastAPI()
     application.include_router(router)
-    Composition().build(application)
+    Application().build(application)
     with TestClient(application) as client:
         response = client.get("/events")
         assert "id: start" in response.text

@@ -8,18 +8,18 @@ from contextlib import contextmanager
 
 class WorkerExit:
     def __init__(self) -> None:
-        self._requested = False
+        self._failure: Exception | None = None
         self._lifespan: asyncio.Task[object] | None = None
         self._cancelled = False
 
     @property
-    def requested(self) -> bool:
-        return self._requested
+    def failure(self) -> Exception | None:
+        return self._failure
 
-    def request(self) -> None:
-        if self._requested:
+    def request(self, failure: Exception) -> None:
+        if self._failure is not None:
             return
-        self._requested = True
+        self._failure = failure
         if _server_handles_sigterm():
             signal.raise_signal(signal.SIGTERM)
         elif self._lifespan is not None:
@@ -37,7 +37,7 @@ class WorkerExit:
             self._lifespan.uncancel()
 
     def finish(self) -> None:
-        if self._requested:
+        if self._failure is not None:
             loop = asyncio.get_running_loop()
             loop.call_soon(_exit_before_server_repeats_sigterm, self._lifespan)
 

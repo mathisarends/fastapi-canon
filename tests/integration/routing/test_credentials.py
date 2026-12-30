@@ -8,8 +8,8 @@ from fastapi.testclient import TestClient
 
 from fastapi_canon import (
     ApiKeyHeader,
+    Application,
     Bearer,
-    Composition,
     CookieAuth,
     Feature,
     Inject,
@@ -72,7 +72,7 @@ def _provider(config: Names, calls: list[Names]) -> Provider:
     return provider
 
 
-def _composition(*providers: Provider) -> Composition:
+def _composition(*providers: Provider) -> Application:
     router = Router(websocket=WebSocket("/ws"))
 
     @router.get("/me", requires=session)
@@ -88,7 +88,7 @@ def _composition(*providers: Provider) -> Composition:
         return user.name
 
     feature = Feature(name="accounts", routers=[router], providers=providers)
-    return Composition(features=[feature])
+    return Application(features=[feature])
 
 
 def test_credentials_use_one_settings_instance_per_app() -> None:
@@ -167,7 +167,7 @@ def test_literal_credentials_in_alternatives_only_read_the_selected_branch() -> 
     async def me(user: Inject[User]) -> str:
         return user.name
 
-    app = Composition(features=[Feature(name="me", routers=[router])]).build(FastAPI())
+    app = Application(features=[Feature(name="me", routers=[router])]).build(FastAPI())
     doc = app.openapi()
     schemes = doc["components"]["securitySchemes"]
     assert {s["name"] for s in schemes.values()} == {"sid", "X-Key"}
@@ -199,8 +199,9 @@ def test_worker_ignores_credentials_on_routes_it_does_not_serve() -> None:
         return "ok"
 
     feature = Feature(name="accounts", routers=[router], providers=[provider])
-    app = Composition(features=[feature], workers=[Worker("jobs")])
-    app.worker("jobs")
+    worker = Worker("jobs", features=[feature])
+    assert not worker.check().issues
+    worker.build()
     assert not calls
 
 
@@ -213,7 +214,7 @@ def test_websocket_only_settings_and_denial() -> None:
 
     provider = _provider(Names("sid", "X-Key"), [])
     feature = Feature(name="socket", routers=[router], providers=[provider])
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build(FastAPI())
     with TestClient(app) as http:
         with http.websocket_connect("/ws") as socket:
             socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "read"})

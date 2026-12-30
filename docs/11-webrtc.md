@@ -13,9 +13,8 @@ Select **Connect** in the [viewer](http://127.0.0.1:8000).
 ```python
 from collections.abc import AsyncIterator
 
-from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon import Application, Feature, Inject, Router
 from fastapi_canon.integrations import Peer
 from fastapi_canon.integrations.webrtc import Receive, Send
 
@@ -34,7 +33,7 @@ feature = Feature(
     providers=[TrackerProvider],
     routers=[router],
 )
-app = Composition(features=[feature]).build(FastAPI())
+app = Application(features=[feature])
 ```
 
 - [Gates](15-authentication.md) run before ICE credentials are issued.
@@ -180,10 +179,10 @@ def ice_servers(user: Inject[User]) -> list[IceServer]:
     ]
 
 
-app = Composition(
+app = Application(
     features=[feature],
     webrtc=WebRTC(ice_servers=ice_servers, connection_timeout_seconds=15),
-).build(FastAPI())
+)
 ```
 
 Keep the TURN shared secret on the server. Use WSS in production.

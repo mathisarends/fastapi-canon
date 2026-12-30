@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon import Application, Error, Feature, Router
 
 
 class Member(BaseModel):
@@ -72,6 +72,6 @@ async def echo(message: ProjectInfo, room_id: str) -> ProjectInfo:
     return message
 
 
-app = Composition(features=[Feature(name="projects", routers=[projects])]).build(
+app = Application(features=[Feature(name="projects", routers=[projects])]).build(
     FastAPI()
 )

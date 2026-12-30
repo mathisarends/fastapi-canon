@@ -2,7 +2,7 @@ from collections.abc import AsyncIterator
 
 from fastapi import Depends, FastAPI
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 from fastapi_canon.error import NotFound
 
 
@@ -30,6 +30,6 @@ async def events() -> AsyncIterator[int]:
 
 def create_app() -> FastAPI:
     feature = Feature(name="jobs", routers=[router], raises=[missing])
-    return Composition(features=[feature]).build(
+    return Application(features=[feature]).build(
         FastAPI(dependencies=[Depends(lookup)])
     )

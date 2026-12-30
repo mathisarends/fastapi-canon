@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI
 from sqlalchemy import MetaData, Table
 
-from fastapi_canon import Background, Composition, ErrorOptions, Feature
+from fastapi_canon import Application, Background, ErrorOptions, Feature
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration
 from fastapi_canon.integrations import Database, Instrumentation, Mcp, Telemetry, WebRTC
@@ -45,7 +45,7 @@ def test_configured_services_have_a_stable_order_and_copy_custom_entries() -> No
     webrtc = WebRTC()
     other = Integration()
     custom = [other]
-    composition = Composition(
+    composition = Application(
         integrations=custom,
         webrtc=webrtc,
         mcp=mcp,
@@ -67,7 +67,7 @@ def test_for_test_replaces_named_settings_and_inherits_the_rest() -> None:
         instrumentation=[Service],
         integrations=[AuditLog()],
     )
-    production = Composition(
+    production = Application(
         features=[feature],
         database=Database(url="sqlite://"),
         telemetry=telemetry,
@@ -78,7 +78,7 @@ def test_for_test_replaces_named_settings_and_inherits_the_rest() -> None:
     test = production.for_test(features=["orders"], database=database)
 
     assert test.all_integrations == (database, telemetry, audit)
-    assert test.all_features == (feature,)
+    assert test.features == (feature,)
 
 
 def test_for_test_disables_settings_passed_as_none_or_empty() -> None:
@@ -88,7 +88,7 @@ def test_for_test_disables_settings_passed_as_none_or_empty() -> None:
         instrumentation=[Service],
         integrations=[AuditLog()],
     )
-    production = Composition(
+    production = Application(
         features=[feature],
         database=Database.for_test(),
         telemetry=Telemetry.disabled(),
@@ -98,13 +98,13 @@ def test_for_test_disables_settings_passed_as_none_or_empty() -> None:
     test = production.for_test(features=["orders"], database=None, integrations=[])
 
     assert test.all_integrations == (production.telemetry,)
-    assert test.all_features[0].tables == ()
-    assert test.all_features[0].integrations == ()
-    assert test.all_features[0].instrumentation == (Service,)
+    assert test.features[0].tables == ()
+    assert test.features[0].integrations == ()
+    assert test.features[0].instrumentation == (Service,)
 
 
 def test_for_test_shares_an_automatic_integration_with_its_source() -> None:
-    production = Composition(
+    production = Application(
         features=[Feature(name="orders", integrations=[AuditLog()])]
     )
 
@@ -152,7 +152,7 @@ def test_composition_rejects_a_bare_background_group() -> None:
     with pytest.raises(
         FeatureConfigurationError, match="background must be a sequence of Background"
     ):
-        Composition(background=Background())  # type: ignore[arg-type]  # invalid input under test
+        Application(background=Background())  # type: ignore[arg-type]  # invalid input under test
 
 
 def test_each_feature_entry_is_registered_once() -> None:
@@ -169,7 +169,7 @@ def test_each_feature_entry_is_registered_once() -> None:
     ],
 )
 def test_invalid_tables_fail_the_composition_check(tables: list[Any]) -> None:
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="orders", tables=tables)], database=Database.for_test()
     )
     with pytest.raises(FeatureConfigurationError, match="feature 'orders' tables"):
@@ -194,12 +194,12 @@ def test_application_rejects_misplaced_settings(
     name: str, value: Any, message: str
 ) -> None:
     with pytest.raises(FeatureConfigurationError, match=message):
-        Composition(**{name: value})
+        Application(**{name: value})
 
 
 @pytest.mark.parametrize("name", ["databse", "prefix"])
 def test_for_test_rejects_unknown_settings(name: str) -> None:
-    production = Composition(features=[Feature(name="orders")])
+    production = Application(features=[Feature(name="orders")])
     options: dict[str, Any] = {name: None}
     with pytest.raises(TypeError, match=rf"for_test\(\) got .*'{name}'"):
         production.for_test(features=["orders"], **options)
@@ -210,7 +210,7 @@ def test_constructors_reject_unknown_settings() -> None:
     with pytest.raises(TypeError, match="unexpected keyword argument 'table'"):
         Feature(name="orders", **options)
     with pytest.raises(TypeError, match="unexpected keyword argument 'table'"):
-        Composition(**options)
+        Application(**options)
 
 
 def test_missing_configuration_names_both_settings() -> None:
@@ -218,4 +218,4 @@ def test_missing_configuration_names_both_settings() -> None:
     with pytest.raises(
         FeatureConfigurationError, match=r"'orders' declares tables=[\s\S]*database="
     ):
-        Composition(features=[feature]).build(FastAPI())
+        Application(features=[feature]).build(FastAPI())

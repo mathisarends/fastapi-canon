@@ -5,7 +5,7 @@ from typing import Literal
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 
 
 class Sort(StrEnum):
@@ -38,6 +38,6 @@ async def events(search: Search, sort: Sort) -> AsyncIterator[Search]:
     yield search
 
 
-app = Composition(features=[Feature(name="searches", routers=[router])]).build(
+app = Application(features=[Feature(name="searches", routers=[router])]).build(
     FastAPI()
 )

@@ -6,6 +6,77 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+`Composition` is now `Application`, and each `Worker` is its own application.
+Move every entry of `workers=[...]` to its own module and give it the features it uses:
+
+```python
+# Before
+composition = Composition(
+    service="shop-api",
+    features=[orders, stock],
+    logging=logs,
+    workers=[Worker("scheduler", background=[dispatch], leadership=lock)],
+)
+app = composition.build(FastAPI(version="2.1"))
+```
+
+```python
+# shop/api.py
+app = Application(
+    Service(name="shop-api", version="2.1"), features=[orders, stock], logging=logs
+)
+
+# shop/scheduler.py
+dispatch = Background(leadership=lock)
+scheduler = Worker(
+    "scheduler", features=[orders, stock], background=[dispatch], logging=logs
+)
+```
+
+```toml
+# fastapi-canon.toml
+app = "shop.api:app"
+workers = ["shop.scheduler:scheduler"]
+```
+
+| Replace | With |
+| --- | --- |
+| `Composition(service="shop-api")` | `Application("shop-api")` |
+| `fastapi-canon worker scheduler --app shop.app:app` | `fastapi-canon worker --app shop.scheduler:scheduler` |
+| `fastapi-canon run --composition shop.scheduler:scheduler` | `Worker("scheduler", ...)` and `fastapi-canon worker --app shop.scheduler:scheduler` |
+| `fastapi-canon check composition --composition shop.app:composition` | `fastapi-canon check composition --app shop.api:app` |
+| `Worker(..., leadership=lock)` | `Background(leadership=lock)` on every group that needs one leader |
+| `composition.worker("scheduler")` in tests | `running(scheduler)`, or `scheduler.build()` for probes |
+| `composition.build(app, grace_seconds=10)` | `Application(..., grace_seconds=10)` |
+| `uvicorn shop.app:app` with `app = composition.build(FastAPI())` | `fastapi-canon serve --app shop.api:app`, or keep `.build()` |
+
+A worker no longer inherits `logging=`, `database=`, `telemetry=` and `integrations=` from
+the API. Pass them to each `Worker`. `JobLogging(exclude_success=[job])` accepts only jobs
+of the same process.
+
+In worker features, remove the `FastAPI` parameter from lifespans. Replace custom
+integrations that override `prepare()` with a provider or a lifespan. Move gates whose
+values a provider needs from `router_factory=` to the feature's router. A worker check
+reports all three.
+
+`Application("shop-api")` sets the OpenAPI title unless you pass your own FastAPI app.
+Regenerate clients with `fastapi-canon generate` after the title or version changes.
+
+Background groups without `leadership=` run on every instance of a worker. Keep the lock
+on groups whose jobs must not run twice. Groups that name the same lock share one term.
+
+List features directly instead of grouping them in a `Bundle`:
+
+| Replace | With |
+| --- | --- |
+| `Application(bundles=[Bundle(name="sales", features=[orders])])` | `Application(features=[orders])` |
+| `application.for_test(bundles=["sales"])` | `application.for_test(features=["orders"])` |
+| `ContractSelection(bundles=("sales",))` | `ContractSelection(features=("orders",))` |
+| `include-bundles = ["sales"]` | `include-features = ["orders"]` |
+
+Then delete `contracts/bundles` and run `fastapi-canon generate`. In custom generators,
+read `include_features` instead of `include_bundles` from `TargetConfig`.
+
 Replace `jobs = Background(settings=Settings)` with `jobs = Background()` and
 `settings = ref(Settings)`. Import `ref` from `fastapi_canon`. Replace
 `jobs.settings.field` with `settings.field` in job, lease and worker options.
@@ -18,9 +89,14 @@ string out of logs.
 
 ### Added
 
+- Serve an [`Application`](docs/05-composition.md#features) directly with
+  `fastapi-canon serve --app shop.api:app`. Its `Service` sets the OpenAPI title and version.
+- Test a [worker](docs/13-background.md#check-and-test-every-process) with
+  `running(worker)`. A failed listener raises its exception.
+- Elect a leader for single [background groups](docs/13-background.md#run-one-leader)
+  with `Background(leadership=lock)`, also in an `Application`.
 - Read [cookies and API keys](docs/15-authentication.md#read-a-cookie-or-api-key)
   with `CookieAuth` and `ApiKeyHeader`. Use `ref(Settings).field` for their names.
-
 - Read binary downloads as they arrive with [`.stream()`](docs/08-file-transfers.md#read-a-download-while-it-arrives)
   on TypeScript operations. Regenerate clients with `fastapi-canon generate`.
 - Renew queue claims while a consumer runs with
@@ -172,7 +248,7 @@ With MCP spans enabled, filter MCP server spans by `canon.operation.kind` and
 
 - Declare [event streams](docs/03-streaming.md) on `router.sse`. Yield
   `Event[T]` to pass event names and IDs to Python and TypeScript clients.
-- Run a [standalone composition](docs/13-background.md#run-a-standalone-composition)
+- Run a [standalone composition](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.53.0/docs/13-background.md#run-a-standalone-composition)
   with `fastapi-canon run --composition shop.scheduler:scheduler`. Workers
   can read typed settings and finish current work with `Inject[Shutdown]`.
 - Choose [operation spans](docs/10-observability.md#automatic-spans) for
@@ -431,7 +507,7 @@ To expose a health endpoint, register its router with `Worker(name, routers=[pro
 
 ### Added
 
-- [`fastapi-canon worker NAME`](docs/13-background.md#declare-workers) runs a declared
+- [`fastapi-canon worker NAME`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.50.0/docs/13-background.md#declare-workers) runs a declared
   worker and exits with code 1 after a failed listener. It opens a port only for a worker
   with `routers=`.
 - `fastapi-canon serve` serves the application with Uvicorn and logs through the
@@ -494,7 +570,7 @@ on the client for two extra attempts on explicitly idempotent operations.
 Remove `[[checks.errors.reviewed]]` entries that accepted a class passed as an argument,
 such as `isinstance(value, Home)`. They match no finding now and fail the run as stale.
 
-Worker processes are [FastAPI apps](docs/13-background.md#declare-workers)
+Worker processes are [FastAPI apps](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.50.0/docs/13-background.md#declare-workers)
 derived from the shared composition. Declare every group in `Feature(jobs=[...])` and name
 the groups each process runs:
 

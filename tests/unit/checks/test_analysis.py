@@ -1391,9 +1391,9 @@ def endpoint(): return True
 @pytest.mark.parametrize(
     "mounting",
     [
-        "Composition(router_factory=lambda: Router(raises=[missing]))",
+        "Application(router_factory=lambda: Router(raises=[missing]))",
         "def make(): return Router(raises=[missing])\n"
-        "composition = Composition(router_factory=make)",
+        "composition = Application(router_factory=make)",
         "parent = Router(raises=[missing])\nparent.include_router(router)",
         "parent = Router(raises=[missing])\nother = Router()\n"
         "def mount(other): parent.include_router(other)\nmount(router)",
@@ -1406,7 +1406,7 @@ def test_inherited_router_contracts_are_incomplete_instead_of_guessing(
         tmp_path,
         PRELUDE
         + f"""
-from fastapi_canon import Composition
+from fastapi_canon import Application
 {mounting}
 @router.get('/')
 def endpoint(): raise Missing()
@@ -1443,8 +1443,8 @@ def test_plain_router_factory_keeps_contract_analysis(tmp_path: Path) -> None:
         tmp_path,
         PRELUDE
         + """
-from fastapi_canon import Composition
-composition = Composition(router_factory=lambda: Router(prefix='/api'))
+from fastapi_canon import Application
+composition = Application(router_factory=lambda: Router(prefix='/api'))
 parent = Router(prefix='/v1')
 parent.include_router(router)
 @router.get('/')

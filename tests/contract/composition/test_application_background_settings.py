@@ -6,7 +6,7 @@ import pytest
 
 _EXAMPLE = """
 from dataclasses import dataclass
-from fastapi_canon import Background, Composition, Lease, Worker, ref
+from fastapi_canon import Application, Background, Lease, Worker, ref
 
 @dataclass
 class Settings:
@@ -38,7 +38,9 @@ async def refresh() -> None:
     pass
 
 worker = Worker("runner", background=[jobs], grace_seconds=settings.poll)
-composition = Composition(background=[jobs, Background()])
+application = Application(
+    "api", background=[jobs, Background()], grace_seconds=settings.poll
+)
 """
 
 

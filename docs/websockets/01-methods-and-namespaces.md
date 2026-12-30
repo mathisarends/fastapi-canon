@@ -8,7 +8,7 @@ The signature is the contract:
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Router, export_contracts
+from fastapi_canon import Application, Feature, Router, export_contracts
 
 
 class Task(BaseModel):
@@ -30,7 +30,7 @@ async def health() -> None:
 
 
 feature = Feature(name="tasks", routers=[tasks])
-app = Composition(features=(feature,)).build(FastAPI(title="Tasks"))
+app = Application("tasks", features=[feature]).build()
 contract = export_contracts(
     app, kinds=("openrpc",), base_url="wss://api.example.com"
 ).openrpc
@@ -93,8 +93,8 @@ tasks = Router(namespace="tasks", include=[admin])
 
 | Declaration | Connection |
 | --- | --- |
-| No `websocket=` | One that all routers share, at `/ws` below `Composition(prefix=...)` |
-| `Composition(websocket=WebSocket(...))` | The same one, with your path and settings |
+| No `websocket=` | One that all routers share, at `/ws` below `Application(prefix=...)` |
+| `Application(websocket=WebSocket(...))` | The same one, with your path and settings |
 | `Router(websocket=WebSocket(...))` | Its own, for this router and the routers it includes |
 | `Router(websocket=WebSocket(..., session=True))` | Its own, opened anew for [each client session](#session-connections) |
 | `Router(websocket=WebSocket("/{project_id}/ws"))` | Its own, opened by clients with [`connect(project_id=...)`](../06-codegen.md#websocket-connections) |
@@ -140,7 +140,7 @@ terminal = Router(
 ## Contract version
 
 ```python
-composition = Composition(
+application = Application(
     features=[Feature(name="tasks", routers=[tasks])],
     websocket=WebSocket(version=2),
 )
@@ -164,7 +164,7 @@ async def long_running() -> None:
     await finish_long_running_work()
 
 
-composition = Composition(
+application = Application(
     features=[Feature(name="tasks", routers=[tasks])],
     websocket=WebSocket(limits=Limits(request_timeout_seconds=30.0)),
 )

@@ -122,13 +122,13 @@ def _service(
     root.mkdir()
     (root / "service.py").write_text(
         "from fastapi import FastAPI\n"
-        "from fastapi_canon import Composition, Feature, Router\n"
+        "from fastapi_canon import Application, Feature, Router\n"
         f"router = Router(tags=['{resource}'])\n"
         f"@router.get('/{resource}/{{item_id}}', operation_id='{resource}.get')\n"
         "async def get(item_id: int) -> int:\n"
         "    return item_id\n"
         f"feature = Feature(name='{resource}', routers=[router])\n"
-        "app = Composition(features=[feature]).build(FastAPI())\n",
+        "app = Application(features=[feature]).build(FastAPI())\n",
         encoding="utf-8",
     )
     (root / "fastapi-canon.toml").write_text(

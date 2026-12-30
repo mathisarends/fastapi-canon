@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from sqlalchemy import Column, Integer, MetaData, String, Table
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon import Application, Error, Feature, Router
 from fastapi_canon.integrations import Database
 
 
@@ -66,10 +66,10 @@ def _build(routes: int, rounds: int) -> None:
     if len(fingerprints) != 1:
         raise SystemExit("OpenAPI changed between rounds")
     print(f"{routes} routes, OpenAPI SHA-256 {fingerprints.pop()}")
-    _report("Composition.build", samples)
+    _report("Application.build", samples)
 
 
-def _application(routes: int) -> Composition:
+def _application(routes: int) -> Application:
     features = []
     for start in range(0, routes, 10):
         router = Router()
@@ -88,7 +88,7 @@ def _application(routes: int) -> Composition:
         features.append(
             Feature(name=f"items{start}", routers=[router], raises=[missing])
         )
-    return Composition(features=features, prefix="/api/v1")
+    return Application(features=features, prefix="/api/v1")
 
 
 async def _database(url: str, tables: int, rounds: int) -> None:
@@ -104,7 +104,7 @@ async def _database(url: str, tables: int, rounds: int) -> None:
         name="items",
         tables=[*metadata.tables.values()],
     )
-    base = Composition(features=[feature])
+    base = Application(features=[feature])
     composition = base.for_test(
         features=["items"],
         database=Database.for_test(url=url),

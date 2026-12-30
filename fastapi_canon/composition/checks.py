@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterator, Mapping
 from copy import copy
 from dataclasses import dataclass, replace
 from functools import cached_property, partial
@@ -25,6 +25,7 @@ from fastapi_canon.errors import (
     FeatureConfigurationError,
 )
 from fastapi_canon.integration import (
+    BuiltinIntegration,
     CheckLog,
     Installer,
     Integration,
@@ -38,6 +39,7 @@ from .bindings import (
     check_http_dependencies,
     check_lifespan_dependencies,
     check_middleware_dependencies,
+    check_process_lifespans,
     uses_external_container,
 )
 from .configuration import (
@@ -108,11 +110,15 @@ def prepare_composition(
 
 def prepare_standalone_container(composition: CompositionConfig) -> AsyncContainer:
     check = _CheckComposition(None, composition)
-    prepared = check.provider_graph()
+    prepared = check.process() if composition.is_worker else check.provider_graph()
     if prepared.missing_dependency is not None:
         raise prepared.missing_dependency
     raise_check_errors(prepared.report)
     return prepared.container or make_async_container()
+
+
+def check_process(composition: CompositionConfig) -> CheckReport:
+    return _CheckComposition(None, composition).process().report
 
 
 def validate_runtime_options(
@@ -204,19 +210,8 @@ class _CheckComposition:
                 self._integration_routes,
                 ("routing.routers", "providers"),
             ),
-            *(
-                _CheckStep(
-                    f"integrations.{type(integration).__name__}",
-                    partial(self._prepare_integration, integration),
-                    ("routing.routers", "providers"),
-                    code="canon.integrations.E002",
-                    hint=(
-                        "Check the integration options and the routes and services it "
-                        "depends on."
-                    ),
-                    enabled=lambda: not self._missing_dependencies,
-                )
-                for integration in self.composition.all_integrations
+            *self._integration_steps(
+                self._prepare_integration, ("routing.routers", "providers")
             ),
             _CheckStep(
                 "description.http",
@@ -229,13 +224,9 @@ class _CheckComposition:
                 "routing.operation_ids", self._operation_ids, ("description.http",)
             ),
             _CheckStep("routing.paths", self._http_paths, ("description.http",)),
-            _CheckStep(
-                "logging.references",
-                self._logging_references,
+            self._log_references_step(
+                lambda: (self.app.router, self._validation_app.router),
                 ("routing.routers",),
-                code="canon.logging.E001",
-                hint="Use an endpoint, socket or job installed exactly once.",
-                enabled=self._has_log_references,
             ),
             _CheckStep(
                 ENDPOINT_DEPENDENCIES,
@@ -252,11 +243,7 @@ class _CheckComposition:
                     (self.app.router, *(self.routers or ()))
                 ),
             ),
-            _CheckStep(
-                "providers.lifespan",
-                self._lifespan_dependencies,
-                ("providers",),
-            ),
+            self._lifespan_step(),
             _CheckStep(
                 "providers.middleware",
                 self._middleware_dependencies,
@@ -296,6 +283,55 @@ class _CheckComposition:
     def provider_graph(self) -> Preparation:
         self._run_steps(self._preparation_steps())
         return self._preparation()
+
+    def process(self) -> Preparation:
+        self._run_steps(
+            (
+                *self._preparation_steps(),
+                *self._integration_steps(self._reject_installer, ("providers",)),
+                self._log_references_step(tuple),
+                self._lifespan_step(),
+            )
+        )
+        return self._preparation()
+
+    def _integration_steps(
+        self, action: Callable[[Integration], None], prerequisites: tuple[str, ...]
+    ) -> Iterator[_CheckStep]:
+        for integration in self.composition.all_integrations:
+            yield _CheckStep(
+                f"integrations.{type(integration).__name__}",
+                partial(action, integration),
+                prerequisites,
+                code="canon.integrations.E002",
+                hint=(
+                    "Check the integration options and the routes and services it "
+                    "depends on."
+                ),
+                enabled=lambda: not self._missing_dependencies,
+            )
+
+    def _log_references_step(
+        self,
+        routers: Callable[[], tuple[APIRouter, ...]],
+        prerequisites: tuple[str, ...] = (),
+    ) -> _CheckStep:
+        return _CheckStep(
+            "logging.references",
+            lambda: self._logging_references(routers()),
+            prerequisites,
+            code="canon.logging.E001",
+            hint="Use an endpoint, socket or job installed exactly once.",
+            enabled=self._has_log_references,
+        )
+
+    def _lifespan_step(self) -> _CheckStep:
+        check = (
+            self._process_lifespans
+            if self.composition.is_worker
+            else self._lifespan_dependencies
+        )
+        return _CheckStep("providers.lifespan", check, ("providers",))
 
     def _preparation_steps(self, *http_steps: _CheckStep) -> tuple[_CheckStep, ...]:
         return (
@@ -374,18 +410,18 @@ class _CheckComposition:
         participants = {
             "providers": tuple(
                 f.name
-                for f in self.composition.all_features
+                for f in self.composition.features
                 if f.providers or f.all_integrations
             ),
             "handlers": tuple(
-                f.name for f in self.composition.all_features if f.exception_handlers
+                f.name for f in self.composition.features if f.exception_handlers
             ),
             "routing.routers": tuple(
-                f.name for f in self.composition.all_features if f.routers
+                f.name for f in self.composition.features if f.routers
             ),
             "errors": tuple(
                 f.name
-                for f in self.composition.all_features
+                for f in self.composition.features
                 if (registry := f.error_registry) is not None and registry.errors
             ),
         }
@@ -397,7 +433,7 @@ class _CheckComposition:
                 str(error),
                 error.hint if isinstance(error, IntegrationError) else step.hint,
                 feature_names=participants.get(
-                    step.name, tuple(f.name for f in self.composition.all_features)
+                    step.name, tuple(f.name for f in self.composition.features)
                 ),
                 locations=self._provider_locations()
                 if step.name == "providers"
@@ -409,7 +445,7 @@ class _CheckComposition:
 
     def _provider_locations(self) -> tuple[str, ...]:
         locations: list[str] = []
-        for feature in self.composition.all_features:
+        for feature in self.composition.features:
             locations.extend(qualified_name(p) for p in feature.providers)
         return tuple(locations)
 
@@ -477,6 +513,8 @@ class _CheckComposition:
         )
 
     def _prepare_integration(self, integration: Integration) -> None:
+        if self.composition.is_worker:
+            self._reject_installer(integration)
         installer = integration.prepare(
             IntegrationContext(
                 app=self.app,
@@ -495,6 +533,18 @@ class _CheckComposition:
         )
         if installer is not None:
             self.installers.append(installer)
+
+    def _reject_installer(self, integration: Integration) -> None:
+        if isinstance(integration, BuiltinIntegration):
+            return
+        if type(integration).prepare is not Integration.prepare:
+            name = type(integration).__name__
+            raise IntegrationError(
+                "canon.integrations.E002",
+                f"{name} installs into a FastAPI application, which a Worker does "
+                "not provide",
+                "Use a provider or a feature lifespan instead.",
+            )
 
     @cached_property
     def _validation_app(self) -> FastAPI:
@@ -565,28 +615,24 @@ class _CheckComposition:
 
     def _has_log_references(self) -> bool:
         config = self.composition.logging
-        return (
-            not self.composition.is_worker
-            and config is not None
-            and (
-                bool(config.jobs.exclude_success)
-                or any(
-                    not isinstance(item, str)
-                    for item in config.requests.exclude_success
-                )
-            )
+        if config is None:
+            return False
+        if config.jobs.exclude_success:
+            return True
+        return not self.composition.is_worker and any(
+            not isinstance(item, str) for item in config.requests.exclude_success
         )
 
-    def _logging_references(self) -> None:
+    def _logging_references(self, routers: tuple[APIRouter, ...]) -> None:
         from .log_references import check_references  # noqa: PLC0415 -- load transports only for references
 
-        check_references(self.composition, self.app.router, self._validation_app.router)
+        check_references(self.composition, *routers)
 
     def _http_paths(self) -> None:
         check_http_paths(
             self.app.router,
             self._validation_app.router,
-            self.composition.all_features,
+            self.composition.features,
             known=(),
             issues=self.issues,
             checks=self.checks,
@@ -618,7 +664,7 @@ class _CheckComposition:
     def _lifespan_dependencies(self) -> None:
         lifespans = tuple(
             (feature.name, feature.lifespan)
-            for feature in self.composition.all_features
+            for feature in self.composition.features
             if feature.lifespan is not None
         )
         check_lifespan_dependencies(
@@ -626,6 +672,11 @@ class _CheckComposition:
             self.container,
             external=self._uses_external_container(),
             log=self._log,
+        )
+
+    def _process_lifespans(self) -> None:
+        check_process_lifespans(
+            self.composition.features, self.container, log=self._log
         )
 
     def _middleware_dependencies(self) -> None:
@@ -657,15 +708,15 @@ class _CheckComposition:
 
     def _require_routers(self) -> tuple[APIRouter, ...]:
         if self.routers is None:
-            raise CanonStateError("Composition checks require prepared routers")
+            raise CanonStateError("Application checks require prepared routers")
         return self.routers
 
     def _require_registry(self) -> ErrorRegistry:
         if self.registry is None:
-            raise CanonStateError("Composition checks require an error catalog")
+            raise CanonStateError("Application checks require an error catalog")
         return self.registry
 
     def _require_description(self) -> CompositionInfo:
         if self.description is None:
-            raise CanonStateError("Composition checks require a description")
+            raise CanonStateError("Application checks require a description")
         return self.description

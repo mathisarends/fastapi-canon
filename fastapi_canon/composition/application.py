@@ -12,15 +12,11 @@ from fastapi_canon.diagnostics import CheckReport
 from fastapi_canon.integration import Integration
 from fastapi_canon.service import Service
 
-from .background import DEFAULT_GRACE_SECONDS, Background, Worker
-from .bundle import (
-    Bundle,
-    ProjectFeature,
-    flatten_features,
-    normalize_bundles,
-    project_bundle,
-    select_bundles,
-    selected_feature_names,
+from .background import (
+    DEFAULT_GRACE_SECONDS,
+    Background,
+    Option,
+    declared_grace,
 )
 from .configuration import (
     CompositionConfig,
@@ -28,22 +24,28 @@ from .configuration import (
     OverrideSource,
     composition_service,
     declared_background,
-    declared_workers,
     error_options,
     extend_overrides,
     requested_integrations,
     root_factory,
 )
-from .feature import ErrorOptions, Feature, shared_connection, validate_bool
+from .feature import (
+    ErrorOptions,
+    Feature,
+    declared_features,
+    shared_connection,
+    validate_bool,
+)
 from .inputs import Database, Logging, Mcp, Telemetry, WebRTC, WebSocket
 from .runtime import (
     UseCase,
     build_app,
-    build_worker,
     check_composition,
+    new_app,
     run_use_case,
     standalone_container,
 )
+from .selection import ProjectFeature, selected_feature_names
 from .settings import (
     AppSettings,
     Inherit,
@@ -56,15 +58,14 @@ _NOT_DERIVED = Derivation()
 
 
 @dataclass(frozen=True, slots=True, init=False)
-class Composition(CompositionConfig):
+class Application(CompositionConfig):
     # smelt: ignore-next[complexity/excess-constructor-parameters] -- keep integration defaults visible to callers
     def __init__(
         self,
+        service: str | Service | None = None,
         *,
-        bundles: Sequence[Bundle] = (),
         features: Sequence[Feature] = (),
         errors: ErrorOptions | None = None,
-        service: str | Service | None = None,
         logging: Logging | None = None,
         request_logging: bool = False,
         middleware: Sequence[Middleware] = (),
@@ -78,21 +79,17 @@ class Composition(CompositionConfig):
         webrtc: WebRTC | None = None,
         integrations: Sequence[Integration] = (),
         background: Sequence[Background] = (),
-        workers: Sequence[Worker] = (),
+        grace_seconds: Option[float] = DEFAULT_GRACE_SECONDS,
         _derivation: Derivation = _NOT_DERIVED,
     ) -> None:
         object.__setattr__(self, "service", composition_service(service, logging))
         object.__setattr__(self, "logging", logging)
         validate_bool(request_logging, "request_logging")
         object.__setattr__(self, "request_logging", request_logging)
-        groups = normalize_bundles(bundles)
-        standalone = tuple(features)
-        all_features = flatten_features(groups, standalone)
-        object.__setattr__(self, "bundles", groups)
-        object.__setattr__(self, "features", standalone)
-        object.__setattr__(self, "all_features", all_features)
+        installed = declared_features(features)
+        object.__setattr__(self, "features", installed)
         object.__setattr__(self, "websocket", websocket)
-        shared = shared_connection(all_features, websocket)
+        shared = shared_connection(installed, websocket)
         object.__setattr__(self, "shared_websocket", shared)
         settings = AppSettings(
             database=database,
@@ -101,9 +98,7 @@ class Composition(CompositionConfig):
             webrtc=webrtc,
             integrations=integrations,
         )
-        services = app_services(
-            settings, requested=requested_integrations(all_features)
-        )
+        services = app_services(settings, requested=requested_integrations(installed))
         for item in fields(services):
             object.__setattr__(self, item.name, getattr(services, item.name))
         object.__setattr__(self, "errors", error_options(errors))
@@ -114,7 +109,7 @@ class Composition(CompositionConfig):
         )
         object.__setattr__(self, "_derivation", _derivation)
         object.__setattr__(self, "background", declared_background(background))
-        object.__setattr__(self, "workers", declared_workers(workers))
+        object.__setattr__(self, "grace_seconds", declared_grace(grace_seconds))
         object.__setattr__(
             self, "middleware", unique_instances(middleware, Middleware, "middleware")
         )
@@ -126,12 +121,12 @@ class Composition(CompositionConfig):
 
     def build(
         self,
-        app: FastAPI,
+        app: FastAPI | None = None,
         *,
         background: bool = True,
-        grace_seconds: float = DEFAULT_GRACE_SECONDS,
     ) -> FastAPI:
-        return build_app(app, self, background=background, grace_seconds=grace_seconds)
+        target = new_app(self.service) if app is None else app
+        return build_app(target, self, background=background)
 
     async def run[**Parameters, ResultT](
         self,
@@ -142,26 +137,21 @@ class Composition(CompositionConfig):
     ) -> ResultT:
         return await run_use_case(self, use_case, *args, **kwargs)
 
-    def worker(self, name: str) -> FastAPI:
-        return build_worker(self, name)
-
-    def override(self, *sources: OverrideSource) -> Composition:
+    def override(self, *sources: OverrideSource) -> Application:
         overrides = extend_overrides(self.overrides, sources)
         return replace(self, _derivation=replace(self._derivation, overrides=overrides))
 
     def for_test(
         self,
         *,
-        bundles: Sequence[Bundle | str] = (),
         features: Sequence[Feature | str] = (),
         database: Database | Inherit | None = Inherit.DEFAULT,
         telemetry: Telemetry | Inherit | None = Inherit.DEFAULT,
         mcp: Mcp | Inherit | None = Inherit.DEFAULT,
         webrtc: WebRTC | Inherit | None = Inherit.DEFAULT,
         integrations: Sequence[Integration] | Inherit = Inherit.DEFAULT,
-    ) -> Composition:
-        groups = select_bundles(self.bundles, bundles)
-        selected = selected_feature_names(self.all_features, groups, features)
+    ) -> Application:
+        selected = selected_feature_names(self.features, features)
         if integrations is Inherit.DEFAULT:
             integrations = self.integrations
         settings = AppSettings(
@@ -177,7 +167,6 @@ class Composition(CompositionConfig):
         declared = self if self.declared is None else self.declared
         return replace(
             self,
-            bundles=tuple(project_bundle(bundle, project) for bundle in self.bundles),
             features=tuple(map(project, self.features)),
             database=services.database,
             telemetry=services.telemetry,
@@ -190,5 +179,5 @@ class Composition(CompositionConfig):
     def container(self) -> AbstractAsyncContextManager[AsyncContainer]:
         return standalone_container(self)
 
-    def check(self, app: FastAPI) -> CheckReport:
-        return check_composition(app, self)
+    def check(self, app: FastAPI | None = None) -> CheckReport:
+        return check_composition(new_app(self.service) if app is None else app, self)

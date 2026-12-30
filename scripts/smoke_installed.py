@@ -65,7 +65,7 @@ def _main() -> None:  # noqa: C901, PLR0915 -- runs its steps in order
     if codegen:
         _generation_from_saved_contract()
     from fastapi_canon import (
-        Composition,
+        Application,
         ErrorOptions,
         Feature,
         Inject,
@@ -135,7 +135,7 @@ def _main() -> None:  # noqa: C901, PLR0915 -- runs its steps in order
 
     routers.append(sockets)
 
-    app = Composition(
+    app = Application(
         features=(Feature(name="installed", routers=routers),),
         errors=ErrorOptions(type_base="https://example.test/problems"),
     ).build(app)
@@ -192,7 +192,7 @@ def _main() -> None:  # noqa: C901, PLR0915 -- runs its steps in order
 
 
 def _request_logging_check() -> None:
-    from fastapi_canon import Composition
+    from fastapi_canon import Application
 
     logger = logging.getLogger("fastapi_canon.access")
     previous_level = logger.level
@@ -200,7 +200,7 @@ def _request_logging_check() -> None:
     logger.setLevel(logging.INFO)
     logger.addHandler(capture)
     try:
-        app = Composition(request_logging=True).build(FastAPI())
+        app = Application(request_logging=True).build(FastAPI())
         with TestClient(app) as client:
             assert client.get("/absent?secret=hidden").status_code == 404
         assert len(capture.buffer) == 1
@@ -471,7 +471,7 @@ output = "typescript"
 
 def _authentication_gates() -> None:
     from fastapi_canon import (
-        Composition,
+        Application,
         Error,
         ErrorOptions,
         Feature,
@@ -513,7 +513,7 @@ def _authentication_gates() -> None:
         router = Router(requires=signed_in if direct else ())
         router.get("/policy", raises=[item_denied])(lambda: "ok")
         feature = Feature(name="policy", routers=[router])
-        composition = Composition(
+        composition = Application(
             features=(feature,),
             errors=problems,
             router_factory=None if direct else lambda: Router(requires=signed_in),
@@ -530,7 +530,7 @@ def _authentication_gates() -> None:
             len(response["content"]["application/problem+json"]["schema"]["oneOf"]) == 2
         )
         if not direct:
-            public = Composition(features=(feature,), errors=problems).build(FastAPI())
+            public = Application(features=(feature,), errors=problems).build(FastAPI())
             assert TestClient(public).get("/policy").status_code == 200
 
 
@@ -573,7 +573,7 @@ async def _scoped_check() -> None:
 
 
 def _shared_problem_check() -> None:
-    from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router
+    from fastapi_canon import Application, Error, ErrorOptions, Feature, Router
 
     class Missing(Exception):
         pass
@@ -593,7 +593,7 @@ def _shared_problem_check() -> None:
 
     parent = APIRouter()
     parent.include_router(router)
-    app = Composition(
+    app = Application(
         features=(Feature(name="missing", routers=[parent]),),
         errors=ErrorOptions(type_base="urn:canon:smoke"),
     ).build(FastAPI())

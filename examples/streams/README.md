@@ -22,7 +22,7 @@ event stream starts.
   the response starts. Generator code always runs after the response starts.
 - The generator uses `Inject[Scoped[RunService]]` and closes the `runs.open()`
   block before yielding events.
-- `Feature` collects the router's error catalog; `Composition` installs the
+- `Feature` collects the router's error catalog; `Application` installs the
   problem handlers, OpenAPI compiler and Dishka container.
 
 ## Contracts and clients

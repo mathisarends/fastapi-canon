@@ -17,7 +17,7 @@ from examples.database.outbox import (
     projects,
 )
 from examples.database.projects import DeleteProject, ProjectDeleted, create_app
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Application, Feature
 from fastapi_canon.integrations import Database
 
 
@@ -38,7 +38,7 @@ async def test_failed_scope_rolls_back_deletion_and_cleanup(
     project_sessions: async_sessionmaker[AsyncSession],
 ) -> None:
     services = ProjectServices(project_sessions)
-    app = Composition(features=[Feature(name="projects", providers=[services])])
+    app = Application(features=[Feature(name="projects", providers=[services])])
     async with asyncio.timeout(10), app.container() as container:
         with pytest.raises(RuntimeError, match="abort"):
             async with container(scope=Scope.REQUEST) as request:

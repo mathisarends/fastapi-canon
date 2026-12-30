@@ -22,7 +22,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 from sqlalchemy.schema import DropSchema
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Application, Feature
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integrations import Database
 from fastapi_canon.integrations.database import SchemaCleanupError
@@ -62,7 +62,7 @@ class Tag(Conventional):
 def test_conflicting_table_declarations_fail_the_composition_check(
     second: type, message: str
 ) -> None:
-    composition = Composition(
+    composition = Application(
         features=[
             Feature(name="items", tables=[Item]),
             Feature(name="copies", tables=[second]),
@@ -81,7 +81,7 @@ def test_preflight_names_foreign_keys_missing_from_composed_tables(target: str) 
     source = MetaData()
     Table("users", source, Column("id", Integer, primary_key=True))
     jobs = Table("jobs", source, Column("owner", Integer, ForeignKey(target)))
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="worker", tables=[jobs])],
         database=Database(url="sqlite://"),
     )
@@ -95,7 +95,7 @@ def test_preflight_names_foreign_keys_missing_from_composed_tables(target: str) 
 def test_runtime_tables_cannot_be_omitted_from_the_declared_schema() -> None:
     items = Feature(name="items", tables=[Item])
     notes = Feature(name="notes", tables=[Note])
-    composition = Composition(
+    composition = Application(
         features=[notes],
         database=Database(url="sqlite://", schema_features=[items]),
     )
@@ -106,7 +106,7 @@ def test_runtime_tables_cannot_be_omitted_from_the_declared_schema() -> None:
 
 
 async def test_selected_tables_are_fresh_for_each_test_app() -> None:
-    composition = Composition(
+    composition = Application(
         features=[
             Feature(name="items", tables=[Item]),
             Feature(name="notes", tables=[Note]),
@@ -137,7 +137,7 @@ async def test_selected_tables_are_fresh_for_each_test_app() -> None:
 
 
 async def test_overlapping_sqlite_requests_isolate_uncommitted_writes() -> None:
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="items", tables=[Item])],
         database=Database.for_test(),
     )
@@ -161,7 +161,7 @@ def test_test_database_refuses_persistent_sqlite(tmp_path: Path) -> None:
 
 def test_test_database_rejects_tables_outside_its_schema() -> None:
     shared = Table("items", MetaData(schema="public"), Column("id", Integer))
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="items", tables=[shared])],
         database=Database.for_test(),
     )
@@ -185,7 +185,7 @@ async def test_fresh_schema_reuses_existing_postgres_objects(
                 await connection.execute(text("CREATE SEQUENCE numbers"))
                 column = Column("number", Integer, Sequence("numbers", schema=schema))
         items = Table("items", MetaData(), column)
-        composition = Composition(
+        composition = Application(
             features=[Feature(name="items", tables=[items])],
             database=Database.for_test(url=owner.url),
         )
@@ -218,7 +218,7 @@ async def test_postgres_test_schema_is_removed_on_exit(
             tables=[Item],
             lifespan=use_schema,
         )
-        app = Composition(
+        app = Application(
             features=[feature],
             database=Database.for_test(url=observer.url),
         ).build(FastAPI())

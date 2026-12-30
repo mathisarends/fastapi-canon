@@ -18,7 +18,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 from fastapi_canon.integrations import Database, Instrumentation, Telemetry
 from fastapi_canon.integrations.opentelemetry import (
     ResourceInstrumentation,
@@ -97,7 +97,7 @@ async def test_resource_instrumentation_applies_to_the_effective_engine(
             metrics=False,
             logs=False,
         )
-        composition = Composition(telemetry=telemetry, database=database)
+        composition = Application(telemetry=telemetry, database=database)
         if override:
             composition = composition.override(OverrideEngine)
         app = composition.build(FastAPI())
@@ -139,7 +139,7 @@ async def test_http_request_shares_configuration_exclusions_and_resource_lifetim
 
     meter, reader = meter_reader
     with SpanCapture() as capture:
-        app = Composition(
+        app = Application(
             features=(
                 Feature(
                     name="resources",
@@ -215,7 +215,7 @@ async def test_resource_selection_and_manual_instrumentation(
                     yield client
 
     with SpanCapture() as capture:
-        app = Composition(
+        app = Application(
             features=[Feature(name="resources", providers=[Dependencies])],
             telemetry=Telemetry(
                 sdk=SdkProviders(tracer_provider=capture.provider),

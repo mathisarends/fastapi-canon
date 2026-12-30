@@ -30,20 +30,19 @@ _FILES = {
         """,
     "shop/main.py": """
         from fastapi import FastAPI
-        from fastapi_canon import Bundle, Composition
+        from fastapi_canon import Application
 
         from .features import health, invoices, orders
 
         app = FastAPI()
         app.include_router(health.router)
-        sales = Bundle(name="sales", features=[invoices.feature])
-        Composition(bundles=[sales], features=[orders.feature]).build(app)
+        Application(features=[invoices.feature, orders.feature]).build(app)
         """,
     "shop/worker.py": """
         from fastapi import FastAPI
-        from fastapi_canon import Composition
+        from fastapi_canon import Application
 
-        app = Composition().build(FastAPI())
+        app = Application().build(FastAPI())
         """,
     "fastapi-canon.toml": """
         app = "shop.main:app"
@@ -94,9 +93,7 @@ def _requirement(report: dict[str, Any]) -> dict[str, Any] | None:
     return checks.get("composition.installed")
 
 
-def test_accepts_components_from_features_bundles_includes_and_the_app(
-    shop: Path,
-) -> None:
+def test_accepts_components_from_features_includes_and_the_app(shop: Path) -> None:
     status, report = _check(shop, "--require-complete")
 
     assert (status, report["issues"]) == (0, [])
@@ -232,3 +229,37 @@ def test_finds_router_reexported_outside_checked_package(shop: Path) -> None:
     (issue,) = report["issues"]
     assert issue["code"] == "canon.composition.E002"
     assert "shop.features.refunds" in issue["message"]
+
+
+def test_a_worker_installs_its_features_but_not_their_routers(shop: Path) -> None:
+    _write(
+        shop,
+        "shop/features/reports.py",
+        """
+        from fastapi_canon import Feature, Router
+
+        router = Router(prefix="/reports")
+        feature = Feature(name="reports", routers=[router])
+        probes = Router(prefix="/live")
+        """,
+    )
+    _write(
+        shop,
+        "shop/scheduler.py",
+        """
+        from fastapi_canon import Worker
+
+        from .features import reports
+
+        worker = Worker(
+            "scheduler", features=[reports.feature], routers=[reports.probes]
+        )
+        """,
+    )
+    config = dedent(_FILES["fastapi-canon.toml"])
+    _write(shop, "fastapi-canon.toml", 'workers = ["shop.scheduler:worker"]\n' + config)
+    code, report = _check(shop)
+    assert code == 1
+    (issue,) = report["issues"]
+    assert "Router 'router' in shop.features.reports" in issue["message"]
+    assert "shop.scheduler:worker" in issue["message"]

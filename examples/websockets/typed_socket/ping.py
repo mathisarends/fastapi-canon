@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Feature,
     Inject,
     Router,
@@ -50,6 +50,6 @@ async def session(socket: Inject[PingSocket]) -> None:
         await socket.send(Pong(value=message.value + 1))
 
 
-app = Composition(features=[Feature(name="messages", routers=[router])]).build(
+app = Application(features=[Feature(name="messages", routers=[router])]).build(
     FastAPI(title="Typed Socket")
 )

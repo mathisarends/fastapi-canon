@@ -2,14 +2,14 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
+from typing import Any
 
 import pytest
 from dishka import Provider, Scope
-from fastapi import FastAPI
 
 from fastapi_canon import (
+    Application,
     Background,
-    Composition,
     Feature,
     Inject,
     Lost,
@@ -18,6 +18,7 @@ from fastapi_canon import (
     ref,
 )
 from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.testing import running
 
 
 @dataclass(frozen=True, slots=True)
@@ -55,8 +56,8 @@ def node_provider(grace_seconds: float = 5) -> Provider:
     return provider
 
 
-def scheduler(election: Election, *, grace_seconds: float = 5) -> FastAPI:
-    background = Background()
+def scheduler(election: Election) -> Worker:
+    background = Background(leadership=election.lock)
 
     @background.listener()
     async def listen() -> None:
@@ -66,24 +67,16 @@ def scheduler(election: Election, *, grace_seconds: float = 5) -> FastAPI:
         finally:
             election.history.append("listener stopped")
 
-    composition = Composition(
-        features=[
-            Feature(
-                name="runs",
-                providers=[node_provider(grace_seconds)],
-            )
-        ],
-        workers=[
-            Worker("scheduler", background=[background], leadership=election.lock)
-        ],
+    return Worker(
+        "scheduler",
+        features=[Feature(name="runs", providers=[node_provider()])],
+        background=[background],
     )
-    return composition.worker("scheduler")
 
 
-async def test_groups_run_only_while_the_worker_leads() -> None:
+async def test_a_group_runs_only_while_it_leads() -> None:
     election = Election()
-    app = scheduler(election)
-    async with asyncio.timeout(10), app.router.lifespan_context(app):
+    async with asyncio.timeout(10), running(scheduler(election)):
         await election.acquired.wait()
         election.acquired.clear()
         election.lost.set()
@@ -97,26 +90,123 @@ async def test_groups_run_only_while_the_worker_leads() -> None:
 
 async def test_invalid_job_settings_fail_startup_before_election() -> None:
     election = Election()
-    jobs = Background()
+    jobs = Background(leadership=election.lock)
 
     @jobs.every(seconds=ref(Node).grace_seconds)
     async def poll() -> None:
         pytest.fail("invalid options must prevent execution")
 
-    worker = Worker("leader", background=[jobs], leadership=election.lock)
-    feature = Feature(name="nodes", providers=[node_provider(-1)])
-    app = Composition(features=[feature], workers=[worker]).worker("leader")
+    worker = Worker(
+        "leader",
+        features=[Feature(name="nodes", providers=[node_provider(-1)])],
+        background=[jobs],
+    )
     with pytest.raises(ConfigurationError, match=r"poll seconds.*Node.grace_seconds"):
-        async with app.router.lifespan_context(app):
+        async with running(worker):
             pytest.fail("invalid job settings must fail startup")
     assert election.history == []
+
+
+def recorded(history: list[str], name: str, *, lock: Any = None) -> Background:
+    background = Background(leadership=lock)
+
+    @background.listener()
+    async def listen() -> None:
+        history.append(name)
+        await asyncio.Event().wait()
+
+    return background
+
+
+async def test_groups_with_one_leadership_share_its_term() -> None:
+    election = Election()
+    groups = [
+        recorded(election.history, "dispatch", lock=election.lock),
+        recorded(election.history, "reap", lock=election.lock),
+    ]
+    nodes = Feature(name="nodes", providers=[node_provider()])
+    worker = Worker("scheduler", features=[nodes], background=groups)
+    async with asyncio.timeout(5), running(worker):
+        while "reap" not in election.history:
+            await asyncio.sleep(0)
+    assert election.history == ["acquired by node-1", "dispatch", "reap", "released"]
+
+
+async def test_a_pending_election_holds_back_only_its_own_groups() -> None:
+    history: list[str] = []
+
+    @asynccontextmanager
+    async def pending() -> AsyncIterator[Lost]:
+        await asyncio.Event().wait()
+        yield asyncio.Event().wait
+
+    @asynccontextmanager
+    async def won() -> AsyncIterator[Lost]:
+        yield asyncio.Event().wait
+
+    groups = [
+        recorded(history, "follower", lock=pending),
+        recorded(history, "leader", lock=won),
+        recorded(history, "everywhere"),
+    ]
+    async with asyncio.timeout(5), running(Worker("scheduler", background=groups)):
+        while len(history) < 2:
+            await asyncio.sleep(0)
+    assert sorted(history) == ["everywhere", "leader"]
+
+
+async def test_leading_and_other_groups_drain_at_the_same_time() -> None:
+    drained: list[str] = []
+    started = asyncio.Semaphore(0)
+    stopping = asyncio.Barrier(2)
+
+    @asynccontextmanager
+    async def lock() -> AsyncIterator[Lost]:
+        yield asyncio.Event().wait
+
+    async def drain(shutdown: Inject[Shutdown]) -> None:
+        started.release()
+        await shutdown.wait()
+        await stopping.wait()
+        drained.append("drained")
+
+    leading, everywhere = Background(leadership=lock), Background()
+    leading.listener()(drain)
+    everywhere.listener()(drain)
+    worker = Worker("scheduler", background=[leading, everywhere])
+    async with asyncio.timeout(4), running(worker):
+        await started.acquire()
+        await started.acquire()
+    assert drained == ["drained", "drained"]
+
+
+async def test_an_application_elects_one_leader_for_a_group() -> None:
+    election = Election()
+    jobs = recorded(election.history, "dispatch", lock=election.lock)
+    nodes = Feature(name="nodes", providers=[node_provider()])
+    app = Application(features=[nodes], background=[jobs]).build()
+    async with asyncio.timeout(5), app.router.lifespan_context(app):
+        while "dispatch" not in election.history:
+            await asyncio.sleep(0)
+    assert election.history == ["acquired by node-1", "dispatch", "released"]
+
+
+async def test_a_directly_run_group_cannot_elect_a_leader() -> None:
+    jobs = recorded([], "dispatch", lock=Election().lock)
+    async with Application().container() as container:
+        with pytest.raises(ConfigurationError, match="does not elect a leader"):
+            await jobs.run(container)
+
+
+def test_leadership_must_be_callable() -> None:
+    with pytest.raises(ConfigurationError, match="async context manager"):
+        recorded([], "dispatch", lock="scheduler")
 
 
 async def test_a_refused_election_is_retried() -> None:
     election = Election()
     election.failures = 1
-    app = scheduler(election)
-    async with asyncio.timeout(10), app.router.lifespan_context(app):
+    async with asyncio.timeout(10), running(scheduler(election)):
         await election.acquired.wait()
     assert election.history[:2] == ["refused", "acquired by node-1"]
 
@@ -124,11 +214,6 @@ async def test_a_refused_election_is_retried() -> None:
 async def test_shutdown_ends_a_pending_election() -> None:
     waiting, cancelled = asyncio.Event(), asyncio.Event()
     started: list[str] = []
-    background = Background()
-
-    @background.every(seconds=60)
-    async def reap() -> None:
-        started.append("reap")
 
     @asynccontextmanager
     async def lock() -> AsyncIterator[Lost]:
@@ -139,27 +224,31 @@ async def test_shutdown_ends_a_pending_election() -> None:
             cancelled.set()
         yield asyncio.Event().wait
 
-    composition = Composition(
-        workers=[Worker("scheduler", background=[background], leadership=lock)],
-    )
-    app = composition.worker("scheduler")
-    async with asyncio.timeout(5), app.router.lifespan_context(app):
+    background = Background(leadership=lock)
+
+    @background.every(seconds=60)
+    async def reap() -> None:
+        started.append("reap")
+
+    worker = Worker("scheduler", background=[background])
+    async with asyncio.timeout(5), running(worker):
         await waiting.wait()
     assert cancelled.is_set()
     assert started == []
 
 
-def test_the_check_names_a_leadership_without_its_service() -> None:
+async def test_the_check_names_a_leadership_without_its_service() -> None:
     @asynccontextmanager
     async def lock(node: Inject[Node]) -> AsyncIterator[Lost]:
         yield asyncio.Event().wait
 
-    composition = Composition(workers=[Worker("scheduler", leadership=lock)])
-    (issue,) = composition.check(FastAPI()).issues
-    assert issue.message.startswith("Worker 'scheduler': Leadership ")
+    worker = Worker("scheduler", background=[Background(leadership=lock)])
+    (issue,) = worker.check().issues
+    assert issue.message.startswith("Leadership ")
     assert "lock cannot resolve" in issue.message
     with pytest.raises(ConfigurationError, match=r"Leadership .*lock cannot resolve"):
-        composition.worker("scheduler")
+        async with running(worker):
+            pytest.fail("a missing service must fail startup")
 
 
 @pytest.mark.parametrize(
@@ -169,7 +258,7 @@ def test_the_check_names_a_leadership_without_its_service() -> None:
 async def test_grace_seconds_reads_a_service(
     grace_seconds: float, finished: bool
 ) -> None:
-    running, stopping = asyncio.Event(), asyncio.Event()
+    delivering, stopping = asyncio.Event(), asyncio.Event()
     history: list[str] = []
     background = Background()
 
@@ -182,25 +271,21 @@ async def test_grace_seconds_reads_a_service(
 
     @background.every(seconds=60)
     async def deliver() -> None:
-        running.set()
+        delivering.set()
         await stopping.wait()
         history.append("finished")
 
     def grace(node: Inject[Node]) -> float:
         return node.grace_seconds
 
-    composition = Composition(
-        features=[
-            Feature(
-                name="runs",
-                providers=[node_provider(grace_seconds)],
-            )
-        ],
-        workers=[Worker("runner", background=[background], grace_seconds=grace)],
+    worker = Worker(
+        "runner",
+        features=[Feature(name="runs", providers=[node_provider(grace_seconds)])],
+        background=[background],
+        grace_seconds=grace,
     )
-    app = composition.worker("runner")
-    async with asyncio.timeout(5), app.router.lifespan_context(app):
-        await running.wait()
+    async with asyncio.timeout(5), running(worker):
+        await delivering.wait()
     assert (history == ["finished"]) is finished
 
 
@@ -208,7 +293,6 @@ async def test_grace_seconds_reads_a_service(
     ("options", "message"),
     [
         pytest.param({"grace_seconds": -1}, "grace_seconds", id="negative-grace"),
-        pytest.param({"leadership": "lock"}, "leadership", id="named-leadership"),
         pytest.param({"routers": [object()]}, "routers", id="foreign-router"),
     ],
 )
@@ -221,7 +305,7 @@ def test_worker_rejects_invalid_options(
 
 async def test_leadership_loss_drains_and_reacquires_with_a_fresh_signal() -> None:
     election = Election()
-    jobs = Background()
+    jobs = Background(leadership=election.lock)
     started = asyncio.Event()
     signals: list[Shutdown] = []
 
@@ -232,10 +316,12 @@ async def test_leadership_loss_drains_and_reacquires_with_a_fresh_signal() -> No
         await shutdown.wait()
         election.history.append("drained")
 
-    worker = Worker("leader", background=[jobs], leadership=election.lock)
-    feature = Feature(name="nodes", providers=[node_provider()])
-    app = Composition(features=[feature], workers=[worker]).worker("leader")
-    async with asyncio.timeout(5), app.router.lifespan_context(app):
+    worker = Worker(
+        "leader",
+        features=[Feature(name="nodes", providers=[node_provider()])],
+        background=[jobs],
+    )
+    async with asyncio.timeout(5), running(worker):
         await started.wait()
         started.clear()
         election.lost.set()

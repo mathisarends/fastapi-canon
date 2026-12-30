@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI
 from opentelemetry.trace import SpanKind
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Application, Feature
 from fastapi_canon.integrations import Telemetry
 from fastapi_canon.integrations.opentelemetry import SdkProviders
 from tests.fixtures.telemetry import SpanCapture
@@ -32,7 +32,7 @@ async def test_overlapping_requests_correlate_with_exported_server_spans(
         raise RuntimeError("unexpected")
 
     with SpanCapture() as capture:
-        Composition(
+        Application(
             features=(Feature(name="tasks"),),
             request_logging=True,
             telemetry=Telemetry(

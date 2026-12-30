@@ -9,7 +9,7 @@ from fastapi.security import APIKeyHeader
 from fastapi.testclient import TestClient
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     Feature,
     Inject,
@@ -64,7 +64,7 @@ def no() -> bool:
 
 
 def _app(router: Router) -> FastAPI:
-    return Composition(features=[Feature(name="projects", routers=[router])]).build(
+    return Application(features=[Feature(name="projects", routers=[router])]).build(
         FastAPI()
     )
 
@@ -168,7 +168,7 @@ def test_rejected_branch_cannot_supply_a_service_to_the_next_branch() -> None:
         return member.name
 
     feature = Feature(name="projects", routers=[router], providers=[Services])
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build(FastAPI())
     with TestClient(app) as client:
         assert client.get("/").json() == "second"
     assert seen == ["first", "second"]
@@ -183,7 +183,7 @@ def test_override_a_branch_predicate() -> None:
 
     feature = Feature(name="projects", routers=[router])
     app = (
-        Composition(features=[feature])
+        Application(features=[feature])
         .override(no.returning(value=True))
         .build(FastAPI())
     )
@@ -264,7 +264,7 @@ def test_skipped_branch_does_not_open_a_service() -> None:
     async def read() -> None: ...
 
     feature = Feature(name="skip", routers=[router], providers=[Resources])
-    with TestClient(Composition(features=[feature]).build(FastAPI())) as client:
+    with TestClient(Application(features=[feature]).build(FastAPI())) as client:
         assert client.get("/").status_code == 200
 
 
@@ -282,7 +282,7 @@ def test_nested_fallback_does_not_reuse_the_wrong_member() -> None:
         return member.name
 
     feature = Feature(name="projects", routers=[router], providers=[Services])
-    with TestClient(Composition(features=[feature]).build(FastAPI())) as client:
+    with TestClient(Application(features=[feature]).build(FastAPI())) as client:
         assert client.get("/").json() == "second"
 
 
@@ -366,7 +366,7 @@ def test_dependency_reads_the_member_of_the_selected_branch() -> None:
         return member.name
 
     feature = Feature(name="projects", routers=[router], providers=[Services])
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build(FastAPI())
     with TestClient(app) as client:
         assert client.get("/42").json() == "second"
     (project,) = app.openapi()["paths"]["/{project_id}"]["get"]["parameters"]
@@ -491,7 +491,7 @@ def test_service_can_use_a_value_local_to_its_branch() -> None:
         return "ok"
 
     feature = Feature(name="projects", routers=[router], providers=[Services])
-    with TestClient(Composition(features=[feature]).build(FastAPI())) as client:
+    with TestClient(Application(features=[feature]).build(FastAPI())) as client:
         assert client.get("/").json() == "ok"
 
 

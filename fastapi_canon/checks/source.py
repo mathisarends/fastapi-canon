@@ -257,8 +257,8 @@ _API_ROUTERS = frozenset(
 )
 _COMPOSITIONS = frozenset(
     {
-        "fastapi_canon.Composition",
-        "fastapi_canon.composition.application.Composition",
+        "fastapi_canon.Application",
+        "fastapi_canon.composition.application.Application",
     }
 )
 _INHERITED_OPTIONS = frozenset(

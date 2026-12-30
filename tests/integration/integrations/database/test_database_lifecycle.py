@@ -13,7 +13,7 @@ from fastapi import FastAPI
 from sqlalchemy import Column, MetaData, String, Table, event, inspect, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Application, Feature
 from fastapi_canon.integrations import Database
 
 
@@ -121,8 +121,8 @@ async def test_context_is_per_app_and_outlives_feature_cleanup(
             calls.append("feature-exit")
 
     feature = Feature(name="consumer", lifespan=lifespan)
-    first = Composition(features=[feature], database=database).build(FastAPI())
-    second = Composition(features=[feature], database=database).build(FastAPI())
+    first = Application(features=[feature], database=database).build(FastAPI())
+    second = Application(features=[feature], database=database).build(FastAPI())
     assert calls == []
     async with asyncio.timeout(10):
         with (
@@ -159,7 +159,7 @@ async def test_declaring_tables_keeps_the_engine_lazy_and_creates_no_schema(
         finally:
             calls.append("exit")
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="catalog", tables=[items])],
         database=Database(url=f"sqlite:///{filename}", engine_context=context),
     ).build(FastAPI())

@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field, field_validator
 
-from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon import Application, Error, Feature, Router
 from fastapi_canon.error import (
     Conflict,
     Forbidden,
@@ -47,7 +47,7 @@ def test_categories_use_the_same_problem_and_schema_as_error() -> None:
         async def keys() -> None:
             raise APIKeyMissingError("secret")
 
-        app = Composition(features=[Feature(name="keys", routers=[router])]).build(
+        app = Application(features=[Feature(name="keys", routers=[router])]).build(
             FastAPI()
         )
         documents.append(app.openapi())
@@ -134,7 +134,7 @@ def test_categories_send_and_document_headers() -> None:
     def quota(team: bool) -> None:
         raise TeamLimit if team else QuotaReached
 
-    app = Composition(features=[Feature(name="quota", routers=[router])]).build(
+    app = Application(features=[Feature(name="quota", routers=[router])]).build(
         FastAPI()
     )
     with TestClient(app) as client:
@@ -156,7 +156,7 @@ def test_grouped_errors_project_only_declared_fields() -> None:
             raise TeamLimit("private")
         raise QuotaReached("private")
 
-    app = Composition(features=[Feature(name="quota", routers=[router])]).build(
+    app = Application(features=[Feature(name="quota", routers=[router])]).build(
         FastAPI()
     )
     schemas = app.openapi()["components"]["schemas"]
@@ -183,7 +183,7 @@ def test_typed_converter_preserves_serialization_aliases() -> None:
     def quota() -> None:
         raise QuotaReached
 
-    app = Composition(features=[Feature(name="quota", routers=[router])]).build(
+    app = Application(features=[Feature(name="quota", routers=[router])]).build(
         FastAPI()
     )
     with TestClient(app) as client:
@@ -225,7 +225,7 @@ def test_typed_converter_does_not_repeat_field_validation() -> None:
     def quota() -> None:
         raise QuotaReached
 
-    app = Composition(features=[Feature(name="quota", routers=[router])]).build(
+    app = Application(features=[Feature(name="quota", routers=[router])]).build(
         FastAPI()
     )
     with TestClient(app) as client:

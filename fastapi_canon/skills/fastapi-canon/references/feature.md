@@ -1,6 +1,6 @@
 # Add an HTTP operation
 
-Map a domain exception once. With `Composition`, `raises=` registers the
+Map a domain exception once. With `Application`, `raises=` registers the
 Problem Details response and documents it in OpenAPI.
 
 ```python

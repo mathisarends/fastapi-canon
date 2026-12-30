@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Feature,
     Inject,
     Router,
@@ -46,7 +46,7 @@ async def job_changes(events: Inject[JobEvents]) -> AsyncIterator[JobUpdate]:
 
 providers = Provider()
 providers.provide(JobEvents, scope=Scope.APP)
-app = Composition(
+app = Application(
     features=[Feature(name="jobs", routers=[jobs], providers=[providers])]
 ).build(FastAPI(title="Jobs"))
 

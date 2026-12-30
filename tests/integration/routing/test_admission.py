@@ -12,7 +12,7 @@ from starlette.testclient import WebSocketDenialResponse
 from starlette.types import ASGIApp, Message, Receive, Scope as ASGIScope, Send
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     Feature,
     Gate,
@@ -147,7 +147,7 @@ def test_admission_runs_in_order_and_closes_resources_before_accepting(  # noqa:
             await socket.send(str(session.access.project_id))
 
     feature = Feature(name="projects", routers=[router], providers=[Resources()])
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build(FastAPI())
 
     with TestClient(ObservedAccepts(app, events)) as client:
         for project_id in (7, 8):
@@ -203,7 +203,7 @@ def test_router_gates_refuse_before_router_dependencies_run() -> None:
         events.append("handler")
 
     feature = Feature(name="live", routers=[router])
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build(FastAPI())
     with TestClient(app) as client:
         with (
             pytest.raises(WebSocketDenialResponse) as denied,
@@ -251,7 +251,7 @@ def prepared_app(open_session: Gate, provider: Provider, events: list[str]) -> F
         events.append("handler")
 
     feature = Feature(name="projects", routers=[router], providers=[provider])
-    return Composition(features=[feature]).build(FastAPI())
+    return Application(features=[feature]).build(FastAPI())
 
 
 @pytest.mark.parametrize("failure", ["dependency", "gate"])

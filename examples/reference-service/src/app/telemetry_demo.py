@@ -18,7 +18,7 @@ from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
 from starlette.types import Lifespan
 
-from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon import Application, Feature, Inject, Router
 from fastapi_canon.integrations import Database, Telemetry
 from fastapi_canon.integrations.opentelemetry import SdkProviders
 
@@ -122,7 +122,7 @@ def create_notifier_app(
     telemetry: TelemetryFactory = _telemetry,
 ) -> FastAPI:
     options, lifecycle = telemetry("notifier")
-    notifier = Composition(
+    notifier = Application(
         features=(Feature(name="notifications", routers=(_notifier_router(),)),),
         telemetry=options,
         request_logging=True,

@@ -5,8 +5,9 @@ import pytest
 from dishka import Provider, Scope
 from fastapi import FastAPI
 
-from fastapi_canon import Background, Composition, Feature, Inject, Worker, ref
+from fastapi_canon import Application, Background, Feature, Inject, Worker, ref
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.testing import running
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,18 +49,20 @@ async def test_settings_fields_resolve_per_runtime_after_overrides() -> None:
         refreshed.set()
 
     feature = Feature(name="jobs", providers=[job_settings(JobSettings(1, 1, None, 0))])
-    worker = Worker("runner", background=[jobs], grace_seconds=options.grace)
-    production = Composition(features=[feature], workers=[worker])
+    production = Worker(
+        "runner",
+        features=[feature],
+        background=[jobs],
+        grace_seconds=options.grace,
+    )
     override = production.override(job_settings(JobSettings(2, 1, 30, 0)))
-    app = production.worker("runner")
-    other = override.worker("runner")
-    async with asyncio.timeout(3), app.router.lifespan_context(app):
+    async with asyncio.timeout(3), running(production):
         await started.wait()
     assert len(calls) == 1
     assert not refreshed.is_set()
     started.clear()
     calls.clear()
-    async with asyncio.timeout(3), other.router.lifespan_context(other):
+    async with asyncio.timeout(3), running(override):
         await started.wait()
         await refreshed.wait()
     assert len(calls) == 2
@@ -78,7 +81,7 @@ def test_field_must_have_an_app_provider(scope: Scope | None) -> None:
     with pytest.raises(
         FeatureConfigurationError, match=r"update seconds.*JobSettings.refresh.*APP"
     ):
-        Composition(features=[feature], background=[jobs]).build(FastAPI())
+        Application(features=[feature], background=[jobs]).build(FastAPI())
 
 
 @pytest.mark.parametrize(
@@ -96,7 +99,7 @@ def test_field_must_have_an_app_provider(scope: Scope | None) -> None:
         ),
         pytest.param(
             JobSettings(1, 1, None, -4321),
-            r"runner.*grace_seconds.*JobSettings.grace",
+            r"grace_seconds.*JobSettings.grace",
             id="grace",
         ),
     ],
@@ -113,11 +116,14 @@ async def test_invalid_field_diagnostic_names_job_and_omits_values(
     async def do_work(item: int) -> None:
         pass
 
-    worker = Worker("runner", background=[jobs], grace_seconds=options.grace)
-    feature = Feature(name="jobs", providers=[job_settings(setting)])
-    app = Composition(features=[feature], workers=[worker]).worker("runner")
+    worker = Worker(
+        "runner",
+        features=[Feature(name="jobs", providers=[job_settings(setting)])],
+        background=[jobs],
+        grace_seconds=options.grace,
+    )
     with pytest.raises(FeatureConfigurationError, match=expected) as failure:
-        async with app.router.lifespan_context(app):
+        async with running(worker):
             pytest.fail("invalid options should fail startup")
     assert "4321" not in str(failure.value)
 
@@ -135,7 +141,7 @@ def test_settings_are_not_constructed_for_checks_or_contract_export() -> None:
     provider = Provider(scope=Scope.APP)
     provider.provide(load)
     feature = Feature(name="jobs", providers=[provider])
-    composition = Composition(features=[feature], background=[jobs])
+    composition = Application(features=[feature], background=[jobs])
     assert not composition.check(FastAPI()).issues
     app = composition.build(FastAPI())
     assert app.openapi()["paths"] == {}
@@ -172,7 +178,7 @@ async def test_consumer_combines_fields_from_two_async_app_providers() -> None:
     provider.provide(load_jobs)
     provider.provide(load_queue)
     feature = Feature(name="jobs", providers=[provider])
-    app = Composition(features=[feature], background=[jobs]).build(FastAPI())
+    app = Application(features=[feature], background=[jobs]).build(FastAPI())
     assert not calls
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await ready.wait()

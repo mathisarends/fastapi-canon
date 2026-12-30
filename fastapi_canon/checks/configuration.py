@@ -7,6 +7,7 @@ from typing import Literal, get_args
 from fastapi_canon.configuration import (
     DatabaseTargetKind,
     configured_app,
+    configured_workers,
     read_configuration,
 )
 from fastapi_canon.errors import ConfigurationError
@@ -28,7 +29,8 @@ class ErrorCheckConfig:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class CompositionCheckConfig:
-    app: str
+    app: str | None
+    workers: tuple[str, ...]
     require_complete: bool
     require_installed: tuple[str, ...]
     fail_on_warning: bool
@@ -107,11 +109,13 @@ def _load(path: Path, override: str | None) -> ApplicationConfig:
         path,
     )
     error_check = None if errors is None else _errors(errors, path)
+    workers = configured_workers(raw, path=path) if override is None else ()
     composition_check = (
         None
-        if app is None
+        if app is None and not workers
         else CompositionCheckConfig(
             app=app,
+            workers=workers,
             require_complete=_flag(composition, "require-complete", path),
             require_installed=tuple(required) if app == configured else (),
             fail_on_warning=fail_on == "warning",

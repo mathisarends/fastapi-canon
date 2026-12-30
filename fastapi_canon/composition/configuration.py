@@ -19,12 +19,10 @@ from fastapi_canon.routing import Gate, GateResult, declares_mcp
 from fastapi_canon.service import Service, as_service
 
 from .background import (
-    DEFAULT_GRACE_SECONDS,
     Background,
     BackgroundRun,
-    Worker,
+    GraceSeconds,
 )
-from .bundle import Bundle, project_bundle
 from .feature import (
     ErrorOptions,
     Feature,
@@ -49,14 +47,12 @@ type OverrideSource = Provider | Callable[[], Provider] | GateResult
 class Derivation:
     overrides: tuple[OverrideSource, ...] = ()
     declared: CompositionConfig | None = field(default=None, repr=False, compare=False)
-    worker: Worker | None = None
+    worker: bool = False
 
 
 @dataclass(frozen=True, slots=True, init=False)
 class CompositionConfig:
-    bundles: tuple[Bundle, ...]
     features: tuple[Feature, ...]
-    all_features: tuple[Feature, ...] = field(init=False, repr=False)
     errors: ErrorOptions
     router_factory: Callable[[], APIRouter] | None
     websocket: WebSocket | None
@@ -75,7 +71,7 @@ class CompositionConfig:
     middleware: tuple[Middleware, ...]
     outer_middleware: tuple[Middleware, ...]
     background: tuple[Background, ...]
-    workers: tuple[Worker, ...]
+    grace_seconds: GraceSeconds
     _derivation: Derivation
 
     @property
@@ -87,12 +83,8 @@ class CompositionConfig:
         return self._derivation.declared
 
     @property
-    def derived_worker(self) -> Worker | None:
-        return self._derivation.worker
-
-    @property
     def is_worker(self) -> bool:
-        return self._derivation.worker is not None
+        return self._derivation.worker
 
     @property
     def contract_source(self) -> CompositionConfig:
@@ -109,14 +101,14 @@ def owned_routers(
     composition: CompositionConfig,
 ) -> tuple[tuple[Feature, APIRouter], ...]:
     owned: list[tuple[Feature, APIRouter]] = []
-    for feature in composition.all_features:
+    for feature in composition.features:
         owned.extend((feature, router) for router in feature.routers)
     shared = composition.shared_websocket
     if shared is not None:
         host = shared.features[0]
         owned.extend(
             (feature, shared.router)
-            for feature in composition.all_features
+            for feature in composition.features
             if feature.name == host
         )
     return tuple(owned)
@@ -133,10 +125,10 @@ def extend_overrides(
         raw_source: object = source
         if isinstance(raw_source, Gate):
             raise FeatureConfigurationError(
-                f"Composition overrides contain gate {raw_source.name!r} without a "
+                f"Application overrides contain gate {raw_source.name!r} without a "
                 f"result. Pass {raw_source.name}.returning(value) instead."
             )
-    return unique_provider_sources((*existing, *sources), owner="Composition overrides")
+    return unique_provider_sources((*existing, *sources), owner="Application overrides")
 
 
 def gate_results(overrides: Sequence[OverrideSource]) -> tuple[GateResult, ...]:
@@ -150,20 +142,15 @@ def provider_overrides(
 
 
 def background_run(
-    composition: CompositionConfig,
-    *,
-    background: bool = True,
-    grace_seconds: float = DEFAULT_GRACE_SECONDS,
+    composition: CompositionConfig, *, background: bool = True
 ) -> BackgroundRun:
     raw_background: object = background
     if not isinstance(raw_background, bool):
         raise FeatureConfigurationError("background must be a bool")
-    worker = composition.derived_worker
-    if worker is None:
-        groups = composition.background if background else ()
-        return BackgroundRun(groups, grace_seconds)
-    groups = worker.background if background else ()
-    return BackgroundRun(groups, worker.grace_seconds, worker.leadership)
+    return BackgroundRun(
+        composition.background if background else (),
+        composition.grace_seconds,
+    )
 
 
 def declared_background(
@@ -173,48 +160,21 @@ def declared_background(
     return unique_instances(groups, Background, "background")
 
 
-def declared_workers(workers: Sequence[Worker]) -> tuple[Worker, ...]:
-    items = sequence_items(workers, "workers", kind="Worker")
-    declared = unique_instances(items, Worker, "workers")
-    names: set[str] = set()
-    for index, worker in enumerate(declared):
-        if worker.name in names:
-            raise FeatureConfigurationError(
-                f"workers[{index}] repeats the name {worker.name!r}"
-            )
-        names.add(worker.name)
-    return declared
-
-
-def as_worker[CompositionT: CompositionConfig](
-    composition: CompositionT, worker: Worker
+def without_routes[CompositionT: CompositionConfig](
+    composition: CompositionT,
 ) -> CompositionT:
-    declared = composition if composition.declared is None else composition.declared
-    derivation = replace(composition._derivation, declared=declared, worker=worker)
-    bundles = tuple(
-        project_bundle(item, feature_for_worker) for item in composition.bundles
+    derivation = replace(
+        composition._derivation,
+        declared=composition,
+        worker=True,
     )
     return replace(
         composition,
-        service=worker_service(composition.service, worker.name),
-        bundles=bundles,
         features=tuple(map(feature_for_worker, composition.features)),
         websocket=None,
         mcp=None,
         webrtc=None,
         _derivation=derivation,
-    )
-
-
-def named_worker(composition: CompositionConfig, name: str) -> Worker:
-    if composition.is_worker:
-        raise FeatureConfigurationError("A worker derives no further workers")
-    for worker in composition.workers:
-        if worker.name == name:
-            return worker
-    known = ", ".join(repr(worker.name) for worker in composition.workers) or "none"
-    raise FeatureConfigurationError(
-        f"The composition declares no worker {name!r}. Declared workers: {known}."
     )
 
 
@@ -235,15 +195,9 @@ def composition_service(
         return as_service(value)
     if logging is not None:
         raise FeatureConfigurationError(
-            "Composition requires service when logging is enabled"
+            "Application requires service when logging is enabled"
         )
     return None
-
-
-def worker_service(source: Service | None, value: str | Service) -> Service:
-    if source is not None and isinstance(value, str):
-        return replace(source, name=value)
-    return as_service(value)
 
 
 def error_options(value: ErrorOptions | None) -> ErrorOptions:
@@ -267,7 +221,7 @@ def requested_integrations(
 
 def require_enabled_integrations(composition: CompositionConfig) -> None:
     enabled = enabled_kinds(composition.all_integrations)
-    for feature in composition.all_features:
+    for feature in composition.features:
         for part in feature.all_integrations:
             kind = part.integration
             if integration_kind(kind) in enabled:
@@ -280,7 +234,7 @@ def require_enabled_integrations(composition: CompositionConfig) -> None:
             )
     if composition.mcp is not None or composition.declared is not None:
         return
-    for feature in composition.all_features:
+    for feature in composition.features:
         if declares_mcp(feature.routers):
             raise IntegrationError(
                 "canon.integrations.E001",

@@ -8,7 +8,7 @@ from jsonschema import Draft202012Validator
 
 from examples.canonical_errors.app import ProjectMissing, project_missing
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     ErrorOptions,
     Feature,
@@ -31,7 +31,7 @@ def test_feature_errors_cover_dependencies_before_http_and_stream_responses() ->
     for operation in inspect_app(app).operations:
         (error,) = operation.errors
         assert (error.code, error.origin) == ("missing", "feature")
-    other = Composition(features=[Feature(name="other", routers=[router])]).build(
+    other = Application(features=[Feature(name="other", routers=[router])]).build(
         FastAPI()
     )
     assert "404" not in other.openapi()["paths"]["/jobs"]["get"]["responses"]
@@ -44,7 +44,7 @@ def test_feature_responses_stay_local_under_a_shared_prefix() -> None:
     async def info() -> str:
         return "public"
 
-    app = Composition(
+    app = Application(
         prefix="/api",
         features=[
             Feature(name="jobs", routers=[router], raises=[missing]),
@@ -79,7 +79,7 @@ def test_inherited_stream_errors_match_terminal_contract(
     )(synchronous_events if synchronous else asynchronous_events)
     parent = Router(raises=[project_missing] if inheritance == "router" else ())
     parent.include_router(child, prefix="/nested")
-    app = Composition(
+    app = Application(
         features=[Feature(name="projects", routers=[parent])],
         errors=ErrorOptions(type_base="urn:inherited:problem"),
         router_factory=(
@@ -123,10 +123,10 @@ def test_inherited_stream_errors_stay_local_to_each_inclusion() -> None:
 
     protected = Router(raises=[project_missing])
     protected.include_router(child)
-    first = Composition(features=[Feature(name="projects", routers=[protected])]).build(
+    first = Application(features=[Feature(name="projects", routers=[protected])]).build(
         FastAPI()
     )
-    second = Composition(
+    second = Application(
         features=[Feature(name="projects", routers=[child], raises=[project_missing])]
     ).build(FastAPI())
 

@@ -7,16 +7,22 @@ from contextlib import contextmanager, suppress
 from importlib import import_module
 from pathlib import Path
 from traceback import walk_tb
-from typing import Any
+from typing import Any, NamedTuple
 
 from fastapi import FastAPI
 from pydantic import ValidationError
 
+from .composition import Application, Worker
 from .errors import ConfigurationError, MissingDependencyError
 
 _PACKAGE = Path(__file__).resolve().parent
 _STANDARD_LIBRARY = Path(sysconfig.get_path("stdlib"))
 _INSTALLED = frozenset({"site-packages", "dist-packages"})
+
+
+class Target(NamedTuple):
+    value: Any
+    created: bool
 
 
 @contextmanager
@@ -27,33 +33,38 @@ def open_application(
     close_factory: Callable[[FastAPI], Coroutine[Any, Any, None]] | None = None,
 ) -> Iterator[FastAPI]:
     with application_path(root):
-        value = resolve_reference(reference, root=root)
+        target = resolve_target(reference, root=root)
         with application_from(
-            value, reference, root=root, close_factory=close_factory
+            target, reference, root=root, close_factory=close_factory
         ) as app:
             yield app
 
 
 @contextmanager
 def application_from(
-    value: Any,
+    target: Target,
     reference: str,
     *,
     root: Path,
     close_factory: Callable[[FastAPI], Coroutine[Any, Any, None]] | None = None,
 ) -> Iterator[FastAPI]:
-    factory = callable(value) and not isinstance(value, FastAPI)
-    if factory:
-        value = _resolve_factory(value, reference, root=root)
+    value, created = target
+    if isinstance(value, Application):
+        value, created = _built(value, reference, root=root), True
+    if isinstance(value, Worker):
+        raise TypeError(
+            f"{reference} is a Worker. Start it with: "
+            f"fastapi-canon worker --app {reference}"
+        )
     if not isinstance(value, FastAPI):
         raise TypeError(
-            f"{reference} must resolve to a FastAPI application or a "
-            "zero-argument factory returning one"
+            f"{reference} must resolve to an Application, a FastAPI application or "
+            "a zero-argument factory returning one"
         )
     try:
         yield value
     finally:
-        if factory and close_factory is not None:
+        if created and close_factory is not None:
             try:
                 asyncio.run(close_factory(value))
             except (Exception, SystemExit) as error:  # noqa: BLE001 -- user-defined teardown can raise arbitrary errors
@@ -63,9 +74,22 @@ def application_from(
                 ) from None
 
 
-def load_reference(reference: str, *, root: Path) -> Any:
-    with application_path(root):
-        return resolve_reference(reference, root=root)
+def resolve_worker(reference: str, *, root: Path) -> Worker:
+    value, _ = resolve_target(reference, root=root)
+    if isinstance(value, Worker):
+        return value
+    kind = type(value).__name__
+    raise TypeError(
+        f"{reference} is not a Worker but {kind}. Serve an application with: "
+        f"fastapi-canon serve --app {reference}"
+    )
+
+
+def resolve_target(reference: str, *, root: Path) -> Target:
+    value = resolve_reference(reference, root=root)
+    if isinstance(value, FastAPI) or not callable(value):
+        return Target(value, created=False)
+    return Target(_resolve_factory(value, reference, root=root), created=True)
 
 
 def resolve_reference(reference: str, *, root: Path) -> Any:
@@ -110,6 +134,13 @@ def relative_location(path: Path, line: int, root: Path) -> str:
     with suppress(ValueError):
         path = path.relative_to(root.resolve(), walk_up=True)
     return f"{path.as_posix()}:{line}"
+
+
+def _built(application: Application, reference: str, *, root: Path) -> FastAPI:
+    try:
+        return application.build()
+    except (Exception, SystemExit) as error:  # noqa: BLE001 -- providers and integrations run application code
+        raise _load_error(f"Cannot build {reference!r}", error, root=root) from None
 
 
 def _resolve_factory(value: Any, reference: str, *, root: Path) -> Any:

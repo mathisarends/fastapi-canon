@@ -2,9 +2,9 @@ from fastapi import FastAPI
 
 from examples.showcase.features.catalog import feature as catalog_feature
 from examples.showcase.features.status import feature as status_feature
-from fastapi_canon import Composition, ErrorOptions
+from fastapi_canon import Application, ErrorOptions
 
-composition = Composition(
+composition = Application(
     features=(
         status_feature,
         catalog_feature,

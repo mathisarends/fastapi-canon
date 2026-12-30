@@ -7,7 +7,7 @@ from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
 from examples.sse.agent_runs import router as runs_router
-from fastapi_canon import Composition, ErrorOptions
+from fastapi_canon import Application, ErrorOptions
 from tests.fixtures.sse.models_app import router as models_router, updates
 
 lifecycles: dict[str, list[str]] = {}
@@ -88,7 +88,7 @@ app.include_router(parent)
 app.include_router(runs_router)
 app.include_router(models_router)
 app.include_router(updates)
-Composition(errors=ErrorOptions(type_base="urn:test:problems")).build(app)
+Application(errors=ErrorOptions(type_base="urn:test:problems")).build(app)
 
 
 @app.get("/health")

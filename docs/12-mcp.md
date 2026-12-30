@@ -9,7 +9,7 @@ Expose services to AI agents with your existing gates and errors. Install
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon import Application, Feature, Inject, Router
 from fastapi_canon.integrations import Mcp
 
 
@@ -40,10 +40,7 @@ portfolio_feature = Feature(
     providers=[PortfolioProvider],
 )
 
-app = Composition(
-    features=[portfolio_feature],
-    mcp=Mcp(),
-).build(FastAPI(title="Maximus"))
+app = Application("maximus", features=[portfolio_feature], mcp=Mcp())
 ```
 
 Agents call `portfolio_get_portfolio` at `/mcp`.

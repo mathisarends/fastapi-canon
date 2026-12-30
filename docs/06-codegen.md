@@ -27,7 +27,7 @@ package-name = "@example/projects"
 | --- | --- |
 | `transports = ["http", "sse"]` | Select transports (default all). |
 | `include-tags`, `include-operations` | Filter HTTP and SSE by both. |
-| `include-bundles = ["sales"]` | Select [bundles](05-composition.md#bundles) |
+| `include-features = ["sales"]` | Select [features](05-composition.md#features) |
 | `python-http-client = "httpx"` | HTTPX instead of HTTPX2 |
 | `unknown-fields = "keep"` | Resend undeclared Python fields unless forbidden |
 | `bindings = ["room_binding:BINDING"]` | [Typed socket sessions](websockets/05-sockets.md#configure-a-typescript-session) |
@@ -264,4 +264,4 @@ client-name = "KernelClient"
 
 ---
 
-Previous: [5. Composition](05-composition.md) · [Docs](README.md) · Next: [7. Error checking](07-error-checking.md)
+Previous: [5. Application](05-composition.md) · [Docs](README.md) · Next: [7. Error checking](07-error-checking.md)

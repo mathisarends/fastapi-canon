@@ -33,10 +33,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         ("inspect", "Describe an installed application composition"),
         ("explain", "Explain a built-in source, composition or generation diagnostic"),
         ("generate", "Export contracts and generate clients for selected targets"),
-        ("run", "Run background work from a standalone composition"),
         ("serve", "Serve the application with Uvicorn and its Canon logging"),
         ("skill", "Install the bundled fastapi-canon agent skill in your project"),
-        ("worker", "Run a worker that the application composition declares"),
+        ("worker", "Run the background work of a Worker"),
     )
     extensions = {
         point.name: point
@@ -72,10 +71,6 @@ def _describe(load: Callable[[], object]) -> str:
 
 
 def _run_command(command: str, remaining: Sequence[str]) -> int:
-    if command == "run":
-        from .worker import standalone  # noqa: PLC0415 -- load only the requested command
-
-        return standalone(remaining)
     if command == "serve":
         from .serve import main as serve_main  # noqa: PLC0415 -- load only the requested command
 

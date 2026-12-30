@@ -16,7 +16,7 @@ _MODULE = dedent(
     """
     from fastapi import FastAPI
 
-    from fastapi_canon import Composition, Feature, Router
+    from fastapi_canon import Application, Feature, Router
     from fastapi_canon.integrations import Logging
 
     router = Router(namespace="health")
@@ -34,7 +34,7 @@ _MODULE = dedent(
         return "pong"
 
 
-    composition = Composition(
+    composition = Application(
         service="shop-api",
         logging=Logging(stream="stderr"),
         features=[Feature(name="health", routers=[router])],
@@ -149,7 +149,7 @@ def _health(address: str) -> bytes:
     ("arguments", "message"),
     [
         pytest.param(["--app", "absent:app"], "absent", id="unknown-app"),
-        pytest.param(["--app", "shop:plain"], "Build a Composition", id="no-canon"),
+        pytest.param(["--app", "shop:plain"], "Build an Application", id="no-canon"),
     ],
 )
 def test_invalid_targets_exit_with_code_two(

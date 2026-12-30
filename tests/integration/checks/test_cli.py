@@ -32,7 +32,7 @@ def test_source_contract_gaps_and_runtime_error_mapping_are_distinct(
         dedent(f"""
 from pathlib import Path
 from fastapi import FastAPI
-from fastapi_canon import Router, Composition, Error, ErrorOptions, Feature
+from fastapi_canon import Router, Application, Error, ErrorOptions, Feature
 
 class Missing(Exception): pass
 missing = Error(error=Missing, status=404, code='missing', title='Missing')
@@ -53,7 +53,7 @@ feature = Feature(
     raises=[{"missing" if contract == "undeclared" else ""}],
 )
 app = FastAPI()
-Composition(
+Application(
     features=[feature], errors=ErrorOptions(type_base='urn:test:problem'),
 ).build(app)
 """),

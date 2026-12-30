@@ -54,8 +54,8 @@ def _served(
     project = tmp_path_factory.mktemp("project")
     (project / "timed.py").write_text(
         "from fastapi import FastAPI\n"
-        "from fastapi_canon import Composition\n"
-        "app = Composition().build(FastAPI())\n",
+        "from fastapi_canon import Application\n"
+        "app = Application().build(FastAPI())\n",
         encoding="utf-8",
     )
     monkeypatch.chdir(project)

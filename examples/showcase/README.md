@@ -50,7 +50,7 @@ engine:
 
 The [catalog router](features/catalog/router.py) declares `product_not_found`
 once for every operation under `/products/{product_id}`. Only reservations
-add `product_unavailable`. `Composition` collects the [mappings](features/catalog/errors.py)
+add `product_unavailable`. `Application` collects the [mappings](features/catalog/errors.py)
 and applies `ErrorOptions(type_base=...)` to all features.
 
 The router only validates HTTP input and calls `CatalogService`; it receives
@@ -58,7 +58,7 @@ that service through Dishka. `catalog/__init__.py` contributes the provider
 and router, with its declared errors, as one `Feature`, so removing the feature removes
 all of those pieces together.
 
-To turn a feature off, remove `catalog_feature` from `Composition` in `app.py`.
+To turn a feature off, remove `catalog_feature` from `Application` in `app.py`.
 Its routes and error definitions disappear together.
 
 The routes declare stable `operation_id` values for client generation. Export the

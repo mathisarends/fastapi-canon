@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import FastAPI, Path
 
-from fastapi_canon import Composition, Feature, Inject, Router, WebSocket
+from fastapi_canon import Application, Feature, Inject, Router, WebSocket
 from fastapi_canon.websockets import Socket
 
 members = Router(namespace="projects.members")
@@ -57,6 +57,6 @@ async def ready() -> str:
     return "ready"
 
 
-app = Composition(
+app = Application(
     features=[Feature(name="projects", routers=[projects, status])]
 ).build(FastAPI())

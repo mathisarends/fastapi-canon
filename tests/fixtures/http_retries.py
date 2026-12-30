@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import Body, FastAPI
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 
 tasks = Router(prefix="/tasks", namespace="tasks")
 
@@ -29,4 +29,4 @@ async def upload(
     return len(content)
 
 
-app = Composition(features=[Feature(name="tasks", routers=[tasks])]).build(FastAPI())
+app = Application(features=[Feature(name="tasks", routers=[tasks])]).build(FastAPI())

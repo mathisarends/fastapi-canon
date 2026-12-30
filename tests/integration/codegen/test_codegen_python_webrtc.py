@@ -9,7 +9,7 @@ import pytest
 from fastapi import FastAPI, WebSocket
 from starlette.responses import Response
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from fastapi_canon.integrations import Peer
@@ -240,7 +240,7 @@ async def test_python_webrtc_worker_can_be_yielded_directly_as_a_canon_peer(
                 yield peer
             released.set()
 
-        gateway = Composition(
+        gateway = Application(
             features=[Feature(name="gateway", routers=[router])],
         ).build(FastAPI())
         async with InMemorySocketFactory(gateway) as connect:

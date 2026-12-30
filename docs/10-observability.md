@@ -9,13 +9,13 @@ Trace requests, services and queries with OpenTelemetry. For logs, see
 from fastapi_canon.integrations import Logging, Telemetry
 from fastapi_canon.integrations.opentelemetry import console
 
-app = Composition(
-    service="projects",
+app = Application(
+    "projects",
     features=[projects],
     background=[jobs],
     logging=Logging(),
     telemetry=Telemetry(sdk=console()),
-).build(FastAPI())
+)
 ```
 
 | Boundary | Span |
@@ -60,11 +60,11 @@ tasks = Feature(
         Instrumentation(TaskService, expected=[CacheMiss]),
     ],
 )
-app = Composition(
-    service="tasks",
+app = Application(
+    "tasks",
     features=[tasks],
     telemetry=Telemetry(sdk=console()),
-).build(FastAPI())
+)
 ```
 
 - Listed classes get a span per public async method.
@@ -98,7 +98,7 @@ OTEL_METRICS_EXPORTER=otlp
 from fastapi_canon.integrations import Telemetry
 from fastapi_canon.integrations.opentelemetry import otlp
 
-composition = Composition(service="tasks", telemetry=Telemetry())
+application = Application("tasks", telemetry=Telemetry())
 
 # Or set the collector base URL in code.
 telemetry = Telemetry(sdk=otlp(endpoint="http://collector:4318"))

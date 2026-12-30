@@ -8,7 +8,7 @@ def test_core_and_mcp_declarations_do_not_load_fastmcp() -> None:
             sys.executable,
             "-I",
             "-c",
-            "import sys; from fastapi_canon import Composition, Feature; "
+            "import sys; from fastapi_canon import Application, Feature; "
             "from fastapi_canon.integrations import Mcp; "
             "from fastapi_canon.integrations.mcp import McpRoutes; "
             "assert not any(name == 'fastmcp' or name.startswith('fastmcp.') "

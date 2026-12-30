@@ -4,7 +4,7 @@ from typing import Literal
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 
 
 class Cat(BaseModel):
@@ -73,4 +73,4 @@ async def inspect(message: Payload) -> list[str]:
     return [message.model_dump_json(exclude_unset=True)]
 
 
-app = Composition(features=[Feature(name="animals", routers=[router])]).build(FastAPI())
+app = Application(features=[Feature(name="animals", routers=[router])]).build(FastAPI())

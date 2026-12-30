@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from fastapi_canon import CanonResponse, Composition, Error, Feature, Router
+from fastapi_canon import Application, CanonResponse, Error, Feature, Router
 
 
 class RecordingMissing(Exception):
@@ -35,6 +35,6 @@ async def title(recording_id: str) -> str:
     return recording_id
 
 
-app = Composition(features=[Feature(name="recordings", routers=[recordings])]).build(
+app = Application(features=[Feature(name="recordings", routers=[recordings])]).build(
     FastAPI()
 )

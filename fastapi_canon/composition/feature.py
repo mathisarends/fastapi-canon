@@ -205,7 +205,13 @@ def feature_for_worker(feature: Feature) -> Feature:
     return replace(feature, routers=(), mcp_mounts=())
 
 
-def validate_unique_feature_names(features: tuple[Feature, ...]) -> None:
+def declared_features(features: Sequence[Feature]) -> tuple[Feature, ...]:
+    declared = unique_instances(features, Feature, "features")
+    _validate_unique_names(declared)
+    return declared
+
+
+def _validate_unique_names(features: tuple[Feature, ...]) -> None:
     seen: dict[str, int] = {}
     for index, feature in enumerate(features):
         previous = seen.get(feature.name)

@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field, TypeAdapter
 
 from examples.sse.agent_runs import app
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integrations import Logging
@@ -161,7 +161,7 @@ def test_noop_serialization_preserves_wire_contract_and_generated_model(
     async def events() -> AsyncIterator[ContractEvent]:
         yield ContractEvent(**{"external-value": "ok", "secret": "s", "nullable": None})
 
-    application = Composition(
+    application = Application(
         features=[Feature(name="events", routers=[router])]
     ).build(FastAPI())
     contract = build_ir(export_schema(application))
@@ -229,7 +229,7 @@ async def test_disconnect_records_one_aborted_stream(
         yield Event(value="first")
         await asyncio.Event().wait()
 
-    application = Composition(
+    application = Application(
         service="stream",
         features=[Feature(name="session", routers=[router])],
         logging=Logging(),

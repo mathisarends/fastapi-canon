@@ -15,7 +15,7 @@ from mcp.types import Annotations, TextContent, ToolAnnotations
 from starlette.requests import HTTPConnection
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     Feature,
     Inject,
@@ -142,7 +142,7 @@ def application(
 ) -> FastAPI:
     feature = Feature(name="projects", routers=routers, providers=providers)
     options = Mcp(mask_error_details=True)
-    composition = Composition(features=[feature], mcp=options, **settings)
+    composition = Application(features=[feature], mcp=options, **settings)
     return composition.build(FastAPI(title="Workspace"))
 
 
@@ -415,7 +415,7 @@ async def test_gate_override_replaces_the_gate_for_tools() -> None:
     feature = Feature(
         name="projects", routers=[projects_router()], providers=[Services]
     )
-    composition = Composition(features=[feature], mcp=Mcp())
+    composition = Application(features=[feature], mcp=Mcp())
     app = composition.override(signed_in.returning(User("ada"))).build(FastAPI())
 
     assert await call(app, "projects_whoami", auth=None) == (False, "ada")
@@ -433,7 +433,7 @@ async def test_gates_run_without_providers() -> None:
         return user.name
 
     feature = Feature(name="visitors", routers=[router])
-    app = Composition(features=[feature], mcp=Mcp()).build(FastAPI())
+    app = Application(features=[feature], mcp=Mcp()).build(FastAPI())
 
     assert await call(app, "greet") == (False, "guest")
 
@@ -501,7 +501,7 @@ async def test_background_tool_without_gates_runs() -> None:
 
     feature = Feature(name="reports", routers=[router])
     options = Mcp(extensions=(TasksExtension(),))
-    app = Composition(features=[feature], mcp=options).build(FastAPI())
+    app = Application(features=[feature], mcp=options).build(FastAPI())
 
     async with connected(app) as client:
         result = await client.call_tool("reports_build", {"dataset": "q3"})
@@ -520,7 +520,7 @@ def test_background_tool_rejects_gates() -> None:
     options = Mcp(extensions=(TasksExtension(),))
 
     with pytest.raises(FeatureConfigurationError, match="runs in the background"):
-        Composition(features=[feature], mcp=options).build(FastAPI())
+        Application(features=[feature], mcp=options).build(FastAPI())
 
 
 def test_router_dependencies_are_rejected_above_operations() -> None:
@@ -571,14 +571,14 @@ def test_operations_need_the_integration() -> None:
     feature = Feature(name="projects", routers=[projects_router()])
 
     with pytest.raises(FeatureConfigurationError, match="declares MCP operations"):
-        Composition(features=[feature]).build(FastAPI())
+        Application(features=[feature]).build(FastAPI())
 
 
 def test_test_selection_builds_without_the_integration() -> None:
     feature = Feature(
         name="projects", routers=[projects_router()], providers=[Services]
     )
-    composition = Composition(features=[feature], mcp=Mcp())
+    composition = Application(features=[feature], mcp=Mcp())
 
     app = composition.for_test(features=["projects"], mcp=None).build(FastAPI())
 

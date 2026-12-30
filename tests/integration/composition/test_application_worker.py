@@ -17,9 +17,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fastapi_canon import (
+    Application,
     Background,
-    Bundle,
-    Composition,
     Error,
     Feature,
     Inject,
@@ -33,7 +32,8 @@ from fastapi_canon import (
 )
 from fastapi_canon.cli import main
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.integrations import Logging, Mcp, Peer, RequestLogging
+from fastapi_canon.integrations import Logging, Mcp, Peer
+from fastapi_canon.testing import running
 
 Owner = NewType("Owner", str)
 
@@ -71,8 +71,8 @@ def recording_job(started: list[str], name: str) -> Background:
     return background
 
 
-async def _settled(app: FastAPI) -> None:
-    async with asyncio.timeout(5), app.router.lifespan_context(app):
+async def _settled(process: FastAPI | Worker) -> None:
+    async with asyncio.timeout(5), running(process):
         for _ in range(10):
             await asyncio.sleep(0)
 
@@ -82,29 +82,23 @@ async def test_each_process_starts_only_its_groups() -> None:
     capacity, reaper, runner = (
         recording_job(started, name) for name in ("capacity", "reaper", "runner")
     )
-    composition = Composition(
-        background=[runner],
-        workers=[
-            Worker("scheduler", background=[reaper, capacity]),
-            Worker("probes"),
-        ],
-    )
+    application = Application(background=[runner])
+    scheduler = Worker("scheduler", background=[reaper, capacity])
     expected = [
-        (composition.build(FastAPI()), ["runner"]),
-        (composition.build(FastAPI(), background=False), []),
-        (composition.worker("scheduler"), ["reaper", "capacity"]),
-        (composition.worker("probes"), []),
+        (application.build(), ["runner"]),
+        (application.build(background=False), []),
+        (scheduler, ["reaper", "capacity"]),
+        (scheduler.build(), ["reaper", "capacity"]),
+        (Worker("idle"), []),
     ]
-    for app, names in expected:
+    for process, names in expected:
         started.clear()
-        await _settled(app)
+        await _settled(process)
         assert started == names
 
 
 def test_worker_without_routers_serves_no_schema_or_docs() -> None:
-    composition = Composition(workers=[Worker("processor")])
-
-    with TestClient(composition.worker("processor")) as client:
+    with TestClient(Worker("processor").build()) as client:
         for path in ("/openapi.json", "/docs", "/redoc"):
             assert client.get(path).status_code == 404
 
@@ -118,7 +112,7 @@ def test_worker_mounts_no_feature_routes_and_keeps_the_error_catalog() -> None:
         yield
 
     @asynccontextmanager
-    async def feature_lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+    async def feature_lifespan() -> AsyncGenerator[None]:
         entered.append("feature")
         yield
 
@@ -148,26 +142,21 @@ def test_worker_mounts_no_feature_routes_and_keeps_the_error_catalog() -> None:
     async def probe() -> None:
         raise TaskMissing
 
-    composition = Composition(
-        service=Service(name="api", version="1.4.2"),
+    shared = Feature(name="tasks", routers=[tasks], lifespan=feature_lifespan)
+    application = Application(
+        "api",
         prefix="/api",
-        bundles=[
-            Bundle(
-                name="core",
-                features=[
-                    Feature(name="tasks", routers=[tasks], lifespan=feature_lifespan)
-                ],
-            )
-        ],
+        features=[shared],
         websocket=WebSocket("/ws"),
         mcp=Mcp(),
-        workers=[Worker("scheduler", routers=[probes])],
     )
-    source = inspect_app(composition.build(FastAPI()))
+    source = inspect_app(application.build())
     assert source.operations and source.websockets and source.mcp_endpoints
 
-    app = composition.worker("scheduler")
-    assert app.title == "scheduler"
+    app = Worker(
+        Service(name="scheduler", version="1.4.2"), features=[shared], routers=[probes]
+    ).build()
+    assert (app.title, app.version) == ("scheduler", "1.4.2")
     assert app.openapi()["paths"].keys() == {"/probe"}
     description = inspect_app(app)
     assert description.service == Service(name="scheduler", version="1.4.2")
@@ -178,7 +167,7 @@ def test_worker_mounts_no_feature_routes_and_keeps_the_error_catalog() -> None:
 
     with TestClient(app) as client:
         assert entered == ["feature"]
-        assert client.get("/api/tasks/1").status_code == 404
+        assert client.get("/tasks/1").status_code == 404
         response = client.get("/probe")
     assert response.status_code == 404
     assert response.json()["code"] == "task_missing"
@@ -201,11 +190,11 @@ def test_worker_probe_injects_a_service_and_declares_a_feature_error() -> None:
     async def ready(broker: Inject[Broker]) -> None:
         await broker.ping()
 
-    composition = Composition(
+    app = Worker(
+        "scheduler",
         features=[Feature(name="broker", providers=[provider], raises=[not_ready])],
-        workers=[Worker("scheduler", routers=[health])],
-    )
-    app = composition.worker("scheduler")
+        routers=[health],
+    ).build()
 
     report = check_app(app)
     assert report.complete and not report.issues
@@ -216,31 +205,14 @@ def test_worker_probe_injects_a_service_and_declares_a_feature_error() -> None:
     assert response.json()["code"] == "service_not_ready"
 
 
-def test_worker_replaces_the_service_and_logs_under_its_name(
-    capsys: pytest.CaptureFixture[str],
-) -> None:
-    logs = Logging(requests=RequestLogging(exclude_success=["/tasks"]))
-    router = Router()
-
-    @router.get("/tasks")
-    async def tasks() -> list[str]:
-        return []
-
+def test_worker_logs_under_its_name(capsys: pytest.CaptureFixture[str]) -> None:
     probes = Router()
 
     @probes.get("/probe")
     async def probe() -> str:
         return "ok"
 
-    composition = Composition(
-        service="api",
-        logging=logs,
-        features=[Feature(name="tasks", routers=[router])],
-        workers=[Worker("scheduler", routers=[probes])],
-    )
-    app = composition.worker("scheduler")
-    assert app.openapi()["paths"].keys() == {"/probe"}
-    assert {operation.path for operation in inspect_app(app).operations} <= {"/probe"}
+    app = Worker("scheduler", logging=Logging(), routers=[probes]).build()
     assert check_app(app).issues == ()
     with TestClient(app) as client:
         client.get("/probe")
@@ -248,30 +220,22 @@ def test_worker_replaces_the_service_and_logs_under_its_name(
     assert {record["service"] for record in records} == {"scheduler"}
 
 
-@pytest.mark.parametrize("root", [False, True])
-def test_worker_accepts_providers_that_build_on_a_gate_value(root: bool) -> None:
-    router = Router(requires=() if root else signed_in)
+async def test_worker_accepts_providers_that_build_on_a_gate_value() -> None:
+    router = Router(requires=signed_in)
 
     @router.get("/me")
     async def me(owner: Inject[Owner]) -> str:
         return owner
 
-    composition = Composition(
-        features=[
-            Feature(name="accounts", routers=[router], providers=[OwnerProvider])
-        ],
-        router_factory=lambda: Router(requires=signed_in if root else ()),
-        workers=[Worker("scheduler")],
-    )
-    report = composition.check(FastAPI())
-    assert not report.has_errors
-    assert ("workers.scheduler", "passed") in {
-        (check.name, check.status) for check in report.checks
-    }
-    composition.override(signed_in.returning(Account())).worker("scheduler")
+    accounts = Feature(name="accounts", routers=[router], providers=[OwnerProvider])
+    worker = Worker("scheduler", features=[accounts])
+    assert not worker.check().has_errors
+    for derived in (worker, worker.override(signed_in.returning(Account()))):
+        async with running(derived) as services, services.request(Account()) as scope:
+            assert await scope.get(Owner) == "ada"
 
 
-def test_one_check_covers_the_application_and_its_workers() -> None:
+def test_check_covers_the_probes_of_a_worker() -> None:
     class Broker:
         pass
 
@@ -281,65 +245,37 @@ def test_one_check_covers_the_application_and_its_workers() -> None:
     async def ready(broker: Inject[Broker]) -> None:
         pass
 
-    composition = Composition(
-        features=[Feature(name="runs")],
-        workers=[Worker("scheduler"), Worker("runner", routers=[health])],
-    )
-    api = composition.build(FastAPI())
-    for report in (composition.check(FastAPI()), check_app(api)):
-        results = {check.name: check.status for check in report.checks}
-        assert results["workers.scheduler"] == "passed"
-        assert results["workers.runner"] == "failed"
-        (issue,) = report.issues
-        assert issue.message.startswith("Worker 'runner': ")
-        assert "Broker" in issue.message
+    worker = Worker("runner", routers=[health])
+    (issue,) = worker.check().issues
+    assert "Broker" in issue.message
     with pytest.raises(ConfigurationError, match="Broker"):
-        composition.worker("runner")
-    assert "workers.runner" not in {
-        check.name for check in check_app(composition.worker("scheduler")).checks
-    }
+        worker.build()
 
 
-def test_worker_checks_the_dependencies_of_its_own_groups() -> None:
-    started: list[str] = []
-    valid = recording_job(started, "valid")
-    invalid = Background()
+async def test_worker_checks_the_dependencies_of_its_jobs() -> None:
+    jobs = Background()
 
-    @invalid.listener()
+    @jobs.listener()
     async def listen(missing: Inject[float]) -> None:
         pass
 
-    composition = Composition(
-        workers=[
-            Worker("one", background=[valid]),
-            Worker("two", background=[invalid]),
-        ],
-    )
-    report = composition.check(FastAPI())
-    results = {check.name: check.status for check in report.checks}
-    assert (results["workers.one"], results["workers.two"]) == ("passed", "failed")
-    composition.worker("one")
+    worker = Worker("runner", background=[jobs])
+    (issue,) = worker.check().issues
+    assert "listen" in issue.message and "float" in issue.message
     with pytest.raises(ConfigurationError, match="listen"):
-        composition.worker("two")
-
-
-def test_workers_are_declared_once_and_found_by_name() -> None:
-    with pytest.raises(ConfigurationError, match=r"workers\[1\] repeats.*'scheduler'"):
-        Composition(workers=[Worker("scheduler"), Worker("scheduler")])
-    composition = Composition(workers=[Worker("scheduler")])
-    with pytest.raises(ConfigurationError, match=r"no worker 'runner'.*'scheduler'"):
-        composition.worker("runner")
+        worker.build()
+    with pytest.raises(ConfigurationError, match="listen"):
+        async with running(worker):
+            pytest.fail("a missing service must fail startup")
 
 
 async def test_one_group_can_run_in_several_processes() -> None:
     started: list[str] = []
     cache = recording_job(started, "cache")
-    composition = Composition(
-        background=[cache], workers=[Worker("scheduler", background=[cache])]
-    )
-    for app in (composition.build(FastAPI()), composition.worker("scheduler")):
+    application = Application(background=[cache])
+    for process in (application.build(), Worker("scheduler", background=[cache])):
         started.clear()
-        await _settled(app)
+        await _settled(process)
         assert started == ["cache"]
 
 
@@ -358,14 +294,14 @@ def test_worker_background_must_be_a_sequence_of_groups(background: object) -> N
 
 def test_build_takes_a_switch_instead_of_groups() -> None:
     with pytest.raises(ConfigurationError, match="background must be a bool"):
-        Composition().build(FastAPI(), background=[Background()])  # type: ignore[arg-type]  # invalid input under test
+        Application().build(FastAPI(), background=[Background()])  # type: ignore[arg-type]  # invalid input under test
 
 
-async def test_worker_combines_with_for_test_and_override_in_both_orders() -> None:
+async def test_override_replaces_a_service_in_a_copy_of_the_worker() -> None:
     results: list[str] = []
-    runner = Background()
+    jobs = Background()
 
-    @runner.every(seconds=60)
+    @jobs.every(seconds=60)
     async def run(name: Inject[str]) -> None:
         results.append(name)
 
@@ -373,28 +309,24 @@ async def test_worker_combines_with_for_test_and_override_in_both_orders() -> No
     original.provide(lambda: "original", provides=str)
     fake = Provider(scope=Scope.APP)
     fake.provide(lambda: "fake", provides=str)
-    composition = Composition(
-        features=[
-            Feature(name="runs", providers=[original]),
-            Feature(name="reports"),
-        ],
-        workers=[Worker("worker", background=[runner])],
+    probes = Router()
+    worker = Worker(
+        "runner",
+        features=[Feature(name="runs", providers=[original])],
+        background=[jobs],
+        routers=[probes],
     )
-    for derived in (
-        composition.for_test(features=["runs"]).override(fake),
-        composition.override(fake).for_test(features=["runs"]),
-    ):
-        results.clear()
-        app = derived.worker("worker")
-        assert inspect_app(app).service == Service(name="worker")
-        await _settled(app)
-        assert results == ["fake"]
+    overridden = worker.override(fake)
+    assert (overridden.name, overridden.routers) == ("runner", (probes,))
+    for process in (overridden, overridden.build(), worker):
+        await _settled(process)
+    assert results == ["fake", "fake", "original"]
 
 
 def test_failed_listener_stops_the_process_after_an_orderly_shutdown() -> None:
     history: list[str] = []
     background = Background()
-    running, stopping, flushing = asyncio.Event(), asyncio.Event(), asyncio.Event()
+    delivering, stopping, flushing = asyncio.Event(), asyncio.Event(), asyncio.Event()
 
     class Services(Provider):
         @provide(scope=Scope.APP)
@@ -409,7 +341,7 @@ def test_failed_listener_stops_the_process_after_an_orderly_shutdown() -> None:
         history.append("flushed")
 
     @asynccontextmanager
-    async def lifespan(_app: FastAPI) -> AsyncGenerator[None]:
+    async def lifespan() -> AsyncGenerator[None]:
         task = asyncio.create_task(flush())
         yield
         flushing.set()
@@ -418,7 +350,7 @@ def test_failed_listener_stops_the_process_after_an_orderly_shutdown() -> None:
 
     @background.every(seconds=60)
     async def deliver() -> None:
-        running.set()
+        delivering.set()
         await stopping.wait()
         history.append("delivery finished")
 
@@ -433,14 +365,11 @@ def test_failed_listener_stops_the_process_after_an_orderly_shutdown() -> None:
 
     @background.listener()
     async def listen(service: Inject[str]) -> None:
-        await running.wait()
+        await delivering.wait()
         raise RuntimeError("disconnected")
 
     feature = Feature(name="runs", providers=[Services], lifespan=lifespan)
-    composition = Composition(
-        features=[feature], workers=[Worker("worker", background=[background])]
-    )
-    app = composition.worker("worker")
+    app = Worker("worker", features=[feature], background=[background]).build()
 
     async def serve() -> None:
         async with asyncio.timeout(5):
@@ -467,11 +396,10 @@ _WORKER_MODULE = dedent(
     from contextlib import asynccontextmanager
 
     from dishka import Provider, Scope
-    from fastapi import FastAPI
 
-    from fastapi_canon import Background, Composition, Feature, Inject, Worker
+    from fastapi_canon import Background, Feature, Inject, Worker
 
-    listeners, broken = Background(), Background()
+    listeners = Background()
 
 
     async def connection():
@@ -488,25 +416,18 @@ _WORKER_MODULE = dedent(
         raise RuntimeError("broker disconnected")
 
 
-    @broken.listener()
-    async def unresolvable(value: Inject[float]) -> None:
-        pass
-
-
     @asynccontextmanager
-    async def lifespan(_app):
+    async def lifespan():
         yield
         print("feature stopped", flush=True)
 
 
-    composition = Composition(
-        features=[
-            Feature(name="runs", providers=[services], lifespan=lifespan)
-        ],
-        background=[broken],
-        workers=[Worker("worker", background=[listeners])],
+    worker = Worker(
+        "worker",
+        features=[Feature(name="runs", providers=[services], lifespan=lifespan)],
+        background=[listeners],
     )
-    app = composition.worker("worker")
+    app = worker.build()
     """
 )
 
@@ -531,9 +452,7 @@ _BUSY_WORKER_MODULE = dedent(
     """
     import asyncio
 
-    from fastapi import FastAPI
-
-    from fastapi_canon import Background, Composition, Feature, Worker
+    from fastapi_canon import Background, Worker
 
     jobs = Background()
     stopping = asyncio.Event()
@@ -557,9 +476,7 @@ _BUSY_WORKER_MODULE = dedent(
             print("delivery released", flush=True)
 
 
-    composition = Composition(workers=[Worker("worker", background=[jobs])])
-    app = composition.worker("worker")
-    api = composition.build(FastAPI())
+    app = Worker("worker", background=[jobs]).build()
     """
 )
 
@@ -608,9 +525,9 @@ _PROBED_WORKER_MODULE = dedent(
     import asyncio
     from contextlib import asynccontextmanager
 
-    from fastapi import APIRouter, FastAPI
+    from fastapi import APIRouter
 
-    from fastapi_canon import Background, Composition, Feature, Worker
+    from fastapi_canon import Background, Feature, Worker
 
     listeners = Background()
     probing, stopping = asyncio.Event(), asyncio.Event()
@@ -629,7 +546,7 @@ _PROBED_WORKER_MODULE = dedent(
 
 
     @asynccontextmanager
-    async def feature_lifespan(_app):
+    async def feature_lifespan():
         task = asyncio.create_task(flush())
         yield
         stopping.set()
@@ -649,12 +566,9 @@ _PROBED_WORKER_MODULE = dedent(
 
 
     feature = Feature(name="runs", lifespan=feature_lifespan)
-    composition = Composition(
-        features=[feature],
-        workers=[Worker("worker", background=[listeners], routers=[probes])],
-    )
-    app = composition.worker("worker")
-    api = composition.build(FastAPI())
+    app = Worker(
+        "worker", features=[feature], background=[listeners], routers=[probes]
+    ).build()
     """
 )
 
@@ -698,9 +612,8 @@ def test_cli_checks_and_inspects_a_worker_app(
     monkeypatch.chdir(tmp_path)
     monkeypatch.syspath_prepend(tmp_path)
     app = ["--app", "checked_worker:app"]
-    assert main(["check", "composition", *app, "--require-complete"]) == 0
-    target = ["--composition", "checked_worker:composition"]
-    assert main(["check", "composition", *target]) == 1
+    for target in (app, ["--app", "checked_worker:worker"]):
+        assert main(["check", "composition", *target, "--require-complete"]) == 0
     capsys.readouterr()
     assert main(["inspect", *app, "--format", "json"]) == 0
     snapshot = json.loads(capsys.readouterr().out)

@@ -16,7 +16,7 @@ from collections.abc import AsyncIterator
 
 from fastapi import Depends
 from fastapi_canon import Router, Error, Feature, Inject
-from fastapi_canon import Composition, WebSocket
+from fastapi_canon import Application, WebSocket
 
 class Missing(Exception):
     pass
@@ -448,33 +448,33 @@ RAISING = "WebSocket(raises=[missing])"
 @pytest.mark.parametrize(
     "declarations, expected",
     [
-        (f"Composition(features=[feature], websocket={RAISING})", []),
+        (f"Application(features=[feature], websocket={RAISING})", []),
         (
-            f"socket = {RAISING}\nComposition(features=[feature], websocket=socket)",
+            f"socket = {RAISING}\nApplication(features=[feature], websocket=socket)",
             [],
         ),
         (
             "def create(settings):\n"
-            f"    return Composition(features=[feature], websocket={RAISING})",
+            f"    return Application(features=[feature], websocket={RAISING})",
             [],
         ),
         (
-            f"Composition(features=[feature], websocket={RAISING})\n"
-            f"Composition(features=[], websocket={RAISING})",
+            f"Application(features=[feature], websocket={RAISING})\n"
+            f"Application(features=[], websocket={RAISING})",
             [],
         ),
         (
-            f"Composition(features=[feature], websocket={RAISING})\n"
-            "Composition(features=[])",
+            f"Application(features=[feature], websocket={RAISING})\n"
+            "Application(features=[])",
             ["CAN001"],
         ),
-        ('Composition(features=[feature], websocket=WebSocket("/a"))', ["CAN001"]),
-        ("Composition(features=[feature], websocket=None)", ["CAN001"]),
+        ('Application(features=[feature], websocket=WebSocket("/a"))', ["CAN001"]),
+        ("Application(features=[feature], websocket=None)", ["CAN001"]),
         ("Router(raises=[missing], include=[channel])", []),
         ('Router(websocket=WebSocket("/a", raises=[missing]), include=[channel])', []),
         (
             'Router(websocket=WebSocket("/a"), include=[channel])\n'
-            f"Composition(features=[feature], websocket={RAISING})",
+            f"Application(features=[feature], websocket={RAISING})",
             ["CAN001"],
         ),
     ],
@@ -504,12 +504,12 @@ def test_operations_inherit_the_errors_of_their_connection(
     "declarations",
     [
         f"def settings(): return {RAISING}\n"
-        "Composition(features=[feature], websocket=settings())",
+        "Application(features=[feature], websocket=settings())",
         "def create(socket):\n"
-        "    return Composition(features=[feature], websocket=socket)",
+        "    return Application(features=[feature], websocket=socket)",
         'options = {"raises": [missing]}\n'
-        "Composition(features=[feature], websocket=WebSocket(**options))",
-        "options = {}\nComposition(features=[feature], **options)",
+        "Application(features=[feature], websocket=WebSocket(**options))",
+        "options = {}\nApplication(features=[feature], **options)",
         "def settings(): return WebSocket()\n"
         "Router(websocket=settings(), include=[channel])",
     ],
@@ -529,8 +529,8 @@ def test_compositions_of_other_modules_share_their_connection_errors(
     (tmp_path / "assembly.py").write_text(
         "import api\n"
         "from api import missing\n"
-        "from fastapi_canon import Composition, WebSocket\n"
-        "app = Composition(\n"
+        "from fastapi_canon import Application, WebSocket\n"
+        "app = Application(\n"
         "    features=[api.feature], websocket=WebSocket(raises=[missing])\n"
         ")\n",
         encoding="utf-8",

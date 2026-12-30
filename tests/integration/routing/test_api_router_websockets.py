@@ -10,7 +10,7 @@ from starlette.routing import WebSocketRoute
 from starlette.testclient import WebSocketDenialResponse, WebSocketTestSession
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     Feature,
     Inject,
@@ -94,7 +94,7 @@ def test_gates_admit_each_connection_before_accepting_it(kind: str) -> None:
         async def frames(user: Inject[User]) -> AsyncIterator[bytes]:
             yield user.name.encode()
 
-    app = Composition(features=[Feature(name="me", routers=[router])]).build(FastAPI())
+    app = Application(features=[Feature(name="me", routers=[router])]).build(FastAPI())
 
     with TestClient(app) as client:
         with (
@@ -138,7 +138,7 @@ def test_one_error_declaration_answers_http_and_rejects_the_handshake() -> None:
     async def frames(user: Inject[User]) -> AsyncIterator[bytes]:
         yield user.name.encode()
 
-    app = Composition(features=[Feature(name="me", routers=[router])]).build(FastAPI())
+    app = Application(features=[Feature(name="me", routers=[router])]).build(FastAPI())
 
     with TestClient(app) as client:
         problem = client.get("/me/name")
@@ -167,7 +167,7 @@ def test_every_declared_status_denies_the_handshake_or_closes_the_connection(
         yield user.name.encode()
         raise Unknown
 
-    app = Composition(features=[Feature(name="me", routers=[router])]).build(FastAPI())
+    app = Application(features=[Feature(name="me", routers=[router])]).build(FastAPI())
     with TestClient(app) as client:
         with (
             pytest.raises(WebSocketDenialResponse) as denied,
@@ -204,7 +204,7 @@ def test_mount_gates_are_preserved_through_router_inclusion(
         parent.include_router(wrapper)
     else:
         parent.include_router(child)
-    app = Composition(features=[Feature(name="users", routers=[parent])]).build(
+    app = Application(features=[Feature(name="users", routers=[parent])]).build(
         FastAPI()
     )
 
@@ -258,7 +258,7 @@ def test_unprotected_constructor_routes_cannot_be_installed() -> None:
     app = FastAPI()
     routes = tuple(app.routes)
     with pytest.raises(ConfigurationError, match="cannot inherit Canon gates"):
-        Composition(features=[Feature(name="users", routers=[router])]).build(app)
+        Application(features=[Feature(name="users", routers=[router])]).build(app)
     assert tuple(app.routes) == routes
 
 
@@ -267,7 +267,7 @@ def test_late_native_child_routes_cannot_bypass_gates() -> None:
     parent.socket("/protected")(anonymous)
     child = APIRouter()
     parent.include_router(child)
-    app = Composition(features=[Feature(name="users", routers=[parent])]).build(
+    app = Application(features=[Feature(name="users", routers=[parent])]).build(
         FastAPI()
     )
     calls: list[str] = []
@@ -292,14 +292,14 @@ def test_late_native_child_routes_cannot_bypass_gates() -> None:
 def test_check_leaves_feature_router_reusable_without_gates() -> None:
     child = Router()
     feature = Feature(name="chat", routers=[child])
-    protected = Composition(
+    protected = Application(
         features=[feature],
         router_factory=lambda: Router(requires=signed_in),
     )
     assert not protected.check(FastAPI()).has_errors
 
     child.websocket("/chat")(native)
-    assert not Composition(features=[feature]).check(FastAPI()).has_errors
+    assert not Application(features=[feature]).check(FastAPI()).has_errors
     assert protected.check(FastAPI()).has_errors
 
 
@@ -307,7 +307,7 @@ def test_late_nested_channel_still_requires_parent_authentication() -> None:
     grandchild = Router()
     parent = Router(requires=signed_in, include=[Router(include=[grandchild])])
     grandchild.socket("/anonymous")(anonymous)
-    app = Composition(features=[Feature(name="chat", routers=[parent])]).build(
+    app = Application(features=[Feature(name="chat", routers=[parent])]).build(
         FastAPI()
     )
     with TestClient(app) as client:

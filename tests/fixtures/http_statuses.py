@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 from fastapi import Depends, FastAPI, HTTPException
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router
+from fastapi_canon import Application, Error, ErrorOptions, Feature, Router
 
 
 class ReportMissing(Exception):
@@ -57,7 +57,7 @@ async def events(status: int) -> AsyncIterator[int]:
     yield status
 
 
-app = Composition(
+app = Application(
     features=[Feature(name="reports", routers=[router])],
     errors=ErrorOptions(type_base="https://api.example.com/problems"),
 ).build(FastAPI())

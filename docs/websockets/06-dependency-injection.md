@@ -33,7 +33,7 @@ Clients only send `title`.
 
 ## Dishka
 
-`Composition` uses Dishka automatically. Prepare a value once per connection when
+`Application` uses Dishka automatically. Prepare a value once per connection when
 several calls need it:
 
 ```python

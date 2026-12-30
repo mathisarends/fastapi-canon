@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     ErrorOptions,
     Feature,
@@ -78,7 +78,7 @@ feature = Feature(name="projects", routers=[router])
 
 
 def create_app() -> FastAPI:
-    return Composition(
+    return Application(
         features=(feature,),
         errors=ErrorOptions(type_base="https://api.example.com/problems"),
     ).build(FastAPI(title="Projects"))

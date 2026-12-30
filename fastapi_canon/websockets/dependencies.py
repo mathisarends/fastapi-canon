@@ -34,7 +34,7 @@ class EmptyResolver(DependencyResolver):
     async def resolve[DependencyT](self, dependency: type[DependencyT]) -> DependencyT:
         raise ContainerUnavailableError(
             f"Injecting {dependency!r} needs a container. "
-            "Build the application with Composition(...).build(app)."
+            "Build the application with Application(...).build(app)."
         )
 
 

@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from examples.logging_workspace.api import app as orders_api
-from fastapi_canon import Composition, Feature, Router, Service
+from fastapi_canon import Application, Feature, Router, Service
 from fastapi_canon.integrations import Logging, RequestLogging
 
 
@@ -99,7 +99,7 @@ def test_packages_share_the_request_and_keep_their_logger_names(
         logging.getLogger("gateway_vendor").info("private")
         return order_id
 
-    with TestClient(Composition(service=service, logging=logs).build(app)) as client:
+    with TestClient(Application(service=service, logging=logs).build(app)) as client:
         response = client.get("/orders/123?query=private")
     assert gateway.getEffectiveLevel() == previous
     output = capsys.readouterr()
@@ -157,7 +157,7 @@ def test_websocket_middleware_and_routes_share_one_id_per_connection(
     app = FastAPI()
     app.add_middleware(ObserveConnections)
     app.add_api_websocket_route("/chat", chat)
-    Composition(
+    Application(
         service="api",
         features=[Feature(name="orders", routers=[router])],
         logging=Logging(),
@@ -196,7 +196,7 @@ def test_disabled_access_records_keep_request_and_connection_context(
         logger.info("orders.counted")
         return 0
 
-    app = Composition(
+    app = Application(
         service="api",
         features=[Feature(name="orders", routers=[router])],
         logging=Logging(requests=RequestLogging(enabled=False)),

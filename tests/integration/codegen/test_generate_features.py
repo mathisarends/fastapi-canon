@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 
-from fastapi_canon import Bundle, Composition, Feature, Router, WebSocket
+from fastapi_canon import Application, Feature, Router, WebSocket
 from fastapi_canon.codegen import GenerationError
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
@@ -28,15 +28,12 @@ def create_app() -> FastAPI:
     async def ping() -> str:
         return "pong"
 
-    sales = Bundle(name="sales", features=[Feature(name="orders", routers=[public])])
-    admin = Bundle(
-        name="admin",
-        features=[Feature(name="reports", routers=[internal, channel])],
-    )
-    return Composition(bundles=[sales, admin]).build(FastAPI())
+    orders_feature = Feature(name="sales", routers=[public])
+    reports_feature = Feature(name="admin", routers=[internal, channel])
+    return Application(features=[orders_feature, reports_feature]).build(FastAPI())
 
 
-def test_each_sdk_uses_its_own_bundle_contract_online_and_offline(
+def test_each_sdk_uses_its_own_feature_contract_online_and_offline(
     tmp_path: Path,
 ) -> None:
     path = _project(tmp_path)
@@ -54,13 +51,13 @@ def test_each_sdk_uses_its_own_bundle_contract_online_and_offline(
         step.status == "current" for step in generate(config, offline=True, check=True)
     )
 
-    (tmp_path / "contracts/bundles/web.json").unlink()
+    (tmp_path / "contracts/features/web.json").unlink()
     assert generate(config, check=True)[0].status == "drift"
     with pytest.raises(GenerationError, match="without --offline"):
         generate(config, offline=True)
 
 
-def test_sdk_rejects_stale_or_unknown_bundle_selection(tmp_path: Path) -> None:
+def test_sdk_rejects_stale_or_unknown_feature_selection(tmp_path: Path) -> None:
     path = _project(tmp_path)
     generate(load_config(path))
     path.write_text(
@@ -68,19 +65,19 @@ def test_sdk_rejects_stale_or_unknown_bundle_selection(tmp_path: Path) -> None:
     )
     with pytest.raises(GenerationError, match="without --offline"):
         generate(load_config(path), offline=True)
-    with pytest.raises(ValueError, match="Unknown bundle 'unknown'"):
+    with pytest.raises(ValueError, match="Unknown feature 'unknown'"):
         generate(load_config(path))
 
 
 @pytest.mark.parametrize(
     "names", ['"sales"', "[]", '[" "]', '["sales", "sales"]', "[1]"]
 )
-def test_sdk_rejects_invalid_bundle_lists(tmp_path: Path, names: str) -> None:
+def test_sdk_rejects_invalid_feature_lists(tmp_path: Path, names: str) -> None:
     path = _project(tmp_path)
     path.write_text(
         path.read_text(encoding="utf-8").replace('["sales"]', names), encoding="utf-8"
     )
-    with pytest.raises(ConfigurationError, match="include-bundles"):
+    with pytest.raises(ConfigurationError, match="include-features"):
         load_config(path)
 
 
@@ -95,13 +92,13 @@ app = "{__name__}:create_app"
 generator = "app-sdk"
 language = "typescript"
 output = "web"
-include-bundles = ["sales"]
+include-features = ["sales"]
 
 [codegen.targets.admin]
 generator = "app-sdk"
 language = "python"
 output = "admin"
-include-bundles = ["admin"]
+include-features = ["admin"]
 """,
         encoding="utf-8",
     )

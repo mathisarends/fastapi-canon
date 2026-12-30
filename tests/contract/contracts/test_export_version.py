@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from openapi_spec_validator import OpenAPIV31SpecValidator
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Router, export_contracts
+from fastapi_canon import Application, Feature, Router, export_contracts
 from fastapi_canon.codegen.openapi import validate_contract
 from fastapi_canon.contracts import ContractSelection
 
@@ -35,7 +35,7 @@ def exported(app: FastAPI, *, stream: str = "") -> dict[str, Any]:
             yield Item(name="first")
 
     feature = Feature(name="items", routers=[router])
-    document = export_contracts(Composition(features=[feature]).build(app)).openapi
+    document = export_contracts(Application(features=[feature]).build(app)).openapi
     assert document is not None
     return document
 
@@ -71,7 +71,7 @@ def test_selected_routes_decide_the_version(path: str, version: str) -> None:
         yield Item(name="first")
 
     feature = Feature(name="items", routers=[router])
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build(FastAPI())
 
     selected = export_contracts(app, selection=ContractSelection(paths=(path,)))
 

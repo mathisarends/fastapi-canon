@@ -6,7 +6,7 @@ import pytest
 from dishka import Provider, Scope
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Application, Feature
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Telemetry
 
@@ -37,7 +37,7 @@ async def test_shutdown_runs_once_after_lifespans_and_container_close() -> None:
         yield
         events.append("feature")
 
-    app = Composition(
+    app = Application(
         features=[
             Feature(
                 name="work",
@@ -65,7 +65,7 @@ async def test_shutdown_runs_when_a_feature_lifespan_fails_during_startup() -> N
         fail_startup()
         yield
 
-    app = Composition(
+    app = Application(
         features=[
             Feature(
                 name="work", providers=[_resource_provider(events)], lifespan=failing
@@ -84,7 +84,7 @@ async def test_shutdown_runs_when_a_feature_lifespan_fails_during_startup() -> N
 def test_shutdown_runs_before_a_build_error_propagates() -> None:
     events: list[str] = []
     provider = _resource_provider(events)
-    composition = Composition(
+    composition = Application(
         features=[
             Feature(name="first", providers=[provider]),
             Feature(name="second", providers=[lambda: provider]),
@@ -100,7 +100,7 @@ def test_shutdown_runs_before_a_build_error_propagates() -> None:
 
 def test_check_and_a_never_started_app_do_not_shut_down() -> None:
     events: list[str] = []
-    composition = Composition(telemetry=_telemetry(events))
+    composition = Application(telemetry=_telemetry(events))
 
     composition.check(FastAPI())
     composition.build(FastAPI())
@@ -111,10 +111,10 @@ def test_check_and_a_never_started_app_do_not_shut_down() -> None:
 def test_failed_rebuild_keeps_the_installed_application_running() -> None:
     events: list[str] = []
     telemetry = _telemetry(events)
-    app = Composition(telemetry=telemetry).build(FastAPI())
+    app = Application(telemetry=telemetry).build(FastAPI())
 
     with pytest.raises(FeatureConfigurationError, match="different composition"):
-        Composition(telemetry=telemetry, request_logging=True).build(app)
+        Application(telemetry=telemetry, request_logging=True).build(app)
 
     assert events == []
 

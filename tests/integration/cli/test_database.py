@@ -48,14 +48,14 @@ def test_offline_tables_include_schema_owners_outside_the_worker(
     (tmp_path / "offline_worker.py").write_text(
         "from fastapi import FastAPI\n"
         "from sqlalchemy import Column, ForeignKey, Integer, MetaData, Table\n"
-        "from fastapi_canon import Composition, Feature\n"
+        "from fastapi_canon import Application, Feature\n"
         "from fastapi_canon.integrations import Database\n"
         "users = Table('users', MetaData(), Column('id', Integer, primary_key=True))\n"
         "jobs = Table('jobs', MetaData(), Column('owner', Integer, ForeignKey('users.id')))\n"
         "accounts = Feature(name='accounts', tables=[users])\n"
         "worker = Feature(name='worker', tables=[jobs])\n"
         "db = Database(url='sqlite:///unused.db', schema_features=[worker, accounts])\n"
-        "app = Composition(features=[worker], database=db).build(FastAPI())\n",
+        "app = Application(features=[worker], database=db).build(FastAPI())\n",
         encoding="utf-8",
     )
     assert main(["tables"]) == 0
@@ -117,7 +117,7 @@ def test_app_factory_lists_qualified_tables_without_connecting(
     (tmp_path / "schema_app.py").write_text(
         "from fastapi import FastAPI\n"
         "from sqlalchemy import Column, ForeignKey, Integer, MetaData, Table\n"
-        "from fastapi_canon import Composition, Feature\n"
+        "from fastapi_canon import Application, Feature\n"
         "from fastapi_canon.integrations import Database\n"
         'metadata = MetaData(schema="main")\n'
         'parent = Table("parent", metadata, Column("id", Integer, primary_key=True))\n'
@@ -126,7 +126,7 @@ def test_app_factory_lists_qualified_tables_without_connecting(
         f"database = Database(url={'sqlite:///' + str(tmp_path / 'fk.db')!r})\n"
         "def create_app():\n"
         "    feature = Feature(name='family', tables=[parent, child])\n"
-        "    return Composition(features=[feature], database=database).build(FastAPI())\n"
+        "    return Application(features=[feature], database=database).build(FastAPI())\n"
         "plain = FastAPI()\n",
         encoding="utf-8",
     )
@@ -140,7 +140,7 @@ def test_app_factory_lists_qualified_tables_without_connecting(
     assert main([*args, "--database", "schema_app:database", "tables"]) == 2
     assert "No tables declared" in capsys.readouterr().err
     assert main([*args, "--app", "schema_app:plain", "tables"]) == 2
-    assert "Composition enables one" in capsys.readouterr().err
+    assert "enables one Database" in capsys.readouterr().err
     assert not (tmp_path / "fk.db").exists()
 
 

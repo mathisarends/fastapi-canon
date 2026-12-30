@@ -6,7 +6,7 @@ from fastapi import Depends, FastAPI, HTTPException, Query
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import BaseModel, Field
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 
 
 class RunStarted(BaseModel):
@@ -82,7 +82,7 @@ def health() -> dict[str, str]:
     return {"status": "ok"}
 
 
-composition = Composition(
+composition = Application(
     features=(Feature(name="agent_runs", routers=[router, health_router]),),
 )
 app = composition.build(FastAPI(title="Agent runs", version="0.0.1"))

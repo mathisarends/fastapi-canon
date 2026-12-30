@@ -2,7 +2,7 @@ import pytest
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Application, Feature
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Mcp
 
@@ -19,7 +19,7 @@ def test_http_routes_cannot_shadow_mcp(path: str, on_app: bool) -> None:
 
     if on_app:
         app.include_router(router)
-    composition = Composition(
+    composition = Application(
         features=[] if on_app else [Feature(name="conflict", routers=[router])],
         mcp=Mcp(),
     )
@@ -41,7 +41,7 @@ def test_conflicts_include_router_factory_prefixes() -> None:
     async def conflict() -> str:
         return "wrong endpoint"
 
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="conflict", routers=[router])],
         router_factory=lambda: APIRouter(prefix="/api"),
         mcp=Mcp(path="/v1/mcp"),
@@ -56,7 +56,7 @@ def test_existing_parent_mount_cannot_shadow_mcp() -> None:
     app.mount("/", FastAPI())
 
     with pytest.raises(FeatureConfigurationError, match=r"MCP path.*conflicts"):
-        Composition(mcp=Mcp()).build(app)
+        Application(mcp=Mcp()).build(app)
 
 
 def test_another_http_method_cannot_block_the_slashless_mcp_redirect() -> None:
@@ -66,7 +66,7 @@ def test_another_http_method_cannot_block_the_slashless_mcp_redirect() -> None:
     async def conflict() -> str:
         return "wrong endpoint"
 
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="conflict", routers=[router])],
         mcp=Mcp(),
     )
@@ -82,7 +82,7 @@ def test_neighboring_http_route_remains_accessible() -> None:
     async def status() -> str:
         return "ready"
 
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="status", routers=[router])],
         mcp=Mcp(),
     )

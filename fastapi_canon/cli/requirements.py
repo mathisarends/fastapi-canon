@@ -1,22 +1,17 @@
 import sys
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from importlib.util import find_spec
 from itertools import chain
 from pathlib import Path
 
-from fastapi import FastAPI
-
 from fastapi_canon.checks import Component, read_components
-from fastapi_canon.composition import check_app, installed_components
 from fastapi_canon.diagnostics import CheckIssue, CheckReport, CheckResult
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.targets import relative_location
 
 _CHECK = "composition.installed"
 _HINTS = {
-    "Feature": (
-        "Add it to Composition(features=[...]) or to an installed Bundle, or delete it."
-    ),
+    "Feature": "Add it to features= of an Application or Worker, or delete it.",
     "Router": (
         "Pass it to routers= of an installed Feature or to include= of an installed "
         "router, or delete it."
@@ -24,21 +19,10 @@ _HINTS = {
 }
 
 
-def check_application(
-    app: FastAPI, packages: Sequence[str], *, target: str, root: Path
+def check_components(
+    components: Iterable[object], packages: Sequence[str], *, target: str, root: Path
 ) -> CheckReport:
-    report = check_app(app)
-    if not packages:
-        return report
-    required = _check_components(app, packages, target=target, root=root)
-    return CheckReport(
-        (*report.issues, *required.issues), (*report.checks, *required.checks)
-    )
-
-
-def _check_components(
-    app: FastAPI, packages: Sequence[str], *, target: str, root: Path
-) -> CheckReport:
+    installed = set(map(id, components))
     declared: dict[str, Component] = {}
     empty: list[str] = []
     for package in packages:
@@ -46,7 +30,6 @@ def _check_components(
         declared.update((item.qualified_name, item) for item in components)
         if not components:
             empty.append(package)
-    installed = {id(item) for item in installed_components(app)}
     missing = [
         item for item in declared.values() if id(_loaded_value(item)) not in installed
     ]

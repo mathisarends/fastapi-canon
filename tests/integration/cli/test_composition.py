@@ -15,12 +15,12 @@ def application_module(tmp_path: Path) -> Path:
     (tmp_path / "diagnostic_app.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import Composition, Error, Feature, Router
+        from fastapi_canon import Application, Error, Feature, Router
 
         invalid = Error(error=ValueError, status=422, code="invalid_input", detail=str)
         router = Router(prefix="/projects", raises=[invalid])
         router.get("/{project_id}", operation_id="projects.get")(lambda project_id: project_id)
-        composition = Composition(features=(Feature(name="projects", routers=[router]),))
+        composition = Application(features=(Feature(name="projects", routers=[router]),))
 
         def create_app():
             return composition.build(FastAPI())
@@ -76,7 +76,7 @@ def test_cli_inspect_lists_every_websocket_path_and_late_methods(
     (tmp_path / "websocket_app.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import Composition, Feature, Router, WebSocket
+        from fastapi_canon import Application, Feature, Router, WebSocket
 
         from collections.abc import AsyncIterator
 
@@ -121,7 +121,7 @@ def test_cli_inspect_lists_every_websocket_path_and_late_methods(
         async def archive() -> str:
             return "archived"
 
-        composition = Composition(
+        composition = Application(
             features=[feature],
             router_factory=lambda: Router(prefix="/api"),
         )
@@ -222,7 +222,7 @@ def test_cli_inspect_lists_ports_without_loading_adapters_of_disabled_telemetry(
         dedent("""
         from dishka import Provider, Scope
         from fastapi import FastAPI
-        from fastapi_canon import Composition, Feature
+        from fastapi_canon import Application, Feature
         from fastapi_canon.integrations import Telemetry
 
         class Quotes:
@@ -231,7 +231,7 @@ def test_cli_inspect_lists_ports_without_loading_adapters_of_disabled_telemetry(
 
         ports = Provider(scope=Scope.APP)
         ports.provide(Quotes)
-        app = Composition(
+        app = Application(
             features=[Feature(name="trading", providers=[ports])],
             telemetry=Telemetry.disabled(),
         ).build(FastAPI())
@@ -263,7 +263,7 @@ def test_cli_check_warning_exit_policy(
             "fastapi_canon",
             "check",
             "composition",
-            "--composition",
+            "--app",
             "diagnostic_app:composition",
             "--format",
             "json",
@@ -288,12 +288,12 @@ def test_cli_check_reports_a_conflict_before_application_installation(
 ) -> None:
     (tmp_path / "invalid_app.py").write_text(
         dedent("""
-        from fastapi_canon import Composition, Feature, Router
+        from fastapi_canon import Application, Feature, Router
         first = Router()
         second = Router()
         first.get("/first", operation_id="duplicate")(lambda: "first")
         second.get("/second", operation_id="duplicate")(lambda: "second")
-        composition = Composition(features=(Feature(name="first", routers=[first]), Feature(name="second", routers=[second])))
+        composition = Application(features=(Feature(name="first", routers=[first]), Feature(name="second", routers=[second])))
     """),
         encoding="utf-8",
     )
@@ -304,7 +304,7 @@ def test_cli_check_reports_a_conflict_before_application_installation(
             "fastapi_canon",
             "check",
             "composition",
-            "--composition",
+            "--app",
             "invalid_app:composition",
             "--format",
             "json",
@@ -326,7 +326,7 @@ def test_cli_check_reports_a_conflict_before_application_installation(
 
 @pytest.mark.parametrize(
     "target",
-    [["--composition", "downloads:composition"], ["--app", "downloads:app"]],
+    [["--app", "downloads:composition"], ["--app", "downloads:app"]],
     ids=["preflight", "installed"],
 )
 def test_cli_warns_about_a_raw_get_with_no_documented_content(
@@ -335,7 +335,7 @@ def test_cli_warns_about_a_raw_get_with_no_documented_content(
     (tmp_path / "downloads.py").write_text(
         dedent("""
         from fastapi import APIRouter, FastAPI, Response
-        from fastapi_canon import Router, CanonResponse, Composition, Feature
+        from fastapi_canon import Router, CanonResponse, Application, Feature
 
         def download() -> Response:
             raise AssertionError("the check must not run the handler")
@@ -356,7 +356,7 @@ def test_cli_warns_about_a_raw_get_with_no_documented_content(
         router.include_router(native, prefix="/files", default_response_class=Response)
         router.get("/empty", operation_id="files.empty", response=CanonResponse.empty(status=200))(download)
         router.get("/binary", operation_id="files.binary", response=CanonResponse.binary("application/pdf"))(download)
-        composition = Composition(features=[Feature(name="files", routers=[router])])
+        composition = Application(features=[Feature(name="files", routers=[router])])
         app = composition.build(FastAPI())
         """),
         encoding="utf-8",
@@ -405,7 +405,7 @@ def _check_owned_target(
         from pathlib import Path
         from dishka import Provider, Scope, provide
         from fastapi import FastAPI
-        from fastapi_canon import Composition, Feature, check_app
+        from fastapi_canon import Application, Feature, check_app
         from fastapi_canon.integration import Integration
 
         def record(event):
@@ -437,7 +437,7 @@ def _check_owned_target(
 
         def create_app(cleanup=Cleanup):
             feature = Feature(name="test", providers=[Resources()])
-            app = Composition(features=[feature], integrations=[cleanup()]).build(
+            app = Application(features=[feature], integrations=[cleanup()]).build(
                 FastAPI(lifespan=lifespan)
             )
             assert asyncio.run(app.state.dishka_container.get(str)) == "available"
@@ -518,11 +518,11 @@ def test_cli_reports_factory_cleanup_failures_after_releasing_resources(
 def test_cli_rejects_apps_without_a_composition(tmp_path: Path) -> None:
     result, log = _check_owned_target(tmp_path, "bare")
     assert result.returncode == 2, result.stdout + result.stderr
-    assert "Build a Composition" in _report(result)["error"]
+    assert "Build an Application" in _report(result)["error"]
     assert log.read_text().splitlines() == []
 
 
-def test_cli_rejects_targets_without_an_installed_composition(
+def test_cli_inspects_an_application_like_its_built_app(
     application_module: Path,
 ) -> None:
     result = subprocess.run(
@@ -542,8 +542,10 @@ def test_cli_rejects_targets_without_an_installed_composition(
         timeout=30,
         check=False,
     )
-    assert result.returncode == 2
-    assert "FastAPI application" in json.loads(result.stdout)["error"]
+    assert result.returncode == 0, result.stderr
+    assert [item["name"] for item in json.loads(result.stdout)["features"]] == [
+        "projects"
+    ]
 
 
 def _check_collisions(
@@ -552,7 +554,7 @@ def _check_collisions(
     (tmp_path / "collision.py").write_text(
         dedent(f"""
         from collections.abc import AsyncIterator
-        from fastapi_canon import Router, Composition, Feature
+        from fastapi_canon import Router, Application, Feature
 
         first = Router(namespace={namespace!r}, prefix="/projects")
         second = Router(namespace={namespace!r}, prefix="/archive")
@@ -564,7 +566,7 @@ def _check_collisions(
             yield "updated"
         parent = Router(namespace="ignored", prefix="/v1")
         parent.include_router(second)
-        composition = Composition(features=[
+        composition = Application(features=[
             Feature(name="projects", routers=[first]),
             Feature(name="archive", routers=[parent]),
         ])
@@ -578,7 +580,7 @@ def _check_collisions(
             "fastapi_canon",
             "check",
             "composition",
-            "--composition",
+            "--app",
             "collision:composition",
             "--format",
             output_format,
@@ -647,10 +649,10 @@ def test_cli_checks_configured_applications_in_separate_processes(
     (clean / "diagnostic_app.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import Composition
+        from fastapi_canon import Application
 
         def create_app():
-            return Composition().build(FastAPI())
+            return Application().build(FastAPI())
         """),
         encoding="utf-8",
     )
@@ -758,7 +760,7 @@ def test_invalid_pyproject_check_returns_a_json_diagnostic(
 @pytest.mark.parametrize(
     "target",
     [
-        pytest.param(["--composition", "opaque_app:composition"], id="composition"),
+        pytest.param(["--app", "opaque_app:composition"], id="composition"),
         pytest.param(["--app", "opaque_app:create_app"], id="app"),
     ],
 )
@@ -800,7 +802,7 @@ def test_cli_accepts_sockets_with_complete_checks(
     (tmp_path / "socket_app.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import Composition, Feature, Inject, Router
+        from fastapi_canon import Application, Feature, Inject, Router
         from fastapi_canon.websockets import Socket
 
         router = Router(namespace="things")
@@ -810,7 +812,7 @@ def test_cli_accepts_sockets_with_complete_checks(
             await socket.send("x")
 
         feature = Feature(name="things", routers=[router])
-        app = Composition(features=[feature]).build(FastAPI())
+        app = Application(features=[feature]).build(FastAPI())
         """),
         encoding="utf-8",
     )
@@ -828,7 +830,7 @@ def test_cli_prints_why_a_check_is_skipped(
     (tmp_path / "blocked_app.py").write_text(
         dedent("""
         from dishka import Provider, Scope
-        from fastapi_canon import Composition, Feature
+        from fastapi_canon import Application, Feature
 
         class Broken(Provider):
             scope = Scope.APP
@@ -838,13 +840,13 @@ def test_cli_prints_why_a_check_is_skipped(
 
         provider = Broken()
         provider.provide(build)
-        composition = Composition(features=[Feature(name="a", providers=[provider])])
+        composition = Application(features=[Feature(name="a", providers=[provider])])
         """),
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path)
 
-    assert main(["--composition", "blocked_app:composition"]) == 1
+    assert main(["--app", "blocked_app:composition"]) == 1
     assert (
         "providers.lifespan: skipped (Did not pass: providers)\n"
         in capsys.readouterr().out
@@ -858,7 +860,7 @@ def _write_opaque_app(directory: Path) -> None:
 
         from fastapi import APIRouter, FastAPI
         from fastapi.routing import APIRoute
-        from fastapi_canon import Composition, Feature, Inject
+        from fastapi_canon import Application, Feature, Inject
 
         class OpaqueRoute(APIRoute):
             def __init__(self, path, endpoint, **options):
@@ -873,7 +875,7 @@ def _write_opaque_app(directory: Path) -> None:
         async def messages(service: Inject[int]) -> str:
             return "message"
 
-        composition = Composition(features=[Feature(name="projects", routers=[router])])
+        composition = Application(features=[Feature(name="projects", routers=[router])])
 
         def create_app():
             return composition.build(FastAPI())
@@ -887,7 +889,7 @@ def _inspect_gated_app(tmp_path: Path, output: str) -> str:
         dedent("""
         from fastapi import FastAPI
         from fastapi_canon import (
-            Composition, Error, Feature, Router, WebSocket, authenticated
+            Application, Error, Feature, Router, WebSocket, authenticated
         )
 
         class LoginRequired(Exception): ...
@@ -914,7 +916,7 @@ def _inspect_gated_app(tmp_path: Path, output: str) -> str:
             return "message"
 
         sessions.include_router(chat)
-        app = Composition(features=[
+        app = Application(features=[
             Feature(name="sessions", routers=[sessions]),
             Feature(name="llm", routers=[options]),
         ]).build(FastAPI())
@@ -979,7 +981,7 @@ def _inspect_mcp_app(tmp_path: Path, output: str) -> str:
     (tmp_path / "mcp_app.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import Composition, Error, Feature, Router, gate
+        from fastapi_canon import Application, Error, Feature, Router, gate
         from fastapi_canon.integrations import Mcp
 
         class RoomMissing(Exception): ...
@@ -996,7 +998,7 @@ def _inspect_mcp_app(tmp_path: Path, output: str) -> str:
         async def play(room: str) -> str:
             return room
 
-        app = Composition(
+        app = Application(
             features=[Feature(name="rooms", routers=[rooms])], mcp=Mcp()
         ).build(FastAPI())
         """),
@@ -1101,13 +1103,13 @@ def test_runtime_failure_during_app_analysis_has_a_safe_json_report(
     (tmp_path / "broken_state.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import Composition
+        from fastapi_canon import Application
 
         class State:
             def __getattr__(self, name):
                 raise RuntimeError("private-runtime-value")
 
-        app = Composition().build(FastAPI())
+        app = Application().build(FastAPI())
         app.state = State()
         """),
         encoding="utf-8",
@@ -1123,7 +1125,7 @@ def test_unserializable_finding_returns_a_json_error(tmp_path: Path) -> None:
     (tmp_path / "broken_report.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import Composition
+        from fastapi_canon import Application
         from fastapi_canon.diagnostics import CheckIssue
         from fastapi_canon.integration import Integration
 
@@ -1134,7 +1136,7 @@ def test_unserializable_finding_returns_a_json_error(tmp_path: Path) -> None:
                     severity="warning", locations=(object(),),
                 ))
 
-        app = Composition(integrations=[BrokenReport()]).build(FastAPI())
+        app = Application(integrations=[BrokenReport()]).build(FastAPI())
         """),
         encoding="utf-8",
     )

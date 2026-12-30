@@ -7,7 +7,7 @@ from dishka import AsyncContainer, DependencyKey, Provider, Scope
 from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 
-from fastapi_canon import Composition, Feature, export_contracts
+from fastapi_canon import Application, Feature, export_contracts
 from fastapi_canon.diagnostics import CheckIssue, CheckResult
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
@@ -65,7 +65,7 @@ class Greeting:
 
 
 def test_enabled_integration_receives_feature_parts_providers_and_installer() -> None:
-    app = Composition(
+    app = Application(
         features=[
             Feature(name="first", integrations=[Greeting("ada")]),
             Feature(
@@ -111,7 +111,7 @@ def test_integration_failures_are_reported_before_installation(
     features: list[Feature], integrations: list[Integration], code: str
 ) -> None:
     app = FastAPI()
-    composition = Composition(features=features, integrations=integrations)
+    composition = Application(features=features, integrations=integrations)
 
     report = composition.check(app)
 
@@ -123,7 +123,7 @@ def test_integration_failures_are_reported_before_installation(
 
 def test_an_integration_type_is_enabled_once() -> None:
     with pytest.raises(FeatureConfigurationError, match="enables Greetings again"):
-        Composition(integrations=[Greetings(), Greetings(path="/other")])
+        Application(integrations=[Greetings(), Greetings(path="/other")])
 
 
 @dataclass(frozen=True, slots=True)
@@ -175,11 +175,11 @@ def _route_feature() -> Feature:
 def test_attached_route_contributes_its_contract_and_dependency_check() -> None:
     names = Provider(scope=Scope.APP)
     names.provide(lambda: Names(), provides=Names)
-    satisfied = Composition(
+    satisfied = Application(
         features=[_route_feature(), Feature(name="names", providers=[names])]
     )
 
-    missing = Composition(features=[_route_feature()]).check(FastAPI())
+    missing = Application(features=[_route_feature()]).check(FastAPI())
     report = satisfied.check(FastAPI())
     app = satisfied.build(FastAPI())
 

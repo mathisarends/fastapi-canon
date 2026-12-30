@@ -10,13 +10,11 @@ from fastapi_canon.errors import ConfigurationError
 @pytest.mark.parametrize(
     ("values", "error", "message"),
     [
-        ({}, ConfigurationError, "needs features, bundles or paths"),
-        ({"bundles": ()}, ConfigurationError, "unique Bundle"),
-        ({"bundles": ("sales", "sales")}, ConfigurationError, "unique Bundle"),
-        ({"bundles": "sales"}, TypeError, "tuple of Bundle"),
-        ({"bundles": (42,)}, TypeError, "Bundle objects or names"),
+        ({}, ConfigurationError, "needs features or paths"),
         ({"features": ()}, ConfigurationError, "unique Feature"),
-        ({"features": ("browser",)}, TypeError, "Feature objects, not names"),
+        ({"features": ("sales", "sales")}, ConfigurationError, "unique Feature"),
+        ({"features": "sales"}, TypeError, "tuple of Feature objects or names"),
+        ({"features": (42,)}, TypeError, "Feature objects or names"),
         ({"paths": ()}, ConfigurationError, "unique registered"),
         ({"paths": ("relative",)}, ConfigurationError, "absolute registered"),
         ({"paths": ("/ws", "/ws")}, ConfigurationError, "unique registered"),
@@ -38,5 +36,5 @@ def test_selection_rejects_duplicate_feature_identity() -> None:
 
 
 def test_selection_rejects_a_single_feature_instead_of_a_tuple() -> None:
-    with pytest.raises(TypeError, match="tuple of Feature objects, not one"):
+    with pytest.raises(TypeError, match="tuple of Feature objects or names"):
         ContractSelection(features=Feature(name="browser"))  # type: ignore[arg-type]  # Single feature instead of a sequence under test.

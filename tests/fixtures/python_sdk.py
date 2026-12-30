@@ -7,7 +7,7 @@ from fastapi import Body, FastAPI, Header, Query, Request, Response
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from fastapi_canon import Composition, Error, Feature, Router, gate
+from fastapi_canon import Application, Error, Feature, Router, gate
 
 
 class Note(BaseModel):
@@ -133,6 +133,6 @@ async def internal() -> bool:
     return True
 
 
-app = Composition(features=[Feature(name="transfer", routers=[router])]).build(
+app = Application(features=[Feature(name="transfer", routers=[router])]).build(
     FastAPI()
 )

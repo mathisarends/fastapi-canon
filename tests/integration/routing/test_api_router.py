@@ -16,8 +16,8 @@ from starlette.testclient import WebSocketDenialResponse
 from starlette.types import Message
 
 from fastapi_canon import (
+    Application,
     CanonResponse,
-    Composition,
     Error,
     Feature,
     Inject,
@@ -58,7 +58,7 @@ MISSING_PROJECT = Error(
 
 def composed(router: Router, *, prefix: str = "") -> FastAPI:
     feature = Feature(name="projects", routers=[router])
-    return Composition(prefix=prefix, features=[feature]).build(FastAPI())
+    return Application(prefix=prefix, features=[feature]).build(FastAPI())
 
 
 def projects_app(
@@ -68,7 +68,7 @@ def projects_app(
     early = Feature(name="projects", routers=[router]) if feature_first else None
     declare(router)
     feature = early or Feature(name="projects", routers=[router])
-    return feature, Composition(features=[feature]).build(FastAPI())
+    return feature, Application(features=[feature]).build(FastAPI())
 
 
 @pytest.mark.parametrize("feature_first", [False, True])
@@ -152,7 +152,7 @@ def test_composed_channels_resolve_services_and_close_their_scopes(
     async def read(store: Inject[Store]) -> int:
         return store.identifier
 
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="stores", routers=[router], providers=[Stores()])]
     )
     app = FastAPI()
@@ -194,7 +194,7 @@ def test_websocket_preflight_accepts_gate_values_without_providers() -> None:
     async def read(data: Inject[Rename], connection: Inject[Connection]) -> str:
         return f"{data.title}:{connection.path}"
 
-    composition = Composition(features=[Feature(name="stores", routers=[router])])
+    composition = Application(features=[Feature(name="stores", routers=[router])])
     app = FastAPI()
     report = composition.check(app)
     assert report.complete and not report.has_errors
@@ -220,7 +220,7 @@ def test_nested_routers_preserve_order_contracts_and_composition_prefix() -> Non
     variable.get("/{name}", operation_id="by_name")(lambda name: name)
     users = Router(prefix="/users", include=[fixed, variable], tags=["lookup"])
     app_routes = Router(include=[users], tags=["public"])
-    composition = Composition(
+    composition = Application(
         prefix="/api/v1", features=[Feature(name="people", routers=[app_routes])]
     )
     app = composition.for_test(features=["people"]).build(FastAPI())
@@ -236,12 +236,12 @@ def test_nested_routers_preserve_order_contracts_and_composition_prefix() -> Non
 @pytest.mark.parametrize("prefix", ["api", "/api/", "/"])
 def test_invalid_composition_prefix(prefix: str) -> None:
     with pytest.raises(FeatureConfigurationError, match="prefix"):
-        Composition(prefix=prefix)
+        Application(prefix=prefix)
 
 
 def test_composition_rejects_competing_router_configuration() -> None:
     with pytest.raises(FeatureConfigurationError, match="prefix or router_factory"):
-        Composition(prefix="/api", router_factory=Router)
+        Application(prefix="/api", router_factory=Router)
 
 
 def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
@@ -261,7 +261,7 @@ def test_composed_channels_share_one_connection_and_keep_path_context() -> None:
         websocket=WebSocket("/{project_id}/session"),
         include=[projects, tasks],
     )
-    app = Composition(features=[Feature(name="projects", routers=[router])]).build(
+    app = Application(features=[Feature(name="projects", routers=[router])]).build(
         FastAPI()
     )
 
@@ -306,7 +306,7 @@ def test_mounting_snapshots_and_reuses_a_router_at_different_paths() -> None:
         name="late",
         routers=[Router(websocket=WebSocket("/second"), include=[source])],
     )
-    app = Composition(features=[early, late]).build(FastAPI())
+    app = Application(features=[early, late]).build(FastAPI())
 
     async def scenario() -> tuple[dict[str, Any], dict[str, Any]]:
         async with _connection(app, "/first") as (incoming, outgoing):
@@ -365,7 +365,7 @@ def test_nested_channel_errors_are_collected_and_do_not_close_the_connection() -
 
     parent = Router(prefix="/api")
     parent.include_router(router)
-    app = Composition(features=[Feature(name="projects", routers=[parent])]).build(
+    app = Application(features=[Feature(name="projects", routers=[parent])]).build(
         FastAPI()
     )
 
@@ -515,7 +515,7 @@ def test_sse_serializes_events_and_sends_terminal_completion() -> None:
     async def events(project_id: str) -> AsyncIterator[Rename]:
         yield Rename(title=project_id)
 
-    app = Composition(features=[Feature(name="projects", routers=[router])]).build(
+    app = Application(features=[Feature(name="projects", routers=[router])]).build(
         FastAPI()
     )
     with TestClient(app) as client:
@@ -546,7 +546,7 @@ def test_sse_raises_registers_terminal_errors() -> None:
         yield "first"
         raise MissingProject("private failure")
 
-    app = Composition(features=[Feature(name="projects", routers=[router])]).build(
+    app = Application(features=[Feature(name="projects", routers=[router])]).build(
         FastAPI()
     )
     with TestClient(app) as client:
@@ -569,7 +569,7 @@ def test_post_stream_keeps_its_event_source_response_subclass() -> None:
     async def renames(request: Rename) -> AsyncIterator[Rename | ServerSentEvent]:
         yield ServerSentEvent(data=request, event="renamed", id="1")
 
-    app = Composition(features=[Feature(name="projects", routers=[router])]).build(
+    app = Application(features=[Feature(name="projects", routers=[router])]).build(
         FastAPI()
     )
     with TestClient(app) as client:
@@ -635,7 +635,7 @@ def test_binary_streams_and_typed_sockets_are_declared_on_the_router() -> None:
     async def rename(message: Rename, store: Inject[Store]) -> Rename:
         return Rename(title=f"{message.title} ({store.identifier})")
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="projects", routers=[router], providers=[Stores()])]
     ).build(FastAPI())
 
@@ -700,7 +700,7 @@ def test_separate_websocket_urls_and_shared_http_urls_remain_reachable() -> None
         await websocket.send_text("native")
         await websocket.receive()
 
-    composition = Composition(
+    composition = Application(
         features=[
             Feature(name="one", routers=[first]),
             Feature(name="two", routers=[second]),
@@ -984,7 +984,7 @@ async def test_routers_of_a_feature_share_the_application_connection() -> None:
     async def rename(title: str) -> str:
         return title
 
-    app = Composition(
+    app = Application(
         prefix="/api", features=[Feature(name="workspace", routers=[tasks, projects])]
     ).build(FastAPI())
 

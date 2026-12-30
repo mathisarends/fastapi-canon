@@ -1,7 +1,7 @@
 # Choose a transaction boundary
 
 Import `Database` from `fastapi_canon.integrations`. Pair
-`Feature(tables=[ProjectRow])` with `Composition(database=Database(url=...))`.
+`Feature(tables=[ProjectRow])` with `Application(database=Database(url=...))`.
 Inject `AsyncSession` into repositories. The request commits on success and
 rolls back when an exception escapes.
 
@@ -13,8 +13,8 @@ to inspect declared tables offline.
   `services: Inject[Scoped[T]]` and use `async with services.open() as service:`.
   Calls inside the block share a transaction. Exit before yielding or waiting for input.
 
-Run a `Background` group in the API with `Composition(background=[group])` or in its own
-process with `Composition(workers=[Worker("scheduler", background=[group])])` and
-`fastapi-canon worker scheduler`. Events, periodic runs and queue items each get a fresh
+Run a `Background` group in the API with `Application(background=[group])` or in its own
+process with `Worker("scheduler", features=[...], background=[group])` and
+`fastapi-canon worker --app module:scheduler`. Events, periodic runs and queue items each get a fresh
 REQUEST scope. Listeners use APP scope. Pass business IDs explicitly, since handlers have
 no HTTP identity.

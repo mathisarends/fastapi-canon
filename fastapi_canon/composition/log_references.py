@@ -12,22 +12,18 @@ from .operations import declared_endpoint, http_routes, websocket_routes
 
 def check_references(composition: CompositionConfig, *routers: APIRouter) -> None:
     config = composition.logging
-    assert config is not None
+    if config is None:
+        return
     references = [
         item for item in config.requests.exclude_success if not isinstance(item, str)
     ]
-    if references:
-        probes = chain.from_iterable(worker.routers for worker in composition.workers)
-        _check("requests", references, _endpoints((*routers, *probes)))
+    if references and not composition.is_worker:
+        _check("requests", references, _endpoints(routers))
     if config.jobs.exclude_success:
-        groups = [*composition.background]
-        for worker in composition.workers:
-            groups.extend(worker.background)
-        _check(
-            "jobs",
-            config.jobs.exclude_success,
-            chain.from_iterable(group._registered_handlers() for group in groups),
+        jobs = chain.from_iterable(
+            group._registered_handlers() for group in composition.background
         )
+        _check("jobs", config.jobs.exclude_success, jobs)
 
 
 def _endpoints(routers: Sequence[APIRouter]) -> Iterable[object]:

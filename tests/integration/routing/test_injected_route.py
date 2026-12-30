@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Feature,
     Inject,
     Router,
@@ -55,7 +55,7 @@ class Lifecycle:
 
 
 def compose(router: Router, lifecycle: Lifecycle) -> FastAPI:
-    return Composition(
+    return Application(
         features=[
             Feature(name="tasks", routers=[router], providers=[lifecycle.provider()])
         ]
@@ -195,7 +195,7 @@ def test_existing_dishka_declarations_keep_working() -> None:
     async def read_explicit(store: FromDishka[Store]) -> int:
         return store.identifier
 
-    app = Composition(
+    app = Application(
         features=[
             Feature(
                 name="tasks",
@@ -219,7 +219,7 @@ def test_injection_without_a_container_explains_the_setup() -> None:
 
     app = FastAPI()
     app.include_router(router)
-    with TestClient(app) as client, pytest.raises(RuntimeError, match="Composition"):
+    with TestClient(app) as client, pytest.raises(RuntimeError, match="Application"):
         client.get("/store")
 
 
@@ -274,7 +274,7 @@ def test_missing_endpoint_bindings_reject_before_installation(
 
     router = Router(prefix="/items")
     register_reader(router, kind)
-    composition = Composition(
+    composition = Application(
         features=[
             Feature(
                 name="items", routers=[router], providers=[Other()] if unrelated else []
@@ -330,7 +330,7 @@ def test_bound_http_and_stream_roots_preserve_schemas_and_cleanup(
 
     router = Router(prefix="/items")
     register_reader(router, kind)
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="items", routers=[router], providers=[Services()])]
     )
     app = FastAPI()
@@ -367,7 +367,7 @@ def test_stream_bodies_cannot_borrow_the_closed_http_request_scope(kind: str) ->
     lifecycle = Lifecycle()
     router = Router()
     register_reader(router, kind)
-    composition = Composition(
+    composition = Application(
         features=[
             Feature(name="items", routers=[router], providers=[lifecycle.provider()])
         ]
@@ -394,7 +394,7 @@ def test_fastapi_dependencies_are_not_dishka_roots() -> None:
     async def read(item: int = Depends(value)) -> int:
         return item
 
-    composition = Composition(features=[Feature(name="items", routers=[router])])
+    composition = Application(features=[Feature(name="items", routers=[router])])
     app = FastAPI()
     assert not composition.check(app).has_errors
     composition.build(app)
@@ -421,7 +421,7 @@ def test_predecorated_async_dishka_roots_are_checked() -> None:
     async def read(store: FromDishka[Store]) -> int:
         return store.identifier
 
-    composition = Composition(features=[Feature(name="items", routers=[router])])
+    composition = Application(features=[Feature(name="items", routers=[router])])
 
     [issue] = composition.check(FastAPI()).issues
 
@@ -440,7 +440,7 @@ def test_custom_route_classes_retain_dependency_ownership() -> None:
     async def read(store: FromDishka[Store]) -> int:
         return store.identifier
 
-    composition = Composition(
+    composition = Application(
         features=[
             Feature(name="items", routers=[router], providers=[lifecycle.provider()])
         ]
@@ -476,7 +476,7 @@ def test_external_containers_are_not_replaced_or_resolved_by_preflight() -> None
     async def read(store: Inject[Store]) -> int:
         return store.identifier
 
-    composition = Composition(features=[Feature(name="items", routers=[router])])
+    composition = Application(features=[Feature(name="items", routers=[router])])
     report = composition.check(app)
     assert not report.has_errors
     assert any(
@@ -555,7 +555,7 @@ def test_fastapi_dependencies_resolve_injected_parameters(
     def sync_me(name: user) -> str:
         return name
 
-    app = Composition(
+    app = Application(
         features=[
             Feature(name="users", routers=[router], providers=[VerifierProvider()])
         ]
@@ -600,7 +600,7 @@ def test_fastapi_dependencies_follow_the_provider_cache(
     ) -> int:
         return len({id(one), id(two)})
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="clocks", routers=[router], providers=[Services()])]
     ).build(FastAPI())
     with TestClient(app) as client:
@@ -617,7 +617,7 @@ def test_injected_fastapi_dependencies_keep_their_override_identity(
     async def me(name: Annotated[str, Depends(dependency)]) -> str:
         return name
 
-    app = Composition(
+    app = Application(
         features=[
             Feature(name="users", routers=[router], providers=[VerifierProvider()])
         ]
@@ -638,7 +638,7 @@ def test_missing_bindings_in_fastapi_dependencies_reject_before_installation(
     async def me(name: Annotated[str, Depends(dependency)]) -> str:
         return name
 
-    composition = Composition(features=[Feature(name="users", routers=[router])])
+    composition = Application(features=[Feature(name="users", routers=[router])])
 
     [issue] = composition.check(FastAPI()).issues
 
@@ -656,7 +656,7 @@ def test_injected_services_are_not_reported_as_prerequisites() -> None:
     async def me(name: Annotated[str, Depends(authenticated_user)]) -> str:
         return name
 
-    composition = Composition(
+    composition = Application(
         features=[
             Feature(name="users", routers=[router], providers=[VerifierProvider()])
         ]

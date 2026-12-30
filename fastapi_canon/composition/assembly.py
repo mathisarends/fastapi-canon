@@ -58,10 +58,10 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
         raise prepared.missing_dependency
     raise_check_errors(prepared.report)
     if prepared.description is None:
-        raise FeatureConfigurationError("Composition description is unavailable")
+        raise FeatureConfigurationError("Application description is unavailable")
     lifespans = tuple(
         FeatureLifespan.declared(feature.name, feature.lifespan)
-        for feature in composition.all_features
+        for feature in composition.features
         if feature.lifespan is not None
     )
     installed_routers = prepared.routers
@@ -111,7 +111,7 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
             *(router.lifespan_context for router in installed_routers),
         ),
         plan=BackgroundPlan(background, exits_on_failure=composition.is_worker),
-        runs_jobs=bool(background.groups) or background.leadership is not None,
+        runs_jobs=bool(background.groups),
         drains_sockets=serves_websockets((app.router,)),
     )
 

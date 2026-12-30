@@ -160,8 +160,8 @@ def contribution_name(part: IntegrationPart) -> str:
 def missing_integration_hint(kind: type[Integration]) -> str:
     option = _APP_OPTIONS.get(integration_kind(kind))
     if option is None:
-        return f"Pass integrations=[{kind.__name__}(...)] to Composition."
-    return f"Pass {option}= to Composition."
+        return f"Pass integrations=[{kind.__name__}(...)] to Application."
+    return f"Pass {option}= to Application."
 
 
 def _mounts(values: Sequence[McpPart], name: str) -> tuple[McpPart, ...]:
@@ -170,7 +170,7 @@ def _mounts(values: Sequence[McpPart], name: str) -> tuple[McpPart, ...]:
         if not isinstance(item, McpPart):
             raise FeatureConfigurationError(
                 f"{name}[{index}] expects a McpMount, got {type(item).__name__}. "
-                "Pass Mcp to Composition(mcp=...)."
+                "Pass Mcp to Application(mcp=...)."
             )
     return items
 

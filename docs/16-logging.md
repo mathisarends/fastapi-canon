@@ -6,12 +6,11 @@ JSON on stderr with `schema_version=1`, UTC timestamps and masked secrets.
 
 ```python
 import structlog
-from fastapi import FastAPI
-from fastapi_canon import Composition
+from fastapi_canon import Application
 from fastapi_canon.integrations import Logging
 
 logger = structlog.get_logger(__name__)
-app = Composition(service="tasks", logging=Logging()).build(FastAPI())
+app = Application("tasks", logging=Logging()).build()
 
 
 @app.get("/tasks")
@@ -92,19 +91,19 @@ logs = Logging(
 ## Identify a deployment
 
 ```python
-from fastapi_canon import Composition, Service
+from fastapi_canon import Application, Service
 from observability import logs
 
 service = Service(name="tasks", version="1.4.2", environment="production")
-app = Composition(service=service, logging=logs).build(FastAPI())
+app = Application(service, logging=logs).build()
 ```
 
 Concurrent apps share one `Service` and `Logging` configuration per process.
 For in-process tests with distinct services, omit `logging` on both apps.
 
 ```python
-backend = Composition(service="backend").build(FastAPI())
-browser = Composition(service="browser").build(FastAPI())
+backend = Application("backend").build()
+browser = Application("browser").build()
 ```
 
 ## Protect application events
@@ -171,7 +170,7 @@ Trace exporters stay unfiltered. In your own structlog pipeline, put
 | `mcp.tool.completed`, `mcp.prompt.completed`, `mcp.resource.completed` | `ok`, `error`, `cancelled` | `operation`, `duration_ms`, `problem_code` |
 | `job.completed`, `job.failed`, `job.cancelled` | `ok`, `error`, `cancelled` | `job_name`, `job_id`, `duration_ms`, plus `exception` on failure |
 
-To log HTTP requests with your own handlers, use `Composition(request_logging=True)`.
+To log HTTP requests with your own handlers, use `Application(request_logging=True)`.
 
 ## Correlate background jobs
 

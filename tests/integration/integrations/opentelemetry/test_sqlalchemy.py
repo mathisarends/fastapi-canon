@@ -17,7 +17,7 @@ from sqlalchemy.exc import OperationalError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.pool import QueuePool
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Application, Feature
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Database, Telemetry
 from fastapi_canon.integrations.opentelemetry import SdkProviders
@@ -335,7 +335,7 @@ async def test_database_engine_is_instrumented_until_after_feature_cleanup(
 
     with SpanCapture() as capture:
         database = Database(url="sqlite://")
-        app = Composition(
+        app = Application(
             features=[Feature(name="consumer", lifespan=lifespan)],
             database=database,
             telemetry=Telemetry(

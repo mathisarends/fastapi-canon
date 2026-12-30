@@ -15,7 +15,7 @@ from httpx import ASGITransport, AsyncClient
 from pydantic import BaseModel, ConfigDict
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     Feature,
     Inject,
@@ -88,7 +88,7 @@ def test_build_compiles_the_final_document_once() -> None:
     app.webhooks.post("created")(lambda: None)
     router = Router()
     router.get("/items", response_model=list[Item])(list)
-    composition = Composition(features=[Feature(name="items", routers=[router])])
+    composition = Application(features=[Feature(name="items", routers=[router])])
     document = composition.build(app).openapi()
     assert compiled == ["Item"]
     assert document["info"] == {"title": "Inventory", "version": "2"}
@@ -107,7 +107,7 @@ def test_installer_routes_are_in_the_final_document() -> None:
 
             return Installer(install)
 
-    app = Composition(integrations=[Status()]).build(FastAPI())
+    app = Application(integrations=[Status()]).build(FastAPI())
     assert "/status" in app.openapi()["paths"]
 
 
@@ -121,7 +121,7 @@ def test_changed_operation_id_uses_the_installed_routes() -> None:
     app = FastAPI(generate_unique_id_function=generate)
     router = APIRouter()
     router.get("/items")(list)
-    Composition(features=[Feature(name="items", routers=[router])]).build(app)
+    Application(features=[Feature(name="items", routers=[router])]).build(app)
     assert app.openapi()["paths"]["/items"]["get"]["operationId"] == ids[-1]
 
 
@@ -131,7 +131,7 @@ def test_check_collects_independent_failures_without_installing() -> None:
     routes = tuple(app.routes)
     handlers = dict(app.exception_handlers)
     lifespan = app.router.lifespan_context
-    composition = Composition(
+    composition = Application(
         features=(
             Feature(name="projects", routers=[shared], providers=[BrokenProvider]),
             Feature(name="archive", routers=[shared]),
@@ -179,7 +179,7 @@ def test_check_materializes_factories_without_starting_resources() -> None:
         yield
         events.append("lifespan.stop")
 
-    composition = Composition(
+    composition = Application(
         features=(
             Feature(name="projects", providers=[provider_factory], lifespan=lifespan),
         )
@@ -208,7 +208,7 @@ def test_duplicate_operation_ids_name_both_features_and_routes() -> None:
     second = APIRouter()
     first.get("/projects", operation_id="projects.get")(lambda: "projects")
     second.get("/archive", operation_id="projects.get")(lambda: "archive")
-    composition = Composition(
+    composition = Application(
         features=(
             Feature(name="projects", routers=[first]),
             Feature(name="archive", routers=[second]),
@@ -230,8 +230,8 @@ def test_duplicate_operation_ids_name_both_features_and_routes() -> None:
 
 
 def test_check_on_another_installed_composition_reports_conflict() -> None:
-    app = Composition(features=(Feature(name="first"),)).build(FastAPI())
-    report = Composition(features=(Feature(name="second"),)).check(app)
+    app = Application(features=(Feature(name="first"),)).build(FastAPI())
+    report = Application(features=(Feature(name="second"),)).check(app)
     assert report.has_errors
     assert report.issues[0].code == "canon.composition.E001"
     assert report.checks[0].status == "failed"
@@ -243,7 +243,7 @@ def test_check_includes_existing_application_operation_ids() -> None:
     app.get("/existing", operation_id="projects.get")(lambda: "existing")
     router = APIRouter()
     router.get("/projects", operation_id="projects.get")(lambda: "projects")
-    composition = Composition(features=(Feature(name="projects", routers=[router]),))
+    composition = Application(features=(Feature(name="projects", routers=[router]),))
     report = composition.check(app)
     (issue,) = report.issues
     assert issue.code == "canon.routing.E002"
@@ -254,7 +254,7 @@ def test_check_includes_existing_application_operation_ids() -> None:
 def test_check_detects_operation_ids_added_after_installation() -> None:
     router = APIRouter()
     router.get("/projects", operation_id="projects.get")(lambda: "projects")
-    composition = Composition(features=(Feature(name="projects", routers=[router]),))
+    composition = Application(features=(Feature(name="projects", routers=[router]),))
     app = composition.build(FastAPI())
     schema = app.openapi_schema
     app.get("/later", operation_id="projects.get")(lambda: "later")
@@ -293,7 +293,7 @@ def test_http_path_collisions_reject_before_installation(
         app.include_router(first)
     else:
         features.insert(0, Feature(name="one", routers=[first]))
-    composition = Composition(features=features)
+    composition = Application(features=features)
     routes = tuple(app.routes)
     handlers = dict(app.exception_handlers)
     lifespan = app.router.lifespan_context
@@ -328,7 +328,7 @@ def test_distinct_http_routes_remain_reachable() -> None:
     router.post("/fixed", operation_id="create")(lambda: "created")
     other = APIRouter(prefix="/other")
     other.get("/fixed", operation_id="other")(lambda: "other")
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="items", routers=[router, other])],
         router_factory=lambda: APIRouter(prefix="/api"),
     )
@@ -354,7 +354,7 @@ def test_distinct_http_routes_remain_reachable() -> None:
 def test_http_path_check_includes_composition_router_prefix() -> None:
     router = APIRouter()
     router.get("/same", operation_id="feature")(lambda: "feature")
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="feature", routers=[router])],
         router_factory=lambda: APIRouter(prefix="/api"),
     )
@@ -370,7 +370,7 @@ def test_http_path_check_includes_composition_router_prefix() -> None:
 def test_http_path_check_runs_after_installation() -> None:
     router = APIRouter()
     router.get("/same", operation_id="first")(lambda: "first")
-    composition = Composition(features=[Feature(name="first", routers=[router])])
+    composition = Application(features=[Feature(name="first", routers=[router])])
     app = composition.build(FastAPI())
     schema = app.openapi_schema
     app.get("/same", operation_id="later", include_in_schema=False)(lambda: "later")
@@ -440,7 +440,7 @@ def test_websocket_paths_are_checked_across_composition_boundaries(
         factory_calls.append("router")
         return Router(prefix=shared_prefix)
 
-    composition = Composition(
+    composition = Application(
         features=features, router_factory=router_factory if shared_prefix else None
     )
     routes = tuple(app.routes)
@@ -478,7 +478,7 @@ def test_missing_websocket_method_bindings_fail_without_starting_resources(
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
-    composition = Composition(
+    composition = Application(
         features=[
             Feature(
                 name="stores",
@@ -517,7 +517,7 @@ def test_websocket_preflight_does_not_freeze_caller_owned_routers() -> None:
 
     def check() -> CheckReport:
         feature = Feature(name="stores", routers=[router])
-        return Composition(features=[feature]).check(FastAPI())
+        return Application(features=[feature]).check(FastAPI())
 
     assert not check().has_errors
 
@@ -550,7 +550,7 @@ def test_gate_dependencies_do_not_supply_method_dependencies() -> None:
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
-    composition = Composition(features=[Feature(name="stores", routers=[router])])
+    composition = Application(features=[Feature(name="stores", routers=[router])])
 
     [issue] = composition.check(FastAPI()).issues
 
@@ -577,7 +577,7 @@ def test_websocket_preflight_rejects_bindings_below_the_call_scope(
     async def read(store: Inject[MissingService]) -> str:
         return "unreachable"
 
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="stores", routers=[router], providers=[TooDeep()])]
     )
 
@@ -590,7 +590,7 @@ def test_websocket_preflight_rejects_bindings_below_the_call_scope(
 def test_built_app_reports_exclude_success_entries_that_match_no_route() -> None:
     router = Router(prefix="/tasks", websocket=WebSocket("/ws"))
     router.get("/{task_id}")(lambda task_id: task_id)
-    composition = Composition(
+    composition = Application(
         prefix="/api/v1",
         features=[Feature(name="tasks", routers=[router])],
         service="tasks",
@@ -624,7 +624,7 @@ def test_installed_check_keeps_build_results_and_covers_later_routes() -> None:
     async def page(page: str, service: Inject[MissingService]) -> str:
         return page
 
-    composition = Composition(features=[Feature(name="projects", routers=[router])])
+    composition = Application(features=[Feature(name="projects", routers=[router])])
     preflight = composition.check(FastAPI())
     app = composition.build(FastAPI())
     installed = check_app(app)
@@ -656,7 +656,7 @@ def installed_app(*routers: Router) -> FastAPI:
     router = Router(prefix="/projects")
     router.get("")(lambda: None)
     feature = Feature(name="projects", routers=[router], providers=[LazyProvider([])])
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build(FastAPI())
     for later in Feature(name="later", routers=routers).routers:
         app.include_router(later)
     return app
@@ -713,7 +713,7 @@ async def needs_missing_service(service: Inject[MissingService]) -> bool:
 
 def websocket_report(router: Router) -> CheckReport:
     feature = Feature(name="live", routers=[router], providers=[LazyProvider([])])
-    return Composition(features=[feature]).check(FastAPI())
+    return Application(features=[feature]).check(FastAPI())
 
 
 def test_sockets_and_binary_streams_may_inject_what_their_connection_supplies() -> None:
@@ -788,8 +788,8 @@ def test_native_websocket_route_accepts_session_but_not_request_services(
     router = APIRouter()
     router.websocket("/raw", name="raw")(endpoints[kind])
     live = Feature(name="live", routers=[router], providers=[scoped_provider()])
-    report = Composition(features=[live]).check(FastAPI())
-    app = Composition(
+    report = Application(features=[live]).check(FastAPI())
+    app = Application(
         features=[Feature(name="live", routers=[Router()], providers=live.providers)]
     ).build(FastAPI())
     app.include_router(router)
@@ -813,7 +813,7 @@ async def session_service(value: Inject[GateValue]) -> None:
     return None
 
 
-def echoing(**options: Any) -> Composition:
+def echoing(**options: Any) -> Application:
     router = Router(namespace="live", **options)
 
     @router.socket("/live")
@@ -821,7 +821,7 @@ def echoing(**options: Any) -> Composition:
         return message
 
     feature = Feature(name="live", routers=[router], providers=[scoped_provider()])
-    return Composition(features=[feature])
+    return Application(features=[feature])
 
 
 def test_router_dependency_that_runs_before_admission_rejects_request_services() -> (
@@ -865,7 +865,7 @@ def test_native_websocket_routes_are_part_of_a_complete_report() -> None:
     router = APIRouter()
     router.websocket("/raw", name="raw")(native)
     feature = Feature(name="live", routers=[router], providers=[scoped_provider()])
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build(FastAPI())
     app.add_api_websocket_route("/late", native, name="late")
 
     report = check_app(app)
@@ -889,7 +889,7 @@ def test_native_websocket_route_with_a_foreign_container_is_skipped() -> None:
     app = FastAPI()
     setup_dishka(make_async_container(scoped_provider()), app)
 
-    report = Composition(features=[Feature(name="live", routers=[router])]).check(app)
+    report = Application(features=[Feature(name="live", routers=[router])]).check(app)
 
     [result] = [check for check in report.checks if check.status == "skipped"]
     assert result.name == "providers.websocket:live:/raw:raw"
@@ -1048,7 +1048,7 @@ def test_broad_builtin_exception_mappings_warn(
     router.post("")(lambda: None)
     feature = Feature(name="items", routers=[router])
 
-    report = Composition(features=[feature]).check(FastAPI())
+    report = Application(features=[feature]).check(FastAPI())
 
     [issue] = report.issues
     assert (issue.code, issue.severity) == ("canon.errors.W001", "warning")
@@ -1066,7 +1066,7 @@ def test_application_owned_exception_mappings_do_not_warn() -> None:
     router.post("")(lambda: None)
     feature = Feature(name="items", routers=[router])
 
-    assert Composition(features=[feature]).check(FastAPI()).issues == ()
+    assert Application(features=[feature]).check(FastAPI()).issues == ()
 
 
 def test_failed_graph_keeps_the_method_check_names_and_avoids_secondary_errors() -> (
@@ -1083,7 +1083,7 @@ def test_failed_graph_keeps_the_method_check_names_and_avoids_secondary_errors()
         return "pong"
 
     def report(providers: list[type[Provider]]) -> CheckReport:
-        return Composition(
+        return Application(
             features=[Feature(name="stores", routers=[router], providers=providers)],
             router_factory=lambda: Router(prefix="/api"),
         ).check(FastAPI())

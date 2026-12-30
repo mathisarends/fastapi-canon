@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Feature,
     Router,
     WebSocket,
@@ -25,7 +25,7 @@ def test_http_idempotence_is_declared_per_operation() -> None:
         return 1
 
     parent = Router(prefix="/api", include=[tasks])
-    app = Composition(features=[Feature(name="tasks", routers=[parent])]).build(
+    app = Application(features=[Feature(name="tasks", routers=[parent])]).build(
         FastAPI()
     )
     document = export_contracts(app).openapi
@@ -70,7 +70,7 @@ def test_one_router_exports_http_sse_and_websocket_with_effective_paths() -> Non
         yield project_id
 
     parent = Router(prefix="/v1", include=[router])
-    app = Composition(features=[Feature(name="projects", routers=[parent])]).build(
+    app = Application(features=[Feature(name="projects", routers=[parent])]).build(
         FastAPI()
     )
     contracts = export_contracts(app)
@@ -112,7 +112,7 @@ def test_multiple_channel_endpoints_with_the_same_suffix_export_separately() -> 
     async def create() -> None:
         return None
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="projects", routers=[projects, tasks])]
     ).build(FastAPI())
     contract = export_contracts(app, kinds=["openrpc"]).openrpc
@@ -142,7 +142,7 @@ def test_operation_overrides_are_relative_to_the_websocket_namespace() -> None:
     async def video() -> AsyncIterator[bytes]:
         yield b"frame"
 
-    app = Composition(features=[Feature(name="other", routers=[router])]).build(
+    app = Application(features=[Feature(name="other", routers=[router])]).build(
         FastAPI()
     )
     document = export_contracts(app).openrpc

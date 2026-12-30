@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 from fastapi_canon.codegen.openapi import ContractError, export_schema
 from fastapi_canon.sse.codegen import build_ir, generate_python
 from tests.unit.sse.codegen.helpers import (
@@ -40,7 +40,7 @@ def _app() -> FastAPI:
         yield Event(source="agent.follow")
 
     feature = Feature(name="streams", routers=(projects, members, agent))
-    return Composition(features=(feature,)).build(FastAPI())
+    return Application(features=(feature,)).build(FastAPI())
 
 
 async def test_python_client_uses_only_operation_namespaces(tmp_path):

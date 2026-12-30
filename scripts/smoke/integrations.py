@@ -51,7 +51,7 @@ def _settings_check(selected: set[str]) -> None:
 
 
 def _uploads_check() -> None:
-    from fastapi_canon import CanonResponse, Composition, Feature, Router
+    from fastapi_canon import Application, CanonResponse, Feature, Router
 
     router = Router(namespace="files")
 
@@ -75,7 +75,7 @@ def _uploads_check() -> None:
     async def download() -> Response:
         return Response(b"\x00\xffCanon", media_type="application/octet-stream")
 
-    app = Composition(features=(Feature(name="files", routers=[router]),)).build(
+    app = Application(features=(Feature(name="files", routers=[router]),)).build(
         FastAPI()
     )
     with TestClient(app) as client:
@@ -118,7 +118,7 @@ def _mcp_check(selected: set[str]) -> None:
     from fastmcp.client.transports import StreamableHttpTransport
     from fastmcp.utilities.asgi_transport import StreamingASGITransport
 
-    from fastapi_canon import Composition, Feature, Inject, Router
+    from fastapi_canon import Application, Feature, Inject, Router
 
     events: list[str] = []
 
@@ -143,7 +143,7 @@ def _mcp_check(selected: set[str]) -> None:
 
         options = Mcp(extensions=(TasksExtension(),))
     feature = Feature(name="installed-mcp", routers=[router], providers=[Services])
-    app = Composition(features=[feature], mcp=options).build(FastAPI())
+    app = Application(features=[feature], mcp=options).build(FastAPI())
 
     def factory(**kwargs: object) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(transport=StreamingASGITransport(app), **kwargs)
@@ -188,10 +188,10 @@ def _database_check(selected: set[str]) -> None:
         from dishka import Scope
         from sqlalchemy import Column, MetaData, String, Table, insert, select
 
-        from fastapi_canon import Composition, Feature
+        from fastapi_canon import Application, Feature
 
         table = Table("items", MetaData(), Column("name", String(80), primary_key=True))
-        app = Composition(
+        app = Application(
             features=[Feature(name="items", tables=[table])],
             database=Database.for_test(session_class=session_class),
         ).build(FastAPI())

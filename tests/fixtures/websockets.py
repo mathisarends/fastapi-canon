@@ -6,7 +6,7 @@ from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
-from fastapi_canon import Composition, Feature, Gate, Router
+from fastapi_canon import Application, Feature, Gate, Router
 from fastapi_canon.websockets import Drain
 from fastapi_canon.websockets.adapters import RouterMount, mount_endpoint
 from fastapi_canon.websockets.definition import ServiceDefinition
@@ -48,7 +48,7 @@ def app_with(
     feature = Feature(
         name="websockets", routers=routers, providers=[provider, *providers]
     )
-    return Composition(features=[feature]).build(FastAPI(title="WebSockets"))
+    return Application(features=[feature]).build(FastAPI(title="WebSockets"))
 
 
 def app_for(

@@ -1,14 +1,14 @@
-# 5. Composition
+# 5. Application
 
-Features bundle routes, services and startup code. `Composition` assembles them into one app.
+Features bundle routes, services and startup code. An `Application` serves them, a
+[`Worker`](13-background.md#run-a-worker) runs their background jobs.
 
 ## Features
 
 ```python
 from dishka import Provider, Scope, provide
-from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon import Application, Feature, Inject, Router
 
 
 class ProjectProvider(Provider):
@@ -27,25 +27,18 @@ async def get_project(project_id: str, service: Inject[ProjectService]) -> Proje
 
 
 projects = Feature(name="projects", routers=[router], providers=[ProjectProvider])
-composition = Composition(features=[projects])
-app = composition.build(FastAPI())
+app = Application("shop-api", features=[projects])
+```
+
+```console
+fastapi-canon serve --app shop.api:app
 ```
 
 `Inject[T]` works in routes, event streams, WebSocket methods and FastAPI dependencies.
-`build()` checks the result before the app starts.
+Canon checks the result before the app starts.
 
-## Bundles
-
-Group features to install, test or [export](22-contracts.md) them together:
-
-```python
-from fastapi_canon import Bundle, Composition
-
-kernel = Bundle(name="kernel", features=[auth, users])
-sales = Bundle(name="sales", features=[orders, prices])
-composition = Composition(bundles=[kernel, sales], features=[health])
-test_app = composition.for_test(bundles=[sales], features=[health]).build(FastAPI())
-```
+Name the service with `Service(name="shop-api", version="2.1")` to set the OpenAPI title
+and version. For another ASGI server or your own instance, call `app.build(FastAPI())`.
 
 ## A shared prefix
 
@@ -53,7 +46,7 @@ test_app = composition.for_test(bundles=[sales], features=[health]).build(FastAP
 from app.projects.feature import projects
 from app.users.feature import users
 
-composition = Composition(
+application = Application(
     prefix="/api/v1",
     features=[projects, users],
 )
@@ -78,7 +71,7 @@ async def ready(database: Inject[ProjectDatabase]) -> None:
 
 app = FastAPI()
 app.include_router(health)
-composition.build(app)
+application.build(app)
 ```
 
 ## Feature lifespans
@@ -124,7 +117,7 @@ settings = Feature(
 ## Middleware
 
 ```python
-composition = Composition(
+application = Application(
     features=[projects],
     middleware=[Middleware(CORSMiddleware, allow_origins=origins)],
 )
@@ -142,13 +135,13 @@ projects = Feature(
     routers=[router],
     instrumentation=[ProjectRepository],
 )
-app = Composition(features=[projects], telemetry=Telemetry()).build(FastAPI())
+app = Application(features=[projects], telemetry=Telemetry())
 ```
 
-| Setting | On `Feature` | On `Composition` |
+| Setting | On `Feature` | On `Application` |
 | --- | --- | --- |
 | [Errors](02-errors.md) | `raises=[missing]` | `errors=ErrorOptions(...)` |
-| [Background](13-background.md) | Not declared | `background=[group]`, `workers=[Worker(...)]` |
+| [Background](13-background.md) | Not declared | `background=[group]` |
 | [Database](09-database.md) | `tables=`, optional | `database=`, required |
 | [Telemetry](10-observability.md) | `instrumentation=`, optional | `telemetry=`, required |
 | [MCP](12-mcp.md) | `@router.mcp.*` or `mcp_mounts=` | `mcp=`, required |
@@ -161,9 +154,7 @@ A feature that uses an integration without its required setting fails with
 ## Testing
 
 ```python
-app = (
-    composition.for_test(features=["projects"]).override(FakeProvider).build(FastAPI())
-)
+app = application.for_test(features=["projects"]).override(FakeProvider).build()
 ```
 
 See [testing](14-testing.md).
@@ -173,11 +164,11 @@ See [testing](14-testing.md).
 Run one use case from a script. It gets its own container and REQUEST scope:
 
 ```python
-user = await composition.run(SeedAdmin, email=email, password=password, name=name)
+user = await application.run(SeedAdmin, email=email, password=password, name=name)
 ```
 
 A successful call commits the [database](09-database.md) transaction. An exception rolls back.
-To share APP services across calls, use `async with composition.container()`.
+To share APP services across calls, use `async with application.container()`.
 
 ---
 

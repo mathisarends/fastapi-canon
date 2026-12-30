@@ -17,7 +17,7 @@ from collections.abc import Callable
 from fastapi import FastAPI
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Feature,
     Inject,
     Router,
@@ -61,6 +61,6 @@ async def session(socket: Inject[TextSocket]) -> None:
         await socket.send(json.dumps(reply))
 
 
-app = Composition(features=[Feature(name="calculator", routers=[router])]).build(
+app = Application(features=[Feature(name="calculator", routers=[router])]).build(
     FastAPI(title="Calculator")
 )

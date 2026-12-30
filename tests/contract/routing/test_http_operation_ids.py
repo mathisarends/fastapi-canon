@@ -5,7 +5,7 @@ from dishka import Provider, Scope, provide
 from fastapi import APIRouter, FastAPI
 from fastapi.routing import APIRoute
 
-from fastapi_canon import Composition, Feature, Router, inspect_app
+from fastapi_canon import Application, Feature, Router, inspect_app
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from tests.fixtures.injected_endpoints import EndpointStore, reader
 
@@ -34,7 +34,7 @@ def test_callable_endpoint_names_retain_the_existing_namespace_policy(
     endpoint = reader(kind)
     router = Router(namespace="api")
     router.get("/read")(endpoint)
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="readers", routers=[router], providers=[Services()])]
     )
     app = composition.build(FastAPI())
@@ -63,7 +63,7 @@ def test_http_and_sse_ids_join_the_declaring_namespace_and_route_name(
 
     parent = Router(namespace="parent", prefix="/v1")
     parent.include_router(router)
-    app = Composition(features=[Feature(name="feature_name", routers=[parent])]).build(
+    app = Application(features=[Feature(name="feature_name", routers=[parent])]).build(
         FastAPI()
     )
     prefix = f"{namespace}." if namespace is not None else ""
@@ -144,7 +144,7 @@ def test_included_native_routes_keep_their_function_names(name: str) -> None:
     nested = APIRouter()
     nested.include_router(child)
     parent = Router(namespace="auth", include=[nested])
-    app = Composition(features=[Feature(name="auth", routers=[parent])]).build(
+    app = Application(features=[Feature(name="auth", routers=[parent])]).build(
         FastAPI()
     )
     paths = app.openapi()["paths"]
@@ -215,7 +215,7 @@ def test_duplicate_ids_block_composition_before_application_mutation() -> None:
 
     router.get("/current")(events)
     router.get("/archive")(events)
-    composition = Composition(features=[Feature(name="projects", routers=[router])])
+    composition = Application(features=[Feature(name="projects", routers=[router])])
     app = FastAPI()
     routes = tuple(app.routes)
 
@@ -236,7 +236,7 @@ def test_distinct_namespaces_allow_reusing_an_endpoint() -> None:
 
     first.get("/current")(events)
     second.get("/archive")(events)
-    app = Composition(
+    app = Application(
         features=[Feature(name="projects", routers=[first, second])]
     ).build(FastAPI())
     paths = app.openapi()["paths"]
@@ -254,7 +254,7 @@ def test_repeated_router_mounts_do_not_add_suffixes_to_operation_ids() -> None:
     parent = Router()
     parent.include_router(router, prefix="/current")
     parent.include_router(router, prefix="/archive")
-    report = Composition(features=[Feature(name="projects", routers=[parent])]).check(
+    report = Application(features=[Feature(name="projects", routers=[parent])]).check(
         FastAPI()
     )
     assert report.has_errors
@@ -274,7 +274,7 @@ def test_explicit_and_automatic_operation_ids_share_the_collision_check() -> Non
     async def subscription() -> AsyncIterator[str]:
         yield "updated"
 
-    report = Composition(features=[Feature(name="projects", routers=[router])]).check(
+    report = Application(features=[Feature(name="projects", routers=[router])]).check(
         FastAPI()
     )
     assert report.has_errors
@@ -290,7 +290,7 @@ def test_multi_method_declarations_require_distinct_operation_ids() -> None:
     def current() -> str:
         return "current"
 
-    composition = Composition(features=[Feature(name="projects", routers=[router])])
+    composition = Application(features=[Feature(name="projects", routers=[router])])
     report = composition.check(FastAPI())
     assert report.has_errors
     (issue,) = report.issues

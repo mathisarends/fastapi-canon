@@ -12,7 +12,7 @@ from starlette.testclient import WebSocketDenialResponse
 import fastapi_canon.websockets.middleware as middleware_module
 import fastapi_canon.websockets.runtime as runtime_module
 import fastapi_canon.websockets.server as server_module
-from fastapi_canon import Composition, Error, Feature, Router, WebSocket, gate
+from fastapi_canon import Application, Error, Feature, Router, WebSocket, gate
 from fastapi_canon.websockets import (
     ConnectionClose,
     ConnectionScope,
@@ -132,7 +132,7 @@ def refusing_app(path, requires, *, middleware=()):
     socket = WebSocket(path, name="websocket", requires=requires, middleware=middleware)
     demo = Router(namespace="demo", websocket=socket)
     feature = Feature(name="demo", routers=[demo])
-    return Composition(features=[feature]).build(FastAPI())
+    return Application(features=[feature]).build(FastAPI())
 
 
 async def test_uninstrumented_refusal_does_not_update_the_outer_scope():

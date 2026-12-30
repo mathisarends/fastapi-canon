@@ -162,6 +162,19 @@ def optional_invocation(
     return Invocation(target, role=role) if target is not None else None
 
 
+type GraceSeconds = float | Invocation | Setting
+
+
+def declared_grace(
+    grace_seconds: Option[float] | Invocation | Setting,
+) -> GraceSeconds:
+    if isinstance(grace_seconds, Invocation | Setting):
+        return grace_seconds
+    return bind_option(
+        declared_option(grace_seconds, nonnegative_grace), "grace_seconds"
+    )
+
+
 def declared_option[T: (int, float)](
     option: Option[T], check: Callable[[T], T]
 ) -> T | Invocation | Setting:

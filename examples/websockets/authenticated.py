@@ -6,7 +6,7 @@ from fastapi import FastAPI
 from starlette.requests import HTTPConnection
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     Feature,
     Inject,
@@ -82,7 +82,7 @@ async def whoami(identity: Inject[RequestIdentity]) -> str:
 
 def create_app() -> FastAPI:
     feature = Feature(name="account", routers=[account], providers=[Dependencies])
-    return Composition(features=(feature,)).build(FastAPI())
+    return Application(features=(feature,)).build(FastAPI())
 
 
 app = create_app()

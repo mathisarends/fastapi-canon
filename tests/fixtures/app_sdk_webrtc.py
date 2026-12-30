@@ -3,7 +3,7 @@ from typing import Annotated, Literal, NewType
 
 from fastapi import FastAPI, Query
 
-from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon import Application, Error, Feature, Router
 from fastapi_canon.integrations import Peer
 from fastapi_canon.integrations.webrtc import (
     Answer,
@@ -74,7 +74,7 @@ async def talk() -> AsyncIterator[Peer]:
     yield Viewer()
 
 
-app = Composition(
+app = Application(
     prefix="/api/v1",
     features=[
         Feature(name="video_sessions", routers=[sessions]),

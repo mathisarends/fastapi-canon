@@ -6,7 +6,7 @@ from uuid import UUID
 
 from fastapi import FastAPI, Path, Query
 
-from fastapi_canon import Composition, Feature, Inject, Router, WebSocket, gate
+from fastapi_canon import Application, Feature, Inject, Router, WebSocket, gate
 from fastapi_canon.websockets import Socket
 
 
@@ -107,6 +107,6 @@ async def rename(
     return f"{project_id + 1} {owner.int} {at.isoformat()}: {title}"
 
 
-app = Composition(
+app = Application(
     features=[Feature(name="tasks", routers=[tasks, board, projects])]
 ).build(FastAPI())

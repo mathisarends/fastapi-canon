@@ -35,7 +35,7 @@ class TargetConfig:
     package_name: str = "app-client"
     client_name: str = "ApiClient"
     transports: tuple[SdkTransport, ...] | None = None
-    include_bundles: tuple[str, ...] | None = None
+    include_features: tuple[str, ...] | None = None
     include_tags: tuple[str, ...] | None = None
     operation_names: Mapping[str, str] = field(default_factory=dict)
     model_names: Mapping[str, str] = field(default_factory=dict)

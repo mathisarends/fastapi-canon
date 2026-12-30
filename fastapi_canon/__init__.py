@@ -5,9 +5,8 @@ from ._version import __version__
 
 if TYPE_CHECKING:
     from .composition import (
+        Application,
         Background,
-        Bundle,
-        Composition,
         ErrorOptions,
         Feature,
         Lease,
@@ -76,12 +75,11 @@ else:
 
 __all__ = [
     "ApiKeyHeader",
+    "Application",
     "Background",
     "Bearer",
     "BinaryBody",
-    "Bundle",
     "CanonResponse",
-    "Composition",
     "CookieAuth",
     "Error",
     "ErrorOptions",

@@ -5,7 +5,7 @@ from dataclasses import replace
 import pytest
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router, __version__
+from fastapi_canon import Application, Error, ErrorOptions, Feature, Router, __version__
 from fastapi_canon.codegen.openapi import ContractError, export_schema, resolve_pointer
 from fastapi_canon.sse.codegen import accepted_diagnostics, build_ir
 from tests.fixtures.generation import run_generate, save_contract, stream_sdk
@@ -191,7 +191,7 @@ def canon_stream_document():
         operation_id="follow",
     )(follow)
     return export_schema(
-        Composition(
+        Application(
             features=[Feature(name="turns", routers=[router])],
             errors=ErrorOptions(type_base="urn:example:problem"),
         ).build(FastAPI())

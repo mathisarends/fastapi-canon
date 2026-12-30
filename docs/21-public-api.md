@@ -10,7 +10,7 @@ Only the imports listed below are public.
 [test gates](14-testing.md)
 
 ```python
-from fastapi_canon import Bundle, Composition, Feature
+from fastapi_canon import Application, Feature
 from fastapi_canon import ApiKeyHeader, Bearer, CookieAuth, ref
 from fastapi_canon import Gate, Inject, authenticated, gate, permission
 ```
@@ -334,7 +334,7 @@ print(__version__)
 from fastapi_canon.errors import ConfigurationError, MissingDependencyError
 
 try:
-    app = composition.build(app)
+    app = application.build(app)
 except MissingDependencyError as exc:
     raise SystemExit(f"Install the required extra. {exc}") from exc
 except ConfigurationError as exc:
@@ -358,7 +358,7 @@ except ConfigurationError as exc:
 from dataclasses import dataclass
 
 from dishka import Provider, Scope
-from fastapi_canon import Composition
+from fastapi_canon import Application
 from fastapi_canon.integration import Integration, ProviderContext
 
 
@@ -375,7 +375,7 @@ class Audit(Integration):
         return (provider,)
 
 
-composition = Composition(service="tasks", integrations=[Audit()])
+application = Application("tasks", integrations=[Audit()])
 ```
 
 - Features contribute each `IntegrationPart` through `Feature(integrations=[part])`.
@@ -391,10 +391,9 @@ composition = Composition(service="tasks", integrations=[Audit()])
 
 ```console
 fastapi-canon serve --app module:app --port 8000
-fastapi-canon worker NAME --app module:app
-fastapi-canon run --composition module:scheduler
+fastapi-canon worker --app module:worker
 fastapi-canon inspect --app module:app
-fastapi-canon check composition --composition module:composition
+fastapi-canon check composition --app module:app
 fastapi-canon check errors src
 fastapi-canon explain CAN003
 fastapi-canon contracts export --output-dir contracts
@@ -414,5 +413,5 @@ Run a command from your own entry point:
 ```python
 from fastapi_canon.cli import main
 
-raise SystemExit(main(["worker", "runner", "--app", "shop.app:app"]))
+raise SystemExit(main(["worker", "--app", "shop.runner:runner"]))
 ```

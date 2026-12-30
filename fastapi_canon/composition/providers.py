@@ -43,12 +43,8 @@ def prepare_container(
     *,
     routers: tuple[APIRouter, ...],
 ) -> PreparedContainer:
-    reject_duplicate_contributions(
-        composition.all_features, "providers", "provider source"
-    )
-    materialized = materialize_providers(
-        flatten_provider_sources(composition.all_features)
-    )
+    reject_duplicate_contributions(composition.features, "providers", "provider source")
+    materialized = materialize_providers(flatten_provider_sources(composition.features))
     reject_duplicate_materialized_providers(materialized)
     providers = tuple(item.provider for item in materialized)
     owners: dict[DependencyKey, str] = {}
@@ -164,7 +160,7 @@ def integration_parts(
 ) -> tuple[tuple[str, object], ...]:
     kind = integration_kind(type(integration))
     parts: list[tuple[str, object]] = []
-    for feature in composition.all_features:
+    for feature in composition.features:
         parts.extend(
             (feature.name, part)
             for part in feature.all_integrations
@@ -241,7 +237,7 @@ def reject_shadowed_bindings(
                 "Remove the duplicate binding or wrap the existing binding "
                 "with a Dishka decorator in final_providers(). Declare "
                 "integration bindings in "
-                "providers() to make them replaceable with Composition.override(...).",
+                "providers() to make them replaceable with Application.override(...).",
             )
     owners.update(dict.fromkeys(keys, claimant))
 
@@ -251,9 +247,9 @@ def reject_bound_drain(drain: Provider, owners: dict[DependencyKey, str]) -> Non
         if key in owners:
             raise FeatureConfigurationError(
                 f"{owners[key]} also binds {qualified_name(key.type_hint)}. "
-                "Remove the provider. The Composition supplies one drain."
+                "Remove the provider. The Application supplies one drain."
             )
-        owners[key] = "the Composition"
+        owners[key] = "the Application"
 
 
 def reject_unmatched_overrides(

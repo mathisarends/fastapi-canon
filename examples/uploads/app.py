@@ -7,7 +7,7 @@ from dishka import Provider, Scope, provide
 from fastapi import FastAPI, Form, Response, UploadFile
 from pydantic import BaseModel
 
-from fastapi_canon import CanonResponse, Composition, Error, Feature, Inject, Router
+from fastapi_canon import Application, CanonResponse, Error, Feature, Inject, Router
 
 
 class FileMissing(Exception):
@@ -104,7 +104,7 @@ def create_app() -> FastAPI:
             headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"},
         )
 
-    composition = Composition(
+    composition = Application(
         features=(Feature(name="files", routers=[router], providers=[UploadProvider]),)
     )
     return composition.build(FastAPI(title="Canon file uploads"))

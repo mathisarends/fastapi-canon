@@ -249,8 +249,8 @@ _EXPLANATIONS = {
         ),
         (
             "Add a Router to routers= of an installed Feature or to include= of an "
-            "installed router. Add a Feature to Composition or an installed Bundle. "
-            "Delete declarations you no longer need."
+            "installed router. Add a Feature to Application. Delete declarations you "
+            "no longer need."
         ),
         _DOCS + "23-checks-and-diagnostics.md#find-forgotten-routers-and-features",
     ),
@@ -318,18 +318,18 @@ _EXPLANATIONS = {
         ),
         (
             "Feature(name='tools', mcp_mounts=[McpMount(server=server, "
-            "namespace='tools')]) requires Composition(mcp=Mcp())."
+            "namespace='tools')]) requires Application(mcp=Mcp())."
         ),
         (
             "Enable the owning integration explicitly, for example "
-            "Composition(mcp=Mcp(path='/mcp')), or remove the part from the feature."
+            "Application(mcp=Mcp(path='/mcp')), or remove the part from the feature."
         ),
         _DOCS + "05-composition.md#integrations",
     ),
     "canon.integrations.E002": _Explanation(
         (
-            "An enabled integration rejected the prepared composition or is missing "
-            "its optional dependencies."
+            "An enabled integration rejected the prepared composition, is missing "
+            "its optional dependencies or installs into the FastAPI app of a Worker."
         ),
         "Telemetry() is enabled, but the otel extra is not installed.",
         (
@@ -401,7 +401,7 @@ _EXPLANATIONS = {
             "they do not protect and the MCP endpoint has no authentication."
         ),
         (
-            "Composition(router_factory=lambda: Router(requires=signed_in), "
+            "Application(router_factory=lambda: Router(requires=signed_in), "
             "mcp=Mcp()) serves the tools of Feature(mcp_mounts=[McpMount(...)]) "
             "without a login."
         ),
@@ -537,7 +537,7 @@ _EXPLANATIONS = {
     "canon.providers.E005": _Explanation(
         (
             "A feature lifespan injects a service that the prepared container cannot "
-            "supply at APP scope."
+            "supply at APP scope, or takes a FastAPI app inside a Worker."
         ),
         (
             "A lifespan accepts worker: Inject[Worker], while Worker is unbound or "
@@ -545,7 +545,7 @@ _EXPLANATIONS = {
         ),
         (
             "Register the service at APP scope or use Inject[Scoped[T]] and "
-            "call .open() inside the lifespan."
+            "call .open() inside the lifespan. In a Worker, accept only services."
         ),
         _DOCS + "05-composition.md#feature-lifespans",
     ),
@@ -561,7 +561,7 @@ _EXPLANATIONS = {
         (
             "Remove the duplicate binding or wrap the existing binding with a Dishka "
             "decorator in final_providers(). To allow an application to replace an "
-            "integration binding with Composition.override(...), declare it in "
+            "integration binding with Application.override(...), declare it in "
             "providers()."
         ),
         _DOCS + "05-composition.md#testing",
@@ -643,7 +643,10 @@ _EXPLANATIONS = {
         _DOCS + "08-file-transfers.md#downloads",
     ),
     "canon.logging.E001": _Explanation(
-        "An exclude_success reference matches no operation or several operations.",
+        (
+            "An exclude_success reference matches no operation or job of this process, "
+            "or several."
+        ),
         "A function is mounted under two prefixes and passed to RequestLogging.",
         "Pass a handler installed once or use a full route template.",
         _DOCS + "16-logging.md#structured-logging",
@@ -658,7 +661,7 @@ _EXPLANATIONS = {
             "at /api/v1/health."
         ),
         (
-            "Use the full route template, including the Composition prefix, as shown "
+            "Use the full route template, including the Application prefix, as shown "
             "in the OpenAPI or OpenRPC document."
         ),
         _DOCS + "16-logging.md#structured-logging",

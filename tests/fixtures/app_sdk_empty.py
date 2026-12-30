@@ -3,7 +3,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, FastAPI
 
-from fastapi_canon import BinaryBody, Composition, Feature, Router
+from fastapi_canon import Application, BinaryBody, Feature, Router
 
 received: list[str] = []
 router = Router(namespace="jobs")
@@ -49,6 +49,6 @@ async def stop() -> None:
 async def untouched() -> None: ...
 
 
-app = Composition(
+app = Application(
     features=[Feature(name="jobs", routers=[Router(include=[router, native])])]
 ).build(FastAPI())

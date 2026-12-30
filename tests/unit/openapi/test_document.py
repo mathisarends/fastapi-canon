@@ -2,7 +2,7 @@ import pytest
 from fastapi import APIRouter, FastAPI
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     ErrorOptions,
     Feature,
@@ -53,7 +53,7 @@ def test_openapi_rejects_an_error_missing_from_the_installed_registry() -> None:
 
 
 def test_composition_build_validates_its_application() -> None:
-    composition = Composition(
+    composition = Application(
         features=(Feature(name="health"),),
         errors=ErrorOptions(type_base="https://example.test/problems"),
     )

@@ -39,7 +39,7 @@ if TYPE_CHECKING:
 def prepare_feature_routers(
     app: FastAPI, composition: CompositionConfig
 ) -> tuple[APIRouter, ...]:
-    reject_duplicate_contributions(composition.all_features, "routers", "router")
+    reject_duplicate_contributions(composition.features, "routers", "router")
     source = composition.contract_source
     return prepare_routers(
         routers_with_feature_errors(owned_routers(source)),
@@ -91,7 +91,7 @@ def check_installed(
     exclude_success: Sequence[str] = (),
 ) -> CheckReport:
     if description is None:
-        raise FeatureConfigurationError("Composition description is unavailable")
+        raise FeatureConfigurationError("Application description is unavailable")
     issues: list[CheckIssue] = []
     checks: list[CheckResult] = []
     check_operations(
@@ -155,7 +155,7 @@ def describe_features(
                 if uninstrumented_ports is None
                 else uninstrumented_ports.get(f.name, ()),
             )
-            for f in composition.all_features
+            for f in composition.features
         ),
         validation_router,
         registry,
@@ -344,7 +344,7 @@ def _unmatched_exclusions(
         yield CheckIssue(
             "canon.logging.W001",
             f"exclude_success entry {entry!r} matches no installed route",
-            "Use the full route template, including the Composition prefix.",
+            "Use the full route template, including the Application prefix.",
             severity="warning",
             locations=(entry,),
         )

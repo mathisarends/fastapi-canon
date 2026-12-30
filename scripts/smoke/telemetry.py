@@ -54,7 +54,7 @@ def _observation_check(*, enabled: bool) -> None:
     from dishka import FromDishka, Provider, Scope, provide
     from dishka.integrations.fastapi import inject
 
-    from fastapi_canon import Composition, Feature, Router
+    from fastapi_canon import Application, Feature, Router
     from fastapi_canon.integrations import Instrumentation, Telemetry
 
     global_provider = None
@@ -85,7 +85,7 @@ def _observation_check(*, enabled: bool) -> None:
     async def observed(port: FromDishka[Ping]) -> str:
         return await port()
 
-    app = Composition(
+    app = Application(
         features=(
             Feature(
                 name="observed",

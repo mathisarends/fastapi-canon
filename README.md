@@ -59,8 +59,8 @@ Canon checks dependencies, scopes and route conflicts before the app starts.
 
 ```python
 from dishka import Provider, Scope, provide
-from fastapi import FastAPI
-from fastapi_canon import Composition, Feature
+
+from fastapi_canon import Application, Feature
 
 
 class RenderProvider(Provider):
@@ -68,10 +68,15 @@ class RenderProvider(Provider):
 
 
 jobs = Feature(name="jobs", routers=[router], providers=[RenderProvider])
-app = Composition(features=[jobs]).build(FastAPI())
+app = Application("renders", features=[jobs])
 ```
 
-`build()` also accepts an existing FastAPI app. Its routes and `Depends` keep working.
+```console
+uv run fastapi-canon serve --app app:app
+```
+
+`app.build(existing)` installs the features into your FastAPI app. Its routes and
+`Depends` keep working.
 
 ## Generate typed clients
 

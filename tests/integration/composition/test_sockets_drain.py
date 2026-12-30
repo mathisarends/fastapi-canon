@@ -6,7 +6,7 @@ from dishka import Provider, Scope
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from fastapi_canon import Composition, Feature, Inject, Router, WebSocket
+from fastapi_canon import Application, Feature, Inject, Router, WebSocket
 from fastapi_canon.errors import ContainerUnavailableError, FeatureConfigurationError
 from fastapi_canon.testing import WebSocketTestClient
 from fastapi_canon.websockets import Drain
@@ -47,7 +47,7 @@ def provider_of(source: Callable[[], object], provides: type) -> Provider:
 
 
 def test_an_endpoint_drains_the_connections_of_every_feature() -> None:
-    app = Composition(
+    app = Application(
         features=[
             websocket_feature("/tasks"),
             websocket_feature("/chat"),
@@ -71,7 +71,7 @@ def test_an_endpoint_drains_the_connections_of_every_feature() -> None:
 
 
 def test_each_application_owns_its_drain() -> None:
-    composition = Composition(features=[websocket_feature(), operations_feature()])
+    composition = Application(features=[websocket_feature(), operations_feature()])
     stopped, running = (composition.build(FastAPI()) for _ in range(2))
 
     async def scenario() -> str:
@@ -85,7 +85,7 @@ def test_each_application_owns_its_drain() -> None:
 
 def test_for_test_keeps_the_drain_without_the_socket_feature() -> None:
     settings = Feature(name="settings", providers=[provider_of(Settings, Settings)])
-    composition = Composition(
+    composition = Application(
         features=[settings, websocket_feature(), operations_feature()]
     )
     app = composition.for_test(features=["operations"]).build(FastAPI())
@@ -95,14 +95,14 @@ def test_for_test_keeps_the_drain_without_the_socket_feature() -> None:
 
 def test_a_feature_cannot_bind_a_second_drain() -> None:
     feature = Feature(name="own", providers=[provider_of(Drain, Drain)])
-    composition = Composition(features=[feature, websocket_feature()])
+    composition = Application(features=[feature, websocket_feature()])
     with pytest.raises(FeatureConfigurationError, match="feature 'own' also binds"):
         composition.build(FastAPI())
 
 
 def test_an_override_replaces_the_drain() -> None:
     drain = Drain()
-    composition = Composition(features=[websocket_feature(), operations_feature()])
+    composition = Application(features=[websocket_feature(), operations_feature()])
     app = composition.override(provider_of(lambda: drain, Drain)).build(FastAPI())
     with TestClient(app) as client, client.websocket_connect("/ws"):
         assert client.get("/connections").json() == 1
@@ -120,7 +120,7 @@ def test_a_socket_outside_a_composition_names_the_missing_step() -> None:
     app.include_router(router)
     with (
         TestClient(app) as client,
-        pytest.raises(ContainerUnavailableError, match="needs a Composition"),
+        pytest.raises(ContainerUnavailableError, match="needs an Application"),
         client.websocket_connect("/frames"),
     ):
         pass
@@ -133,7 +133,7 @@ def test_an_application_without_sockets_or_providers_has_no_container() -> None:
     async def health() -> str:
         return "ok"
 
-    app = Composition(features=[Feature(name="health", routers=[router])]).build(
+    app = Application(features=[Feature(name="health", routers=[router])]).build(
         FastAPI()
     )
     assert TestClient(app).get("/health").json() == "ok"

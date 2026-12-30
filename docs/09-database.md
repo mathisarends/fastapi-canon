@@ -16,7 +16,7 @@ orders = Feature(
     providers=[OrderProvider],
     tables=[OrderRow, OrderLineRow],
 )
-app = Composition(features=[orders], database=database).build(FastAPI())
+app = Application(features=[orders], database=database)
 ```
 
 | Option | Use |
@@ -37,7 +37,7 @@ database = Database(
     url=settings.database_url,
     schema_features=[accounts, orders, payments],
 )
-payments_only = Composition(features=[payments], database=database)
+payments_only = Application(features=[payments], database=database)
 ```
 
 List owners and foreign keys offline. Set a default target in `fastapi-canon.toml`:
@@ -173,10 +173,10 @@ Runnable: `uv run python -m examples.database.outbox`.
 ## Isolated tests
 
 ```python
-app = composition.for_test(
+app = application.for_test(
     features=["accounts", "orders"],
     database=Database.for_test(),
-).build(FastAPI())
+).build()
 
 with TestClient(app) as client:
     response = client.get("/orders")

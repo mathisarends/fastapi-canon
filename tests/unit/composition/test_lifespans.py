@@ -6,7 +6,7 @@ from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from fastapi_canon import Composition, Feature, Inject
+from fastapi_canon import Application, Feature, Inject
 from fastapi_canon.errors import FeatureConfigurationError
 
 
@@ -34,7 +34,7 @@ async def worker_lifespan(app: FastAPI, worker: Inject[Worker]) -> AsyncIterator
 
 
 def test_lifespan_receives_injected_app_services_and_the_application() -> None:
-    app = Composition(
+    app = Application(
         features=(
             Feature(
                 name="workers", providers=[WorkerProvider], lifespan=worker_lifespan
@@ -50,7 +50,7 @@ def test_lifespan_receives_injected_app_services_and_the_application() -> None:
 
 
 def test_lifespan_service_without_app_scope_binding_fails_preflight() -> None:
-    composition = Composition(
+    composition = Application(
         features=(
             Feature(
                 name="workers",
