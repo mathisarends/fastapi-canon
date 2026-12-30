@@ -1,0 +1,111 @@
+{
+  "format": 1,
+  "namespace": "fastapi",
+  "handlers": {
+    "constructors": [
+      "fastapi.APIRouter",
+      "fastapi.routing.APIRouter",
+      "fastapi.FastAPI",
+      "fastapi.applications.FastAPI"
+    ],
+    "methods": [
+      "api_route",
+      "delete",
+      "get",
+      "head",
+      "options",
+      "patch",
+      "post",
+      "put",
+      "trace"
+    ]
+  },
+  "rules": [
+    {
+      "name": "missing-route-contract",
+      "imports": [
+        "fastapi"
+      ],
+      "doc": {
+        "summary": "A plain FastAPI route does not declare its operation_id, status_code or response_model.",
+        "rationale": "Generated clients depend on the operation ID, success status and response schema. FastAPI normally derives the ID from the handler and route, defaults to HTTP 200 and infers the model from the return annotation. Refactoring a handler can then change its public API. This opt-in rule asks for all three arguments on HTTP method decorators and api_route on a plain fastapi.APIRouter or fastapi.FastAPI application assigned once at module scope. response_model=None explicitly disables inference. None for either other argument leaves its default in place. FastAPI Canon routers are exempt. Canon can derive an operation ID from the handler name and namespace or use a custom generator. Keep deliberate overrides such as a stable operation ID, a filtering response model or status 201. Routes outside the schema (include_in_schema=False on the route or router), decorators with a ** argument, add_api_route calls, websockets, imported routers, router factories and tests are outside scope. Smelt does not check ID uniqueness or suggest removing declarations.",
+        "bad": "from fastapi import APIRouter\n\nrouter = APIRouter(prefix=\"/tasks\")\n\n@router.post(\"\")\nasync def create_task(request: CreateTaskRequest) -> TaskResponse:\n    ...",
+        "good": "from fastapi import APIRouter, status\n\nrouter = APIRouter(prefix=\"/tasks\")\n\n@router.post(\n    \"\",\n    operation_id=\"create_task\",\n    status_code=status.HTTP_201_CREATED,\n    response_model=TaskResponse,\n)\nasync def create_task(request: CreateTaskRequest) -> TaskResponse:\n    ...\n\n@router.delete(\n    \"/{task_id}\",\n    operation_id=\"delete_task\",\n    status_code=status.HTTP_204_NO_CONTENT,\n    response_model=None,\n)\nasync def delete_task(task_id: TaskId) -> None:\n    ...",
+        "fix": "Add the missing arguments to the decorator. To keep the API as it is, declare the status the route returns today, the model from the return annotation, and response_model=None where the route returns a Response or no body. A new operation_id renames the method in generated clients, so regenerate them, or declare the generated ID if it has to stay. No source is rewritten. Enable rules: {fastapi/missing-route-contract: on}.",
+        "canonical": "Declare operation_id, status_code and response_model on published plain FastAPI routes (FastAPI Canon is exempt)",
+        "smell": "Generated clients depend on an operation ID, status or schema that no one wrote down.",
+        "no_smell": "A FastAPI Canon route or a route excluded from the published schema.",
+        "repair": "Add the missing arguments with the values the route has today, then change them on purpose.",
+        "subject": "{name}"
+      },
+      "selector": {
+        "kind": "decorator-keywords",
+        "constructors": [
+          "fastapi.APIRouter",
+          "fastapi.routing.APIRouter",
+          "fastapi.FastAPI",
+          "fastapi.applications.FastAPI"
+        ],
+        "methods": [
+          "api_route",
+          "delete",
+          "get",
+          "head",
+          "options",
+          "patch",
+          "post",
+          "put",
+          "trace"
+        ],
+        "enabled_by": "include_in_schema",
+        "required": [
+          {
+            "name": "operation_id",
+            "hint": "with a stable name that is unique in the API"
+          },
+          {
+            "name": "status_code",
+            "hint": "with the success status, which is 200 by default"
+          },
+          {
+            "name": "response_model",
+            "allow_none": true,
+            "hint": "with the returned schema, or None without a response schema"
+          }
+        ]
+      }
+    },
+    {
+      "name": "redundant-router-name",
+      "imports": [
+        "fastapi",
+        "fastapi_canon"
+      ],
+      "doc": {
+        "summary": "A module's only FastAPI router has a name other than router.",
+        "rationale": "The module path already says which router a module holds, so release_router in features/release/presentation/router.py repeats it at every decorator and import. This opt-in convention settles on router. It reports a fastapi.APIRouter or fastapi_canon.Router (APIRouter before fastapi-canon 0.42) that is assigned in the module body, is the only one there and decorates an endpoint of the module. The name is not compared with the path, so a name that adds information is reported as well and belongs in the file name. Leading underscores are preserved. Modules with several routers, routers that only include other routers, modules that already use the name router for something else, router factories and tests are outside scope. Aliases at the import are not reported, because two modules named router can only be told apart that way.",
+        "bad": "# features/release/presentation/router.py\nfrom fastapi import APIRouter\n\nrelease_router = APIRouter(tags=[\"worker\"])\n\n@release_router.post(\"/release\")\nasync def release_worker() -> None:\n    ...",
+        "good": "# features/release/presentation/router.py\nfrom fastapi import APIRouter\n\nrouter = APIRouter(tags=[\"worker\"])\n\n@router.post(\"/release\")\nasync def release_worker() -> None:\n    ...\n\n# a module that needs several routers\nfrom .api import router as api_router\nfrom .pages import router as pages_router\n\nROUTERS = (api_router, pages_router)",
+        "fix": "Rename the router and update references, imports and exports. Where one module needs several routers, keep one router per module, such as api.py and pages.py, and import each under an alias: from .pages import router as pages_router. If the old name says more than the module path, move that to the file name. Importing the router directly from its module avoids a re-export named router in a package initializer, which would hide a submodule of the same name. No automatic rename is performed. Enable rules: {fastapi/redundant-router-name: on}.",
+        "canonical": "Assign a module's only FastAPI router to the name router",
+        "smell": "The only router of a module is named after its feature or module instead of router.",
+        "no_smell": "A published name that code outside the project imports; keep it with a reasoned suppression.",
+        "repair": "Rename the router to the suggested name and update imports and exports; where several routers meet, import each under an alias such as pages_router.",
+        "subject": "{name}"
+      },
+      "selector": {
+        "kind": "instance-name",
+        "constructors": [
+          "fastapi.APIRouter",
+          "fastapi.routing.APIRouter",
+          "fastapi_canon.Router",
+          "fastapi_canon.routing.api_router.Router",
+          "fastapi_canon.APIRouter",
+          "fastapi_canon.routing.api_router.APIRouter"
+        ],
+        "name": "router",
+        "decorates": true
+      }
+    }
+  ]
+}
