@@ -6,8 +6,9 @@ from typing import assert_type
 import pytest
 from dishka import Provider, Scope
 from dishka.exceptions import NoFactoryError
+from fastapi import FastAPI
 
-from fastapi_canon import Application, Feature, WebSocket
+from fastapi_canon import Application, Feature, Service, WebSocket
 from fastapi_canon.composition import inputs
 from fastapi_canon.integrations import (
     Database,
@@ -41,7 +42,7 @@ from fastapi_canon.integrations import (
                 "webrtc",
                 "integrations",
                 "background",
-                "workers",
+                "grace_seconds",
                 "prefix",
                 "router_factory",
             ),
@@ -177,3 +178,32 @@ async def test_run_preserves_the_use_case_signature() -> None:
 async def test_run_requires_a_registered_use_case() -> None:
     with pytest.raises(NoFactoryError):
         await Application().run(DescribeUseCase, "users", use_case="seed")
+
+
+@pytest.mark.parametrize(
+    ("service", "expected"),
+    [
+        pytest.param(None, ("FastAPI", "0.1.0"), id="unnamed"),
+        pytest.param("shop", ("shop", "0.1.0"), id="named"),
+        pytest.param(
+            Service(name="shop", version="2.1"), ("shop", "2.1"), id="versioned"
+        ),
+    ],
+)
+def test_build_names_the_app_it_creates_after_the_service(
+    service: Service | str | None, expected: tuple[str, str]
+) -> None:
+    app = Application(service).build()
+    assert (app.title, app.version) == expected
+
+
+def test_build_keeps_the_metadata_of_an_app_it_receives() -> None:
+    app = FastAPI(title="Storefront", version="7")
+    assert Application("shop").build(app) is app
+    assert (app.title, app.version) == ("Storefront", "7")
+
+
+def test_derived_applications_keep_the_grace_period() -> None:
+    application = Application(features=[Feature(name="shop")], grace_seconds=30)
+    assert application.override(Provider()).grace_seconds == 30
+    assert application.for_test(features=["shop"]).grace_seconds == 30

@@ -263,7 +263,7 @@ def test_cli_check_warning_exit_policy(
             "fastapi_canon",
             "check",
             "composition",
-            "--composition",
+            "--app",
             "diagnostic_app:composition",
             "--format",
             "json",
@@ -304,7 +304,7 @@ def test_cli_check_reports_a_conflict_before_application_installation(
             "fastapi_canon",
             "check",
             "composition",
-            "--composition",
+            "--app",
             "invalid_app:composition",
             "--format",
             "json",
@@ -326,7 +326,7 @@ def test_cli_check_reports_a_conflict_before_application_installation(
 
 @pytest.mark.parametrize(
     "target",
-    [["--composition", "downloads:composition"], ["--app", "downloads:app"]],
+    [["--app", "downloads:composition"], ["--app", "downloads:app"]],
     ids=["preflight", "installed"],
 )
 def test_cli_warns_about_a_raw_get_with_no_documented_content(
@@ -522,7 +522,7 @@ def test_cli_rejects_apps_without_a_composition(tmp_path: Path) -> None:
     assert log.read_text().splitlines() == []
 
 
-def test_cli_rejects_targets_without_an_installed_composition(
+def test_cli_inspects_an_application_like_its_built_app(
     application_module: Path,
 ) -> None:
     result = subprocess.run(
@@ -542,8 +542,10 @@ def test_cli_rejects_targets_without_an_installed_composition(
         timeout=30,
         check=False,
     )
-    assert result.returncode == 2
-    assert "FastAPI application" in json.loads(result.stdout)["error"]
+    assert result.returncode == 0, result.stderr
+    assert [item["name"] for item in json.loads(result.stdout)["features"]] == [
+        "projects"
+    ]
 
 
 def _check_collisions(
@@ -578,7 +580,7 @@ def _check_collisions(
             "fastapi_canon",
             "check",
             "composition",
-            "--composition",
+            "--app",
             "collision:composition",
             "--format",
             output_format,
@@ -758,7 +760,7 @@ def test_invalid_pyproject_check_returns_a_json_diagnostic(
 @pytest.mark.parametrize(
     "target",
     [
-        pytest.param(["--composition", "opaque_app:composition"], id="composition"),
+        pytest.param(["--app", "opaque_app:composition"], id="composition"),
         pytest.param(["--app", "opaque_app:create_app"], id="app"),
     ],
 )
@@ -844,7 +846,7 @@ def test_cli_prints_why_a_check_is_skipped(
     )
     monkeypatch.chdir(tmp_path)
 
-    assert main(["--composition", "blocked_app:composition"]) == 1
+    assert main(["--app", "blocked_app:composition"]) == 1
     assert (
         "providers.lifespan: skipped (Did not pass: providers)\n"
         in capsys.readouterr().out

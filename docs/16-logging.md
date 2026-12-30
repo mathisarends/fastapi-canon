@@ -6,12 +6,11 @@ JSON on stderr with `schema_version=1`, UTC timestamps and masked secrets.
 
 ```python
 import structlog
-from fastapi import FastAPI
 from fastapi_canon import Application
 from fastapi_canon.integrations import Logging
 
 logger = structlog.get_logger(__name__)
-app = Application(service="tasks", logging=Logging()).build(FastAPI())
+app = Application("tasks", logging=Logging()).build()
 
 
 @app.get("/tasks")
@@ -96,15 +95,15 @@ from fastapi_canon import Application, Service
 from observability import logs
 
 service = Service(name="tasks", version="1.4.2", environment="production")
-app = Application(service=service, logging=logs).build(FastAPI())
+app = Application(service, logging=logs).build()
 ```
 
 Concurrent apps share one `Service` and `Logging` configuration per process.
 For in-process tests with distinct services, omit `logging` on both apps.
 
 ```python
-backend = Application(service="backend").build(FastAPI())
-browser = Application(service="browser").build(FastAPI())
+backend = Application("backend").build()
+browser = Application("browser").build()
 ```
 
 ## Protect application events

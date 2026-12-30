@@ -12,7 +12,7 @@ Only the imports listed below are public.
 [test gates](14-testing.md)
 
 ```python
-from fastapi_canon import Bundle, Application, Feature
+from fastapi_canon import Application, Bundle, Feature
 from fastapi_canon import BearerToken, Gate, Inject, authenticated, gate, permission
 ```
 
@@ -335,7 +335,7 @@ print(__version__)
 from fastapi_canon.errors import ConfigurationError, MissingDependencyError
 
 try:
-    app = composition.build(app)
+    app = application.build(app)
 except MissingDependencyError as exc:
     raise SystemExit(f"Install the required extra. {exc}") from exc
 except ConfigurationError as exc:
@@ -376,7 +376,7 @@ class Audit(Integration):
         return (provider,)
 
 
-composition = Application(service="tasks", integrations=[Audit()])
+application = Application("tasks", integrations=[Audit()])
 ```
 
 - Features contribute each `IntegrationPart` through `Feature(integrations=[part])`.
@@ -392,10 +392,9 @@ composition = Application(service="tasks", integrations=[Audit()])
 
 ```console
 fastapi-canon serve --app module:app --port 8000
-fastapi-canon worker NAME --app module:app
-fastapi-canon run --composition module:scheduler
+fastapi-canon worker --app module:worker
 fastapi-canon inspect --app module:app
-fastapi-canon check composition --composition module:composition
+fastapi-canon check composition --app module:app
 fastapi-canon check errors src
 fastapi-canon explain CAN003
 fastapi-canon contracts export --output-dir contracts
@@ -415,5 +414,5 @@ Run a command from your own entry point:
 ```python
 from fastapi_canon.cli import main
 
-raise SystemExit(main(["worker", "runner", "--app", "shop.app:app"]))
+raise SystemExit(main(["worker", "--app", "shop.runner:runner"]))
 ```

@@ -153,8 +153,8 @@ def test_cli_distinguishes_app_instances_from_constructor_factories(
 @pytest.mark.parametrize(
     ("source", "message"),
     [
-        ("app = object()\n", "must resolve to a FastAPI application"),
-        ("def app(): return object()\n", "must resolve to a FastAPI application"),
+        ("app = object()\n", "must resolve to an Application"),
+        ("def app(): return object()\n", "must resolve to an Application"),
         ("async def app(): return object()\n", "must use a synchronous app factory"),
     ],
 )

@@ -14,7 +14,6 @@ finished version is the [Projects example](../examples/canonical_errors/README.m
 ## Step 1: a route with a public error
 
 ```python
-from fastapi import FastAPI
 from pydantic import BaseModel
 
 from fastapi_canon import (
@@ -105,7 +104,7 @@ transports.
 app = Application(
     features=(Feature(name="projects", routers=[router]),),
     errors=ErrorOptions(type_base="https://api.example.com/problems"),
-).build(FastAPI())
+)
 ```
 
 ```console

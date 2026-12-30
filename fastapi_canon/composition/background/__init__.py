@@ -3,9 +3,9 @@ from .handlers import (
     Background,
     BackgroundPlan,
     BackgroundRun,
-    Worker,
 )
-from .leadership import Lost
+from .invocation import GraceSeconds, Option, declared_grace
+from .leadership import DeclaredLeadership, Leadership, Lost
 from .lease import Lease
 from .shutdown import Shutdown
 
@@ -14,8 +14,12 @@ __all__ = [
     "Background",
     "BackgroundPlan",
     "BackgroundRun",
+    "DeclaredLeadership",
+    "GraceSeconds",
+    "Leadership",
     "Lease",
     "Lost",
+    "Option",
     "Shutdown",
-    "Worker",
+    "declared_grace",
 ]

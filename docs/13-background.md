@@ -1,11 +1,9 @@
 # 13. Background
 
-Run periodic tasks, listeners and consumers alongside routes.
+Run periodic tasks, listeners and consumers.
 
 ```python
-from fastapi import FastAPI
-
-from fastapi_canon import Background, Application
+from fastapi_canon import Application, Background
 
 background = Background()
 
@@ -15,30 +13,41 @@ async def reconcile() -> None:
     print("Checking inventory")
 
 
-composition = Application(background=[background])
-app = composition.build(FastAPI())
+app = Application("shop-api", background=[background])
 ```
 
 These groups start and stop with the API.
 
-## Run a standalone composition
+## Run a worker
+
+A `Worker` runs the same features without their routes in its own process:
 
 ```python
-scheduler = Application(
-    service="scheduler",
-    features=[storage],
+from fastapi_canon import Worker
+
+from shop.features import orders, stock
+
+scheduler = Worker(
+    "scheduler",
+    features=[orders, stock],
     background=[dispatch, reaper],
+    leadership=scheduler_lock,
     logging=logs,
 )
 ```
 
 ```console
-fastapi-canon run --composition shop.scheduler:scheduler
+fastapi-canon worker --app shop.scheduler:scheduler
 ```
 
-Use APP providers, lifespans, database and telemetry without FastAPI.
-Allow five seconds to drain. For [leadership](#run-one-leader) or custom
-grace, replace `background=` with `workers=[Worker(...)]`.
+| Option | Effect |
+| --- | --- |
+| `logging=`, `database=`, `telemetry=`, `integrations=` | As on `Application`, for this process |
+| `leadership=` | [Run one leader](#run-one-leader) |
+| `grace_seconds=` | Seconds to drain (default 5), [field or callable](#read-options-from-settings) |
+| `routers=[probes]` | Serve only these routes with `--port 8001`. Needs `fastapi-canon[server]`. |
+
+Worker lifespans inject services. The check rejects one that takes the `FastAPI` app.
 
 | Exit | Cause |
 | --- | --- |
@@ -47,40 +56,30 @@ grace, replace `background=` with `workers=[Worker(...)]`.
 | 2 | Invalid target |
 | 3 | Startup failure |
 
-## Declare workers
+Use atomic claims or [leadership](#run-one-leader) across replicas and Uvicorn processes.
 
-```python
-composition = Application(
-    service="shop-api",
-    features=[orders, stock],
-    background=[refresh_cache],
-    workers=[
-        Worker("scheduler", background=[dispatch, reaper], leadership=scheduler_lock),
-        Worker("runner", background=[runner], grace_seconds=drain_timeout),
-    ],
-)
-app = composition.build(FastAPI())
+### Check and test every process
+
+```toml
+# fastapi-canon.toml
+app = "shop.api:app"
+workers = ["shop.scheduler:scheduler", "shop.runner:runner"]
 ```
 
 ```console
-uv add "fastapi-canon[server]"
-fastapi-canon serve --app shop.app:app
-fastapi-canon worker scheduler --app shop.app:app
-fastapi-canon worker runner --app shop.app:app
-fastapi-canon check composition --app shop.app:app
+fastapi-canon check composition
 ```
 
-Use atomic claims or [leadership](#run-one-leader) across replicas and Uvicorn
-processes. Logs identify workers by name.
+```python
+from fastapi_canon.testing import running
 
-| Worker option | Effect |
-| --- | --- |
-| Default | API providers, integrations and lifespans. No feature routes or port. |
-| `routers=[probes]` | Serve probes with `--port 8001` |
-| `grace_seconds=` | Seconds (default 5), [field or callable](#read-options-from-settings) |
-| Startup failure | [Redact secrets](16-logging.md) and exit with code 3 |
 
-Test the app with `composition.worker("runner")`.
+async def test_dispatches_orders() -> None:
+    async with running(scheduler.override(FakeCarrierProvider)) as services:
+        await (await services.get(FakeCarrier)).received("order-1")
+```
+
+The block raises the exception of a failed listener.
 
 ## Run one leader
 
@@ -227,7 +226,7 @@ def refresh_interval(settings: Inject[SyncSettings]) -> float | None:
 ## Failures and shutdown
 
 Loops log failures with a [`job_id`](16-logging.md#correlate-background-jobs) and continue.
-Failed listeners restart in the API and [stop workers](#declare-workers).
+Failed listeners restart in the API and [stop workers](#run-a-worker).
 
 ```python
 from fastapi_canon import Shutdown
@@ -248,7 +247,7 @@ async def listen(queue: Inject[RunQueue], shutdown: Inject[Shutdown]) -> None:
 | Leadership changes | Signal outgoing jobs. Each new term gets a fresh signal. |
 
 ```python
-app = composition.build(FastAPI(), grace_seconds=10)
+app = Application("shop-api", background=[background], grace_seconds=10)
 ```
 
 Let `CancelledError` propagate.

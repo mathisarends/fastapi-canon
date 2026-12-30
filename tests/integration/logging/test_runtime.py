@@ -837,14 +837,13 @@ def test_worker_probe_reference_filters_only_successful_requests(
     async def ready(*, fail: bool = False) -> Response:
         return Response(status_code=503 if fail else 204)
 
-    composition = Application(
-        service="demo",
-        workers=[Worker("queue", routers=[probes])],
+    worker = Worker(
+        "queue",
+        routers=[probes],
         logging=Logging(requests=RequestLogging(exclude_success=[ready])),
     )
-    app = composition.build(FastAPI())
-    assert not composition.check(app).has_errors
-    with TestClient(composition.worker("queue")) as client:
+    assert not worker.check().has_errors
+    with TestClient(worker.build()) as client:
         assert client.get("/ops/ready").status_code == 204
         assert client.get("/ops/ready?fail=true").status_code == 503
     record = json.loads(capsys.readouterr().err)

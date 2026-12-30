@@ -30,7 +30,7 @@ async def health() -> None:
 
 
 feature = Feature(name="tasks", routers=[tasks])
-app = Application(features=(feature,)).build(FastAPI(title="Tasks"))
+app = Application("tasks", features=[feature]).build()
 contract = export_contracts(
     app, kinds=("openrpc",), base_url="wss://api.example.com"
 ).openrpc
@@ -140,7 +140,7 @@ terminal = Router(
 ## Contract version
 
 ```python
-composition = Application(
+application = Application(
     features=[Feature(name="tasks", routers=[tasks])],
     websocket=WebSocket(version=2),
 )
@@ -164,7 +164,7 @@ async def long_running() -> None:
     await finish_long_running_work()
 
 
-composition = Application(
+application = Application(
     features=[Feature(name="tasks", routers=[tasks])],
     websocket=WebSocket(limits=Limits(request_timeout_seconds=30.0)),
 )

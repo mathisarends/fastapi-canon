@@ -16,7 +16,7 @@ orders = Feature(
     providers=[OrderProvider],
     tables=[OrderRow, OrderLineRow],
 )
-app = Application(features=[orders], database=database).build(FastAPI())
+app = Application(features=[orders], database=database)
 ```
 
 | Option | Use |
@@ -173,10 +173,10 @@ Runnable: `uv run python -m examples.database.outbox`.
 ## Isolated tests
 
 ```python
-app = composition.for_test(
+app = application.for_test(
     features=["accounts", "orders"],
     database=Database.for_test(),
-).build(FastAPI())
+).build()
 
 with TestClient(app) as client:
     response = client.get("/orders")

@@ -8,7 +8,7 @@ from typing import Protocol
 from dishka import AsyncContainer
 from fastapi import FastAPI
 
-from fastapi_canon.composition import request_scope
+from fastapi_canon.composition import Worker, open_worker, request_scope
 from fastapi_canon.errors import CanonStateError, ContainerUnavailableError
 from fastapi_canon.routing import GateValues, bind_gate_values
 
@@ -26,7 +26,11 @@ class Services(Protocol):
 
 
 @asynccontextmanager
-async def running(app: FastAPI) -> AsyncGenerator[Services]:
+async def running(app: FastAPI | Worker) -> AsyncGenerator[Services]:
+    if isinstance(app, Worker):
+        async with open_worker(app) as services:
+            yield _ScopedServices(services, services)
+        return
     if getattr(app.state, _RUNNING, False):
         raise CanonStateError(
             "The application is already running. Use the services of the open "

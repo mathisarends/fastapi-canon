@@ -14,7 +14,7 @@ to inspect declared tables offline.
   Calls inside the block share a transaction. Exit before yielding or waiting for input.
 
 Run a `Background` group in the API with `Application(background=[group])` or in its own
-process with `Application(workers=[Worker("scheduler", background=[group])])` and
-`fastapi-canon worker scheduler`. Events, periodic runs and queue items each get a fresh
+process with `Worker("scheduler", features=[...], background=[group])` and
+`fastapi-canon worker --app module:scheduler`. Events, periodic runs and queue items each get a fresh
 REQUEST scope. Listeners use APP scope. Pass business IDs explicitly, since handlers have
 no HTTP identity.

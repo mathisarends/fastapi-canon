@@ -114,7 +114,7 @@ def test_composition_copies_feature_list() -> None:
 
 def test_composition_rejects_positional_features() -> None:
     constructor = cast(Callable[..., Application], Application)
-    with pytest.raises(TypeError, match="positional"):
+    with pytest.raises(FeatureConfigurationError, match="service"):
         constructor(Feature(name="catalog"))
 
 

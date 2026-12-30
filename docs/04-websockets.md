@@ -55,7 +55,7 @@ Set the path, limits and handshake gates on the composition:
 from fastapi_canon import Application, WebSocket
 from fastapi_canon.websockets import Limits
 
-composition = Application(
+application = Application(
     prefix="/api",
     features=[tasks_feature, projects_feature],
     websocket=WebSocket("/realtime", requires=signed_in, limits=Limits()),

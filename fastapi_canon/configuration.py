@@ -12,6 +12,7 @@ type DatabaseTargetKind = Literal["app", "database"]
 class ProjectConfig:
     name: object
     app: object
+    workers: object
     codegen: object
     checks: object
     database: object
@@ -37,6 +38,7 @@ def read_configuration(path: Path) -> ProjectConfig:
     return ProjectConfig(
         name=raw.get("name", path.parent.name),
         app=raw.get("app"),
+        workers=raw.get("workers", []),
         codegen=raw.get("codegen", {}),
         checks=raw.get("checks", {}),
         database=raw.get("database", {}),
@@ -47,3 +49,12 @@ def configured_app(config: ProjectConfig) -> object:
     if config.app is not None:
         return config.app
     return config.codegen.get("app") if isinstance(config.codegen, dict) else None
+
+
+def configured_workers(config: ProjectConfig, *, path: Path) -> tuple[str, ...]:
+    workers = config.workers
+    if not isinstance(workers, list) or not all(
+        isinstance(item, str) and item.strip() for item in workers
+    ):
+        raise ConfigurationError(f"{path}: workers must be an array of module:worker")
+    return tuple(workers)

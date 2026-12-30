@@ -21,7 +21,7 @@ from its own directory while explicitly selecting the root project:
 ```console
 uv sync --frozen --all-groups
 cd examples/reference-service
-uv run --frozen --project ../.. fastapi-canon check composition --composition app.main:composition
+uv run --frozen --project ../.. fastapi-canon check composition --app app.main:composition
 uv run --frozen --project ../.. fastapi-canon db tables
 uv run --frozen --project ../.. alembic upgrade head
 uv run --frozen --project ../.. uvicorn app.main:app --reload

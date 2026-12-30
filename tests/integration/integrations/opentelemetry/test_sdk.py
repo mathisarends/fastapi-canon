@@ -511,8 +511,9 @@ async def test_telemetry_shuts_down_after_the_jobs() -> None:
     composition = Application(
         telemetry=Telemetry(shutdown=lambda: events.append("shutdown")),
         background=[background],
+        grace_seconds=0,
     )
-    app = composition.build(FastAPI(), grace_seconds=0)
+    app = composition.build()
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         await started.wait()
     assert events == ["stopped", "shutdown"]

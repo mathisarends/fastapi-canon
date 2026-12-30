@@ -2,12 +2,13 @@
 from fastapi_canon.routing.api_router import Router
 
 from .application import Application
-from .background import Background, Lease, Lost, Shutdown, Worker
+from .background import Background, Lease, Lost, Shutdown
 from .bundle import Bundle
 from .feature import ErrorOptions, Feature
 from .reports import check_app, inspect_app, installed_components
-from .runtime import process_logging, server_logging, worker_app
+from .runtime import server_logging
 from .scopes import Scoped, request_scope
+from .worker import Worker, WorkerProcess, open_worker
 
 __all__ = [
     "Application",
@@ -21,11 +22,11 @@ __all__ = [
     "Scoped",
     "Shutdown",
     "Worker",
+    "WorkerProcess",
     "check_app",
     "inspect_app",
     "installed_components",
-    "process_logging",
+    "open_worker",
     "request_scope",
     "server_logging",
-    "worker_app",
 ]

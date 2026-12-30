@@ -37,7 +37,9 @@ async def refresh() -> None:
     pass
 
 worker = Worker("runner", background=[jobs], grace_seconds=jobs.settings.poll)
-composition = Application(background=[jobs, Background()])
+application = Application(
+    "api", background=[jobs, Background()], grace_seconds=jobs.settings.poll
+)
 """
 
 

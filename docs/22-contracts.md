@@ -31,8 +31,8 @@ Set the app once in `fastapi-canon.toml` or `[tool.fastapi-canon]`:
 app = "backend.application:create_app"
 ```
 
-`--app` overrides it. The target is a FastAPI instance or a synchronous factory without
-arguments. Loading imports your module but never starts the lifespan.
+`--app` overrides it. The target is an `Application`, a FastAPI instance or a synchronous
+factory without arguments. Loading imports your module but never starts the lifespan.
 
 ## Python API
 
@@ -53,8 +53,6 @@ its JSON.
 ### Export an installed feature
 
 ```python
-from fastapi import FastAPI
-
 from fastapi_canon import Application, Feature, Router, export_contracts
 from fastapi_canon.contracts import ContractSelection
 
@@ -67,7 +65,7 @@ async def ping() -> str:
 
 
 browser_tunnel = Feature(name="browser_tunnel", routers=[control])
-app = Application(features=(browser_tunnel,)).build(FastAPI())
+app = Application(features=(browser_tunnel,)).build()
 contracts = export_contracts(
     app,
     kinds=("openrpc",),

@@ -116,9 +116,10 @@ def test_composition_help_explains_target_defaults_threshold_and_completeness(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     text = _help_text(["check", "composition", "--help"], capsys)
-    assert "application instance" in text and "dotted attributes" in text
+    assert "one application, worker or fastapi app" in text
     assert "synchronous factory called without arguments" in text
-    assert "with --composition only, the default is a fresh fastapi app" in text
+    assert "dotted attributes" in text
+    assert "and the project workers" in text
     assert "checks.composition.app, then the project app, then codegen.app" in text
     assert "--app overrides a single config" in text
     assert "error (default)" in text and "include warnings" in text

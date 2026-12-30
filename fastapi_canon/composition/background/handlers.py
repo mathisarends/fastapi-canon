@@ -10,7 +10,6 @@ from collections.abc import (
     Coroutine,
     Hashable,
     Iterable,
-    Sequence,
 )
 from contextlib import AsyncExitStack, asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass
@@ -18,13 +17,7 @@ from functools import partial
 from typing import Any, Concatenate, overload
 
 from dishka import AsyncContainer, Scope
-from fastapi import APIRouter, FastAPI
 
-from fastapi_canon.composition.settings import (
-    sequence_items,
-    single_line_name,
-    unique_instances,
-)
 from fastapi_canon.errors import (
     ConfigurationError,
     FeatureConfigurationError,
@@ -34,6 +27,7 @@ from fastapi_canon.logging import jobs
 from fastapi_canon.routing import keyword_decorator
 
 from .invocation import (
+    GraceSeconds,
     Invocation,
     Option,
     Setting,
@@ -50,7 +44,7 @@ from .invocation import (
     settings_fields,
     wakeup_invocation,
 )
-from .leadership import DeclaredLeadership, Leadership
+from .leadership import Leadership
 from .lease import ClaimLease, DeclaredLease, Lease, claim_deadline
 from .shutdown import BackgroundShutdown, Shutdown
 from .worker_exit import WorkerExit
@@ -224,7 +218,7 @@ class Background[SettingsT]:
 @dataclass(frozen=True, slots=True)
 class BackgroundRun:
     groups: tuple[Background[object], ...]
-    grace_seconds: float | Invocation | Setting
+    grace_seconds: GraceSeconds
     leadership: Leadership | None = None
 
     def __post_init__(self) -> None:
@@ -234,67 +228,6 @@ class BackgroundRun:
     def validate(self, container: AsyncContainer | None) -> None:
         plan = BackgroundPlan(self)
         plan.validate(container)
-
-
-@dataclass(frozen=True, slots=True, init=False)
-class Worker:
-    name: str
-    background: tuple[Background[object], ...]
-    routers: tuple[APIRouter, ...]
-    grace_seconds: float | Invocation | Setting
-    leadership: Leadership | None
-
-    def __init__(
-        self,
-        name: str,
-        *,
-        background: Sequence[Background[object]] = (),
-        leadership: DeclaredLeadership | None = None,
-        grace_seconds: Option[float] = DEFAULT_GRACE_SECONDS,
-        routers: Sequence[APIRouter] = (),
-    ) -> None:
-        worker_name = single_line_name(name, "worker")
-        owner = f"worker {worker_name!r}"
-        object.__setattr__(self, "name", worker_name)
-        object.__setattr__(
-            self,
-            "background",
-            unique_instances(
-                sequence_items(background, f"{owner} background", kind="Background"),
-                Background,
-                f"{owner} background",
-            ),
-        )
-        object.__setattr__(
-            self,
-            "routers",
-            unique_instances(
-                sequence_items(routers, f"{owner} routers", kind="APIRouter"),
-                APIRouter,
-                f"{owner} routers",
-            ),
-        )
-        object.__setattr__(
-            self,
-            "grace_seconds",
-            bind_option(
-                declared_option(grace_seconds, nonnegative_grace),
-                f"{owner} grace_seconds",
-            ),
-        )
-        object.__setattr__(
-            self,
-            "leadership",
-            None if leadership is None else Leadership(leadership, worker=worker_name),
-        )
-
-    def application(self) -> FastAPI:
-        if not self.routers:
-            return FastAPI(title=self.name, openapi_url=None)
-        app = FastAPI(title=self.name)
-        for router in self.routers:
-            app.include_router(router)
-        return app
 
 
 class BackgroundPlan:
@@ -320,8 +253,8 @@ class BackgroundPlan:
             self._leadership.validate(container)
 
     @property
-    def failed(self) -> bool:
-        return self._worker_exit is not None and self._worker_exit.requested
+    def failure(self) -> Exception | None:
+        return None if self._worker_exit is None else self._worker_exit.failure
 
     @asynccontextmanager
     async def open(self, container: AsyncContainer | None) -> AsyncGenerator[None]:
@@ -534,13 +467,13 @@ class _Job:
         with jobs.job_context(self.name, self.handler.target) as run:
             try:
                 await self._start(container, shutdown, run)
-            except Exception:
+            except Exception as error:
                 if not run.finish("error"):
                     logger.exception(
                         "Background listener %s failed and stops the worker", self.name
                     )
                 if not shutdown.stopping:
-                    worker_exit.request()
+                    worker_exit.request(error)
 
     async def run(
         self, container: AsyncContainer | None, shutdown: BackgroundShutdown

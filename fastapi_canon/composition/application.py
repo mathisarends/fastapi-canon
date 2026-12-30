@@ -12,7 +12,12 @@ from fastapi_canon.diagnostics import CheckReport
 from fastapi_canon.integration import Integration
 from fastapi_canon.service import Service
 
-from .background import DEFAULT_GRACE_SECONDS, Background, Worker
+from .background import (
+    DEFAULT_GRACE_SECONDS,
+    Background,
+    Option,
+    declared_grace,
+)
 from .bundle import (
     Bundle,
     ProjectFeature,
@@ -28,7 +33,6 @@ from .configuration import (
     OverrideSource,
     composition_service,
     declared_background,
-    declared_workers,
     error_options,
     extend_overrides,
     requested_integrations,
@@ -39,8 +43,8 @@ from .inputs import Database, Logging, Mcp, Telemetry, WebRTC, WebSocket
 from .runtime import (
     UseCase,
     build_app,
-    build_worker,
     check_composition,
+    new_app,
     run_use_case,
     standalone_container,
 )
@@ -60,11 +64,11 @@ class Application(CompositionConfig):
     # smelt: ignore-next[complexity/excess-constructor-parameters] -- keep integration defaults visible to callers
     def __init__(
         self,
+        service: str | Service | None = None,
         *,
         bundles: Sequence[Bundle] = (),
         features: Sequence[Feature] = (),
         errors: ErrorOptions | None = None,
-        service: str | Service | None = None,
         logging: Logging | None = None,
         request_logging: bool = False,
         middleware: Sequence[Middleware] = (),
@@ -78,7 +82,7 @@ class Application(CompositionConfig):
         webrtc: WebRTC | None = None,
         integrations: Sequence[Integration] = (),
         background: Sequence[Background[object]] = (),
-        workers: Sequence[Worker] = (),
+        grace_seconds: Option[float] = DEFAULT_GRACE_SECONDS,
         _derivation: Derivation = _NOT_DERIVED,
     ) -> None:
         object.__setattr__(self, "service", composition_service(service, logging))
@@ -114,7 +118,7 @@ class Application(CompositionConfig):
         )
         object.__setattr__(self, "_derivation", _derivation)
         object.__setattr__(self, "background", declared_background(background))
-        object.__setattr__(self, "workers", declared_workers(workers))
+        object.__setattr__(self, "grace_seconds", declared_grace(grace_seconds))
         object.__setattr__(
             self, "middleware", unique_instances(middleware, Middleware, "middleware")
         )
@@ -126,12 +130,12 @@ class Application(CompositionConfig):
 
     def build(
         self,
-        app: FastAPI,
+        app: FastAPI | None = None,
         *,
         background: bool = True,
-        grace_seconds: float = DEFAULT_GRACE_SECONDS,
     ) -> FastAPI:
-        return build_app(app, self, background=background, grace_seconds=grace_seconds)
+        target = new_app(self.service) if app is None else app
+        return build_app(target, self, background=background)
 
     async def run[**Parameters, ResultT](
         self,
@@ -141,9 +145,6 @@ class Application(CompositionConfig):
         **kwargs: Parameters.kwargs,
     ) -> ResultT:
         return await run_use_case(self, use_case, *args, **kwargs)
-
-    def worker(self, name: str) -> FastAPI:
-        return build_worker(self, name)
 
     def override(self, *sources: OverrideSource) -> Application:
         overrides = extend_overrides(self.overrides, sources)
@@ -190,5 +191,5 @@ class Application(CompositionConfig):
     def container(self) -> AbstractAsyncContextManager[AsyncContainer]:
         return standalone_container(self)
 
-    def check(self, app: FastAPI) -> CheckReport:
-        return check_composition(app, self)
+    def check(self, app: FastAPI | None = None) -> CheckReport:
+        return check_composition(new_app(self.service) if app is None else app, self)

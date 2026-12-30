@@ -1,3 +1,4 @@
+import json
 import signal
 import socket
 import subprocess
@@ -8,6 +9,7 @@ from http.client import HTTPConnection
 from pathlib import Path
 from textwrap import dedent
 from threading import Timer
+from typing import Any
 
 import pytest
 
@@ -17,9 +19,9 @@ _MODULE = dedent(
     import re
     from contextlib import asynccontextmanager
 
-    from fastapi import APIRouter, FastAPI
+    from fastapi import APIRouter
 
-    from fastapi_canon import Background, Application, Feature, Worker
+    from fastapi_canon import Application, Background, Feature, Worker
     from fastapi_canon.integrations import Logging, Redaction
 
     failing, busy = Background(), Background()
@@ -49,7 +51,7 @@ _MODULE = dedent(
 
 
     @asynccontextmanager
-    async def lifespan(_app):
+    async def lifespan():
         from queue_settings import startup
 
         if startup:
@@ -68,23 +70,23 @@ _MODULE = dedent(
         return status
 
 
-    composition = Application(
-        service="api",
-        logging=Logging(
+    options = {
+        "features": [Feature(name="runs", lifespan=lifespan)],
+        "logging": Logging(
             stream="stderr",
             redaction=Redaction(patterns=[re.compile("token-[a-z]+")]),
         ),
-        features=[Feature(name="runs", lifespan=lifespan)],
-        background=[busy],
-        workers=[
-            Worker("failing", background=[failing]),
-            Worker("busy", background=[busy]),
-            Worker("probed", routers=[probes], background=[busy]),
-        ],
-    )
-    app = composition.build(FastAPI())
+    }
+    api = Application("api", background=[busy], **options)
+    listener = Worker("listener", background=[failing], **options)
+    runner = Worker("runner", background=[busy], **options)
+    probed = Worker("probed", background=[busy], routers=[probes], **options)
     """
 )
+_CONFIG = """
+app = "service:api"
+workers = ["service:listener", "service:runner", "service:probed"]
+"""
 
 
 @pytest.fixture
@@ -94,7 +96,7 @@ def project(tmp_path: Path) -> Path:
         'failure = "broker disconnected"\nstatus = "ok"\nstartup = ""\n',
         encoding="utf-8",
     )
-    (tmp_path / "fastapi-canon.toml").write_text('app = "service:app"\n', "utf-8")
+    (tmp_path / "fastapi-canon.toml").write_text(_CONFIG, "utf-8")
     return tmp_path
 
 
@@ -129,13 +131,13 @@ def output_until(process: subprocess.Popen[str], marker: str) -> str:
 
 
 def test_a_failed_listener_ends_the_worker_with_exit_code_one(project: Path) -> None:
-    with running_worker(project, "failing") as process:
+    with running_worker(project, "--app", "service:listener") as process:
         output, _ = process.communicate()
     assert process.returncode == 1
     assert "broker disconnected" in output
     assert output.count('"level":"error"') == 1
     assert '"event":"job.failed"' in output
-    assert '"service":"failing"' in output
+    assert '"service":"listener"' in output
     assert "feature stopped" in output
     assert "Uvicorn" not in output
 
@@ -143,18 +145,18 @@ def test_a_failed_listener_ends_the_worker_with_exit_code_one(project: Path) -> 
 def test_a_failed_startup_is_logged_with_masked_secrets(project: Path) -> None:
     with (project / "queue_settings.py").open("a", encoding="utf-8") as settings:
         settings.write('startup = "cannot connect with token-abc"\n')
-    with running_worker(project, "busy") as process:
+    with running_worker(project, "--app", "service:runner") as process:
         output, _ = process.communicate()
     assert process.returncode == 3
     [line] = output.splitlines()
     assert '"event":"service.startup_failed"' in line
-    assert '"service":"busy"' in line
+    assert '"service":"runner"' in line
     assert "cannot connect with [REDACTED]" in line
     assert "token-abc" not in line
 
 
 def test_a_worker_with_routers_serves_them(project: Path) -> None:
-    with running_worker(project, "probed", "--port", "0") as process:
+    with running_worker(project, "--app", "service:probed", "--port", "0") as process:
         line = output_until(process, "running on")
         address = line.split("http://")[1].split()[0].rstrip('",')
         connection = HTTPConnection(address, timeout=30)
@@ -168,7 +170,7 @@ def test_a_worker_with_routers_serves_them(project: Path) -> None:
     "command",
     [
         pytest.param(["serve"], id="api"),
-        pytest.param(["worker", "probed"], id="worker"),
+        pytest.param(["worker", "--app", "service:probed"], id="worker"),
     ],
 )
 def test_occupied_port_starts_no_jobs(project: Path, command: list[str]) -> None:
@@ -191,7 +193,7 @@ def test_occupied_port_starts_no_jobs(project: Path, command: list[str]) -> None
     sys.platform == "win32", reason="Windows ends a process on SIGTERM immediately"
 )
 def test_sigterm_lets_a_running_job_finish(project: Path) -> None:
-    with running_worker(project, "busy") as process:
+    with running_worker(project, "--app", "service:runner") as process:
         output_until(process, "delivery started")
         process.send_signal(signal.SIGTERM)
         output, _ = process.communicate()
@@ -203,9 +205,18 @@ def test_sigterm_lets_a_running_job_finish(project: Path) -> None:
 @pytest.mark.parametrize(
     ("arguments", "message"),
     [
-        pytest.param(["missing"], "no worker 'missing'", id="unknown-worker"),
-        pytest.param(["busy", "--port", "8001"], "Remove --port", id="port-unused"),
-        pytest.param(["busy", "--app", "absent:app"], "absent", id="unknown-app"),
+        pytest.param([], "service:listener, service:runner", id="several-workers"),
+        pytest.param(["--app", "absent:worker"], "absent", id="unknown-worker"),
+        pytest.param(
+            ["--app", "service:api"],
+            "fastapi-canon serve --app service:api",
+            id="application",
+        ),
+        pytest.param(
+            ["--app", "service:runner", "--port", "8001"],
+            "Remove --port",
+            id="port-unused",
+        ),
     ],
 )
 def test_invalid_targets_exit_with_code_two(
@@ -227,20 +238,22 @@ def test_invalid_targets_exit_with_code_two(
         ("startup", 3, "service.startup_failed"),
     ],
 )
-def test_run_loads_only_the_selected_composition(
+def test_the_only_configured_worker_starts_without_the_api_or_fastapi(
     tmp_path: Path, action: str, code: int, event: str
 ) -> None:
     (tmp_path / "api.py").write_text(
         "raise RuntimeError('API imported')", encoding="utf-8"
     )
-    (tmp_path / "fastapi-canon.toml").write_text('app = "api:app"', encoding="utf-8")
+    (tmp_path / "fastapi-canon.toml").write_text(
+        'app = "api:app"\nworkers = ["scheduler:scheduler"]', encoding="utf-8"
+    )
     (tmp_path / "scheduler.py").write_text(
         dedent(f"""
         import signal
         import sys
         from contextlib import asynccontextmanager
         from fastapi import FastAPI
-        from fastapi_canon import Background, Application, Feature
+        from fastapi_canon import Background, Feature, Worker
         from fastapi_canon.integrations import Logging
 
         def observe(frame, event, arg):
@@ -265,8 +278,8 @@ def test_run_loads_only_the_selected_composition(
             finally:
                 print("closed")
 
-        scheduler = Application(
-            service="scheduler",
+        scheduler = Worker(
+            "scheduler",
             background=[jobs],
             features=[Feature(name="queue", lifespan=startup)],
             logging=Logging(),
@@ -275,15 +288,7 @@ def test_run_loads_only_the_selected_composition(
         encoding="utf-8",
     )
     result = subprocess.run(
-        [
-            sys.executable,
-            "-I",
-            "-m",
-            "fastapi_canon",
-            "run",
-            "--composition",
-            "scheduler:scheduler",
-        ],
+        [sys.executable, "-I", "-m", "fastapi_canon", "worker"],
         cwd=tmp_path,
         capture_output=True,
         text=True,
@@ -295,3 +300,104 @@ def test_run_loads_only_the_selected_composition(
     assert '"service":"scheduler"' in result.stderr
     assert "Uvicorn" not in result.stderr
     assert ("closed" in result.stdout) == (action != "startup")
+
+
+def _run(project: Path, *arguments: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "fastapi_canon", *arguments],
+        cwd=project,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+
+
+def test_serve_names_the_command_for_a_worker(project: Path) -> None:
+    result = _run(project, "serve", "--app", "service:runner")
+    assert result.returncode == 2
+    assert "fastapi-canon worker --app service:runner" in result.stderr
+
+
+def _check(project: Path, *arguments: str) -> tuple[int, dict[str, Any]]:
+    result = _run(project, "check", "composition", "--format", "json", *arguments)
+    (application,) = json.loads(result.stdout)["applications"]
+    return result.returncode, application["report"]
+
+
+def _statuses(report: dict[str, Any]) -> dict[str, str]:
+    return {check["name"]: check["status"] for check in report["checks"]}
+
+
+_BROKEN_WORKER = """
+from fastapi_canon import Background, Inject, Worker
+
+jobs = Background()
+
+
+@jobs.listener()
+async def listen(queue: Inject[float]) -> None: ...
+
+
+worker = Worker("broken", background=[jobs])
+"""
+
+
+def test_check_covers_the_application_and_every_configured_worker(
+    project: Path,
+) -> None:
+    (project / "broken.py").write_text(_BROKEN_WORKER, encoding="utf-8")
+    code, report = _check(project)
+    assert code == 0
+    assert (
+        _statuses(report).items()
+        >= {
+            "providers": "passed",
+            "workers.listener": "passed",
+            "workers.runner": "passed",
+            "workers.probed": "passed",
+        }.items()
+    )
+
+    (project / "fastapi-canon.toml").write_text(
+        'app = "service:api"\nworkers = ["service:runner", "broken:worker"]\n', "utf-8"
+    )
+    code, report = _check(project)
+    assert code == 1
+    statuses = _statuses(report)
+    assert (statuses["workers.runner"], statuses["workers.broken"]) == (
+        "passed",
+        "failed",
+    )
+    (issue,) = report["issues"]
+    assert issue["message"].startswith("Worker 'broken': ")
+    assert "listen" in issue["message"]
+
+    code, report = _check(project, "--app", "service:runner")
+    assert code == 0
+    assert "workers.broken" not in _statuses(report)
+
+
+def test_check_accepts_a_project_that_only_has_workers(project: Path) -> None:
+    (project / "fastapi-canon.toml").write_text(
+        'workers = ["service:runner"]\n', encoding="utf-8"
+    )
+    code, report = _check(project, "--require-complete")
+    assert (code, _statuses(report)) == (0, {"workers.runner": "passed"})
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        pytest.param(["worker"], id="worker"),
+        pytest.param(["check", "composition"], id="check"),
+    ],
+)
+@pytest.mark.parametrize("workers", ['"service:runner"', "[1]", '[""]'])
+def test_workers_must_be_an_array_of_targets(
+    project: Path, workers: str, command: list[str]
+) -> None:
+    (project / "fastapi-canon.toml").write_text(f"workers = {workers}\n", "utf-8")
+    result = _run(project, *command)
+    assert result.returncode == 2
+    assert "workers must be an array of module:worker" in result.stderr

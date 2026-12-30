@@ -10,12 +10,12 @@ from fastapi_canon.integrations import Logging, Telemetry
 from fastapi_canon.integrations.opentelemetry import console
 
 app = Application(
-    service="projects",
+    "projects",
     features=[projects],
     background=[jobs],
     logging=Logging(),
     telemetry=Telemetry(sdk=console()),
-).build(FastAPI())
+)
 ```
 
 | Boundary | Span |
@@ -61,10 +61,10 @@ tasks = Feature(
     ],
 )
 app = Application(
-    service="tasks",
+    "tasks",
     features=[tasks],
     telemetry=Telemetry(sdk=console()),
-).build(FastAPI())
+)
 ```
 
 - Listed classes get a span per public async method.
@@ -98,7 +98,7 @@ OTEL_METRICS_EXPORTER=otlp
 from fastapi_canon.integrations import Telemetry
 from fastapi_canon.integrations.opentelemetry import otlp
 
-composition = Application(service="tasks", telemetry=Telemetry())
+application = Application("tasks", telemetry=Telemetry())
 
 # Or set the collector base URL in code.
 telemetry = Telemetry(sdk=otlp(endpoint="http://collector:4318"))

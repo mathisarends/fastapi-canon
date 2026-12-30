@@ -40,10 +40,7 @@ portfolio_feature = Feature(
     providers=[PortfolioProvider],
 )
 
-app = Application(
-    features=[portfolio_feature],
-    mcp=Mcp(),
-).build(FastAPI(title="Maximus"))
+app = Application("maximus", features=[portfolio_feature], mcp=Mcp())
 ```
 
 Agents call `portfolio_get_portfolio` at `/mcp`.

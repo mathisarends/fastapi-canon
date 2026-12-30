@@ -8,11 +8,11 @@ from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI
-
 from fastapi_canon.checks import ApplicationConfig, load_applications
 from fastapi_canon.checks.cli import print_reports
-from fastapi_canon.composition import Application, inspect_app
+from fastapi_canon.composition import (
+    inspect_app,
+)
 from fastapi_canon.configuration import config_path
 from fastapi_canon.diagnostics import (
     CheckReport,
@@ -21,10 +21,9 @@ from fastapi_canon.diagnostics import (
     FeatureInfo,
 )
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.targets import load_reference
 
 from .application import application_target, installed_application
-from .requirements import check_application
+from .composition_checks import check_targets
 
 
 def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
@@ -35,14 +34,17 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
             "factory."
         )
         if inspect
-        else "Check an Application or the app selected by --app."
+        else (
+            "Check the application and the workers in the project configuration, or "
+            "the target selected by --app."
+        )
     )
     app_help = (
         "module:app or module:factory; dotted attributes are supported"
         if inspect
         else (
-            "Check module:app or a synchronous factory called without arguments. With "
-            "--composition only, the default is a fresh FastAPI app."
+            "Check one Application, Worker or FastAPI app, or a synchronous factory "
+            "called without arguments; dotted attributes are supported"
         )
     )
     parser = argparse.ArgumentParser(
@@ -81,13 +83,6 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
         )
     else:
         parser.add_argument(
-            "--composition",
-            help=(
-                "module:composition resolving to an Application instance; dotted "
-                "attributes are supported"
-            ),
-        )
-        parser.add_argument(
             "--require-complete",
             action="store_true",
             help=(
@@ -111,10 +106,11 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
             type=Path,
             dest="configs",
             help="Use fastapi-canon.toml or pyproject.toml. Read "
-            "checks.composition.app, then the project app, then codegen.app. "
-            "Repeat for separate processes. --app overrides a single config.",
+            "checks.composition.app, then the project app, then codegen.app, and "
+            "the project workers. Repeat for separate projects. --app overrides a "
+            "single config.",
         )
-    parser.set_defaults(require_installed=())
+    parser.set_defaults(require_installed=(), workers=())
     args = parser.parse_args(arguments)
     if inspect:
         try:
@@ -122,13 +118,11 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
         except (OSError, ValueError) as error:
             return _fail(args.format, str(error), inspect=True)
         return _run(args, inspect=True, root=root)
-    if not args.configs and args.composition is None:
+    if not args.configs:
         default = config_path()
         if args.app is None or default.is_file():
             args.configs = [default]
     if args.configs:
-        if args.composition is not None:
-            return _fail(args.format, "--config cannot be combined with --composition")
         return _check_configured(args)
     return _run(args, inspect=inspect, root=Path.cwd())
 
@@ -139,7 +133,7 @@ def _check_configured(args: argparse.Namespace) -> int:
         for item in applications:
             if item.composition is None:
                 raise ConfigurationError(
-                    f"{item.path}: set app or pass --app module:app"
+                    f"{item.path}: set app or workers, or pass --app module:app"
                 )
     except (OSError, ValueError) as error:
         return _fail(args.format, str(error))
@@ -148,6 +142,7 @@ def _check_configured(args: argparse.Namespace) -> int:
         settings = application.composition
         assert settings is not None
         args.app = settings.app
+        args.workers = settings.workers
         args.require_complete = args.require_complete or settings.require_complete
         args.require_installed = settings.require_installed
         if settings.fail_on_warning:
@@ -230,9 +225,8 @@ def _load_report(
     except (ImportError, AttributeError, ValueError, TypeError):
         raise
     except (Exception, SystemExit) as error:
-        target = args.app or args.composition
         raise ConfigurationError(
-            f"Cannot analyze {target!r} ({type(error).__name__})"
+            f"Cannot analyze {args.app!r} ({type(error).__name__})"
         ) from error
 
 
@@ -318,29 +312,9 @@ def _analyze(
     if inspect:
         with installed_application(args.app, root=root) as app:
             return inspect_app(app)
-    elif args.composition is not None or args.app:
-        target = None
-        if args.composition is not None:
-            target = load_reference(args.composition, root=root)
-            if not isinstance(target, Application):
-                raise ConfigurationError("check target must be an Application")
-        application = (
-            installed_application(args.app, root=root)
-            if args.app
-            else nullcontext(FastAPI())
-        )
-        with application as app:
-            return (
-                target.check(app)
-                if target is not None
-                else check_application(
-                    app, args.require_installed, target=args.app, root=root
-                )
-            )
-    else:
-        raise ConfigurationError(
-            "Supply --composition module:composition or --app module:app"
-        )
+    return check_targets(
+        args.app, args.workers, require_installed=args.require_installed, root=root
+    )
 
 
 def _print_errors(errors: Sequence[ErrorInfo]) -> None:

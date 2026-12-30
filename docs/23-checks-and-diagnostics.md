@@ -1,8 +1,8 @@
 # 23. Checks and diagnostics
 
 ```console
-fastapi-canon check composition --composition app.bootstrap:composition
-fastapi-canon check composition --app app.main:create_app --require-complete --format json
+fastapi-canon check composition
+fastapi-canon check composition --app app.main:app --require-complete --format json
 fastapi-canon inspect --app app.main:app --format json
 ```
 
@@ -17,8 +17,10 @@ fastapi-canon inspect --app app.main:app --format json
 
 ```toml
 # fastapi-canon.toml
+app = "app.main:app"
+workers = ["app.scheduler:scheduler"]
+
 [checks.composition]
-app = "app.main:create_app"
 fail-on = "warning"  # error or warning
 require-complete = true
 ```
@@ -30,11 +32,12 @@ require-complete = true
 | `--config fastapi-canon.toml` | Read the [app target](22-contracts.md#application-target-rules) and policy. Repeatable. |
 | `--format json` | One report per application under `applications` |
 
-Invalid input exits 2.
+`--app` checks one `Application`, [`Worker`](13-background.md#run-a-worker) or FastAPI app
+instead. Invalid input exits 2.
 
 ## Check before installation
 
-`composition.build(app)` runs these checks and raises `FeatureConfigurationError`. `check` only
+`application.build(app)` runs these checks and raises `FeatureConfigurationError`. `check` only
 reports:
 
 ```python
@@ -50,9 +53,9 @@ async def get(project_id: int) -> dict[str, int]:
     return {"id": project_id}
 
 
-composition = Application(features=(Feature(name="projects", routers=[projects]),))
+application = Application(features=(Feature(name="projects", routers=[projects]),))
 app = FastAPI()
-report: CheckReport = composition.check(app)
+report: CheckReport = application.check(app)
 
 for issue in report.issues:
     print(issue.code, issue.message, issue.feature_names, issue.locations)
@@ -65,8 +68,9 @@ for issue in report.issues:
 
 ```toml
 # fastapi-canon.toml
+app = "app.main:app"
+
 [checks.composition]
-app = "app.main:create_app"
 require-installed = ["app.features"]
 ```
 
@@ -76,13 +80,13 @@ router = Router(prefix="/refunds")  # No Feature lists it.
 ```
 
 ```text
-canon.composition.E002: Router 'router' in app.features.orders.refunds is not installed in app.main:create_app
+canon.composition.E002: Router 'router' in app.features.orders.refunds is not installed in app.main:app
   app/features/orders/refunds.py:4
 ```
 
 Covers module-level `Router(...)` and `Feature(...)`, including imports re-exported
-within the application package. Give each process its own config and packages.
-`--app` with another target skips this check.
+within the application package. Features of a configured worker count, their routers do
+not. `--app` with another target skips this check.
 
 ## Findings and coverage
 
@@ -148,7 +152,7 @@ Operations and gates accept APP, SESSION and REQUEST. Mounted `FastMCP` servers 
 from fastapi_canon import inspect_app
 from fastapi_canon.diagnostics import CompositionInfo, OperationInfo
 
-description: CompositionInfo = inspect_app(composition.build(app))
+description: CompositionInfo = inspect_app(application.build(app))
 operation: OperationInfo = description.operation(get)
 
 assert operation.feature_name == "projects"

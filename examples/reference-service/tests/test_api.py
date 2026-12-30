@@ -23,7 +23,7 @@ def test_composition_passes_preflight() -> None:
             "fastapi_canon",
             "check",
             "composition",
-            "--composition",
+            "--app",
             "app.main:composition",
             "--require-complete",
         ],

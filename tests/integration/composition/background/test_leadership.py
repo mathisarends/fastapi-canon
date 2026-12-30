@@ -5,10 +5,8 @@ from dataclasses import dataclass
 
 import pytest
 from dishka import Provider, Scope
-from fastapi import FastAPI
 
 from fastapi_canon import (
-    Application,
     Background,
     Feature,
     Inject,
@@ -17,6 +15,7 @@ from fastapi_canon import (
     Worker,
 )
 from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.testing import running
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,7 +53,7 @@ def node_provider(grace_seconds: float = 5) -> Provider:
     return provider
 
 
-def scheduler(election: Election, *, grace_seconds: float = 5) -> FastAPI:
+def scheduler(election: Election) -> Worker:
     background = Background()
 
     @background.listener()
@@ -65,24 +64,17 @@ def scheduler(election: Election, *, grace_seconds: float = 5) -> FastAPI:
         finally:
             election.history.append("listener stopped")
 
-    composition = Application(
-        features=[
-            Feature(
-                name="runs",
-                providers=[node_provider(grace_seconds)],
-            )
-        ],
-        workers=[
-            Worker("scheduler", background=[background], leadership=election.lock)
-        ],
+    return Worker(
+        "scheduler",
+        features=[Feature(name="runs", providers=[node_provider()])],
+        background=[background],
+        leadership=election.lock,
     )
-    return composition.worker("scheduler")
 
 
 async def test_groups_run_only_while_the_worker_leads() -> None:
     election = Election()
-    app = scheduler(election)
-    async with asyncio.timeout(10), app.router.lifespan_context(app):
+    async with asyncio.timeout(10), running(scheduler(election)):
         await election.acquired.wait()
         election.acquired.clear()
         election.lost.set()
@@ -102,11 +94,14 @@ async def test_invalid_job_settings_fail_startup_before_election() -> None:
     async def poll() -> None:
         pytest.fail("invalid options must prevent execution")
 
-    worker = Worker("leader", background=[jobs], leadership=election.lock)
-    feature = Feature(name="nodes", providers=[node_provider(-1)])
-    app = Application(features=[feature], workers=[worker]).worker("leader")
+    worker = Worker(
+        "leader",
+        features=[Feature(name="nodes", providers=[node_provider(-1)])],
+        background=[jobs],
+        leadership=election.lock,
+    )
     with pytest.raises(ConfigurationError, match=r"poll seconds.*Node.grace_seconds"):
-        async with app.router.lifespan_context(app):
+        async with running(worker):
             pytest.fail("invalid job settings must fail startup")
     assert election.history == []
 
@@ -114,8 +109,7 @@ async def test_invalid_job_settings_fail_startup_before_election() -> None:
 async def test_a_refused_election_is_retried() -> None:
     election = Election()
     election.failures = 1
-    app = scheduler(election)
-    async with asyncio.timeout(10), app.router.lifespan_context(app):
+    async with asyncio.timeout(10), running(scheduler(election)):
         await election.acquired.wait()
     assert election.history[:2] == ["refused", "acquired by node-1"]
 
@@ -138,27 +132,25 @@ async def test_shutdown_ends_a_pending_election() -> None:
             cancelled.set()
         yield asyncio.Event().wait
 
-    composition = Application(
-        workers=[Worker("scheduler", background=[background], leadership=lock)],
-    )
-    app = composition.worker("scheduler")
-    async with asyncio.timeout(5), app.router.lifespan_context(app):
+    worker = Worker("scheduler", background=[background], leadership=lock)
+    async with asyncio.timeout(5), running(worker):
         await waiting.wait()
     assert cancelled.is_set()
     assert started == []
 
 
-def test_the_check_names_a_leadership_without_its_service() -> None:
+async def test_the_check_names_a_leadership_without_its_service() -> None:
     @asynccontextmanager
     async def lock(node: Inject[Node]) -> AsyncIterator[Lost]:
         yield asyncio.Event().wait
 
-    composition = Application(workers=[Worker("scheduler", leadership=lock)])
-    (issue,) = composition.check(FastAPI()).issues
-    assert issue.message.startswith("Worker 'scheduler': Leadership ")
+    worker = Worker("scheduler", leadership=lock)
+    (issue,) = worker.check().issues
+    assert issue.message.startswith("Leadership ")
     assert "lock cannot resolve" in issue.message
     with pytest.raises(ConfigurationError, match=r"Leadership .*lock cannot resolve"):
-        composition.worker("scheduler")
+        async with running(worker):
+            pytest.fail("a missing service must fail startup")
 
 
 @pytest.mark.parametrize(
@@ -168,7 +160,7 @@ def test_the_check_names_a_leadership_without_its_service() -> None:
 async def test_grace_seconds_reads_a_service(
     grace_seconds: float, finished: bool
 ) -> None:
-    running, stopping = asyncio.Event(), asyncio.Event()
+    delivering, stopping = asyncio.Event(), asyncio.Event()
     history: list[str] = []
     background = Background()
 
@@ -181,25 +173,21 @@ async def test_grace_seconds_reads_a_service(
 
     @background.every(seconds=60)
     async def deliver() -> None:
-        running.set()
+        delivering.set()
         await stopping.wait()
         history.append("finished")
 
     def grace(node: Inject[Node]) -> float:
         return node.grace_seconds
 
-    composition = Application(
-        features=[
-            Feature(
-                name="runs",
-                providers=[node_provider(grace_seconds)],
-            )
-        ],
-        workers=[Worker("runner", background=[background], grace_seconds=grace)],
+    worker = Worker(
+        "runner",
+        features=[Feature(name="runs", providers=[node_provider(grace_seconds)])],
+        background=[background],
+        grace_seconds=grace,
     )
-    app = composition.worker("runner")
-    async with asyncio.timeout(5), app.router.lifespan_context(app):
-        await running.wait()
+    async with asyncio.timeout(5), running(worker):
+        await delivering.wait()
     assert (history == ["finished"]) is finished
 
 
@@ -231,10 +219,13 @@ async def test_leadership_loss_drains_and_reacquires_with_a_fresh_signal() -> No
         await shutdown.wait()
         election.history.append("drained")
 
-    worker = Worker("leader", background=[jobs], leadership=election.lock)
-    feature = Feature(name="nodes", providers=[node_provider()])
-    app = Application(features=[feature], workers=[worker]).worker("leader")
-    async with asyncio.timeout(5), app.router.lifespan_context(app):
+    worker = Worker(
+        "leader",
+        features=[Feature(name="nodes", providers=[node_provider()])],
+        background=[jobs],
+        leadership=election.lock,
+    )
+    async with asyncio.timeout(5), running(worker):
         await started.wait()
         started.clear()
         election.lost.set()

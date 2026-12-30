@@ -26,6 +26,7 @@ from fastapi_canon import (
 )
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Database, Logging
+from fastapi_canon.testing import running
 
 logger = structlog.get_logger(__name__)
 
@@ -146,13 +147,10 @@ async def test_worker_consumer_drains_and_bounds_concurrency() -> None:
             busy.set()
         await release.wait()
 
-    composition = Application(workers=[Worker("jobs", background=[background])])
-    api = composition.build(FastAPI())
-    async with asyncio.timeout(3), api.router.lifespan_context(api):
-        await asyncio.sleep(0)
-        assert received == []
-    worker = composition.worker("jobs")
-    async with asyncio.timeout(3), worker.router.lifespan_context(worker):
+    async with (
+        asyncio.timeout(3),
+        running(Worker("jobs", background=[background])),
+    ):
         await busy.wait()
         assert pending == [3]
         release.set()
@@ -552,7 +550,7 @@ async def test_shutdown_finishes_current_event_and_pass() -> None:
         finally:
             stopped.set()
 
-    app = Application(background=[background]).build(FastAPI(), grace_seconds=10)
+    app = Application(background=[background], grace_seconds=10).build()
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await listening.wait()
         await sending.wait()
@@ -617,7 +615,7 @@ async def test_shutdown_returns_an_unfinished_event_to_the_source(
         finally:
             history.append(f"stopped {recipient}")
 
-    app = Application(background=[background]).build(FastAPI(), grace_seconds=0.01)
+    app = Application(background=[background], grace_seconds=0.01).build()
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await started.wait()
     assert history == ["stopped alice", "released"]
@@ -656,10 +654,7 @@ async def test_zero_grace_cancels_passes_in_every_group(
     async def notify() -> None:
         await work("mail")
 
-    composition = Application(
-        background=[reports, mail],
-    )
-    app = composition.build(FastAPI(), grace_seconds=0)
+    app = Application(background=[reports, mail], grace_seconds=0).build()
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await started.wait()
     assert sorted(cancelled) == ["mail", "reports"]
@@ -674,7 +669,7 @@ async def test_zero_grace_cancels_passes_in_every_group(
 @pytest.mark.parametrize("seconds", [True, -1.0, float("nan"), float("inf")])
 def test_invalid_background_grace_period(seconds: float) -> None:
     with pytest.raises(ValueError, match="grace_seconds"):
-        Application().build(FastAPI(), grace_seconds=seconds)
+        Application(grace_seconds=seconds)
 
 
 def test_event_registration_requires_a_source_and_at_least_one_handler() -> None:
@@ -804,9 +799,7 @@ def test_rebuilding_app_cannot_change_background_role() -> None:
     background = Background()
     composition = Application(background=[background])
     app = composition.build(FastAPI())
-    assert composition.build(app, background=True, grace_seconds=5) is app
-    with pytest.raises(FeatureConfigurationError, match="different composition"):
-        composition.build(app, grace_seconds=10)
+    assert composition.build(app, background=True) is app
     with pytest.raises(FeatureConfigurationError, match="different composition"):
         composition.build(app, background=False)
 
@@ -900,8 +893,9 @@ async def test_each_pass_logs_in_a_fresh_context_including_its_failure(
         service="jobs",
         logging=Logging(),
         background=[background],
+        grace_seconds=0,
     )
-    app = composition.build(FastAPI(), grace_seconds=0)
+    app = composition.build()
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await finished.wait()
     records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
@@ -1199,7 +1193,7 @@ async def test_blocked_cooperative_listener_is_cancelled_after_grace(
         finally:
             signals.append(shutdown.requested)
 
-    app = Application(background=[jobs]).build(FastAPI(), grace_seconds=grace)
+    app = Application(background=[jobs], grace_seconds=grace).build()
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await started.wait()
     assert signals == [True]
@@ -1217,11 +1211,10 @@ async def test_shutdown_is_local_to_each_runtime() -> None:
         await shutdown.wait()
 
     api = Application(background=[jobs]).build(FastAPI())
-    worker = Application(workers=[Worker("runner", background=[jobs])]).worker("runner")
     async with asyncio.timeout(3), api.router.lifespan_context(api):
         await started.wait()
         started.clear()
-        async with worker.router.lifespan_context(worker):
+        async with running(Worker("runner", background=[jobs])):
             await started.wait()
         assert [signal.requested for signal in signals] == [False, True]
     assert all(signal.requested for signal in signals)

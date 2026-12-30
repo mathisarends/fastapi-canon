@@ -9,6 +9,8 @@ from textwrap import dedent
 
 import pytest
 
+_TARGETS = ["nested.app", "nested.factory", "composition"]
+
 
 @pytest.fixture
 def application_module(tmp_path: Path) -> Path:
@@ -199,7 +201,7 @@ def _run_loaded_target(
     return result
 
 
-@pytest.mark.parametrize("attribute", ["nested.app", "nested.factory"])
+@pytest.mark.parametrize("attribute", _TARGETS)
 def test_inspect_loads_instances_or_one_factory_without_runtime_execution(
     application_module: Path, attribute: str
 ) -> None:
@@ -208,7 +210,7 @@ def test_inspect_loads_instances_or_one_factory_without_runtime_execution(
     assert report["operations"][0]["operation_id"] == "demo.ping"
 
 
-@pytest.mark.parametrize("attribute", ["nested.app", "nested.factory"])
+@pytest.mark.parametrize("attribute", _TARGETS)
 def test_check_loads_instances_or_one_factory_without_runtime_execution(
     application_module: Path, attribute: str
 ) -> None:
@@ -216,7 +218,7 @@ def test_check_loads_instances_or_one_factory_without_runtime_execution(
     assert json.loads(result.stdout)["applications"][0]["report"]["complete"]
 
 
-@pytest.mark.parametrize("attribute", ["nested.app", "nested.factory"])
+@pytest.mark.parametrize("attribute", _TARGETS)
 def test_contracts_load_instances_or_one_factory_without_runtime_execution(
     application_module: Path, attribute: str
 ) -> None:
@@ -225,7 +227,7 @@ def test_contracts_load_instances_or_one_factory_without_runtime_execution(
     assert document["paths"]["/ping"]["get"]["operationId"] == "demo.ping"
 
 
-@pytest.mark.parametrize("attribute", ["nested.app", "nested.factory"])
+@pytest.mark.parametrize("attribute", _TARGETS)
 def test_generate_loads_instances_or_one_factory_without_runtime_execution(
     application_module: Path, attribute: str
 ) -> None:
@@ -343,8 +345,6 @@ def _run(
         arguments = [
             "check",
             "composition",
-            "--composition",
-            "targets:composition",
             "--app",
             reference,
             "--format",

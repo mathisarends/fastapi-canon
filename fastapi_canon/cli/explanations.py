@@ -328,8 +328,8 @@ _EXPLANATIONS = {
     ),
     "canon.integrations.E002": _Explanation(
         (
-            "An enabled integration rejected the prepared composition or is missing "
-            "its optional dependencies."
+            "An enabled integration rejected the prepared composition, is missing "
+            "its optional dependencies or installs into the FastAPI app of a Worker."
         ),
         "Telemetry() is enabled, but the otel extra is not installed.",
         (
@@ -537,7 +537,7 @@ _EXPLANATIONS = {
     "canon.providers.E005": _Explanation(
         (
             "A feature lifespan injects a service that the prepared container cannot "
-            "supply at APP scope."
+            "supply at APP scope, or takes a FastAPI app inside a Worker."
         ),
         (
             "A lifespan accepts worker: Inject[Worker], while Worker is unbound or "
@@ -545,7 +545,7 @@ _EXPLANATIONS = {
         ),
         (
             "Register the service at APP scope or use Inject[Scoped[T]] and "
-            "call .open() inside the lifespan."
+            "call .open() inside the lifespan. In a Worker, accept only services."
         ),
         _DOCS + "05-composition.md#feature-lifespans",
     ),
@@ -643,7 +643,10 @@ _EXPLANATIONS = {
         _DOCS + "08-file-transfers.md#downloads",
     ),
     "canon.logging.E001": _Explanation(
-        "An exclude_success reference matches no operation or several operations.",
+        (
+            "An exclude_success reference matches no operation or job of this process, "
+            "or several."
+        ),
         "A function is mounted under two prefixes and passed to RequestLogging.",
         "Pass a handler installed once or use a full route template.",
         _DOCS + "16-logging.md#structured-logging",
