@@ -6,6 +6,8 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Added
 
+- Read binary downloads as they arrive with [`.stream()`](docs/08-file-transfers.md#read-a-download-while-it-arrives)
+  on TypeScript operations. Regenerate clients with `fastapi-canon generate`.
 - Renew queue claims while a consumer runs with
   [`lease=Lease(renew_run, ttl_seconds=30)`](docs/13-background.md#renew-a-claim).
 

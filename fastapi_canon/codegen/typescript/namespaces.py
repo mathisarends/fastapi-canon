@@ -16,6 +16,7 @@ from .operations import Argument, SdkOperation, input_argument
 _IMPORTS = {
     "webrtc": ('import type * as WebRtc from "../transport/webrtc.ts";'),
     "http": 'import type { HttpOptions } from "../transport/http.ts";',
+    "download": 'import { download, type HttpOptions } from "../transport/http.ts";',
     "path": 'import { path } from "../transport/url.ts";',
     "sse": 'import type * as Sse from "../transport/sse/index.ts";',
     "websocket": (
@@ -86,6 +87,8 @@ def _namespace(path: FeaturePath, methods: Namespace, features: Features) -> str
     used: set[str] = set()
     classes: dict[str, list[str]] = {}
     _class(path, methods, classes=classes, used=used)
+    if "download" in used:
+        used.discard("http")
     context = ["Resource"]
     if "session" in used:
         context += ["SessionResource", "type WebSocketConnectOptions"]
@@ -264,6 +267,10 @@ def _method(key: str, operation: SdkOperation) -> list[str]:
     if operation.problem_type:
         prefix += f"with{schema_name(key)}Errors("
     returns = f": {operation.returns}" if operation.returns else ""
+    if operation.download:
+        prefix += "download("
+        arguments = (Argument(text="stream: boolean"), *arguments)
+        returns = ""
     returns += " => {"
     lines = [f"{prefix}({', '.join(a.text for a in arguments)}){returns}"]
     if arguments and not _fits(lines[0]):
@@ -277,7 +284,8 @@ def _method(key: str, operation: SdkOperation) -> list[str]:
                 lines.append(f"    {argument.text}{comma}")
         lines.append(f"  ){returns}")
     lines += [" " * BODY_INDENT + statement for statement in operation.body]
-    lines.append("  });" if operation.problem_type else "  };")
+    closing = ")" * (bool(operation.problem_type) + operation.download)
+    lines.append(f"  }}{closing};")
     return [_continued(line) for line in lines]
 
 

@@ -86,6 +86,7 @@ await api.projects.get({ projectId: 42 }, { timeoutMs: 3_000 });
 | Transport | `timeoutMs` covers |
 | --- | --- |
 | HTTP | The whole call with renewal, retries and body. `null` disables it. |
+| Download `.stream()` | Opening it. |
 | SSE | Opening the stream. Override with `openTimeoutMs`. Limit quiet streams with `idleTimeoutMs`. |
 | WebSocket | Nothing. Set [`requestTimeoutMs`](websockets/08-clients.md#connection-options). |
 | WebRTC | Nothing. Pass [`timeoutMs`](11-webrtc.md) to the viewer. |
@@ -97,7 +98,7 @@ Unlimited by default.
 | Response | Result |
 | --- | --- |
 | JSON | Declared TypeScript type, without runtime validation |
-| Text or download | `string` or `Blob` |
+| Text or download | `string` or `Blob`. [Stream](08-file-transfers.md#read-a-download-while-it-arrives) large files. |
 | Empty success or `-> None` | `undefined` |
 | `-> Task \| None` | `Task` or `null` |
 | Declared redirect | Fetch `Response`. Browsers hide the location and report status `0`. |

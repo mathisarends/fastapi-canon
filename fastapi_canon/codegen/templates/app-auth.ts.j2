@@ -17,7 +17,7 @@ export interface ClientConfig {
   fetch?: typeof globalThis.fetch;
   /**
    * Limit for each HTTP call, including its body, and for opening each event
-   * stream. There is no limit by default.
+   * or download stream. There is no limit by default.
    */
   timeoutMs?: number | null;
 {% endif %}
