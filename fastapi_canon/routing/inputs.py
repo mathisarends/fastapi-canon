@@ -14,6 +14,9 @@ from fastapi_canon.dependency_graph import (
 )
 from fastapi_canon.errors import ConfigurationError
 
+from .injection import injected_resolver_dependency
+from .steps import BranchInputs, Resolve
+
 
 def gate_arguments(
     handler: Callable[..., Any],
@@ -72,10 +75,13 @@ def _parts(param: Parameter) -> tuple[object, ...]:
     return tuple(_field(item) for item in (*items, param.default))
 
 
-def is_dependency(param: Parameter) -> bool:
+def deferred_input(param: Parameter) -> bool:
     hint = param.annotation
     metadata = get_args(hint)[1:] if get_origin(hint) is Annotated else ()
-    return any(isinstance(item, Depends) for item in (*metadata, param.default))
+    return any(
+        isinstance(item, (Depends, Param)) and not isinstance(item, Path)
+        for item in (*metadata, param.default)
+    )
 
 
 def _field(value: object) -> object:
@@ -91,9 +97,7 @@ def _field(value: object) -> object:
     )
 
 
-def branch_dependencies(
-    parameters: list[Parameter],
-) -> Callable[[HTTPConnection], Awaitable[BoundArguments]] | None:
+def branch_dependencies(parameters: list[Parameter]) -> BranchInputs | None:
     if not parameters:
         return None
 
@@ -102,23 +106,38 @@ def branch_dependencies(
 
     fields = Signature(parameters)
     inputs.__dict__["__signature__"] = fields
-    graphs: dict[frozenset[str], DependencyNode] = {}
+    root = call_node(inputs, path="")
+    graphs: dict[frozenset[str], DependencyNode] = {frozenset(): root}
 
-    async def resolve(connection: HTTPConnection) -> BoundArguments:
+    async def resolve(connection: HTTPConnection, service: Resolve) -> BoundArguments:
         if not isinstance(connection, (Request, WebSocket)):
             raise ConfigurationError("Gate dependencies require a request or WebSocket")
         names = frozenset(connection.path_params)
         if names not in graphs:
             path = "".join(f"/{{{name}}}" for name in names)
             graphs[names] = call_node(inputs, path=path)
-        resolved = await graphs[names].resolve(connection)
+        graph = graphs[names]
+        overrides = {
+            node.call: _provider(service, dependency)
+            for node in graph.walk()
+            if node.call is not None
+            and (dependency := injected_resolver_dependency(node.call)) is not None
+        }
+        resolved = await graph.resolve(connection, overrides=overrides)
         if resolved.errors:
             if isinstance(connection, WebSocket):
                 raise WebSocketRequestValidationError(resolved.errors)
             raise RequestValidationError(resolved.errors)
         return fields.bind(**resolved.arguments)
 
-    return resolve
+    return BranchInputs(root, resolve)
+
+
+def _provider(resolve: Resolve, dependency: type) -> Callable[[], Awaitable[object]]:
+    async def provide() -> object:
+        return await resolve(dependency)
+
+    return provide
 
 
 def declared_queries(check: Callable[..., object]) -> frozenset[str]:

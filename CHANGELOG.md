@@ -6,6 +6,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+For `session | api_key`, send the API key when the session check returns
+`False`. Regenerate clients with `fastapi-canon generate` for optional fallback
+inputs and security schemes declared through `Depends`.
+
 For WebSocket gates under a router prefix such as `/projects/{project_id}`,
 send `project_id` only in the connection URL. Remove the duplicate message
 argument and regenerate clients with `fastapi-canon generate`.
@@ -48,6 +52,9 @@ regenerate clients and handle `project_missing`.
 
 ### Fixed
 
+- FastAPI dependencies in gate alternatives can inject values and services
+  from the active branch. Skipped gates no longer validate request headers,
+  cookies or query parameters.
 - Gate alternatives skip unused FastAPI dependencies, accept equivalent request
   fields and expose bearer authentication in OpenAPI.
 - Services can consume values from their own gate branch. WebSocket gates
