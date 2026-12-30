@@ -369,22 +369,6 @@ tests:
   layout: mirror
   mirror_suffixes: true
   forbidden_mock_paths: [tests/integration/**, tests/contract/**, tests/unit/error/**]
-  mirror_exclude: [
-    tests/integration/integrations/**, tests/integration/test_canonical_errors.py,
-    tests/integration/test_opentelemetry.py, tests/integration/test_optional_streams.py,
-    tests/integration/codegen/**, tests/integration/test_stack.py,
-    tests/integration/scripts/test_benchmark_tests.py, examples/reference-service/tests/**,
-    tests/integration/sse/test_end_to_end.py, tests/unit/sse/codegen/test_contract_boundaries.py,
-    tests/unit/sse/codegen/test_error_contracts.py, tests/unit/sse/codegen/test_literal_fields.py,
-    tests/unit/sse/codegen/test_native_contract.py, tests/unit/sse/codegen/test_nested_models.py,
-    tests/unit/sse/codegen/test_schema_matrix.py, tests/unit/sse/codegen/test_unknown_events.py,
-    tests/unit/websockets/codegen/test_layout.py, tests/unit/websockets/codegen/test_retry.py,
-    tests/unit/websockets/codegen/test_typed_sockets.py,
-    tests/unit/websockets/test_authenticated_example.py, tests/unit/websockets/test_examples.py,
-    tests/unit/websockets/test_heartbeat.py, tests/unit/websockets/test_models.py,
-    tests/unit/websockets/test_socket_protocol_example.py,
-    tests/unit/websockets/test_typed_socket_example.py,
-  ]
 rules:
   project/settings-facade: on
   fastapi/missing-route-contract: on
@@ -399,6 +383,15 @@ rules:
   docs/excess-paragraph-words: {max: 50}
   tests/excess-patches: {max: 1}
 ignore:
+  - rule: tests/misplaced-test
+    paths:
+      - tests/**/test_*example*.py
+      - tests/integration/test_canonical_errors.py
+      - examples/reference-service/tests/**
+    reason: These tests run the shipped examples, which are not library modules.
+  - rule: tests/misplaced-test
+    paths: [tests/integration/scripts/test_benchmark_tests.py]
+    reason: The benchmark script is a maintainer tool outside the package.
   - rule: layout/module-name-convention
     paths: [fastapi_canon/_version.py]
     reason: The version literal is the documented input to release.toml and the release tooling.
