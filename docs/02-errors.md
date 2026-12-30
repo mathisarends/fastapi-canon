@@ -27,7 +27,7 @@ project_missing = NotFound(ProjectMissing, detail="Choose another project.")
 | RateLimited | 429 |
 | Unavailable | 503 |
 
-Canon drops a trailing `Error` and converts the class name to snake_case.
+Canon converts the class name to snake_case without a trailing `Error` or `Exception`.
 Keep the published code when renaming an exception.
 
 ```python
@@ -96,6 +96,15 @@ limit_reached = Conflict(ProjectLimitReached, data=LimitExceeded)
 ```
 
 `data=` projects dataclass or Pydantic fields. To rename fields, pass a typed converter.
+Set `headers=` for response headers.
+
+```python
+from fastapi_canon.error import Unauthenticated
+
+login_required = Unauthenticated(LoginRequired, headers={"WWW-Authenticate": "Bearer"})
+```
+
+Use `Error` for other statuses:
 
 ```python
 class RetryFields(BaseModel):

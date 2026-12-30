@@ -24,6 +24,7 @@ from .types import (
 )
 
 _RESERVED_MEMBERS = frozenset({"type", "title", "status", "detail", "instance", "code"})
+_EXCEPTION_SUFFIX = re.compile(r"(?<=.)(?:Error|Exception)$")
 _HEADER_NAME_PATTERN = re.compile(r"^[!#$%&'*+\-.^_`|~0-9A-Za-z]+$")
 _FORBIDDEN_RESPONSE_HEADERS = frozenset(
     {"connection", "content-length", "content-type", "transfer-encoding"}
@@ -402,7 +403,7 @@ def validate_header_name(name: object, *, path: str) -> str:
 def _inferred_code(error: object) -> str:
     if not isinstance(error, type) or not issubclass(error, Exception):
         raise ErrorConfigurationError("error must be an Exception subclass")
-    return to_snake(error.__name__.removesuffix("Error"))
+    return to_snake(_EXCEPTION_SUFFIX.sub("", error.__name__))
 
 
 @dataclass(frozen=True, slots=True)
@@ -428,6 +429,7 @@ class _Category:
         data: Data[E] = None,
         extensions: Extensions[E] = None,
         extensions_model: type[BaseModel] | None = None,
+        headers: Headers[E] = None,
     ) -> Error[E]: ...
 
     @overload
@@ -442,6 +444,7 @@ class _Category:
         data: Data[E] = None,
         extensions: Extensions[E] = None,
         extensions_model: type[BaseModel] | None = None,
+        headers: Headers[E] = None,
     ) -> ErrorGroup: ...
 
     def __call__[E: Exception](
@@ -454,6 +457,7 @@ class _Category:
         data: Data[E] = None,
         extensions: Extensions[E] = None,
         extensions_model: type[BaseModel] | None = None,
+        headers: Headers[E] = None,
     ) -> Error[E] | ErrorGroup:
         if others and code is not None:
             raise ErrorConfigurationError("A custom code requires a single exception")
@@ -467,6 +471,7 @@ class _Category:
                 data=data,
                 extensions=extensions,
                 extensions_model=extensions_model,
+                headers=headers,
             )
             for cls in (error, *others)
         )
