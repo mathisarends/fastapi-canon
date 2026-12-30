@@ -2,7 +2,7 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.53.0 - 2026-12-30
 
 ### Breaking changes
 
@@ -56,8 +56,37 @@ Group HTTP spans by `http.route`. Remove dashboard filters on raw
 skip background, MCP and native FastAPI operation spans. To keep only native
 FastAPI operation spans, import `OperationSpans` from `fastapi_canon.integrations`
 and pass `Telemetry(operation_spans=OperationSpans(jobs=False, mcp=False))`.
+
 With MCP spans enabled, filter MCP server spans by `canon.operation.kind` and
 `canon.operation.name` instead of FastMCP's concrete resource URIs.
+
+### Added
+
+- Declare [event streams](docs/03-streaming.md) on `router.sse`. Yield
+  `Event[T]` to pass event names and IDs to Python and TypeScript clients.
+- Run a [standalone composition](docs/13-background.md#run-a-standalone-composition)
+  with `fastapi-canon run --composition shop.scheduler:scheduler`. Workers
+  can read typed settings and finish current work with `Inject[Shutdown]`.
+- Choose [operation spans](docs/10-observability.md#automatic-spans) for
+  FastAPI, jobs and MCP independently. Stream spans record how the stream
+  ended. Export traces, metrics and logs over OTLP/HTTP.
+- Filter [successful requests, connections and jobs](docs/16-logging.md)
+  by handler. Set `slow_ms` to keep slow successes visible.
+- Map exceptions with [HTTP error categories](docs/02-errors.md#define-an-error)
+  such as `NotFound(ProjectMissing)` and `Conflict(NameTaken)`.
+
+### Fixed
+
+- Standalone workers start with tracing or telemetry disabled. Invalid job
+  settings fail startup before the first election. Workers still retry
+  temporary lock failures.
+- Worker probes honor request log exclusions. Job failures produce one
+  outcome with a traceback. WebSocket logs share a connection ID across
+  middleware and handlers.
+- OTLP checks environment settings again when opening the SDK. Explicit
+  collector URLs take precedence.
+- Generic aliases of `Event[T]` retain their payload schema, event name and ID.
+  The error checker follows typed gate factories and SSE registrations.
 
 ## 0.52.0 - 2026-12-28
 

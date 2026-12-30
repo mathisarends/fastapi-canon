@@ -4,7 +4,7 @@ Apply the **Breaking changes** of each release in the [changelog](../CHANGELOG.m
 check the app and regenerate its clients:
 
 ```console
-uv add "fastapi-canon~=0.52.0"
+uv add "fastapi-canon~=0.53.0"
 fastapi-canon check composition --app app.main:app
 fastapi-canon check errors src --fail-on warning --require-complete
 fastapi-canon generate --check --diff
@@ -17,6 +17,9 @@ Keep old client manifests until the first generation finishes.
 
 | Before | Now |
 | --- | --- |
+| `@router.get(path, response_class=EventSourceResponse)` | [`@router.sse.get(path)`](03-streaming.md#a-typed-event-stream) or `@router.sse.post(path)` for POST |
+| Job alerts on `fastapi_canon.operations` | [`fastapi_canon.operations.jobs`](16-logging.md#correlate-background-jobs) |
+| Credentials in an OTLP URL | [`OTEL_EXPORTER_OTLP_HEADERS`](10-observability.md#export-with-otlp) |
 | `requires=[open_session, signed_in]` when `open_session` requires `signed_in` | [`requires=open_session`](15-authentication.md#sign-in-and-check-access) |
 | `Logging()` for stdout | [`Logging(stream="stdout")`](16-logging.md#structured-logging) |
 | `Inject[ServiceScope[T]]`, `async with services()` | [`Inject[Scoped[T]]`, `async with services.open()`](09-database.md#short-scopes-for-workers-and-streams) |
