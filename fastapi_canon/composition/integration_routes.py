@@ -235,9 +235,9 @@ def reject_unmatched_gates(
 
 def _required_gates(
     composition: CompositionConfig, routers: tuple[APIRouter, ...]
-) -> frozenset[Depends]:
+) -> frozenset[object]:
     declared = composition if composition.declared is None else composition.declared
-    required: set[Depends] = set()
+    required: set[object] = set()
     if declared.router_factory is not None:
         required.update(declared.router_factory().dependencies)
     routers = (*routers, *composition_routers(declared))

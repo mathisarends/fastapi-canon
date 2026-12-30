@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -78,9 +78,9 @@ def outputs(dependency: object) -> frozenset[type]:
             return frozenset()
 
 
-def constituent_dependencies(dependencies: set[Dependency]) -> frozenset[Dependency]:
+def constituent_dependencies(dependencies: Iterable[object]) -> frozenset[object]:
     pending = list(dependencies)
-    found: set[Dependency] = set()
+    found: set[object] = set()
     while pending:
         item = pending.pop()
         if item in found:

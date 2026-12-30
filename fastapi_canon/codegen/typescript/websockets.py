@@ -146,11 +146,13 @@ def websocket_transport(  # noqa: C901 -- renders one file from top to bottom
 def _websocket_ir(
     document: dict[str, Any], types: SchemaTypes
 ) -> tuple[ClientIr, SharedModels]:
-    document = deepcopy(types.models.transport_document(document, websocket=True))
+    exported: dict[str, Any] = deepcopy(
+        types.models.transport_document(document, websocket=True)
+    )
     names = types.models.websocket_names()
-    schemas = document.setdefault("components", {}).setdefault("schemas", {})
+    schemas = exported.setdefault("components", {}).setdefault("schemas", {})
     aliases: dict[str, JsonValue] = {}
-    for node in _inline_brands(_inline_schemas(document)):
+    for node in _inline_brands(_inline_schemas(exported)):
         name = types.brand(node)
         if (
             name in types.models.reserved
@@ -163,7 +165,7 @@ def _websocket_ir(
     for name, kind in aliases.items():
         schemas[name] = {"type": kind}
         names[name] = name
-    return build_ir(document), SharedModels(module=MODELS, names=names)
+    return build_ir(exported), SharedModels(module=MODELS, names=names)
 
 
 def _inline_schemas(document: dict[str, Any]) -> Iterator[JsonValue]:

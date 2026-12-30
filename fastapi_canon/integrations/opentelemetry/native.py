@@ -1,7 +1,7 @@
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager, nullcontext
 from functools import cache
-from typing import Any, override
+from typing import Any, Never, override
 
 from dishka import AsyncContainer
 from fastapi import FastAPI
@@ -165,6 +165,7 @@ class _ServerProvider(trace.TracerProvider):
         instrumenting_library_version: str | None = None,
         schema_url: str | None = None,
         attributes: Mapping[str, Any] | None = None,
+        **_kwargs: Never,
     ) -> trace.Tracer:
         return _ServerTracer(
             trace.get_tracer(

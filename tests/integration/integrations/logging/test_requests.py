@@ -377,8 +377,9 @@ async def test_uvicorn_owns_one_propagated_traceback(
     diagnostics = [r for r in caplog.records if r.exc_info]
     assert len(diagnostics) == 1
     assert diagnostics[0].name == "uvicorn.error"
-    assert diagnostics[0].exc_info is not None
-    assert isinstance(diagnostics[0].exc_info[1], RuntimeError)
+    exc_info = diagnostics[0].exc_info
+    assert exc_info
+    assert isinstance(exc_info[1], RuntimeError)
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
     assert len(records) == 1 and vars(records[0])["status"] == 500
     assert vars(records[0])["event"] == "http.request.completed"
