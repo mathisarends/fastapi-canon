@@ -2,6 +2,13 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Added
+
+- Read binary downloads as they arrive with [`.stream()`](docs/08-file-transfers.md#read-a-download-while-it-arrives)
+  on TypeScript operations. Regenerate clients with `fastapi-canon generate`.
+
 ## 0.54.0 - 2026-12-30
 
 ### Breaking changes

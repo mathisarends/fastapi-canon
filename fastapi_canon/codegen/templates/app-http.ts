@@ -8,7 +8,10 @@ import { ProtocolError, TransportError } from "./problem.ts";
 export type HttpOptions = {
   headers?: HeadersInit;
   signal?: AbortSignal;
-  /** Limit for the whole call. It replaces the client's; `null` disables it. */
+  /**
+   * Limit for the whole call, or for opening a download with `.stream()`. It
+   * replaces the client's; `null` disables it.
+   */
   timeoutMs?: number | null;
   /** Let the request outlive the page, for example on unload. */
   keepalive?: boolean;
@@ -29,6 +32,26 @@ export interface HttpRequest extends HttpOptions {
   accept?: string;
   /** Return redirect responses instead of rejecting them. */
   redirect?: "manual";
+  /** Return the accepted response with its body unread. */
+  stream?: boolean;
+}
+
+export interface Download<Args extends unknown[]> {
+  (...args: Args): Promise<Blob>;
+  /**
+   * Resolves once the response is accepted, before its body arrives. Read or
+   * cancel the body. `timeoutMs` no longer applies to it, `signal` still does.
+   */
+  stream(...args: Args): Promise<Response>;
+}
+
+export function download<Args extends unknown[]>(
+  call: (stream: boolean, ...args: Args) => Promise<unknown>,
+): Download<Args> {
+  return Object.assign(
+    (...args: Args) => call(false, ...args) as Promise<Blob>,
+    { stream: (...args: Args) => call(true, ...args) as Promise<Response> },
+  );
 }
 
 export type Http = ReturnType<typeof createHttp>;
@@ -156,6 +179,7 @@ export function createHttp(
           .split(",")
           .map((entry) => entry.split(";")[0]!.trim().toLowerCase()),
       signal,
+      stream: request.stream,
     });
     return decodeFields(
       "response",
@@ -232,7 +256,15 @@ function networkFailure(error: unknown): boolean {
 async function decoded(
   method: string,
   response: Response,
-  { accepted, signal }: { accepted: readonly string[]; signal: AbortSignal },
+  {
+    accepted,
+    signal,
+    stream,
+  }: {
+    accepted: readonly string[];
+    signal: AbortSignal;
+    stream: boolean | undefined;
+  },
 ): Promise<unknown> {
   const media = mediaType(response);
   if (
@@ -255,6 +287,7 @@ async function decoded(
       { status: response.status },
     );
   }
+  if (stream) return response;
   const kind = mediaKind(match);
   if (kind === "json") {
     const text = await received(response.text(), signal);
