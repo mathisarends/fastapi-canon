@@ -119,13 +119,13 @@ Bind actions at registration. Override individual gates with `.returning(True)`.
 | `Inject[T]` | Gate result or service |
 
 ```yaml
-# OpenAPI for browser & service
-both:
-  security: [{CookieAuth_name_sid: [], ApiKeyHeader_name_X-Key: []}]
+# AND
+security: [{CookieAuth_name_sid: [], ApiKeyHeader_name_X-Key: []}]
+```
 
-# OpenAPI for browser | service
-either:
-  security: [{CookieAuth_name_sid: []}, {ApiKeyHeader_name_X-Key: []}]
+```yaml
+# OR
+security: [{CookieAuth_name_sid: []}, {ApiKeyHeader_name_X-Key: []}]
 ```
 
 ## Read request inputs
