@@ -4,6 +4,13 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- Renew queue claims while a consumer runs with
+  [`lease=Lease(renew_run, ttl_seconds=30)`](docs/13-background.md#renew-a-claim).
+
+## 0.54.0 - 2026-12-30
+
 ### Breaking changes
 
 For `session | api_key`, send the API key when the session check returns
@@ -69,13 +76,17 @@ regenerate clients and handle `project_missing`.
 
 ### Added
 
+- Combine [access gates](docs/15-authentication.md#bind-an-action) with
+  `&` and `|`. Bind an action with `@permission` and read bearer credentials
+  with `Inject[BearerToken]`.
+- Declare [request inputs](docs/15-authentication.md#read-request-inputs)
+  on gates for HTTP, SSE, WebSockets and MCP.
+- [Group exceptions](docs/02-errors.md#group-related-failures) in a single
+  error category. Expose typed problem fields with `data=` or `extensions=`.
 - Set response headers on [HTTP error categories](docs/02-errors.md#add-fields)
   with `headers=`.
-- Find routers and features you forgot to install with
-  [`require-installed = ["app.features"]`](docs/23-checks-and-diagnostics.md#find-forgotten-routers-and-features)
-  under `[checks.composition]`.
-- Renew queue claims while a consumer runs with
-  [`lease=Lease(renew_run, ttl_seconds=30)`](docs/13-background.md#renew-a-claim).
+- Find [uninstalled routers and features](docs/23-checks-and-diagnostics.md#find-forgotten-routers-and-features)
+  with `require-installed = ["app.features"]` under `[checks.composition]`.
 
 ## 0.53.0 - 2026-12-30
 
