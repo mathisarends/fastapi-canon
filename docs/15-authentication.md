@@ -1,6 +1,6 @@
 # 15. Authentication and access gates
 
-Missing credentials raise the declared 401. Verify the value in your service.
+Verify credentials in your service.
 
 ## Sign in and check access
 
@@ -80,6 +80,18 @@ async def service(
 | Name | Use a literal or `ref(AuthSettings).field`. Names appear in OpenAPI. Never reference secret values. |
 | Settings | Register a cached synchronous APP provider without managed resources. Building the app resolves the settings for export. |
 
+```python
+access = browser | service  # Prefer the cookie
+```
+
+| First credential | Result |
+| --- | --- |
+| Missing | Try the next credential. If all are missing, return the last 401. |
+| Empty, invalid or expired | Stop with 401. |
+| Valid | Use this identity. |
+
+Both branches must declare credentials. Return the same type for injection.
+
 ## Bind an action
 
 ```python
@@ -109,7 +121,7 @@ Bind actions at registration. Override individual gates with `.returning(True)`.
 | Expression | Result |
 | --- | --- |
 | `a & b` | Run `b` only if `a` succeeds. |
-| `a \| b` | Resolve `b`'s dependencies and run `b` only when `a` returns `False`. Exceptions stop evaluation. |
+| `a \| b` | Try `b` on `False` or a missing alternative credential. Exceptions stop evaluation. |
 | Both deny | Return the last denial. |
 
 | Gate input | Supplied by |

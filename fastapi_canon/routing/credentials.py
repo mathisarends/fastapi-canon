@@ -81,18 +81,23 @@ class CredentialInput(SecurityBase):
             ):
                 raise self.denied.error()
             return credentials.credentials
-        key = self.marker.name
-        if self.reference is not None:
-            key = connection.app.state.canon_credential_names[self.scheme_name]
-        source = (
-            connection.cookies
-            if isinstance(self.marker, CookieAuth)
-            else connection.headers
-        )
-        value = source.get(key)
+        value = self._value(connection)
         if not value or not value.strip():
             raise self.denied.error()
         return value
+
+    def missing(self, connection: HTTPConnection) -> bool:
+        return self._value(connection) is None
+
+    def _value(self, connection: HTTPConnection) -> str | None:
+        if isinstance(self.marker, Bearer):
+            return connection.headers.get("authorization")
+        key = self.marker.name
+        if self.reference is not None:
+            key = connection.app.state.canon_credential_names[self.scheme_name]
+        if isinstance(self.marker, CookieAuth):
+            return connection.cookies.get(key)
+        return connection.headers.get(key)
 
 
 def _credential(hint: object) -> Bearer | CookieAuth | ApiKeyHeader | None:

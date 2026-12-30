@@ -108,9 +108,10 @@ async def _decide(
     choice: AlternativeDependency, context: _Context, values: GateValues
 ) -> AnyError | None:
     previous = context.deadline
+    fallback = _requires_credential(choice)
     for branch in choice.branches:
         local = GateValues(values)
-        denied = await _evaluate(branch, context, local)
+        denied = await _evaluate(branch, context, local, fallback=fallback)
         if denied is None:
             for service in choice.guaranteed:
                 values.bind(service, choice.source, local.get(service))
@@ -119,8 +120,20 @@ async def _decide(
     return denied
 
 
+def _requires_credential(dependency: object) -> bool:
+    if isinstance(dependency, AlternativeDependency):
+        return all(
+            any(_requires_credential(item.step.dependency) for item in branch)
+            for branch in dependency.branches
+        )
+    return (
+        isinstance(dependency, AuthenticationDependency)
+        and dependency.credential is not None
+    )
+
+
 async def _evaluate(
-    branch: Branch, context: _Context, values: GateValues
+    branch: Branch, context: _Context, values: GateValues, *, fallback: bool
 ) -> AnyError | None:
     async with AsyncExitStack() as stack:
         resolve = context.resolve
@@ -129,6 +142,11 @@ async def _evaluate(
         for item in branch:
             step = item.step
             dependency = step.dependency
+            if (
+                fallback
+                and (missing := _missing(dependency, context.scope)) is not None
+            ):
+                return missing
             if isinstance(dependency, AlternativeDependency):
                 denied = await _decide(dependency, context, values)
                 if denied is not None:
@@ -152,6 +170,17 @@ async def _evaluate(
             elif result is not True:
                 raise ConfigurationError("A boolean gate must return True or False")
         return None
+
+
+def _missing(dependency: object, scope: GateScope | None) -> AnyError | None:
+    if scope is None or not isinstance(dependency, AuthenticationDependency):
+        return None
+    credential = dependency.credential
+    if credential is None or not credential.missing(scope.connection):
+        return None
+    app = scope.connection.scope.get("app")
+    override = getattr(app, "dependency_overrides", {}).get(dependency.source)
+    return None if isinstance(override, GateResult) else credential.denied
 
 
 async def _services(
