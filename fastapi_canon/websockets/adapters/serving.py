@@ -15,6 +15,7 @@ from fastapi_canon.routing import (
     ADMISSION,
     admission_scope,
     finish_admission,
+    handshake_declares,
 )
 from fastapi_canon.websockets.closing import CLOSE_CODES, close_reason
 from fastapi_canon.websockets.connection import ConnectionClose, Disconnect, Handshake
@@ -179,4 +180,8 @@ def _denial(websocket: WebSocket, error: Exception) -> tuple[int, str] | None:
         return error.status_code, f"http_{error.status_code}"
     catalog = installed_catalog(websocket.app)
     declared = None if catalog is None else catalog.resolve(error)
-    return None if declared is None else (declared.status, declared.code)
+    if declared is None:
+        return None
+    if not handshake_declares(websocket.scope, declared):
+        return 500, "internal_error"
+    return declared.status, declared.code

@@ -13,7 +13,7 @@ from typing import NewType
 
 import pytest
 from dishka import Provider, Scope, provide
-from fastapi import APIRouter, FastAPI
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fastapi_canon import (
@@ -142,9 +142,9 @@ def test_worker_mounts_no_feature_routes_and_keeps_the_error_catalog() -> None:
         raise NotImplementedError
         yield
 
-    probes = APIRouter()
+    probes = Router()
 
-    @probes.get("/probe")
+    @probes.get("/probe", raises=[missing])
     async def probe() -> None:
         raise TaskMissing
 

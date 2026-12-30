@@ -1,6 +1,6 @@
 # 2. Errors
 
-Raise a plain exception. Declare once what clients see on every transport.
+Raise a plain exception. Declare public errors per operation. Undeclared failures produce an internal error.
 
 ## Define an error
 

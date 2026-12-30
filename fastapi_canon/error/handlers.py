@@ -1,4 +1,5 @@
 import logging
+from collections.abc import Callable
 from typing import cast
 
 from fastapi import FastAPI, Request, WebSocket
@@ -24,6 +25,7 @@ from fastapi_canon.errors import ErrorConfigurationError
 from .contracts import (
     INSTALLED_HANDLERS_STATE_KEY,
     INSTALLED_REGISTRY_STATE_KEY,
+    AnyError,
     ErrorCatalog,
 )
 from .delivery import (
@@ -48,6 +50,7 @@ def install_handlers(  # noqa: C901, PLR0912, PLR0915 -- one nested handler per 
     include_validation_errors: bool,
     include_http_exceptions: bool,
     include_unhandled_errors: bool,
+    declares: Callable[[Scope, AnyError], bool] | None = None,
 ) -> None:
     if not isinstance(app, FastAPI):
         raise ErrorConfigurationError("app must be a FastAPI instance")
@@ -153,7 +156,9 @@ def install_handlers(  # noqa: C901, PLR0912, PLR0915 -- one nested handler per 
         include_http_exceptions=include_http_exceptions,
         include_internal_error=include_validation_errors or include_unhandled_errors,
     )
-    domain_handler = _domain_handler(registry)
+    domain_handler = _domain_handler(
+        registry, declares, normalize=include_unhandled_errors
+    )
     for exception_class in domain_classes:
         app.add_exception_handler(exception_class, domain_handler)
     if include_http_exceptions:
@@ -240,13 +245,31 @@ def _body_exceeds_limit(scope: Scope, received_bytes: int) -> bool:
         return False
 
 
-def _domain_handler(registry: ErrorCatalog) -> ExceptionHandler:
+def _domain_handler(
+    registry: ErrorCatalog,
+    declares: Callable[[Scope, AnyError], bool] | None,
+    *,
+    normalize: bool,
+) -> ExceptionHandler:
     async def handler(
         connection: Request | WebSocket, exception: Exception
     ) -> Response | None:
         error = registry.resolve(exception)
         if error is None:
             raise exception
+        if declares is not None and not declares(connection.scope, error):
+            if not normalize:
+                raise exception
+            logger.error(
+                "Operation raised registered error %r missing from raises=",
+                error.code,
+                exc_info=exception,
+            )
+            return await connection_response(
+                connection,
+                internal_error_response(registry, connection),
+                code="internal_error",
+            )
         type_uri = registry.type_uri_for(error)
         if type_uri is None:
             msg = f"error {error.code!r} has no resolved problem type URI"

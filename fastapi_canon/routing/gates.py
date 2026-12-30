@@ -22,6 +22,7 @@ from fastapi.dependencies.utils import (  # noqa: TID251 -- FastAPI has no publi
 from fastapi.params import Depends as Dependency
 from starlette.requests import HTTPConnection
 from starlette.routing import compile_path
+from starlette.types import Scope
 
 from fastapi_canon.error import AnyError, ErrorDeclaration
 from fastapi_canon.error.error import Error
@@ -236,6 +237,16 @@ def gate_requirements(requires: Requirements, *, path: str) -> GateRequirements:
         _validate_inputs(step.check, path)
     dependencies = tuple(step.dependency for step in steps)
     return GateRequirements(dependencies=dependencies, raises=gate_errors(steps))
+
+
+def handshake_declares(scope: Scope, error: AnyError) -> bool:
+    route = scope.get("fastapi", {}).get("effective_route_context")
+    if not getattr(route, "path_format", None):
+        route = scope.get("route")
+    return any(
+        isinstance(dep, AdmissionDependency) and error in dep.errors
+        for dep in getattr(route, "dependencies", ())
+    )
 
 
 def admission_dependency(

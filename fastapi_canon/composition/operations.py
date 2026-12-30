@@ -8,6 +8,7 @@ from fastapi import APIRouter
 from fastapi.dependencies.models import Dependant
 from fastapi.routing import APIRoute
 from starlette.routing import WebSocketRoute
+from starlette.types import Scope
 
 from fastapi_canon.diagnostics import (
     DependencyInfo,
@@ -19,6 +20,7 @@ from fastapi_canon.error import AnyError
 from fastapi_canon.error.contracts import (
     ErrorCatalog,
     contracts_from_responses,
+    errors_by_identity,
     undeclared_error,
 )
 from fastapi_canon.error.openapi import inherited_contract
@@ -28,6 +30,7 @@ from fastapi_canon.routing import (
     HttpRouter,
     RouteDependency,
     gate_names,
+    handshake_declares,
     injected_resolver_dependency,
     route_provenance,
 )
@@ -84,6 +87,28 @@ def websocket_routes(router: APIRouter) -> Iterator[tuple[str, Any]]:
     for path, route in iter_contract_routes(router.routes, include_mounts=False):
         if isinstance(getattr(route, "original_route", route), WebSocketRoute):
             yield path, route
+
+
+def operation_contracts(catalog: ErrorCatalog) -> Callable[[Scope, AnyError], bool]:
+    lookup = errors_by_identity(catalog)
+
+    def declares(scope: Scope, error: AnyError) -> bool:
+        if scope["type"] == "websocket":
+            return handshake_declares(scope, error)
+        route = scope.get("fastapi", {}).get("effective_route_context") or scope.get(
+            "route"
+        )
+        if route is None:
+            return False
+        shared = inherited_contract(route)
+        if error in shared.router_errors or error in shared.feature_errors:
+            return True
+        local = contracts_from_responses(
+            scope["path"], getattr(route, "responses", {}), lookup
+        )
+        return error in local.errors
+
+    return declares
 
 
 def declared_endpoint(route: HttpRoute) -> Callable[..., object]:

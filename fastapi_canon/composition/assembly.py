@@ -5,6 +5,7 @@ from dishka import AsyncContainer
 from fastapi import FastAPI
 from starlette.types import Lifespan
 
+from fastapi_canon.error.handlers import install_handlers
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Installer
 
@@ -25,6 +26,7 @@ from .installation import (
 )
 from .lifespans import ApplicationLifespan, bind_lifespan, compose_lifespan
 from .middleware import install_middleware, install_request_records
+from .operations import operation_contracts
 from .scopes import install_scopes
 from .sockets import drain_lifespan, install_websocket_version, serves_websockets
 
@@ -74,8 +76,10 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
     contract_routes = include_feature_routes(app, composition, installed_routers)
     for exception, handler in prepared.handlers:
         app.add_exception_handler(exception, handler)
-    registry.install(
+    install_handlers(
+        registry,
         app,
+        declares=operation_contracts(registry),
         include_validation_errors=composition.errors.include_validation_errors,
         include_http_exceptions=composition.errors.include_http_exceptions,
         include_unhandled_errors=composition.errors.include_unhandled_errors,
