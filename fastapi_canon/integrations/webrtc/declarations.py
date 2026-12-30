@@ -1,14 +1,12 @@
-from __future__ import annotations
-
 import inspect
 import math
 import re
 from collections.abc import Awaitable, Callable, Sequence
 from dataclasses import dataclass, replace
-from typing import ClassVar
+from typing import Annotated, ClassVar, Self
 
 from dishka import AsyncContainer
-from fastapi import APIRouter, FastAPI, WebSocket
+from fastapi import APIRouter, Depends, FastAPI, WebSocket
 from pydantic import TypeAdapter, ValidationError
 from starlette.routing import WebSocketRoute, compile_path
 
@@ -32,6 +30,7 @@ from fastapi_canon.routing import (
     admission_requirements,
     finish_admission,
     gate_names,
+    input_validator,
 )
 from fastapi_canon.traversal import iter_contract_routes
 
@@ -41,12 +40,12 @@ from .admission import (
     credential_deadline,
     negotiation_deadline,
     opening,
-    resolver_after_gates,
     select_protocol,
     session_check_name,
 )
 from .contract import MountedSession, PeerFactory, session_errors, session_name
 from .lifetime import serve
+from .peer import Peer
 from .signaling import (
     Direction,
     Hello,
@@ -128,7 +127,7 @@ class Session(IntegrationRoute):
         prefix: str,
         dependencies: Sequence[RouteDependency],
         raises: Sequence[AnyError],
-    ) -> Session:
+    ) -> Self:
         errors = tuple(dict.fromkeys((*raises, *self.raises)))
         admission = admission_requirements(
             (), path=prefix + self.path, inherited=errors
@@ -226,24 +225,30 @@ def _mount(
         return servers
 
     source = options.ice_servers if callable(options.ice_servers) else static_servers
-    path = router.prefix + part.path
-    issue_servers = resolver_after_gates(path, source)
-    open_peer = resolver_after_gates(path, part.factory)
-    errors = session_errors(path, part.raises)
+    errors = session_errors(router.prefix + part.path, part.raises)
 
-    async def endpoint(socket: WebSocket) -> None:
-        select_protocol(socket)
-        servers = await issue_servers(socket)
+    async def finish(
+        socket: WebSocket, servers: Annotated[_Servers, Depends(source)]
+    ) -> Hello:
         await finish_admission(socket)
         credential_deadline(socket)
-        hello = Hello(
+        return Hello(
             offerer=part.offerer,
             renegotiation=part.renegotiation,
             audio=part.audio,
             video=part.video,
             ice_servers=servers,
         )
-        peer = await open_peer(socket)
+
+    async def endpoint(
+        socket: WebSocket,
+        *,
+        _protocol: Annotated[None, Depends(select_protocol)],
+        _provider_inputs: Annotated[None, Depends(input_validator(source))],
+        _factory_inputs: Annotated[None, Depends(input_validator(part.factory))],
+        hello: Annotated[Hello, Depends(finish)],
+        peer: Annotated[Peer, Depends(part.factory)],
+    ) -> None:
         expires_at = await accept_peer(socket, peer, hello)
         await serve(
             socket,

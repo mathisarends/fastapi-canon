@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from inspect import Parameter
 from typing import Any, NamedTuple
 
-from fastapi import Request, WebSocket
+from fastapi import Request
 from fastapi.dependencies.models import Dependant
 from fastapi.dependencies.utils import (  # noqa: TID251 -- FastAPI has no public API for its dependency graph
     get_dependant,
@@ -23,9 +23,6 @@ from starlette.routing import compile_path
 
 from .errors import ConfigurationError
 
-# smelt: open-mapping -- keys are the parameter names of the resolved call
-type Arguments = Mapping[str, object]
-
 
 @dataclass(frozen=True, slots=True)
 class QueryInput:
@@ -38,11 +35,6 @@ class ParameterType(NamedTuple):
     location: str
     name: str
     annotation: Any
-
-
-class ResolvedDependencies(NamedTuple):
-    arguments: Arguments
-    errors: tuple[Any, ...]
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,7 +139,7 @@ class DependencyNode:
                 found.extend(errors)
         return found
 
-    async def resolve(self, connection: Request | WebSocket) -> ResolvedDependencies:
+    async def resolve(self, connection: Request) -> tuple[Any, ...]:
         solved = await solve_dependencies(
             request=connection,
             dependant=self._dependant,
@@ -155,7 +147,7 @@ class DependencyNode:
             async_exit_stack=connection.scope[_REQUEST_STACK],
             embed_body_fields=False,
         )
-        return ResolvedDependencies(solved.values, tuple(solved.errors))
+        return tuple(solved.errors)
 
 
 _REQUEST_STACK = "fastapi_inner_astack"

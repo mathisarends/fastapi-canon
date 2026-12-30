@@ -47,6 +47,13 @@ regenerate clients and handle `project_missing`.
 - Set response headers on [HTTP error categories](docs/02-errors.md#add-fields)
   with `headers=`.
 
+### Fixed
+
+- `Inject[T]` in gates and `Depends` functions follows `cache=False` on the
+  Dishka provider.
+- [WebRTC sessions](docs/11-webrtc.md) reject invalid inputs before they issue
+  ICE credentials.
+
 ## 0.53.0 - 2026-12-30
 
 ### Breaking changes

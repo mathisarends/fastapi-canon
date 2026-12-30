@@ -3,6 +3,7 @@ import json
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from time import time
+from typing import Annotated
 
 import pytest
 from dishka import Provider, Scope, make_async_container, provide
@@ -12,6 +13,7 @@ from fastapi import Depends, FastAPI, WebSocketDisconnect
 from fastapi.testclient import TestClient
 from pydantic import ValidationError
 from starlette.requests import HTTPConnection
+from starlette.testclient import WebSocketDenialResponse
 from websockets import Subprotocol
 from websockets.asyncio.client import connect
 from websockets.exceptions import ConnectionClosed, InvalidStatus
@@ -500,6 +502,37 @@ async def test_malformed_gate_input_rejects_before_credentials_and_subscription(
         assert effects == ["issued", "opened:42"]
 
 
+def test_malformed_session_input_rejects_before_credentials() -> None:
+    effects: list[str] = []
+
+    def servers() -> list[IceServer]:
+        effects.append("issued")
+        return []
+
+    router = Router()
+
+    @router.webrtc("/watch")
+    async def watch(quality: int) -> AsyncIterator[Peer]:
+        effects.append(f"opened:{quality}")
+        yield Viewer()
+
+    app = Composition(
+        features=[Feature(name="tracker", routers=[router])],
+        webrtc=WebRTC(ice_servers=servers),
+    ).build(FastAPI())
+    with TestClient(app) as client:
+        with (
+            pytest.raises(WebSocketDenialResponse) as rejected,
+            client.websocket_connect("/watch?quality=high"),
+        ):
+            pass
+        assert rejected.value.status_code == 422
+        assert effects == []
+        with client.websocket_connect("/watch?quality=2") as viewer:
+            viewer.receive_json()
+        assert effects == ["issued", "opened:2"]
+
+
 def test_generator_cannot_reuse_a_released_request_service() -> None:
     class Access(Provider):
         @provide(scope=Scope.REQUEST)
@@ -514,6 +547,36 @@ def test_generator_cannot_reuse_a_released_request_service() -> None:
 
     @router.webrtc("/watch", requires=can_view)
     async def watch(tracker: Inject[int]) -> AsyncIterator[Peer]:
+        yield Viewer()
+
+    app = FastAPI()
+    setup_dishka(make_async_container(Access()), app)
+    Composition(features=[Feature(name="tracker", routers=[router])]).build(app)
+    with (
+        TestClient(app) as client,
+        pytest.raises(NoFactoryError),
+        client.websocket_connect("/watch"),
+    ):
+        pass
+
+
+def test_generator_cannot_reuse_a_dependency_with_a_released_service() -> None:
+    class Access(Provider):
+        @provide(scope=Scope.REQUEST)
+        def tracker(self) -> int:
+            return 42
+
+    def doubled(tracker: Inject[int]) -> int:
+        return tracker * 2
+
+    @gate()
+    def can_view(value: Annotated[int, Depends(doubled)]) -> bool:
+        return value == 84
+
+    router = Router()
+
+    @router.webrtc("/watch", requires=can_view)
+    async def watch(value: Annotated[int, Depends(doubled)]) -> AsyncIterator[Peer]:
         yield Viewer()
 
     app = FastAPI()

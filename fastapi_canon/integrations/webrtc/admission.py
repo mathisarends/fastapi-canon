@@ -1,12 +1,11 @@
 import asyncio
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from time import time
-from typing import Annotated, Any
+from typing import Any
 
 from dishka import DependencyKey, Scope
-from fastapi import Depends, HTTPException, WebSocket, WebSocketException
-from fastapi.exceptions import WebSocketRequestValidationError
+from fastapi import HTTPException, WebSocket, WebSocketException
 from starlette.websockets import WebSocketState
 
 from fastapi_canon.dependency_graph import call_node
@@ -65,23 +64,6 @@ def session_check_name(feature: str, path: str) -> str:
     return f"providers.webrtc:{feature}:{path}"
 
 
-def resolver_after_gates(
-    path: str, dependency: Callable[..., object]
-) -> Callable[[WebSocket], Awaitable[Any]]:
-    def result(value: Annotated[Any, Depends(dependency)]) -> Any:
-        return value
-
-    graph = call_node(result, path=path)
-
-    async def resolve(socket: WebSocket) -> Any:
-        resolved = await graph.resolve(socket)
-        if resolved.errors:
-            raise WebSocketRequestValidationError(resolved.errors)
-        return result(**resolved.arguments)
-
-    return resolve
-
-
 def opening(
     timeout_seconds: float,
     errors: ErrorRegistry,
@@ -115,7 +97,7 @@ def opening(
     return admit
 
 
-def select_protocol(socket: WebSocket) -> None:
+async def select_protocol(socket: WebSocket) -> None:
     if SUBPROTOCOL in socket.scope.get("subprotocols", ()):
         socket.scope[_PROTOCOL] = SUBPROTOCOL
 

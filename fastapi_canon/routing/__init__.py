@@ -50,6 +50,7 @@ from .injection import (
     is_scope_factory,
     request_context,
 )
+from .inputs import input_validator
 from .mcp_groups import (
     McpGroup,
     declares_mcp,
@@ -112,6 +113,7 @@ __all__ = [
     "injected_dependency",
     "injected_resolver_dependency",
     "injected_services",
+    "input_validator",
     "is_scope_factory",
     "keyword_decorator",
     "mcp_groups",
