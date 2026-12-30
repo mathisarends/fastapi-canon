@@ -1,7 +1,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
@@ -21,7 +21,7 @@ class Queue:
         self.settled: list[tuple[str, str]] = []
         self.changed = asyncio.Event()
 
-    async def claim(self) -> AsyncIterator[str | None]:
+    async def claim(self) -> AsyncGenerator[str | None]:
         item = self._items.pop(0) if self._items else None
         if item is None:
             yield None
