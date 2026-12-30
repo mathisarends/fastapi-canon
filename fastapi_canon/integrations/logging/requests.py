@@ -11,6 +11,7 @@ from fastapi_canon.logging.config import RequestLogging
 from fastapi_canon.logging.context import log_context
 from fastapi_canon.logging.tracing import trace_fields
 from fastapi_canon.routing import route_provenance
+from fastapi_canon.traversal import matched_route
 
 logger = logging.getLogger("fastapi_canon.access")
 
@@ -155,10 +156,9 @@ class _RouteFields(NamedTuple):
 
 
 def _route_fields(scope: Scope) -> _RouteFields:
-    route = scope.get("route")
-    context = scope.get("fastapi", {}).get("effective_route_context")
-    path = getattr(context, "path_format", None) or getattr(route, "path_format", None)
-    operation = getattr(context, "unique_id", None) or getattr(route, "unique_id", None)
+    route = matched_route(scope)
+    path = getattr(route, "path_format", None)
+    operation = getattr(route, "unique_id", None) or None
     return _RouteFields(
         path if isinstance(path, str) else None,
         operation if isinstance(operation, str) else None,

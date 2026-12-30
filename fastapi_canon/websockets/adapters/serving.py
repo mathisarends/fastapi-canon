@@ -17,6 +17,7 @@ from fastapi_canon.routing import (
     finish_admission,
     handshake_declares,
 )
+from fastapi_canon.traversal import matched_route
 from fastapi_canon.websockets.closing import CLOSE_CODES, close_reason
 from fastapi_canon.websockets.connection import ConnectionClose, Disconnect, Handshake
 from fastapi_canon.websockets.endpoints import AnyEndpoint, mounted_errors
@@ -96,11 +97,9 @@ class LocateEndpoint:
         self._mounted: dict[tuple[str, tuple[AnyError, ...]], AnyEndpoint] = {}
 
     def __call__(self, scope: Scope) -> AnyEndpoint:
-        context = scope.get("fastapi", {}).get("effective_route_context")
-        if not getattr(context, "path_format", None):
-            context = scope.get("route")
-        template = getattr(context, "path_format", None) or self._declared.path
-        errors = mounted_errors(self._declared, getattr(context, "dependencies", ()))
+        route = matched_route(scope)
+        template = getattr(route, "path_format", None) or self._declared.path
+        errors = mounted_errors(self._declared, getattr(route, "dependencies", ()))
         if template == self._declared.path and errors == self._declared.raises:
             return self._declared
         key = (template, errors)

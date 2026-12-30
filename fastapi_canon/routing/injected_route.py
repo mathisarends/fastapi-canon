@@ -20,14 +20,12 @@ from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey
 from dishka.integrations.base import default_parse_dependency, wrap_injection
 from fastapi import Depends, Request
 from fastapi.params import Body, Depends as DependsParam, Param
-from fastapi.routing import (
-    APIRoute,
-    _effective_route_context_var,  # noqa: PLC2701 -- FastAPI exposes the effective dependency graph to route hooks through this context.
-)
+from fastapi.routing import APIRoute
 from starlette.responses import Response
 from starlette.routing import get_name
 
 from fastapi_canon.errors import ConfigurationError, ContainerUnavailableError
+from fastapi_canon.traversal import included_route
 
 from .binary_body import (
     BinaryBody,
@@ -61,18 +59,12 @@ class InjectedRoute(APIRoute):
         super().__init__(path, _inject_endpoint(endpoint, declared), **kwargs)
 
     def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
-        if self._reads_raw_body:
-            effective = _effective_route_context_var.get()
-            route = (
-                effective
-                if effective is not None and effective.original_route is self
-                else self
+        route = included_route(self)
+        if self._reads_raw_body and route.body_field is not None:
+            raise ConfigurationError(
+                f"Route {route.path!r}: BinaryBody cannot be combined with "
+                "other request body parameters or dependencies"
             )
-            if route.body_field is not None:
-                raise ConfigurationError(
-                    f"Route {route.path!r}: BinaryBody cannot be combined with "
-                    "other request body parameters or dependencies"
-                )
         return super().get_route_handler()
 
 

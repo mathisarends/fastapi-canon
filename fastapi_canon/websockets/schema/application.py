@@ -11,11 +11,7 @@ from fastapi_canon.error import AnyError, installed_catalog
 from fastapi_canon.routing import (
     AdmissionDependency,
 )
-from fastapi_canon.traversal import (
-    iter_contract_routes,
-    iter_path_types,
-    query_inputs,
-)
+from fastapi_canon.traversal import iter_contract_routes, route_node
 from fastapi_canon.websockets.contract import (
     WebSocketContract,
     contract_from_endpoints,
@@ -95,11 +91,11 @@ def application_websocket_contract(  # noqa: C901, PLR0912, PLR0915 -- adds each
                 errors.extend(dependency.errors)
         if errors:
             handshakes[path] = tuple(dict.fromkeys(errors))
-        dependant = getattr(route, "dependant", None)
-        if dependant is not None:
-            types[path] = dict(iter_path_types(dependant))
+        graph = route_node(route)
+        if graph is not None:
+            types[path] = dict(graph.path_types())
             queries[path] = {}
-            for name, item in query_inputs(dependant).items():
+            for name, item in graph.query_inputs().items():
                 types[path][name] = item.annotation
                 default = {k: v for k, v in item.schema.items() if k == "default"}
                 queries[path][name] = {
