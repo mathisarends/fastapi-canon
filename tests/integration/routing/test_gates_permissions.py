@@ -1,13 +1,14 @@
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from enum import StrEnum
+from typing import Annotated
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fastapi_canon import (
-    BearerToken,
+    Bearer,
     Composition,
     Feature,
     Inject,
@@ -41,8 +42,8 @@ class Membership:
 
 
 @authenticated(denied=Unauthenticated(LoginRequired))
-async def signed_in(token: Inject[BearerToken]) -> Account:
-    if token.value != "example":
+async def signed_in(token: Annotated[str, Bearer()]) -> Account:
+    if token != "example":
         raise LoginRequired
     return Account("ada")
 
@@ -81,7 +82,6 @@ def test_bearer_and_permissions_share_http_and_call_contracts() -> None:
     assert operation["security"] == [{"HTTPBearer": []}]
     assert not operation.get("parameters")
     assert {"401", "403"} <= operation["responses"].keys()
-    assert "example" not in repr(BearerToken("example"))
     with TestClient(app, headers={"Authorization": "Bearer example"}) as client:
         assert client.get("/me").json() == "ada"
         assert client.delete("/me?action=read").status_code == 403

@@ -74,7 +74,7 @@ class CompositionConfig:
     request_logging: bool
     middleware: tuple[Middleware, ...]
     outer_middleware: tuple[Middleware, ...]
-    background: tuple[Background[object], ...]
+    background: tuple[Background, ...]
     workers: tuple[Worker, ...]
     _derivation: Derivation
 
@@ -167,8 +167,8 @@ def background_run(
 
 
 def declared_background(
-    background: Sequence[Background[object]],
-) -> tuple[Background[object], ...]:
+    background: Sequence[Background],
+) -> tuple[Background, ...]:
     groups = sequence_items(background, "background", kind="Background")
     return unique_instances(groups, Background, "background")
 

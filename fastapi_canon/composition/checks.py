@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 from copy import copy
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import cached_property, partial
 from itertools import chain
 
@@ -47,6 +47,7 @@ from .configuration import (
     owned_routers,
     require_enabled_integrations,
 )
+from .credentials import validate_credentials
 from .integration_routes import (
     GateTypes,
     check_integration_routes,
@@ -93,7 +94,7 @@ class Preparation:
     installers: tuple[Installer, ...]
     schema: ValidatedSchema | None
     handlers: tuple[tuple[type[Exception], ExceptionHandler], ...]
-    gate_types: frozenset[type]
+    gate_types: GateTypes
 
 
 def prepare_composition(
@@ -362,7 +363,7 @@ class _CheckComposition:
             tuple(self.installers),
             self.schema,
             flatten_handlers(self.composition),
-            self._gate_types.supplied,
+            self._gate_types,
         )
 
     def _record_failure(
@@ -439,6 +440,9 @@ class _CheckComposition:
         self._gate_types = gate_types(
             source, routers, root_router(source, self._contract_routers)
         )
+        if self.composition.is_worker and self._app is not None:
+            worker = gate_types(self.composition, (self.app.router,), None)
+            self._gate_types = replace(self._gate_types, references=worker.references)
         reject_unmatched_gates(self.composition, routers)
         prepared = prepare_container(
             self.composition,
@@ -449,6 +453,8 @@ class _CheckComposition:
         container = prepared.container
         self._uninstrumented_ports = prepared.uninstrumented_ports
         self._validate_jobs(container)
+        if self._app is not None:
+            validate_credentials(container, self._gate_types.references)
         if (
             container is not None
             and self._app is not None

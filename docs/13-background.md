@@ -1,11 +1,11 @@
 # 13. Background
 
-Run periodic tasks, listeners and consumers alongside routes.
+Run periodic tasks, listeners and consumers with the API.
 
 ```python
 from fastapi import FastAPI
 
-from fastapi_canon import Background, Composition
+from fastapi_canon import Background, Composition, ref
 
 background = Background()
 
@@ -18,8 +18,6 @@ async def reconcile() -> None:
 composition = Composition(background=[background])
 app = composition.build(FastAPI())
 ```
-
-These groups start and stop with the API.
 
 ## Run a standalone composition
 
@@ -80,11 +78,11 @@ processes. Logs identify workers by name.
 | `grace_seconds=` | Seconds (default 5), [field or callable](#read-options-from-settings) |
 | Startup failure | [Redact secrets](16-logging.md) and exit with code 3 |
 
-Test the app with `composition.worker("runner")`.
+Test with `composition.worker("runner")`.
 
 ## Run one leader
 
-`leadership=` takes your lock as an async context manager:
+Use an async context manager for `leadership=`.
 
 ```python
 from collections.abc import AsyncIterator
@@ -114,7 +112,7 @@ Listeners use [`Inject[Scoped[T]]`](09-database.md#short-scopes-for-workers-and-
 
 ## Consume an outbox
 
-The source yields events that were saved [with their change](09-database.md#transactional-outbox):
+Yield events saved [with their change](09-database.md#transactional-outbox).
 
 ```python
 async def claim_user_event(
@@ -141,7 +139,8 @@ uv run --frozen python -m examples.background.app
 ## Consume an existing queue
 
 ```python
-scheduler = Background(settings=SchedulerSettings)
+settings = ref(SchedulerSettings)
+scheduler = Background()
 
 
 class Dispatch(asyncio.Event):
@@ -158,8 +157,8 @@ async def claim(
 @scheduler.consume(
     claim,
     key=lambda item: item.request.id,
-    concurrency=scheduler.settings.capacity,
-    poll_seconds=scheduler.settings.poll_seconds,
+    concurrency=settings.capacity,
+    poll_seconds=settings.poll_seconds,
     wakeup=Dispatch,
 )
 async def start(item: Reservation, provision: Inject[ProvisionBrowser]) -> None:
@@ -203,19 +202,19 @@ Use the TTL of your claim query. Save the result last, guarded by the claim.
 ## Read options from settings
 
 ```python
-jobs = Background(settings=AgentRunSettings)
+settings = ref(AgentRunSettings)
+jobs = Background()
 
 
-@jobs.every(seconds=jobs.settings.refresh_seconds)
+@jobs.every(seconds=settings.refresh_seconds)
 async def refresh(catalog: Inject[Catalog]) -> None:
     await catalog.refresh()
 
 
-runner = Worker("runner", background=[jobs], grace_seconds=jobs.settings.drain_seconds)
+runner = Worker("runner", background=[jobs], grace_seconds=settings.drain_seconds)
 ```
 
-Provide APP settings on every replica. Canon resolves options once at startup,
-before the first election.
+Mix fields from APP providers. Options resolve once at startup, before elections.
 
 ```python
 def refresh_interval(settings: Inject[SyncSettings]) -> float | None:

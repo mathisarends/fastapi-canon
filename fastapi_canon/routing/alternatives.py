@@ -11,7 +11,6 @@ from fastapi_canon.dependency_graph import DependencyNode
 from fastapi_canon.error import AnyError
 from fastapi_canon.errors import ConfigurationError
 
-from .credentials import bearer_scheme
 from .decisions import choose
 from .injection import (
     gate_scope,
@@ -155,16 +154,19 @@ def _security(left: Branch, right: Branch) -> tuple[inspect.Parameter, ...]:
     dependencies = constituent_dependencies(
         item.step.dependency for item in (*left, *right)
     )
-    if any(
-        isinstance(dep, AuthenticationDependency) and dep.bearer is not None
+    schemes = {
+        dep.credential.scheme_name: dep.credential
         for dep in dependencies
-    ):
-        return (
-            inspect.Parameter(
-                "bearer", inspect.Parameter.KEYWORD_ONLY, default=Depends(bearer_scheme)
-            ),
+        if isinstance(dep, AuthenticationDependency) and dep.credential is not None
+    }
+    return tuple(
+        inspect.Parameter(
+            f"credential_{index}",
+            inspect.Parameter.KEYWORD_ONLY,
+            default=Depends(_Scheme(schemes[name])),
         )
-    return ()
+        for index, name in enumerate(sorted(schemes))
+    )
 
 
 def _deferred(index: int, service: type) -> inspect.Parameter:
@@ -233,7 +235,11 @@ def _candidate(step: GateStep, parameters: dict[str, inspect.Parameter]) -> Cand
             injected.append((name, service))
         elif hint is HTTPConnection:
             connection = name
-        elif auth is not None and auth.bearer is not None and name == auth.bearer.name:
+        elif (
+            auth is not None
+            and auth.credential is not None
+            and name == auth.credential.name
+        ):
             continue
         else:
             field = param.replace(kind=inspect.Parameter.KEYWORD_ONLY, annotation=hint)

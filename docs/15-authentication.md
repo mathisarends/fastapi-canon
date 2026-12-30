@@ -1,22 +1,23 @@
 # 15. Authentication and access gates
 
-Use `Inject[BearerToken]` in `@authenticated`. Missing or malformed credentials
-raise the declared 401. Verify the token in your service.
+Missing credentials raise the declared 401. Verify the value in your service.
 
 ## Sign in and check access
 
 ```python
-from fastapi_canon import BearerToken, Inject, Router, authenticated, gate
+from typing import Annotated
+
+from fastapi_canon import Bearer, Inject, Router, authenticated, gate
 
 from app.features.sessions.presentation import errors
 
 
 @authenticated(denied=login_required, raises=[login_unavailable])
 async def signed_in(
-    token: Inject[BearerToken],
+    token: Annotated[str, Bearer()],
     auth: Inject[AuthenticationService],
 ) -> CurrentUser:
-    return await auth.authenticate(token.value)
+    return await auth.authenticate(token)
 
 
 @gate(requires=signed_in, raises=[errors.not_found, errors.access_denied])
@@ -47,6 +48,36 @@ async def star(session: Inject[Session], sessions: Inject[Sessions]) -> SessionR
 - Lists and `&` run left to right. Shared prerequisites run once.
 - Inject values supplied on every successful path. Keep their classes out of providers.
 - Return plain data. The gate's scope closes before a stream or WebSocket starts.
+
+## Read a cookie or API key
+
+```python
+from fastapi_canon import ApiKeyHeader, CookieAuth, ref
+
+settings = ref(AuthSettings)
+
+
+@authenticated(denied=login_required)
+async def browser(
+    token: Annotated[str, CookieAuth(settings.access_cookie)],
+    auth: Inject[AuthenticationService],
+) -> CurrentUser:
+    return await auth.authenticate(token)
+
+
+@authenticated(denied=login_required)
+async def service(
+    key: Annotated[str, ApiKeyHeader("X-API-Key")],
+    auth: Inject[AuthenticationService],
+) -> ServiceAccount:
+    return await auth.verify_key(key)
+```
+
+| Input | Rule |
+| --- | --- |
+| Credential | Declare one per authentication gate. WebSocket methods read the handshake. |
+| Name | Use a literal or `ref(AuthSettings).field`. Names appear in OpenAPI. Never reference secret values. |
+| Settings | Register a cached synchronous APP provider without managed resources. Building the app resolves the settings for export. |
 
 ## Bind an action
 
