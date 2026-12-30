@@ -173,47 +173,4 @@ New calls are rejected. After the deadline the rest is cancelled and connections
 so clients with `reconnect` move to another instance. See
 [how to trigger it](13-deployment-and-testing.md#drain-before-stopping-an-asgi-server).
 
-## Instrument requests and connections
-
-```python
-from contextlib import asynccontextmanager
-
-from fastapi_canon import Composition, Feature, WebSocket
-from fastapi_canon.websockets import Middleware
-
-
-class GatewayMetrics(Middleware):
-    @asynccontextmanager
-    async def request(self, scope):
-        logger.info("websocket started method=%s", scope.request.method)
-        try:
-            yield
-        finally:
-            logger.info(
-                "websocket method=%s id=%s duration=%f result=%s",
-                scope.request.method,
-                scope.request.request_id,
-                scope.outcome.duration_seconds,
-                scope.outcome.code or "ok",
-            )
-
-    @asynccontextmanager
-    async def connection(self, scope):
-        try:
-            yield
-        finally:
-            logger.info("websocket disconnected code=%s", scope.outcome.close_code)
-
-    async def connection_opened(self, connection):
-        logger.info("websocket connected endpoint=%s", connection.endpoint)
-
-
-composition = Composition(
-    features=[Feature(name="tasks", routers=[tasks])],
-    websocket=WebSocket(middleware=[GatewayMetrics()]),
-)
-```
-
-See [observability](09-observability.md) for all hooks.
-
 [Back to documentation](../04-websockets.md)

@@ -96,102 +96,9 @@ summary derived from `name=`.
 | `@projects.stream("/preview", name="frames")` | `projects.frames` |
 | `@projects.mcp.tool()` on `get` | `projects_get` |
 
-## Give a router its own WebSocket
-
-```python
-from typing import Annotated
-
-from fastapi import FastAPI, Path
-
-from fastapi_canon import Composition, Feature, Router, WebSocket
-
-tasks = Router(namespace="tasks")
-
-
-@tasks.ws.method()
-async def create() -> str:
-    return "created"
-
-
-projects = Router(
-    namespace="projects",
-    prefix="/projects",
-    websocket=WebSocket("/{project_id}/session"),
-    include=[tasks],
-)
-
-
-@projects.ws.method()
-async def rename(title: str, project_id: Annotated[int, Path()]) -> str:
-    return f"{project_id}: {title}"
-
-
-app = Composition(features=[Feature(name="projects", routers=[projects])]).build(
-    FastAPI()
-)
-```
-
-Call both on `/projects/42/session`:
-
-```json
-{"jsonrpc":"2.0","id":1,"method":"projects.rename","params":{"title":"Updated"}}
-```
-
-[Generated clients](06-codegen.md#websocket-connections) open one connection per project:
-
-```python
-async with api.projects.connect(project_id=42) as project:
-    await project.rename(title="Updated")
-```
-
-```ts
-await using project = await api.projects.connect({ projectId: 42 });
-await project.rename({ title: "Updated" });
-```
-
-Included routers join the nearest parent's connection: `api.tasks.connect(project_id=42)`.
-
-This gate guards the handshake, not the HTTP routes:
-
-```python
-live = Router(
-    websocket=WebSocket("/live", requires=trusted_origin),
-    include=[home.router, preview.router],
-)
-```
-
 ## Protect WebSocket operations
 
-```python
-router = Router(
-    namespace="projects",
-    prefix="/projects",
-    requires=signed_in,
-    websocket=WebSocket("/ws"),
-)
-
-
-@router.stream("/{project_id}/video", requires=can_manage)
-async def video(project_id: int) -> AsyncIterator[bytes]:
-    async for frame in frames(project_id):
-        yield frame
-
-
-@router.socket("/{project_id}/live", requires=can_manage)
-async def live(socket: Inject[Socket], user: Inject[CurrentUser]) -> None:
-    await socket.send(user.name)
-
-
-@router.ws.method(requires=accessible_project)
-async def name(project_id: int, project: Inject[Project]) -> str:
-    return project.name
-
-
-@router.ws.stream(requires=can_manage)
-async def changes(project_id: int) -> AsyncIterator[ProjectEvent]:
-    async for event in project_events(project_id):
-        yield event
-```
+See the [example](04-websockets.md#protect-operations).
 
 | Gate on | Runs | Its value lives for |
 | --- | --- | --- |
@@ -205,20 +112,6 @@ async def changes(project_id: int) -> AsyncIterator[ProjectEvent]:
 - Recheck permissions that can change in long-running handlers.
 - Inject services with `Inject[T]`. `Depends` only runs for HTTP and handshakes.
 
-## Share WebSocket connection options
-
-```python
-from fastapi_canon.websockets import Limits
-
-
-def connection(path: str) -> WebSocket:
-    return WebSocket(path, limits=Limits(), middleware=[audit])
-
-
-projects = Router(namespace="projects", websocket=connection("/session"))
-tasks = Router(namespace="tasks", websocket=connection("/tasks/session"))
-```
-
 ## Typed callable endpoints
 
 `Inject[T]` also works in callable instances, bound methods and `partial`:
@@ -226,33 +119,12 @@ tasks = Router(namespace="tasks", websocket=connection("/tasks/session"))
 ```python
 from functools import partial
 
-from dishka import Provider, Scope
-from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, Inject, Router
-
-
-class Store:
-    async def read(self) -> str:
-        return "ok"
-
-
-class Read:
-    async def __call__(self, store: Inject[Store]) -> str:
-        return await store.read()
-
 
 async def read_prefixed(prefix: str, store: Inject[Store]) -> str:
     return prefix + await store.read()
 
 
-router = Router()
-router.get("/read", operation_id="store.read")(Read())
 router.get("/cached", operation_id="store.cached")(partial(read_prefixed, "cached:"))
-bindings = Provider()
-bindings.provide(Store, scope=Scope.REQUEST)
-app = Composition(
-    features=[Feature(name="store", routers=[router], providers=[bindings])]
-).build(FastAPI())
 ```
 
 A custom `route_class` replaces Canon's injection.

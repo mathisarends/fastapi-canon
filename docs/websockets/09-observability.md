@@ -102,7 +102,7 @@ class StreamTiming(Middleware):
 | `stream(scope: StreamScope)` | `StreamOutcome` | Binary stream |
 
 - `scope.outcome` is set after `yield`.
-- `notification_sent`, `stream_frame_sent`, `stream_frame_received` and `slow_consumer_closed`
+- `connection_opened`, `notification_sent`, `stream_frame_sent`, `stream_frame_received` and `slow_consumer_closed`
   report live activity.
 - The first middleware is the outermost. Errors in it are logged and do not affect the call.
 

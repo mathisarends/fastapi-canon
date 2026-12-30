@@ -14,7 +14,7 @@ New here? Start with the [quickstart](01-quickstart.md).
 ## Grow the app
 
 - [Features and services](05-composition.md)
-- [Database](09-database.md) and [migrations](17-database-migrations.md)
+- [Database](09-database.md)
 - [Background jobs](13-background.md)
 - [MCP tools](12-mcp.md)
 - [WebRTC](11-webrtc.md)
@@ -31,7 +31,6 @@ New here? Start with the [quickstart](01-quickstart.md).
 - [Find undeclared errors](07-error-checking.md)
 - [Check the composition](23-checks-and-diagnostics.md)
 - [Testing](14-testing.md)
-- [Compatibility](25-compatibility.md)
 - [Upgrading](24-upgrading.md)
 
 ## Look up

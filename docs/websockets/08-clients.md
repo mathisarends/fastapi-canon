@@ -1,32 +1,6 @@
 # WebSocket clients
 
-## Generate
-
-```toml
-[codegen]
-version = 2
-app = "my_api:app"
-
-[codegen.targets.python]
-transports = ["websocket"]
-language = "python"
-output = "src"
-package = "tasks_client"
-client-name = "TasksClient"
-
-[codegen.targets.web]
-transports = ["websocket"]
-output = "frontend/tasks-client"
-package-name = "@example/tasks"
-client-name = "TasksClient"
-```
-
-```bash
-uv run fastapi-canon generate
-uv run fastapi-canon generate --check   # in CI
-```
-
-See [client generation](../06-codegen.md) for all options.
+[Generate a client](../06-codegen.md) first.
 
 ## Connect and call
 
@@ -153,7 +127,8 @@ Keep path variables in the URL, for example `wss://media.stage.example.com/{proj
 ## Keepalive
 
 TypeScript pings an idle connection every 30 seconds. Change it with `heartbeatIntervalMs` and
-`heartbeatTimeoutMs`. Python relies on the `websockets` library.
+`heartbeatTimeoutMs`. Set `consecutiveTimeoutLimit` to close it after repeated call timeouts.
+Python relies on the `websockets` library.
 
 ## Errors on the client
 

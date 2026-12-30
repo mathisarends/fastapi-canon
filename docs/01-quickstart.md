@@ -122,7 +122,6 @@ version = 2
 app = "src.app:app"
 
 [codegen.targets.python]
-generator = "app-sdk"
 language = "python"
 output = "generated"
 ```

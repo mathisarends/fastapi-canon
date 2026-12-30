@@ -49,8 +49,7 @@ from fastapi_canon import (
 )
 ```
 
-[Contracts](22-contracts.md) · [checks](23-checks-and-diagnostics.md) ·
-[version](25-compatibility.md)
+[Contracts](22-contracts.md) · [checks](23-checks-and-diagnostics.md)
 
 ```python
 from fastapi_canon import __version__, check_app, export_contracts, inspect_app
@@ -58,7 +57,7 @@ from fastapi_canon import __version__, check_app, export_contracts, inspect_app
 
 ### Integrations
 
-[Database](09-database.md) · [migrations](17-database-migrations.md) ·
+[Database](09-database.md) ·
 [logging and settings](16-logging.md) · [tracing](10-observability.md) ·
 [MCP](12-mcp.md) · [WebRTC](11-webrtc.md)
 
@@ -127,7 +126,7 @@ from fastapi_canon.errors import (
 
 ### Contracts and checks
 
-[Contract export](22-contracts.md) · [compatibility](25-compatibility.md)
+[Contract export](22-contracts.md)
 
 ```python
 from fastapi_canon.codegen import Generator, Rendering, TargetConfig
@@ -216,7 +215,7 @@ from fastapi_canon.websockets.codegen.bindings import (
 
 ### Integration details
 
-[Database](09-database.md) · [migrations](17-database-migrations.md)
+[Database](09-database.md)
 
 ```python
 from fastapi_canon.integrations.database import (
@@ -310,6 +309,8 @@ from fastapi_canon.integration import (
 ```console
 uv add "fastapi-canon[postgres,otel]~=0.54.0"
 ```
+
+[Package metadata](../pyproject.toml) lists the supported versions.
 
 | Extra | Adds |
 | --- | --- |

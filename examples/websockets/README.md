@@ -33,7 +33,7 @@ Each file is standalone and executable.
   methods, a message stream, binary streams and a raw socket. Its contract is
   [`contracts/openrpc.json`](generated_clients/contracts/openrpc.json). The
   binary streams generate
-  [`streams.py`](generated_clients/python/automation_client/websocket/streams.py) and
+  [`streams.py`](generated_clients/python/automation_client/transport/websocket/streams.py) and
   [`streams.ts`](generated_clients/typescript/src/transport/websocket/streams.ts). Regenerate the
   contract and both clients from this directory's
   [`fastapi-canon.toml`](generated_clients/fastapi-canon.toml):

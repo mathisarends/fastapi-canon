@@ -25,8 +25,10 @@ app = Composition(features=[orders], database=database).build(FastAPI())
 | `session_class=` | `sqlmodel.ext.asyncio.session.AsyncSession` for SQLModel |
 | `engine_context=` | attach engine listeners for the engine's lifetime |
 
-Canon opens the engine on demand and disposes it at shutdown. Run
-[migrations](17-database-migrations.md) separately before starting workers.
+Canon opens the engine on demand and disposes it at shutdown. It never
+creates tables. Run Alembic with your own [SQLAlchemy](../examples/database/migrations/env.py)
+or [SQLModel](../examples/reference-service/src/app/migrations/env.py) environment before
+starting workers.
 
 If another app installs only some features, declare all table owners:
 

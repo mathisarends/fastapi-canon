@@ -33,9 +33,6 @@ async def events(run: Inject[Run]) -> AsyncIterator[RunEvent]:
 Every stream ends with `canon.complete` or `canon.problem`, so clients can tell "done" from
 "connection dropped".
 
-For event IDs or names, annotate `AsyncIterator[RunEvent | ServerSentEvent]` and yield
-`ServerSentEvent(data=event, id=event.run_id)` from `fastapi.sse`.
-
 ## Read IDs and event names in generated clients
 
 ```python
@@ -118,12 +115,6 @@ async def chat(prompt: Prompt) -> AsyncIterator[Token]:
 For one handler serving both methods, use
 `@router.sse.api_route("/events", methods=["GET", "POST"])`.
 
-## Event unions
-
-```python
-RunEvent = Annotated[TokenDelta | ToolCall | RunCompleted, Field(discriminator="type")]
-```
-
 ## Services in long event streams
 
 Request-scoped services close before streaming. Use
@@ -159,7 +150,6 @@ async with ApiClient("http://localhost:8000") as client:
 
 More: [clients](sse/01-clients.md) ·
 [generation options](sse/02-codegen.md) ·
-[SSE endpoints outside Canon](sse/03-native-transports.md) ·
 [runnable example](../examples/streams/README.md)
 
 ---

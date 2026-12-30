@@ -1,49 +1,6 @@
 # SSE client generation
 
-## Export and generate
-
-```toml
-[codegen]
-version = 2
-app = "myapp.main:app"
-
-[codegen.targets.web]
-transports = ["sse"]
-language = "typescript"
-output = "web/generated"
-package-name = "@example/runs"
-
-[codegen.targets.python]
-transports = ["sse"]
-language = "python"
-output = "."
-package = "myapp.generated"
-```
-
-```sh
-uv run fastapi-canon generate                  # export the contract and write every client
-uv run fastapi-canon generate --check --diff   # check in CI without writing
-```
-
-| Client | Needs |
-| --- | --- |
-| TypeScript | No runtime dependencies |
-| Python with HTTPX2 | Python 3.12+, `httpx2>=2.13.1,<3`, `pydantic>=2.11.2` |
-| Python with HTTPX | `httpx>=0.28` instead of `httpx2` |
-
-See [client generation](../06-codegen.md) for all options.
-
-### Use a contract from another service
-
-Save it as `contracts/openapi.json` next to the configuration and omit `app`.
-
-### Method names
-
-| Operation ID | Client member |
-| --- | --- |
-| `projects.events` | `client.projects.events` |
-| `projects.members.updates` | `client.projects.members.updates` |
-| `events`, with or without tags | `client.events` |
+[Configure a client](../06-codegen.md#configure) with `transports = ["sse"]`.
 
 ## Event discriminators
 
@@ -85,16 +42,6 @@ for await (const event of client.streamRunEvents(
 ```
 
 `ignore` skips only objects with an unknown string tag.
-
-## Validation support matrix
-
-| Boundary | Python | TypeScript |
-| --- | --- | --- |
-| Parameters and request body | Validated by the call | Static types |
-| SSE events | Validated during iteration | Static types |
-| HTTP error bodies | [Validate them yourself](01-clients.md#read-other-error-bodies) | [Validate them yourself](01-clients.md#read-other-error-bodies) |
-
-The server must still validate every request.
 
 ## Source diagnostics and CI policy
 

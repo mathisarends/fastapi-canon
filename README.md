@@ -188,12 +188,11 @@ async def result(job_id: int, renders: Inject[RenderService]) -> RenderResult:
 ## Explore more
 
 [Background jobs](https://github.com/mathisarends/fastapi-canon/blob/main/docs/13-background.md) ·
-[Database and migrations](https://github.com/mathisarends/fastapi-canon/blob/main/docs/09-database.md) ·
+[Database](https://github.com/mathisarends/fastapi-canon/blob/main/docs/09-database.md) ·
 [OpenTelemetry](https://github.com/mathisarends/fastapi-canon/blob/main/docs/10-observability.md) ·
 [MCP tools](https://github.com/mathisarends/fastapi-canon/blob/main/docs/12-mcp.md) ·
 [WebRTC](https://github.com/mathisarends/fastapi-canon/blob/main/docs/11-webrtc.md) ·
 [File transfers](https://github.com/mathisarends/fastapi-canon/blob/main/docs/08-file-transfers.md)
 
-[Compatibility](https://github.com/mathisarends/fastapi-canon/blob/main/docs/25-compatibility.md) ·
 [Upgrading](https://github.com/mathisarends/fastapi-canon/blob/main/docs/24-upgrading.md) ·
 [Changelog](https://github.com/mathisarends/fastapi-canon/blob/main/CHANGELOG.md)

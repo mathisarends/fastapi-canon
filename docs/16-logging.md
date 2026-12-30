@@ -230,5 +230,4 @@ unmasked. `fastapi-canon serve --app app.main:app` applies this configuration fo
 
 ---
 
-Previous: [15. Authentication](15-authentication.md) · [Docs](README.md) ·
-Next: [17. Database migrations](17-database-migrations.md)
+Previous: [15. Authentication](15-authentication.md) · [Docs](README.md) · Next: [20. Routers](20-routers.md)
