@@ -121,7 +121,7 @@ Bind actions at registration. Override individual gates with `.returning(True)`.
 ## Read request inputs
 
 Gates accept `Header()`, `Cookie()` and `Query()`. Missing required inputs return
-422 only when their gate runs.
+422 only when their gate runs. This also applies to type aliases.
 
 ```python
 @gate(requires=signed_in)

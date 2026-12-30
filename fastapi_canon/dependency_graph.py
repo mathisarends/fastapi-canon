@@ -19,6 +19,7 @@ from fastapi.dependencies.utils import (  # noqa: TID251 -- FastAPI has no publi
     solve_dependencies,
 )
 from fastapi.params import Depends
+from fastapi.types import DependencyCacheKey
 from pydantic import JsonValue, SkipValidation, TypeAdapter
 from starlette.requests import HTTPConnection
 from starlette.routing import compile_path
@@ -27,6 +28,7 @@ from .errors import ConfigurationError
 
 # smelt: open-mapping -- keys are the parameter names of the resolved call
 type Arguments = Mapping[str, object]
+type DependencyCache = dict[DependencyCacheKey, Any]
 
 
 @dataclass(frozen=True, slots=True)
@@ -187,6 +189,7 @@ class DependencyNode:
         connection: Request | WebSocket,
         *,
         overrides: Mapping[Callable[..., Any], Callable[..., Any]] | None = None,
+        cache: DependencyCache | None = None,
     ) -> ResolvedDependencies:
         provider = connection.app
         if overrides:
@@ -197,6 +200,7 @@ class DependencyNode:
             request=connection,
             dependant=self._dependant,
             dependency_overrides_provider=provider,
+            dependency_cache=cache,
             async_exit_stack=connection.scope[_REQUEST_STACK],
             embed_body_fields=False,
         )

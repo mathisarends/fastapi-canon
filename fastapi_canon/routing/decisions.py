@@ -8,6 +8,7 @@ from types import MappingProxyType
 
 from starlette.concurrency import run_in_threadpool
 
+from fastapi_canon.dependency_graph import DependencyCache
 from fastapi_canon.error import AnyError
 from fastapi_canon.errors import ConfigurationError
 
@@ -32,7 +33,12 @@ class _Context:
     deadline: float | None = None
 
     async def call(
-        self, item: Candidate, values: GateValues, resolve: Resolve
+        self,
+        item: Candidate,
+        values: GateValues,
+        resolve: Resolve,
+        *,
+        cache: DependencyCache,
     ) -> object:
         check = item.step.check
         inputs = {key: self.argument(key) for key in item.arguments}
@@ -42,7 +48,9 @@ class _Context:
             override = getattr(app, "dependency_overrides", {}).get(check)
             if isinstance(override, GateResult):
                 return override()
-            await _request_inputs(item, self.scope, inputs, resolve=resolve)
+            await _request_inputs(
+                item, self.scope, inputs, resolve=resolve, cache=cache
+            )
         for key, service in item.injected:
             inputs[key] = (
                 values.get(service) if service in values else await resolve(service)
@@ -75,11 +83,16 @@ async def choose(
 
 
 async def _request_inputs(
-    item: Candidate, scope: GateScope, inputs: dict[str, object], *, resolve: Resolve
+    item: Candidate,
+    scope: GateScope,
+    inputs: dict[str, object],
+    *,
+    resolve: Resolve,
+    cache: DependencyCache,
 ) -> None:
     connection = scope.connection
     if item.dependencies is not None:
-        resolved = await item.dependencies.resolve(connection, resolve)
+        resolved = await item.dependencies.resolve(connection, resolve, cache)
         inputs.update(resolved.arguments)
     if item.connection is not None:
         inputs[item.connection] = connection
@@ -112,6 +125,7 @@ async def _evaluate(
     async with AsyncExitStack() as stack:
         resolve = context.resolve
         isolated = False
+        cache: DependencyCache = {}
         for item in branch:
             step = item.step
             dependency = step.dependency
@@ -120,16 +134,18 @@ async def _evaluate(
                 if denied is not None:
                     return denied
                 isolated = False
+                cache.clear()
                 continue
             needs_services = item.injected or item.dependencies is not None
             if not isolated and needs_services and context.scope is not None:
                 resolve = await _services(context, stack, values)
                 isolated = True
-            result = await context.call(item, values, resolve)
+            result = await context.call(item, values, resolve, cache=cache)
             if isinstance(dependency, ValueDependency):
                 values.bind(dependency.value_type, step.check, result)
                 _expiry(dependency, result, context)
                 isolated = False
+                cache.clear()
             elif result is False:
                 assert step.denied is not None
                 return step.denied
