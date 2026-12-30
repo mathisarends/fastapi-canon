@@ -61,6 +61,28 @@ for issue in report.issues:
 
 `check_app(app)` also covers routes you added after `build()`.
 
+## Find forgotten routers and features
+
+```toml
+# fastapi-canon.toml
+[checks.composition]
+app = "app.main:create_app"
+require-installed = ["app.features"]
+```
+
+```python
+# app/features/orders/refunds.py
+router = Router(prefix="/refunds")  # No Feature lists it.
+```
+
+```text
+canon.composition.E002: Router 'router' in app.features.orders.refunds is not installed in app.main:create_app
+  app/features/orders/refunds.py:4
+```
+
+Covers module-level `Router(...)` and `Feature(...)`. Give each process its own config
+and packages. `--app` with another target skips this check.
+
 ## Findings and coverage
 
 Each `CheckIssue` has a `code`, `severity`, `message` and `hint`. Each `CheckResult` in

@@ -12,7 +12,7 @@ from fastapi import FastAPI
 
 from fastapi_canon.checks import ApplicationConfig, load_applications
 from fastapi_canon.checks.cli import print_reports
-from fastapi_canon.composition import Composition, check_app, inspect_app
+from fastapi_canon.composition import Composition, inspect_app
 from fastapi_canon.configuration import config_path
 from fastapi_canon.diagnostics import (
     CheckReport,
@@ -24,6 +24,7 @@ from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.targets import load_reference
 
 from .application import application_target, installed_application
+from .requirements import check_application
 
 
 def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
@@ -113,6 +114,7 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
             "checks.composition.app, then the project app, then codegen.app. "
             "Repeat for separate processes. --app overrides a single config.",
         )
+    parser.set_defaults(require_installed=())
     args = parser.parse_args(arguments)
     if inspect:
         try:
@@ -147,6 +149,7 @@ def _check_configured(args: argparse.Namespace) -> int:
         assert settings is not None
         args.app = settings.app
         args.require_complete = args.require_complete or settings.require_complete
+        args.require_installed = settings.require_installed
         if settings.fail_on_warning:
             args.fail_on = "warning"
         return _run(
@@ -327,7 +330,13 @@ def _analyze(
             else nullcontext(FastAPI())
         )
         with application as app:
-            return check_app(app) if target is None else target.check(app)
+            return (
+                target.check(app)
+                if target is not None
+                else check_application(
+                    app, args.require_installed, target=args.app, root=root
+                )
+            )
     else:
         raise ConfigurationError(
             "Supply --composition module:composition or --app module:app"

@@ -106,6 +106,12 @@ def resolve_reference(reference: str, *, root: Path) -> Any:
     return value
 
 
+def relative_location(path: Path, line: int, root: Path) -> str:
+    with suppress(ValueError):
+        path = path.relative_to(root.resolve(), walk_up=True)
+    return f"{path.as_posix()}:{line}"
+
+
 def _resolve_factory(value: Any, reference: str, *, root: Path) -> Any:
     call = inspect.getattr_static(type(value), "__call__", None)
     if inspect.iscoroutinefunction(value) or inspect.iscoroutinefunction(call):
@@ -208,14 +214,8 @@ def _application_location(error: BaseException, root: Path) -> str | None:
         if not _INSTALLED.isdisjoint(path.parts):
             installed = installed or (path, line)
         elif not path.is_relative_to(_STANDARD_LIBRARY.resolve()):
-            return _relative_location(path, line, root)
-    return _relative_location(*installed, root) if installed else None
-
-
-def _relative_location(path: Path, line: int, root: Path) -> str:
-    with suppress(ValueError):
-        path = path.relative_to(root.resolve(), walk_up=True)
-    return f"{path.as_posix()}:{line}"
+            return relative_location(path, line, root)
+    return relative_location(*installed, root) if installed else None
 
 
 @contextmanager

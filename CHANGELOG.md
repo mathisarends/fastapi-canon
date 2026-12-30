@@ -46,6 +46,9 @@ regenerate clients and handle `project_missing`.
 
 - Set response headers on [HTTP error categories](docs/02-errors.md#add-fields)
   with `headers=`.
+- Find routers and features you forgot to install with
+  [`require-installed = ["app.features"]`](docs/23-checks-and-diagnostics.md#find-forgotten-routers-and-features)
+  under `[checks.composition]`.
 
 ## 0.53.0 - 2026-12-30
 
