@@ -11,7 +11,7 @@ from fastapi_canon.websockets.adapters import RouterOperations, mount_websocket
 from fastapi_canon.websockets.routes import RegisteredRoute
 from fastapi_canon.websockets.websocket import WebSocket
 
-from .gates import GateStep
+from .steps import GateStep
 from .websocket_router import WebSocketRouter, canon_routers, websocket_bindings
 
 

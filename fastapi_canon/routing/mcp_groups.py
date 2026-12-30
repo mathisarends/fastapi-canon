@@ -7,9 +7,9 @@ from fastapi.params import Depends
 from fastapi_canon.error import AnyError
 from fastapi_canon.errors import ConfigurationError
 
-from .gates import GateStep
 from .http import HttpRouter
 from .mcp_routes import McpOperation
+from .steps import GateStep
 
 
 @dataclass(frozen=True, slots=True, eq=False)

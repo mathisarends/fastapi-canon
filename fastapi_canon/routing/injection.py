@@ -40,6 +40,15 @@ class GateValues:
             self._parent is not None and value_type in self._parent
         )
 
+    @property
+    def branch_values(self) -> bool:
+        current: GateValues | None = self
+        while current is not None and current._parent is not None:
+            if current._supplied:
+                return True
+            current = current._parent
+        return False
+
     def bind(self, value_type: type, source: object, value: object) -> None:
         self.check(value_type, source, value)
         self._supplied[value_type] = _GateValue(source, value)

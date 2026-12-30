@@ -603,3 +603,23 @@ async def test_http_gate_denials_keep_a_safe_mcp_error(
         with pytest.raises(McpError) as resource:
             await agent.read_resource("projects://projects/status")
         assert json.loads(str(resource.value)) == expected
+
+
+async def test_mcp_gate_alternatives_use_the_tool_argument() -> None:
+    @gate()
+    def visible(project_id: int) -> bool:
+        return project_id == 1
+
+    router = Router(namespace="projects", requires=signed_in)
+
+    @router.mcp.tool(requires=is_ada | visible)
+    async def read() -> str:
+        return "visible"
+
+    app = application(router)
+    assert await call(app, "projects_read", project_id=1, auth="bob") == (
+        False,
+        "visible",
+    )
+    failed, text = await call(app, "projects_read", project_id=2, auth="bob")
+    assert failed and json.loads(text)["code"] == "forbidden"

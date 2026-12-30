@@ -27,7 +27,7 @@ from fastapi_canon.integration import (
 )
 from fastapi_canon.routing import (
     AuthenticationDependency,
-    ValueDependency,
+    constituent_dependencies,
     mcp_groups,
     mcp_namespaces,
     supplied_types,
@@ -202,10 +202,14 @@ def gate_types(
                 operation = f"{path} ({name})"
                 supplied |= supplied_types((*dependencies, *gates), operation=operation)
                 per_call.update(
-                    gate.value_type
-                    for gate in gates
-                    if isinstance(gate, ValueDependency)
-                    and not isinstance(gate, AuthenticationDependency)
+                    supplied_types(
+                        (
+                            gate
+                            for gate in gates
+                            if not isinstance(gate, AuthenticationDependency)
+                        ),
+                        operation=operation,
+                    )
                 )
     for label, gates in _mcp_gates(composition, root):
         supplied |= supplied_types(gates, operation=label)
@@ -250,7 +254,7 @@ def _required_gates(
                 required.update(gates)
     for _, gates in _mcp_gates(declared, None):
         required.update(gates)
-    return frozenset(required)
+    return constituent_dependencies(required)
 
 
 def _mcp_gates(

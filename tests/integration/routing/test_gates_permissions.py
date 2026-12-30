@@ -1,3 +1,4 @@
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
 from enum import StrEnum
 
@@ -127,3 +128,30 @@ def test_permission_needs_an_action_and_boolean_result() -> None:
         @permission()
         def typed(action: Action) -> Account:
             return Account(action.value)
+
+
+def test_permission_expression_keeps_authentication_on_streams_and_calls() -> None:
+    access = member & (can(Action.DELETE) | can(Action.READ))
+    router = Router(websocket=WebSocket("/ws"))
+
+    @router.sse.get("/events", requires=access)
+    async def events(user: Inject[Account]) -> AsyncIterator[str]:
+        yield user.name
+
+    @router.ws.method(requires=access)
+    async def read(user: Inject[Account]) -> str:
+        return user.name
+
+    app = Composition(features=[Feature(name="projects", routers=[router])]).build(
+        FastAPI()
+    )
+    operation = app.openapi()["paths"]["/events"]["get"]
+    assert operation["security"] == [{"HTTPBearer": []}]
+    assert "parameters" not in operation
+    with TestClient(app) as client:
+        assert client.get("/events").status_code == 401
+        client.headers.update({"Authorization": "Bearer example"})
+        assert "ada" in client.get("/events").text
+        with client.websocket_connect("/ws") as socket:
+            socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "read"})
+            assert socket.receive_json()["result"] == "ada"

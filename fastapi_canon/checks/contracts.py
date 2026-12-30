@@ -884,7 +884,13 @@ class CheckContracts:
             return flow
         seen = seen | {id(value)}
         if isinstance(value, ast.List | ast.Tuple | ast.BinOp):
-            for owner, element in self._sequence(value, scope, operation):
+            parts = (
+                [(scope, value.left), (scope, value.right)]
+                if isinstance(value, ast.BinOp)
+                and isinstance(value.op, ast.BitAnd | ast.BitOr)
+                else self._sequence(value, scope, operation)
+            )
+            for owner, element in parts:
                 flow.extend(
                     self._gates(element, owner, operation, declared=declared, seen=seen)
                 )

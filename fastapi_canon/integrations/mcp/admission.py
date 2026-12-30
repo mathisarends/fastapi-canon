@@ -18,6 +18,7 @@ from fastapi_canon.routing import (
     GateStep,
     gate_scope,
     injected_resolver_dependency,
+    supplied_types,
     unbound_inputs,
 )
 
@@ -38,7 +39,9 @@ class GateAdmission:
     ) -> None:
         self._dependant = _gate_dependant(steps, arguments, operation=operation)
         self._arguments = frozenset(arguments)
-        self.supplied = _supplied_types(steps)
+        self.supplied = supplied_types(
+            (step.dependency for step in steps), operation=operation
+        )
 
     @property
     def services(self) -> tuple[Any, ...]:
@@ -102,10 +105,6 @@ def _gate_dependant(
         for step in steps
     )
     return dependant
-
-
-def _supplied_types(steps: Sequence[GateStep]) -> frozenset[type]:
-    return frozenset(step.value_type for step in steps if step.value_type is not None)
 
 
 def _admitted() -> None:

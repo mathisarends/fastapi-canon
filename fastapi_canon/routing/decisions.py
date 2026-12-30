@@ -1,0 +1,157 @@
+from __future__ import annotations
+
+import inspect
+from collections.abc import Awaitable, Callable, Mapping
+from contextlib import AsyncExitStack
+from dataclasses import dataclass
+
+from starlette.concurrency import run_in_threadpool
+
+from fastapi_canon.error import AnyError
+from fastapi_canon.errors import ConfigurationError
+
+from .injection import GateScope, GateValues, bind_gate_values
+from .steps import (
+    AlternativeDependency,
+    AuthenticationDependency,
+    Branch,
+    Candidate,
+    GateResult,
+    ValueDependency,
+)
+
+type Resolve = Callable[[type], Awaitable[object]]
+
+
+@dataclass(frozen=False, slots=True)
+class _Context:
+    scope: GateScope | None
+    argument: Callable[[str], object]
+    resolve: Resolve
+    deadline: float | None = None
+
+    async def call(
+        self, item: Candidate, values: GateValues, resolve: Resolve
+    ) -> object:
+        check = item.step.check
+        dependency = item.step.dependency
+        inputs = {key: self.argument(key) for key in item.arguments}
+        if self.scope is not None:
+            connection = self.scope.connection
+            app = connection.scope.get("app")
+            override = getattr(app, "dependency_overrides", {}).get(check)
+            if isinstance(override, GateResult):
+                return override()
+            if item.connection is not None:
+                inputs[item.connection] = connection
+            if (
+                isinstance(dependency, AuthenticationDependency)
+                and dependency.bearer is not None
+            ):
+                inputs[dependency.bearer.name] = await dependency.bearer.read(
+                    connection
+                )
+        for key, service in item.injected:
+            inputs[key] = (
+                values.get(service) if service in values else await resolve(service)
+            )
+        if inspect.iscoroutinefunction(check):
+            result: object = await check(**inputs)
+            return result
+        return await run_in_threadpool(check, **inputs)
+
+
+async def choose(
+    choice: AlternativeDependency,
+    arguments: Mapping[str, object],
+    values: GateValues,
+    *,
+    scope: GateScope | None,
+    resolve: Resolve,
+) -> None:
+    context = _Context(scope, arguments.__getitem__, resolve)
+    denied = await _decide(choice, context, values)
+    if denied is not None:
+        raise denied.error()
+    if (
+        scope is not None
+        and context.deadline is not None
+        and (scope.expires_at is None or context.deadline < scope.expires_at)
+    ):
+        scope.expires_at = context.deadline
+
+
+async def _decide(
+    choice: AlternativeDependency, context: _Context, values: GateValues
+) -> AnyError | None:
+    previous = context.deadline
+    for branch in choice.branches:
+        local = GateValues(values)
+        denied = await _evaluate(branch, context, local)
+        if denied is None:
+            for service in choice.guaranteed:
+                values.bind(service, choice.source, local.get(service))
+            return None
+        context.deadline = previous
+    return denied
+
+
+async def _evaluate(
+    branch: Branch, context: _Context, values: GateValues
+) -> AnyError | None:
+    async with AsyncExitStack() as stack:
+        resolve = context.resolve
+        isolated = False
+        for item in branch:
+            step = item.step
+            dependency = step.dependency
+            if isinstance(dependency, AlternativeDependency):
+                denied = await _decide(dependency, context, values)
+                if denied is not None:
+                    return denied
+                isolated = False
+                continue
+            if not isolated and item.injected and context.scope is not None:
+                resolve = await _services(context, stack, values)
+                isolated = True
+            result = await context.call(item, values, resolve)
+            if isinstance(dependency, ValueDependency):
+                values.bind(dependency.value_type, step.check, result)
+                _expiry(dependency, result, context)
+                isolated = False
+            elif result is False:
+                assert step.denied is not None
+                return step.denied
+            elif result is not True:
+                raise ConfigurationError("A boolean gate must return True or False")
+        return None
+
+
+async def _services(
+    context: _Context, stack: AsyncExitStack, values: GateValues
+) -> Resolve:
+    assert context.scope is not None
+    connection = context.scope.connection
+    app = connection.scope.get("app")
+    factory = getattr(getattr(app, "state", None), "canon_gate_branch", None)
+    if factory is None or not values.branch_values:
+        return context.resolve
+    container = await stack.enter_async_context(factory(connection, values))
+
+    async def resolve(service: type) -> object:
+        value = await container.get(service)
+        return bind_gate_values(value, values)
+
+    return resolve
+
+
+def _expiry(dependency: ValueDependency, result: object, context: _Context) -> None:
+    if (
+        isinstance(dependency, AuthenticationDependency)
+        and dependency.expires_at is not None
+        and context.scope is not None
+        and context.scope.connection.scope["type"] == "websocket"
+    ):
+        deadline = dependency.expires_at(result)
+        if context.deadline is None or deadline < context.deadline:
+            context.deadline = deadline
