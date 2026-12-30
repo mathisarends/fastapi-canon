@@ -5,7 +5,7 @@ from .admission import (
 from .binary_body import (
     BinaryBody,
 )
-from .credentials import BearerToken
+from .credentials import ApiKeyHeader, Bearer, CookieAuth
 from .decisions import choose
 from .declarations import (
     keyword_decorator,
@@ -61,6 +61,7 @@ from .mcp_routes import (
     McpOperation,
     McpRoutes,
 )
+from .references import ref
 from .steps import (
     AlternativeDependency,
     AuthenticationDependency,
@@ -75,9 +76,11 @@ __all__ = [
     "ADMISSION",
     "AdmissionDependency",
     "AlternativeDependency",
+    "ApiKeyHeader",
     "AuthenticationDependency",
-    "BearerToken",
+    "Bearer",
     "BinaryBody",
+    "CookieAuth",
     "Gate",
     "GateResult",
     "GateScope",
@@ -122,6 +125,7 @@ __all__ = [
     "operation_inputs",
     "outputs",
     "permission",
+    "ref",
     "request_context",
     "route_provenance",
     "supplied_types",

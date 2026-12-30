@@ -17,6 +17,7 @@ from fastapi_canon.diagnostics import (
     CompositionInfo,
     qualified_name,
 )
+from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
     EXTERNAL_CONTAINER,
     CheckLog,
@@ -34,6 +35,7 @@ from fastapi_canon.routing import (
     outputs,
     supplied_types,
 )
+from fastapi_canon.routing.references import FieldRef
 from fastapi_canon.traversal import iter_contract_routes
 
 from .bindings import Availability, uses_external_container, websocket_injections
@@ -178,6 +180,7 @@ def root_router(
 class GateTypes:
     supplied: frozenset[type] = frozenset()
     per_call: frozenset[type] = frozenset()
+    references: tuple[tuple[str, FieldRef], ...] = ()
 
 
 def gate_types(
@@ -187,24 +190,26 @@ def gate_types(
 ) -> GateTypes:
     supplied: set[type] = set()
     per_call: set[type] = set()
+    references: dict[str, FieldRef] = {}
+    bindings = partial(_gate_bindings, references=references)
     inherited = root.dependencies if root is not None else ()
     for feature in composition.all_features:
         for part in feature.all_integrations:
             if isinstance(part, IntegrationRoute):
                 dependencies = (*inherited, *getattr(part, "dependencies", ()))
                 path = getattr(part, "path", feature.name)
-                supplied |= _gate_bindings(dependencies, operation=path)
+                supplied |= bindings(dependencies, operation=path)
     for router in routers:
         for path, route in iter_contract_routes(router.routes, include_mounts=False):
             dependencies = (*router.dependencies, *getattr(route, "dependencies", ()))
-            supplied |= _gate_bindings(dependencies, operation=path)
+            supplied |= bindings(dependencies, operation=path)
             integration = attached_route(getattr(route, "endpoint", None))
             operations = getattr(integration, "operation_gates", {})
             for name, gates in operations.items():
                 operation = f"{path} ({name})"
-                supplied |= _gate_bindings((*dependencies, *gates), operation=operation)
+                supplied |= bindings((*dependencies, *gates), operation=operation)
                 per_call.update(
-                    _gate_bindings(
+                    bindings(
                         tuple(
                             gate
                             for gate in gates
@@ -214,8 +219,10 @@ def gate_types(
                     )
                 )
     for label, gates in _mcp_gates(composition, root):
-        supplied |= _gate_bindings(gates, operation=label)
-    return GateTypes(frozenset(supplied), frozenset(per_call))
+        supplied |= bindings(gates, operation=label)
+    return GateTypes(
+        frozenset(supplied), frozenset(per_call), tuple(references.items())
+    )
 
 
 def reject_unmatched_gates(
@@ -236,12 +243,22 @@ def reject_unmatched_gates(
 
 
 def _gate_bindings(
-    dependencies: Sequence[Depends], *, operation: str
+    dependencies: Sequence[Depends], *, operation: str, references: dict[str, FieldRef]
 ) -> frozenset[type]:
     supplied_types(dependencies, operation=operation)
-    return frozenset(
-        chain.from_iterable(map(outputs, constituent_dependencies(dependencies)))
-    )
+    steps = constituent_dependencies(dependencies)
+    for step in steps:
+        if isinstance(step, AuthenticationDependency) and step.credential is not None:
+            credential = step.credential
+            field = credential.reference
+            if (
+                field is not None
+                and references.setdefault(credential.scheme_name, field) != field
+            ):
+                raise FeatureConfigurationError(
+                    f"Ambiguous credential reference {field.label}"
+                )
+    return frozenset(chain.from_iterable(map(outputs, steps)))
 
 
 def _required_gates(

@@ -1,67 +1,133 @@
 import inspect
+import re
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from functools import partial
-from typing import Annotated, Any, get_type_hints
+from typing import Annotated, Any, TypeAliasType, get_args, get_origin, get_type_hints
 
 from fastapi import Depends
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import APIKeyCookie, APIKeyHeader, HTTPBearer
+from fastapi.security.base import SecurityBase
 from starlette.requests import HTTPConnection
 
 from fastapi_canon.error import AnyError
 from fastapi_canon.errors import ConfigurationError
 
-from .injection import injected_dependency
+from .references import FieldRef
 
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
 @dataclass(frozen=True, slots=True)
-class BearerToken:
-    value: str = field(repr=False)
+class Bearer:
+    pass
 
 
 @dataclass(frozen=True, slots=True)
-class BearerInput:
+class CookieAuth:
     name: str
-    denied: AnyError
 
-    def __call__(
-        self,
-        credentials: Annotated[
-            HTTPAuthorizationCredentials | None, Depends(bearer_scheme)
-        ],
-    ) -> BearerToken:
-        if (
-            credentials is None
-            or not credentials.credentials
-            or any(char.isspace() for char in credentials.credentials)
-        ):
+
+@dataclass(frozen=True, slots=True)
+class ApiKeyHeader:
+    name: str
+
+
+def credential_name(value: object, label: str) -> str:
+    if not isinstance(value, str) or not re.fullmatch(
+        r"[a-zA-Z0-9!#$%&'*+.^_`|~-]+", value
+    ):
+        raise ConfigurationError(f"{label} must be a valid cookie or header name")
+    return value
+
+
+def _scheme(marker: CookieAuth | ApiKeyHeader) -> SecurityBase:
+    field: object = marker.name
+    if isinstance(field, FieldRef):
+        name = field.name
+        suffix = f"ref_{field.model.__name__}.{field.name}"
+    else:
+        name = credential_name(field, type(marker).__name__)
+        suffix = f"name_{name}"
+    suffix = re.sub(r"[^a-zA-Z0-9_-]", lambda m: f".{ord(m[0]):x}.", suffix)
+    key = f"{type(marker).__name__}_{suffix}"
+    factory = APIKeyCookie if isinstance(marker, CookieAuth) else APIKeyHeader
+    return factory(name=name, scheme_name=key, auto_error=False)
+
+
+class CredentialInput(SecurityBase):
+    def __init__(
+        self, name: str, denied: AnyError, marker: CookieAuth | ApiKeyHeader | Bearer
+    ) -> None:
+        self.name = name
+        self.denied = denied
+        self.marker = marker
+        scheme = bearer_scheme if isinstance(marker, Bearer) else _scheme(marker)
+        self.model = scheme.model
+        self.scheme_name = scheme.scheme_name
+
+    @property
+    def reference(self) -> FieldRef | None:
+        field: object = None if isinstance(self.marker, Bearer) else self.marker.name
+        return field if isinstance(field, FieldRef) else None
+
+    async def __call__(self, connection: HTTPConnection) -> str:
+        if isinstance(self.marker, Bearer):
+            credentials = await bearer_scheme(connection)
+            if (
+                credentials is None
+                or not credentials.credentials
+                or any(char.isspace() for char in credentials.credentials)
+            ):
+                raise self.denied.error()
+            return credentials.credentials
+        key = self.marker.name
+        if self.reference is not None:
+            key = connection.app.state.canon_credential_names[self.scheme_name]
+        source = (
+            connection.cookies
+            if isinstance(self.marker, CookieAuth)
+            else connection.headers
+        )
+        value = source.get(key)
+        if not value or not value.strip():
             raise self.denied.error()
-        return BearerToken(credentials.credentials)
+        return value
 
-    async def read(self, connection: HTTPConnection) -> BearerToken:
-        credentials = await bearer_scheme(connection)
-        return self(credentials)
+
+def _credential(hint: object) -> Bearer | CookieAuth | ApiKeyHeader | None:
+    while isinstance(hint, TypeAliasType):
+        hint = hint.__value__
+    if get_origin(hint) is not Annotated:
+        return None
+    base, *metadata = get_args(hint)
+    for marker in metadata:
+        if isinstance(marker, Bearer | CookieAuth | ApiKeyHeader):
+            if base is not str or len(metadata) != 1:
+                raise ConfigurationError(
+                    "Use Annotated[str, credential] in @authenticated"
+                )
+            return marker
+    return None
 
 
 def authentication_inputs(
     source: Callable[..., object],
     denied: AnyError,
-) -> tuple[Callable[..., object], BearerInput | None]:
+) -> tuple[Callable[..., object], CredentialInput | None]:
     hints = get_type_hints(source, include_extras=True)
-    names = [
-        name
+    inputs = [
+        CredentialInput(name, denied, marker)
         for name, hint in hints.items()
-        if name != "return" and injected_dependency(hint) is BearerToken
+        if name != "return" and (marker := _credential(hint)) is not None
     ]
-    if not names:
+    if not inputs:
         return source, None
-    if len(names) != 1:
-        raise ConfigurationError("@authenticated accepts one Inject[BearerToken]")
-    bearer = BearerInput(names[0], denied)
-    hints[bearer.name] = Annotated[BearerToken, Depends(bearer)]
-    return bound_check(source, hints), bearer
+    if len(inputs) != 1:
+        raise ConfigurationError("@authenticated accepts one credential")
+    credential = inputs[0]
+    hints[credential.name] = Annotated[str, Depends(credential)]
+    return bound_check(source, hints), credential
 
 
 def bound_check(
@@ -76,7 +142,7 @@ def bound_check(
     check.__dict__.update(
         __annotations__=hints,
         __signature__=signature.replace(parameters=parameters),
-        __name__=source.__name__,
-        __qualname__=source.__qualname__,
+        __name__=getattr(source, "__name__", type(source).__name__),
+        __qualname__=getattr(source, "__qualname__", type(source).__qualname__),
     )
     return check

@@ -4,7 +4,17 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ## Unreleased
 
+### Breaking changes
+
+Replace `token: Inject[BearerToken]` with `token: Annotated[str, Bearer()]` in
+`@authenticated`. Import `Annotated` from `typing` and `Bearer` from `fastapi_canon`.
+Pass `token` directly to your verifier instead of `token.value`. Keep the raw
+string out of logs.
+
 ### Added
+
+- Read [cookies and API keys](docs/15-authentication.md#read-a-cookie-or-api-key)
+  with `CookieAuth` and `ApiKeyHeader`. Use `ref(Settings).field` for their names.
 
 - Read binary downloads as they arrive with [`.stream()`](docs/08-file-transfers.md#read-a-download-while-it-arrives)
   on TypeScript operations. Regenerate clients with `fastapi-canon generate`.
