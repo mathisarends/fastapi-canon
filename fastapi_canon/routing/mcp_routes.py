@@ -11,7 +11,8 @@ from fastapi_canon.error.types import JsonValue
 from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 
 from .declarations import keyword_decorator, normalize_raises
-from .gates import GateStep, Requirements, gate_steps
+from .gates import Requirements, gate_steps
+from .steps import GateStep
 
 
 class McpOperationKwargs(TypedDict, total=False):

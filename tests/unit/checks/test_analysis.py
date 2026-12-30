@@ -1849,8 +1849,12 @@ def two() -> None:
     assert "api.missing" in report.operations[1].diagnostics[0].message
 
 
+@pytest.mark.parametrize(
+    "requires", ['can("read")', 'member & (can("read") | can("write"))']
+)
 def test_bound_permission_checks_its_own_errors_and_prerequisite(
     tmp_path: Path,
+    requires: str,
 ) -> None:
     report = analyze(
         tmp_path,
@@ -1872,9 +1876,9 @@ def can(action: str) -> bool:
 
 router = Router()
 
-@router.get("/{project_id}", requires=can("read"))
+@router.get("/{project_id}", requires=REQUIREMENTS)
 def read() -> None: pass
-""",
+""".replace("REQUIREMENTS", requires),
     )
     assert codes(report) == ["CAN002"]
     assert "RoleMissing" in report.operations[0].diagnostics[0].message

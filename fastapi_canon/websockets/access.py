@@ -8,11 +8,13 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import HTTPConnection
 
 from fastapi_canon.routing import (
+    AlternativeDependency,
     AuthenticationDependency,
     GateResult,
     GateScope,
     GateStep,
     GateValues,
+    choose,
 )
 
 from .connection import Connection
@@ -35,6 +37,8 @@ class CallGate:
 
     @property
     def dependencies(self) -> tuple[type, ...]:
+        if isinstance(self.step.dependency, AlternativeDependency):
+            return self.step.dependency.services
         return tuple(item.dependency for item in self.injected)
 
 
@@ -140,6 +144,9 @@ async def authorize(
             identity = await _authenticate(auth, gate, resolver)
             supplied.bind(auth.value_type, auth.source, identity)
             continue
+        if isinstance(step.dependency, AlternativeDependency):
+            await _choose(step.dependency, arguments, resolver, supplied=supplied)
+            continue
         replaced = _replaced(step.check, _gate_scope(resolver))
         inputs = {name: arguments[name] for name in gate.inputs}
         for item in () if replaced else gate.injected:
@@ -158,6 +165,21 @@ async def authorize(
             assert step.denied is not None
             raise step.denied.error()
     return supplied
+
+
+async def _choose(
+    choice: AlternativeDependency,
+    arguments: Mapping[str, object],
+    resolver: DependencyResolver,
+    *,
+    supplied: GateValues,
+) -> None:
+    scope = _gate_scope(resolver)
+    await choose(choice, arguments, supplied, scope=scope, resolve=resolver.resolve)
+    supply_values(resolver, supplied)
+    if scope is not None and scope.expires_at is not None:
+        connection = await resolver.resolve(Connection)
+        apply_identity_expiry(scope, connection)
 
 
 def with_gate_values(

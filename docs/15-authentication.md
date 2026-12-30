@@ -44,8 +44,8 @@ async def star(session: Inject[Session], sessions: Inject[Sessions]) -> SessionR
 `denied=` is the 401 on `@authenticated()` and the 403 on a boolean `@gate()`.
 
 - `Router(requires=...)` protects every operation. Put public routes on another router.
-- Lists run in order. Put prerequisites first.
-- Give each gate its own return class, without a Dishka provider for it.
+- Lists and `&` run left to right. Shared prerequisites run once.
+- Inject values supplied on every successful path. Keep their classes out of providers.
 - Return plain data. The gate's scope closes before a stream or WebSocket starts.
 
 ## Bind an action
@@ -63,11 +63,22 @@ def can(action: ProjectPermission, membership: Inject[Membership]) -> bool:
 async def delete(membership: Inject[Membership]) -> None: ...
 
 
-@projects.ws.method(requires=can(ProjectPermission.READ))
+read_access = project_member & (
+    can(ProjectPermission.WRITE) | can(ProjectPermission.READ)
+)
+
+
+@projects.ws.method(requires=read_access)
 async def read(membership: Inject[Membership]) -> Project: ...
 ```
 
-Bind the action at registration. The returned `Gate` supports `.returning(True)`.
+Bind actions at registration. Override individual gates with `.returning(True)`.
+
+| Expression | Result |
+| --- | --- |
+| `a & b` | Run `b` only if `a` succeeds. |
+| `a \| b` | Try `b` only when `a` returns `False`. Exceptions stop evaluation. |
+| Both deny | Return the last denial. |
 
 | Gate input | Supplied by |
 | --- | --- |

@@ -11,7 +11,7 @@ from functools import partial
 from math import isfinite
 from time import time
 from types import NoneType
-from typing import Annotated, Any, Concatenate, get_type_hints
+from typing import Annotated, Any, Concatenate, Self, get_type_hints
 
 from fastapi import Depends, WebSocket as FastAPIWebSocket
 from fastapi.dependencies.models import Dependant
@@ -33,24 +33,20 @@ from fastapi_canon.errors import (
 )
 from fastapi_canon.traversal import iter_dependants
 
-from .credentials import BearerInput, authentication_inputs, bound_check
+from .alternatives import alternative
+from .credentials import authentication_inputs, bound_check
 from .declarations import keyword_decorator, normalize_raises
 from .injection import gate_scope, injected_resolver_dependency
 from .inputs import declared_queries, gate_arguments, input_validator
-
-type _Check = Callable[..., object]
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class ValueDependency(Dependency):
-    value_type: type
-    source: _Check
-
-
-@dataclass(frozen=True, slots=True, kw_only=True)
-class AuthenticationDependency(ValueDependency):
-    bearer: BearerInput | None = None
-    expires_at: Callable[[Any], float] | None
+from .steps import (
+    AlternativeDependency,
+    AuthenticationDependency,
+    Check as _Check,
+    GateResult,
+    GateStep,
+    ValueDependency,
+    outputs,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -65,30 +61,6 @@ class AdmissionDependency(Dependency):
     operation_errors: tuple[AnyError, ...] = ()
 
 
-@dataclass(frozen=True, slots=True, eq=False)
-class GateStep:
-    dependency: Dependency
-    check: _Check
-    denied: AnyError | None = None
-    raises: tuple[AnyError, ...] = ()
-
-    @property
-    def value_type(self) -> type | None:
-        if isinstance(self.dependency, ValueDependency):
-            return self.dependency.value_type
-        return None
-
-
-@dataclass(frozen=True, slots=True, eq=False)
-class GateResult:
-    name: str
-    step: GateStep
-    value: object
-
-    def __call__(self) -> object:
-        return self.value
-
-
 @dataclass(frozen=True, slots=True)
 class Gate:
     name: str
@@ -98,8 +70,27 @@ class Gate:
         if not self._steps:
             raise ConfigurationError("Create a gate with authenticated() or @gate()")
 
+    def __and__(self, other: Self) -> Self:
+        steps = _distinct_steps((*self._steps, *other._steps))
+        return type(self)(f"({self.name} & {other.name})", steps)
+
+    def __or__(self, other: Self) -> Self:
+        common = 0
+        for left, right in zip(self._steps, other._steps, strict=False):
+            if left is not right:
+                break
+            common += 1
+        if common == len(self._steps):
+            return self
+        name = f"({self.name} | {other.name})"
+        branches = (self._steps[common:], other._steps[common:])
+        step = alternative(name, branches, gate_errors((*branches[0], *branches[1])))
+        return type(self)(name, (*self._steps[:common], step))
+
     def returning(self, value: object) -> GateResult:
         step = self._steps[-1]
+        if isinstance(step.dependency, AlternativeDependency):
+            raise ConfigurationError("Override an individual gate in an alternative")
         expected = bool if step.value_type is None else step.value_type
         if not isinstance(value, expected):
             raise ConfigurationError(
@@ -388,16 +379,16 @@ def supplied_types(
 ) -> frozenset[type]:
     sources: dict[type, _Check] = {}
     for dependency in dependencies:
-        if not isinstance(dependency, ValueDependency):
+        if not isinstance(dependency, (ValueDependency, AlternativeDependency)):
             continue
-        value_type = dependency.value_type
-        source = sources.setdefault(value_type, dependency.source)
-        if source is not dependency.source:
-            raise FeatureConfigurationError(
-                f"Gates {_name(source)!r} and {_name(dependency.source)!r} both "
-                f"supply {value_type.__name__} to {operation}. "
-                "Keep one gate or return separate classes."
-            )
+        for value_type in outputs(dependency):
+            source = sources.setdefault(value_type, dependency.source)
+            if source is not dependency.source:
+                raise FeatureConfigurationError(
+                    f"Gates {_name(source)!r} and {_name(dependency.source)!r} both "
+                    f"supply {value_type.__name__} to {operation}. "
+                    "Keep one gate or return separate classes."
+                )
     return frozenset(sources)
 
 
@@ -424,7 +415,7 @@ def injected_services(dependant: Dependant) -> tuple[Any, ...]:
 def gate_names(dependencies: Iterable[object]) -> tuple[str, ...]:
     names: dict[int, str] = {}
     for dependency in dependencies:
-        if isinstance(dependency, ValueDependency):
+        if isinstance(dependency, (ValueDependency, AlternativeDependency)):
             names[id(dependency)] = _name(dependency.source)
             continue
         check = getattr(dependency, "dependency", None)

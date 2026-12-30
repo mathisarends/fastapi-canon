@@ -1,0 +1,92 @@
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import dataclass
+from typing import Any
+
+from fastapi.params import Depends as Dependency
+
+from fastapi_canon.error import AnyError
+
+from .credentials import BearerInput
+
+type Check = Callable[..., object]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class ValueDependency(Dependency):
+    value_type: type
+    source: Check
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AuthenticationDependency(ValueDependency):
+    bearer: BearerInput | None = None
+    expires_at: Callable[[Any], float] | None
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class GateStep:
+    dependency: Dependency
+    check: Check
+    denied: AnyError | None = None
+    raises: tuple[AnyError, ...] = ()
+
+    @property
+    def value_type(self) -> type | None:
+        if isinstance(self.dependency, ValueDependency):
+            return self.dependency.value_type
+        return None
+
+
+@dataclass(frozen=True, slots=True, eq=False)
+class GateResult:
+    name: str
+    step: GateStep
+    value: object
+
+    def __call__(self) -> object:
+        return self.value
+
+
+@dataclass(frozen=True, slots=True)
+class Candidate:
+    step: GateStep
+    arguments: tuple[str, ...]
+    injected: tuple[tuple[str, type], ...]
+    connection: str | None
+
+
+type Branch = tuple[Candidate, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class AlternativeDependency(Dependency):
+    source: Check
+    branches: tuple[Branch, ...]
+    guaranteed: frozenset[type]
+    services: tuple[type, ...]
+
+
+def outputs(dependency: object) -> frozenset[type]:
+    match dependency:
+        case ValueDependency():
+            return frozenset((dependency.value_type,))
+        case AlternativeDependency():
+            return dependency.guaranteed
+        case _:
+            return frozenset()
+
+
+def constituent_dependencies(dependencies: set[Dependency]) -> frozenset[Dependency]:
+    pending = list(dependencies)
+    found: set[Dependency] = set()
+    while pending:
+        item = pending.pop()
+        if item in found:
+            continue
+        found.add(item)
+        if isinstance(item, AlternativeDependency):
+            for branch in item.branches:
+                pending.extend(candidate.step.dependency for candidate in branch)
+    return frozenset(found)

@@ -6,18 +6,15 @@ from .binary_body import (
     BinaryBody,
 )
 from .credentials import BearerToken
+from .decisions import choose
 from .declarations import (
     keyword_decorator,
     normalize_raises,
 )
 from .gates import (
     AdmissionDependency,
-    AuthenticationDependency,
     Gate,
-    GateResult,
-    GateStep,
     Requirements,
-    ValueDependency,
     admission_requirements,
     admission_services,
     authenticated,
@@ -63,10 +60,20 @@ from .mcp_routes import (
     McpOperation,
     McpRoutes,
 )
+from .steps import (
+    AlternativeDependency,
+    AuthenticationDependency,
+    GateResult,
+    GateStep,
+    ValueDependency,
+    constituent_dependencies,
+    outputs,
+)
 
 __all__ = [
     "ADMISSION",
     "AdmissionDependency",
+    "AlternativeDependency",
     "AuthenticationDependency",
     "BearerToken",
     "BinaryBody",
@@ -91,6 +98,8 @@ __all__ = [
     "admission_services",
     "authenticated",
     "bind_gate_values",
+    "choose",
+    "constituent_dependencies",
     "declares_mcp",
     "finish_admission",
     "gate",
@@ -109,6 +118,7 @@ __all__ = [
     "mcp_namespaces",
     "normalize_raises",
     "operation_inputs",
+    "outputs",
     "permission",
     "request_context",
     "route_provenance",

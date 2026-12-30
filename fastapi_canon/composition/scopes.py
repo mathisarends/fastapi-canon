@@ -175,6 +175,7 @@ def background_dependency_available(
 
 def install_scopes(app: FastAPI, container: AsyncContainer) -> None:
     app.state.dishka_container = container
+    app.state.canon_gate_branch = _gate_branch
     app.add_middleware(_SocketScopeMiddleware)
     dependency = Depends(http_request_scope, scope="function")
     existing = APIRouter()
@@ -184,6 +185,21 @@ def install_scopes(app: FastAPI, container: AsyncContainer) -> None:
     app.router.routes.clear()
     app.include_router(existing)
     app.router.dependencies = [dependency, *dependencies]
+
+
+@asynccontextmanager
+async def _gate_branch(
+    connection: HTTPConnection, values: GateValues
+) -> AsyncGenerator[AsyncContainer]:
+    parent = request_parent(connection.app.state.dishka_container)
+    context = {
+        GateValues: values,
+        SessionGateValues: values,
+        HTTPConnection: connection,
+        type(connection): connection,
+    }
+    async with parent(context=context, scope=Scope.REQUEST) as scoped:
+        yield scoped
 
 
 async def http_request_scope(

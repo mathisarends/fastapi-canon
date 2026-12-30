@@ -5,6 +5,7 @@ from fastapi.params import Depends
 from pydantic import BaseModel
 
 from fastapi_canon.integration import attach_route
+from fastapi_canon.routing import outputs
 from fastapi_canon.websockets.connection import Connection
 from fastapi_canon.websockets.endpoints import (
     AnyEndpoint,
@@ -101,6 +102,5 @@ def _operation_roots(
     supplied = set(available)
     for gate in operation.gates:
         required.extend(gate.dependencies)
-        if gate.step.value_type is not None:
-            supplied.add(gate.step.value_type)
+        supplied.update(outputs(gate.step.dependency))
     return tuple(dict.fromkeys(item for item in required if item not in supplied))
