@@ -1,7 +1,8 @@
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from typing import Any
 
@@ -20,7 +21,7 @@ class Queue:
         self.settled: list[tuple[str, str]] = []
         self.changed = asyncio.Event()
 
-    async def claim(self) -> AsyncIterator[str | None]:
+    async def claim(self) -> AsyncGenerator[str | None]:
         item = self._items.pop(0) if self._items else None
         if item is None:
             yield None
@@ -368,3 +369,36 @@ def test_ttl_must_be_finite_and_positive(seconds: float) -> None:
     register = Background().consume(claim, lease=Lease(renew, ttl_seconds=seconds))
     with pytest.raises(ConfigurationError, match="ttl_seconds"):
         register(build)
+
+
+@pytest.mark.parametrize("late", [False, True])
+async def test_refused_claim_is_never_acknowledged(*, late: bool) -> None:
+    jobs = Background()
+    queue = Queue("report")
+    refused = asyncio.Event()
+    started: list[str] = []
+
+    async def claim() -> AsyncIterator[str | None]:
+        if late:
+            arrived = asyncio.Event()
+            asyncio.get_running_loop().call_later(0.2, arrived.set)
+            await arrived.wait()
+        async with asynccontextmanager(queue.claim)() as item:
+            yield item
+
+    async def renew(item: str) -> bool:
+        refused.set()
+        return False
+
+    @jobs.consume(claim, lease=Lease(renew, ttl_seconds=0.12))
+    async def consume(item: str) -> None:
+        started.append(item)
+        if not late:
+            await refused.wait()
+
+    app = Application(background=[jobs]).build()
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await queue.changed.wait()
+    assert refused.is_set()
+    assert started == ([] if late else ["report"])
+    assert queue.settled == [("report", "cancelled")]
