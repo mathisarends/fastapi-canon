@@ -333,8 +333,8 @@ async def test_leadership_loss_drains_and_reacquires_with_a_fresh_signal() -> No
 
 
 def test_leadership_rejects_a_coroutine_before_startup() -> None:
-    async def lock() -> Lost:
-        return asyncio.Event().wait
+    async def lock() -> None:
+        await asyncio.Event().wait()
 
     with pytest.raises(ConfigurationError, match="async context manager"):
         recorded([], "dispatch", lock=lock)
