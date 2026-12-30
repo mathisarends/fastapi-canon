@@ -289,7 +289,7 @@ def websocket_failure_messages(accepted: bool, denial: bool) -> list[Message]:
     missing = Error(
         error=Missing, status=404, code="item_missing", title="Item missing"
     )
-    router = Router()
+    router = Router(raises=[missing])
 
     @router.websocket("/ws")
     async def socket(websocket: WebSocket) -> None:
@@ -297,9 +297,9 @@ def websocket_failure_messages(accepted: bool, denial: bool) -> list[Message]:
             await websocket.accept()
         raise Missing
 
-    app = Composition(
-        features=[Feature(name="socket", routers=[router], raises=[missing])]
-    ).build(FastAPI())
+    app = Composition(features=[Feature(name="socket", routers=[router])]).build(
+        FastAPI()
+    )
     messages: list[Message] = []
 
     async def receive() -> Message:
