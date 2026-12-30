@@ -73,7 +73,7 @@ class ProblemData:
 
     def render(self, error: Exception) -> dict[str, JsonValue]:
         source = self.convert(error) if self.convert is not None else error
-        if isinstance(source, BaseModel) and isinstance(source, self.model):
+        if isinstance(source, self.model):
             validated = source
         else:
             missing = object()

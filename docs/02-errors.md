@@ -95,7 +95,7 @@ class LimitExceeded:
 limit_reached = Conflict(ProjectLimitReached, data=LimitExceeded)
 ```
 
-`data=` projects dataclass or Pydantic fields. Converters can return validated models.
+`data=` accepts dataclasses, Pydantic models or converters returning either.
 Set `headers=` for response headers.
 
 ```python

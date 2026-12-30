@@ -3,7 +3,8 @@ from dataclasses import dataclass
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic.dataclasses import dataclass as validated_dataclass
 
 from fastapi_canon import Application, Error, Feature, Router
 from fastapi_canon.error import (
@@ -232,3 +233,39 @@ def test_typed_converter_does_not_repeat_field_validation() -> None:
         problem = client.get("/quota").json()
         assert problem["cents"] == 700
         assert "private" not in problem
+
+
+def test_dataclass_converter_preserves_initialized_fields() -> None:
+    @dataclass
+    class Amount:
+        cents: int
+
+        def __post_init__(self) -> None:
+            self.cents *= 100
+
+    @validated_dataclass(config=ConfigDict(strict=True))
+    class StrictAmount:
+        cents: int
+
+    def amount(exc: QuotaReached) -> Amount:
+        return Amount(exc.limit)
+
+    def strict(exc: TeamLimit) -> StrictAmount:
+        return StrictAmount(cents=exc.limit)
+
+    router = Router()
+
+    @router.get("/quota", raises=[Conflict(QuotaReached, data=amount)])
+    def quota() -> None:
+        raise QuotaReached
+
+    @router.get("/team", raises=[Conflict(TeamLimit, data=strict)])
+    def team() -> None:
+        raise TeamLimit
+
+    app = Application(features=[Feature(name="quota", routers=[router])]).build()
+    with TestClient(app) as client:
+        assert client.get("/quota").json()["cents"] == 700
+        response = client.get("/team")
+        assert response.status_code == 409
+        assert response.json()["cents"] == 9
