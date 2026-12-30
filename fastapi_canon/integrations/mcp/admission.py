@@ -60,11 +60,11 @@ class GateAdmission:
             if name in self._arguments and value is not None
         }
         try:
-            errors = await self._graph.resolve(connection)
+            resolved = await self._graph.resolve(connection)
         except RequestValidationError as invalid:
             raise GateInputError(invalid.errors()) from invalid
-        if errors:
-            raise GateInputError(errors)
+        if resolved.errors:
+            raise GateInputError(resolved.errors)
         return gate_scope(connection)
 
 

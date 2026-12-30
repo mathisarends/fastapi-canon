@@ -5,7 +5,7 @@ from .application import Composition
 from .background import Background, Lost, Shutdown, Worker
 from .bundle import Bundle
 from .feature import ErrorOptions, Feature
-from .reports import check_app, inspect_app
+from .reports import check_app, inspect_app, installed_components
 from .runtime import process_logging, server_logging, worker_app
 from .scopes import Scoped, request_scope
 
@@ -22,6 +22,7 @@ __all__ = [
     "Worker",
     "check_app",
     "inspect_app",
+    "installed_components",
     "process_logging",
     "request_scope",
     "server_logging",

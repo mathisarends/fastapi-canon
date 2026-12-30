@@ -2,12 +2,8 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from typing import Any, Unpack
 
-from pydantic import BaseModel, create_model
-from pydantic.fields import FieldInfo
-
 from fastapi_canon.error import AnyError
 from fastapi_canon.error.contributions import RegistryContributions
-from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing import GateStep, HttpRouter
 from fastapi_canon.websockets.groups import (
     OperationGroup,
@@ -17,12 +13,8 @@ from fastapi_canon.websockets.groups import (
     declare_socket,
     endpoint_path_variables,
 )
+from fastapi_canon.websockets.mounting import websocket_path_model
 from fastapi_canon.websockets.options import SocketDeclaration
-from fastapi_canon.websockets.path_params import (
-    WebSocketPathParams,
-    path_input_names,
-)
-from fastapi_canon.websockets.protocol import ServiceProtocol
 from fastapi_canon.websockets.websocket import WebSocket
 
 from .registration import RouterMount, mount_endpoint
@@ -76,7 +68,7 @@ def mount_websocket(
         router.prefix + path,
         groups=[snapshot],
         name=mount.endpoint_name(router.prefix),
-        path_model=_websocket_path_model(protocol),
+        path_model=websocket_path_model(protocol),
         subprotocol=mount.subprotocol,
         summary=endpoint.summary,
     )
@@ -132,52 +124,3 @@ def mount_socket(
         raises=mount.raises,
     )
     return mount_endpoint(router, endpoint, mount)
-
-
-def _websocket_path_model(protocol: ServiceProtocol) -> type[BaseModel] | None:
-    fields: dict[str, FieldInfo] = {}
-    owners: dict[str, str] = {}
-    inputs: dict[str, tuple[FieldInfo, str]] = {}
-    operations: list[tuple[str, type[BaseModel] | None]] = [
-        *((method.name, method.path_model) for method in protocol.methods),
-        *((stream.name, stream.path_model) for stream in protocol.subscriptions),
-    ]
-    for operation, path_model in operations:
-        if path_model is None:
-            continue
-        for field_name, field in path_model.model_fields.items():
-            previous = fields.setdefault(field_name, field)
-            previous_alias = previous.validation_alias
-            alias = field.validation_alias
-            previous_input = field_name if previous_alias is None else previous_alias
-            field_input = field_name if alias is None else alias
-            if previous_input != field_input:
-                first, second = sorted((owners[field_name], operation))
-                msg = (
-                    f"WebSocket operations {first} and {second} declare path parameter "
-                    f"{field_name!r} with different input aliases"
-                )
-                raise ConfigurationError(msg)
-            owners.setdefault(field_name, operation)
-            for input_name in path_input_names(field_name, field):
-                other, owner = inputs.setdefault(input_name, (field, operation))
-                if other.annotation != field.annotation:
-                    difference = "types"
-                elif other.metadata != field.metadata:
-                    difference = "constraints"
-                else:
-                    continue
-                msg = (
-                    f"WebSocket operations {owner} and {operation} declare path "
-                    f"parameter {input_name!r} with different {difference}"
-                )
-                raise ConfigurationError(msg)
-    if not fields:
-        return None
-    definitions: dict[str, Any] = {
-        name: (field.annotation, field) for name, field in fields.items()
-    }
-    model: type[BaseModel] = create_model(
-        "WebSocketPathParams", __base__=WebSocketPathParams, **definitions
-    )
-    return model

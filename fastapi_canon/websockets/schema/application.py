@@ -16,7 +16,6 @@ from fastapi_canon.websockets.contract import (
     WebSocketContract,
     contract_from_endpoints,
 )
-from fastapi_canon.websockets.definition import endpoint_name_for_path
 from fastapi_canon.websockets.documents import JsonObject, QueryDocument
 from fastapi_canon.websockets.endpoints import (
     DEFAULT_ENDPOINT_NAME_ATTRIBUTE,
@@ -30,6 +29,7 @@ from fastapi_canon.websockets.endpoints import (
 )
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 from fastapi_canon.websockets.groups import request_name
+from fastapi_canon.websockets.mounting import endpoint_name_for_path, mounted_endpoint
 from fastapi_canon.websockets.protocol import (
     MethodDefinition,
     ServiceProtocol,
@@ -83,7 +83,7 @@ def application_websocket_contract(  # noqa: C901, PLR0912, PLR0915 -- adds each
         dependencies = getattr(route, "dependencies", ())
         errors_for_mount = mounted_errors(endpoint, dependencies)
         mounted.append(
-            (replace(endpoint, path=path, raises=errors_for_mount), default_name)
+            (mounted_endpoint(endpoint, path, errors_for_mount), default_name)
         )
         errors: list[AnyError] = []
         for dependency in dependencies:

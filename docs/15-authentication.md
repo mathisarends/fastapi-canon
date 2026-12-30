@@ -77,13 +77,13 @@ Bind actions at registration. Override individual gates with `.returning(True)`.
 | Expression | Result |
 | --- | --- |
 | `a & b` | Run `b` only if `a` succeeds. |
-| `a \| b` | Try `b` only when `a` returns `False`. Exceptions stop evaluation. |
+| `a \| b` | Resolve `b`'s dependencies and run `b` only when `a` returns `False`. Exceptions stop evaluation. |
 | Both deny | Return the last denial. |
 
 | Gate input | Supplied by |
 | --- | --- |
 | HTTP, SSE or WebSocket handshake | URL path, explicit request inputs |
-| WebSocket method or stream | Connection path or named message parameter |
+| WebSocket method or stream | Connection path, including router prefixes, or named message parameter |
 | MCP operation | Operation argument or request metadata |
 | `Inject[T]` | Gate result or service |
 

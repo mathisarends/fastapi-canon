@@ -6,6 +6,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+For WebSocket gates under a router prefix such as `/projects/{project_id}`,
+send `project_id` only in the connection URL. Remove the duplicate message
+argument and regenerate clients with `fastapi-canon generate`.
+
 When combining gates with `&` and `|`, provide each injected value on every
 successful path. Override individual gates in alternatives. Return `False`
 for a permission fallback. Raised exceptions end the operation.
@@ -42,17 +46,27 @@ codes. For `NotFound(ProjectMissingException)`, pass
 `code="project_missing_exception"` to keep the published code. Otherwise
 regenerate clients and handle `project_missing`.
 
-### Added
-
-- Set response headers on [HTTP error categories](docs/02-errors.md#add-fields)
-  with `headers=`.
-
 ### Fixed
 
+- Gate alternatives skip unused FastAPI dependencies, accept equivalent request
+  fields and expose bearer authentication in OpenAPI.
+- Services can consume values from their own gate branch. WebSocket gates
+  retain the active connection when resolving those services.
+- Typed problem converters preserve validated Pydantic values.
+- `require-installed` follows router and feature imports through sibling
+  modules in the application package.
 - `Inject[T]` in gates and `Depends` functions follows `cache=False` on the
   Dishka provider.
 - [WebRTC sessions](docs/11-webrtc.md) reject invalid inputs before they issue
   ICE credentials.
+
+### Added
+
+- Set response headers on [HTTP error categories](docs/02-errors.md#add-fields)
+  with `headers=`.
+- Find routers and features you forgot to install with
+  [`require-installed = ["app.features"]`](docs/23-checks-and-diagnostics.md#find-forgotten-routers-and-features)
+  under `[checks.composition]`.
 
 ## 0.53.0 - 2026-12-30
 
