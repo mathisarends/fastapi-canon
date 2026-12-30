@@ -6,6 +6,7 @@ from .handlers import (
     Worker,
 )
 from .leadership import Lost
+from .lease import Lease
 from .shutdown import Shutdown
 
 __all__ = [
@@ -13,6 +14,7 @@ __all__ = [
     "Background",
     "BackgroundPlan",
     "BackgroundRun",
+    "Lease",
     "Lost",
     "Shutdown",
     "Worker",

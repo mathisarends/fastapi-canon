@@ -6,7 +6,7 @@ import pytest
 
 _EXAMPLE = """
 from dataclasses import dataclass
-from fastapi_canon import Background, Composition, Worker
+from fastapi_canon import Background, Composition, Lease, Worker
 
 @dataclass
 class Settings:
@@ -20,7 +20,15 @@ jobs = Background(settings=Settings)
 async def claim() -> str | None:
     return None
 
-@jobs.consume(claim, concurrency=jobs.settings.workers, poll_seconds=jobs.settings.poll)
+async def renew(item: object) -> bool:
+    return True
+
+@jobs.consume(
+    claim,
+    concurrency=jobs.settings.workers,
+    poll_seconds=jobs.settings.poll,
+    lease=Lease(renew, ttl_seconds=jobs.settings.poll),
+)
 async def consume(item: str) -> None:
     pass
 
@@ -50,8 +58,10 @@ def test_background_settings_type_checks(tmp_path: Path, checker: str) -> None:
         check=False,
     )
     assert valid.returncode == 0, valid.stdout + valid.stderr
-    example = _EXAMPLE.replace("settings.workers", "settings.misspelled").replace(
-        "seconds=jobs.settings.interval", "seconds=jobs.settings.label"
+    example = (
+        _EXAMPLE.replace("settings.workers", "settings.misspelled")
+        .replace("seconds=jobs.settings.interval", "seconds=jobs.settings.label")
+        .replace("renew(item: object)", "renew(item: bytes)")
     )
     sample.write_text(example, encoding="utf-8")
     invalid = subprocess.run(
@@ -65,3 +75,4 @@ def test_background_settings_type_checks(tmp_path: Path, checker: str) -> None:
     assert invalid.returncode == 1, errors
     assert "misspelled" in errors
     assert "str" in errors and "float" in errors
+    assert "bytes" in errors

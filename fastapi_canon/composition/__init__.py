@@ -2,7 +2,7 @@
 from fastapi_canon.routing.api_router import Router
 
 from .application import Composition
-from .background import Background, Lost, Shutdown, Worker
+from .background import Background, Lease, Lost, Shutdown, Worker
 from .bundle import Bundle
 from .feature import ErrorOptions, Feature
 from .reports import check_app, inspect_app, installed_components
@@ -15,6 +15,7 @@ __all__ = [
     "Composition",
     "ErrorOptions",
     "Feature",
+    "Lease",
     "Lost",
     "Router",
     "Scoped",

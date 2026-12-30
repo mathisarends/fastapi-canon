@@ -74,6 +74,8 @@ regenerate clients and handle `project_missing`.
 - Find routers and features you forgot to install with
   [`require-installed = ["app.features"]`](docs/23-checks-and-diagnostics.md#find-forgotten-routers-and-features)
   under `[checks.composition]`.
+- Renew queue claims while a consumer runs with
+  [`lease=Lease(renew_run, ttl_seconds=30)`](docs/13-background.md#renew-a-claim).
 
 ## 0.53.0 - 2026-12-30
 

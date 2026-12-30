@@ -70,14 +70,14 @@ fastapi-canon worker runner --app shop.app:app
 fastapi-canon check composition --app shop.app:app
 ```
 
-Start one process per replica. Logs identify workers by name.
+Use atomic claims or [leadership](#run-one-leader) across replicas and Uvicorn
+processes. Logs identify workers by name.
 
 | Worker option | Effect |
 | --- | --- |
 | Default | API providers, integrations and lifespans. No feature routes or port. |
 | `routers=[probes]` | Serve probes with `--port 8001` |
 | `grace_seconds=` | Seconds (default 5), [field or callable](#read-options-from-settings) |
-| `check composition` | One `workers.NAME` entry per worker |
 | Startup failure | [Redact secrets](16-logging.md) and exit with code 3 |
 
 Test the app with `composition.worker("runner")`.
@@ -117,11 +117,6 @@ Listeners use [`Inject[Scoped[T]]`](09-database.md#short-scopes-for-workers-and-
 The source yields events that were saved [with their change](09-database.md#transactional-outbox):
 
 ```python
-from collections.abc import AsyncIterator
-
-from fastapi_canon import Background, Inject
-
-
 async def claim_user_event(
     events: Inject[UserEvents],
 ) -> AsyncIterator[UserCreated | None]:
@@ -156,9 +151,8 @@ class Dispatch(asyncio.Event):
 async def claim(
     in_flight: frozenset[UUID],
     repository: Inject[SqlSessionRequestRepository],
-    provisioner: Inject[BrowserProvisioner],
 ) -> Reservation | None:
-    return await repository.claim(provisioner, in_flight=in_flight)
+    return await repository.claim(in_flight=in_flight)
 
 
 @scheduler.consume(
@@ -182,6 +176,30 @@ async def start(item: Reservation, provision: Inject[ProvisionBrowser]) -> None:
 | `poll_seconds` | 1 | Longest wait on an empty queue |
 | `wakeup` | None | Event that interrupts polling delays |
 
+## Renew a claim
+
+```python
+from fastapi_canon import Inject, Lease
+
+
+async def renew_run(run: ClaimedRun, runs: Inject[AgentRuns]) -> bool:
+    return await runs.renew(run.claim)
+
+
+@jobs.consume(claim_run, lease=Lease(renew_run, ttl_seconds=30))
+async def execute(run: ClaimedRun, execution: Inject[RunExecution]) -> None:
+    async with asyncio.timeout(3600):
+        await execution.execute(run)
+```
+
+| Renewal every `ttl_seconds / 3` | Effect |
+| --- | --- |
+| `True` | Continue, also during shutdown |
+| `False` | Cancel the handler of a lost claim or stopped run |
+| Exception | Retry, then cancel after `ttl_seconds` |
+
+Use the TTL of your claim query. Save the result last, guarded by the claim.
+
 ## Read options from settings
 
 ```python
@@ -196,17 +214,12 @@ async def refresh(catalog: Inject[Catalog]) -> None:
 runner = Worker("runner", background=[jobs], grace_seconds=jobs.settings.drain_seconds)
 ```
 
-Provide APP settings on every replica. Canon resolves fields and synchronous
-callables once at startup, before the first election.
+Provide APP settings on every replica. Canon resolves options once at startup,
+before the first election.
 
 ```python
 def refresh_interval(settings: Inject[SyncSettings]) -> float | None:
     return settings.refresh_seconds or None
-
-
-@background.every(seconds=refresh_interval)
-async def refresh(catalog: Inject[Catalog]) -> None:
-    await catalog.refresh()
 ```
 
 `None` turns the handler off.
@@ -236,9 +249,6 @@ async def listen(queue: Inject[RunQueue], shutdown: Inject[Shutdown]) -> None:
 
 ```python
 app = composition.build(FastAPI(), grace_seconds=10)
-test_app = composition.build(
-    FastAPI(), background=False
-)  # Skip jobs and their dependency checks.
 ```
 
 Let `CancelledError` propagate.
@@ -250,9 +260,7 @@ Threads delay shutdown. Use a subprocess for blocking work.
 ```python
 @background.consume(claim_render)
 async def render(job: RenderJob) -> None:
-    process = await asyncio.create_subprocess_exec(
-        "ffmpeg", "-i", job.source, job.target
-    )
+    process = await asyncio.create_subprocess_exec("render", job.source)
     try:
         await process.wait()
     finally:
@@ -260,10 +268,6 @@ async def render(job: RenderJob) -> None:
             process.terminate()
             await process.wait()
 ```
-
-## Scale across processes
-
-Use atomic claims or [leadership](#run-one-leader) across replicas and Uvicorn processes.
 
 ---
 
