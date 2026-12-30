@@ -11,7 +11,7 @@ from dishka import AsyncContainer, Scope
 
 from fastapi_canon.errors import FeatureConfigurationError
 
-from .invocation import bound_dependencies, require_dependency
+from .invocation import bound_dependencies, call_kind, require_dependency
 from .shutdown import BackgroundShutdown
 
 logger = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ type Election = Callable[[BackgroundShutdown], Coroutine[Any, Any, None]]
 class Leadership:
     def __init__(self, declared: DeclaredLeadership) -> None:
         raw_declared: object = declared
-        if not callable(raw_declared):
+        if not callable(raw_declared) or call_kind(declared) == "async":
             raise FeatureConfigurationError(
                 "Background leadership must be an async context manager"
             )

@@ -62,6 +62,10 @@ reports all three.
 `Application("shop-api")` sets the OpenAPI title unless you pass your own FastAPI app.
 Regenerate clients with `fastapi-canon generate` after the title or version changes.
 
+Replace coroutine functions passed to `leadership=` with an async context manager
+that yields the lock loss callback. Move per-group side effects out of `grace_seconds`.
+Its callback runs once per startup.
+
 Background groups without `leadership=` run on every instance of a worker. Keep the lock
 on groups whose jobs must not run twice. Groups that name the same lock share one term.
 

@@ -95,8 +95,8 @@ async def scheduler_lock(locks: Inject[Locks]) -> AsyncIterator[Lost]:
 dispatch = Background(leadership=scheduler_lock)
 ```
 
-Groups with the same `leadership=` share one lock. Groups without it run on every
-instance. When the yielded call returns or raises, jobs drain before the next attempt.
+Groups sharing a `leadership=` context manager share one lock. Others run everywhere.
+Jobs drain on leadership loss before retrying.
 
 ## Declare a handler
 
