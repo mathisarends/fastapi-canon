@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable, Iterable
 from contextlib import AbstractContextManager, asynccontextmanager
 from dataclasses import dataclass
 from inspect import getattr_static, iscoroutinefunction
@@ -33,6 +33,7 @@ from .installation import (
     pending_finalizers,
     validate_applied_composition,
 )
+from .process import Process, Stage
 from .reports import check_app, with_workers
 from .scopes import Scoped
 
@@ -119,15 +120,17 @@ async def run_use_case[**Parameters, ResultT](
 @asynccontextmanager
 async def standalone_container(
     composition: CompositionConfig,
+    stages: Callable[[AsyncContainer], Iterable[Stage]] = lambda _: (),
 ) -> AsyncGenerator[AsyncContainer, None]:
     with logging_context(composition.logging, composition.service):
         finalizers = integration_finalizers(composition)
-        container = None
         try:
             container = prepare_standalone_container(composition)
+        except BaseException:
+            finalizers()
+            raise
+        async with Process(container, finalizers).open(stages(container)):
             yield container
-        finally:
-            await finalizers.close(container)
 
 
 def check_composition(app: FastAPI, composition: CompositionConfig) -> CheckReport:

@@ -14,6 +14,7 @@ from fastapi_canon.integration import Integration, attached_route
 from fastapi_canon.traversal import iter_contract_mounts, iter_contract_routes
 
 from .configuration import CompositionConfig, owned_routers
+from .process import IntegrationFinalizers
 
 if TYPE_CHECKING:
     from fastapi_canon.service import Service
@@ -81,21 +82,6 @@ class Installation:
     gate_types: frozenset[type] = field(default=frozenset(), compare=False)
     integrations: tuple[Integration, ...] = field(default=(), compare=False)
     composition: CompositionConfig | None = field(default=None, compare=False)
-
-
-class IntegrationFinalizers:
-    def __init__(self, stack: ExitStack) -> None:
-        self._stack = stack
-
-    def __call__(self) -> None:
-        self._stack.close()
-
-    async def close(self, container: AsyncContainer | None) -> None:
-        try:
-            if container is not None:
-                await container.close()
-        finally:
-            self()
 
 
 def pending_finalizers(

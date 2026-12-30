@@ -184,6 +184,32 @@ async def test_http_lifespan_and_missing_services_fail_before_startup() -> None:
             pytest.fail("missing provider")
 
 
+async def test_a_lifespan_without_parameters_runs_with_and_without_fastapi() -> None:
+    history: list[str] = []
+    jobs = Background()
+
+    @asynccontextmanager
+    async def warm_up() -> AsyncGenerator[None]:
+        history.append("opened")
+        yield
+        history.append("closed")
+
+    @jobs.listener()
+    async def listen() -> None:
+        await asyncio.Event().wait()
+
+    composition = Composition(
+        features=[Feature(name="cache", lifespan=warm_up)], background=[jobs]
+    )
+    app = composition.build(FastAPI())
+
+    async with app.router.lifespan_context(app):
+        assert history == ["opened"]
+    async with StandaloneWorker(composition).open():
+        assert history == ["opened", "closed", "opened"]
+    assert history == ["opened", "closed"] * 2
+
+
 def test_standalone_rejects_http_declarations() -> None:
     api = Feature(name="api", routers=[Router()])
     with pytest.raises(FeatureConfigurationError, match=r"api.*routes"):

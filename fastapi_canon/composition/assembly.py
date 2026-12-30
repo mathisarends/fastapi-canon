@@ -1,4 +1,6 @@
-from dataclasses import replace
+from collections.abc import AsyncGenerator, Iterator
+from contextlib import asynccontextmanager
+from dataclasses import dataclass, replace
 from functools import partial
 
 from dishka import AsyncContainer
@@ -20,16 +22,16 @@ from .credentials import bind_credentials
 from .installation import (
     INSTALLATION_STATE_KEY,
     Installation,
-    IntegrationFinalizers,
     include_feature_routes,
     integration_contract_routes,
     requested_installation,
 )
-from .lifespans import ApplicationLifespan, bind_lifespan, compose_lifespan
+from .lifespans import FeatureLifespan
 from .middleware import install_middleware, install_request_records
 from .operations import operation_contracts
+from .process import IntegrationFinalizers, LifespanState, Process, Stage
 from .scopes import install_scopes
-from .sockets import drain_lifespan, install_websocket_version, serves_websockets
+from .sockets import drained_sockets, install_websocket_version, serves_websockets
 
 
 def apply_composition(  # noqa: C901 -- installs each part in a fixed order
@@ -57,8 +59,8 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
     raise_check_errors(prepared.report)
     if prepared.description is None:
         raise FeatureConfigurationError("Composition description is unavailable")
-    lifespans: tuple[ApplicationLifespan, ...] = tuple(
-        bind_lifespan(feature.lifespan, feature_name=feature.name)
+    lifespans = tuple(
+        FeatureLifespan.declared(feature.name, feature.lifespan)
         for feature in composition.all_features
         if feature.lifespan is not None
     )
@@ -92,27 +94,25 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
     middleware_startup = install_middleware(
         app, composition.middleware, outer=composition.outer_middleware
     )
-    background_lifespans: tuple[ApplicationLifespan, ...] = ()
-    plan = BackgroundPlan(background, exits_on_failure=composition.is_worker)
-    if background.groups or background.leadership is not None:
-        background_lifespans = (plan.lifespan(container),)
-    socket_lifespans: tuple[ApplicationLifespan, ...] = ()
-    if container is not None and serves_websockets((app.router,)):
-        socket_lifespans = (drain_lifespan(container),)
-    app.router.lifespan_context = compose_lifespan(
-        original_lifespan,
-        (
+    app.router.lifespan_context = _ApplicationLifespan(
+        process=Process(
+            container,
+            finalizers,
+            partial(logging_context, composition.logging, composition.service),
+        ),
+        before_features=(
+            original_lifespan,
             *middleware_startup,
             *integrations.before_features,
-            *lifespans,
+        ),
+        features=lifespans,
+        after_features=(
             *integrations.after_features,
             *(router.lifespan_context for router in installed_routers),
-            *background_lifespans,
-            *socket_lifespans,
         ),
-        logging=partial(logging_context, composition.logging, composition.service),
-        close=partial(finalizers.close, container),
-        finish=plan.finish,
+        plan=BackgroundPlan(background, exits_on_failure=composition.is_worker),
+        runs_jobs=bool(background.groups) or background.leadership is not None,
+        drains_sockets=serves_websockets((app.router,)),
     )
 
     install_request_records(app, composition)
@@ -132,6 +132,40 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
         dict(schema.document) if schema and schema.matches(app) else None
     )
     return True
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _ApplicationLifespan:
+    process: Process
+    before_features: tuple[Lifespan[FastAPI], ...]
+    features: tuple[FeatureLifespan, ...]
+    after_features: tuple[Lifespan[FastAPI], ...]
+    plan: BackgroundPlan
+    runs_jobs: bool
+    drains_sockets: bool
+
+    @asynccontextmanager
+    async def __call__(self, app: FastAPI) -> AsyncGenerator[LifespanState]:
+        try:
+            async with self.process.open(self._stages(app)) as state:
+                yield state
+        finally:
+            self.plan.finish()
+
+    def _stages(self, app: FastAPI) -> Iterator[Stage]:
+        app.openapi()
+        for lifespan in self.before_features:
+            yield partial(lifespan, app)
+        for feature in self.features:
+            container = getattr(app.state, "dishka_container", None)
+            yield partial(feature.open, container, app)
+        for lifespan in self.after_features:
+            yield partial(lifespan, app)
+        container = self.process.container
+        if self.runs_jobs:
+            yield partial(self.plan.open, container)
+        if self.drains_sockets and container is not None:
+            yield partial(drained_sockets, container)
 
 
 class _CollectLifespans:

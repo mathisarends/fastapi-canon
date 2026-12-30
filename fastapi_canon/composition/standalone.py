@@ -1,7 +1,6 @@
 from collections.abc import AsyncGenerator, Iterator
-from contextlib import AsyncExitStack, asynccontextmanager
-from dataclasses import dataclass
-from typing import Any
+from contextlib import asynccontextmanager
+from functools import partial
 
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 
@@ -14,8 +13,9 @@ from fastapi_canon.integration import (
 
 from .background import BackgroundPlan, BackgroundRun
 from .configuration import CompositionConfig, background_run
-from .lifespans import DeclaredLifespan, lifespan_injection, read_signature
+from .lifespans import FeatureLifespan, read_signature
 from .log_references import check_references
+from .process import Stage
 from .runtime import standalone_container
 from .scopes import background_dependency_available
 
@@ -35,19 +35,18 @@ class StandaloneWorker:
 
     @asynccontextmanager
     async def open(self) -> AsyncGenerator[None]:
-        async with (
-            standalone_container(self._composition) as container,
-            AsyncExitStack() as stack,
-        ):
-            self._plan.validate(container)
-            hooks = tuple(_hooks(self._composition, container))
-            telemetry = self._composition.telemetry
-            if telemetry is not None and callable(telemetry.sdk):
-                await container.get(type(telemetry))
-            for hook in hooks:
-                await hook.enter(stack, container)
-            async with self._plan.open(container):
-                yield
+        async with standalone_container(self._composition, self._stages):
+            yield
+
+    def _stages(self, container: AsyncContainer) -> Iterator[Stage]:
+        self._plan.validate(container)
+        lifespans = tuple(_lifespans(self._composition, container))
+        telemetry = self._composition.telemetry
+        if telemetry is not None and callable(telemetry.sdk):
+            yield partial(_resolved, container, type(telemetry))
+        for lifespan in lifespans:
+            yield partial(lifespan.open, container)
+        yield partial(self._plan.open, container)
 
 
 def _work(composition: CompositionConfig) -> BackgroundRun:
@@ -98,39 +97,33 @@ def _check_declarations(composition: CompositionConfig) -> None:
             )
 
 
-@dataclass(frozen=True, slots=True)
-class _Hook:
-    lifespan: DeclaredLifespan
-    dependencies: tuple[tuple[str, Any], ...]
-
-    async def enter(self, stack: AsyncExitStack, container: AsyncContainer) -> None:
-        services = {
-            name: await container.get(dependency)
-            for name, dependency in self.dependencies
-        }
-        await stack.enter_async_context(self.lifespan(**services))
-
-
-def _hooks(
+def _lifespans(
     composition: CompositionConfig, container: AsyncContainer
-) -> Iterator[_Hook]:
+) -> Iterator[FeatureLifespan]:
     for feature in composition.all_features:
         if feature.lifespan is None:
             continue
         label = f"Standalone feature {feature.name!r} lifespan"
-        injection = lifespan_injection(feature.lifespan, feature_name=feature.name)
+        lifespan = FeatureLifespan.declared(feature.name, feature.lifespan)
+        dependencies = lifespan.injection.dependencies
         try:
-            read_signature(feature.lifespan).bind(**dict(injection.dependencies))
+            read_signature(feature.lifespan).bind(**dict(dependencies))
         except TypeError as error:
             raise FeatureConfigurationError(
                 f"{label} accepts Inject[...] services without a FastAPI application. "
                 f"Remove the application parameter: {error}"
             ) from error
-        for _, dependency in injection.dependencies:
+        for _, dependency in dependencies:
             key = DependencyKey(dependency, DEFAULT_COMPONENT)
             if not background_dependency_available(container, key, Scope.APP):
                 raise FeatureConfigurationError(
                     f"{label} cannot resolve {dependency!r} in APP scope. "
                     "Register an APP provider for the standalone composition."
                 )
-        yield _Hook(feature.lifespan, injection.dependencies)
+        yield lifespan
+
+
+@asynccontextmanager
+async def _resolved(container: AsyncContainer, service: type) -> AsyncGenerator[None]:
+    await container.get(service)
+    yield

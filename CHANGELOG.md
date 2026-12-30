@@ -26,6 +26,11 @@ string out of logs.
 - Renew queue claims while a consumer runs with
   [`lease=Lease(renew_run, ttl_seconds=30)`](docs/13-background.md#renew-a-claim).
 
+### Fixed
+
+- Run [feature lifespans](docs/05-composition.md#feature-lifespans) without
+  parameters in FastAPI applications. Only `fastapi-canon run` accepted them.
+
 ## 0.54.0 - 2026-12-30
 
 ### Breaking changes
