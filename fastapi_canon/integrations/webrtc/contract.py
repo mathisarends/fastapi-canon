@@ -6,13 +6,16 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field, JsonValue, TypeAdapter
 from starlette.routing import compile_path
 
-from fastapi_canon.dependency_graph import DependencyNode, call_node
+from fastapi_canon.dependency_graph import (
+    DependencyNode,
+    call_node,
+    dependencies_node,
+)
 from fastapi_canon.error.delivery import close_code
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.integration import IntegrationRoute, attached_route
 from fastapi_canon.openapi import AnnotateBrands
-from fastapi_canon.traversal import route_node
 from fastapi_canon.validation import is_operation_name, operation_name_error
 from fastapi_canon.websockets.closing import MAX_CLOSE_REASON_BYTES
 
@@ -83,7 +86,8 @@ class WebRTCExporter:
         for path, route in routes:
             session = attached_route(route.endpoint)
             assert isinstance(session, MountedSession)
-            contract = session.describe(path, route_node(route))
+            admission = dependencies_node(route.dependencies, path=path)
+            contract = session.describe(path, admission)
             sessions.append(contract.model_dump(by_alias=True))
         return {"sessions": sessions}
 
@@ -109,11 +113,9 @@ class MountedSession(IntegrationRoute):
     def contract(self) -> WebRTCExporter:
         return WebRTCExporter()
 
-    def describe(self, path: str, admission: DependencyNode | None) -> SessionContract:
+    def describe(self, path: str, admission: DependencyNode) -> SessionContract:
         _, template, converters = compile_path(path)
-        sources = [call_node(self.factory, path=template)]
-        if admission is not None:
-            sources.insert(0, admission)
+        sources = [admission, call_node(self.factory, path=template)]
         if self.ice_provider is not None:
             sources.append(call_node(self.ice_provider, path=template))
         parameters = _path_inputs(template, sources)

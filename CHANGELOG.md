@@ -55,6 +55,10 @@ regenerate clients and handle `project_missing`.
 - Typed problem converters preserve validated Pydantic values.
 - `require-installed` follows router and feature imports through sibling
   modules in the application package.
+- `Inject[T]` in gates and `Depends` functions follows `cache=False` on the
+  Dishka provider.
+- [WebRTC sessions](docs/11-webrtc.md) reject invalid inputs before they issue
+  ICE credentials.
 
 ### Added
 

@@ -576,6 +576,37 @@ def test_fastapi_dependencies_resolve_injected_parameters(
     assert [parameter["name"] for parameter in parameters] == ["token"]
 
 
+@pytest.mark.parametrize(
+    ("cache", "instances"),
+    [pytest.param(True, 1, id="shared"), pytest.param(False, 2, id="transient")],
+)
+def test_fastapi_dependencies_follow_the_provider_cache(
+    *, cache: bool, instances: int
+) -> None:
+    class Services(Provider):
+        clock = provide(Clock, scope=Scope.REQUEST, cache=cache)
+
+    def first(clock: Inject[Clock]) -> Clock:
+        return clock
+
+    def second(clock: Inject[Clock]) -> Clock:
+        return clock
+
+    router = Router()
+
+    @router.get("/clocks")
+    async def clocks(
+        one: Annotated[Clock, Depends(first)], two: Annotated[Clock, Depends(second)]
+    ) -> int:
+        return len({id(one), id(two)})
+
+    app = Composition(
+        features=[Feature(name="clocks", routers=[router], providers=[Services()])]
+    ).build(FastAPI())
+    with TestClient(app) as client:
+        assert client.get("/clocks").json() == instances
+
+
 @pytest.mark.parametrize("dependency", [authenticated_user, forward_authenticated_user])
 def test_injected_fastapi_dependencies_keep_their_override_identity(
     dependency: object,

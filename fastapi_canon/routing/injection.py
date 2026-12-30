@@ -232,7 +232,9 @@ def _build_annotation(dependency: Any) -> Any:
             "__import__('fastapi_canon.routing.injection', fromlist=['Inject']).Inject"
             f"[{dependency}]"
         )
-    return Annotated[dependency, _MARKER, Depends(injected_resolver(dependency))]
+    return Annotated[
+        dependency, _MARKER, Depends(injected_resolver(dependency), use_cache=False)
+    ]
 
 
 def _name(dependency: Any) -> str:
