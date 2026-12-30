@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from types import FunctionType
-from typing import Any, TypedDict, Unpack
+from typing import Any, Protocol, TypedDict, Unpack
 
 from fastapi_canon.diagnostics import McpKind
 from fastapi_canon.error import AnyError, ErrorDeclaration
@@ -13,6 +13,38 @@ from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 from .declarations import keyword_decorator, normalize_raises
 from .gates import Requirements, gate_steps
 from .steps import GateStep
+
+
+class ToolHints(Protocol):
+    """An MCP ``ToolAnnotations`` from ``mcp.types``."""
+
+    @property
+    def read_only_hint(self) -> bool | None:
+        """Whether the tool leaves its environment unchanged."""
+
+    @property
+    def destructive_hint(self) -> bool | None:
+        """Whether the tool may overwrite or delete data."""
+
+    @property
+    def idempotent_hint(self) -> bool | None:
+        """Whether repeating a call with the same arguments changes nothing more."""
+
+    @property
+    def open_world_hint(self) -> bool | None:
+        """Whether the tool reaches external systems."""
+
+
+class ResourceHints(Protocol):
+    """An MCP ``Annotations`` from ``mcp.types``."""
+
+    @property
+    def audience(self) -> Sequence[str] | None:
+        """Roles the resource is meant for."""
+
+    @property
+    def priority(self) -> float | None:
+        """Importance between 0 and 1."""
 
 
 class McpOperationKwargs(TypedDict, total=False):
@@ -30,7 +62,7 @@ class PromptKwargs(McpOperationKwargs, total=False):
 
 class ToolKwargs(McpOperationKwargs, total=False):
     output_schema: dict[str, JsonValue] | None
-    annotations: object
+    annotations: ToolHints | None
     app: object
     task: object
     timeout_seconds: float | None
@@ -40,7 +72,7 @@ class ToolKwargs(McpOperationKwargs, total=False):
 class ResourceKwargs(McpOperationKwargs, total=False):
     name: str | None
     mime_type: str | None
-    annotations: object
+    annotations: ResourceHints | None
     app: object
     security: object
 
@@ -81,6 +113,7 @@ class McpRoutes:
         raises: Sequence[ErrorDeclaration] = (),
         **options: Unpack[ToolKwargs],
     ) -> Callable[[Handler], Handler]:
+        _reject_mapping(options.get("annotations"), "tool", model="ToolAnnotations")
         return self._decorator(
             "tool",
             requires=requires,
@@ -101,6 +134,7 @@ class McpRoutes:
             raise ConfigurationError(
                 'An MCP resource needs a URI. Use @router.mcp.resource("items://all").'
             )
+        _reject_mapping(options.get("annotations"), "resource", model="Annotations")
         return self._decorator(
             "resource", requires=requires, raises=raises, options=options, uri=uri
         )
@@ -183,6 +217,14 @@ class McpRoutes:
             )
         )
         return function
+
+
+def _reject_mapping(annotations: object, kind: McpKind, *, model: str) -> None:
+    if isinstance(annotations, Mapping):
+        raise ConfigurationError(
+            f"router.mcp.{kind} does not accept a dict for annotations=. "
+            f"Use {model}(...) from mcp.types."
+        )
 
 
 def _operation_name(name: object) -> str | None:

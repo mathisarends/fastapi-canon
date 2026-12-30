@@ -18,6 +18,7 @@ Keep old client manifests until the first generation finishes.
 | Before | Now |
 | --- | --- |
 | `@router.get(path, response_class=EventSourceResponse)` | [`@router.sse.get(path)`](03-streaming.md#a-typed-event-stream) or `@router.sse.post(path)` for POST |
+| `@router.mcp.tool(annotations={"readOnlyHint": True})` | [`annotations=ToolAnnotations(read_only_hint=True)`](12-mcp.md#tool-hints) |
 | Job alerts on `fastapi_canon.operations` | [`fastapi_canon.operations.jobs`](16-logging.md#correlate-background-jobs) |
 | Credentials in an OTLP URL | [`OTEL_EXPORTER_OTLP_HEADERS`](10-observability.md#export-with-otlp) |
 | `requires=[open_session, signed_in]` when `open_session` requires `signed_in` | [`requires=open_session`](15-authentication.md#sign-in-and-check-access) |

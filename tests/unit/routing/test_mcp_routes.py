@@ -73,6 +73,16 @@ def test_operations_reject_auth_before_registration(operation: str) -> None:
     assert mcp.operations == ()
 
 
+def test_annotations_reject_a_dict_before_registration() -> None:
+    mcp = Router(namespace="jobs").mcp
+
+    with pytest.raises(ConfigurationError, match=r"Use ToolAnnotations\(\.\.\.\)"):
+        mcp.tool(annotations={"readOnlyHint": True})  # type: ignore[arg-type]  # Invalid annotations under test.
+    with pytest.raises(ConfigurationError, match=r"Use Annotations\(\.\.\.\)"):
+        mcp.resource("jobs://all", annotations={"priority": 1.0})  # type: ignore[arg-type]  # Invalid annotations under test.
+    assert mcp.operations == ()
+
+
 def test_resources_need_a_uri() -> None:
     mcp = Router(namespace="jobs").mcp
 

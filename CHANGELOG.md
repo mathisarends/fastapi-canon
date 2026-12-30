@@ -10,6 +10,10 @@ When combining gates with `&` and `|`, provide each injected value on every
 successful path. Override individual gates in alternatives. Return `False`
 for a permission fallback. Raised exceptions end the operation.
 
+On MCP tools, replace `annotations={"readOnlyHint": True}` with
+`annotations=ToolAnnotations(read_only_hint=True)` from `mcp.types`. On resources,
+use `Annotations`. A dict now raises `ConfigurationError` at the decorator.
+
 Match shared gate and handler parameters by type and default. Remove
 unused handler parameters supplied by gates. For WebSocket methods,
 message streams and MCP tools, pass new gate inputs by name. Supply

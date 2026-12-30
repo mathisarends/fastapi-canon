@@ -11,7 +11,7 @@ from fastapi.testclient import TestClient
 from fastmcp import Context
 from fastmcp.exceptions import McpError
 from fastmcp_tasks import TasksExtension
-from mcp.types import TextContent
+from mcp.types import Annotations, TextContent, ToolAnnotations
 from starlette.requests import HTTPConnection
 
 from fastapi_canon import (
@@ -169,6 +169,26 @@ async def test_operations_carry_the_namespace_of_their_router() -> None:
     assert tools == ["projects_inspect", "projects_rename", "projects_whoami"]
     assert templates == ["projects://projects/{project_id}"]
     assert prompts == ["projects_review"]
+
+
+async def test_annotations_reach_the_agent() -> None:
+    router = Router(namespace="projects")
+    reads = ToolAnnotations(read_only_hint=True, open_world_hint=False)
+    important = Annotations(audience=["assistant"], priority=1.0)
+
+    @router.mcp.tool(annotations=reads)
+    async def count() -> int:
+        return 1
+
+    @router.mcp.resource("projects://all", annotations=important)
+    async def overview() -> str:
+        return "projects"
+
+    async with connected(application(router, providers=())) as agent:
+        (tool,) = await agent.list_tools()
+        (resource,) = await agent.list_resources()
+    assert tool.annotations == reads
+    assert resource.annotations == important
 
 
 async def test_gates_hide_their_inputs_and_supplied_values_from_the_agent() -> None:

@@ -54,6 +54,19 @@ Agents call `portfolio_get_portfolio` at `/mcp`.
 | `@router.mcp.prompt(name="review")` | `tasks_admin_review` |
 | `@router.mcp.resource("tasks://{task_id}")` | `tasks://tasks_admin/{task_id}` |
 
+## Tool hints
+
+```python
+from mcp.types import ToolAnnotations
+
+
+@router.mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
+async def list_portfolios() -> list[str]: ...
+```
+
+Without [hints](https://modelcontextprotocol.io/specification/2025-11-25/schema#toolannotations),
+clients assume destructive tools. Resources take `Annotations`.
+
 ## Request scopes
 
 Each tool call, resource read, prompt, background task and confirmation round has its own
