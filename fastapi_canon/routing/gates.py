@@ -492,3 +492,14 @@ def _name(function: _Check) -> str:
 def _validate_error(error: AnyError, *, status: int) -> None:
     if not isinstance(error, Error) or error.status != status:
         raise ErrorConfigurationError(f"denied= expects an Error with status {status}")
+    try:
+        constructor = inspect.signature(error.error)
+    except ValueError:
+        return
+    try:
+        constructor.bind()
+    except TypeError as exc:
+        raise ErrorConfigurationError(
+            f"denied= must be able to construct {error.error.__qualname__} "
+            "without arguments. Use defaults or raise the exception in the gate."
+        ) from exc

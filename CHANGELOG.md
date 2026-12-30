@@ -50,6 +50,9 @@ workers = ["shop.scheduler:scheduler"]
 | `composition.build(app, grace_seconds=10)` | `Application(..., grace_seconds=10)` |
 | `uvicorn shop.app:app` with `app = composition.build(FastAPI())` | `fastapi-canon serve --app shop.api:app`, or keep `.build()` |
 
+For `denied=`, give the exception constructor defaults for all required arguments.
+To pass a reason explicitly, declare an error in `raises=` and raise it in the gate.
+
 A worker no longer inherits `logging=`, `database=`, `telemetry=` and `integrations=` from
 the API. Pass them to each `Worker`. `JobLogging(exclude_success=[job])` accepts only jobs
 of the same process.

@@ -162,3 +162,14 @@ def test_raw_route_cannot_bypass_router_gates() -> None:
     app = FastAPI()
     with pytest.raises(ConfigurationError, match="cannot inherit HTTP gates"):
         app.include_router(router)
+
+
+def test_denial_errors_must_support_construction_without_arguments() -> None:
+    class NoAccess(Exception):
+        def __init__(self, *, reason: str) -> None:
+            super().__init__(reason)
+
+    with pytest.raises(ConfigurationError, match=r"NoAccess.*without arguments"):
+        gate(denied=Error(error=NoAccess, status=403, code="no_access"))
+    with pytest.raises(ConfigurationError, match=r"NoAccess.*without arguments"):
+        authenticated(denied=Error(error=NoAccess, status=401, code="login_required"))
