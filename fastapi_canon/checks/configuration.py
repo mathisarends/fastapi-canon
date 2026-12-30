@@ -30,6 +30,7 @@ class ErrorCheckConfig:
 class CompositionCheckConfig:
     app: str
     require_complete: bool
+    require_installed: tuple[str, ...]
     fail_on_warning: bool
 
 
@@ -89,20 +90,22 @@ def _load(path: Path, override: str | None) -> ApplicationConfig:
     composition = checks.get("composition", {})
     _keys(
         composition,
-        {"app", "require-complete", "fail-on"},
+        {"app", "require-complete", "require-installed", "fail-on"},
         owner="checks.composition",
         path=path,
     )
-    app = (
-        override
-        if override is not None
-        else composition.get("app", configured_app(raw))
-    )
+    configured = composition.get("app", configured_app(raw))
+    app = configured if override is None else override
     if app is not None and (not isinstance(app, str) or not app):
         raise ConfigurationError(
             f"{path}: checks.composition.app must be a nonempty string"
         )
     fail_on = _threshold(composition, "composition", path, allowed=THRESHOLDS[:2])
+    required = _names(
+        composition.get("require-installed", []),
+        "composition.require-installed",
+        path,
+    )
     error_check = None if errors is None else _errors(errors, path)
     composition_check = (
         None
@@ -110,6 +113,7 @@ def _load(path: Path, override: str | None) -> ApplicationConfig:
         else CompositionCheckConfig(
             app=app,
             require_complete=_flag(composition, "require-complete", path),
+            require_installed=tuple(required) if app == configured else (),
             fail_on_warning=fail_on == "warning",
         )
     )
@@ -156,11 +160,11 @@ def _reviewed(value: object, path: Path) -> tuple[Review, ...]:
             path=path,
         )
         operations: list[str] | list[None] = (
-            _names(entry["operations"], "reviewed.operations", path)
+            _names(entry["operations"], "errors.reviewed.operations", path)
             if "operations" in entry
             else [None]
         )
-        errors = _names(entry.get("errors"), "reviewed.errors", path)
+        errors = _names(entry.get("errors"), "errors.reviewed.errors", path)
         through = _text(entry.get("through"), "through", path)
         reason = _text(entry.get("reason"), "reason", path)
         if not operations or not errors:
@@ -175,7 +179,7 @@ def _reviewed(value: object, path: Path) -> tuple[Review, ...]:
 
 
 def _directories(value: object, key: str, path: Path) -> tuple[Path, ...]:
-    names = _names(value, key, path)
+    names = _names(value, f"errors.{key}", path)
     directories = tuple((path.parent / item).resolve() for item in names)
     for directory in directories:
         if not directory.is_dir():
@@ -205,7 +209,7 @@ def _names(value: object, key: str, path: Path) -> list[str]:
         or len(set(names)) != len(names)
     ):
         raise ConfigurationError(
-            f"{path}: checks.errors.{key} must be unique nonempty strings"
+            f"{path}: checks.{key} must be unique nonempty strings"
         )
     return names
 

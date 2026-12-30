@@ -8,6 +8,7 @@ Run the relevant `fastapi-canon` commands with the project's import root and tar
 | Are public errors declared? | `check errors src --fail-on warning --require-complete` parses source without importing the app |
 | Do providers resolve? | `check composition --composition backend.app:composition` |
 | Are installed contracts valid? | `check composition --app backend.app:create_app` |
+| Did I forget to install a router or feature? | Set `require-installed = ["backend.features"]` under `[checks.composition]`, then run `check composition` |
 
 Use `explain <code>` for findings. Exercise routes inside
 `with TestClient(create_app()) as client:`. Select features with
