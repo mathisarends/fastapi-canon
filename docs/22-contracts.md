@@ -81,20 +81,35 @@ selection = ContractSelection(paths=("/api/projects/{project_id}/ws",))
 
 ## Export without runtime secrets
 
-Export imports your modules but never runs providers. Load settings in one:
+Building the app resolves [credential names](15-authentication.md#read-a-cookie-or-api-key).
+Keep them separate from secrets:
 
 ```python
+from dataclasses import dataclass
+
 from dishka import Provider, Scope, provide
+from fastapi_canon import CookieAuth, ref
+
+
+@dataclass(frozen=True)
+class Names:
+    cookie: str = "sid"
+
+
+session = CookieAuth(ref(Names).cookie)
 
 
 class AuthenticationProvider(Provider):
+    @provide(scope=Scope.APP)
+    def names(self) -> Names:
+        return Names()
+
     @provide(scope=Scope.APP)
     def settings(self) -> JwtSettings:
         return JwtSettings()
 ```
 
-`Database(url=...)` parses its URL immediately, so give that setting a default without
-credentials.
+Give `Database(url=...)` a default URL without credentials.
 
 ## Typed IDs
 

@@ -135,7 +135,7 @@ from the connection path with `Path()`. Regenerate clients with
 `fastapi-canon generate` after changing inputs.
 
 To bind an action with `@permission`, replace the local gate factory with a
-boolean predicate accepting the action first. When adopting `Inject[BearerToken]`,
+boolean predicate accepting the action first. When adopting `Annotated[str, Bearer()]`,
 remove manual header parsing from `@authenticated` and keep token verification
 in the application. Missing bearer credentials raise the configured 401.
 
@@ -176,7 +176,7 @@ regenerate clients and handle `project_missing`.
 
 - Combine [access gates](docs/15-authentication.md#bind-an-action) with
   `&` and `|`. Bind an action with `@permission` and read bearer credentials
-  with `Inject[BearerToken]`.
+  with `Annotated[str, Bearer()]`.
 - Declare [request inputs](docs/15-authentication.md#read-request-inputs)
   on gates for HTTP, SSE, WebSockets and MCP.
 - [Group exceptions](docs/02-errors.md#group-related-failures) in a single

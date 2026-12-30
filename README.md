@@ -15,9 +15,11 @@ generate typed Python and TypeScript SDKs, and catch client drift in CI.
 [Documentation](https://github.com/mathisarends/fastapi-canon/blob/main/docs/README.md) ·
 [Examples](https://github.com/mathisarends/fastapi-canon/blob/main/examples/README.md)
 
+Install from `main` to follow this guide. Commit `uv.lock` to pin the revision.
+
 ```console
-uv add "fastapi-canon~=0.54.0"
-uv add --dev "fastapi-canon[codegen]~=0.54.0"
+uv add "fastapi-canon[server] @ git+https://github.com/mathisarends/fastapi-canon.git@main"
+uv add --dev "fastapi-canon[codegen]"
 ```
 
 ## Build your API
