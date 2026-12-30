@@ -1,8 +1,10 @@
+from collections.abc import AsyncIterator
 from dataclasses import dataclass
+from typing import Annotated
 
 import pytest
 from dishka import Provider, Scope, provide
-from fastapi import FastAPI
+from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.testclient import TestClient
 
 from fastapi_canon import (
@@ -16,6 +18,7 @@ from fastapi_canon import (
     permission,
 )
 from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.websockets import Connection
 
 
 @dataclass(frozen=True)
@@ -280,3 +283,120 @@ def test_nested_fallback_does_not_reuse_the_wrong_member() -> None:
     feature = Feature(name="projects", routers=[router], providers=[Services])
     with TestClient(Composition(features=[feature]).build(FastAPI())) as client:
         assert client.get("/").json() == "second"
+
+
+def test_alternatives_only_resolve_dependencies_of_selected_checks() -> None:
+    seen: list[str] = []
+
+    def credentials() -> str:
+        seen.append("credentials")
+        raise HTTPException(403)
+
+    @gate()
+    def fallback(token: Annotated[str, Depends(credentials)]) -> bool:
+        return bool(token)
+
+    router = Router()
+
+    @router.get("/http", requires=yes | fallback)
+    async def read() -> str:
+        return "ok"
+
+    @router.sse.get("/events", requires=(no & fallback) | yes)
+    async def events() -> AsyncIterator[str]:
+        yield "ok"
+
+    @router.get("/denied", requires=no | fallback)
+    async def reject() -> None:
+        pytest.fail("unreachable handler")
+
+    with TestClient(_app(router)) as client:
+        assert client.get("/http").status_code == 200
+        assert client.get("/events").status_code == 200
+        assert seen == []
+        assert client.get("/denied").status_code == 403
+        assert seen == ["credentials"]
+
+
+def test_selected_branch_validates_dependencies_and_honors_overrides() -> None:
+    def token(x_token: Annotated[str, Header()]) -> str:
+        return x_token
+
+    @gate()
+    def valid(value: Annotated[str, Depends(token)]) -> bool:
+        return value == "ok"
+
+    router = Router()
+
+    @router.get("/", requires=no | valid)
+    async def read() -> str:
+        return "ok"
+
+    app = _app(router)
+    with TestClient(app) as client:
+        assert client.get("/").status_code == 422
+        assert client.get("/", headers={"x-token": "ok"}).status_code == 200
+        app.dependency_overrides[token] = lambda: "ok"
+        assert client.get("/").status_code == 200
+
+
+def test_alternatives_share_equivalent_header_fields() -> None:
+    @gate()
+    def employee(x_tenant: Annotated[str, Header()]) -> bool:
+        return x_tenant == "employee"
+
+    @gate()
+    def partner(x_tenant: Annotated[str, Header()]) -> bool:
+        return x_tenant == "partner"
+
+    @gate()
+    def other(x_tenant: Annotated[str, Header(alias="other")]) -> bool:
+        return bool(x_tenant)
+
+    router = Router()
+
+    @router.get("/", requires=employee | partner)
+    async def read() -> str:
+        return "ok"
+
+    with TestClient(_app(router)) as client:
+        assert client.get("/", headers={"x-tenant": "partner"}).status_code == 200
+        assert client.get("/", headers={"x-tenant": "other"}).status_code == 403
+        assert client.get("/").status_code == 422
+    with pytest.raises(ConfigurationError, match="x_tenant"):
+        _ = employee | other
+
+
+def test_service_can_use_a_value_local_to_its_branch() -> None:
+    @gate()
+    def owner(service: Inject[Service]) -> bool:
+        return service.member.name == "first"
+
+    router = Router()
+
+    @router.get("/", requires=(first & owner) | no)
+    async def read() -> str:
+        return "ok"
+
+    feature = Feature(name="projects", routers=[router], providers=[Services])
+    with TestClient(Composition(features=[feature]).build(FastAPI())) as client:
+        assert client.get("/").json() == "ok"
+
+
+def test_socket_alternative_keeps_connection_with_local_values() -> None:
+    observed: list[Connection] = []
+
+    @gate()
+    def connected(connection: Inject[Connection]) -> bool:
+        observed.append(connection)
+        return True
+
+    router = Router(websocket=WebSocket("/ws"))
+
+    @router.ws.method(requires=(first & connected) | no)
+    async def read(connection: Inject[Connection]) -> bool:
+        return observed == [connection]
+
+    with TestClient(_app(router)) as client, client.websocket_connect("/ws") as socket:
+        socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "read"})
+        assert socket.receive_json()["result"] is True

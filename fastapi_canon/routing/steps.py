@@ -1,10 +1,12 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Awaitable, Callable, Iterable
 from dataclasses import dataclass
+from inspect import BoundArguments
 from typing import Any
 
 from fastapi.params import Depends as Dependency
+from starlette.requests import HTTPConnection
 
 from fastapi_canon.error import AnyError
 
@@ -55,6 +57,7 @@ class Candidate:
     arguments: tuple[str, ...]
     injected: tuple[tuple[str, type], ...]
     connection: str | None
+    dependencies: Callable[[HTTPConnection], Awaitable[BoundArguments]] | None
 
 
 type Branch = tuple[Candidate, ...]

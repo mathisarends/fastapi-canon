@@ -1,7 +1,6 @@
 import asyncio
 from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import AbstractAsyncContextManager, asynccontextmanager, suppress
-from dataclasses import replace
 from typing import cast
 
 from fastapi import WebSocket, WebSocketDisconnect
@@ -9,7 +8,6 @@ from fastapi.websockets import WebSocketState
 from starlette.exceptions import HTTPException
 from starlette.types import Scope
 
-from fastapi_canon.error import AnyError
 from fastapi_canon.error.catalog import installed_catalog, registry_scope
 from fastapi_canon.routing import (
     ADMISSION,
@@ -17,15 +15,15 @@ from fastapi_canon.routing import (
     finish_admission,
     handshake_declares,
 )
-from fastapi_canon.traversal import matched_route
 from fastapi_canon.websockets.closing import CLOSE_CODES, close_reason
 from fastapi_canon.websockets.connection import ConnectionClose, Disconnect, Handshake
-from fastapi_canon.websockets.endpoints import AnyEndpoint, mounted_errors
+from fastapi_canon.websockets.endpoints import AnyEndpoint
 from fastapi_canon.websockets.middleware import (
     Middleware,
     ServingState,
     serving_scope,
 )
+from fastapi_canon.websockets.mounting import LocateEndpoint
 from fastapi_canon.websockets.options import ServeOptions
 from fastapi_canon.websockets.runtime import serve
 
@@ -89,23 +87,6 @@ class FastApiSocket:
 
 def add_websocket_middleware(scope: Scope, middleware: Middleware) -> None:
     scope.setdefault(_MIDDLEWARE_KEY, []).insert(0, middleware)
-
-
-class LocateEndpoint:
-    def __init__(self, endpoint: AnyEndpoint) -> None:
-        self._declared = endpoint
-        self._mounted: dict[tuple[str, tuple[AnyError, ...]], AnyEndpoint] = {}
-
-    def __call__(self, scope: Scope) -> AnyEndpoint:
-        route = matched_route(scope)
-        template = getattr(route, "path_format", None) or self._declared.path
-        errors = mounted_errors(self._declared, getattr(route, "dependencies", ()))
-        if template == self._declared.path and errors == self._declared.raises:
-            return self._declared
-        key = (template, errors)
-        if key not in self._mounted:
-            self._mounted[key] = replace(self._declared, path=template, raises=errors)
-        return self._mounted[key]
 
 
 def observed_admission(

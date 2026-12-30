@@ -1,27 +1,23 @@
+from collections.abc import Iterable, Iterator
 from dataclasses import replace
+from itertools import chain
 from typing import Literal
 
-from fastapi import FastAPI
+from fastapi import APIRouter, FastAPI
 
 from fastapi_canon.diagnostics import CheckReport, CheckResult, CompositionInfo
 from fastapi_canon.errors import FeatureConfigurationError
 
 from .checks import prepare_composition
 from .configuration import CompositionConfig, as_worker
+from .feature import Feature
 from .installation import INSTALLATION_STATE_KEY, Installation, installed_description
 from .installed import check_installation
 from .introspection import describe_application
 
 
 def check_app(app: FastAPI) -> CheckReport:
-    raw_app: object = app
-    if not isinstance(raw_app, FastAPI):
-        raise FeatureConfigurationError("app must be a FastAPI instance")
-    installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
-    if not isinstance(installed, Installation):
-        raise FeatureConfigurationError(
-            "Build a Composition into the app before checking it"
-        )
+    installed = _installation(app)
     report = check_installation(app, installed)
     if installed.composition is None:
         return report
@@ -33,6 +29,12 @@ def inspect_app(app: FastAPI) -> CompositionInfo:
     if not isinstance(raw_app, FastAPI):
         raise FeatureConfigurationError("app must be a FastAPI instance")
     return describe_application(app, installed_description(app))
+
+
+def installed_components(app: FastAPI) -> tuple[Feature | APIRouter, ...]:
+    features = _installation(app).features
+    contributed = chain.from_iterable(feature.routers for feature in features)
+    return (*features, *_nested_routers((app.router, *contributed)))
 
 
 def with_workers(report: CheckReport, composition: CompositionConfig) -> CheckReport:
@@ -51,6 +53,27 @@ def with_workers(report: CheckReport, composition: CompositionConfig) -> CheckRe
         )
         checks.append(CheckResult(f"workers.{worker.name}", _status(own)))
     return CheckReport(tuple(issues), tuple(checks))
+
+
+def _installation(app: FastAPI) -> Installation:
+    raw_app: object = app
+    if not isinstance(raw_app, FastAPI):
+        raise FeatureConfigurationError("app must be a FastAPI instance")
+    installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
+    if not isinstance(installed, Installation):
+        raise FeatureConfigurationError(
+            "Build a Composition into the app before checking it"
+        )
+    return installed
+
+
+def _nested_routers(routers: Iterable[APIRouter]) -> Iterator[APIRouter]:
+    for router in routers:
+        yield router
+        children = (getattr(route, "original_router", None) for route in router.routes)
+        yield from _nested_routers(
+            child for child in children if isinstance(child, APIRouter)
+        )
 
 
 def _status(report: CheckReport) -> Literal["passed", "failed", "incomplete"]:

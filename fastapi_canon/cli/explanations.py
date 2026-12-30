@@ -238,6 +238,22 @@ _EXPLANATIONS = {
         ),
         _CHECKS,
     ),
+    "canon.composition.E002": _Explanation(
+        (
+            "A module-level Router or Feature in a package listed under "
+            "require-installed is missing from the checked application."
+        ),
+        (
+            "refunds.py declares router = Router(prefix='/refunds'), but no Feature "
+            "lists it. Its operations return 404."
+        ),
+        (
+            "Add a Router to routers= of an installed Feature or to include= of an "
+            "installed router. Add a Feature to Composition or an installed Bundle. "
+            "Delete declarations you no longer need."
+        ),
+        _DOCS + "23-checks-and-diagnostics.md#find-forgotten-routers-and-features",
+    ),
     "canon.routing.E001": _Explanation(
         (
             "Router contributions are repeated or the application router factory is "

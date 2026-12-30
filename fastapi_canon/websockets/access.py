@@ -175,7 +175,15 @@ async def _choose(
     supplied: GateValues,
 ) -> None:
     scope = _gate_scope(resolver)
-    await choose(choice, arguments, supplied, scope=scope, resolve=resolver.resolve)
+    context = resolver.values if isinstance(resolver, ContextResolver) else {}
+    await choose(
+        choice,
+        arguments,
+        supplied,
+        scope=scope,
+        resolve=resolver.resolve,
+        contextual=context,
+    )
     supply_values(resolver, supplied)
     if scope is not None and scope.expires_at is not None:
         connection = await resolver.resolve(Connection)

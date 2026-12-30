@@ -7,15 +7,17 @@ from starlette.requests import HTTPConnection
 from fastapi_canon.error import AnyError
 from fastapi_canon.errors import ConfigurationError
 
+from .credentials import bearer_scheme
 from .decisions import choose
 from .injection import gate_scope, injected_dependency, injected_resolver
-from .inputs import input_validator
+from .inputs import branch_dependencies, input_validator, is_dependency, same_input
 from .steps import (
     AlternativeDependency,
     AuthenticationDependency,
     Branch,
     Candidate,
     GateStep,
+    constituent_dependencies,
     outputs,
 )
 
@@ -30,7 +32,9 @@ def alternative(
     left = _compile(branches[0], parameters, services)
     right = _compile(branches[1], parameters, services)
 
-    fields = inspect.Signature(tuple(parameters.values()))
+    fields = inspect.Signature(
+        tuple(p for p in parameters.values() if not is_dependency(p))
+    )
 
     async def arguments(**inputs: object) -> inspect.BoundArguments:
         return fields.bind(**inputs)
@@ -38,6 +42,13 @@ def alternative(
     arguments.__name__ = arguments.__qualname__ = name
     arguments.__annotations__ = {p.name: p.annotation for p in parameters.values()}
     arguments.__dict__["__signature__"] = fields
+
+    async def declared(**inputs: object) -> None:
+        pass
+
+    declared.__name__ = declared.__qualname__ = name
+    declared.__annotations__ = arguments.__annotations__
+    declared.__dict__["__signature__"] = inspect.Signature(tuple(parameters.values()))
 
     async def admit(
         connection: HTTPConnection,
@@ -56,16 +67,33 @@ def alternative(
         parameters=[
             *(p for p in signature.parameters.values() if p.kind is not p.VAR_KEYWORD),
             *(_deferred(index, item) for index, item in enumerate(services)),
+            *_security(left, right),
         ]
     )
     dependency = AlternativeDependency(
         dependency=admit,
-        source=arguments,
+        source=declared,
         branches=(left, right),
         guaranteed=_supplied(left) & _supplied(right),
         services=tuple(services),
     )
-    return GateStep(dependency, arguments, raises=errors)
+    return GateStep(dependency, declared, raises=errors)
+
+
+def _security(left: Branch, right: Branch) -> tuple[inspect.Parameter, ...]:
+    dependencies = constituent_dependencies(
+        item.step.dependency for item in (*left, *right)
+    )
+    if any(
+        isinstance(dep, AuthenticationDependency) and dep.bearer is not None
+        for dep in dependencies
+    ):
+        return (
+            inspect.Parameter(
+                "bearer", inspect.Parameter.KEYWORD_ONLY, default=Depends(bearer_scheme)
+            ),
+        )
+    return ()
 
 
 def _deferred(index: int, service: type) -> inspect.Parameter:
@@ -107,6 +135,7 @@ def _compile(
 
 def _candidate(step: GateStep, parameters: dict[str, inspect.Parameter]) -> Candidate:
     arguments = []
+    deferred = []
     injected = []
     connection = None
     hints = get_type_hints(step.check, include_extras=True)
@@ -126,9 +155,18 @@ def _candidate(step: GateStep, parameters: dict[str, inspect.Parameter]) -> Cand
             continue
         else:
             field = param.replace(kind=inspect.Parameter.KEYWORD_ONLY, annotation=hint)
-            if parameters.setdefault(name, field) != field:
+            if not same_input(parameters.setdefault(name, field), field):
                 raise ConfigurationError(
                     f"Gate alternatives disagree on parameter {name!r}"
                 )
-            arguments.append(name)
-    return Candidate(step, tuple(arguments), tuple(injected), connection)
+            if is_dependency(field):
+                deferred.append(field)
+            else:
+                arguments.append(name)
+    return Candidate(
+        step,
+        tuple(arguments),
+        tuple(injected),
+        connection,
+        branch_dependencies(deferred),
+    )

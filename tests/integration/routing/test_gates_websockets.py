@@ -604,3 +604,43 @@ def test_gate_and_handler_cannot_shadow_the_connection_path() -> None:
 
     with pytest.raises(ProtocolDefinitionError, match="project_id"):
         Feature(name="projects", routers=[router])
+
+
+@pytest.mark.parametrize("parent", [True, False])
+def test_gate_reads_connection_path_from_outer_router(parent: bool) -> None:
+    router = Router(websocket=WebSocket("/ws"))
+
+    @router.ws.method(requires=owner)
+    async def view() -> int:
+        return 1
+
+    @router.ws.stream(requires=owner)
+    async def events() -> AsyncIterator[int]:
+        yield 1
+
+    prefix = "/projects/{project_id}"
+    root = Router(prefix=prefix, include=[router]) if parent else router
+    feature = Feature(name="projects", routers=[root])
+    app = Composition(features=[feature], prefix="" if parent else prefix).build(
+        FastAPI()
+    )
+    with TestClient(app, headers={"cookie": "access=alice"}) as client:
+        with client.websocket_connect("/projects/7/ws") as socket:
+            socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "view"})
+            assert socket.receive_json()["result"] == 1
+            socket.send_json({"jsonrpc": "2.0", "id": 2, "method": "events.open"})
+            assert "streamId" in socket.receive_json()["result"]
+        with client.websocket_connect("/projects/8/ws") as socket:
+            request = {"jsonrpc": "2.0", "id": 1, "method": "view"}
+            socket.send_json({**request, "params": {"project_id": 7}})
+            assert socket.receive_json()["error"]["code"] == -32602
+            socket.send_json(request)
+            assert (
+                socket.receive_json()["error"]["data"]["problem"]["code"] == "forbidden"
+            )
+    document = export_contracts(app, kinds=["openrpc"]).documents["openrpc"]
+    assert all(
+        not method["params"]
+        for method in document["methods"]
+        if method["name"] in {"view", "events.open"}
+    )
