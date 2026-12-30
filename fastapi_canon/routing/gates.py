@@ -11,7 +11,7 @@ from functools import partial
 from math import isfinite
 from time import time
 from types import NoneType
-from typing import Annotated, Any, get_type_hints
+from typing import Annotated, Any, Concatenate, get_type_hints
 
 from fastapi import Depends, WebSocket as FastAPIWebSocket
 from fastapi.dependencies.models import Dependant
@@ -33,6 +33,7 @@ from fastapi_canon.errors import (
 )
 from fastapi_canon.traversal import iter_dependants
 
+from .credentials import BearerInput, authentication_inputs, bound_check
 from .declarations import keyword_decorator, normalize_raises
 from .injection import gate_scope, injected_resolver_dependency
 from .inputs import declared_queries, input_validator
@@ -48,6 +49,7 @@ class ValueDependency(Dependency):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AuthenticationDependency(ValueDependency):
+    bearer: BearerInput | None = None
     expires_at: Callable[[Any], float] | None
 
 
@@ -153,7 +155,9 @@ def authenticated(
                 "concrete identity class"
             )
 
+        authenticate, bearer = authentication_inputs(authenticate, denied)
         dependency = AuthenticationDependency(
+            bearer=bearer,
             dependency=_supplier(identity, authenticate, expires_at=expiry),
             value_type=identity,
             source=authenticate,
@@ -209,6 +213,62 @@ def gate(
         return Gate(name, _distinct_steps((*prerequisites, step)))
 
     return decorate
+
+
+@dataclass(frozen=True, slots=True)
+class PermissionDecorator:
+    requires: Requirements
+    denied: AnyError | None
+    raises: tuple[ErrorDeclaration, ...]
+
+    def __call__[T, **P](
+        self, predicate: Callable[Concatenate[T, P], object]
+    ) -> Callable[[T], Gate]:
+        hints = get_type_hints(predicate, include_extras=True)
+        first = next(iter(inspect.signature(predicate).parameters.values()), None)
+        if (
+            first is None
+            or first.kind
+            not in (
+                inspect.Parameter.POSITIONAL_ONLY,
+                inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            )
+            or first.name not in hints
+        ):
+            raise ConfigurationError("@permission needs a typed first action parameter")
+        if hints.get("return") is not bool:
+            raise ConfigurationError("@permission must return bool")
+        action_type = hints.pop(first.name)
+        if not isinstance(action_type, type) or action_type is Any:
+            raise ConfigurationError("@permission requires a concrete action type")
+        decorate = gate(requires=self.requires, denied=self.denied, raises=self.raises)
+        bound: dict[T, Gate] = {}
+
+        def bind(action: T) -> Gate:
+            if not isinstance(action, action_type):
+                raise ConfigurationError(f"Expected a {action_type.__name__} action")
+            try:
+                existing = bound.get(action)
+            except TypeError as error:
+                raise ConfigurationError(
+                    "The permission action must be hashable"
+                ) from error
+            if existing is None:
+                existing = decorate(bound_check(predicate, hints, action))
+                bound[action] = existing
+            return existing
+
+        return bind
+
+
+@keyword_decorator("permission", method=False)
+def permission(
+    *,
+    requires: Requirements = (),
+    denied: AnyError | None = None,
+    raises: Sequence[ErrorDeclaration] = (),
+) -> PermissionDecorator:
+    return PermissionDecorator(requires, denied, tuple(raises))
 
 
 def admission_requirements(

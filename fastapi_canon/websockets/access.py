@@ -46,7 +46,6 @@ def call_gates(
     hints.pop("return", None)
     gates = []
     for step in steps:
-        authenticates = isinstance(step.dependency, AuthenticationDependency)
         inputs = []
         injected = []
         annotations = get_type_hints(step.check, include_extras=True)
@@ -62,7 +61,10 @@ def call_gates(
                 )
             if dependency is not None:
                 injected.append(dependency)
-            elif authenticates:
+            elif isinstance(step.dependency, AuthenticationDependency):
+                bearer = step.dependency.bearer
+                if bearer is not None and name == bearer.name:
+                    continue
                 if annotation is not HTTPConnection:
                     raise ProtocolDefinitionError(
                         f"Authentication for {operation!r} cannot bind {name!r}. "
@@ -158,20 +160,21 @@ async def _authenticate(
         value: object = await resolver.resolve(auth.value_type)
         return value
     async with scope.lock:
-        if not scope.bound(auth.value_type, auth.source):
-            replaced = _replaced(auth.source, scope)
-            inputs: dict[str, Any] = dict.fromkeys(gate.inputs, scope.connection)
-            for item in () if replaced else gate.injected:
-                inputs[item.name] = await resolver.resolve(item.dependency)
-            value = replaced() if replaced else await _call(auth.source, inputs)
-            connection = (
-                await resolver.resolve(Connection)
-                if auth.expires_at is not None
-                else None
-            )
-            scope.bind(auth.value_type, auth.source, value, expires_at=auth.expires_at)
-            if connection is not None:
-                apply_identity_expiry(scope, connection)
+        if scope.bound(auth.value_type, auth.source):
+            return scope.get(auth.value_type)
+        replaced = _replaced(auth.source, scope)
+        inputs: dict[str, Any] = dict.fromkeys(gate.inputs, scope.connection)
+        if not replaced and auth.bearer is not None:
+            inputs[auth.bearer.name] = await auth.bearer.read(scope.connection)
+        for item in () if replaced else gate.injected:
+            inputs[item.name] = await resolver.resolve(item.dependency)
+        value = replaced() if replaced else await _call(auth.source, inputs)
+        connection = (
+            await resolver.resolve(Connection) if auth.expires_at is not None else None
+        )
+        scope.bind(auth.value_type, auth.source, value, expires_at=auth.expires_at)
+        if connection is not None:
+            apply_identity_expiry(scope, connection)
         return scope.get(auth.value_type)
 
 

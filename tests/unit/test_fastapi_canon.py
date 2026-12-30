@@ -10,6 +10,7 @@ from fastapi_canon import websockets
 
 APPLICATION_NAMES = {
     "Background",
+    "BearerToken",
     "BinaryBody",
     "Bundle",
     "CanonResponse",
@@ -33,6 +34,7 @@ APPLICATION_NAMES = {
     "check_app",
     "export_contracts",
     "gate",
+    "permission",
     "inspect_app",
 }
 

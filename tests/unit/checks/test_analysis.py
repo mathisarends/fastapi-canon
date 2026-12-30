@@ -1847,3 +1847,34 @@ def two() -> None:
     )
     assert codes(report) == ["CAN001"]
     assert "api.missing" in report.operations[1].diagnostics[0].message
+
+
+def test_bound_permission_checks_its_own_errors_and_prerequisite(
+    tmp_path: Path,
+) -> None:
+    report = analyze(
+        tmp_path,
+        """
+from fastapi_canon import Router, gate, permission
+from fastapi_canon.error import NotFound
+
+class ProjectMissing(Exception): pass
+class RoleMissing(Exception): pass
+
+@gate(raises=[NotFound(ProjectMissing)])
+def member(project_id: int) -> bool:
+    if project_id < 0: raise ProjectMissing()
+    return True
+
+@permission(requires=member)
+def can(action: str) -> bool:
+    raise RoleMissing()
+
+router = Router()
+
+@router.get("/{project_id}", requires=can("read"))
+def read() -> None: pass
+""",
+    )
+    assert codes(report) == ["CAN002"]
+    assert "RoleMissing" in report.operations[0].diagnostics[0].message
