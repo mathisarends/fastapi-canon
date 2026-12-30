@@ -10,9 +10,8 @@ from fastapi.routing import APIRoute
 from fastapi.utils import is_body_allowed_for_status_code
 from starlette.routing import get_name
 
-from fastapi_canon.error import AnyError
-from fastapi_canon.error.error import Error
-from fastapi_canon.error.validation import unique_instances
+from fastapi_canon.error import AnyError, ErrorDeclaration
+from fastapi_canon.error.validation import expand_errors
 from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 from fastapi_canon.validation import is_operation_name, operation_name_error
 
@@ -20,7 +19,7 @@ _INFERRED = DefaultPlaceholder(None)
 
 
 def normalize_raises(
-    values: Sequence[AnyError],
+    values: Sequence[ErrorDeclaration],
     *,
     parameter: str,
 ) -> tuple[AnyError, ...]:
@@ -28,7 +27,7 @@ def normalize_raises(
     if isinstance(raw_values, str) or not isinstance(raw_values, Sequence):
         msg = f"{parameter} must be a sequence of Error instances"
         raise ErrorConfigurationError(msg)
-    return tuple(unique_instances(values, Error, parameter=parameter))
+    return expand_errors(values, parameter=parameter)
 
 
 def keyword_decorator[**P, R](

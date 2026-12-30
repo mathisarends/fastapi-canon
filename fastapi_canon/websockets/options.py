@@ -10,7 +10,7 @@ from .errors import ProtocolDefinitionError
 if TYPE_CHECKING:
     from pydantic import BaseModel
 
-    from fastapi_canon.error import AnyError
+    from fastapi_canon.error import ErrorDeclaration
     from fastapi_canon.routing import (
         Requirements,
     )
@@ -30,7 +30,7 @@ class ServeOptions:
 
 class StreamKwargs(TypedDict, total=False):
     summary: str | None
-    raises: Sequence[AnyError]
+    raises: Sequence[ErrorDeclaration]
     requires: Requirements
 
 
@@ -45,7 +45,7 @@ class EndpointKwargs(TypedDict, total=False):
     limits: Limits | None
     subprotocol: str | None
     summary: str | None
-    raises: Sequence[AnyError]
+    raises: Sequence[ErrorDeclaration]
 
 
 class SocketKwargs(EndpointKwargs, total=False):

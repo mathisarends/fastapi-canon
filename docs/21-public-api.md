@@ -90,6 +90,7 @@ from fastapi_canon.error import (
     AnyError,
     Conflict,
     ErrorCatalog,
+    ErrorDeclaration,
     Forbidden,
     InvalidArgument,
     NotFound,

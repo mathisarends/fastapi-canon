@@ -6,7 +6,7 @@ from types import FunctionType
 from typing import Any, TypedDict, Unpack
 
 from fastapi_canon.diagnostics import McpKind
-from fastapi_canon.error import AnyError
+from fastapi_canon.error import AnyError, ErrorDeclaration
 from fastapi_canon.error.types import JsonValue
 from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
 
@@ -77,7 +77,7 @@ class McpRoutes:
         *,
         name: str | None = None,
         requires: Requirements = (),
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         **options: Unpack[ToolKwargs],
     ) -> Callable[[Handler], Handler]:
         return self._decorator(
@@ -93,7 +93,7 @@ class McpRoutes:
         uri: str,
         *,
         requires: Requirements = (),
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         **options: Unpack[ResourceKwargs],
     ) -> Callable[[Handler], Handler]:
         if not isinstance(uri, str) or not uri:
@@ -110,7 +110,7 @@ class McpRoutes:
         *,
         name: str | None = None,
         requires: Requirements = (),
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         **options: Unpack[PromptKwargs],
     ) -> Callable[[Handler], Handler]:
         return self._decorator(
@@ -126,7 +126,7 @@ class McpRoutes:
         kind: McpKind,
         *,
         requires: Requirements,
-        raises: Sequence[AnyError],
+        raises: Sequence[ErrorDeclaration],
         options: McpOperationKwargs,
         name: str | None = None,
         uri: str | None = None,

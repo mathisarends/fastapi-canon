@@ -27,7 +27,7 @@ from .injected_route import InjectedRoute, inject_endpoint
 from .webrtc_router import WebRTCRouter
 
 if TYPE_CHECKING:
-    from fastapi_canon.error import AnyError
+    from fastapi_canon.error import ErrorDeclaration
     from fastapi_canon.response import CanonResponse
     from fastapi_canon.websockets.websocket import WebSocket
 
@@ -40,7 +40,7 @@ def _children(routers: Sequence[FastAPIRouter]) -> Sequence[FastAPIRouter]:
 
 
 class _SseKwargs(RouteOptions[RouteDependency], total=False):
-    raises: Sequence[AnyError]
+    raises: Sequence[ErrorDeclaration]
     http_statuses: Sequence[int]
     requires: Requirements
     response_class: type[EventSourceResponse]
@@ -114,7 +114,7 @@ class Router(WebRTCRouter):
         self,
         path: str,
         *,
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         idempotent: bool = False,
@@ -144,7 +144,7 @@ class Router(WebRTCRouter):
         self,
         path: str,
         *,
-        raises: Sequence[AnyError] = (),
+        raises: Sequence[ErrorDeclaration] = (),
         http_statuses: Sequence[int] = (),
         requires: Requirements = (),
         **kwargs: Unpack[NativeAPIRouteKwargs],

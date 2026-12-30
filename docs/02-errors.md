@@ -64,7 +64,38 @@ project_missing = Error(
 Map your own exceptions, not `ValueError` or `KeyError`. Mapping those reports bugs as the
 caller's mistake (`canon.errors.W001`).
 
+## Group related failures
+
+```python
+from fastapi_canon.error import ErrorDeclaration
+
+missing: ErrorDeclaration = NotFound(ProjectMissing, MembershipMissing)
+
+
+@router.get("/{project_id}", raises=[missing])
+async def get(project_id: int) -> Project: ...
+```
+
+Set `code=` only for individual exceptions.
+
 ## Add fields
+
+```python
+from dataclasses import dataclass
+
+from fastapi_canon.error import Conflict
+
+
+@dataclass(frozen=True)
+class LimitExceeded:
+    limit: int
+    current: int
+
+
+limit_reached = Conflict(ProjectLimitReached, data=LimitExceeded)
+```
+
+`data=` projects dataclass or Pydantic fields. To rename fields, pass a typed converter.
 
 ```python
 class RetryFields(BaseModel):
