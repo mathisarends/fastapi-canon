@@ -149,7 +149,7 @@ await using terminal = await api.terminal.connect({ signal, reconnect: true });
 await terminal.write({ data: "ls\n" });
 ```
 
-Pass path variables of a [router's WebSocket](20-routers.md#give-a-router-its-own-websocket)
+Pass path variables of a [router's WebSocket](websockets/01-methods-and-namespaces.md#connections)
 to `connect()`. Such a router needs a `namespace`:
 
 ```python

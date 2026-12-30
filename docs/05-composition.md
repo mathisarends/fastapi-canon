@@ -47,14 +47,6 @@ composition = Composition(bundles=[kernel, sales], features=[health])
 test_app = composition.for_test(bundles=[sales], features=[health]).build(FastAPI())
 ```
 
-## Access gates
-
-```python
-router = Router(prefix="/projects", requires=signed_in)
-```
-
-See [authentication](15-authentication.md).
-
 ## A shared prefix
 
 ```python
@@ -185,17 +177,6 @@ user = await composition.run(SeedAdmin, email=email, password=password, name=nam
 
 A successful call commits the [database](09-database.md) transaction. An exception rolls back.
 To share APP services across calls, use `async with composition.container()`.
-
-## Check before you deploy
-
-```console
-fastapi-canon check composition --app app.main:app
-fastapi-canon check errors src --fail-on warning
-```
-
-Only the second finds [exceptions missing from `raises=`](07-error-checking.md).
-
-Runnable: [feature showcase](../examples/showcase/README.md)
 
 ---
 

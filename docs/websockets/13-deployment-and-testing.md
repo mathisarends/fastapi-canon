@@ -15,7 +15,7 @@ Choose the backend explicitly instead of `--ws auto`:
 | --- | --- | --- |
 | `websockets` | Yes | Yes |
 | `websockets-sansio` | Yes | No |
-| `wsproto` | No | No |
+| `wsproto` | Yes | No |
 
 Check the [Uvicorn settings](https://uvicorn.dev/settings/) for your version.
 
@@ -167,14 +167,5 @@ async with InMemorySocketFactory(app, configure=configure) as factory:
 `reject_next(close_code=1008, reason="policy")` rejects with a close code instead.
 `factory.attempts` counts all attempts, and `factory.sockets` lists the accepted
 connections.
-
-## Measure request throughput
-
-```console
-uv run --locked python scripts/websockets/bench_calls.py
-uv run --locked python scripts/websockets/bench_sockets.py
-```
-
-Compare results only on the same idle machine.
 
 [Back to documentation](../04-websockets.md)

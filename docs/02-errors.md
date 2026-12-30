@@ -104,19 +104,19 @@ from fastapi_canon.error import Unauthenticated
 login_required = Unauthenticated(LoginRequired, headers={"WWW-Authenticate": "Bearer"})
 ```
 
-Use `Error` for other statuses:
+Use `Error` for full control:
 
 ```python
 class RetryFields(BaseModel):
     retry_after: int
 
 
-def retry_fields(error: RateLimited) -> RetryFields:
+def retry_fields(error: ProjectQuotaReached) -> RetryFields:
     return RetryFields(retry_after=error.seconds)
 
 
 rate_limited = Error(
-    error=RateLimited,
+    error=ProjectQuotaReached,
     status=429,
     code="rate_limited",
     type="urn:projects:rate-limit",

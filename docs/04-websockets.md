@@ -62,31 +62,7 @@ composition = Composition(
 )
 ```
 
-## A connection for one router
-
-```python
-session = Router(
-    namespace="session",
-    prefix="/projects/{project_id}",
-    requires=signed_in,
-    websocket=WebSocket("/session", limits=Limits()),
-    include=[tasks],
-)
-```
-
-`/projects/42/session` serves the `session` and `tasks` operations.
-
-## One connection per session
-
-Use `session=True` when the server state belongs to one session, such as a terminal. Each
-`api.terminal.connect()` then opens a new connection.
-
-```python
-terminal = Router(
-    namespace="terminal",
-    websocket=WebSocket("/terminal", session=True),
-)
-```
+Give a router or a client session [its own connection](websockets/01-methods-and-namespaces.md#connections).
 
 ## Protect operations
 
@@ -121,10 +97,7 @@ async def changes(project_id: int) -> AsyncIterator[ProjectEvent]:
         yield event
 ```
 
-| Gate on | Runs |
-| --- | --- |
-| The router that owns the connection | Once, at the handshake |
-| A router that joins a connection, or an operation | On each call or stream |
+See [when each gate runs](20-routers.md#protect-websocket-operations).
 
 Use [`Inject[Scoped[T]]`](09-database.md#short-scopes-for-workers-and-streams) for database work
 in a message stream or socket loop.
@@ -159,7 +132,6 @@ Use `async for message in socket` for a loop that stops when the peer disconnect
 [errors](websockets/07-errors.md) ·
 [clients](websockets/08-clients.md) ·
 [telemetry](websockets/09-observability.md) ·
-[production checklist](websockets/10-production-checklist.md) ·
 [wire protocol](websockets/12-protocol.md) ·
 [deployment and testing](websockets/13-deployment-and-testing.md)
 

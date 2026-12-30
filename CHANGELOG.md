@@ -217,7 +217,7 @@ as `CAN004`.
 
 ### Breaking changes
 
-Move [database migrations](docs/17-database-migrations.md) to the application.
+Move [database migrations](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.51.0/docs/17-database-migrations.md) to the application.
 Replace the `migrations` extra with `alembic` in your migration environment.
 Keep your database driver extra. Remove `AlembicMigrations`, `migrations=` and
 `check_migrations_on_startup=` from the database configuration.
@@ -604,7 +604,7 @@ Python SDK models take the contract's defaults. Regenerate Python SDKs with
 
 ### Breaking changes
 
-Follow the [upgrade checklist](docs/24-upgrading.md#update-an-application).
+Follow the [upgrade checklist](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/24-upgrading.md#update-an-application).
 Update declarations and [CLI commands](#commands-and-check-reports) first.
 Then [regenerate SDKs](#sdk-targets-and-files) and update callers.
 
