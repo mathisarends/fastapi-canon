@@ -923,6 +923,18 @@ class CheckContracts:
         definition = self.source.definition(self.source.resolve(target, module) or "")
         if definition is None or not isinstance(value, ast.Call):
             return definition
+        decorator = self._gate_decorator(definition)
+        if (
+            isinstance(decorator, ast.Call)
+            and self.source.resolve(decorator.func, definition.module)
+            == "fastapi_canon.permission"
+        ):
+            return definition
+        return self._factory_predicate(definition)
+
+    def _factory_predicate(
+        self, definition: SourceDefinition
+    ) -> SourceDefinition | None:
         factory = definition.node
         if (
             not isinstance(factory, ast.FunctionDef)
@@ -963,7 +975,11 @@ class CheckContracts:
         for decorator in predicate.node.decorator_list:
             target = decorator.func if isinstance(decorator, ast.Call) else decorator
             kind = self.source.resolve(target, predicate.module)
-            if kind in {"fastapi_canon.gate", "fastapi_canon.authenticated"}:
+            if kind in {
+                "fastapi_canon.gate",
+                "fastapi_canon.authenticated",
+                "fastapi_canon.permission",
+            }:
                 return decorator
         return None
 

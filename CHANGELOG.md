@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+To bind an action with `@permission`, replace the local gate factory with a
+boolean predicate accepting the action first. When adopting `Inject[BearerToken]`,
+remove manual header parsing from `@authenticated` and keep token verification
+in the application. Missing bearer credentials raise the configured 401.
+
 In composed apps, add missing `raises=[...]` on operations, gates or their
 parents. Run `fastapi-canon check errors src` to find omissions. A mapping
 declared only elsewhere now produces an internal error for HTTP, SSE setup

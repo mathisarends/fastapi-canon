@@ -1,22 +1,22 @@
 # 15. Authentication and access gates
 
-Gates control access across transports.
+Use `Inject[BearerToken]` in `@authenticated`. Missing or malformed credentials
+raise the declared 401. Verify the token in your service.
 
 ## Sign in and check access
 
 ```python
-from starlette.requests import HTTPConnection
-from fastapi_canon import Inject, Router, authenticated, gate
+from fastapi_canon import BearerToken, Inject, Router, authenticated, gate
 
 from app.features.sessions.presentation import errors
 
 
 @authenticated(denied=login_required, raises=[login_unavailable])
 async def signed_in(
-    connection: HTTPConnection,
+    token: Inject[BearerToken],
     auth: Inject[AuthenticationService],
 ) -> CurrentUser:
-    return await auth.authenticate(extract_token(connection))
+    return await auth.authenticate(token.value)
 
 
 @gate(requires=signed_in, raises=[errors.not_found, errors.access_denied])
@@ -51,23 +51,20 @@ async def star(session: Inject[Session], sessions: Inject[Sessions]) -> SessionR
 ## Bind an action
 
 ```python
-from fastapi_canon import Gate
+from fastapi_canon import permission
 
 
-def can(action: ProjectPermission) -> Gate:
-    @gate(requires=project_member)
-    def check(membership: Inject[Membership]) -> bool:
-        return action in membership.permissions
-
-    return check
+@permission(requires=project_member)
+def can(action: ProjectPermission, membership: Inject[Membership]) -> bool:
+    return action in membership.permissions
 
 
 @projects.delete("/{project_id}", requires=can(ProjectPermission.DELETE))
 async def delete(project_id: UUID) -> None: ...
 ```
 
-The closure captures the action. The prerequisite supplies membership.
-Return the local gate directly so `check errors` can follow both.
+The first parameter binds the action when declaring the route. The client
+supplies only the project ID. The returned `Gate` supports `.returning(True)`.
 
 ## Read request inputs
 
@@ -97,6 +94,9 @@ With cookies, check the `Origin` header. CORS blocks neither WebSocket handshake
 POSTs.
 
 ```python
+from starlette.requests import HTTPConnection
+
+
 @gate()
 def trusted_origin(connection: HTTPConnection) -> bool:
     origin = connection.headers.get("origin")

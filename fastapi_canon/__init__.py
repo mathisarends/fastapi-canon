@@ -22,11 +22,13 @@ if TYPE_CHECKING:
     from .error.error import Error
     from .response import CanonResponse, ResponseHeaders
     from .routing import (
+        BearerToken,
         BinaryBody,
         Gate,
         Inject,
         authenticated,
         gate,
+        permission,
     )
     from .service import Service
     from .sse.events import Event
@@ -49,11 +51,13 @@ else:
         elif name in {"CanonResponse", "ResponseHeaders"}:
             module = "response"
         elif name in {
+            "BearerToken",
             "BinaryBody",
             "Gate",
             "Inject",
             "authenticated",
             "gate",
+            "permission",
         }:
             module = "routing"
         else:
@@ -65,6 +69,7 @@ else:
 
 __all__ = [
     "Background",
+    "BearerToken",
     "BinaryBody",
     "Bundle",
     "CanonResponse",
@@ -89,6 +94,7 @@ __all__ = [
     "export_contracts",
     "gate",
     "inspect_app",
+    "permission",
 ]
 
 

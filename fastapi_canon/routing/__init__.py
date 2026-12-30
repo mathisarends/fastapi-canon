@@ -5,6 +5,7 @@ from .admission import (
 from .binary_body import (
     BinaryBody,
 )
+from .credentials import BearerToken
 from .declarations import (
     keyword_decorator,
     normalize_raises,
@@ -27,6 +28,7 @@ from .gates import (
     gate_steps,
     handshake_declares,
     injected_services,
+    permission,
     supplied_types,
     unbound_inputs,
 )
@@ -65,6 +67,7 @@ __all__ = [
     "ADMISSION",
     "AdmissionDependency",
     "AuthenticationDependency",
+    "BearerToken",
     "BinaryBody",
     "Gate",
     "GateResult",
@@ -104,6 +107,7 @@ __all__ = [
     "mcp_groups",
     "mcp_namespaces",
     "normalize_raises",
+    "permission",
     "request_context",
     "route_provenance",
     "supplied_types",
