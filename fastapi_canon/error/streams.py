@@ -37,7 +37,10 @@ def compile_stream_contract(
     )
     name = "CanonInternalServerErrorEmbedded"
     add_problem_component(components, name, internal)
-    problems = [*profile["problems"], {"$ref": f"#/components/schemas/{name}"}]
+    problems: list[JsonValue] = [
+        *profile["problems"],
+        {"$ref": f"#/components/schemas/{name}"},
+    ]
     for status, response in responses.items():
         media = response.get("content", {}).get("text/event-stream")
         if not str(status).startswith("2") or not isinstance(media, dict):

@@ -1,6 +1,6 @@
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
-from typing import Any, override
+from typing import Any, Never, override
 
 from opentelemetry import trace
 from opentelemetry.trace import Span, SpanContext, Status, StatusCode
@@ -38,6 +38,7 @@ class HttpInstrumentationProvider(trace.TracerProvider):
         instrumenting_library_version: str | None = None,
         schema_url: str | None = None,
         attributes: Mapping[str, Any] | None = None,
+        **_kwargs: Never,
     ) -> trace.Tracer:
         return _HttpTracer(
             trace.get_tracer(

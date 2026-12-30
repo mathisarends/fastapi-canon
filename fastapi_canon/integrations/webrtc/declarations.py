@@ -9,7 +9,6 @@ from typing import ClassVar
 
 from dishka import AsyncContainer
 from fastapi import APIRouter, FastAPI, WebSocket
-from fastapi.params import Depends as Dependency
 from pydantic import TypeAdapter, ValidationError
 from starlette.routing import WebSocketRoute, compile_path
 
@@ -29,6 +28,7 @@ from fastapi_canon.integration import (
 from fastapi_canon.routing import (
     HttpRouter,
     Requirements,
+    RouteDependency,
     admission_requirements,
     finish_admission,
     gate_names,
@@ -112,7 +112,7 @@ class Session(IntegrationRoute):
     path: str
     name: str
     factory: PeerFactory
-    dependencies: tuple[Dependency, ...]
+    dependencies: tuple[RouteDependency, ...]
     raises: tuple[AnyError, ...]
     offerer: Offerer
     renegotiation: bool
@@ -126,7 +126,7 @@ class Session(IntegrationRoute):
     def inherit(
         self,
         prefix: str,
-        dependencies: Sequence[Dependency],
+        dependencies: Sequence[RouteDependency],
         raises: Sequence[AnyError],
     ) -> Session:
         errors = tuple(dict.fromkeys((*raises, *self.raises)))

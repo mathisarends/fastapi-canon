@@ -94,7 +94,7 @@ async def scenario(
         timeout=5,
     ) as outbound:
         HTTPX2ClientInstrumentor.instrument_client(
-            outbound,  # type: ignore[arg-type]  # OTel annotates HTTPX clients
+            outbound,
             tracer_provider=capture.provider,
             meter_provider=meter,
         )
@@ -129,7 +129,7 @@ async def scenario(
                 cancel_started,
             )
         finally:
-            HTTPX2ClientInstrumentor.uninstrument_client(outbound)  # type: ignore[arg-type]  # OTel annotates HTTPX clients
+            HTTPX2ClientInstrumentor.uninstrument_client(outbound)
 
 
 async def request_with_http_exclusion(

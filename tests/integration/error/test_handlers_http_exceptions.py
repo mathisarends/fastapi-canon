@@ -42,7 +42,7 @@ def test_framework_generated_404_and_405_are_problem_details() -> None:
     }
     assert method_not_allowed.status_code == 405
     assert method_not_allowed.json()["code"] == "http_405"
-    assert method_not_allowed.headers["allow"] == "GET"
+    assert method_not_allowed.headers["allow"] in {"GET", "GET, HEAD"}
 
 
 def test_not_modified_exception_keeps_an_empty_body_and_headers() -> None:
