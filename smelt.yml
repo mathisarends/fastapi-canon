@@ -1,6 +1,11 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.40.0/docs/schema/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.41.0/docs/schema/smelt.schema.json
 version: 5
 extends: [.smelt/base.yml]
+extensions:
+  - .smelt/rules/*.py
+  - package:smelt-cli/fastapi
+  - package:smelt-cli/fastapi-canon
+  - package:smelt-cli/dishka
 project:
   root_packages: [fastapi_canon, app, scripts, examples]
   source_roots: [., examples/reference-service/src]
@@ -37,300 +42,238 @@ architecture:
     - fastapi_canon.__main__
     - app.main
     - app.telemetry_demo
+  layer_root: fastapi_canon
   layers:
-    facade:
-      may_depend_on: [values, responses, adapters, routing, extension, logging, composition, contracts, sse, websocket]
-      third_party:
-        allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, anyio,
-          opentelemetry, structlog]
-      modules: [fastapi_canon]
-    tooling:
-      may_depend_on: [facade, values, responses, adapters, routing, extension, logging, composition, contracts,
-            integration-config, sse, websocket, telemetry, generation, cli, analysis, persistence, mcp, settings]
-      third_party:
-        allow: [packaging, fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
-              httpx, httpx2, jsonschema, jinja2, pytest, uvicorn, anyio, opentelemetry, sqlalchemy, 
-              sqlmodel, fastmcp, mcp, fastmcp_tasks, structlog, key_value, pydantic_settings,
-              python_sdk]
-      modules:
-        - scripts
-    showcase:
-      may_depend_on: [facade, values, responses, adapters, routing, extension, logging, composition, contracts,
-            integration-config, sse, websocket, telemetry, generation, cli, analysis, reference-composition,
-            persistence, mcp, settings]
-      third_party:
-        allow: [fastapi, pydantic, pydantic_core, typing_extensions, starlette, dishka, 
-              opentelemetry, httpx, httpx2, sqlmodel, sqlalchemy, pydantic_settings, uvicorn, anyio, 
-              alembic, fastmcp, structlog]
-      modules:
-        - examples
-    values:
-      third_party:
-        allow: [pydantic]
-      modules:
-        - fastapi_canon.errors
-        - fastapi_canon.configuration
-        - fastapi_canon.error.types
-        - fastapi_canon.error.error
-        - fastapi_canon.error.problem
-        - fastapi_canon.error.validation
-        - fastapi_canon.error.rendering
-        - fastapi_canon.error.contracts
-        - fastapi_canon.diagnostics
-        - fastapi_canon.service
-        - fastapi_canon.media_types
-        - fastapi_canon.validation
-        - fastapi_canon._version
-    responses:
-      may_depend_on: [values]
-      third_party:
-        allow: [pydantic]
-      modules:
-        - fastapi_canon.response
-    adapters:
-      may_depend_on: [values, responses]
-      third_party:
-        allow: [fastapi, starlette, pydantic]
-      modules:
-        - fastapi_canon.error
-        - fastapi_canon.openapi
-        - fastapi_canon.traversal
-        - fastapi_canon.dependency_graph
-    routing:
-      may_depend_on: [values, responses, adapters]
-      third_party:
-        allow: [fastapi, starlette, pydantic, typing_extensions]
-      modules:
-        - fastapi_canon.routing
-    extension:
-      may_depend_on: [values]
-      third_party:
-        allow: [dishka, fastapi, starlette]
-      modules:
-        - fastapi_canon.integration
-    logging:
-      may_depend_on: [values]
-      third_party:
-        allow: [pydantic, opentelemetry, structlog]
-      modules:
-        - fastapi_canon.logging
-    composition:
-      may_depend_on: [values, responses, adapters, routing, extension, logging, sse, websocket]
-      third_party:
-        allow: [dishka, fastapi, starlette, pydantic, opentelemetry, typing_extensions, 
-              pydantic_core, fastmcp, anyio, structlog]
-      modules:
-        - fastapi_canon.composition
-        - fastapi_canon.integrations.logging
-        - fastapi_canon.targets
-        - fastapi_canon.routing.api_router
-        - fastapi_canon.routing.websocket_router
-        - fastapi_canon.routing.webrtc_router
-        - fastapi_canon.routing.connections
-        - fastapi_canon.routing.injected_route
-    analysis:
-      may_depend_on: [values]
-      modules:
-        - fastapi_canon.checks
-    persistence:
-      may_depend_on: [values, responses, adapters, routing, extension, logging, composition, telemetry, websocket,
-            mcp]
-      third_party:
-        allow: [sqlalchemy, anyio, dishka, fastapi, starlette, pydantic, typing_extensions,
-              pydantic_core, opentelemetry, fastmcp]
-      modules:
-        - fastapi_canon.integrations.database
-
-    settings:
-      may_depend_on: [values, logging]
-      third_party:
-        allow: [pydantic, pydantic_settings, structlog, opentelemetry]
-      modules: [fastapi_canon.integrations.environment]
-    integration-config:
-      may_depend_on: [values, responses, adapters, routing, extension, logging, composition,
-            persistence, telemetry, websocket, mcp, sse, settings]
-      third_party:
-        allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, sqlalchemy,
-            anyio, opentelemetry, structlog, fastmcp, pydantic_settings]
-      modules:
-        - fastapi_canon.integrations
-    mcp:
-      may_depend_on: [values, responses, adapters, routing, extension]
-      third_party:
-        allow: [dishka, fastapi, starlette, pydantic, typing_extensions, fastmcp, mcp, key_value]
-      modules:
-        - fastapi_canon.integrations.mcp
-    sse:
-      may_depend_on: [values, responses, adapters, routing, extension]
-      third_party:
-        allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, jsonschema, 
-              jinja2]
-      modules:
-        - fastapi_canon.sse
-    websocket:
-      may_depend_on: [values, responses, adapters, routing, extension]
-      third_party:
-        allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, jinja2, 
-              opentelemetry]
-      modules:
-        - fastapi_canon.websockets
-        - fastapi_canon.websocket_kwargs
-        - fastapi_canon.integrations.webrtc
-    telemetry:
-      may_depend_on: [values, responses, adapters, routing, extension, websocket]
-      third_party:
-        allow: [dishka, fastapi, starlette, pydantic, typing_extensions, pydantic_core, 
-              opentelemetry, sqlalchemy]
-      modules:
-        - fastapi_canon.integrations.opentelemetry
-        - fastapi_canon.websockets.adapters.opentelemetry
+    facade: [values, responses, adapters, routing, extension, logging, composition, contracts, sse, websocket]
+    tooling: [
+      facade, values, responses, adapters, routing, extension, logging, composition, contracts,
+      integration-config, sse, websocket, telemetry, generation, cli, analysis, persistence, mcp,
+      settings,
+    ]
+    showcase: [
+      facade, values, responses, adapters, routing, extension, logging, composition, contracts,
+      integration-config, sse, websocket, telemetry, generation, cli, analysis,
+      reference-composition, persistence, mcp, settings,
+    ]
+    values: []
+    responses: [values]
+    adapters: [values, responses]
+    routing: [values, responses, adapters]
+    extension: [values]
+    logging: [values]
+    composition: [values, responses, adapters, routing, extension, logging, sse, websocket]
+    analysis: [values]
+    persistence: [values, responses, adapters, routing, extension, logging, composition, telemetry, websocket, mcp]
+    settings: [values, logging]
+    integration-config: [
+      values, responses, adapters, routing, extension, logging, composition, persistence, telemetry,
+      websocket, mcp, sse, settings,
+    ]
+    mcp: [values, responses, adapters, routing, extension]
+    sse: [values, responses, adapters, routing, extension]
+    websocket: [values, responses, adapters, routing, extension]
+    telemetry: [values, responses, adapters, routing, extension, websocket]
     generation:
-      may_depend_on:
-        - values
-        - responses
-        - adapters
-        - routing
-        - extension
-        - sse
-        - websocket
-        - logging
-        - composition
-        - contracts
-        - telemetry
-        - analysis
-        - persistence
-        - mcp
-      third_party:
-        allow:
-          - dishka
-          - fastapi
-          - starlette
-          - pydantic
-          - typing_extensions
-          - pydantic_core
-          - jsonschema
-          - jinja2
-          - ruff
-          - anyio
-          - opentelemetry
-          - sqlalchemy
-          - fastmcp
-          - structlog
-      modules:
-        - fastapi_canon.codegen
-        - fastapi_canon.sse.codegen
-        - fastapi_canon.websockets.codegen
+      - values
+      - responses
+      - adapters
+      - routing
+      - extension
+      - sse
+      - websocket
+      - logging
+      - composition
+      - contracts
+      - telemetry
+      - analysis
+      - persistence
+      - mcp
     cli:
-      may_depend_on:
-        - values
-        - responses
-        - adapters
-        - routing
-        - extension
-        - sse
-        - websocket
-        - logging
-        - composition
-        - contracts
-        - generation
-        - telemetry
-        - analysis
-        - persistence
-        - mcp
-      third_party:
-        allow:
-          - dishka
-          - fastapi
-          - starlette
-          - pydantic
-          - typing_extensions
-          - pydantic_core
-          - jsonschema
-          - jinja2
-          - anyio
-          - opentelemetry
-          - sqlalchemy
-          - fastmcp
-          - structlog
-          - uvicorn
-      modules:
-        - fastapi_canon.cli
-    contracts:
-      may_depend_on: [values, responses, adapters, routing, extension, logging, composition, sse, websocket]
-      third_party:
-        allow: [dishka, fastapi, starlette, pydantic, opentelemetry, typing_extensions, 
-              pydantic_core, fastmcp, anyio, structlog]
-      modules:
-        - fastapi_canon.contracts
-    reference-domain:
-      modules: [app.domain, app.features.tasks.domain]
-    reference-application:
-      modules: [app.application]
-    authentication-application:
-      may_depend_on: [reference-application]
-      modules: [app.authentication.application]
-    tasks-application:
-      may_depend_on: [reference-application, reference-domain]
-      modules: [app.features.tasks.application]
-    reference-infrastructure:
-      may_depend_on: [reference-domain, reference-application, authentication-application,
-            tasks-application]
-      third_party:
-        allow: [dishka, pydantic, pydantic_settings, sqlalchemy, sqlmodel]
-      modules: [app.infrastructure, app.settings, app.authentication.infrastructure,
-            app.features.tasks.infrastructure]
-    reference-presentation:
-      may_depend_on: [facade, reference-domain, reference-application, authentication-application,
-            tasks-application, values, responses, adapters, routing, extension, logging, composition,
-            contracts, sse, websocket]
-      third_party:
-        allow: [fastapi, starlette, pydantic, pydantic_core, dishka, typing_extensions,
-              opentelemetry, anyio, fastmcp, structlog]
-      modules: [app.presentation, app.authentication.presentation, app.features.tasks.presentation]
+      - values
+      - responses
+      - adapters
+      - routing
+      - extension
+      - sse
+      - websocket
+      - logging
+      - composition
+      - contracts
+      - generation
+      - telemetry
+      - analysis
+      - persistence
+      - mcp
+    contracts: [values, responses, adapters, routing, extension, logging, composition, sse, websocket]
+    reference-domain: []
+    reference-application: []
+    authentication-application: [reference-application]
+    tasks-application: [reference-application, reference-domain]
+    reference-infrastructure: [reference-domain, reference-application, authentication-application, tasks-application]
+    reference-presentation: [
+      facade, reference-domain, reference-application, authentication-application,
+      tasks-application, values, responses, adapters, routing, extension, logging, composition,
+      contracts, sse, websocket,
+    ]
+    reference-composition: [
+      facade, values, responses, adapters, routing, extension, logging, composition, contracts,
+      integration-config, telemetry, sse, websocket, persistence, mcp, reference-domain,
+      reference-application, authentication-application, tasks-application,
+      reference-infrastructure, reference-presentation,
+    ]
+  layer_modules:
+    facade: [fastapi_canon]
+    tooling:
+      - scripts
+    showcase:
+      - examples
+    values:
+      - fastapi_canon.errors
+      - fastapi_canon.configuration
+      - fastapi_canon.error.types
+      - fastapi_canon.error.error
+      - fastapi_canon.error.problem
+      - fastapi_canon.error.validation
+      - fastapi_canon.error.rendering
+      - fastapi_canon.error.contracts
+      - fastapi_canon.diagnostics
+      - fastapi_canon.service
+      - fastapi_canon.media_types
+      - fastapi_canon.validation
+      - fastapi_canon._version
+    responses:
+      - fastapi_canon.response
+    adapters:
+      - fastapi_canon.error
+      - fastapi_canon.openapi
+      - fastapi_canon.traversal
+      - fastapi_canon.dependency_graph
+    extension:
+      - fastapi_canon.integration
+    composition:
+      - fastapi_canon.integrations.logging
+      - fastapi_canon.targets
+      - fastapi_canon.routing.api_router
+      - fastapi_canon.routing.websocket_router
+      - fastapi_canon.routing.webrtc_router
+      - fastapi_canon.routing.connections
+      - fastapi_canon.routing.injected_route
+    analysis:
+      - fastapi_canon.checks
+    persistence:
+      - fastapi_canon.integrations.database
+
+    settings: [fastapi_canon.integrations.environment]
+    integration-config:
+      - fastapi_canon.integrations
+    mcp:
+      - fastapi_canon.integrations.mcp
+    websocket:
+      - fastapi_canon.websockets
+      - fastapi_canon.websocket_kwargs
+      - fastapi_canon.integrations.webrtc
+    telemetry:
+      - fastapi_canon.integrations.opentelemetry
+      - fastapi_canon.websockets.adapters.opentelemetry
+    generation:
+      - fastapi_canon.codegen
+      - fastapi_canon.sse.codegen
+      - fastapi_canon.websockets.codegen
+    reference-domain: [app.domain, app.features.tasks.domain]
+    reference-application: [app.application]
+    authentication-application: [app.authentication.application]
+    tasks-application: [app.features.tasks.application]
+    reference-infrastructure: [
+      app.infrastructure, app.settings, app.authentication.infrastructure,
+      app.features.tasks.infrastructure,
+    ]
+    reference-presentation: [app.presentation, app.authentication.presentation, app.features.tasks.presentation]
     reference-composition:
-      may_depend_on: [facade, values, responses, adapters, routing, extension, logging, composition, contracts,
-            integration-config, telemetry, sse, websocket, persistence, mcp, reference-domain, reference-application,
-            authentication-application, tasks-application, reference-infrastructure,
-            reference-presentation]
-      third_party:
-        allow:
-          - dishka
-          - fastapi
-          - starlette
-          - pydantic
-          - typing_extensions
-          - pydantic_core
-          - opentelemetry
-          - httpx
-          - httpx2
-          - sqlmodel
-          - sqlalchemy
-          - pydantic_settings
-          - alembic
-          - fastmcp
-          - anyio
-          - structlog
-      modules:
-        - app
+      - app
+  third_party:
+    facade: [dishka, fastapi, starlette, pydantic, pydantic_core, anyio, opentelemetry, structlog]
+    tooling: [
+      packaging, fastapi, pydantic, pydantic_core, starlette, dishka, httpx, httpx2, jsonschema,
+      jinja2, pytest, uvicorn, anyio, opentelemetry, sqlalchemy, sqlmodel, fastmcp, fastmcp_tasks,
+      structlog, python_sdk,
+    ]
+    showcase: [
+      fastapi, pydantic, pydantic_core, starlette, dishka, opentelemetry, httpx, httpx2, sqlmodel,
+      sqlalchemy, uvicorn, anyio, alembic, fastmcp, structlog,
+    ]
+    values: [pydantic]
+    responses: [pydantic]
+    adapters: [fastapi, starlette, pydantic]
+    routing: [fastapi, starlette, pydantic]
+    extension: [dishka, fastapi, starlette]
+    logging: [pydantic, opentelemetry, structlog]
+    composition: [dishka, fastapi, starlette, pydantic, opentelemetry, pydantic_core, fastmcp, anyio, structlog]
+    persistence: [sqlalchemy, anyio, dishka, fastapi, starlette, pydantic, pydantic_core, opentelemetry, fastmcp]
+    settings: [pydantic, pydantic_settings, structlog, opentelemetry]
+    integration-config: [
+      dishka, fastapi, starlette, pydantic, pydantic_core, sqlalchemy, anyio, opentelemetry,
+      structlog, fastmcp,
+    ]
+    mcp: [dishka, fastapi, starlette, pydantic, fastmcp, mcp, key_value]
+    sse: [dishka, fastapi, starlette, pydantic, pydantic_core, jsonschema, jinja2]
+    websocket: [dishka, fastapi, starlette, pydantic, pydantic_core, jinja2, opentelemetry]
+    telemetry: [dishka, fastapi, starlette, pydantic, pydantic_core, opentelemetry, sqlalchemy]
+    generation:
+      - dishka
+      - fastapi
+      - starlette
+      - pydantic
+      - pydantic_core
+      - jsonschema
+      - jinja2
+      - ruff
+      - anyio
+      - opentelemetry
+      - sqlalchemy
+      - fastmcp
+      - structlog
+    cli:
+      - dishka
+      - fastapi
+      - starlette
+      - pydantic
+      - pydantic_core
+      - jsonschema
+      - jinja2
+      - anyio
+      - opentelemetry
+      - sqlalchemy
+      - fastmcp
+      - structlog
+      - uvicorn
+    contracts: [dishka, fastapi, starlette, pydantic, opentelemetry, pydantic_core, fastmcp, anyio, structlog]
+    reference-infrastructure: [dishka, pydantic, sqlalchemy, sqlmodel]
+    reference-presentation: [
+      fastapi, starlette, pydantic, pydantic_core, dishka, opentelemetry, anyio, fastmcp, structlog,
+    ]
+    reference-composition:
+      - dishka
+      - fastapi
+      - starlette
+      - pydantic
+      - pydantic_core
+      - opentelemetry
+      - httpx
+      - httpx2
+      - sqlmodel
+      - sqlalchemy
+      - alembic
+      - fastmcp
+      - anyio
+      - structlog
+    # FastAPI does not document its dependency graph. Other modules read a DependencyNode.
+    fastapi_canon.dependency_graph: [fastapi.dependencies]
+    app.settings: [pydantic_settings]
+    app.authentication.infrastructure.settings: [pydantic_settings]
+    fastapi_canon.routing.http: [typing_extensions]
+    fastapi_canon.websockets.sockets: [typing_extensions]
   import_graph:
     transitive: true
-  importers:
-    fastapi-dependency-graph:
-      dependencies: [fastapi.dependencies]
-      only: [fastapi_canon.dependency_graph]
-      reason: FastAPI does not document its dependency graph. Other modules read a DependencyNode.
-    fastapi_canon.integrations.environment:
-      only: [fastapi_canon.integrations]
-      reason: Applications import Settings from fastapi_canon.integrations.
-    mcp-protocol:
-      dependencies: [mcp, key_value]
-      only: [fastapi_canon.integrations.mcp.**]
-      indirect: allow
-      reason: FastMCP brings these packages. Only the MCP integration uses them directly.
-    pydantic_settings:
-      only: [fastapi_canon.integrations.environment, app.settings, app.authentication.infrastructure.settings]
-    typing_extensions:
-      only: [fastapi_canon.routing.http, fastapi_canon.websockets.sockets]
   optional_imports:
     default_entries:
       - fastapi_canon
@@ -358,8 +301,10 @@ architecture:
       min_importers_to_export: 3
       test_access: mirrored
       required: [error, composition, routing, cli, contracts, diagnostics, logging, openapi, response, sse, websockets]
-      public: [., error, diagnostics, errors, logging, openapi, contracts, integration, integrations, integrations.**,
-        sse.**, websockets.**, codegen, cli, testing]
+      public: [
+        ., error, diagnostics, errors, logging, openapi, contracts, integration, integrations,
+        integrations.**, sse.**, websockets.**, codegen, cli, testing,
+      ]
     error-models:
       match: fastapi_canon.error
       min_importers_to_export: 3
@@ -379,8 +324,7 @@ architecture:
       public_symbols:
         - names: [stack_service.create_app, uploads.app.create_app]
           reason: Application factories that uvicorn and fastapi-canon commands load by import string.
-        - names: [database.migrations.versions.initial_items.upgrade,
-            database.migrations.versions.initial_items.downgrade]
+        - names: [database.migrations.versions.initial_items.upgrade, database.migrations.versions.initial_items.downgrade]
           reason: Alembic loads revision modules by path and calls their upgrade and downgrade steps.
     reference-service:
       match: app
@@ -392,8 +336,7 @@ architecture:
     tooling-scripts:
       match: scripts
       public_symbols:
-        - names: [release.packages, release.validate_release, release.artifact_hashes,
-            release.publication_state, release.verify_published]
+        - names: [release.packages, release.validate_release, release.artifact_hashes, release.publication_state, release.verify_published]
           reason: tests/unit/test_release.py loads the release script by file path.
 style:
   errors: {base: fastapi_canon.errors.CanonError, allow: [TypeError]}
@@ -413,8 +356,7 @@ overrides:
     style:
       dataclass_options: [frozen, slots, kw_only]
 docs:
-  markdown: [README.md, VISION.md, AGENTS.md, "docs/**/*.md", "examples/**/README.md",
-    "fastapi_canon/**/*.md"]
+  markdown: [README.md, VISION.md, AGENTS.md, "docs/**/*.md", "examples/**/README.md", "fastapi_canon/**/*.md"]
   budgets:
     README.md: 600
     VISION.md: 400
@@ -427,30 +369,29 @@ tests:
   layout: mirror
   mirror_suffixes: true
   forbidden_mock_paths: [tests/integration/**, tests/contract/**, tests/unit/error/**]
-  mirror_exclude: [tests/integration/integrations/**,
-    tests/integration/test_canonical_errors.py, tests/integration/test_opentelemetry.py,
-    tests/integration/test_optional_streams.py, tests/integration/codegen/**,
-    tests/integration/test_stack.py,
+  mirror_exclude: [
+    tests/integration/integrations/**, tests/integration/test_canonical_errors.py,
+    tests/integration/test_opentelemetry.py, tests/integration/test_optional_streams.py,
+    tests/integration/codegen/**, tests/integration/test_stack.py,
     tests/integration/scripts/test_benchmark_tests.py, examples/reference-service/tests/**,
-    tests/integration/sse/test_end_to_end.py,
-    tests/unit/sse/codegen/test_contract_boundaries.py,
-    tests/unit/sse/codegen/test_error_contracts.py,
-    tests/unit/sse/codegen/test_literal_fields.py,
-    tests/unit/sse/codegen/test_native_contract.py,
-    tests/unit/sse/codegen/test_nested_models.py,
-    tests/unit/sse/codegen/test_schema_matrix.py,
-    tests/unit/sse/codegen/test_unknown_events.py,
-    tests/unit/websockets/codegen/test_layout.py,
-    tests/unit/websockets/codegen/test_retry.py,
+    tests/integration/sse/test_end_to_end.py, tests/unit/sse/codegen/test_contract_boundaries.py,
+    tests/unit/sse/codegen/test_error_contracts.py, tests/unit/sse/codegen/test_literal_fields.py,
+    tests/unit/sse/codegen/test_native_contract.py, tests/unit/sse/codegen/test_nested_models.py,
+    tests/unit/sse/codegen/test_schema_matrix.py, tests/unit/sse/codegen/test_unknown_events.py,
+    tests/unit/websockets/codegen/test_layout.py, tests/unit/websockets/codegen/test_retry.py,
     tests/unit/websockets/codegen/test_typed_sockets.py,
-    tests/unit/websockets/test_authenticated_example.py,
-    tests/unit/websockets/test_examples.py,
-    tests/unit/websockets/test_heartbeat.py,
-    tests/unit/websockets/test_models.py,
+    tests/unit/websockets/test_authenticated_example.py, tests/unit/websockets/test_examples.py,
+    tests/unit/websockets/test_heartbeat.py, tests/unit/websockets/test_models.py,
     tests/unit/websockets/test_socket_protocol_example.py,
     tests/unit/websockets/test_typed_socket_example.py,
   ]
 rules:
+  project/settings-facade: on
+  fastapi/missing-route-contract: on
+  fastapi/redundant-router-name: on
+  fastapi-canon/contract-in-router: on
+  fastapi-canon/prefer-empty-response: on
+  dishka/redundant-provider: on
   fastapi-canon/redundant-server-name: on
   fastapi-canon/redundant-channel-name: on
   layout/misplaced-local-helper: on
