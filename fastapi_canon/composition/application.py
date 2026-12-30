@@ -18,15 +18,6 @@ from .background import (
     Option,
     declared_grace,
 )
-from .bundle import (
-    Bundle,
-    ProjectFeature,
-    flatten_features,
-    normalize_bundles,
-    project_bundle,
-    select_bundles,
-    selected_feature_names,
-)
 from .configuration import (
     CompositionConfig,
     Derivation,
@@ -38,7 +29,13 @@ from .configuration import (
     requested_integrations,
     root_factory,
 )
-from .feature import ErrorOptions, Feature, shared_connection, validate_bool
+from .feature import (
+    ErrorOptions,
+    Feature,
+    declared_features,
+    shared_connection,
+    validate_bool,
+)
 from .inputs import Database, Logging, Mcp, Telemetry, WebRTC, WebSocket
 from .runtime import (
     UseCase,
@@ -48,6 +45,7 @@ from .runtime import (
     run_use_case,
     standalone_container,
 )
+from .selection import ProjectFeature, selected_feature_names
 from .settings import (
     AppSettings,
     Inherit,
@@ -66,7 +64,6 @@ class Application(CompositionConfig):
         self,
         service: str | Service | None = None,
         *,
-        bundles: Sequence[Bundle] = (),
         features: Sequence[Feature] = (),
         errors: ErrorOptions | None = None,
         logging: Logging | None = None,
@@ -89,14 +86,10 @@ class Application(CompositionConfig):
         object.__setattr__(self, "logging", logging)
         validate_bool(request_logging, "request_logging")
         object.__setattr__(self, "request_logging", request_logging)
-        groups = normalize_bundles(bundles)
-        standalone = tuple(features)
-        all_features = flatten_features(groups, standalone)
-        object.__setattr__(self, "bundles", groups)
-        object.__setattr__(self, "features", standalone)
-        object.__setattr__(self, "all_features", all_features)
+        installed = declared_features(features)
+        object.__setattr__(self, "features", installed)
         object.__setattr__(self, "websocket", websocket)
-        shared = shared_connection(all_features, websocket)
+        shared = shared_connection(installed, websocket)
         object.__setattr__(self, "shared_websocket", shared)
         settings = AppSettings(
             database=database,
@@ -105,9 +98,7 @@ class Application(CompositionConfig):
             webrtc=webrtc,
             integrations=integrations,
         )
-        services = app_services(
-            settings, requested=requested_integrations(all_features)
-        )
+        services = app_services(settings, requested=requested_integrations(installed))
         for item in fields(services):
             object.__setattr__(self, item.name, getattr(services, item.name))
         object.__setattr__(self, "errors", error_options(errors))
@@ -153,7 +144,6 @@ class Application(CompositionConfig):
     def for_test(
         self,
         *,
-        bundles: Sequence[Bundle | str] = (),
         features: Sequence[Feature | str] = (),
         database: Database | Inherit | None = Inherit.DEFAULT,
         telemetry: Telemetry | Inherit | None = Inherit.DEFAULT,
@@ -161,8 +151,7 @@ class Application(CompositionConfig):
         webrtc: WebRTC | Inherit | None = Inherit.DEFAULT,
         integrations: Sequence[Integration] | Inherit = Inherit.DEFAULT,
     ) -> Application:
-        groups = select_bundles(self.bundles, bundles)
-        selected = selected_feature_names(self.all_features, groups, features)
+        selected = selected_feature_names(self.features, features)
         if integrations is Inherit.DEFAULT:
             integrations = self.integrations
         settings = AppSettings(
@@ -178,7 +167,6 @@ class Application(CompositionConfig):
         declared = self if self.declared is None else self.declared
         return replace(
             self,
-            bundles=tuple(project_bundle(bundle, project) for bundle in self.bundles),
             features=tuple(map(project, self.features)),
             database=services.database,
             telemetry=services.telemetry,

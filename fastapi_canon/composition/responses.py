@@ -30,7 +30,7 @@ def prepare_registry(
 ) -> ErrorRegistry:
     registries = tuple(
         (feature.name, feature_registry)
-        for feature in composition.all_features
+        for feature in composition.features
         if (feature_registry := feature.error_registry) is not None
     )
     shared = composition.shared_websocket
@@ -69,7 +69,7 @@ def broad_error_issues(
     for error in registry.errors:
         owners = tuple(
             feature.name
-            for feature in composition.all_features
+            for feature in composition.features
             if (owned := feature.error_registry) is not None and error in owned.errors
         )
         issue = broad_error_issue(error, feature_names=owners)
@@ -82,14 +82,14 @@ def flatten_handlers(
     composition: CompositionConfig,
 ) -> tuple[tuple[type[Exception], ExceptionHandler], ...]:
     handlers: list[tuple[type[Exception], ExceptionHandler]] = []
-    for feature in composition.all_features:
+    for feature in composition.features:
         handlers.extend(feature.exception_handlers.items())
     return tuple(handlers)
 
 
 def validate_handlers(app: FastAPI, composition: CompositionConfig) -> None:
     seen: dict[type[Exception], str] = {}
-    for feature in composition.all_features:
+    for feature in composition.features:
         for exception in feature.exception_handlers:
             previous = seen.get(exception)
             if previous is not None:

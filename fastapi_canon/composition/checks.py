@@ -410,18 +410,18 @@ class _CheckComposition:
         participants = {
             "providers": tuple(
                 f.name
-                for f in self.composition.all_features
+                for f in self.composition.features
                 if f.providers or f.all_integrations
             ),
             "handlers": tuple(
-                f.name for f in self.composition.all_features if f.exception_handlers
+                f.name for f in self.composition.features if f.exception_handlers
             ),
             "routing.routers": tuple(
-                f.name for f in self.composition.all_features if f.routers
+                f.name for f in self.composition.features if f.routers
             ),
             "errors": tuple(
                 f.name
-                for f in self.composition.all_features
+                for f in self.composition.features
                 if (registry := f.error_registry) is not None and registry.errors
             ),
         }
@@ -433,7 +433,7 @@ class _CheckComposition:
                 str(error),
                 error.hint if isinstance(error, IntegrationError) else step.hint,
                 feature_names=participants.get(
-                    step.name, tuple(f.name for f in self.composition.all_features)
+                    step.name, tuple(f.name for f in self.composition.features)
                 ),
                 locations=self._provider_locations()
                 if step.name == "providers"
@@ -445,7 +445,7 @@ class _CheckComposition:
 
     def _provider_locations(self) -> tuple[str, ...]:
         locations: list[str] = []
-        for feature in self.composition.all_features:
+        for feature in self.composition.features:
             locations.extend(qualified_name(p) for p in feature.providers)
         return tuple(locations)
 
@@ -632,7 +632,7 @@ class _CheckComposition:
         check_http_paths(
             self.app.router,
             self._validation_app.router,
-            self.composition.all_features,
+            self.composition.features,
             known=(),
             issues=self.issues,
             checks=self.checks,
@@ -664,7 +664,7 @@ class _CheckComposition:
     def _lifespan_dependencies(self) -> None:
         lifespans = tuple(
             (feature.name, feature.lifespan)
-            for feature in self.composition.all_features
+            for feature in self.composition.features
             if feature.lifespan is not None
         )
         check_lifespan_dependencies(
@@ -676,7 +676,7 @@ class _CheckComposition:
 
     def _process_lifespans(self) -> None:
         check_process_lifespans(
-            self.composition.all_features, self.container, log=self._log
+            self.composition.features, self.container, log=self._log
         )
 
     def _middleware_dependencies(self) -> None:

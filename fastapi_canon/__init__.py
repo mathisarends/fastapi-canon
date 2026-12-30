@@ -7,7 +7,6 @@ if TYPE_CHECKING:
     from .composition import (
         Application,
         Background,
-        Bundle,
         ErrorOptions,
         Feature,
         Lease,
@@ -80,7 +79,6 @@ __all__ = [
     "Background",
     "Bearer",
     "BinaryBody",
-    "Bundle",
     "CanonResponse",
     "CookieAuth",
     "Error",

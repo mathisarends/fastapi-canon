@@ -10,7 +10,7 @@ app = Application(features=[projects], prefix="/api")
 ```
 
 - Use static `provide(Impl, provides=Port, scope=Scope.REQUEST)` bindings
-  so the error checker can follow calls. Group related features in a `Bundle`.
+  so the error checker can follow calls.
 - Declare `tables=`, `instrumentation=`, `raises=` and `mcp_mounts=` on `Feature`.
   Configure `database=`, `telemetry=`, `mcp=`, `webrtc=` and `background=` on
   `Application`.

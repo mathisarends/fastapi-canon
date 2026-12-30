@@ -191,8 +191,8 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:  # noqa: C901
         include_tags=_selection(
             name, app_settings, "include-tags", label="OpenAPI tags"
         ),
-        include_bundles=_selection(
-            name, app_settings, "include-bundles", label="names"
+        include_features=_selection(
+            name, app_settings, "include-features", label="names"
         ),
         operation_names=_aliases(app_settings, "operation-names"),
         model_names=_aliases(app_settings, "model-names"),
@@ -212,7 +212,7 @@ _SDK_KEYS = frozenset(
     {
         "package-name",
         "transports",
-        "include-bundles",
+        "include-features",
         "include-tags",
         "operation-names",
         "model-names",

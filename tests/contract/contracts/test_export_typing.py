@@ -4,8 +4,9 @@ import sys
 import pytest
 
 _CONSUMERS = {
-    "object_references": ('"openrpc"', "feature", True),
-    "feature_name": ('"openrpc"', '"browser"', False),
+    "feature_object": ('"openrpc"', "feature", True),
+    "feature_name": ('"openrpc"', '"browser"', True),
+    "router_factory": ('"openrpc"', "FastAPI", False),
 }
 
 
@@ -45,7 +46,7 @@ def mypy_report(tmp_path_factory: pytest.TempPathFactory) -> str:
 
 
 @pytest.mark.parametrize("consumer", tuple(_CONSUMERS))
-def test_contract_export_consumer_typechecks_object_references(
+def test_contract_export_consumer_typechecks_features(
     mypy_report: str, consumer: str
 ) -> None:
     errors = [

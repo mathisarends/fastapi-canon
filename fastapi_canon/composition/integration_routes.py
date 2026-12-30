@@ -193,7 +193,7 @@ def gate_types(
     references: dict[str, FieldRef] = {}
     bindings = partial(_gate_bindings, references=references)
     inherited = root.dependencies if root is not None else ()
-    for feature in composition.all_features:
+    for feature in composition.features:
         for part in feature.all_integrations:
             if isinstance(part, IntegrationRoute):
                 dependencies = (*inherited, *getattr(part, "dependencies", ()))
@@ -269,7 +269,7 @@ def _required_gates(
     if declared.router_factory is not None:
         required.update(declared.router_factory().dependencies)
     routers = (*routers, *composition_routers(declared))
-    for feature in declared.all_features:
+    for feature in declared.features:
         for part in feature.all_integrations:
             if isinstance(part, IntegrationRoute):
                 required.update(getattr(part, "dependencies", ()))
@@ -330,7 +330,7 @@ def _attached_entries(
             _AttachedEntry(owner, path, mounted)
             for owner, (path, mounted) in zip(owners, effective, strict=True)
         )
-    for feature in composition.all_features:
+    for feature in composition.features:
         entries.extend(
             _AttachedEntry(feature.name, getattr(part, "path", ""), part)
             for part in feature.all_integrations

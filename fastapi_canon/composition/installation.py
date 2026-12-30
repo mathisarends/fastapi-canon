@@ -20,7 +20,6 @@ if TYPE_CHECKING:
     from fastapi_canon.service import Service
 
     from .background import BackgroundRun
-    from .bundle import Bundle
     from .feature import ErrorOptions, Feature
     from .inputs import Logging
 
@@ -29,37 +28,32 @@ INSTALLATION_STATE_KEY = "_fastapi_canon_installation"
 
 class InstalledContracts(NamedTuple):
     features: tuple[Feature, ...]
-    bundles: tuple[Bundle, ...]
     routes: tuple[ContractRoute, ...]
 
 
 def installed_contract_routes(app: FastAPI) -> InstalledContracts:
     installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
     features = installed.features if isinstance(installed, Installation) else ()
-    bundles = installed.bundles if isinstance(installed, Installation) else ()
     routes = installed.contract_routes if isinstance(installed, Installation) else ()
     for prefix, child in iter_contract_mounts(app.routes):
         if isinstance(child, FastAPI):
             mounted = installed_contract_routes(child)
             features = (*features, *mounted.features)
-            bundles = (*bundles, *mounted.bundles)
             routes = (
                 *routes,
                 *(entry._replace(path=prefix + entry.path) for entry in mounted.routes),
             )
-    return InstalledContracts(features, bundles, routes)
+    return InstalledContracts(features, routes)
 
 
 class ContractRoute(NamedTuple):
     feature: Feature
     path: str
     route: object
-    bundle: Bundle | None
 
 
 @dataclass(frozen=True, slots=True)
 class Installation:
-    bundles: tuple[Bundle, ...]
     features: tuple[Feature, ...] = field(compare=False)
     feature_ids: tuple[int, ...]
     errors: ErrorOptions
@@ -140,14 +134,8 @@ def include_feature_routes(
     for feature, router in owned_routers(composition):
         owners.extend(feature for _ in iter_contract_routes(router.routes))
     registered = tuple(iter_contract_routes(app.routes))[previous_routes:]
-    bundles = _bundles_by_feature(composition)
     routes = [
-        ContractRoute(
-            feature,
-            path,
-            getattr(route, "original_route", route),
-            bundles.get(feature.name),
-        )
+        ContractRoute(feature, path, getattr(route, "original_route", route))
         for feature, (path, route) in zip(owners, registered, strict=True)
     ]
     shared = composition.shared_websocket
@@ -155,12 +143,10 @@ def include_feature_routes(
         mounted = len(tuple(iter_contract_routes(shared.router.routes)))
         shared_routes = routes[-mounted:]
         contributors = shared.features[1:]
-        for feature in composition.all_features:
+        for feature in composition.features:
             if feature.name in contributors:
-                bundle = bundles.get(feature.name)
                 routes.extend(
-                    entry._replace(feature=feature, bundle=bundle)
-                    for entry in shared_routes
+                    entry._replace(feature=feature) for entry in shared_routes
                 )
     return tuple(routes)
 
@@ -168,8 +154,7 @@ def include_feature_routes(
 def integration_contract_routes(
     app: FastAPI, composition: CompositionConfig
 ) -> tuple[ContractRoute, ...]:
-    owners = {feature.name: feature for feature in composition.all_features}
-    bundles = _bundles_by_feature(composition)
+    owners = {feature.name: feature for feature in composition.features}
     routes: list[ContractRoute] = []
     for path, route in iter_contract_routes(app.routes, include_mounts=False):
         declaration = attached_route(getattr(route, "endpoint", None))
@@ -177,7 +162,7 @@ def integration_contract_routes(
             continue
         feature = owners[declaration.owner_feature]
         original = getattr(route, "original_route", route)
-        routes.append(ContractRoute(feature, path, original, bundles.get(feature.name)))
+        routes.append(ContractRoute(feature, path, original))
     return tuple(routes)
 
 
@@ -198,9 +183,8 @@ def requested_installation(
         service=composition.service,
         logging=composition.logging,
         request_logging=composition.request_logging,
-        bundles=composition.bundles,
-        features=composition.all_features,
-        feature_ids=tuple(id(feature) for feature in composition.all_features),
+        features=composition.features,
+        feature_ids=tuple(id(feature) for feature in composition.features),
         errors=composition.errors,
         router_factory=router_factory,
         router_factory_id=router_factory_id,
@@ -211,13 +195,6 @@ def requested_installation(
         finalizers=finalizers,
         composition=composition,
     )
-
-
-def _bundles_by_feature(composition: CompositionConfig) -> dict[str, Bundle]:
-    bundles: dict[str, Bundle] = {}
-    for bundle in composition.bundles:
-        bundles.update((feature.name, bundle) for feature in bundle.features)
-    return bundles
 
 
 def _include_routes_without_event_handlers(

@@ -127,7 +127,7 @@ class WorkerProcess:
         telemetry = self._composition.telemetry
         if telemetry is not None and callable(telemetry.sdk):
             yield partial(_resolved, container, type(telemetry))
-        for feature in self._composition.all_features:
+        for feature in self._composition.features:
             if feature.lifespan is not None:
                 lifespan = FeatureLifespan.declared(feature.name, feature.lifespan)
                 yield partial(lifespan.open, container)

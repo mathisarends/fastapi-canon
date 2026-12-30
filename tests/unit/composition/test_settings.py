@@ -78,7 +78,7 @@ def test_for_test_replaces_named_settings_and_inherits_the_rest() -> None:
     test = production.for_test(features=["orders"], database=database)
 
     assert test.all_integrations == (database, telemetry, audit)
-    assert test.all_features == (feature,)
+    assert test.features == (feature,)
 
 
 def test_for_test_disables_settings_passed_as_none_or_empty() -> None:
@@ -98,9 +98,9 @@ def test_for_test_disables_settings_passed_as_none_or_empty() -> None:
     test = production.for_test(features=["orders"], database=None, integrations=[])
 
     assert test.all_integrations == (production.telemetry,)
-    assert test.all_features[0].tables == ()
-    assert test.all_features[0].integrations == ()
-    assert test.all_features[0].instrumentation == (Service,)
+    assert test.features[0].tables == ()
+    assert test.features[0].integrations == ()
+    assert test.features[0].instrumentation == (Service,)
 
 
 def test_for_test_shares_an_automatic_integration_with_its_source() -> None:

@@ -11,10 +11,7 @@ from fastapi_canon.targets import relative_location
 
 _CHECK = "composition.installed"
 _HINTS = {
-    "Feature": (
-        "Add it to features= of an Application, Worker or installed Bundle, or "
-        "delete it."
-    ),
+    "Feature": "Add it to features= of an Application or Worker, or delete it.",
     "Router": (
         "Pass it to routers= of an installed Feature or to include= of an installed "
         "router, or delete it."

@@ -64,6 +64,18 @@ reports all three.
 `Application("shop-api")` sets the OpenAPI title unless you pass your own FastAPI app.
 Regenerate clients with `fastapi-canon generate` after the title or version changes.
 
+List features directly instead of grouping them in a `Bundle`:
+
+| Replace | With |
+| --- | --- |
+| `Application(bundles=[Bundle(name="sales", features=[orders])])` | `Application(features=[orders])` |
+| `application.for_test(bundles=["sales"])` | `application.for_test(features=["orders"])` |
+| `ContractSelection(bundles=("sales",))` | `ContractSelection(features=("orders",))` |
+| `include-bundles = ["sales"]` | `include-features = ["orders"]` |
+
+Then delete `contracts/bundles` and run `fastapi-canon generate`. In custom generators,
+read `include_features` instead of `include_bundles` from `TargetConfig`.
+
 Replace `jobs = Background(settings=Settings)` with `jobs = Background()` and
 `settings = ref(Settings)`. Import `ref` from `fastapi_canon`. Replace
 `jobs.settings.field` with `settings.field` in job, lease and worker options.

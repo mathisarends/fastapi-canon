@@ -10,7 +10,7 @@ Only the imports listed below are public.
 [test gates](14-testing.md)
 
 ```python
-from fastapi_canon import Application, Bundle, Feature
+from fastapi_canon import Application, Feature
 from fastapi_canon import ApiKeyHeader, Bearer, CookieAuth, ref
 from fastapi_canon import Gate, Inject, authenticated, gate, permission
 ```

@@ -10,7 +10,6 @@ from starlette.testclient import WebSocketTestSession
 
 from fastapi_canon import (
     Application,
-    Bundle,
     Error,
     Feature,
     Router,
@@ -239,10 +238,7 @@ def test_contract_selection_exports_the_operations_of_its_features() -> None:
     tasks, projects = _routers()
     task_feature = Feature(name="tasks", routers=[tasks])
     project_feature = Feature(name="projects", routers=[projects])
-    app = Application(
-        features=[project_feature],
-        bundles=[Bundle(name="public", features=[task_feature])],
-    ).build(FastAPI())
+    app = Application(features=[project_feature, task_feature]).build(FastAPI())
 
     def exported(selection: ContractSelection | None) -> list[str]:
         document = export_contracts(app, selection=selection).openrpc
@@ -254,7 +250,7 @@ def test_contract_selection_exports_the_operations_of_its_features() -> None:
     assert exported(ContractSelection(features=(project_feature,))) == [
         "projects.rename"
     ]
-    assert exported(ContractSelection(bundles=("public",))) == [
+    assert exported(ContractSelection(features=("tasks",))) == [
         "tasks.complete",
         "tasks.history",
     ]

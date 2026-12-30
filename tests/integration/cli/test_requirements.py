@@ -30,14 +30,13 @@ _FILES = {
         """,
     "shop/main.py": """
         from fastapi import FastAPI
-        from fastapi_canon import Bundle, Application
+        from fastapi_canon import Application
 
         from .features import health, invoices, orders
 
         app = FastAPI()
         app.include_router(health.router)
-        sales = Bundle(name="sales", features=[invoices.feature])
-        Application(bundles=[sales], features=[orders.feature]).build(app)
+        Application(features=[invoices.feature, orders.feature]).build(app)
         """,
     "shop/worker.py": """
         from fastapi import FastAPI
@@ -94,9 +93,7 @@ def _requirement(report: dict[str, Any]) -> dict[str, Any] | None:
     return checks.get("composition.installed")
 
 
-def test_accepts_components_from_features_bundles_includes_and_the_app(
-    shop: Path,
-) -> None:
+def test_accepts_components_from_features_includes_and_the_app(shop: Path) -> None:
     status, report = _check(shop, "--require-complete")
 
     assert (status, report["issues"]) == (0, [])

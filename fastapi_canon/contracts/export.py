@@ -7,8 +7,7 @@ from typing import Any
 from fastapi import FastAPI
 from fastapi.routing import APIRoute
 
-from fastapi_canon.composition import Bundle, Feature
-from fastapi_canon.composition.bundle import select_bundles
+from fastapi_canon.composition import Feature
 from fastapi_canon.composition.installation import installed_contract_routes
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integration import (
@@ -24,16 +23,12 @@ OPENAPI = "openapi"
 
 @dataclass(frozen=True, slots=True)
 class ContractSelection:
-    features: tuple[Feature, ...] | None = None
+    features: tuple[Feature | str, ...] | None = None
     paths: tuple[str, ...] | None = None
-    bundles: tuple[Bundle | str, ...] | None = None
 
     def __post_init__(self) -> None:
-        if self.features is None and self.paths is None and self.bundles is None:
-            raise ConfigurationError(
-                "ContractSelection needs features, bundles or paths"
-            )
-        object.__setattr__(self, "bundles", _bundle_selection(self.bundles))
+        if self.features is None and self.paths is None:
+            raise ConfigurationError("ContractSelection needs features or paths")
         object.__setattr__(self, "features", _feature_selection(self.features))
         object.__setattr__(self, "paths", _path_selection(self.paths))
 
@@ -128,32 +123,22 @@ def route_exporters(
     return exporters
 
 
-def _bundle_selection(
-    values: Sequence[Bundle | str] | None,
-) -> tuple[Bundle | str, ...] | None:
+def _feature_selection(
+    values: Sequence[Feature | str] | None,
+) -> tuple[Feature | str, ...] | None:
     if values is None:
         return None
-    raw: object = values
-    if isinstance(raw, (Bundle, str)):
-        raise TypeError("bundles must be a tuple of Bundle objects or names")
-    bundles = tuple(values)
-    if not all(isinstance(item, (Bundle, str)) for item in bundles):
-        raise TypeError("bundles must contain Bundle objects or names")
-    if not bundles or len(set(bundles)) != len(bundles):
-        raise ConfigurationError("bundles must contain unique Bundle objects or names")
-    return bundles
-
-
-def _feature_selection(values: Sequence[Feature] | None) -> tuple[Feature, ...] | None:
-    if values is None:
-        return None
-    if isinstance(values, Feature):
-        raise TypeError("features must be a tuple of Feature objects, not one")
+    if isinstance(values, Feature | str):
+        raise TypeError("features must be a tuple of Feature objects or names")
     features = tuple(values)
-    if any(not isinstance(feature, Feature) for feature in features):
-        raise TypeError("features must contain Feature objects, not names")
-    if not features or len({id(feature) for feature in features}) != len(features):
-        raise ConfigurationError("features must contain unique Feature objects")
+    if any(not isinstance(feature, Feature | str) for feature in features):
+        raise TypeError("features must contain Feature objects or names")
+    names = [item for item in features if isinstance(item, str)]
+    objects = {id(item) for item in features if isinstance(item, Feature)}
+    if not features or len(set(names)) + len(objects) != len(features):
+        raise ConfigurationError(
+            "features must contain unique Feature objects or names"
+        )
     return features
 
 
@@ -176,30 +161,13 @@ def _select_routes(
     app: FastAPI, kinds: tuple[str, ...] | None, selection: ContractSelection
 ) -> tuple[tuple[tuple[str, Any], ...], frozenset[str] | None]:
     installed = installed_contract_routes(app)
-    bundles = select_bundles(installed.bundles, selection.bundles or ())
-    requested = {id(feature) for feature in selection.features or ()}
-    foreign = [
-        feature.name
-        for feature in selection.features or ()
-        if not any(feature is candidate for candidate in installed.features)
-    ]
-    if foreign:
-        raise ConfigurationError(
-            "Feature objects are not installed in this application: "
-            + ", ".join(foreign)
-            + "; use the exact Feature instances passed to Application"
-        )
-    owned = [
-        entry
-        for entry in installed.routes
-        if id(entry.feature) in requested or entry.bundle in bundles
-    ]
+    requested = {
+        id(_installed_feature(installed.features, item))
+        for item in selection.features or ()
+    }
+    owned = [entry for entry in installed.routes if id(entry.feature) in requested]
     owned_keys = {(entry.path, id(entry.route)) for entry in owned}
-    features = (
-        frozenset(entry.feature.name for entry in owned)
-        if requested or bundles
-        else None
-    )
+    features = frozenset(entry.feature.name for entry in owned) if requested else None
     root_http = {
         _route_key(path, route)
         for path, route in iter_contract_routes(app.routes, include_mounts=False)
@@ -224,7 +192,7 @@ def _select_routes(
     chosen = tuple(
         (path, route)
         for path, route in eligible
-        if (not (requested or bundles) or _route_key(path, route) in owned_keys)
+        if (not requested or _route_key(path, route) in owned_keys)
         and (selection.paths is None or path in selection.paths)
     )
     if not chosen:
@@ -232,6 +200,30 @@ def _select_routes(
             "Contract selection matches no documented registered routes"
         )
     return chosen, features
+
+
+def _installed_feature(
+    installed: tuple[Feature, ...], requested: Feature | str
+) -> Feature:
+    if isinstance(requested, Feature):
+        if any(requested is feature for feature in installed):
+            return requested
+        raise ConfigurationError(
+            f"Feature {requested.name!r} is not installed in this application; "
+            "use the exact Feature instances passed to Application"
+        )
+    matches = {id(item): item for item in installed if item.name == requested}
+    if not matches:
+        available = {repr(feature.name) for feature in installed}
+        names = ", ".join(sorted(available)) or "none"
+        raise ConfigurationError(f"Unknown feature {requested!r}; installed: {names}")
+    if len(matches) > 1:
+        raise ConfigurationError(
+            f"Several mounted applications install a feature named {requested!r}; "
+            "pass the Feature object"
+        )
+    (feature,) = matches.values()
+    return feature
 
 
 def _route_key(path: str, route: Any) -> tuple[str, int]:

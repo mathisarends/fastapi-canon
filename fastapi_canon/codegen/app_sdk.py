@@ -31,7 +31,7 @@ class AppSdkGenerator:
             "allow-diagnostics",
             "bindings",
             "client-name",
-            "include-bundles",
+            "include-features",
             "include-tags",
             "include-operations",
             "operation-names",

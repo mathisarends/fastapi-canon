@@ -12,7 +12,6 @@ from pydantic import BaseModel
 
 from fastapi_canon import (
     Application,
-    Bundle,
     Error,
     Feature,
     Inject,
@@ -124,10 +123,8 @@ def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> 
 
     cameras = Feature(name="cameras", routers=[camera_router])
     sessions = Feature(name="sessions", routers=[session_router])
-    bundle = Bundle(name="viewer", features=[cameras])
     child = Application(
-        features=[sessions],
-        bundles=[bundle],
+        features=[cameras, sessions],
         prefix="/v1",
         webrtc=WebRTC(ice_servers=servers, connection_timeout_seconds=15),
     ).build(FastAPI())
@@ -163,7 +160,7 @@ def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> 
     }
     for selection in (
         ContractSelection(features=(cameras,)),
-        ContractSelection(bundles=(bundle,)),
+        ContractSelection(features=("cameras",)),
         ContractSelection(paths=("/api/v1/cameras/{camera_id}",)),
     ):
         exported = export_contracts(app, kinds=("webrtc",), selection=selection)

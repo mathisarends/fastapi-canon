@@ -53,10 +53,10 @@ def generate(  # noqa: C901, PLR0912, PLR0915 -- runs the generation steps in or
     diagnostics = ""
     reference = None if offline else config.app
     if reference is None:
-        filtered = _bundle_contracts(config, selected, contracts, app=None)
+        filtered = _feature_contracts(config, selected, contracts, app=None)
         documents = {
             kind: json.loads(path.read_text(encoding="utf-8"))
-            for kind in _required_contracts(selected, bundled=filtered.keys())
+            for kind in _required_contracts(selected, filtered=filtered.keys())
             if (path := config.contracts / f"{kind}.json").is_file()
         }
     else:
@@ -68,7 +68,7 @@ def generate(  # noqa: C901, PLR0912, PLR0915 -- runs the generation steps in or
         ):
             warnings.simplefilter("always", BrandWarning)
             documents = dict(export_contracts(app).documents)
-            filtered = _bundle_contracts(config, selected, contracts, app=app)
+            filtered = _feature_contracts(config, selected, contracts, app=app)
         messages = {
             f"warning: {item.message}"
             for item in caught
@@ -173,11 +173,11 @@ def generate(  # noqa: C901, PLR0912, PLR0915 -- runs the generation steps in or
 
 
 def _required_contracts(
-    targets: tuple[TargetConfig, ...], *, bundled: Collection[str]
+    targets: tuple[TargetConfig, ...], *, filtered: Collection[str]
 ) -> set[str]:
     filenames: set[str] = set()
     for target in targets:
-        if target.generator == "external" or target.name in bundled:
+        if target.generator == "external" or target.name in filtered:
             continue
         if target.generator == "app-sdk":
             filenames.update(target.sdk_contracts)
@@ -189,7 +189,7 @@ def _required_contracts(
     return filenames
 
 
-def _bundle_contracts(
+def _feature_contracts(
     config: Configuration,
     targets: tuple[TargetConfig, ...],
     contracts: dict[Path, str],
@@ -198,26 +198,26 @@ def _bundle_contracts(
 ) -> dict[str, Contracts]:
     result: dict[str, Contracts] = {}
     for target in targets:
-        if not target.include_bundles:
+        if not target.include_features:
             continue
-        names = list(target.include_bundles)
-        path = config.contracts / "bundles" / f"{target.name}.json"
+        names = list(target.include_features)
+        path = config.contracts / "features" / f"{target.name}.json"
         if app is None:
             require_regular_output(path)
             snapshot = json.loads(path.read_bytes()) if path.is_file() else {}
             if (
                 not isinstance(snapshot, dict)
-                or snapshot.get("bundles") != names
+                or snapshot.get("features") != names
                 or not isinstance(snapshot.get("documents"), dict)
             ):
                 raise GenerationError(
-                    "Run generate without --offline to export include-bundles "
+                    "Run generate without --offline to export include-features "
                     f"for target {target.name}"
                 )
         else:
-            selection = ContractSelection(bundles=tuple(names))
+            selection = ContractSelection(features=tuple(names))
             exported = export_contracts(app, selection=selection)
-            text = _json({"bundles": names, "documents": dict(exported.documents)})
+            text = _json({"features": names, "documents": dict(exported.documents)})
             contracts[path] = text
             snapshot = json.loads(text)
         result[target.name] = Contracts(documents=snapshot["documents"])

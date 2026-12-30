@@ -61,7 +61,7 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
         raise FeatureConfigurationError("Application description is unavailable")
     lifespans = tuple(
         FeatureLifespan.declared(feature.name, feature.lifespan)
-        for feature in composition.all_features
+        for feature in composition.features
         if feature.lifespan is not None
     )
     installed_routers = prepared.routers

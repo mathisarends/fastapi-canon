@@ -79,7 +79,7 @@ def test_for_test_can_disable_automatic_signaling() -> None:
         features=["trackers"], webrtc=None
     )
     assert isolated.all_integrations == ()
-    assert isolated.all_features[0].all_integrations == ()
+    assert isolated.features[0].all_integrations == ()
 
 
 def test_root_router_cannot_declare_webrtc_sessions() -> None:

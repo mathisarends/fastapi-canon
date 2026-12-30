@@ -13,7 +13,6 @@ APPLICATION_NAMES = {
     "Background",
     "Bearer",
     "BinaryBody",
-    "Bundle",
     "CanonResponse",
     "Application",
     "CookieAuth",

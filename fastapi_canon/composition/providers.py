@@ -43,12 +43,8 @@ def prepare_container(
     *,
     routers: tuple[APIRouter, ...],
 ) -> PreparedContainer:
-    reject_duplicate_contributions(
-        composition.all_features, "providers", "provider source"
-    )
-    materialized = materialize_providers(
-        flatten_provider_sources(composition.all_features)
-    )
+    reject_duplicate_contributions(composition.features, "providers", "provider source")
+    materialized = materialize_providers(flatten_provider_sources(composition.features))
     reject_duplicate_materialized_providers(materialized)
     providers = tuple(item.provider for item in materialized)
     owners: dict[DependencyKey, str] = {}
@@ -164,7 +160,7 @@ def integration_parts(
 ) -> tuple[tuple[str, object], ...]:
     kind = integration_kind(type(integration))
     parts: list[tuple[str, object]] = []
-    for feature in composition.all_features:
+    for feature in composition.features:
         parts.extend(
             (feature.name, part)
             for part in feature.all_integrations

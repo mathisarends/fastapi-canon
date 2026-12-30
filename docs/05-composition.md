@@ -40,19 +40,6 @@ Canon checks the result before the app starts.
 Name the service with `Service(name="shop-api", version="2.1")` to set the OpenAPI title
 and version. For another ASGI server or your own instance, call `app.build(FastAPI())`.
 
-## Bundles
-
-Group features to install, test or [export](22-contracts.md) them together:
-
-```python
-from fastapi_canon import Application, Bundle
-
-kernel = Bundle(name="kernel", features=[auth, users])
-sales = Bundle(name="sales", features=[orders, prices])
-application = Application(bundles=[kernel, sales], features=[health])
-test_app = application.for_test(bundles=[sales], features=[health]).build()
-```
-
 ## A shared prefix
 
 ```python

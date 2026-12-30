@@ -24,7 +24,6 @@ from .background import (
     GraceSeconds,
     Leadership,
 )
-from .bundle import Bundle
 from .feature import (
     ErrorOptions,
     Feature,
@@ -55,9 +54,7 @@ class Derivation:
 
 @dataclass(frozen=True, slots=True, init=False)
 class CompositionConfig:
-    bundles: tuple[Bundle, ...]
     features: tuple[Feature, ...]
-    all_features: tuple[Feature, ...] = field(init=False, repr=False)
     errors: ErrorOptions
     router_factory: Callable[[], APIRouter] | None
     websocket: WebSocket | None
@@ -106,14 +103,14 @@ def owned_routers(
     composition: CompositionConfig,
 ) -> tuple[tuple[Feature, APIRouter], ...]:
     owned: list[tuple[Feature, APIRouter]] = []
-    for feature in composition.all_features:
+    for feature in composition.features:
         owned.extend((feature, router) for router in feature.routers)
     shared = composition.shared_websocket
     if shared is not None:
         host = shared.features[0]
         owned.extend(
             (feature, shared.router)
-            for feature in composition.all_features
+            for feature in composition.features
             if feature.name == host
         )
     return tuple(owned)
@@ -228,7 +225,7 @@ def requested_integrations(
 
 def require_enabled_integrations(composition: CompositionConfig) -> None:
     enabled = enabled_kinds(composition.all_integrations)
-    for feature in composition.all_features:
+    for feature in composition.features:
         for part in feature.all_integrations:
             kind = part.integration
             if integration_kind(kind) in enabled:
@@ -241,7 +238,7 @@ def require_enabled_integrations(composition: CompositionConfig) -> None:
             )
     if composition.mcp is not None or composition.declared is not None:
         return
-    for feature in composition.all_features:
+    for feature in composition.features:
         if declares_mcp(feature.routers):
             raise IntegrationError(
                 "canon.integrations.E001",

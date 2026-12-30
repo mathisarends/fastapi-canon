@@ -249,8 +249,8 @@ _EXPLANATIONS = {
         ),
         (
             "Add a Router to routers= of an installed Feature or to include= of an "
-            "installed router. Add a Feature to Application or an installed Bundle. "
-            "Delete declarations you no longer need."
+            "installed router. Add a Feature to Application. Delete declarations you "
+            "no longer need."
         ),
         _DOCS + "23-checks-and-diagnostics.md#find-forgotten-routers-and-features",
     ),

@@ -13,14 +13,13 @@ from starlette.routing import Route
 
 from fastapi_canon import (
     Application,
-    Bundle,
     Feature,
     Router,
     WebSocket,
     export_contracts,
 )
 from fastapi_canon.contracts import ContractSelection
-from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
+from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 
 
@@ -154,31 +153,39 @@ def test_openapi_selection_keeps_only_tags_and_components_it_uses() -> None:
     assert "components" not in websocket_only
 
 
-def test_bundle_selection_tracks_the_installation_when_mounts_share_a_feature() -> None:
+def test_feature_names_select_every_mount_of_one_feature() -> None:
     feature = _websocket_feature("browser", "/ws", endpoint="control")
-    first = Bundle(name="tools", features=[feature])
-    second = Bundle(name="tools", features=[feature])
     app = FastAPI()
-    app.mount("/v1", Application(bundles=[first]).build(FastAPI()))
-    app.mount("/v2", Application(bundles=[second]).build(FastAPI()))
-    document = export_contracts(
-        app, selection=ContractSelection(bundles=(first,))
-    ).openrpc
+    app.mount("/v1", Application(features=[feature]).build(FastAPI()))
+    app.mount("/v2", Application(features=[feature]).build(FastAPI()))
+
+    selection = ContractSelection(features=("browser",), paths=("/v1/ws",))
+    document = export_contracts(app, selection=selection).openrpc
+
     assert document is not None
     assert document["servers"][0]["url"] == "{baseUrl}/v1/ws"
-    with pytest.raises(FeatureConfigurationError, match="Ambiguous bundle name"):
-        export_contracts(app, selection=ContractSelection(bundles=("tools",)))
 
 
-def test_installation_identity_includes_bundle_ownership() -> None:
-    feature = Feature(name="reports")
-    bundle = Bundle(name="analytics", features=[feature])
-    app = Application(bundles=[bundle]).build(FastAPI())
-    with pytest.raises(FeatureConfigurationError, match="different composition"):
-        Application(features=[feature]).build(app)
+@pytest.mark.parametrize(
+    ("name", "message"),
+    [
+        pytest.param("browser", "Several mounted applications", id="ambiguous"),
+        pytest.param(
+            "tools", "Unknown feature 'tools'; installed: 'browser'", id="unknown"
+        ),
+    ],
+)
+def test_feature_names_must_identify_one_feature(name: str, message: str) -> None:
+    app = FastAPI()
+    for prefix in ("/v1", "/v2"):
+        feature = _websocket_feature("browser", "/ws", endpoint="control")
+        app.mount(prefix, Application(features=[feature]).build(FastAPI()))
+
+    with pytest.raises(ConfigurationError, match=message):
+        export_contracts(app, selection=ContractSelection(features=(name,)))
 
 
-def test_bundle_and_feature_contracts_combine_before_path_filtering() -> None:
+def test_named_and_declared_features_combine_before_path_filtering() -> None:
     router = APIRouter()
 
     @router.get("/orders")
@@ -189,11 +196,11 @@ def test_bundle_and_feature_contracts_combine_before_path_filtering() -> None:
     async def prices() -> str:
         return "prices"
 
-    sales = Bundle(name="sales", features=[Feature(name="store", routers=[router])])
+    store = Feature(name="store", routers=[router])
     websocket = _websocket_feature("browser", "/ws", endpoint="control")
-    app = Application(bundles=[sales], features=[websocket]).build(FastAPI())
+    app = Application(features=[store, websocket]).build(FastAPI())
     selection = ContractSelection(
-        bundles=(sales,), features=(websocket,), paths=("/orders", "/ws")
+        features=("store", websocket), paths=("/orders", "/ws")
     )
     contracts = export_contracts(app, selection=selection)
     assert contracts.openapi is not None

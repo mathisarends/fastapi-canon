@@ -73,7 +73,7 @@ contracts = export_contracts(
 )
 ```
 
-Select [bundles](05-composition.md#bundles) with `ContractSelection(bundles=("sales",))` or paths:
+Select features by name with `ContractSelection(features=("browser_tunnel",))`, or paths:
 
 ```python
 selection = ContractSelection(paths=("/api/projects/{project_id}/ws",))
