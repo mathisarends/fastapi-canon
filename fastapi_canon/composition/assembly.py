@@ -111,7 +111,7 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
             *(router.lifespan_context for router in installed_routers),
         ),
         plan=BackgroundPlan(background, exits_on_failure=composition.is_worker),
-        runs_jobs=bool(background.groups) or background.leadership is not None,
+        runs_jobs=bool(background.groups),
         drains_sockets=serves_websockets((app.router,)),
     )
 

@@ -17,8 +17,6 @@ from .background import (
     DEFAULT_GRACE_SECONDS,
     Background,
     BackgroundPlan,
-    DeclaredLeadership,
-    Leadership,
     Option,
 )
 from .checks import check_process, prepare_composition
@@ -46,7 +44,6 @@ class Worker:
         *,
         features: Sequence[Feature] = (),
         background: Sequence[Background] = (),
-        leadership: DeclaredLeadership | None = None,
         grace_seconds: Option[float] = DEFAULT_GRACE_SECONDS,
         routers: Sequence[APIRouter] = (),
         logging: Logging | None = None,
@@ -58,9 +55,6 @@ class Worker:
         owner = f"worker {self.name!r} routers"
         probes = sequence_items(routers, owner, kind="APIRouter")
         self.routers = unique_instances(probes, APIRouter, owner)
-        self._leadership = (
-            None if leadership is None else Leadership(leadership, worker=self.name)
-        )
         self._application = Application(
             self._service,
             features=features,
@@ -82,7 +76,7 @@ class Worker:
 
     @property
     def composition(self) -> CompositionConfig:
-        return without_routes(self._application, leadership=self._leadership)
+        return without_routes(self._application)
 
     def override(self, *sources: OverrideSource) -> Worker:
         worker = copy(self)

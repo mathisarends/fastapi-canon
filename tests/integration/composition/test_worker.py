@@ -217,7 +217,6 @@ async def test_a_failed_listener_is_raised_after_an_orderly_shutdown() -> None:
 
 
 async def test_leadership_stops_jobs_before_releasing_the_lock() -> None:
-    jobs = Background()
     started = asyncio.Event()
     released = asyncio.Event()
     lost = asyncio.Event()
@@ -234,6 +233,8 @@ async def test_leadership_stops_jobs_before_releasing_the_lock() -> None:
             events.append("released")
             released.set()
 
+    jobs = Background(leadership=lock)
+
     @jobs.listener()
     async def run() -> None:
         started.set()
@@ -242,7 +243,7 @@ async def test_leadership_stops_jobs_before_releasing_the_lock() -> None:
         finally:
             events.append("stopped")
 
-    worker = Worker("leader", background=[jobs], leadership=lock)
+    worker = Worker("leader", background=[jobs])
     async with asyncio.timeout(4), running(worker):
         await started.wait()
         lost.set()

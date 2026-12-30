@@ -27,12 +27,9 @@ app = Application(
 )
 
 # shop/scheduler.py
+dispatch = Background(leadership=lock)
 scheduler = Worker(
-    "scheduler",
-    features=[orders, stock],
-    background=[dispatch],
-    leadership=lock,
-    logging=logs,
+    "scheduler", features=[orders, stock], background=[dispatch], logging=logs
 )
 ```
 
@@ -48,6 +45,7 @@ workers = ["shop.scheduler:scheduler"]
 | `fastapi-canon worker scheduler --app shop.app:app` | `fastapi-canon worker --app shop.scheduler:scheduler` |
 | `fastapi-canon run --composition shop.scheduler:scheduler` | `Worker("scheduler", ...)` and `fastapi-canon worker --app shop.scheduler:scheduler` |
 | `fastapi-canon check composition --composition shop.app:composition` | `fastapi-canon check composition --app shop.api:app` |
+| `Worker(..., leadership=lock)` | `Background(leadership=lock)` on every group that needs one leader |
 | `composition.worker("scheduler")` in tests | `running(scheduler)`, or `scheduler.build()` for probes |
 | `composition.build(app, grace_seconds=10)` | `Application(..., grace_seconds=10)` |
 | `uvicorn shop.app:app` with `app = composition.build(FastAPI())` | `fastapi-canon serve --app shop.api:app`, or keep `.build()` |
@@ -63,6 +61,9 @@ reports all three.
 
 `Application("shop-api")` sets the OpenAPI title unless you pass your own FastAPI app.
 Regenerate clients with `fastapi-canon generate` after the title or version changes.
+
+Background groups without `leadership=` run on every instance of a worker. Keep the lock
+on groups whose jobs must not run twice. Groups that name the same lock share one term.
 
 List features directly instead of grouping them in a `Bundle`:
 
@@ -92,6 +93,8 @@ string out of logs.
   `fastapi-canon serve --app shop.api:app`. Its `Service` sets the OpenAPI title and version.
 - Test a [worker](docs/13-background.md#check-and-test-every-process) with
   `running(worker)`. A failed listener raises its exception.
+- Elect a leader for single [background groups](docs/13-background.md#run-one-leader)
+  with `Background(leadership=lock)`, also in an `Application`.
 - Read [cookies and API keys](docs/15-authentication.md#read-a-cookie-or-api-key)
   with `CookieAuth` and `ApiKeyHeader`. Use `ref(Settings).field` for their names.
 - Read binary downloads as they arrive with [`.stream()`](docs/08-file-transfers.md#read-a-download-while-it-arrives)

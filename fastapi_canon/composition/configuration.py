@@ -22,7 +22,6 @@ from .background import (
     Background,
     BackgroundRun,
     GraceSeconds,
-    Leadership,
 )
 from .feature import (
     ErrorOptions,
@@ -49,7 +48,6 @@ class Derivation:
     overrides: tuple[OverrideSource, ...] = ()
     declared: CompositionConfig | None = field(default=None, repr=False, compare=False)
     worker: bool = False
-    leadership: Leadership | None = None
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -152,7 +150,6 @@ def background_run(
     return BackgroundRun(
         composition.background if background else (),
         composition.grace_seconds,
-        composition._derivation.leadership,
     )
 
 
@@ -164,13 +161,12 @@ def declared_background(
 
 
 def without_routes[CompositionT: CompositionConfig](
-    composition: CompositionT, *, leadership: Leadership | None
+    composition: CompositionT,
 ) -> CompositionT:
     derivation = replace(
         composition._derivation,
         declared=composition,
         worker=True,
-        leadership=leadership,
     )
     return replace(
         composition,

@@ -29,7 +29,6 @@ scheduler = Worker(
     "scheduler",
     features=[orders, stock],
     background=[dispatch, reaper],
-    leadership=scheduler_lock,
     logging=logs,
 )
 ```
@@ -41,7 +40,6 @@ fastapi-canon worker --app shop.scheduler:scheduler
 | Option | Effect |
 | --- | --- |
 | `logging=`, `database=`, `telemetry=`, `integrations=` | As on `Application`, for this process |
-| `leadership=` | [Run one leader](#run-one-leader) |
 | `grace_seconds=` | Seconds to drain (default 5), [field or callable](#read-options-from-settings) |
 | `routers=[probes]` | Serve only these routes with `--port 8001`. Needs `fastapi-canon[server]`. |
 
@@ -81,22 +79,24 @@ The block raises the exception of a failed listener.
 
 ## Run one leader
 
-Use an async context manager for `leadership=`.
-
 ```python
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi_canon import Inject, Lost
+from fastapi_canon import Background, Inject, Lost
 
 
 @asynccontextmanager
 async def scheduler_lock(locks: Inject[Locks]) -> AsyncIterator[Lost]:
     async with locks.hold("scheduler") as lock:
         yield lock.wait_until_lost
+
+
+dispatch = Background(leadership=scheduler_lock)
 ```
 
-When the yielded call returns or raises, drain jobs before reacquiring the lock.
+Groups with the same `leadership=` share one lock. Groups without it run on every
+instance. When the yielded call returns or raises, jobs drain before the next attempt.
 
 ## Declare a handler
 
