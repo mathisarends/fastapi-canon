@@ -2,7 +2,7 @@
 
 ## Enable OpenTelemetry
 
-[Add `Telemetry`](../10-observability.md) to `Composition` to trace all WebSockets. Configure one
+[Add `Telemetry`](../10-observability.md) to `Application` to trace all WebSockets. Configure one
 connection with `middleware=`:
 
 ```python

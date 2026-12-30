@@ -8,7 +8,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Application, Feature
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integrations import Database
 
@@ -62,7 +62,7 @@ def features() -> list[Feature]:
 async def test_original_mappings_join_across_flattened_schemas(
     features: list[Feature],
 ) -> None:
-    composition = Composition(
+    composition = Application(
         features=features,
         database=Database.for_test(flatten_schemas=True),
     )
@@ -108,7 +108,7 @@ async def test_original_mappings_join_across_flattened_schemas(
 async def test_flattened_foreign_keys_are_enforced(
     features: list[Feature], model: type[Order] | type[Line], keys: dict[str, int]
 ) -> None:
-    composition = Composition(
+    composition = Application(
         features=features,
         database=Database.for_test(flatten_schemas=True),
     )
@@ -134,7 +134,7 @@ def test_flattening_reports_both_tables_and_their_owners(
     schema: str | None, name: str
 ) -> None:
     other = Table(name, MetaData(), Column("id", Integer), schema=schema)
-    composition = Composition(
+    composition = Application(
         features=[
             Feature(name="accounts", tables=[User]),
             Feature(name="checkout", tables=[Order]),
@@ -151,7 +151,7 @@ def test_flattening_reports_both_tables_and_their_owners(
 
 def test_flattening_cannot_substitute_a_target_from_another_schema() -> None:
     other = Table("products", MetaData(), Column("id", Integer), schema="warehouse")
-    composition = Composition(
+    composition = Application(
         features=[
             Feature(name="accounts", tables=[User]),
             Feature(name="warehouse", tables=[other]),

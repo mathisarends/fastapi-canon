@@ -10,8 +10,8 @@ from fastapi.testclient import TestClient
 from fastapi.utils import generate_unique_id
 
 from fastapi_canon import (
+    Application,
     CanonResponse,
-    Composition,
     Error,
     Feature,
 )
@@ -107,7 +107,7 @@ def test_auto_registration_preserves_inheritance_and_operation_local_errors() ->
     router.post(
         "/tasks/completion", operation_id="tasks.complete", raises=[SESSION_NOT_FOUND]
     )(lambda: None)
-    app = Composition(features=[Feature(name="tasks", routers=[router])]).build(
+    app = Application(features=[Feature(name="tasks", routers=[router])]).build(
         FastAPI()
     )
     paths = app.openapi()["paths"]

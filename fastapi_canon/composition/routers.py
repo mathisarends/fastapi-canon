@@ -30,7 +30,7 @@ def validate_root_router(router: APIRouter) -> None:
     )
     if sockets is not None and sockets.owned is not None:
         raise FeatureConfigurationError(
-            "router_factory cannot own a WebSocket. Use Composition(websocket=...) "
+            "router_factory cannot own a WebSocket. Use Application(websocket=...) "
             "or declare the connection on a feature router."
         )
     has_mcp = isinstance(router, HttpRouter) and router.mcp.operations

@@ -11,7 +11,7 @@ from starlette.testclient import WebSocketDenialResponse
 from starlette.websockets import WebSocketDisconnect
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     Feature,
     Inject,
@@ -96,7 +96,7 @@ def test_authentication_declares_its_further_failures_on_every_transport() -> No
     async def live(socket: Inject[Socket]) -> None:
         await socket.send("ready")
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="accounts", routers=[public, private])]
     ).build(FastAPI())
     with TestClient(app) as client:
@@ -222,7 +222,7 @@ def test_mixed_router_shares_identity_and_releases_gate_resources_before_serving
         lifecycle.append("serving")
         await socket.send(user.name)
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="projects", routers=[router], providers=[Access])]
     ).build(FastAPI())
     with TestClient(app) as client:
@@ -337,7 +337,7 @@ def test_websocket_preflight_sees_injections_used_only_for_stream_admission() ->
     async def changes(project_id: int) -> AsyncIterator[int]:
         yield project_id
 
-    composition = Composition(features=[Feature(name="projects", routers=[router])])
+    composition = Application(features=[Feature(name="projects", routers=[router])])
     [issue] = composition.check(FastAPI()).issues
     assert issue.code == "canon.providers.E002"
     assert "Account" in issue.message
@@ -438,7 +438,7 @@ def test_websocket_service_and_stream_reuse_one_authenticated_account(
         assert service.actor is user is logins[-1]
         yield user.name
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="test", routers=[router], providers=[services])]
     ).build(FastAPI())
     with TestClient(app) as client:
@@ -532,7 +532,7 @@ def test_expired_login_is_denied_before_accept_without_changing_http() -> None:
 
 
 def _app(router: Router) -> FastAPI:
-    return Composition(features=[Feature(name="projects", routers=[router])]).build(
+    return Application(features=[Feature(name="projects", routers=[router])]).build(
         FastAPI()
     )
 
@@ -621,7 +621,7 @@ def test_gate_reads_connection_path_from_outer_router(parent: bool) -> None:
     prefix = "/projects/{project_id}"
     root = Router(prefix=prefix, include=[router]) if parent else router
     feature = Feature(name="projects", routers=[root])
-    app = Composition(features=[feature], prefix="" if parent else prefix).build(
+    app = Application(features=[feature], prefix="" if parent else prefix).build(
         FastAPI()
     )
     with TestClient(app, headers={"cookie": "access=alice"}) as client:

@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Feature,
     Router,
     WebSocket,
@@ -29,7 +29,7 @@ async def run(
     return SearchResult(items=[])
 
 
-app = Composition(
+app = Application(
     features=[Feature(name="search", routers=[search])],
     websocket=WebSocket(version=3),
 ).build(FastAPI(title="Search API"))

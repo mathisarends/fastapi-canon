@@ -8,7 +8,7 @@ from fastapi import APIRouter, FastAPI
 from fastapi.testclient import TestClient
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     ErrorOptions,
     Feature,
@@ -74,7 +74,7 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
             name="drafts",
             routers=[router(path) for router, path in zip(routers, paths, strict=True)],
         )
-        app = Composition(features=[drafts]).build(FastAPI())
+        app = Application(features=[drafts]).build(FastAPI())
         document = export_contracts(app).openrpc
         assert document is not None
         return document
@@ -145,7 +145,7 @@ def test_export_matches_registered_http_sse_and_websocket_paths() -> None:
     parent.include_router(websocket)
     parent.include_router(http)
     tunnel = Feature(name="tunnel", routers=[parent])
-    app = Composition(prefix="/api/v1", features=[tunnel]).build(
+    app = Application(prefix="/api/v1", features=[tunnel]).build(
         FastAPI(title="Browser tunnel")
     )
     prefix = "/api/v1/projects/{projectId}/sessions/{sessionId}"
@@ -198,7 +198,7 @@ def test_export_omits_websockets_that_are_not_installed() -> None:
 
     installed = Feature(name="public", routers=[public])
     omitted = Feature(name="private", routers=[private])
-    app = Composition(prefix="/api", features=[installed]).build(FastAPI())
+    app = Application(prefix="/api", features=[installed]).build(FastAPI())
 
     document = export_contracts(app, kinds=["openrpc"]).openrpc
 
@@ -216,7 +216,7 @@ def test_export_reads_mounted_subapplications() -> None:
         return None
 
     custom = Feature(name="custom", routers=[routes])
-    child = Composition(prefix="/v1", features=[custom]).build(FastAPI())
+    child = Application(prefix="/v1", features=[custom]).build(FastAPI())
     app = FastAPI()
     app.mount("/backend", child)
 
@@ -246,7 +246,7 @@ def test_export_disambiguates_default_websocket_names_using_mount_prefixes() -> 
         mount.include_router(router)
         mounts.append(mount)
 
-    app = Composition(features=[Feature(name="probes", routers=mounts)]).build(
+    app = Application(features=[Feature(name="probes", routers=mounts)]).build(
         FastAPI()
     )
     document = export_contracts(app, kinds=["openrpc"]).openrpc
@@ -271,7 +271,7 @@ def test_export_rejects_ambiguous_multiple_mounts_with_both_paths() -> None:
     mounts = [APIRouter(prefix="/v1"), APIRouter(prefix="/v2")]
     for mount in mounts:
         mount.include_router(router)
-    app = Composition(features=[Feature(name="jobs", routers=mounts)]).build(FastAPI())
+    app = Application(features=[Feature(name="jobs", routers=mounts)]).build(FastAPI())
 
     with pytest.raises(ProtocolDefinitionError, match="'/v1/ws' and '/v2/ws'"):
         export_contracts(app, kinds=["openrpc"])
@@ -288,7 +288,7 @@ def test_export_never_enters_lifespan_and_absent_transports_are_none() -> None:
         raise AssertionError("Runtime must not start during contract export")
         yield
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="runtime", providers=[RuntimeProvider])]
     ).build(FastAPI(lifespan=lifespan))
     contracts = export_contracts(app)
@@ -319,7 +319,7 @@ def test_export_preserves_raw_sockets_and_composed_error_catalog(
         await socket.close()
 
     feature = Feature(name="browser", routers=[routes])
-    app = Composition(
+    app = Application(
         features=[feature],
         errors=ErrorOptions(type_base="https://api.example.test/problems"),
     ).build(FastAPI())

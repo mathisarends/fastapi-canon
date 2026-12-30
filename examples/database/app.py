@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon import Application, Feature, Inject, Router
 from fastapi_canon.integrations import Database
 
 from .config import database_url
@@ -54,7 +54,7 @@ async def create_item(item: Item, create: Inject[CreateItem]) -> Item:
     return await create(item)
 
 
-composition = Composition(
+composition = Application(
     features=[
         Feature(
             name="items",

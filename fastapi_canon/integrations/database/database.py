@@ -207,7 +207,7 @@ def table_rows(target: Database | FastAPI) -> tuple[TableInfo, ...]:
     )
     if tables is None:
         raise ConfigurationError(
-            "Target an application or factory whose Composition enables one Database"
+            "Target an Application or a factory that enables one Database"
         )
     if not tables:
         raise ConfigurationError(

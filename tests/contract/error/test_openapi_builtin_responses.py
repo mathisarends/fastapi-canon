@@ -7,7 +7,7 @@ from jsonschema import Draft202012Validator
 from openapi_spec_validator import validate
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Error, ErrorOptions, Feature, Router
+from fastapi_canon import Application, Error, ErrorOptions, Feature, Router
 
 
 class FirstFailure(Exception):
@@ -52,7 +52,7 @@ def test_builtin_problem_mapping_matches_runtime_discriminator(
             raise FirstFailure
         raise RuntimeError("Private failure")
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="items", routers=[router])],
         errors=ErrorOptions(type_base="https://example.com/problems"),
     ).build(FastAPI())

@@ -5,7 +5,7 @@ from typing import Annotated
 
 from fastapi import FastAPI, Query
 
-from fastapi_canon import Composition, Feature, Inject, Router, gate
+from fastapi_canon import Application, Feature, Inject, Router, gate
 from fastapi_canon.websockets import Socket, SocketProtocol
 
 router = Router(namespace="sessions")
@@ -45,7 +45,7 @@ async def chat(room: str, socket: Inject[Socket], voice: Inject[Voice]) -> None:
 
 
 sessions = Feature(name="sessions", routers=[router])
-app = Composition(features=[sessions]).build(FastAPI())
+app = Application(features=[sessions]).build(FastAPI())
 
 
 stream = Router(namespace="screen")
@@ -82,4 +82,4 @@ async def snapshots(room: str, snapshot: Inject[Snapshot]) -> AsyncIterator[byte
 
 
 screen = Feature(name="screen", routers=[stream])
-mixed = Composition(features=[sessions, screen]).build(FastAPI())
+mixed = Application(features=[sessions, screen]).build(FastAPI())

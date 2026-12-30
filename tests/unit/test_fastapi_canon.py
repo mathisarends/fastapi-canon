@@ -14,7 +14,7 @@ APPLICATION_NAMES = {
     "BinaryBody",
     "Bundle",
     "CanonResponse",
-    "Composition",
+    "Application",
     "Error",
     "ErrorOptions",
     "Event",
@@ -106,9 +106,9 @@ def test_default_lifespan_does_not_load_logging_processors() -> None:
             "-c",
             "import asyncio, sys\n"
             "from fastapi import FastAPI\n"
-            "from fastapi_canon import Composition\n"
+            "from fastapi_canon import Application\n"
             "async def start():\n"
-            "    app = Composition().build(FastAPI())\n"
+            "    app = Application().build(FastAPI())\n"
             "    async with app.router.lifespan_context(app):\n"
             "        assert 'structlog' not in sys.modules\n"
             "asyncio.run(start())",

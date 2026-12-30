@@ -11,7 +11,7 @@ import pytest
 from fastapi import Depends, FastAPI
 
 import fastapi_canon.websockets.sessions as sessions_module
-from fastapi_canon import Composition, Error, Feature, Inject, Router, WebSocket, gate
+from fastapi_canon import Application, Error, Feature, Inject, Router, WebSocket, gate
 from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets import (
@@ -1050,7 +1050,7 @@ async def test_documented_shared_capacity_releases_worker_permits(end):
             raise InvalidParamsError(message="controlled failure")
 
         feature = Feature(name="shared", routers=[router])
-        app = TrackedApp(Composition(features=[feature]).build(FastAPI()))
+        app = TrackedApp(Application(features=[feature]).build(FastAPI()))
         async with InMemorySocketFactory(app) as factory, released(release):
             for i in (1, 2):
                 client = await factory("ws://test/ws")
@@ -1206,7 +1206,7 @@ def session_app(**error):
         namespace="sessions", websocket=WebSocket("/ws", requires=open_session)
     )
     feature = Feature(name="sessions", routers=[sessions])
-    return Composition(features=[feature]).build(FastAPI())
+    return Application(features=[feature]).build(FastAPI())
 
 
 @pytest.mark.parametrize(

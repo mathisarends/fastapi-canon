@@ -10,7 +10,7 @@ from starlette.requests import HTTPConnection
 from starlette.testclient import WebSocketDenialResponse
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     Feature,
     Gate,
@@ -404,8 +404,8 @@ def _call(socket: Any, request_id: int, method: str, **params: object) -> Any:
     return reply
 
 
-def _composition(router: Router, *, providers: Any = (Services,)) -> Composition:
-    return Composition(
+def _composition(router: Router, *, providers: Any = (Services,)) -> Application:
+    return Application(
         features=[Feature(name="projects", routers=[router], providers=providers)]
     )
 

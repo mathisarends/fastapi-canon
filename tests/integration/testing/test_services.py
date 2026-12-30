@@ -9,7 +9,7 @@ from httpx import ASGITransport, AsyncClient
 from starlette.requests import HTTPConnection
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     Feature,
     Inject,
@@ -102,7 +102,7 @@ async def ticking(clock: Inject[Clock]) -> AsyncIterator[None]:
         clock.events.append("stopped")
 
 
-composition = Composition(
+composition = Application(
     features=[
         Feature(
             name="orders",

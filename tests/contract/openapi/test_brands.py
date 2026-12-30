@@ -5,7 +5,7 @@ import pytest
 from fastapi import FastAPI, Query
 from pydantic import BaseModel, Field, RootModel
 
-from fastapi_canon import Composition, Feature, Router, export_contracts
+from fastapi_canon import Application, Feature, Router, export_contracts
 from fastapi_canon.codegen.openapi import validate_contract
 from fastapi_canon.errors import ConfigurationError
 from tests.fixtures.app_sdk_ids import TaskId, app
@@ -111,7 +111,7 @@ def test_generic_dataclass_keeps_its_type_arguments_per_use() -> None:
     async def latest() -> Envelope[TaskId]:
         return Envelope(TaskId(42), [None])
 
-    api = Composition(features=[Feature(name="ids", routers=[router])]).build(FastAPI())
+    api = Application(features=[Feature(name="ids", routers=[router])]).build(FastAPI())
     documents = export_contracts(api).documents
     assert set(documents) == {"openapi", "openrpc"}
     operation = documents["openapi"]["paths"]["/ids"]["post"]
@@ -169,7 +169,7 @@ def test_recursive_dataclass_uses_directional_field_aliases() -> None:
     async def mirror(node: Node) -> Node:
         return node
 
-    api = Composition(features=[Feature(name="tree", routers=[router])]).build(
+    api = Application(features=[Feature(name="tree", routers=[router])]).build(
         FastAPI()
     )
     documents = export_contracts(api).documents
@@ -214,7 +214,7 @@ def test_distinct_declarations_cannot_share_a_brand_across_transports() -> None:
     async def create() -> other:
         return other(2)
 
-    api = Composition(features=[Feature(name="tasks", routers=[router])]).build(
+    api = Application(features=[Feature(name="tasks", routers=[router])]).build(
         FastAPI()
     )
     with pytest.raises(ConfigurationError, match="TaskId"):

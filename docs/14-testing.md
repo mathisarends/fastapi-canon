@@ -4,9 +4,9 @@ Export `composition` next to `app`, so tests can derive their own app from it:
 
 ```python
 from fastapi import FastAPI
-from fastapi_canon import Composition
+from fastapi_canon import Application
 
-composition = Composition(features=[orders, health], database=database)
+composition = Application(features=[orders, health], database=database)
 app = composition.build(FastAPI())
 ```
 
@@ -79,7 +79,7 @@ Call `.override(...)` with providers or gate results. Each call returns a copy
 and keeps earlier replacements.
 
 ```python
-base = Composition(features=[projects]).override(FakeClockProvider)
+base = Application(features=[projects]).override(FakeClockProvider)
 
 
 def test_lists_projects() -> None:

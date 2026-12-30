@@ -408,7 +408,7 @@ def _opener(
         return sdk
     if service is None:
         raise FeatureConfigurationError(
-            "this Telemetry sdk takes the Service; pass service= to Composition"
+            "this Telemetry sdk takes the Service; pass service= to Application"
         )
     return partial(sdk, service)
 
@@ -452,5 +452,5 @@ def _reject_reserved_binding(providers: tuple[Provider, ...]) -> None:
             )
         ):
             raise FeatureConfigurationError(
-                "Telemetry is reserved by Composition; remove the custom binding"
+                "Telemetry is reserved by Application; remove the custom binding"
             )

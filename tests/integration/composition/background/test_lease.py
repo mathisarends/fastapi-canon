@@ -9,7 +9,7 @@ import pytest
 from dishka import Provider, Scope
 from fastapi import FastAPI
 
-from fastapi_canon import Background, Composition, Feature, Inject, Lease
+from fastapi_canon import Application, Background, Feature, Inject, Lease
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.integrations import Logging
 
@@ -60,7 +60,7 @@ async def test_renewals_outlive_the_ttl_and_a_failed_attempt() -> None:
         finished.set()
 
     feature = Feature(name="reports", providers=[provider])
-    app = Composition(features=[feature], background=[background]).build(FastAPI())
+    app = Application(features=[feature], background=[background]).build(FastAPI())
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         await finished.wait()
     assert queue.settled == [("report", "done")]
@@ -83,7 +83,7 @@ async def test_refused_renewal_cancels_the_item_and_claims_the_next(
             await asyncio.Event().wait()
         finished.set()
 
-    app = Composition(
+    app = Application(
         service="reports", background=[background], logging=Logging()
     ).build(FastAPI())
     async with asyncio.timeout(3), app.router.lifespan_context(app):
@@ -131,7 +131,7 @@ async def test_item_is_cancelled_once_the_ttl_passes_without_a_renewal(
         finally:
             cancelled.set()
 
-    app = Composition(background=[background]).build(FastAPI())
+    app = Application(background=[background]).build(FastAPI())
     with caplog.at_level(logging.WARNING):
         async with asyncio.timeout(3), app.router.lifespan_context(app):
             await cancelled.wait()
@@ -157,7 +157,7 @@ async def test_hanging_renewal_is_abandoned_and_retried() -> None:
     async def build(item: str) -> None:
         await retried.wait()
 
-    app = Composition(background=[background]).build(FastAPI())
+    app = Application(background=[background]).build(FastAPI())
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await queue.changed.wait()
     assert queue.settled == [("report", "done")]
@@ -189,7 +189,7 @@ async def test_item_is_cancelled_before_the_ttl_of_its_claim_ends(
             times.append(loop.time())
             cancelled.set()
 
-    app = Composition(background=[background]).build(FastAPI())
+    app = Application(background=[background]).build(FastAPI())
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         await cancelled.wait()
     claimed_at, cancelled_at = times
@@ -219,7 +219,7 @@ async def test_claim_that_waits_longer_than_the_ttl_is_renewed_at_once() -> None
         await renewed.wait()
         finished.set()
 
-    app = Composition(background=[background]).build(FastAPI())
+    app = Application(background=[background]).build(FastAPI())
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await finished.wait()
 
@@ -248,7 +248,7 @@ async def test_source_sees_a_cancellation_however_the_handler_reacts(
             if error is not None:
                 raise error from None
 
-    app = Composition(background=[background]).build(FastAPI())
+    app = Application(background=[background]).build(FastAPI())
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await queue.changed.wait()
     assert queue.settled == [("stale", "cancelled")]
@@ -270,7 +270,7 @@ async def test_shutdown_renews_until_the_current_item_is_finished() -> None:
         started.set()
         await renewed.wait()
 
-    app = Composition(background=[background]).build(FastAPI())
+    app = Application(background=[background]).build(FastAPI())
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         await started.wait()
         stopping.set()
@@ -292,7 +292,7 @@ async def test_timeout_inside_the_handler_fails_the_item() -> None:
                 await asyncio.Event().wait()
         finished.set()
 
-    app = Composition(background=[background]).build(FastAPI())
+    app = Application(background=[background]).build(FastAPI())
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await finished.wait()
     assert queue.settled == [("slow", "failed"), ("next", "done")]
@@ -332,7 +332,7 @@ async def test_ttl_setting_of_none_turns_the_consumer_off() -> None:
         ready.set()
 
     feature = Feature(name="reports", providers=[provider])
-    app = Composition(features=[feature], background=[background]).build(FastAPI())
+    app = Application(features=[feature], background=[background]).build(FastAPI())
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await ready.wait()
 
@@ -351,7 +351,7 @@ def test_renewal_dependencies_are_checked_before_startup() -> None:
         pass
 
     with pytest.raises(FeatureConfigurationError, match=r"lease .*renew.*Queue"):
-        Composition(background=[background]).build(FastAPI())
+        Application(background=[background]).build(FastAPI())
 
 
 @pytest.mark.parametrize("seconds", [0, -1, float("nan"), float("inf"), True])

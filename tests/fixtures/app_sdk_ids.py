@@ -6,7 +6,7 @@ from uuid import UUID
 from fastapi import FastAPI, Header, Query
 from pydantic import BaseModel, Field
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 
 TaskId = NewType("TaskId", int)
 UserId = NewType("UserId", int)
@@ -132,7 +132,7 @@ async def echo(message: TaskId) -> TaskId:
     return message
 
 
-app = Composition(features=[Feature(name="tasks", routers=[tasks])]).build(FastAPI())
+app = Application(features=[Feature(name="tasks", routers=[tasks])]).build(FastAPI())
 
 ChannelId = NewType("ChannelId", str)
 channels = Router(namespace="channels")
@@ -143,7 +143,7 @@ async def current() -> ChannelId:
     return ChannelId("main")
 
 
-only = Composition(features=[Feature(name="channels", routers=[channels])]).build(
+only = Application(features=[Feature(name="channels", routers=[channels])]).build(
     FastAPI()
 )
 
@@ -160,6 +160,6 @@ async def pair() -> tuple[TaskId, UserId]:
     return TaskId(1), UserId(7)
 
 
-ambiguous = Composition(features=[Feature(name="mixed", routers=[mixed])]).build(
+ambiguous = Application(features=[Feature(name="mixed", routers=[mixed])]).build(
     FastAPI()
 )

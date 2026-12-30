@@ -49,7 +49,7 @@ routes, including authentication, middleware and Dishka scopes:
 
 ```python
 from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 from fastapi_canon.testing import WebSocketTestClient
 
 system = Router(namespace="system")
@@ -61,7 +61,7 @@ async def ping() -> str:
 
 
 feature = Feature(name="system", routers=[system])
-app = Composition(features=[feature]).build(FastAPI())
+app = Application(features=[feature]).build(FastAPI())
 
 
 async def check_ping() -> None:

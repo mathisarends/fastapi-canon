@@ -18,8 +18,8 @@ from httpx import ASGITransport, AsyncClient
 from starlette.requests import HTTPConnection
 
 from fastapi_canon import (
+    Application,
     Background,
-    Composition,
     Error,
     Feature,
     Inject,
@@ -119,7 +119,7 @@ def test_overlapping_streams_open_fresh_scopes_with_their_own_actor() -> None:
         assert second.resource.closed
         yield name
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="events", routers=[router], providers=[Services])]
     ).build(FastAPI())
 
@@ -163,7 +163,7 @@ async def test_scoped_worker_uses_the_overridden_use_case() -> None:
     replacement = Provider(scope=Scope.REQUEST)
     replacement.provide(Replacement, provides=Read)
     feature = Feature(name="jobs", providers=[services])
-    composition = Composition(features=[feature], background=[background])
+    composition = Application(features=[feature], background=[background])
     app = composition.override(replacement).build(FastAPI())
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         await finished.wait()
@@ -195,7 +195,7 @@ async def test_scoped_alias_respects_explicit_component_bindings(
     providers = [services, named]
     if not override:
         providers.append(CustomScope())
-    composition = Composition(features=[Feature(name="jobs", providers=providers)])
+    composition = Application(features=[Feature(name="jobs", providers=providers)])
     if override:
         composition = composition.override(CustomScope)
     async with composition.container() as container:
@@ -237,7 +237,7 @@ def test_scoped_worker_rejects_unavailable_use_cases(binding: str) -> None:
 
     feature = Feature(name="jobs", providers=[services])
     with pytest.raises(FeatureConfigurationError, match=r"listen.*APP"):
-        Composition(features=[feature], background=[background]).build(FastAPI())
+        Application(features=[feature], background=[background]).build(FastAPI())
 
 
 def test_scoped_resolves_a_service_without_calling_it() -> None:
@@ -255,7 +255,7 @@ def test_scoped_resolves_a_service_without_calling_it() -> None:
     services = Provider(scope=Scope.REQUEST)
     services.provide(Read)
     feature = Feature(name="reads", routers=[router], providers=[services])
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build(FastAPI())
     with TestClient(app) as client:
         assert client.get("/read").json() == "sync"
 
@@ -304,7 +304,7 @@ async def test_scoped_calls_have_independent_resources_and_close_before_return()
     feature = Feature(name="jobs", providers=[provider])
     async with (
         asyncio.timeout(5),
-        Composition(features=[feature]).container() as container,
+        Application(features=[feature]).container() as container,
     ):
         worker = await container.get(Worker)
         first, second = await asyncio.gather(worker.run(1), worker.run(2))
@@ -402,7 +402,7 @@ async def test_routes_declared_before_build_share_the_request_scope() -> None:
         return resource.closed
 
     app.include_router(included)
-    Composition(features=[Feature(name="resources", providers=[Resources()])]).build(
+    Application(features=[Feature(name="resources", providers=[Resources()])]).build(
         app
     )
 
@@ -472,7 +472,7 @@ def test_websocket_short_scopes_share_only_the_current_session() -> None:
         async with reads.open() as another, worker.reads.open() as nested:
             return [*observed, await another(), await nested()]
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="chat", routers=[router], providers=[Resources])]
     ).build(FastAPI())
     request = {"jsonrpc": "2.0", "id": 1, "method": "identify"}
@@ -514,7 +514,7 @@ def test_parallel_calls_share_one_session_service() -> None:
     async def show(cart: Inject[Cart]) -> list[str]:
         return cart.items
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="cart", routers=[router], providers=[carts])]
     ).build(FastAPI())
     calls = [
@@ -582,7 +582,7 @@ def test_parallel_scopes_share_one_session_service(path: str) -> None:
         await compare(scopes)
         yield Viewer()
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="cart", routers=[router], providers=[carts])]
     ).build(FastAPI())
     with TestClient(app) as client, client.websocket_connect(path) as socket:

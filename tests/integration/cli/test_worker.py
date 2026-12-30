@@ -19,7 +19,7 @@ _MODULE = dedent(
 
     from fastapi import APIRouter, FastAPI
 
-    from fastapi_canon import Background, Composition, Feature, Worker
+    from fastapi_canon import Background, Application, Feature, Worker
     from fastapi_canon.integrations import Logging, Redaction
 
     failing, busy = Background(), Background()
@@ -68,7 +68,7 @@ _MODULE = dedent(
         return status
 
 
-    composition = Composition(
+    composition = Application(
         service="api",
         logging=Logging(
             stream="stderr",
@@ -240,7 +240,7 @@ def test_run_loads_only_the_selected_composition(
         import sys
         from contextlib import asynccontextmanager
         from fastapi import FastAPI
-        from fastapi_canon import Background, Composition, Feature
+        from fastapi_canon import Background, Application, Feature
         from fastapi_canon.integrations import Logging
 
         def observe(frame, event, arg):
@@ -265,7 +265,7 @@ def test_run_loads_only_the_selected_composition(
             finally:
                 print("closed")
 
-        scheduler = Composition(
+        scheduler = Application(
             service="scheduler",
             background=[jobs],
             features=[Feature(name="queue", lifespan=startup)],

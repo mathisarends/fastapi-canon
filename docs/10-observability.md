@@ -9,7 +9,7 @@ Trace requests, services and queries with OpenTelemetry. For logs, see
 from fastapi_canon.integrations import Logging, Telemetry
 from fastapi_canon.integrations.opentelemetry import console
 
-app = Composition(
+app = Application(
     service="projects",
     features=[projects],
     background=[jobs],
@@ -60,7 +60,7 @@ tasks = Feature(
         Instrumentation(TaskService, expected=[CacheMiss]),
     ],
 )
-app = Composition(
+app = Application(
     service="tasks",
     features=[tasks],
     telemetry=Telemetry(sdk=console()),
@@ -98,7 +98,7 @@ OTEL_METRICS_EXPORTER=otlp
 from fastapi_canon.integrations import Telemetry
 from fastapi_canon.integrations.opentelemetry import otlp
 
-composition = Composition(service="tasks", telemetry=Telemetry())
+composition = Application(service="tasks", telemetry=Telemetry())
 
 # Or set the collector base URL in code.
 telemetry = Telemetry(sdk=otlp(endpoint="http://collector:4318"))

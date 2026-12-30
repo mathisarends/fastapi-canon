@@ -6,7 +6,7 @@ from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon import Application, Feature, Inject, Router
 
 
 class Counter:
@@ -76,7 +76,7 @@ def create_app() -> FastAPI:
         return IncrementResult(value=increment_counter())
 
     feature = Feature(name="counter", routers=[router], providers=[StackProvider])
-    composition = Composition(features=(feature,))
+    composition = Application(features=(feature,))
     return composition.build(FastAPI(title="Canon stack example"))
 
 

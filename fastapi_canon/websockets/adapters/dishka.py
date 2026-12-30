@@ -65,9 +65,9 @@ async def application_options(websocket: WebSocket) -> ServeOptions:
     container = getattr(websocket.app.state, "dishka_container", None)
     if container is None:
         raise ContainerUnavailableError(
-            f"The WebSocket at {websocket.url.path!r} needs a Composition. "
+            f"The WebSocket at {websocket.url.path!r} needs an Application. "
             "Declare its router or socket in a Feature and call "
-            "Composition(features=[...]).build(app)."
+            "Application(features=[...]).build(app)."
         )
     gates = gate_scope(websocket)
     drain = await container.get(Drain)

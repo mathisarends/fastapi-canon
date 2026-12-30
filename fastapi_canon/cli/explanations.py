@@ -249,7 +249,7 @@ _EXPLANATIONS = {
         ),
         (
             "Add a Router to routers= of an installed Feature or to include= of an "
-            "installed router. Add a Feature to Composition or an installed Bundle. "
+            "installed router. Add a Feature to Application or an installed Bundle. "
             "Delete declarations you no longer need."
         ),
         _DOCS + "23-checks-and-diagnostics.md#find-forgotten-routers-and-features",
@@ -318,11 +318,11 @@ _EXPLANATIONS = {
         ),
         (
             "Feature(name='tools', mcp_mounts=[McpMount(server=server, "
-            "namespace='tools')]) requires Composition(mcp=Mcp())."
+            "namespace='tools')]) requires Application(mcp=Mcp())."
         ),
         (
             "Enable the owning integration explicitly, for example "
-            "Composition(mcp=Mcp(path='/mcp')), or remove the part from the feature."
+            "Application(mcp=Mcp(path='/mcp')), or remove the part from the feature."
         ),
         _DOCS + "05-composition.md#integrations",
     ),
@@ -401,7 +401,7 @@ _EXPLANATIONS = {
             "they do not protect and the MCP endpoint has no authentication."
         ),
         (
-            "Composition(router_factory=lambda: Router(requires=signed_in), "
+            "Application(router_factory=lambda: Router(requires=signed_in), "
             "mcp=Mcp()) serves the tools of Feature(mcp_mounts=[McpMount(...)]) "
             "without a login."
         ),
@@ -561,7 +561,7 @@ _EXPLANATIONS = {
         (
             "Remove the duplicate binding or wrap the existing binding with a Dishka "
             "decorator in final_providers(). To allow an application to replace an "
-            "integration binding with Composition.override(...), declare it in "
+            "integration binding with Application.override(...), declare it in "
             "providers()."
         ),
         _DOCS + "05-composition.md#testing",
@@ -658,7 +658,7 @@ _EXPLANATIONS = {
             "at /api/v1/health."
         ),
         (
-            "Use the full route template, including the Composition prefix, as shown "
+            "Use the full route template, including the Application prefix, as shown "
             "in the OpenAPI or OpenRPC document."
         ),
         _DOCS + "16-logging.md#structured-logging",

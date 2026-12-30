@@ -30,7 +30,7 @@ from examples.streams.app import (
     run_not_found,
 )
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     ErrorOptions,
     Feature,
@@ -68,7 +68,7 @@ def test_shared_and_local_raises_are_deduplicated_with_shared_status() -> None:
     async def events() -> AsyncIterator[RunEvent]:
         yield RunCompleted(run_id=1)
 
-    application = Composition(
+    application = Application(
         features=(Feature(name="events", routers=[combined]),),
         errors=ErrorOptions(type_base="https://example.test/problems"),
     ).build(FastAPI())
@@ -183,7 +183,7 @@ def test_sync_generators_and_composition_router_factory(with_errors: bool) -> No
     def events() -> Iterator[RunEvent]:
         yield RunCompleted(run_id=2)
 
-    application = Composition(
+    application = Application(
         features=(Feature(name="sync", routers=[sync]),),
         router_factory=lambda: Router(prefix="/api"),
     ).build(FastAPI())
@@ -212,7 +212,7 @@ def test_feature_discovers_stream_and_rest_registries_together() -> None:
         run_not_found,
         other_missing,
     )
-    application = Composition(features=(mixed,)).build(FastAPI())
+    application = Application(features=(mixed,)).build(FastAPI())
     with TestClient(application) as client:
         assert client.get("/rest").json()["code"] == "other_missing"
         assert (
@@ -286,7 +286,7 @@ def test_multi_method_stream_builds_with_one_operation_per_method(
     async def events() -> AsyncIterator[RunEvent]:
         yield RunCompleted(run_id=1)
 
-    application = Composition(
+    application = Application(
         features=[Feature(name="events", routers=[selected])]
     ).build(FastAPI())
 
@@ -333,7 +333,7 @@ def test_stream_service_uses_independent_scope_after_http_cleanup(
                 service.closed = True
                 calls.append("service close")
 
-    application = Composition(
+    application = Application(
         features=(
             Feature(name="tracked", routers=[router], providers=[TrackedRunProvider]),
         )
@@ -425,7 +425,7 @@ def test_composition_dependency_preserves_typed_sse_and_runs_before_streaming() 
     async def events() -> AsyncIterator[RunEvent]:
         yield RunCompleted(run_id=1)
 
-    baseline = Composition(
+    baseline = Application(
         features=(Feature(name="baseline", routers=[selected]),)
     ).build(FastAPI())
     expected = baseline.openapi()["paths"]["/policy-events"]["get"]["responses"]["200"]
@@ -433,7 +433,7 @@ def test_composition_dependency_preserves_typed_sse_and_runs_before_streaming() 
     def require_run() -> None:
         raise RunNotFound(1)
 
-    application = Composition(
+    application = Application(
         features=(Feature(name="events", routers=[selected]),),
         router_factory=lambda: Router(
             dependencies=[Depends(require_run)], raises=[run_not_found]
@@ -467,7 +467,7 @@ def test_generator_body_errors_happen_after_response_start() -> None:
             raise RunNotFound
         yield RunCompleted(run_id=run_id)
 
-    application = Composition(
+    application = Application(
         features=(Feature(name="late", routers=[selected]),)
     ).build(FastAPI())
     with TestClient(application, raise_server_exceptions=False) as client:

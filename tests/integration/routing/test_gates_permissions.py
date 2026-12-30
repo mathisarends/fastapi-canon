@@ -7,8 +7,8 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from fastapi_canon import (
+    Application,
     BearerToken,
-    Composition,
     Feature,
     Inject,
     Router,
@@ -57,7 +57,7 @@ async def can(action: Action, membership: Inject[Membership]) -> bool:
     return action in membership.permissions
 
 
-def _composition() -> Composition:
+def _composition() -> Application:
     router = Router(websocket=WebSocket("/ws"))
 
     @router.get("/me", requires=can(Action.READ))
@@ -72,7 +72,7 @@ def _composition() -> Composition:
     async def read(user: Inject[Account]) -> str:
         return user.name
 
-    return Composition(features=[Feature(name="accounts", routers=[router])])
+    return Application(features=[Feature(name="accounts", routers=[router])])
 
 
 def test_bearer_and_permissions_share_http_and_call_contracts() -> None:
@@ -142,7 +142,7 @@ def test_permission_expression_keeps_authentication_on_streams_and_calls() -> No
     async def read(user: Inject[Account]) -> str:
         return user.name
 
-    app = Composition(features=[Feature(name="projects", routers=[router])]).build(
+    app = Application(features=[Feature(name="projects", routers=[router])]).build(
         FastAPI()
     )
     operation = app.openapi()["paths"]["/events"]["get"]
@@ -168,7 +168,7 @@ def test_bearer_in_an_alternative_is_visible_to_clients() -> None:
     async def me() -> str:
         return "ok"
 
-    app = Composition(features=[Feature(name="accounts", routers=[router])]).build(
+    app = Application(features=[Feature(name="accounts", routers=[router])]).build(
         FastAPI()
     )
     with TestClient(app) as client:

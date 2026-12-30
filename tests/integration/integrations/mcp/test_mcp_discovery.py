@@ -9,7 +9,7 @@ from key_value.aio.stores.memory import MemoryStore
 from pydantic import AnyHttpUrl
 from starlette.routing import Route
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Application, Feature
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Mcp
 from tests.fixtures.mcp import Services
@@ -50,7 +50,7 @@ def test_challenge_links_to_the_provider_metadata(prefix: str, factory: bool) ->
         else Mcp(path="/agent", auth=_auth(path))
     )
     app = FastAPI()
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="portfolio", providers=[lambda: Services([])])],
         prefix=prefix,
         mcp=options,
@@ -88,7 +88,7 @@ def test_discovery_cannot_shadow_or_be_shadowed_by_an_existing_route() -> None:
         return "another resource"
 
     routes = tuple(app.routes)
-    composition = Composition(mcp=Mcp(auth=_auth("/mcp")))
+    composition = Application(mcp=Mcp(auth=_auth("/mcp")))
     assert "canon.mcp.E001" in [issue.code for issue in composition.check(app).issues]
     with pytest.raises(FeatureConfigurationError, match="oauth-protected-resource"):
         composition.build(app)
@@ -102,7 +102,7 @@ def test_discovery_provider_errors_are_reported_before_installation() -> None:
 
     app = FastAPI()
     routes = tuple(app.routes)
-    composition = Composition(mcp=Mcp(auth=Broken(tokens={})))
+    composition = Application(mcp=Mcp(auth=Broken(tokens={})))
     issues = composition.check(app).issues
     assert "canon.mcp.E002" in [issue.code for issue in issues]
     assert "private setup details" not in repr(issues)
@@ -119,7 +119,7 @@ def test_only_discovery_paths_can_be_registered_at_the_application_root() -> Non
 
     app = FastAPI()
     routes = tuple(app.routes)
-    composition = Composition(mcp=Mcp(auth=Misconfigured(tokens={})))
+    composition = Application(mcp=Mcp(auth=Misconfigured(tokens={})))
     with pytest.raises(FeatureConfigurationError, match="well-known"):
         composition.build(app)
     assert tuple(app.routes) == routes
@@ -137,7 +137,7 @@ def test_scoped_oauth_discovery_leaves_an_application_oidc_issuer_untouched(
         return {"issuer": "https://existing.example.test"}
 
     options = Mcp(auth=_proxy(_ORIGIN + path))
-    composition = Composition(mcp=options, prefix=prefix)
+    composition = Application(mcp=options, prefix=prefix)
     assert not composition.check(app).has_errors
     with TestClient(composition.build(app), base_url=_ORIGIN) as client:
         assert client.get("/.well-known/openid-configuration").json() == {
@@ -157,7 +157,7 @@ def test_scoped_oauth_discovery_leaves_an_application_oidc_issuer_untouched(
 def test_oauth_discovery_requires_the_public_mount_path_in_base_url(url: str) -> None:
     app = FastAPI()
     routes = tuple(app.routes)
-    composition = Composition(prefix="/api", mcp=Mcp(auth=_proxy(url)))
+    composition = Application(prefix="/api", mcp=Mcp(auth=_proxy(url)))
     issues = composition.check(app).issues
     assert any(
         issue.code == "canon.mcp.E002"
@@ -181,7 +181,7 @@ def test_remote_oauth_checks_the_resource_url_with_the_external_prefix(
         resource_base_url=_ORIGIN + ("/public/mcp/" if valid else "/mcp"),
     )
     app = FastAPI()
-    composition = Composition(prefix="/public", mcp=Mcp(auth=auth))
+    composition = Application(prefix="/public", mcp=Mcp(auth=auth))
     result = composition.check(app)
     assert result.has_errors is not valid
     assert (

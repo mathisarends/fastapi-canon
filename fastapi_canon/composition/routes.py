@@ -91,7 +91,7 @@ def check_installed(
     exclude_success: Sequence[str] = (),
 ) -> CheckReport:
     if description is None:
-        raise FeatureConfigurationError("Composition description is unavailable")
+        raise FeatureConfigurationError("Application description is unavailable")
     issues: list[CheckIssue] = []
     checks: list[CheckResult] = []
     check_operations(
@@ -344,7 +344,7 @@ def _unmatched_exclusions(
         yield CheckIssue(
             "canon.logging.W001",
             f"exclude_success entry {entry!r} matches no installed route",
-            "Use the full route template, including the Composition prefix.",
+            "Use the full route template, including the Application prefix.",
             severity="warning",
             locations=(entry,),
         )

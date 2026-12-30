@@ -17,7 +17,7 @@ def application_module(tmp_path: Path) -> Path:
         from contextlib import asynccontextmanager
         from types import SimpleNamespace
         from fastapi import Depends, FastAPI
-        from fastapi_canon import Router, Composition, Feature
+        from fastapi_canon import Router, Application, Feature
 
         calls = 0
         @asynccontextmanager
@@ -29,12 +29,12 @@ def application_module(tmp_path: Path) -> Path:
         router = Router(namespace='demo')
         @router.get('/ping', dependencies=[Depends(runtime_dependency)])
         def ping() -> str: return 'pong'
-        composition = Composition(features=[Feature(name='demo', routers=[router])])
-        class Application(FastAPI):
+        composition = Application(features=[Feature(name='demo', routers=[router])])
+        class CustomFastAPI(FastAPI):
             async def __call__(self, scope, receive, send):
                 raise AssertionError('Do not call an app instance')
         def make():
-            return composition.build(Application(lifespan=lifespan))
+            return composition.build(CustomFastAPI(lifespan=lifespan))
         app = make()
         def factory():
             from factory_support import VALUE
@@ -465,7 +465,7 @@ def test_canon_findings_survive_import_and_factory_failures(
     (application_module / "broken.py").write_text(
         dedent("""
         from fastapi import FastAPI
-        from fastapi_canon import Composition, Feature, Router
+        from fastapi_canon import Application, Feature, Router
 
         router = Router(namespace="tasks")
 
@@ -474,7 +474,7 @@ def test_canon_findings_survive_import_and_factory_failures(
 
         def make():
             feature = Feature(name="tasks", routers=[router])
-            return Composition(features=[feature]).build(FastAPI())
+            return Application(features=[feature]).build(FastAPI())
         """),
         encoding="utf-8",
     )
@@ -487,7 +487,7 @@ def test_canon_findings_survive_import_and_factory_failures(
     )
     assert result.returncode == 2
     assert "canon.integrations.E001: Feature 'tasks'" in result.stderr
-    assert "Hint: Pass mcp= to Composition." in result.stderr
+    assert "Hint: Pass mcp= to Application." in result.stderr
     assert result.stderr.endswith("  at broken.py:12\n")
     assert "lifespan" not in result.stderr
 

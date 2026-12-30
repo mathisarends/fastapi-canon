@@ -108,7 +108,7 @@ def installed_description(app: FastAPI) -> CompositionInfo:
     installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
     if not isinstance(installed, Installation) or installed.description is None:
         raise FeatureConfigurationError(
-            "Apply a Composition before inspecting the application"
+            "Apply an Application before inspecting the application"
         )
     return installed.description
 

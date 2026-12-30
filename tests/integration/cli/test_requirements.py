@@ -30,20 +30,20 @@ _FILES = {
         """,
     "shop/main.py": """
         from fastapi import FastAPI
-        from fastapi_canon import Bundle, Composition
+        from fastapi_canon import Bundle, Application
 
         from .features import health, invoices, orders
 
         app = FastAPI()
         app.include_router(health.router)
         sales = Bundle(name="sales", features=[invoices.feature])
-        Composition(bundles=[sales], features=[orders.feature]).build(app)
+        Application(bundles=[sales], features=[orders.feature]).build(app)
         """,
     "shop/worker.py": """
         from fastapi import FastAPI
-        from fastapi_canon import Composition
+        from fastapi_canon import Application
 
-        app = Composition().build(FastAPI())
+        app = Application().build(FastAPI())
         """,
     "fastapi-canon.toml": """
         app = "shop.main:app"

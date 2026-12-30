@@ -8,8 +8,8 @@ from fastapi.routing import APIRoute
 from fastapi.testclient import TestClient
 
 from fastapi_canon import (
+    Application,
     CanonResponse,
-    Composition,
     Error,
     ErrorOptions,
     Feature,
@@ -73,7 +73,7 @@ def test_router_combines_contracts_dependencies_and_dishka_injection() -> None:
         return value
 
     feature = Feature(name="items", routers=[router], providers=[Services()])
-    composition = Composition(features=(feature,), errors=PROBLEMS)
+    composition = Application(features=(feature,), errors=PROBLEMS)
     app = composition.build(FastAPI())
     with TestClient(app) as client:
         response = client.get("/items")
@@ -119,7 +119,7 @@ def test_router_factory_extends_nested_feature_routers() -> None:
     parent = APIRouter()
     parent.include_router(child)
     feature = Feature(name="items", routers=[parent])
-    composition = Composition(
+    composition = Application(
         features=(feature,),
         router_factory=lambda: Router(
             prefix="/api",
@@ -132,7 +132,7 @@ def test_router_factory_extends_nested_feature_routers() -> None:
     composition.build(protected)
     protected.get("/later")(lambda: "later")
     composition.build(protected)
-    public = Composition(features=(feature,)).build(FastAPI())
+    public = Application(features=(feature,)).build(FastAPI())
 
     with TestClient(protected) as client:
         assert client.get("/api/items/1").status_code == 401
@@ -177,7 +177,7 @@ def test_router_registry_collisions_are_rejected(scope: str) -> None:
         if scope == "router":
             Router(raises=[FORBIDDEN, other])
         else:
-            Composition(
+            Application(
                 features=(Feature(name="other", raises=[other]),),
                 router_factory=lambda: Router(
                     raises=[AUTHENTICATION_REQUIRED, FORBIDDEN]
@@ -192,7 +192,7 @@ def test_inherited_status_rejects_manual_collision_before_installation() -> None
     app = FastAPI()
     original_routes = tuple(app.routes)
     with pytest.raises(FeatureConfigurationError, match="inherits response status 401"):
-        Composition(
+        Application(
             features=(Feature(name="items", routers=[router]),),
             router_factory=lambda: Router(raises=[AUTHENTICATION_REQUIRED, FORBIDDEN]),
         ).build(app)
@@ -208,7 +208,7 @@ def test_router_dependency_preserves_normalizers_and_deduplicates_execution() ->
 
     router = Router(dependencies=[Depends(prerequisite)])
     router.get("/items")(lambda: None)
-    app = Composition(
+    app = Application(
         features=(Feature(name="items", routers=[router]),),
         router_factory=lambda: Router(dependencies=[Depends(prerequisite)]),
     ).build(FastAPI())
@@ -226,7 +226,7 @@ def test_parent_raises_extend_included_operations() -> None:
     sibling = APIRouter()
     sibling.get("/sibling")(lambda: None)
     parent.include_router(child)
-    app = Composition(
+    app = Application(
         features=(Feature(name="parent", routers=[parent, sibling]),)
     ).build(FastAPI())
     document = app.openapi()
@@ -265,7 +265,7 @@ def test_inherited_422_includes_automatic_validation() -> None:
     async def item(item_id: int) -> int:
         return item_id
 
-    app = Composition(
+    app = Application(
         features=(Feature(name="items", routers=[router]),),
         router_factory=lambda: Router(raises=[invalid]),
     ).build(FastAPI())

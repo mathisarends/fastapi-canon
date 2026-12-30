@@ -4,7 +4,7 @@ from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from fastapi_canon import Composition, Feature, Inject, Router, Scoped
+from fastapi_canon import Application, Feature, Inject, Router, Scoped
 from fastapi_canon.integrations import Database
 
 
@@ -25,9 +25,9 @@ class ChatProvider(Provider):
     tokens = provide(Tokens, scope=Scope.REQUEST)
 
 
-def chat(router: Router) -> Composition:
+def chat(router: Router) -> Application:
     feature = Feature(name="chat", providers=[ChatProvider], routers=[router])
-    return Composition(features=[feature], database=Database(url="sqlite://"))
+    return Application(features=[feature], database=Database(url="sqlite://"))
 
 
 def test_stream_holding_the_request_session_warns() -> None:

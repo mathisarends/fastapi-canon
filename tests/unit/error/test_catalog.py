@@ -9,7 +9,7 @@ from jsonschema import Draft202012Validator
 from pydantic import BaseModel, ValidationError
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     ErrorOptions,
     Feature,
@@ -106,7 +106,7 @@ def test_application_catalog_reuses_composition_resolution() -> None:
     missing = Error(
         error=Missing, status=404, code="item_missing", title="Item missing"
     )
-    app = Composition(
+    app = Application(
         features=(Feature(name="items", raises=[missing]),),
         errors=ErrorOptions(type_base="https://api.example.test/problems"),
     ).build(FastAPI())
@@ -129,7 +129,7 @@ def test_read_the_installed_mapping_for_an_http_response() -> None:
     async def item() -> None:
         raise Expired
 
-    app = Composition(features=[Feature(name="items", routers=[router])]).build(
+    app = Application(features=[Feature(name="items", routers=[router])]).build(
         FastAPI()
     )
     catalog: ErrorCatalog | None = installed_catalog(app)

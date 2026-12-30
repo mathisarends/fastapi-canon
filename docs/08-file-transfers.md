@@ -56,9 +56,9 @@ from fastapi import FastAPI
 from starlette.middleware import Middleware
 from starlette.middleware.cors import CORSMiddleware
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Application, Feature
 
-app = Composition(
+app = Application(
     features=[Feature(name="files", routers=[router])],
     outer_middleware=[
         Middleware(

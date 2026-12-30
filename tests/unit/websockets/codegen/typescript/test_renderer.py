@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field, RootModel
 
-from fastapi_canon import Composition, Feature, Router, export_contracts
+from fastapi_canon import Application, Feature, Router, export_contracts
 from fastapi_canon.codegen import write_generated_files
 from fastapi_canon.websockets.codegen import TypeScriptClientOptions
 from fastapi_canon.websockets.definition import ServiceDefinition
@@ -585,7 +585,7 @@ def test_default_model_and_directional_aliases_compile_for_both_websocket_calls(
         yield page
 
     feature = Feature(name="tasks", routers=[tasks])
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build(FastAPI())
     document = export_contracts(app, kinds=["openrpc"]).openrpc
     assert document is not None
     write_typescript_runtime(

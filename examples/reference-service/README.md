@@ -2,7 +2,7 @@
 
 A small task API demonstrating feature slices, repositories, mapping, transactions,
 and authentication with the real `fastapi-canon` library. Features contribute
-providers, `Router` declarations, and typed error catalogs. `Composition`
+providers, `Router` declarations, and typed error catalogs. `Application`
 owns the Dishka container and its shutdown; the application has no local Feature
 implementation or second container/lifespan manager.
 
@@ -86,7 +86,7 @@ test_app = create_app(selected)
 
 The normal application has no exporter. Its tasks feature declares
 `TaskRepository` and `TaskService` in `instrumentation=`. The application uses
-`Telemetry.disabled()` by default, so Composition adds the Dishka decorators
+`Telemetry.disabled()` by default, so Application adds the Dishka decorators
 only when telemetry records.
 
 When constructing `TaskService` outside a request, pass a `CurrentUser`
@@ -120,7 +120,7 @@ spans, a NotificationGateway port span and an outgoing HTTPX2 span. `tasks`
 logs `Sending notification` and `notifier` logs `Notification received` with
 `logging.getLogger(__name__).info(...)`.
 
-Both applications use `Composition(features=features, request_logging=True)`,
+Both applications use `Application(features=features, request_logging=True)`,
 which adds `http.request.completed` records with request fields and server-span
 IDs. `--no-access-log` disables Uvicorn's access lines.
 

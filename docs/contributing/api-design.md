@@ -16,7 +16,7 @@
 async def get(task_id: int, service: Inject[TaskService]) -> Task: ...
 
 
-app = Composition(features=[Feature(name="tasks", routers=[router])]).build(FastAPI())
+app = Application(features=[Feature(name="tasks", routers=[router])]).build(FastAPI())
 ```
 
 ## One failure, one declaration

@@ -12,7 +12,7 @@ from fastapi import FastAPI
 
 from fastapi_canon.checks import ApplicationConfig, load_applications
 from fastapi_canon.checks.cli import print_reports
-from fastapi_canon.composition import Composition, inspect_app
+from fastapi_canon.composition import Application, inspect_app
 from fastapi_canon.configuration import config_path
 from fastapi_canon.diagnostics import (
     CheckReport,
@@ -35,7 +35,7 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
             "factory."
         )
         if inspect
-        else "Check a Composition or the application selected by --app."
+        else "Check an Application or the app selected by --app."
     )
     app_help = (
         "module:app or module:factory; dotted attributes are supported"
@@ -83,7 +83,7 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
         parser.add_argument(
             "--composition",
             help=(
-                "module:composition resolving to a Composition instance; dotted "
+                "module:composition resolving to an Application instance; dotted "
                 "attributes are supported"
             ),
         )
@@ -322,8 +322,8 @@ def _analyze(
         target = None
         if args.composition is not None:
             target = load_reference(args.composition, root=root)
-            if not isinstance(target, Composition):
-                raise ConfigurationError("check target must be a Composition")
+            if not isinstance(target, Application):
+                raise ConfigurationError("check target must be an Application")
         application = (
             installed_application(args.app, root=root)
             if args.app

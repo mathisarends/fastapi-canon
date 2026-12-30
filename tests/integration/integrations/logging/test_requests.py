@@ -17,7 +17,7 @@ from starlette.background import BackgroundTask
 from starlette.responses import Response
 from starlette.types import Message, Scope
 
-from fastapi_canon import Composition, Error, Feature, Router
+from fastapi_canon import Application, Error, Feature, Router
 from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Logging
@@ -50,7 +50,7 @@ def application(*, enabled: bool = True) -> FastAPI:
             )
         ],
     ).install(app)
-    return Composition(request_logging=enabled).build(app)
+    return Application(request_logging=enabled).build(app)
 
 
 @pytest.mark.parametrize(
@@ -102,7 +102,7 @@ def test_completion_fields(
 
 def test_disabled_by_default(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO, logger="fastapi_canon.access")
-    with TestClient(Composition().build(FastAPI())) as client:
+    with TestClient(Application().build(FastAPI())) as client:
         assert client.get("/absent").status_code == 404
     assert not [r for r in caplog.records if r.name == "fastapi_canon.access"]
 
@@ -117,7 +117,7 @@ def test_included_router_logs_complete_template_without_telemetry(
     async def task(task_id: int) -> int:
         return task_id
 
-    app = Composition(
+    app = Application(
         features=(Feature(name="tasks", routers=[router]),),
         router_factory=lambda: Router(prefix="/api/v1"),
         request_logging=True,
@@ -141,7 +141,7 @@ def test_event_stream_records_use_the_declared_route_name(
         yield 1
         raise TaskNotFound
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="session", routers=[router])], request_logging=True
     ).build(FastAPI())
     with TestClient(app) as client:
@@ -167,7 +167,7 @@ def test_stream_and_http_report_distinct_outcomes(
         if fail:
             raise TaskNotFound
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="session", routers=[router])],
         service="stream",
         logging=Logging(),
@@ -211,7 +211,7 @@ def test_stream_duration_stops_before_background_tasks(
         return StreamingResponse(chunks(), background=BackgroundTask(background))
 
     ErrorRegistry(errors=[], type_base="https://example.test/problems").install(app)
-    Composition(request_logging=True).build(app)
+    Application(request_logging=True).build(app)
     with TestClient(app) as client:
         assert client.get("/stream").content == b"firstlast"
     assert len(background_records) == 1
@@ -239,7 +239,7 @@ def test_stream_failure_after_headers_is_aborted(
         return StreamingResponse(chunks())
 
     ErrorRegistry(errors=[], type_base="https://example.test/problems").install(app)
-    Composition(request_logging=True).build(app)
+    Application(request_logging=True).build(app)
     with TestClient(app, raise_server_exceptions=False) as client:
         assert client.get("/stream").status_code == 200
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
@@ -265,7 +265,7 @@ async def test_send_failure_records_only_successfully_sent_status(
     async def index() -> Response:
         return Response(b"ok", status_code=201)
 
-    Composition(request_logging=True).build(app)
+    Application(request_logging=True).build(app)
     scope: Scope = {
         "type": "http",
         "asgi": {"version": "3.0"},
@@ -296,16 +296,16 @@ async def test_send_failure_records_only_successfully_sent_status(
 
 
 def test_composition_logging_identity_and_late_installation() -> None:
-    composition = Composition(request_logging=True)
+    composition = Application(request_logging=True)
     app = composition.build(FastAPI())
     assert composition.build(app) is app
     with pytest.raises(FeatureConfigurationError, match="different composition"):
-        Composition().build(app)
+        Application().build(app)
     late = FastAPI()
     with TestClient(late) as client:
         assert client.get("/").status_code == 404
         with pytest.raises(FeatureConfigurationError, match="before the app starts"):
-            Composition(request_logging=True).build(late)
+            Application(request_logging=True).build(late)
 
 
 @pytest.mark.parametrize("failure", ["renderer", "response_validation"])
@@ -336,7 +336,7 @@ def test_consumed_exceptions_retain_one_diagnostic(
             )
         ],
     ).install(app)
-    Composition(request_logging=True).build(app)
+    Application(request_logging=True).build(app)
     with TestClient(app) as client:
         response = client.get("/broken")
     assert response.status_code == 500
@@ -405,7 +405,7 @@ def test_request_logging_without_optional_telemetry_runtimes() -> None:
         from fastapi import FastAPI
         from fastapi.testclient import TestClient
         import logging
-        from fastapi_canon import Composition
+        from fastapi_canon import Application
         records = []
         class Capture(logging.Handler):
             def emit(self, record):
@@ -413,7 +413,7 @@ def test_request_logging_without_optional_telemetry_runtimes() -> None:
         logger = logging.getLogger('fastapi_canon.access')
         logger.setLevel(logging.INFO)
         logger.addHandler(Capture())
-        app = Composition(request_logging=True).build(FastAPI())
+        app = Application(request_logging=True).build(FastAPI())
         with TestClient(app) as client:
             assert client.get('/missing').status_code == 404
         assert len(records) == 1

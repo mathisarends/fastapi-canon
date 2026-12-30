@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, ConfigDict, Field
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 
 
 class Density(StrEnum):
@@ -137,6 +137,6 @@ async def export() -> StreamingResponse:
     return StreamingResponse(iter([b"data"]), media_type="application/octet-stream")
 
 
-app = Composition(features=[Feature(name="settings", routers=[router])]).build(
+app = Application(features=[Feature(name="settings", routers=[router])]).build(
     FastAPI()
 )

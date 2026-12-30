@@ -12,8 +12,8 @@ from starlette.responses import PlainTextResponse
 from starlette.routing import Route
 
 from fastapi_canon import (
+    Application,
     Bundle,
-    Composition,
     Feature,
     Router,
     WebSocket,
@@ -38,7 +38,7 @@ def test_feature_selection_precedes_websocket_contract_validation(
     second = _websocket_feature(
         "session", "/v2/ws", endpoint=second_name, version=second_version
     )
-    app = Composition(
+    app = Application(
         features=(first, second),
         router_factory=lambda: APIRouter(prefix="/api"),
     ).build(FastAPI())
@@ -89,7 +89,7 @@ def test_feature_selection_preserves_http_methods_schema_closure_and_app_cache()
         return Other(secret="private")
 
     feature = Feature(name="public", routers=(public,))
-    app = Composition(
+    app = Application(
         features=(feature, Feature(name="private", routers=(private,))),
     ).build(FastAPI())
     before = deepcopy(app.openapi())
@@ -132,7 +132,7 @@ def test_openapi_selection_keeps_only_tags_and_components_it_uses() -> None:
 
     selected = Feature(name="public", routers=(public,))
     websocket = _websocket_feature("browser", "/ws", endpoint="control")
-    app = Composition(
+    app = Application(
         features=(selected, Feature(name="private", routers=(private,)), websocket),
     ).build(FastAPI(openapi_tags=[{"name": "public"}, {"name": "private"}]))
 
@@ -159,8 +159,8 @@ def test_bundle_selection_tracks_the_installation_when_mounts_share_a_feature() 
     first = Bundle(name="tools", features=[feature])
     second = Bundle(name="tools", features=[feature])
     app = FastAPI()
-    app.mount("/v1", Composition(bundles=[first]).build(FastAPI()))
-    app.mount("/v2", Composition(bundles=[second]).build(FastAPI()))
+    app.mount("/v1", Application(bundles=[first]).build(FastAPI()))
+    app.mount("/v2", Application(bundles=[second]).build(FastAPI()))
     document = export_contracts(
         app, selection=ContractSelection(bundles=(first,))
     ).openrpc
@@ -173,9 +173,9 @@ def test_bundle_selection_tracks_the_installation_when_mounts_share_a_feature() 
 def test_installation_identity_includes_bundle_ownership() -> None:
     feature = Feature(name="reports")
     bundle = Bundle(name="analytics", features=[feature])
-    app = Composition(bundles=[bundle]).build(FastAPI())
+    app = Application(bundles=[bundle]).build(FastAPI())
     with pytest.raises(FeatureConfigurationError, match="different composition"):
-        Composition(features=[feature]).build(app)
+        Application(features=[feature]).build(app)
 
 
 def test_bundle_and_feature_contracts_combine_before_path_filtering() -> None:
@@ -191,7 +191,7 @@ def test_bundle_and_feature_contracts_combine_before_path_filtering() -> None:
 
     sales = Bundle(name="sales", features=[Feature(name="store", routers=[router])])
     websocket = _websocket_feature("browser", "/ws", endpoint="control")
-    app = Composition(bundles=[sales], features=[websocket]).build(FastAPI())
+    app = Application(bundles=[sales], features=[websocket]).build(FastAPI())
     selection = ContractSelection(
         bundles=(sales,), features=(websocket,), paths=("/orders", "/ws")
     )
@@ -206,7 +206,7 @@ def test_bundle_and_feature_contracts_combine_before_path_filtering() -> None:
 
 def test_feature_references_select_all_mounts_and_paths_narrow_the_occurrence() -> None:
     feature = _websocket_feature("browser", "/ws", endpoint="control")
-    child = Composition(features=(feature,)).build(FastAPI())
+    child = Application(features=(feature,)).build(FastAPI())
     parent = FastAPI()
     parent.mount("/v1", child)
     parent.mount("/v2", child)
@@ -248,7 +248,7 @@ def test_uninstalled_feature_objects_are_rejected_even_with_the_same_name(
     name: str,
 ) -> None:
     installed = _websocket_feature("browser", "/ws", endpoint="control")
-    app = Composition(features=(installed,)).build(FastAPI())
+    app = Application(features=(installed,)).build(FastAPI())
     foreign = Feature(name=name, routers=installed.routers)
 
     with pytest.raises(ConfigurationError, match="exact Feature instances"):
@@ -263,7 +263,7 @@ def test_uninstalled_feature_objects_are_rejected_even_with_the_same_name(
 def test_selection_rejects_unknown_paths_and_empty_intersections(path: str) -> None:
     http = Feature(name="http")
     websocket = _websocket_feature("browser", "/ws", endpoint="control")
-    app = Composition(features=(http, websocket)).build(FastAPI())
+    app = Application(features=(http, websocket)).build(FastAPI())
 
     with pytest.raises(ConfigurationError, match=r"[Nn]o .*routes"):
         export_contracts(
@@ -313,7 +313,7 @@ def test_feature_routers_with_mounts_keep_route_ownership(
 
     first = Feature(name="assets", routers=(assets,))
     second = Feature(name="reports", routers=(reports,))
-    app = Composition(features=(first, second), router_factory=router_factory).build(
+    app = Application(features=(first, second), router_factory=router_factory).build(
         FastAPI()
     )
 

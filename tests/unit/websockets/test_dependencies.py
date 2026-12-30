@@ -67,7 +67,7 @@ class ConnectionResolver(Resolver):
 
 
 async def test_empty_resolver_explains_how_to_provide_a_container() -> None:
-    with pytest.raises(ContainerUnavailableError, match=r"Value.*Composition"):
+    with pytest.raises(ContainerUnavailableError, match=r"Value.*Application"):
         await EmptyResolver().resolve(Value)
 
 

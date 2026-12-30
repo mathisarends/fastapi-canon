@@ -17,7 +17,7 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.types import Message, Scope
 
-from fastapi_canon import Background, Composition, Error, Feature, Inject, Router
+from fastapi_canon import Application, Background, Error, Feature, Inject, Router
 from fastapi_canon.integrations import Database, Logging, Mcp, OperationSpans, Telemetry
 from fastapi_canon.integrations.opentelemetry import SdkProviders
 from fastapi_canon.integrations.opentelemetry.sqlalchemy import SqlAlchemyEngines
@@ -83,7 +83,7 @@ async def test_job_spans_cover_cleanup_skip_empty_polls_and_correlate_logs(
         raise RuntimeError("private-message")
 
     with SpanCapture() as capture:
-        app = Composition(
+        app = Application(
             service="jobs",
             background=[jobs],
             logging=Logging(),
@@ -124,7 +124,7 @@ async def test_background_tracing_is_independent_of_logging(*, enabled: bool) ->
         called.set()
 
     with SpanCapture() as capture:
-        app = Composition(
+        app = Application(
             background=[jobs], telemetry=_options(capture, operations=enabled)
         ).build(FastAPI())
         async with asyncio.timeout(5), app.router.lifespan_context(app):
@@ -160,7 +160,7 @@ async def test_operation_spans_are_independent(spans: OperationSpans) -> None:
         return "pong"
 
     with SpanCapture() as capture:
-        app = Composition(
+        app = Application(
             features=[Feature(name="store", routers=[router])],
             background=[jobs],
             mcp=Mcp(),
@@ -207,7 +207,7 @@ async def test_mcp_operations_follow_http_and_only_report_declared_names(
         return value
 
     with SpanCapture() as capture:
-        app = Composition(
+        app = Application(
             service="store",
             features=[Feature(name="store", routers=[router])],
             logging=Logging(),
@@ -262,7 +262,7 @@ def test_native_http_endpoint_parents_only_one_span_per_sql_statement() -> None:
             sdk=SdkProviders(tracer_provider=capture.provider),
             resources=[SqlAlchemyEngines(capture_statement=True)],
         )
-        app = Composition(
+        app = Application(
             database=Database(url="sqlite://"),
             features=[Feature(name="store", routers=[router])],
             telemetry=options,
@@ -344,7 +344,7 @@ async def test_sse_reuses_one_live_server_span_after_the_first_item(
         "scheme": "http",
     }
     with SpanCapture() as capture:
-        app = Composition(
+        app = Application(
             features=[Feature(name="events", routers=[router])],
             telemetry=_options(capture),
         ).build(FastAPI())
@@ -367,7 +367,7 @@ def test_global_sdk_traces_one_safe_operation_without_changing_client_spans() ->
         from fastapi import FastAPI
         from opentelemetry import trace
         from opentelemetry.trace import SpanKind
-        from fastapi_canon import Composition, Feature, Router
+        from fastapi_canon import Application, Feature, Router
         from fastapi_canon.integrations import Mcp, Telemetry
         from tests.fixtures.mcp import connected
         from tests.fixtures.telemetry import SpanCapture
@@ -385,7 +385,7 @@ def test_global_sdk_traces_one_safe_operation_without_changing_client_spans() ->
 
             with SpanCapture() as capture:
                 trace.set_tracer_provider(capture.provider)
-                app = Composition(
+                app = Application(
                     features=[Feature(name="products", routers=[router])],
                     telemetry=Telemetry(), mcp=Mcp(),
                 ).build(FastAPI())

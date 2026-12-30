@@ -10,8 +10,8 @@ from starlette.middleware.base import BaseHTTPMiddleware, RequestResponseEndpoin
 from starlette.responses import Response
 
 from fastapi_canon import (
+    Application,
     BinaryBody,
-    Composition,
     Error,
     ErrorOptions,
     Feature,
@@ -41,7 +41,7 @@ def _upload_app(
 
     root = Router()
     root.include_router(files, **(include_options or {}))
-    return Composition(features=(Feature(name="files", routers=[root]),)).build(
+    return Application(features=(Feature(name="files", routers=[root]),)).build(
         FastAPI(**(app_options or {}))
     )
 
@@ -88,7 +88,7 @@ def test_body_limit_leaves_other_operations_and_plain_text_errors_undocumented()
     async def unlimited() -> None: ...
 
     def responses(errors: ErrorOptions) -> dict[str, Any]:
-        app = Composition(
+        app = Application(
             features=[Feature(name="files", routers=[router])], errors=errors
         ).build(FastAPI())
         return {
@@ -132,7 +132,7 @@ def test_enclosing_limit_documents_413_only_where_a_body_is_accepted(
     @router.post("/file")
     async def file(upload: UploadFile) -> None: ...
 
-    app = Composition(features=[Feature(name="notes", routers=[router])]).build(
+    app = Application(features=[Feature(name="notes", routers=[router])]).build(
         FastAPI(**app_options)
     )
     document = app.openapi()
@@ -168,7 +168,7 @@ def _limited_schema(**declared: Any) -> dict[str, Any]:
     @router.post("/files", max_body_size=8, **declared)
     async def upload() -> None: ...
 
-    app = Composition(features=[Feature(name="files", routers=[router])]).build(
+    app = Application(features=[Feature(name="files", routers=[router])]).build(
         FastAPI()
     )
     response = app.openapi()["paths"]["/files"]["post"]["responses"]["413"]
@@ -198,7 +198,7 @@ def _declared_413(**media: Any) -> dict[str, Any]:
     )
     async def upload() -> None: ...
 
-    app = Composition(features=[Feature(name="files", routers=[router])]).build(
+    app = Application(features=[Feature(name="files", routers=[router])]).build(
         FastAPI()
     )
     response = app.openapi()["paths"]["/files"]["post"]["responses"]["413"]
@@ -241,7 +241,7 @@ async def test_form_limits_reject_extra_fields_with_a_canon_problem() -> None:
     async def note(title: Annotated[str, Form()]) -> str:
         return title
 
-    app = Composition(features=(Feature(name="notes", routers=[router]),)).build(
+    app = Application(features=(Feature(name="notes", routers=[router]),)).build(
         FastAPI()
     )
     async with (
@@ -264,7 +264,7 @@ async def test_chunked_body_read_in_middleware_returns_a_problem() -> None:
         await request.body()
         return await call_next(request)
 
-    app = Composition(
+    app = Application(
         features=[], middleware=[Middleware(BaseHTTPMiddleware, dispatch=read_body)]
     ).build(FastAPI(max_body_size=4))
     async with (

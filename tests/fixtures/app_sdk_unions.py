@@ -3,7 +3,7 @@ from typing import Any, Literal
 from fastapi import FastAPI
 from pydantic import BaseModel, create_model
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 
 
 class Failed(BaseModel):
@@ -76,4 +76,4 @@ async def echo(body: Unions) -> Unions:
     return body
 
 
-app = Composition(features=[Feature(name="unions", routers=[unions])]).build(FastAPI())
+app = Application(features=[Feature(name="unions", routers=[unions])]).build(FastAPI())

@@ -52,10 +52,10 @@ Leaving the block cancels the message stream and keeps the connection open.
 Set the path, limits and handshake gates on the composition:
 
 ```python
-from fastapi_canon import Composition, WebSocket
+from fastapi_canon import Application, WebSocket
 from fastapi_canon.websockets import Limits
 
-composition = Composition(
+composition = Application(
     prefix="/api",
     features=[tasks_feature, projects_feature],
     websocket=WebSocket("/realtime", requires=signed_in, limits=Limits()),
@@ -137,4 +137,4 @@ Use `async for message in socket` for a loop that stops when the peer disconnect
 
 ---
 
-Previous: [3. Streaming](03-streaming.md) · [Docs](README.md) · Next: [5. Composition](05-composition.md)
+Previous: [3. Streaming](03-streaming.md) · [Docs](README.md) · Next: [5. Application](05-composition.md)

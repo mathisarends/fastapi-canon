@@ -168,7 +168,7 @@ async def cancel(project_id: int) -> None: ...
 Set the problem type prefix once:
 
 ```python
-Composition(
+Application(
     features=..., errors=ErrorOptions(type_base="https://api.example.com/problems")
 )
 ```

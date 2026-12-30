@@ -4,7 +4,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 from starlette.requests import HTTPConnection
 
-from fastapi_canon import Composition, Error, Feature, Router, authenticated, gate
+from fastapi_canon import Application, Error, Feature, Router, authenticated, gate
 
 
 class LoginRequired(Exception):
@@ -90,7 +90,7 @@ async def history() -> str:
     return "updated"
 
 
-app = Composition(
+app = Application(
     features=[
         Feature(name="tasks", routers=[tasks, public]),
         Feature(name="audit", routers=[audit], raises=[locked]),

@@ -23,7 +23,7 @@ from starlette.requests import HTTPConnection
 from starlette.testclient import WebSocketDenialResponse
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     Feature,
     Inject,
@@ -549,7 +549,7 @@ def test_failures_before_acceptance_release_request_resources(stage: str) -> Non
         calls.append("handler")
 
     feature = Feature(name="jobs", routers=[router], providers=[Resources()])
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build(FastAPI())
 
     denied = denied_handshake(app, f"/jobs/{KNOWN_JOB}")
 
@@ -643,7 +643,7 @@ def test_disconnects_cancel_pending_work_before_releasing_the_session() -> None:
 
     providers = [SessionResources(calls, released)]
     feature = Feature(name="jobs", routers=[router], providers=providers)
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build(FastAPI())
     with TestClient(app) as client:
         with client.websocket_connect("/jobs") as websocket:
             assert websocket.receive_text() == "pending"
@@ -668,7 +668,7 @@ async def test_cancellation_releases_the_handler_before_the_session() -> None:
 
     providers = [SessionResources(calls, Event())]
     feature = Feature(name="jobs", routers=[router], providers=providers)
-    app = Composition(features=[feature]).build(FastAPI())
+    app = Application(features=[feature]).build(FastAPI())
     async with asyncio.timeout(10), app.router.lifespan_context(app):
         serving = asyncio.create_task(RawConnection("/jobs").run(app))
         async with cancelling(serving):

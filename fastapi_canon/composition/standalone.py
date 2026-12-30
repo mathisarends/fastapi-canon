@@ -85,7 +85,7 @@ def _check_declarations(composition: CompositionConfig) -> None:
     ):
         if getattr(composition, option):
             raise FeatureConfigurationError(
-                f"Remove HTTP-only {option} from the standalone Composition"
+                f"Remove HTTP-only {option} from the standalone Application"
             )
     for integration in composition.all_integrations:
         if isinstance(integration, DatabaseIntegration | TelemetryIntegration):

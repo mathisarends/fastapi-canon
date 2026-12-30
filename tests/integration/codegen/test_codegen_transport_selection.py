@@ -352,7 +352,7 @@ def test_generate_rejects_flattened_route_key_collisions(
 ) -> None:
     (tmp_path / "colliding_routes.py").write_text(
         """from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 
 task = Router(namespace="task")
 task_list = Router(namespace="task_list")
@@ -366,7 +366,7 @@ async def items() -> str:
     return "two"
 
 def create() -> FastAPI:
-    return Composition(features=[Feature(name="catalog", routers=[task, task_list])]).build(FastAPI())
+    return Application(features=[Feature(name="catalog", routers=[task, task_list])]).build(FastAPI())
 """,
         encoding="utf-8",
     )

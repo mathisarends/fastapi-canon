@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from starlette.types import Lifespan
 
-from fastapi_canon import Bundle, Composition, Feature, Inject, Router
+from fastapi_canon import Application, Bundle, Feature, Inject, Router
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
     Installer,
@@ -106,7 +106,7 @@ def test_bundle_selection_keeps_providers_and_runs_lifespans_in_installation_ord
     auth, audit, watchlist, worker = _production(events).features
     kernel = Bundle(name="kernel", features=[auth, worker])
     trading = Bundle(name="trading", features=[watchlist])
-    production = Composition(bundles=[kernel, trading], features=[audit])
+    production = Application(bundles=[kernel, trading], features=[audit])
     selected = production.for_test(bundles=[trading], features=[audit])
 
     with TestClient(selected.build(FastAPI())) as client:
@@ -134,7 +134,7 @@ def test_for_test_mounts_only_selected_parts_of_enabled_integrations(
     expected: tuple[int, list[str]],
 ) -> None:
     events: list[str] = []
-    production = Composition(
+    production = Application(
         features=[
             Feature(name="time", integrations=[ClockMount()]),
             Feature(name="other"),
@@ -160,7 +160,7 @@ def test_for_test_reports_a_dependency_of_an_omitted_integration_at_build() -> N
     async def time(clock: Inject[Clock]) -> str:
         return clock.now()
 
-    production = Composition(
+    production = Application(
         features=[Feature(name="time", routers=[router])],
         integrations=[Clocks([])],
     )
@@ -169,7 +169,7 @@ def test_for_test_reports_a_dependency_of_an_omitted_integration_at_build() -> N
         production.for_test(features=["time"], integrations=[]).build(FastAPI())
 
 
-def _production(events: list[str]) -> Composition:
+def _production(events: list[str]) -> Application:
     auth_router = Router(prefix="/auth")
 
     @auth_router.get("/me")
@@ -185,7 +185,7 @@ def _production(events: list[str]) -> Composition:
     async def not_signed_in(request: Request, error: Exception) -> JSONResponse:
         return JSONResponse({"detail": "sign in"}, status_code=401)
 
-    return Composition(
+    return Application(
         features=[
             Feature(
                 name="auth",

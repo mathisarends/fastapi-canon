@@ -1,6 +1,6 @@
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 
 
 async def read(value: dict[str, int]) -> dict[str, int]:
@@ -13,7 +13,7 @@ def _router(namespace: str) -> Router:
     return router
 
 
-app = Composition(
+app = Application(
     features=[
         Feature(
             name="names",

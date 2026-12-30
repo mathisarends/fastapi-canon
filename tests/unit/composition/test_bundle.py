@@ -2,7 +2,7 @@ from dataclasses import replace
 
 import pytest
 
-from fastapi_canon import Bundle, Composition, Feature
+from fastapi_canon import Application, Bundle, Feature
 from fastapi_canon.errors import FeatureConfigurationError
 
 
@@ -14,7 +14,7 @@ def test_composition_snapshots_bundles_before_standalone_features() -> None:
     kernel = Bundle(name="kernel", features=members)
     sales = Bundle(name="sales", features=[orders])
     groups = [kernel, sales]
-    composition = Composition(bundles=groups, features=[health])
+    composition = Application(bundles=groups, features=[health])
     members.clear()
     groups.clear()
 
@@ -29,7 +29,7 @@ def test_replacing_composition_keeps_bundles_without_reinstalling_their_features
     orders = Feature(name="orders")
     sales = Bundle(name="sales", features=[orders])
     health = Feature(name="health")
-    production = Composition(bundles=[sales], features=[health])
+    production = Application(bundles=[sales], features=[health])
     changed = replace(production, request_logging=True)
     assert changed.bundles == (sales,)
     assert changed.features == (health,)
@@ -59,7 +59,7 @@ def test_bundle_names_must_be_unique() -> None:
     with pytest.raises(
         FeatureConfigurationError, match="bundle name 'sales' is duplicated"
     ):
-        Composition(bundles=[orders, prices])
+        Application(bundles=[orders, prices])
 
 
 def test_feature_names_are_global_across_bundles_and_standalone_features() -> None:
@@ -67,7 +67,7 @@ def test_feature_names_are_global_across_bundles_and_standalone_features() -> No
     with pytest.raises(
         FeatureConfigurationError, match="feature name 'orders' is duplicated"
     ):
-        Composition(bundles=[sales], features=[Feature(name="orders")])
+        Application(bundles=[sales], features=[Feature(name="orders")])
 
 
 def test_a_feature_object_cannot_belong_to_two_bundles() -> None:
@@ -77,12 +77,12 @@ def test_a_feature_object_cannot_belong_to_two_bundles() -> None:
     with pytest.raises(
         FeatureConfigurationError, match="duplicates an earlier instance"
     ):
-        Composition(bundles=[sales, shipping])
+        Application(bundles=[sales, shipping])
 
 
 def test_for_test_rejects_repeated_members_and_uninstalled_bundles() -> None:
     sales = Bundle(name="sales", features=[Feature(name="orders")])
-    composition = Composition(bundles=[sales])
+    composition = Application(bundles=[sales])
     with pytest.raises(FeatureConfigurationError, match="repeats feature 'orders'"):
         composition.for_test(bundles=[sales], features=["orders"])
     with pytest.raises(FeatureConfigurationError, match="Repeated bundle"):

@@ -18,7 +18,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     ErrorOptions,
     Feature,
@@ -102,7 +102,7 @@ transports.
 ## Step 4: compose and run
 
 ```python
-app = Composition(
+app = Application(
     features=(Feature(name="projects", routers=[router]),),
     errors=ErrorOptions(type_base="https://api.example.com/problems"),
 ).build(FastAPI())

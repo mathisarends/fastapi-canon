@@ -7,7 +7,7 @@ import pytest
 from dishka import Provider, Scope
 from dishka.exceptions import NoFactoryError
 
-from fastapi_canon import Composition, Feature, WebSocket
+from fastapi_canon import Application, Feature, WebSocket
 from fastapi_canon.composition import inputs
 from fastapi_canon.integrations import (
     Database,
@@ -33,7 +33,7 @@ from fastapi_canon.integrations import (
             ),
         ),
         (
-            Composition,
+            Application,
             (
                 "database",
                 "telemetry",
@@ -47,7 +47,7 @@ from fastapi_canon.integrations import (
             ),
         ),
         (
-            Composition.for_test,
+            Application.for_test,
             ("database", "telemetry", "mcp", "webrtc", "integrations"),
         ),
     ],
@@ -66,7 +66,7 @@ def test_integration_settings_are_discoverable(
     ("target", "types"),
     [
         (
-            Composition,
+            Application,
             {
                 "websocket": "WebSocket",
                 "database": "Database",
@@ -76,7 +76,7 @@ def test_integration_settings_are_discoverable(
             },
         ),
         (
-            Composition.for_test,
+            Application.for_test,
             {
                 "database": "Database",
                 "mcp": "Mcp",
@@ -97,15 +97,15 @@ def test_integration_parameters_name_the_public_types(
 
 
 def test_overrides_are_only_added_to_an_existing_composition() -> None:
-    assert "overrides" not in signature(Composition).parameters
-    assert Composition().overrides == ()
+    assert "overrides" not in signature(Application).parameters
+    assert Application().overrides == ()
 
 
 def test_override_extends_a_test_fixture_without_mutating_it() -> None:
     initial = Provider()
     extra = Provider()
     feature = Feature(name="accounts")
-    original = Composition(features=[feature])
+    original = Application(features=[feature])
     base = original.override(initial)
     selected = base.override(extra).for_test(features=[feature])
     assert (
@@ -131,7 +131,7 @@ def test_composition_keeps_concrete_integration_types() -> None:
         assert reference.__forward_module__ == declaration.__module__
         assert reference.__forward_arg__ == declaration.__name__
 
-    options = Composition(websocket=WebSocket())
+    options = Application(websocket=WebSocket())
     feature = Feature(name="orders")
     assert_type(options.websocket, WebSocket | None)
     assert_type(options.mcp, Mcp | None)
@@ -145,14 +145,14 @@ def test_composition_keeps_concrete_integration_types() -> None:
 
 def test_settings_distinguish_inherited_and_explicit_defaults() -> None:
     assert signature(Feature).parameters["tables"].default == ()
-    assert signature(Composition).parameters["database"].default is None
-    assert signature(Composition).parameters["prefix"].default == ""
-    assert signature(Composition.for_test).parameters["database"].default is not None
+    assert signature(Application).parameters["database"].default is None
+    assert signature(Application).parameters["prefix"].default == ""
+    assert signature(Application.for_test).parameters["database"].default is not None
 
 
 def test_applying_signature_defaults_keeps_inherited_settings() -> None:
     feature = Feature(name="orders")
-    composition = Composition(features=[feature])
+    composition = Application(features=[feature])
     bound = signature(composition.for_test).bind(features=["orders"])
     bound.apply_defaults()
     assert composition.for_test(**bound.kwargs).features == (feature,)
@@ -166,7 +166,7 @@ class DescribeUseCase:
 async def test_run_preserves_the_use_case_signature() -> None:
     provider = Provider(scope=Scope.REQUEST)
     provider.provide(DescribeUseCase)
-    composition = Composition(features=[Feature(name="catalog", providers=[provider])])
+    composition = Application(features=[Feature(name="catalog", providers=[provider])])
 
     result = await composition.run(DescribeUseCase, "users", use_case="seed")
 
@@ -176,4 +176,4 @@ async def test_run_preserves_the_use_case_signature() -> None:
 
 async def test_run_requires_a_registered_use_case() -> None:
     with pytest.raises(NoFactoryError):
-        await Composition().run(DescribeUseCase, "users", use_case="seed")
+        await Application().run(DescribeUseCase, "users", use_case="seed")

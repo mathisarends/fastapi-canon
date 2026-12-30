@@ -5,9 +5,9 @@ from ._version import __version__
 
 if TYPE_CHECKING:
     from .composition import (
+        Application,
         Background,
         Bundle,
-        Composition,
         ErrorOptions,
         Feature,
         Lease,
@@ -69,12 +69,12 @@ else:
 
 
 __all__ = [
+    "Application",
     "Background",
     "BearerToken",
     "BinaryBody",
     "Bundle",
     "CanonResponse",
-    "Composition",
     "Error",
     "ErrorOptions",
     "Event",

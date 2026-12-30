@@ -8,8 +8,8 @@ from dishka import Provider, Scope
 from fastapi import FastAPI
 
 from fastapi_canon import (
+    Application,
     Background,
-    Composition,
     Feature,
     Inject,
     Lost,
@@ -65,7 +65,7 @@ def scheduler(election: Election, *, grace_seconds: float = 5) -> FastAPI:
         finally:
             election.history.append("listener stopped")
 
-    composition = Composition(
+    composition = Application(
         features=[
             Feature(
                 name="runs",
@@ -104,7 +104,7 @@ async def test_invalid_job_settings_fail_startup_before_election() -> None:
 
     worker = Worker("leader", background=[jobs], leadership=election.lock)
     feature = Feature(name="nodes", providers=[node_provider(-1)])
-    app = Composition(features=[feature], workers=[worker]).worker("leader")
+    app = Application(features=[feature], workers=[worker]).worker("leader")
     with pytest.raises(ConfigurationError, match=r"poll seconds.*Node.grace_seconds"):
         async with app.router.lifespan_context(app):
             pytest.fail("invalid job settings must fail startup")
@@ -138,7 +138,7 @@ async def test_shutdown_ends_a_pending_election() -> None:
             cancelled.set()
         yield asyncio.Event().wait
 
-    composition = Composition(
+    composition = Application(
         workers=[Worker("scheduler", background=[background], leadership=lock)],
     )
     app = composition.worker("scheduler")
@@ -153,7 +153,7 @@ def test_the_check_names_a_leadership_without_its_service() -> None:
     async def lock(node: Inject[Node]) -> AsyncIterator[Lost]:
         yield asyncio.Event().wait
 
-    composition = Composition(workers=[Worker("scheduler", leadership=lock)])
+    composition = Application(workers=[Worker("scheduler", leadership=lock)])
     (issue,) = composition.check(FastAPI()).issues
     assert issue.message.startswith("Worker 'scheduler': Leadership ")
     assert "lock cannot resolve" in issue.message
@@ -188,7 +188,7 @@ async def test_grace_seconds_reads_a_service(
     def grace(node: Inject[Node]) -> float:
         return node.grace_seconds
 
-    composition = Composition(
+    composition = Application(
         features=[
             Feature(
                 name="runs",
@@ -233,7 +233,7 @@ async def test_leadership_loss_drains_and_reacquires_with_a_fresh_signal() -> No
 
     worker = Worker("leader", background=[jobs], leadership=election.lock)
     feature = Feature(name="nodes", providers=[node_provider()])
-    app = Composition(features=[feature], workers=[worker]).worker("leader")
+    app = Application(features=[feature], workers=[worker]).worker("leader")
     async with asyncio.timeout(5), app.router.lifespan_context(app):
         await started.wait()
         started.clear()

@@ -6,7 +6,7 @@ import pytest
 from fastapi import FastAPI
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     Feature,
     Router,
@@ -54,7 +54,7 @@ def _tasks(socket: WebSocket, raises: Sequence[Error[Any]] = ()) -> Router:
 
 
 def _compose(*routers: Router) -> FastAPI:
-    return Composition(features=[Feature(name="tasks", routers=routers)]).build(
+    return Application(features=[Feature(name="tasks", routers=routers)]).build(
         FastAPI()
     )
 
@@ -162,7 +162,7 @@ def _operations(*, owned: bool = False) -> Router:
 def _inherited(router: Router, *, root: bool) -> FastAPI:
     parent = Router(raises=[] if root else [MISSING], include=[router])
     feature = Feature(name="tasks", routers=[parent])
-    return Composition(
+    return Application(
         features=[feature],
         router_factory=lambda: Router(raises=[MISSING] if root else []),
     ).build(FastAPI())

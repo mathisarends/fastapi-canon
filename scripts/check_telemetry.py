@@ -61,7 +61,7 @@ def _verify() -> None:  # noqa: PLR0915 -- runs its steps in order
         InMemorySpanExporter,
     )
 
-    from fastapi_canon import Composition, Feature, Router
+    from fastapi_canon import Application, Feature, Router
     from fastapi_canon.integrations import Instrumentation, Telemetry
     from fastapi_canon.integrations.opentelemetry import SdkProviders
 
@@ -101,7 +101,7 @@ def _verify() -> None:  # noqa: PLR0915 -- runs its steps in order
             port_metrics=True,
             exclude=exclude,
         )
-        composition = Composition(
+        composition = Application(
             features=(
                 Feature(
                     name="compatibility",

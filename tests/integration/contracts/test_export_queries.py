@@ -6,7 +6,7 @@ import pytest
 from fastapi import Depends, FastAPI, Query
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Feature,
     Gate,
     Inject,
@@ -114,7 +114,7 @@ def _calls(*gates: Gate) -> Router:
 
 
 def _openrpc(router: Router) -> dict[str, Any]:
-    app = Composition(features=[Feature(name="rooms", routers=[router])]).build(
+    app = Application(features=[Feature(name="rooms", routers=[router])]).build(
         FastAPI()
     )
     return export_contracts(app, kinds=["openrpc"]).documents["openrpc"]

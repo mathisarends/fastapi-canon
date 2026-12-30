@@ -18,7 +18,7 @@ from .routes import check_installed
 def check_installation(app: FastAPI, installed: Installation) -> CheckReport:
     description = installed.description
     if description is None:
-        raise FeatureConfigurationError("Composition description is unavailable")
+        raise FeatureConfigurationError("Application description is unavailable")
     dependencies = check_installed_dependencies(
         app,
         description,

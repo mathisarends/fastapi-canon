@@ -62,7 +62,7 @@ def _installation(app: FastAPI) -> Installation:
     installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
     if not isinstance(installed, Installation):
         raise FeatureConfigurationError(
-            "Build a Composition into the app before checking it"
+            "Build an Application into the app before checking it"
         )
     return installed
 

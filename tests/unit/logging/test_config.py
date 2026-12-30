@@ -3,7 +3,7 @@ from typing import Any, cast, get_type_hints
 import pytest
 from pydantic import SecretBytes, SecretStr
 
-from fastapi_canon import Composition
+from fastapi_canon import Application
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Logging, Redaction, RequestLogging
 from fastapi_canon.logging import register_secrets
@@ -115,7 +115,7 @@ def test_composition_snapshots_mutable_inputs() -> None:
     keys = ["pin"]
     secrets = [SecretStr("known-value")]
     levels: dict[str, Any] = {"httpx": "INFO"}
-    composition = Composition(
+    composition = Application(
         service="test",
         logging=Logging(
             overrides=levels,

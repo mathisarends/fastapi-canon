@@ -12,7 +12,7 @@ Only the imports listed below are public.
 [test gates](14-testing.md)
 
 ```python
-from fastapi_canon import Bundle, Composition, Feature
+from fastapi_canon import Bundle, Application, Feature
 from fastapi_canon import BearerToken, Gate, Inject, authenticated, gate, permission
 ```
 
@@ -359,7 +359,7 @@ except ConfigurationError as exc:
 from dataclasses import dataclass
 
 from dishka import Provider, Scope
-from fastapi_canon import Composition
+from fastapi_canon import Application
 from fastapi_canon.integration import Integration, ProviderContext
 
 
@@ -376,7 +376,7 @@ class Audit(Integration):
         return (provider,)
 
 
-composition = Composition(service="tasks", integrations=[Audit()])
+composition = Application(service="tasks", integrations=[Audit()])
 ```
 
 - Features contribute each `IntegrationPart` through `Feature(integrations=[part])`.

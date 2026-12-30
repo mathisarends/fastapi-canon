@@ -241,7 +241,7 @@ def reject_shadowed_bindings(
                 "Remove the duplicate binding or wrap the existing binding "
                 "with a Dishka decorator in final_providers(). Declare "
                 "integration bindings in "
-                "providers() to make them replaceable with Composition.override(...).",
+                "providers() to make them replaceable with Application.override(...).",
             )
     owners.update(dict.fromkeys(keys, claimant))
 
@@ -251,9 +251,9 @@ def reject_bound_drain(drain: Provider, owners: dict[DependencyKey, str]) -> Non
         if key in owners:
             raise FeatureConfigurationError(
                 f"{owners[key]} also binds {qualified_name(key.type_hint)}. "
-                "Remove the provider. The Composition supplies one drain."
+                "Remove the provider. The Application supplies one drain."
             )
-        owners[key] = "the Composition"
+        owners[key] = "the Application"
 
 
 def reject_unmatched_overrides(

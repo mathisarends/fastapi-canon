@@ -5,7 +5,7 @@ Run periodic tasks, listeners and consumers alongside routes.
 ```python
 from fastapi import FastAPI
 
-from fastapi_canon import Background, Composition
+from fastapi_canon import Background, Application
 
 background = Background()
 
@@ -15,7 +15,7 @@ async def reconcile() -> None:
     print("Checking inventory")
 
 
-composition = Composition(background=[background])
+composition = Application(background=[background])
 app = composition.build(FastAPI())
 ```
 
@@ -24,7 +24,7 @@ These groups start and stop with the API.
 ## Run a standalone composition
 
 ```python
-scheduler = Composition(
+scheduler = Application(
     service="scheduler",
     features=[storage],
     background=[dispatch, reaper],
@@ -50,7 +50,7 @@ grace, replace `background=` with `workers=[Worker(...)]`.
 ## Declare workers
 
 ```python
-composition = Composition(
+composition = Application(
     service="shop-api",
     features=[orders, stock],
     background=[refresh_cache],

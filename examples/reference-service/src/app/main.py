@@ -1,7 +1,7 @@
 from fastapi import FastAPI
 from starlette.types import Lifespan
 
-from fastapi_canon import Composition, ErrorOptions
+from fastapi_canon import Application, ErrorOptions
 from fastapi_canon.integrations import Database, Telemetry
 
 from .authentication.feature import authentication
@@ -9,7 +9,7 @@ from .features.tasks.feature import tasks
 from .presentation import health
 from .settings import DatabaseSettings
 
-composition = Composition(
+composition = Application(
     features=(authentication, tasks),
     prefix="/api/v1",
     errors=ErrorOptions(type_base="https://api.example.test/problems"),
@@ -22,7 +22,7 @@ composition = Composition(
 
 
 def create_app(
-    plan: Composition = composition,
+    plan: Application = composition,
     *,
     title: str = "FastAPI Canon reference service",
     lifespan: Lifespan[FastAPI] | None = None,

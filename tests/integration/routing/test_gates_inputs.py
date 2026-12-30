@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketDenialResponse
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     Feature,
     Gate,
@@ -214,7 +214,7 @@ def test_an_overridden_dependency_replaces_its_gate_inputs() -> None:
 
 
 def _app(router: Router) -> FastAPI:
-    return Composition(features=[Feature(name="recordings", routers=[router])]).build(
+    return Application(features=[Feature(name="recordings", routers=[router])]).build(
         FastAPI()
     )
 

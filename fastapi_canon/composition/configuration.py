@@ -133,10 +133,10 @@ def extend_overrides(
         raw_source: object = source
         if isinstance(raw_source, Gate):
             raise FeatureConfigurationError(
-                f"Composition overrides contain gate {raw_source.name!r} without a "
+                f"Application overrides contain gate {raw_source.name!r} without a "
                 f"result. Pass {raw_source.name}.returning(value) instead."
             )
-    return unique_provider_sources((*existing, *sources), owner="Composition overrides")
+    return unique_provider_sources((*existing, *sources), owner="Application overrides")
 
 
 def gate_results(overrides: Sequence[OverrideSource]) -> tuple[GateResult, ...]:
@@ -235,7 +235,7 @@ def composition_service(
         return as_service(value)
     if logging is not None:
         raise FeatureConfigurationError(
-            "Composition requires service when logging is enabled"
+            "Application requires service when logging is enabled"
         )
     return None
 

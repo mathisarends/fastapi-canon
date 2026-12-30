@@ -15,7 +15,7 @@ from fastapi import (
 from pydantic import BaseModel
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     Feature,
     Inject,
@@ -99,7 +99,7 @@ async def test_composed_asgi_client_runs_auth_di_errors_and_cleanup(
     async def role(owner: Inject[str]) -> str:
         return owner
 
-    app = Composition(
+    app = Application(
         features=[
             Feature(name="items", routers=[router], providers=[Resources(events)])
         ]

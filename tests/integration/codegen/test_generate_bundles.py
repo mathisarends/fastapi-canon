@@ -4,7 +4,7 @@ from pathlib import Path
 import pytest
 from fastapi import FastAPI
 
-from fastapi_canon import Bundle, Composition, Feature, Router, WebSocket
+from fastapi_canon import Application, Bundle, Feature, Router, WebSocket
 from fastapi_canon.codegen import GenerationError
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
@@ -33,7 +33,7 @@ def create_app() -> FastAPI:
         name="admin",
         features=[Feature(name="reports", routers=[internal, channel])],
     )
-    return Composition(bundles=[sales, admin]).build(FastAPI())
+    return Application(bundles=[sales, admin]).build(FastAPI())
 
 
 def test_each_sdk_uses_its_own_bundle_contract_online_and_offline(

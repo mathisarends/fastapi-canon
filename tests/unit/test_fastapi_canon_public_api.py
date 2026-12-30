@@ -74,7 +74,7 @@ def test_application_imports_do_not_load_unrelated_integrations() -> None:
             "-I",
             "-c",
             "import sys\n"
-            "from fastapi_canon import Composition, Router\n"
+            "from fastapi_canon import Application, Router\n"
             "from fastapi_canon.integrations import Logging\n"
             "from fastapi_canon.testing import running\n"
             "assert not {'fastapi_canon.integrations.database', 'fastapi_canon.integrations.mcp', "

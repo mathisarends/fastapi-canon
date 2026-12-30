@@ -3,9 +3,9 @@ from collections.abc import Callable
 import pytest
 
 from fastapi_canon import (
+    Application,
     BinaryBody,
     CanonResponse,
-    Composition,
     Error,
     Router,
     WebSocket,
@@ -27,7 +27,7 @@ from fastapi_canon.websockets.errors import ProtocolDefinitionError
     [
         (Router, {"websocket": "/ws"}, ConfigurationError, "websocket.*WebSocket"),
         (
-            Composition,
+            Application,
             {"websocket": "/ws"},
             FeatureConfigurationError,
             "websocket.*WebSocket",

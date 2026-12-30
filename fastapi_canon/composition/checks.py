@@ -651,15 +651,15 @@ class _CheckComposition:
 
     def _require_routers(self) -> tuple[APIRouter, ...]:
         if self.routers is None:
-            raise CanonStateError("Composition checks require prepared routers")
+            raise CanonStateError("Application checks require prepared routers")
         return self.routers
 
     def _require_registry(self) -> ErrorRegistry:
         if self.registry is None:
-            raise CanonStateError("Composition checks require an error catalog")
+            raise CanonStateError("Application checks require an error catalog")
         return self.registry
 
     def _require_description(self) -> CompositionInfo:
         if self.description is None:
-            raise CanonStateError("Composition checks require a description")
+            raise CanonStateError("Application checks require a description")
         return self.description

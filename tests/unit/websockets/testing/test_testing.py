@@ -3,7 +3,7 @@ import asyncio
 import pytest
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Error, Feature, Router, WebSocket, gate
+from fastapi_canon import Application, Error, Feature, Router, WebSocket, gate
 from fastapi_canon.testing import (
     InMemorySocketFactory,
     SocketFaults,
@@ -251,7 +251,7 @@ class Login:
 def control_app(requires):
     control = Router(namespace="control", websocket=WebSocket("/ws", requires=requires))
     feature = Feature(name="control", routers=[control])
-    return Composition(features=[feature]).build(FastAPI())
+    return Application(features=[feature]).build(FastAPI())
 
 
 async def test_factory_cancellation_during_handshake_leaves_no_tasks():

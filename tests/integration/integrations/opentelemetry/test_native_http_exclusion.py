@@ -23,7 +23,7 @@ from starlette.responses import JSONResponse
 from starlette.routing import Route
 from starlette.types import Scope as ASGIScope
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 from fastapi_canon.integrations import Instrumentation, Telemetry
 from fastapi_canon.integrations.opentelemetry import SdkProviders
 from tests.fixtures.telemetry import SpanCapture
@@ -144,7 +144,7 @@ async def request_with_http_exclusion(
         calls.append(scope["path"])
         return str(scope["path"]).startswith("/excluded")
 
-    app = Composition(
+    app = Application(
         features=(scenario.feature,),
         telemetry=Telemetry(
             sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter),
@@ -324,7 +324,7 @@ async def test_parallel_applications_reuse_features_without_exclusion_leaks(
     telemetry: tuple[SpanCapture, MeterProvider, InMemoryMetricReader],
 ) -> None:
     capture, meter, reader = telemetry
-    excluded = Composition(
+    excluded = Application(
         features=(scenario.feature,),
         telemetry=Telemetry(
             sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter),
@@ -365,7 +365,7 @@ async def test_mounted_http_application_keeps_inherited_exclusion(
 ) -> None:
     capture, meter, reader = telemetry
     inner = _application(scenario.feature, capture, meter)
-    outer = Composition(
+    outer = Application(
         telemetry=Telemetry(
             sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter),
             logs=False,
@@ -393,7 +393,7 @@ _HTTP_CLIENT_METRICS = {"http.client.duration", "http.client.request.duration"}
 def _application(
     feature: Feature, capture: SpanCapture, meter: MeterProvider
 ) -> FastAPI:
-    return Composition(
+    return Application(
         features=(feature,),
         telemetry=Telemetry(
             sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter),

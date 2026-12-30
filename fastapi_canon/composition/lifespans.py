@@ -77,7 +77,7 @@ class FeatureLifespan:
         if container is None:
             raise ContainerUnavailableError(
                 f"Feature {self.feature!r} lifespan uses Inject[...] and needs a "
-                "Dishka container. Add providers to the Composition, or call "
+                "Dishka container. Add providers to the Application, or call "
                 "dishka.integrations.fastapi.setup_dishka(container, app)."
             )
         return container

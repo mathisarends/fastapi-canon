@@ -203,7 +203,7 @@ def injected_resolver(dependency: Any) -> Any:
         if container is None:
             raise ContainerUnavailableError(
                 "Inject[...] and FromDishka[...] need a Dishka request container. "
-                "Install the router with Composition(...).build(app), or call "
+                "Install the router with Application(...).build(app), or call "
                 "dishka.integrations.fastapi.setup_dishka(container, app)."
             )
         value = await container.get(dependency)

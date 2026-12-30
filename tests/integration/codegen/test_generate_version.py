@@ -3,7 +3,7 @@ from pathlib import Path
 
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
 from fastapi_canon.codegen.openapi import validate_contract
@@ -17,7 +17,7 @@ def create_app() -> FastAPI:
         return []
 
     app = FastAPI(openapi_tags=[{"name": "items", "summary": "Items"}])
-    return Composition(features=[Feature(name="items", routers=[router])]).build(app)
+    return Application(features=[Feature(name="items", routers=[router])]).build(app)
 
 
 def test_generate_writes_the_version_its_document_needs(tmp_path: Path) -> None:

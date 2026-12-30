@@ -8,7 +8,7 @@ from contextlib import AbstractAsyncContextManager, AsyncExitStack
 from pathlib import Path
 from types import FrameType
 
-from fastapi_canon.composition import Composition, process_logging, worker_app
+from fastapi_canon.composition import Application, process_logging, worker_app
 from fastapi_canon.composition.configuration import logging_context
 from fastapi_canon.composition.standalone import StandaloneWorker
 from fastapi_canon.errors import ConfigurationError
@@ -36,7 +36,7 @@ def main(arguments: Sequence[str]) -> int:
             "3 failed startup."
         ),
     )
-    parser.add_argument("name", help="Name of a Worker in Composition(workers=[...])")
+    parser.add_argument("name", help="Name of a Worker in Application(workers=[...])")
     add_target_arguments(parser)
     parser.add_argument("--host", default=DEFAULT_HOST, help="Address for its routers")
     parser.add_argument(
@@ -81,8 +81,8 @@ def standalone(arguments: Sequence[str]) -> int:
     try:
         with application_path(root):
             target = resolve_reference(args.composition, root=root)
-            if not isinstance(target, Composition):
-                raise ConfigurationError("--composition must point to a Composition")
+            if not isinstance(target, Application):
+                raise ConfigurationError("--composition must point to an Application")
             worker = StandaloneWorker(target)
             with logging_context(target.logging, target.service):
                 result = _run_logged(worker.open, worker.name)

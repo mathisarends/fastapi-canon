@@ -8,7 +8,7 @@ from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from fastapi_canon import Composition, Feature, Inject
+from fastapi_canon import Application, Feature, Inject
 from fastapi_canon.errors import FeatureConfigurationError
 
 if TYPE_CHECKING:
@@ -42,7 +42,7 @@ async def plain_lifespan(app: TypeOnlyApplication) -> AsyncIterator[None]:
 
 def test_type_only_return_annotation_keeps_the_injected_service() -> None:
     received.clear()
-    app = Composition(
+    app = Application(
         features=[
             Feature(
                 name="workers", providers=[WorkerProvider], lifespan=injected_lifespan
@@ -55,7 +55,7 @@ def test_type_only_return_annotation_keeps_the_injected_service() -> None:
 
 
 def test_type_only_return_annotation_still_reports_a_missing_binding() -> None:
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="workers", lifespan=injected_lifespan)]
     )
 
@@ -65,7 +65,7 @@ def test_type_only_return_annotation_still_reports_a_missing_binding() -> None:
 
 def test_unresolved_application_annotation_keeps_the_plain_contract() -> None:
     received.clear()
-    app = Composition(features=[Feature(name="plain", lifespan=plain_lifespan)]).build(
+    app = Application(features=[Feature(name="plain", lifespan=plain_lifespan)]).build(
         FastAPI()
     )
 

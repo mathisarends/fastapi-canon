@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketDenialResponse
 
-from fastapi_canon import Composition, ErrorOptions, Feature, Router, WebSocket, gate
+from fastapi_canon import Application, ErrorOptions, Feature, Router, WebSocket, gate
 from fastapi_canon.error import NotFound
 
 
@@ -41,7 +41,7 @@ def _application(*, normalize: bool = True) -> FastAPI:
     async def ping() -> str:
         return "ok"
 
-    return Composition(
+    return Application(
         features=[Feature(name="projects", routers=[router, live])],
         errors=ErrorOptions(include_unhandled_errors=normalize),
     ).build(FastAPI())
@@ -87,7 +87,7 @@ def test_reused_route_observes_each_parent_contract() -> None:
 
     first = Router(prefix="/first", raises=[missing], include=[shared])
     second = Router(prefix="/second", include=[shared])
-    app = Composition(features=[Feature(name="shared", routers=[first, second])]).build(
+    app = Application(features=[Feature(name="shared", routers=[first, second])]).build(
         FastAPI()
     )
     with TestClient(app) as client:

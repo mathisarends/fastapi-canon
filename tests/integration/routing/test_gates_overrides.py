@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from starlette.requests import HTTPConnection
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     Feature,
     Gate,
@@ -55,7 +55,7 @@ async def unused() -> bool:
     return True
 
 
-def _composition(*, socket_gate: Gate | tuple[Gate, ...] = ()) -> Composition:
+def _composition(*, socket_gate: Gate | tuple[Gate, ...] = ()) -> Application:
     router = Router(requires=signed_in)
 
     @router.get("/me")
@@ -81,17 +81,17 @@ def _composition(*, socket_gate: Gate | tuple[Gate, ...] = ()) -> Composition:
         return "closed"
 
     feature = Feature(name="rooms", routers=[router, rooms])
-    return Composition(features=[feature])
+    return Application(features=[feature])
 
 
-def _with_health(composition: Composition) -> Composition:
+def _with_health(composition: Application) -> Application:
     router = Router()
 
     @router.get("/health")
     async def health() -> str:
         return "ok"
 
-    return Composition(
+    return Application(
         features=[*composition.features, Feature(name="health", routers=[router])]
     )
 
@@ -172,7 +172,7 @@ def test_a_selection_still_rejects_an_unused_gate() -> None:
 
 
 async def test_a_gate_of_the_root_router_can_be_replaced_without_an_app() -> None:
-    composition = Composition(router_factory=lambda: Router(requires=signed_in))
+    composition = Application(router_factory=lambda: Router(requires=signed_in))
     async with composition.override(signed_in.returning(ADA)).container() as container:
         assert container.registry is not None
 
@@ -208,4 +208,4 @@ def test_a_gate_result_is_not_a_provider() -> None:
         providers=[signed_in.returning(ADA)],  # type: ignore[list-item]  # Invalid argument under test.
     )
     with pytest.raises(FeatureConfigurationError, match=r"composition\.override"):
-        Composition(features=[feature]).build(FastAPI())
+        Application(features=[feature]).build(FastAPI())

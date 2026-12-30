@@ -20,7 +20,7 @@ from examples.sse.agent_runs.generated_python import (
     TransportError,
 )
 from examples.sse.agent_runs.generated_python.transport.sse.runtime import iter_sse
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.sse.codegen import build_ir, generate_python
 from tests.unit.sse.codegen.helpers import load_models, load_package
@@ -227,7 +227,7 @@ async def test_python_client_keeps_parameters_named_like_its_locals(tmp_path):
         received.append((query, headers, content, adapter))
         yield query
 
-    app = Composition(features=[Feature(name="events", routers=[router])]).build(
+    app = Application(features=[Feature(name="events", routers=[router])]).build(
         FastAPI()
     )
     files = generate_python(build_ir(export_schema(app)))

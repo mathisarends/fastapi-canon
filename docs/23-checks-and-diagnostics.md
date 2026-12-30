@@ -39,7 +39,7 @@ reports:
 
 ```python
 from fastapi import FastAPI
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 from fastapi_canon.diagnostics import CheckReport
 
 projects = Router(namespace="projects", prefix="/projects")
@@ -50,7 +50,7 @@ async def get(project_id: int) -> dict[str, int]:
     return {"id": project_id}
 
 
-composition = Composition(features=(Feature(name="projects", routers=[projects]),))
+composition = Application(features=(Feature(name="projects", routers=[projects]),))
 app = FastAPI()
 report: CheckReport = composition.check(app)
 

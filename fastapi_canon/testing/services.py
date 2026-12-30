@@ -62,6 +62,6 @@ def _container(container: AsyncContainer | None) -> AsyncContainer:
     if container is None:
         raise ContainerUnavailableError(
             "The application has no services. Build it with "
-            "Composition(...).build(app) and add providers to a Feature."
+            "Application(...).build(app) and add providers to a Feature."
         )
     return container

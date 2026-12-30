@@ -7,7 +7,7 @@ from dishka import Provider, Scope, provide
 from dishka.exceptions import NoFactoryError
 from fastapi import APIRouter, FastAPI
 
-from fastapi_canon import Composition, Feature, Scoped
+from fastapi_canon import Application, Feature, Scoped
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration, ProviderContext
 from fastapi_canon.integrations import Telemetry
@@ -61,7 +61,7 @@ def _finalized_resource(events: list[str]) -> Provider:
 
 async def test_container_resolves_feature_and_integration_bindings() -> None:
     telemetry = Telemetry.disabled()
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="greetings", providers=[GreetingProvider])],
         telemetry=telemetry,
     )
@@ -78,7 +78,7 @@ async def test_standalone_container_skips_http_router_preparation() -> None:
     def http_router() -> APIRouter:
         raise RuntimeError("HTTP configuration unavailable in this worker")
 
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="greetings", providers=[GreetingProvider])],
         router_factory=http_router,
     )
@@ -87,7 +87,7 @@ async def test_standalone_container_skips_http_router_preparation() -> None:
 
 
 async def test_container_applies_overrides() -> None:
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="greetings", providers=[GreetingProvider])]
     ).override(FakeGreetingProvider)
 
@@ -99,7 +99,7 @@ async def test_container_applies_overrides() -> None:
 
 async def test_container_finalizes_app_resources_also_when_the_body_raises() -> None:
     events: list[str] = []
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="resources", providers=[_finalized_resource(events)])]
     )
 
@@ -115,7 +115,7 @@ async def test_container_finalizes_app_resources_also_when_the_body_raises() -> 
 
 
 async def test_invalid_graph_fails_with_the_build_error() -> None:
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="greetings", providers=[FakeGreetingProvider])],
         integrations=[GreetingIntegration()],
     )
@@ -132,7 +132,7 @@ async def test_invalid_graph_fails_with_the_build_error() -> None:
 
 async def test_composition_builds_its_own_container_after_a_standalone_one() -> None:
     events: list[str] = []
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="resources", providers=[_finalized_resource(events)])]
     )
 
@@ -154,7 +154,7 @@ async def test_container_does_not_enter_feature_lifespans() -> None:
         entered.append("feature")
         yield
 
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="work", providers=[GreetingProvider], lifespan=lifespan)]
     )
 
@@ -165,13 +165,13 @@ async def test_container_does_not_enter_feature_lifespans() -> None:
 
 
 async def test_composition_without_providers_yields_an_empty_container() -> None:
-    async with Composition().container() as container:
+    async with Application().container() as container:
         with pytest.raises(NoFactoryError):
             await container.get(Greeting)
 
 
 async def test_service_scope_works_with_the_standalone_container() -> None:
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="greetings", providers=[ScopedGreetingProvider])]
     )
 
@@ -195,7 +195,7 @@ async def test_run_closes_app_resources_when_the_use_case_fails() -> None:
 
     provider = _finalized_resource(events)
     provider.provide(Fail, scope=Scope.REQUEST)
-    composition = Composition(features=[Feature(name="work", providers=[provider])])
+    composition = Application(features=[Feature(name="work", providers=[provider])])
 
     with pytest.raises(ValueError, match="use case failed"):
         await composition.run(Fail)

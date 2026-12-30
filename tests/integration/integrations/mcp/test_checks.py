@@ -5,7 +5,7 @@ from fastmcp import FastMCP
 from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     Feature,
     Inject,
@@ -80,7 +80,7 @@ def mounted() -> Feature:
 
 
 def test_tool_without_a_provider_fails_before_startup() -> None:
-    composition = Composition(features=[sonos(CatalogProvider)], mcp=Mcp())
+    composition = Application(features=[sonos(CatalogProvider)], mcp=Mcp())
 
     report = composition.check(FastAPI())
 
@@ -96,7 +96,7 @@ def test_tool_without_a_provider_fails_before_startup() -> None:
 
 
 def test_missing_resource_and_prompt_services_are_named() -> None:
-    report = Composition(features=[sonos(ConfigProvider)], mcp=Mcp()).check(FastAPI())
+    report = Application(features=[sonos(ConfigProvider)], mcp=Mcp()).check(FastAPI())
 
     assert [issue.locations[0] for issue in report.issues] == [
         "MCP sonos (tool 'play')",
@@ -107,7 +107,7 @@ def test_missing_resource_and_prompt_services_are_named() -> None:
 
 def test_complete_app_passes_the_dependency_check() -> None:
     feature = sonos(CatalogProvider, ConfigProvider)
-    app = Composition(features=[feature], mcp=Mcp()).build(FastAPI())
+    app = Application(features=[feature], mcp=Mcp()).build(FastAPI())
 
     report = check_app(app)
 
@@ -119,7 +119,7 @@ def test_complete_app_passes_the_dependency_check() -> None:
 
 
 def test_mounted_server_needs_no_dependency_check() -> None:
-    report = Composition(features=[mounted()], mcp=Mcp()).check(FastAPI())
+    report = Application(features=[mounted()], mcp=Mcp()).check(FastAPI())
 
     assert report.issues == ()
     assert report.complete
@@ -141,7 +141,7 @@ def test_broad_exceptions_in_mcp_errors_warn_once() -> None:
     async def lights(room: str) -> str:
         return room
 
-    report = Composition(features=[sonos(router=router)], mcp=Mcp()).check(FastAPI())
+    report = Application(features=[sonos(router=router)], mcp=Mcp()).check(FastAPI())
 
     assert [
         (issue.code, issue.severity, issue.feature_names, issue.message)
@@ -163,8 +163,8 @@ def test_broad_exceptions_in_mcp_errors_warn_once() -> None:
     ]
 
 
-def gated(mcp: Mcp, *, requires: object = signed_in) -> Composition:
-    return Composition(
+def gated(mcp: Mcp, *, requires: object = signed_in) -> Application:
+    return Application(
         features=[mounted()],
         router_factory=lambda: Router(requires=requires),  # type: ignore[arg-type]  # Empty requirements under test.
         mcp=mcp,
@@ -190,7 +190,7 @@ def test_root_gates_without_mcp_authentication_warn() -> None:
 
 
 def test_the_warning_and_the_mount_show_the_composition_prefix() -> None:
-    composition = Composition(
+    composition = Application(
         features=[mounted()],
         router_factory=lambda: Router(prefix="/api/v1", requires=signed_in),
         mcp=Mcp(path="/agent"),
@@ -233,7 +233,7 @@ async def configured(config: Inject[Config]) -> bool:
     return True
 
 
-def routed(*providers: type[Provider]) -> Composition:
+def routed(*providers: type[Provider]) -> Application:
     router = Router(namespace="catalog", prefix="/catalog")
     mcp = router.mcp
 
@@ -246,7 +246,7 @@ def routed(*providers: type[Provider]) -> Composition:
         return "rooms"
 
     feature = Feature(name="catalog", routers=[router], providers=providers)
-    return Composition(
+    return Application(
         features=[feature],
         router_factory=lambda: Router(requires=signed_in),
         mcp=Mcp(),
@@ -324,7 +324,7 @@ def test_inspection_lists_mcp_operations_with_gates_and_errors() -> None:
         return "Suggest a room"
 
     blocked = Error(error=RegionBlocked, status=451, code="region_blocked")
-    composition = Composition(
+    composition = Application(
         features=[sonos(router=router), mounted()],
         router_factory=lambda: Router(raises=[blocked]),
         mcp=Mcp(),
@@ -361,7 +361,7 @@ def test_inspection_lists_an_ungated_mcp_operation_as_public() -> None:
     async def play(room: str) -> str:
         return room
 
-    app = Composition(features=[sonos(router=router)], mcp=Mcp()).build(FastAPI())
+    app = Application(features=[sonos(router=router)], mcp=Mcp()).build(FastAPI())
 
     [feature] = inspect_app(app).features
     assert feature.mcp_operations == (
@@ -387,7 +387,7 @@ def test_failed_provider_graph_marks_each_blocked_transport_check_skipped() -> N
         return message
 
     parent = Router(prefix="/projects", include=[router])
-    app = Composition(
+    app = Application(
         prefix="/api",
         features=[sonos(Broken, router=parent), mounted()],
         mcp=Mcp(),

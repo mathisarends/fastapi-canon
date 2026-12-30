@@ -187,7 +187,7 @@ def _select_routes(
         raise ConfigurationError(
             "Feature objects are not installed in this application: "
             + ", ".join(foreign)
-            + "; use the exact Feature instances passed to Composition"
+            + "; use the exact Feature instances passed to Application"
         )
     owned = [
         entry

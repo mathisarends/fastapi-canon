@@ -42,7 +42,7 @@ if TYPE_CHECKING:
 
 
 class UseCase[**Parameters, ResultT](Protocol):
-    """A service that Composition.run can resolve and call once."""
+    """A service that Application.run can resolve and call once."""
 
     async def __call__(
         self, /, *args: Parameters.args, **kwargs: Parameters.kwargs
@@ -112,7 +112,7 @@ async def run_use_case[**Parameters, ResultT](
 ) -> ResultT:
     async with standalone_container(composition) as container:
         if not iscoroutinefunction(getattr_static(use_case, "__call__", None)):
-            raise ConfigurationError("Composition.run requires an async __call__")
+            raise ConfigurationError("Application.run requires an async __call__")
         async with Scoped(container, use_case).open() as execute:
             return await execute(*args, **kwargs)
 
@@ -160,6 +160,6 @@ def _installed_composition(app: FastAPI) -> CompositionConfig:
     installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
     if not isinstance(installed, Installation) or installed.composition is None:
         raise FeatureConfigurationError(
-            "Build a Composition into the app before running it"
+            "Build an Application into the app before running it"
         )
     return installed.composition

@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon import Application, Feature, Inject, Router
 
 
 class Greeting(BaseModel):
@@ -27,7 +27,7 @@ async def say(name: str, greeter: Inject[Greeter]) -> Greeting:
 
 providers = Provider()
 providers.provide(lambda: Greeter("Hello"), provides=Greeter, scope=Scope.APP)
-app = Composition(
+app = Application(
     features=[Feature(name="greeting", routers=[greeting], providers=[providers])]
 ).build(FastAPI())
 

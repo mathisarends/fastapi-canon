@@ -10,7 +10,7 @@ import pytest
 from fastapi import FastAPI
 from opentelemetry import metrics, trace
 
-from fastapi_canon import Composition, Feature, Router, Service
+from fastapi_canon import Application, Feature, Router, Service
 from fastapi_canon.errors import FeatureConfigurationError, MissingDependencyError
 from fastapi_canon.integrations import Telemetry
 from fastapi_canon.integrations.opentelemetry import SdkProviders, console, otlp
@@ -61,7 +61,7 @@ async def test_environment_exports_http_signals_on_shutdown_without_global_chang
     async def get_orders() -> str:
         return "ok"
 
-    app = Composition(
+    app = Application(
         service="store-api",
         features=[Feature(name="orders", routers=[router])],
         telemetry=Telemetry(),
@@ -89,7 +89,7 @@ async def test_explicit_endpoint_overrides_environment_and_respects_enabled_sign
     monkeypatch.setenv("OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "invalid-but-ignored")
     monkeypatch.setenv("OTEL_LOGS_EXPORTER", "none")
     options = Telemetry(sdk=otlp(endpoint=base + "/"), metrics=False, logs=True)
-    async with Composition(service="queue", telemetry=options).container() as container:
+    async with Application(service="queue", telemetry=options).container() as container:
         sdk = (await container.get(Telemetry)).sdk
         assert isinstance(sdk, SdkProviders)
         assert sdk.tracer_provider is not None
@@ -188,7 +188,7 @@ async def test_otlp_checks_the_effective_url_when_the_sdk_opens(
     monkeypatch.setenv(key, "http://collector:4318/v1/traces")
     options = Telemetry(sdk=otlp(), metrics=False)
     monkeypatch.setenv(key, "http://collector:4318/v1/traces?token=secret")
-    async with Composition(service="test", telemetry=options).container() as container:
+    async with Application(service="test", telemetry=options).container() as container:
         with pytest.raises(FeatureConfigurationError, match=key):
             await container.get(Telemetry)
 

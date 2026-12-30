@@ -57,7 +57,7 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
         raise prepared.missing_dependency
     raise_check_errors(prepared.report)
     if prepared.description is None:
-        raise FeatureConfigurationError("Composition description is unavailable")
+        raise FeatureConfigurationError("Application description is unavailable")
     lifespans = tuple(
         FeatureLifespan.declared(feature.name, feature.lifespan)
         for feature in composition.all_features

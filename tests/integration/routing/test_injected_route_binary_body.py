@@ -9,9 +9,9 @@ from fastapi.responses import HTMLResponse
 from httpx import ASGITransport, AsyncClient
 
 from fastapi_canon import (
+    Application,
     BinaryBody,
     CanonResponse,
-    Composition,
     Feature,
     Inject,
     Router,
@@ -47,7 +47,7 @@ async def test_binary_body_streams_until_the_client_finishes_sending() -> None:
 
     provider = Provider()
     provider.provide(lambda: "stored-", provides=str, scope=Scope.APP)
-    app = Composition(
+    app = Application(
         features=[Feature(name="uploads", routers=[router], providers=[provider])]
     ).build(FastAPI())
 
@@ -96,7 +96,7 @@ async def test_binary_body_delivers_bytes_and_aliased_forms(
 ) -> None:
     router = Router(max_body_size=4)
     router.put("/avatar")(endpoint)
-    app = Composition(features=[Feature(name="uploads", routers=[router])]).build(
+    app = Application(features=[Feature(name="uploads", routers=[router])]).build(
         FastAPI()
     )
 
@@ -119,7 +119,7 @@ async def test_event_stream_receives_the_whole_binary_body() -> None:
     async def scan(data: BytesAlias) -> AsyncIterator[int]:
         yield len(data)
 
-    app = Composition(features=[Feature(name="scans", routers=[router])]).build(
+    app = Application(features=[Feature(name="scans", routers=[router])]).build(
         FastAPI()
     )
     async with (

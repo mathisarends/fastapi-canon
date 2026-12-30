@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     Feature,
     Inject,
@@ -170,7 +170,7 @@ async def cdp(socket: Inject[TextSocket]) -> None:
         await socket.send(message)
 
 
-app = Composition(
+app = Application(
     features=[
         Feature(
             name="automation",

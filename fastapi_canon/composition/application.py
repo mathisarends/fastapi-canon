@@ -56,7 +56,7 @@ _NOT_DERIVED = Derivation()
 
 
 @dataclass(frozen=True, slots=True, init=False)
-class Composition(CompositionConfig):
+class Application(CompositionConfig):
     # smelt: ignore-next[complexity/excess-constructor-parameters] -- keep integration defaults visible to callers
     def __init__(
         self,
@@ -145,7 +145,7 @@ class Composition(CompositionConfig):
     def worker(self, name: str) -> FastAPI:
         return build_worker(self, name)
 
-    def override(self, *sources: OverrideSource) -> Composition:
+    def override(self, *sources: OverrideSource) -> Application:
         overrides = extend_overrides(self.overrides, sources)
         return replace(self, _derivation=replace(self._derivation, overrides=overrides))
 
@@ -159,7 +159,7 @@ class Composition(CompositionConfig):
         mcp: Mcp | Inherit | None = Inherit.DEFAULT,
         webrtc: WebRTC | Inherit | None = Inherit.DEFAULT,
         integrations: Sequence[Integration] | Inherit = Inherit.DEFAULT,
-    ) -> Composition:
+    ) -> Application:
         groups = select_bundles(self.bundles, bundles)
         selected = selected_feature_names(self.all_features, groups, features)
         if integrations is Inherit.DEFAULT:

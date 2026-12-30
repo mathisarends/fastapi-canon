@@ -4,7 +4,7 @@ import httpx
 import pytest
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature, Router, Service
+from fastapi_canon import Application, Feature, Router, Service
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import Telemetry
 from fastapi_canon.integrations.opentelemetry import console
@@ -20,7 +20,7 @@ async def test_console_prints_spans_under_the_service_name(
         return "ok"
 
     service = Service(name="orders", version="2.1", environment="test")
-    app = Composition(
+    app = Application(
         service=service,
         features=[Feature(name="orders", routers=[router])],
         telemetry=Telemetry(sdk=console()),
@@ -50,4 +50,4 @@ async def test_console_prints_spans_under_the_service_name(
 
 def test_console_requires_a_service() -> None:
     with pytest.raises(FeatureConfigurationError, match="service"):
-        Composition(telemetry=Telemetry(sdk=console())).build(FastAPI())
+        Application(telemetry=Telemetry(sdk=console())).build(FastAPI())

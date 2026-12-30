@@ -8,7 +8,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     ErrorOptions,
     Feature,
@@ -127,7 +127,7 @@ async def create_events(
 
 
 feature = Feature(name="runs", routers=[router], providers=[RunProvider])
-composition = Composition(
+composition = Application(
     features=(feature,),
     errors=ErrorOptions(type_base="https://example.test/problems"),
 )

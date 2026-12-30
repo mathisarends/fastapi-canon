@@ -4,7 +4,7 @@ import pytest
 from fastapi import APIRouter, FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Router, WebSocket, export_contracts
+from fastapi_canon import Application, Feature, Router, WebSocket, export_contracts
 from fastapi_canon.contracts import ContractSelection
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 
@@ -49,7 +49,7 @@ def owned_router(websocket: WebSocket) -> Router:
 
 def build(routers: Sequence[APIRouter], websocket: WebSocket | None) -> FastAPI:
     feature = Feature(name="media", routers=routers)
-    return Composition(features=[feature], websocket=websocket).build(FastAPI())
+    return Application(features=[feature], websocket=websocket).build(FastAPI())
 
 
 def exported_version(app: FastAPI, *, paths: tuple[str, ...] | None = None) -> str:

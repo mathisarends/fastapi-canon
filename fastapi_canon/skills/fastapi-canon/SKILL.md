@@ -8,7 +8,7 @@ description: Find and use Canon APIs when building or reviewing FastAPI apps tha
 Start with a similar feature in the app. Open only the references you need.
 
 - [HTTP](references/feature.md) — `Router`, access gates, Problem Details and files
-- [App wiring](references/layout.md) — `Feature`, `Composition`, Dishka, logs and tracing
+- [App wiring](references/layout.md) — `Feature`, `Application`, Dishka, logs and tracing
 - [Resources](references/resources.md) — database transactions, streams, jobs and queues
 - [Transports](references/transports.md) — SSE, WebSockets, WebRTC and MCP tools
 - [Contracts and checks](references/testing.md) — inspect routes, test, export schemas and generate SDKs

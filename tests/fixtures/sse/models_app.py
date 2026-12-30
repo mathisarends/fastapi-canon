@@ -7,7 +7,7 @@ from fastapi import APIRouter, FastAPI, Header, Query
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, Field
 
-from fastapi_canon import Composition, Event, Router
+from fastapi_canon import Application, Event, Router
 
 
 class Metadata(BaseModel):
@@ -90,4 +90,4 @@ async def end() -> AsyncIterator[Event[DoneEvent]]:
 app = FastAPI()
 app.include_router(router)
 app.include_router(updates)
-Composition().build(app)
+Application().build(app)

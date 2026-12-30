@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 from fastapi import FastAPI
 from pydantic import BaseModel
 
-from fastapi_canon import Composition, Feature, Router, WebSocket
+from fastapi_canon import Application, Feature, Router, WebSocket
 
 
 class Chunk(BaseModel):
@@ -74,6 +74,6 @@ async def history() -> list[str]:
     return ["ls"]
 
 
-app = Composition(
+app = Application(
     features=[Feature(name="terminal", routers=[router, terminal, jobs])]
 ).build(FastAPI(title="Terminal"))

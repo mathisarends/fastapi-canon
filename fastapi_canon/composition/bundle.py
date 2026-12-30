@@ -81,7 +81,7 @@ def selected_feature_names(
         name = item.name if isinstance(item, Feature) else item
         if isinstance(item, Feature) and known.get(name) is not item:
             raise FeatureConfigurationError(
-                "Select the exact Feature instances passed to Composition"
+                "Select the exact Feature instances passed to Application"
             )
         if name not in known:
             available = ", ".join(repr(key) for key in known)
@@ -130,7 +130,7 @@ def _selected_bundle(installed: Sequence[Bundle], item: Bundle | str) -> Bundle:
             return item
         case _:
             raise FeatureConfigurationError(
-                "Select the exact Bundle instances passed to Composition"
+                "Select the exact Bundle instances passed to Application"
             )
 
 

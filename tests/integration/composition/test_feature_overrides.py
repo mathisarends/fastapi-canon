@@ -7,7 +7,7 @@ from dishka.integrations.fastapi import DishkaRoute, FromDishka
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import Integration, ProviderContext
 
@@ -60,14 +60,14 @@ class LateGreeterIntegration(Integration):
         return (GreeterProvider(),)
 
 
-def _composition() -> Composition:
+def _composition() -> Application:
     router = Router(route_class=DishkaRoute)
 
     @router.get("/greeting")
     async def greeting(greeter: FromDishka[Greeter]) -> str:
         return greeter.greet()
 
-    return Composition(
+    return Application(
         features=[
             Feature(name="greetings", routers=[router], providers=[GreeterProvider])
         ]
@@ -106,7 +106,7 @@ def test_override_rejects_bindings_no_feature_provides() -> None:
 
 
 def test_feature_binding_shadowed_by_an_integration_fails_preflight() -> None:
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="greetings", providers=[FakeGreeterProvider])],
         integrations=[GreeterIntegration()],
     )
@@ -117,7 +117,7 @@ def test_feature_binding_shadowed_by_an_integration_fails_preflight() -> None:
 
 
 def test_final_provider_cannot_replace_an_explicit_override() -> None:
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="greetings", providers=[GreeterProvider])],
         integrations=[LateGreeterIntegration()],
     ).override(FakeGreeterProvider)

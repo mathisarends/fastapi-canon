@@ -14,8 +14,8 @@ from starlette.responses import Response
 from starlette.types import ExceptionHandler
 
 from fastapi_canon import (
+    Application,
     CanonResponse,
-    Composition,
     Error,
     ErrorOptions,
     Feature,
@@ -82,7 +82,7 @@ def test_feature_cannot_use_the_name_of_application_routes() -> None:
 
 def test_composition_rejects_duplicate_feature_names() -> None:
     with pytest.raises(FeatureConfigurationError, match=r"catalog.*duplicated"):
-        Composition(
+        Application(
             features=(
                 Feature(name="catalog"),
                 Feature(name="catalog"),
@@ -96,7 +96,7 @@ def test_composition_accepts_feature_sequences(as_tuple: bool) -> None:
     second = Feature(name="second")
     features: Sequence[Feature] = (first, second) if as_tuple else [first, second]
 
-    composition = Composition(features=features)
+    composition = Application(features=features)
 
     assert composition.features == (first, second)
     assert isinstance(composition.features, tuple)
@@ -105,7 +105,7 @@ def test_composition_accepts_feature_sequences(as_tuple: bool) -> None:
 def test_composition_copies_feature_list() -> None:
     first = Feature(name="first")
     features = [first]
-    composition = Composition(features=features)
+    composition = Application(features=features)
 
     features.append(Feature(name="later"))
 
@@ -113,7 +113,7 @@ def test_composition_copies_feature_list() -> None:
 
 
 def test_composition_rejects_positional_features() -> None:
-    constructor = cast(Callable[..., Composition], Composition)
+    constructor = cast(Callable[..., Application], Application)
     with pytest.raises(TypeError, match="positional"):
         constructor(Feature(name="catalog"))
 
@@ -130,7 +130,7 @@ def test_composition_includes_routers_in_declaration_order() -> None:
     async def second_route() -> dict[str, str]:
         return {"feature": "second"}
 
-    app = Composition(
+    app = Application(
         features=(
             Feature(name="first", routers=[first]),
             Feature(name="second", routers=[second]),
@@ -167,7 +167,7 @@ def test_composition_router_factory_applies_shared_router_configuration() -> Non
     async def list_items() -> list[str]:
         return []
 
-    app = Composition(
+    app = Application(
         features=(Feature(name="catalog", routers=[catalog]),),
         router_factory=router_factory,
     ).build(FastAPI())
@@ -191,7 +191,7 @@ def test_router_factory_must_return_a_fresh_router() -> None:
     original_routes = tuple(app.routes)
 
     with pytest.raises(FeatureConfigurationError, match="fresh APIRouter"):
-        Composition(
+        Application(
             features=(Feature(name="catalog"),),
             router_factory=lambda: router,
         ).build(app)
@@ -216,13 +216,13 @@ def test_router_factory_rejects_operations_outside_a_feature(transport: str) -> 
     with pytest.raises(
         FeatureConfigurationError, match=r"router_factory.*feature router"
     ):
-        Composition(router_factory=root).build(FastAPI())
+        Application(router_factory=root).build(FastAPI())
 
 
 def test_composition_is_idempotent_for_same_declarations() -> None:
     router = APIRouter()
     feature = Feature(name="catalog", routers=[router])
-    composition = Composition(features=(feature,))
+    composition = Application(features=(feature,))
     app = FastAPI()
 
     first = composition.build(app)
@@ -236,16 +236,16 @@ def test_composition_is_idempotent_for_same_declarations() -> None:
 
 def test_composition_rejects_a_different_second_composition() -> None:
     app = FastAPI()
-    Composition(features=(Feature(name="first"),)).build(app)
+    Application(features=(Feature(name="first"),)).build(app)
 
     with pytest.raises(FeatureConfigurationError, match="different composition"):
-        Composition(features=(Feature(name="second"),)).build(app)
+        Application(features=(Feature(name="second"),)).build(app)
 
 
 def test_composition_and_error_options_are_immutable() -> None:
     feature = Feature(name="catalog")
     options = ErrorOptions(type_base="https://example.test/problems")
-    composition = Composition(features=(feature,), errors=options)
+    composition = Application(features=(feature,), errors=options)
 
     assert composition.features == (feature,)
     assert composition.errors is options
@@ -269,7 +269,7 @@ def test_composition_rejects_shared_router_without_partial_application() -> None
     original_routes = tuple(app.routes)
 
     with pytest.raises(FeatureConfigurationError, match="same router"):
-        Composition(
+        Application(
             features=(
                 Feature(name="catalog", routers=[router]),
                 Feature(name="orders", routers=[router]),
@@ -295,7 +295,7 @@ def test_composition_validates_dishka_graph_without_partial_application() -> Non
     original_routes = tuple(app.routes)
 
     with pytest.raises(FeatureConfigurationError, match="invalid Dishka provider"):
-        Composition(
+        Application(
             features=(
                 Feature(
                     name="catalog", routers=[router], providers=[InvalidProvider()]
@@ -337,7 +337,7 @@ def test_provider_class_and_factory_are_materialized_during_apply() -> None:
 
     assert created == []
 
-    Composition(features=(feature,)).build(FastAPI())
+    Application(features=(feature,)).build(FastAPI())
 
     assert created == ["class", "factory"]
 
@@ -347,7 +347,7 @@ def test_invalid_provider_factory_result_names_its_feature() -> None:
         return "not a provider"  # type: ignore[return-value]  # Invalid factory result under test.
 
     with pytest.raises(FeatureConfigurationError, match=r"feature 'catalog'.*str"):
-        Composition(
+        Application(
             features=(Feature(name="catalog", providers=[invalid_factory]),),
         ).build(FastAPI())
 
@@ -361,7 +361,7 @@ def test_composition_builds_and_closes_shared_container() -> None:
     async def resource(value: FromDishka[str]) -> dict[str, str]:
         return {"value": value}
 
-    app = Composition(
+    app = Application(
         features=(
             Feature(
                 name="resources",
@@ -400,7 +400,7 @@ def test_lifespans_start_in_order_and_stop_in_reverse_order() -> None:
         return manager
 
     app = FastAPI(lifespan=app_lifespan)
-    Composition(
+    Application(
         features=(
             Feature(name="first", lifespan=lifespan("first")),
             Feature(name="second", lifespan=lifespan("second")),
@@ -450,7 +450,7 @@ def test_router_lifespans_run_inside_feature_and_dependency_lifetimes() -> None:
             yield "available"
             events.append("resource-close")
 
-    app = Composition(
+    app = Application(
         features=(
             Feature(
                 name="rtc",
@@ -502,7 +502,7 @@ def test_router_event_handlers_run_once(app_lifespan: bool) -> None:
             on_shutdown=[lambda: app_events.append("shutdown")],
         )
     )
-    Composition(
+    Application(
         features=(Feature(name="legacy", routers=[router], providers=[Resources]),)
     ).build(app)
     with TestClient(app):
@@ -531,7 +531,7 @@ def test_lifespan_cleans_up_when_later_startup_fails() -> None:
 
     app = FastAPI()
     app.state.fail_startup = True
-    Composition(
+    Application(
         features=(
             Feature(name="started", lifespan=started),
             Feature(name="failing", lifespan=failing),
@@ -567,7 +567,7 @@ def test_error_registries_are_merged_for_runtime_and_openapi() -> None:
         del item_id
         raise NotFoundError
 
-    app = Composition(
+    app = Application(
         features=(Feature(name="items", routers=[router], raises=[error]),),
         errors=ErrorOptions(type_base="https://example.test/problems"),
     ).build(FastAPI())
@@ -598,7 +598,7 @@ def test_feature_collects_declared_errors_from_canon_router() -> None:
         raise NotFoundError
 
     feature = Feature(name="items", routers=[router])
-    app = Composition(
+    app = Application(
         features=(feature,),
         errors=ErrorOptions(type_base="https://example.test/problems"),
     ).build(FastAPI())
@@ -632,7 +632,7 @@ def test_replace_keeps_explicit_errors_and_follows_replaced_routers() -> None:
 def test_replace_changes_composition_field_and_keeps_overrides() -> None:
     feature = Feature(name="items")
     override = Provider()
-    composition = Composition(features=[feature]).override(override)
+    composition = Application(features=[feature]).override(override)
 
     changed = replace(composition, request_logging=True)
 
@@ -654,7 +654,7 @@ def test_shared_error_definition_is_registered_once_across_features() -> None:
     first.get("/first", operation_id="first.get", raises=[error])(lambda: None)
     second.get("/second", operation_id="second.get", raises=[error])(lambda: None)
 
-    app = Composition(
+    app = Application(
         features=(
             Feature(name="first", routers=[first]),
             Feature(name="second", routers=[second]),
@@ -673,7 +673,7 @@ def test_composition_installs_success_openapi_without_an_error_registry() -> Non
         status_code=307,
         responses=CanonResponse.empty(status=307).responses(),
     )(lambda: None)
-    app = Composition(features=(Feature(name="health", routers=[router]),)).build(
+    app = Application(features=(Feature(name="health", routers=[router]),)).build(
         FastAPI()
     )
 
@@ -706,7 +706,7 @@ def test_error_collision_does_not_install_routers() -> None:
     original_routes = tuple(app.routes)
 
     with pytest.raises(FeatureConfigurationError, match="conflicting code"):
-        Composition(
+        Application(
             features=(
                 Feature(
                     name="first",
@@ -738,7 +738,7 @@ def test_feature_exception_handler_is_installed() -> None:
     async def teapot() -> None:
         raise TeapotError
 
-    app = Composition(
+    app = Application(
         features=(
             Feature(
                 name="teapot",
@@ -799,7 +799,7 @@ def test_feature_with_exception_handlers_stays_hashable() -> None:
 def test_router_factory_rejects_an_owned_websocket_without_operations() -> None:
     app = FastAPI()
     routes = tuple(app.routes)
-    composition = Composition(
+    composition = Application(
         router_factory=lambda: Router(websocket=WebSocket("/discarded")),
     )
     with pytest.raises(

@@ -26,7 +26,7 @@ from examples.canonical_errors.app import (
     project_missing,
 )
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     ErrorOptions,
     Feature,
@@ -125,7 +125,7 @@ def test_sse_raises_registers_shared_and_local_processing_errors(
             yield 1
         raise ProjectMissing("private failure")
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="events", routers=[router])],
         errors=ErrorOptions(type_base="urn:stream:problem"),
     ).build(FastAPI())
@@ -151,7 +151,7 @@ def test_sse_logs_registered_error_missing_from_raises(
         yield 1
         raise ProjectMissing("private failure")
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="events", routers=[router], raises=[project_missing])]
     ).build(FastAPI())
     with TestClient(app) as client:
@@ -173,10 +173,10 @@ def test_nested_plain_router_keeps_declarations_isolated_between_applications() 
     for router in projects.routers:
         parent.include_router(router)
     feature = Feature(name="projects", routers=[parent])
-    first = Composition(
+    first = Application(
         features=[feature], errors=ErrorOptions(type_base="urn:first:problem")
     ).build(FastAPI())
-    second = Composition(
+    second = Application(
         features=[feature], errors=ErrorOptions(type_base="urn:second:problem")
     ).build(FastAPI())
     with TestClient(first) as client:
@@ -230,7 +230,7 @@ async def test_websocket_router_contributes_catalog_and_uses_composition_type_ba
         websocket=WebSocket("/ws/{tenant}", requires=session),
         include=[projects, system],
     )
-    app = Composition(
+    app = Application(
         features=(Feature(name="projects", routers=[router]),),
         errors=ErrorOptions(type_base="urn:application:problems"),
     ).build(FastAPI())
@@ -280,7 +280,7 @@ async def test_websocket_router_serves_all_endpoint_kinds_with_one_contract() ->
     async def echo(socket: Inject[Socket]) -> None:
         await socket.send(await socket.receive())
 
-    app = Composition(features=[Feature(name="demo", routers=[router])]).build(
+    app = Application(features=[Feature(name="demo", routers=[router])]).build(
         FastAPI()
     )
     async with asyncio.timeout(15), serve(app) as base_url:
@@ -333,7 +333,7 @@ def test_nested_public_extensions_keep_aliases_and_valid_contract_references() -
     async def missing() -> None:
         raise Missing("private")
 
-    app = Composition(
+    app = Application(
         features=[Feature(name="items", routers=[router])],
         errors=ErrorOptions(type_base="urn:test:problems"),
     ).build(FastAPI())
@@ -440,7 +440,7 @@ def test_stream_shared_declarations_and_safe_renderer_failures() -> None:
         finally:
             closed.append(True)
 
-    app = Composition(features=(Feature(name="events", routers=[router]),)).build(
+    app = Application(features=(Feature(name="events", routers=[router]),)).build(
         FastAPI()
     )
     response = TestClient(app).get("/events")
@@ -465,7 +465,7 @@ async def test_cancelled_server_stream_runs_cleanup_without_terminal_problem() -
         finally:
             closed.append(True)
 
-    app = Composition(features=(Feature(name="events", routers=[router]),)).build(
+    app = Application(features=(Feature(name="events", routers=[router]),)).build(
         FastAPI()
     )
 

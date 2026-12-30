@@ -2,7 +2,7 @@ from fastapi import FastAPI
 from pydantic import BaseModel
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Feature,
     Router,
     WebSocket,
@@ -32,7 +32,7 @@ async def profile() -> ProfileResult:
     return ProfileResult(name="Mathis")
 
 
-app = Composition(
+app = Application(
     features=[Feature(name="service", routers=[system, account])],
     websocket=WebSocket(version=2),
 ).build(FastAPI(title="Service"))

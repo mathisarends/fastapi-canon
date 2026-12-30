@@ -13,7 +13,7 @@ from fastapi.testclient import TestClient
 from httpx import ASGITransport, AsyncClient
 
 from fastapi_canon import (
-    Composition,
+    Application,
     Error,
     ErrorOptions,
     Feature,
@@ -69,7 +69,7 @@ def test_snapshot_records_effective_paths_dependencies_and_error_origins() -> No
         raises=[project_error],
         dependencies=[Depends(require_project)],
     )(lambda project_id: {"id": project_id})
-    composition = Composition(
+    composition = Application(
         features=(Feature(name="projects", routers=[router]),),
         errors=ErrorOptions(type_base="https://example.test/problems"),
         router_factory=lambda: Router(
@@ -135,7 +135,7 @@ def test_nested_router_prefixes_and_hidden_routes_are_described() -> None:
     )
     parent = APIRouter(prefix="/workspace")
     parent.include_router(child, prefix="/v2")
-    composition = Composition(
+    composition = Application(
         features=(Feature(name="projects", routers=[parent]),),
         router_factory=lambda: Router(prefix="/api"),
     )
@@ -156,9 +156,9 @@ def test_nested_router_prefixes_and_hidden_routes_are_described() -> None:
 def test_inspect_requires_an_installation_and_keeps_a_snapshot() -> None:
     router = Router()
     router.get("/first", operation_id="first")(lambda: "first")
-    composition = Composition(features=(Feature(name="projects", routers=[router]),))
+    composition = Application(features=(Feature(name="projects", routers=[router]),))
     app = FastAPI()
-    with pytest.raises(FeatureConfigurationError, match="Apply a Composition"):
+    with pytest.raises(FeatureConfigurationError, match="Apply an Application"):
         inspect_app(app)
     composition.build(app)
     snapshot = inspect_app(app)
@@ -182,7 +182,7 @@ def test_annotated_dependencies_keep_their_declaration_origins() -> None:
         dependencies=[Annotated[None, Depends(require_project)]],
     )(list)
     app = FastAPI(dependencies=[Annotated[None, Depends(require_authenticated_user)]])
-    Composition(features=[Feature(name="projects", routers=[router])]).build(app)
+    Application(features=[Feature(name="projects", routers=[router])]).build(app)
 
     operation = inspect_app(app).operation_by_id("projects.list")
     assert [
@@ -197,7 +197,7 @@ def test_application_and_factory_dependencies_keep_their_origins() -> None:
     router = Router()
     router.get("/projects", operation_id="projects.list")(list)
     app = FastAPI(dependencies=[Depends(require_authenticated_user)])
-    composition = Composition(
+    composition = Application(
         features=(Feature(name="projects", routers=[router]),),
         router_factory=lambda: Router(
             prefix="/api", dependencies=[Depends(require_project)]
@@ -227,7 +227,7 @@ def test_path_converters_share_openapi_paths_and_inherited_contracts() -> None:
     )
     router = Router()
     router.get("/files/{path:path}", operation_id="files.get")(lambda path: path)
-    composition = Composition(
+    composition = Application(
         features=(Feature(name="files", routers=[router]),),
         errors=ErrorOptions(type_base="https://example.test/problems"),
         router_factory=lambda: Router(raises=[failure]),
@@ -245,7 +245,7 @@ def test_mounted_applications_keep_their_own_ownership_boundary() -> None:
     router = Router()
     router.get("/projects", operation_id="projects.list")(list)
     router.mount("/mounted", external)
-    composition = Composition(features=(Feature(name="projects", routers=[router]),))
+    composition = Application(features=(Feature(name="projects", routers=[router]),))
     app = composition.build(FastAPI())
     description = inspect_app(app)
     assert tuple(op.operation_id for op in description.operations) == ("projects.list",)
@@ -269,7 +269,7 @@ def test_endpoint_lookup_uses_the_registered_symbol_and_keeps_exports_data_only(
     child.get("/current", operation_id="projects.get")(wrapped_project)
     parent = APIRouter(prefix="/v1")
     parent.include_router(child)
-    composition = Composition(
+    composition = Application(
         service="api", features=(Feature(name="projects", routers=[parent]),)
     )
     app = composition.build(FastAPI())
@@ -303,7 +303,7 @@ def test_endpoint_lookup_reports_every_ambiguous_registration() -> None:
     router = Router()
     router.get("/projects", operation_id="projects.get")(get_project)
     router.get("/archive", operation_id="archive.get")(get_project)
-    composition = Composition(features=(Feature(name="projects", routers=[router]),))
+    composition = Application(features=(Feature(name="projects", routers=[router]),))
     description = inspect_app(composition.build(FastAPI()))
 
     with pytest.raises(LookupError, match="found 2: GET /projects, GET /archive"):
@@ -320,7 +320,7 @@ def test_endpoint_lookup_keeps_the_declared_symbol_with_dishka_routes() -> None:
     async def get_project(service: FromDishka[ProjectService]) -> str:
         return service.name
 
-    composition = Composition(
+    composition = Application(
         features=(Feature(name="projects", routers=[router], providers=[provider]),)
     )
     app = composition.build(FastAPI())
@@ -376,7 +376,7 @@ def test_sse_lookup_keeps_declarations_across_inclusion_and_injection(  # noqa: 
 
     parent = Router(prefix="/v1")
     parent.include_router(child)
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="streams", routers=[parent], providers=[Services()])],
         router_factory=lambda: Router(prefix="/api"),
     )
@@ -445,7 +445,7 @@ def test_sse_lookup_keeps_an_explicit_user_decorator() -> None:
     attributes = dict(vars(decorated))
     router = Router()
     router.sse.get("/events", operation_id="events")(decorated)
-    composition = Composition(features=[Feature(name="streams", routers=[router])])
+    composition = Application(features=[Feature(name="streams", routers=[router])])
     description = inspect_app(composition.build(FastAPI()))
 
     assert description.operation(decorated).path == "/events"
@@ -465,7 +465,7 @@ def test_sse_lookup_rejects_ambiguous_declarations() -> None:
     router = Router()
     router.sse.get("/first", operation_id="first.events")(events)
     router.sse.get("/second", operation_id="second.events")(events)
-    composition = Composition(features=[Feature(name="streams", routers=[router])])
+    composition = Application(features=[Feature(name="streams", routers=[router])])
     description = inspect_app(composition.build(FastAPI()))
 
     with pytest.raises(LookupError, match="found 2: GET /first, GET /second"):
@@ -491,7 +491,7 @@ def test_stream_lookup_preserves_explicit_dishka_declarations() -> None:
         calls.append("generator")
         yield service.name
 
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="streams", routers=[router], providers=[Services()])]
     )
     description = inspect_app(composition.build(FastAPI()))
@@ -544,14 +544,14 @@ def test_operations_list_their_effective_gates_on_every_transport() -> None:
         return "ok"
 
     router.include_router(chat)
-    app = Composition(
+    app = Application(
         features=[
             Feature(name="projects", routers=[router]),
             Feature(name="health", routers=[public]),
         ],
         router_factory=lambda: Router(requires=signed_in),
     ).build(FastAPI())
-    ungated = Composition(features=[Feature(name="health", routers=[public])]).build(
+    ungated = Application(features=[Feature(name="health", routers=[public])]).build(
         FastAPI()
     )
 
@@ -601,7 +601,7 @@ def test_application_routes_are_listed_apart_from_the_features() -> None:
 
     app = FastAPI(dependencies=[Depends(require_project)])
     app.include_router(probes)
-    Composition(
+    Application(
         prefix="/api", features=[Feature(name="projects", routers=[projects])]
     ).build(app)
     app.get("/debug", operation_id="debug", include_in_schema=False)(native)
@@ -643,7 +643,7 @@ def test_late_route_with_an_undeclared_error_names_the_route_and_the_fix(
 
     def built(raises: list[Error[ProjectMissing]]) -> FastAPI:
         feature = Feature(name="projects", routers=[Router()], raises=raises)
-        app = Composition(features=[feature]).build(FastAPI())
+        app = Application(features=[feature]).build(FastAPI())
         app.include_router(late)
         return app
 
@@ -671,7 +671,7 @@ def test_operation_ids_find_websocket_and_webrtc_operations() -> None:
 
     chat.get("/chat", operation_id="chat.read")(read)
     description = inspect_app(
-        Composition(features=[Feature(name="live", routers=[cameras, chat])]).build(
+        Application(features=[Feature(name="live", routers=[cameras, chat])]).build(
             FastAPI()
         )
     )
@@ -692,7 +692,7 @@ def test_native_websocket_routes_are_listed_without_gates() -> None:
     router = APIRouter()
     router.add_websocket_route("/raw", native, name="raw")
     router.add_api_websocket_route("/native", native, name="native")
-    app = Composition(features=[Feature(name="live", routers=[router])]).build(
+    app = Application(features=[Feature(name="live", routers=[router])]).build(
         FastAPI()
     )
 
@@ -711,7 +711,7 @@ def test_inspection_lists_the_prefixed_websocket_connection() -> None:
     async def read() -> str:
         return "message"
 
-    app = Composition(
+    app = Application(
         prefix="/api",
         features=[Feature(name="chat", routers=[chat])],
     ).build(FastAPI())

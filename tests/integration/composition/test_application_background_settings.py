@@ -5,7 +5,7 @@ import pytest
 from dishka import Provider, Scope
 from fastapi import FastAPI
 
-from fastapi_canon import Background, Composition, Feature, Inject, Worker
+from fastapi_canon import Application, Background, Feature, Inject, Worker
 from fastapi_canon.errors import FeatureConfigurationError
 
 
@@ -48,7 +48,7 @@ async def test_settings_fields_resolve_per_runtime_after_overrides() -> None:
 
     feature = Feature(name="jobs", providers=[job_settings(JobSettings(1, 1, None, 0))])
     worker = Worker("runner", background=[jobs], grace_seconds=jobs.settings.grace)
-    production = Composition(features=[feature], workers=[worker])
+    production = Application(features=[feature], workers=[worker])
     override = production.override(job_settings(JobSettings(2, 1, 30, 0)))
     app = production.worker("runner")
     other = override.worker("runner")
@@ -77,7 +77,7 @@ def test_field_must_have_an_app_provider(scope: Scope | None) -> None:
     with pytest.raises(
         FeatureConfigurationError, match=r"update seconds.*JobSettings.refresh.*APP"
     ):
-        Composition(features=[feature], background=[jobs]).build(FastAPI())
+        Application(features=[feature], background=[jobs]).build(FastAPI())
 
 
 @pytest.mark.parametrize(
@@ -116,7 +116,7 @@ async def test_invalid_field_diagnostic_names_job_and_omits_values(
 
     worker = Worker("runner", background=[jobs], grace_seconds=jobs.settings.grace)
     feature = Feature(name="jobs", providers=[job_settings(setting)])
-    app = Composition(features=[feature], workers=[worker]).worker("runner")
+    app = Application(features=[feature], workers=[worker]).worker("runner")
     with pytest.raises(FeatureConfigurationError, match=expected) as failure:
         async with app.router.lifespan_context(app):
             pytest.fail("invalid options should fail startup")
@@ -136,7 +136,7 @@ def test_settings_are_not_constructed_for_checks_or_contract_export() -> None:
     provider = Provider(scope=Scope.APP)
     provider.provide(load)
     feature = Feature(name="jobs", providers=[provider])
-    composition = Composition(features=[feature], background=[jobs])
+    composition = Application(features=[feature], background=[jobs])
     assert not composition.check(FastAPI()).issues
     app = composition.build(FastAPI())
     assert app.openapi()["paths"] == {}

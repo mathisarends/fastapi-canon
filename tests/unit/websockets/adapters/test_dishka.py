@@ -9,7 +9,7 @@ from dishka import Provider, Scope, from_context, provide
 from fastapi import FastAPI, WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
 
-from fastapi_canon import Composition, Feature, Gate, Inject, Router, Scoped, gate
+from fastapi_canon import Application, Feature, Gate, Inject, Router, Scoped, gate
 from fastapi_canon.integration import SessionLock
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.adapters.dishka import DishkaResolver
@@ -111,7 +111,7 @@ def owners_app(router: Router, released: list[int] | None = None) -> FastAPI:
                     released.append(owner.id)
 
     feature = Feature(name="owners", routers=[router], providers=[Resources()])
-    return Composition(features=[feature]).build(FastAPI())
+    return Application(features=[feature]).build(FastAPI())
 
 
 def test_applications_sharing_a_router_use_their_own_container() -> None:
@@ -212,7 +212,7 @@ async def test_service_session_stays_with_its_app_and_expires_on_disconnect() ->
         service = provide(Service, scope=Scope.SESSION)
 
     resume = asyncio.Event()
-    application = Composition(features=[Feature(name="chat", providers=[Resources])])
+    application = Application(features=[Feature(name="chat", providers=[Resources])])
     async with (
         asyncio.timeout(5),
         application.container() as root,
@@ -266,7 +266,7 @@ async def test_session_providers_open_scopes_in_child_tasks() -> None:
             first, second = await asyncio.gather(read(), read())
             return Report((first, second))
 
-    application = Composition(features=[Feature(name="chat", providers=[Resources])])
+    application = Application(features=[Feature(name="chat", providers=[Resources])])
     async with (
         asyncio.timeout(5),
         application.container() as root,
@@ -298,7 +298,7 @@ async def test_waiting_call_opens_the_service_after_an_interrupted_call(
             yield Service()
             lifecycle.append("closed")
 
-    application = Composition(features=[Feature(name="chat", providers=[Resources])])
+    application = Application(features=[Feature(name="chat", providers=[Resources])])
     async with (
         asyncio.timeout(5),
         application.container() as root,
@@ -333,7 +333,7 @@ async def test_connections_open_their_services_independently() -> None:
                 await resume.wait()
             return Tenant(connection.identifier)
 
-    application = Composition(features=[Feature(name="chat", providers=[Resources])])
+    application = Application(features=[Feature(name="chat", providers=[Resources])])
     async with (
         asyncio.timeout(5),
         application.container() as root,

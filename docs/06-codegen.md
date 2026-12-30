@@ -264,4 +264,4 @@ client-name = "KernelClient"
 
 ---
 
-Previous: [5. Composition](05-composition.md) · [Docs](README.md) · Next: [7. Error checking](07-error-checking.md)
+Previous: [5. Application](05-composition.md) · [Docs](README.md) · Next: [7. Error checking](07-error-checking.md)

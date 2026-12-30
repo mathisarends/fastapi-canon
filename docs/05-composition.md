@@ -1,6 +1,6 @@
-# 5. Composition
+# 5. Application
 
-Features bundle routes, services and startup code. `Composition` assembles them into one app.
+Features bundle routes, services and startup code. `Application` assembles them into one app.
 
 ## Features
 
@@ -8,7 +8,7 @@ Features bundle routes, services and startup code. `Composition` assembles them 
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 
-from fastapi_canon import Composition, Feature, Inject, Router
+from fastapi_canon import Application, Feature, Inject, Router
 
 
 class ProjectProvider(Provider):
@@ -27,7 +27,7 @@ async def get_project(project_id: str, service: Inject[ProjectService]) -> Proje
 
 
 projects = Feature(name="projects", routers=[router], providers=[ProjectProvider])
-composition = Composition(features=[projects])
+composition = Application(features=[projects])
 app = composition.build(FastAPI())
 ```
 
@@ -39,11 +39,11 @@ app = composition.build(FastAPI())
 Group features to install, test or [export](22-contracts.md) them together:
 
 ```python
-from fastapi_canon import Bundle, Composition
+from fastapi_canon import Bundle, Application
 
 kernel = Bundle(name="kernel", features=[auth, users])
 sales = Bundle(name="sales", features=[orders, prices])
-composition = Composition(bundles=[kernel, sales], features=[health])
+composition = Application(bundles=[kernel, sales], features=[health])
 test_app = composition.for_test(bundles=[sales], features=[health]).build(FastAPI())
 ```
 
@@ -53,7 +53,7 @@ test_app = composition.for_test(bundles=[sales], features=[health]).build(FastAP
 from app.projects.feature import projects
 from app.users.feature import users
 
-composition = Composition(
+composition = Application(
     prefix="/api/v1",
     features=[projects, users],
 )
@@ -124,7 +124,7 @@ settings = Feature(
 ## Middleware
 
 ```python
-composition = Composition(
+composition = Application(
     features=[projects],
     middleware=[Middleware(CORSMiddleware, allow_origins=origins)],
 )
@@ -142,10 +142,10 @@ projects = Feature(
     routers=[router],
     instrumentation=[ProjectRepository],
 )
-app = Composition(features=[projects], telemetry=Telemetry()).build(FastAPI())
+app = Application(features=[projects], telemetry=Telemetry()).build(FastAPI())
 ```
 
-| Setting | On `Feature` | On `Composition` |
+| Setting | On `Feature` | On `Application` |
 | --- | --- | --- |
 | [Errors](02-errors.md) | `raises=[missing]` | `errors=ErrorOptions(...)` |
 | [Background](13-background.md) | Not declared | `background=[group]`, `workers=[Worker(...)]` |

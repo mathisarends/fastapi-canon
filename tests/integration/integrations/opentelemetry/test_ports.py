@@ -5,7 +5,7 @@ from dishka import Provider, Scope
 from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from fastapi_canon import Composition, Feature
+from fastapi_canon import Application, Feature
 from fastapi_canon.integrations import Instrumentation, Telemetry
 from fastapi_canon.integrations.opentelemetry import SdkProviders
 from tests.fixtures.telemetry import SpanCapture
@@ -57,7 +57,7 @@ async def test_typed_model_retains_the_instrumented_dependency(
         instrumentation=[Instrumentation(port=Registry)],
     )
     with SpanCapture() as capture:
-        app = Composition(
+        app = Application(
             features=[feature],
             telemetry=Telemetry(sdk=SdkProviders(tracer_provider=capture.provider)),
         ).build(FastAPI())
@@ -85,7 +85,7 @@ async def test_typed_model_rejects_an_instrumented_unrelated_implementation() ->
         instrumentation=[Instrumentation(port=Registry)],
     )
     with SpanCapture() as capture:
-        app = Composition(
+        app = Application(
             features=[feature],
             telemetry=Telemetry(sdk=SdkProviders(tracer_provider=capture.provider)),
         ).build(FastAPI())
@@ -106,7 +106,7 @@ async def test_port_methods_do_not_shadow_proxy_operations() -> None:
         instrumentation=[Instrumentation(port=PortWithProxyMethodNames)],
     )
     with SpanCapture() as capture:
-        app = Composition(
+        app = Application(
             features=[feature],
             telemetry=Telemetry(sdk=SdkProviders(tracer_provider=capture.provider)),
         ).build(FastAPI())

@@ -12,7 +12,7 @@ from fastmcp.skills import SkillsClientExtension
 from fastmcp.utilities.asgi_transport import StreamingASGITransport
 from starlette.types import Receive, Scope as AsgiScope, Send
 
-from fastapi_canon import Composition, Feature, Router
+from fastapi_canon import Application, Feature, Router
 from fastapi_canon.integrations import Mcp, McpMount
 
 
@@ -61,7 +61,7 @@ def application(
         mcp_mounts=mounts,
     )
     options = Mcp(path=path, **settings)
-    return Composition(features=[feature], mcp=options).build(FastAPI(title="Maximus"))
+    return Application(features=[feature], mcp=options).build(FastAPI(title="Maximus"))
 
 
 @asynccontextmanager

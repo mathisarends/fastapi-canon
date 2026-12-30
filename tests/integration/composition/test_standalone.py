@@ -6,7 +6,7 @@ import pytest
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 
-from fastapi_canon import Background, Composition, Feature, Inject, Lost, Router, Worker
+from fastapi_canon import Application, Background, Feature, Inject, Lost, Router, Worker
 from fastapi_canon.composition.standalone import StandaloneWorker
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations import JobLogging, Logging, Telemetry
@@ -42,12 +42,12 @@ async def test_workers_and_api_own_independent_resources_and_hooks() -> None:
         yield
 
     shared = Feature(name="shared", providers=[Resources])
-    api = Composition(features=[shared, Feature(name="http", lifespan=unavailable)])
+    api = Application(features=[shared, Feature(name="http", lifespan=unavailable)])
     runner = StandaloneWorker(
-        Composition(service="runner", features=[shared], background=[jobs])
+        Application(service="runner", features=[shared], background=[jobs])
     )
     scheduler = StandaloneWorker(
-        Composition(service="scheduler", features=[shared], background=[jobs])
+        Application(service="scheduler", features=[shared], background=[jobs])
     )
     async with asyncio.timeout(5), runner.open():
         await running.wait()
@@ -86,7 +86,7 @@ async def test_worker_closes_open_hooks_then_providers_on_failed_startup() -> No
         yield
 
     worker = StandaloneWorker(
-        Composition(
+        Application(
             features=[
                 Feature(name="first", providers=[Services], lifespan=first),
                 Feature(name="second", lifespan=second),
@@ -127,7 +127,7 @@ async def test_standalone_leadership_stops_jobs_before_releasing_lock() -> None:
             events.append("stopped")
 
     worker = Worker("leader", background=[jobs], leadership=lock)
-    target = StandaloneWorker(Composition(workers=[worker]))
+    target = StandaloneWorker(Application(workers=[worker]))
     async with asyncio.timeout(4), target.open():
         await started.wait()
         lost.set()
@@ -148,7 +148,7 @@ async def test_all_standalone_lifespan_bindings_are_checked_before_startup() -> 
         yield
 
     worker = StandaloneWorker(
-        Composition(
+        Application(
             features=[
                 Feature(name="ready", lifespan=first),
                 Feature(name="queue", lifespan=second),
@@ -169,7 +169,7 @@ async def test_http_lifespan_and_missing_services_fail_before_startup() -> None:
 
     jobs = Background()
     api = Feature(name="api", lifespan=http)
-    worker = StandaloneWorker(Composition(features=[api], background=[jobs]))
+    worker = StandaloneWorker(Application(features=[api], background=[jobs]))
     with pytest.raises(FeatureConfigurationError, match=r"api.*Inject.*FastAPI"):
         async with worker.open():
             pytest.fail("HTTP lifespan must not run")
@@ -178,7 +178,7 @@ async def test_http_lifespan_and_missing_services_fail_before_startup() -> None:
     async def run(service: Inject[Resource]) -> None:
         pytest.fail("dependency validation must run first")
 
-    worker = StandaloneWorker(Composition(background=[jobs]))
+    worker = StandaloneWorker(Application(background=[jobs]))
     with pytest.raises(FeatureConfigurationError, match=r"Resource.*APP"):
         async with worker.open():
             pytest.fail("missing provider")
@@ -198,7 +198,7 @@ async def test_a_lifespan_without_parameters_runs_with_and_without_fastapi() -> 
     async def listen() -> None:
         await asyncio.Event().wait()
 
-    composition = Composition(
+    composition = Application(
         features=[Feature(name="cache", lifespan=warm_up)], background=[jobs]
     )
     app = composition.build(FastAPI())
@@ -213,12 +213,12 @@ async def test_a_lifespan_without_parameters_runs_with_and_without_fastapi() -> 
 def test_standalone_rejects_http_declarations() -> None:
     api = Feature(name="api", routers=[Router()])
     with pytest.raises(FeatureConfigurationError, match=r"api.*routes"):
-        StandaloneWorker(Composition(features=[api], background=[Background()]))
+        StandaloneWorker(Application(features=[api], background=[Background()]))
     probes = Worker("queue", background=[Background()], routers=[Router()])
     with pytest.raises(FeatureConfigurationError, match="probe"):
-        StandaloneWorker(Composition(workers=[probes]))
+        StandaloneWorker(Application(workers=[probes]))
     with pytest.raises(FeatureConfigurationError, match="router_factory"):
-        StandaloneWorker(Composition(prefix="/api", background=[Background()]))
+        StandaloneWorker(Application(prefix="/api", background=[Background()]))
 
 
 @pytest.mark.parametrize(
@@ -239,7 +239,7 @@ async def test_standalone_starts_without_application_providers(
     async def listen() -> None:
         started.set()
 
-    worker = StandaloneWorker(Composition(background=[jobs], telemetry=telemetry))
+    worker = StandaloneWorker(Application(background=[jobs], telemetry=telemetry))
     async with asyncio.timeout(5), worker.open():
         await started.wait()
 
@@ -262,7 +262,7 @@ async def test_standalone_owns_telemetry_for_the_feature_lifetime() -> None:
         history.append("closed")
 
     worker = StandaloneWorker(
-        Composition(
+        Application(
             telemetry=Telemetry(sdk=sdk),
             features=[Feature(name="jobs", lifespan=lifespan)],
             background=[Background()],
@@ -282,10 +282,10 @@ def test_standalone_job_filters_only_match_this_composition() -> None:
 
     logs = Logging(jobs=JobLogging(exclude_success=[refresh]))
     scheduler = Worker("scheduler", background=[jobs])
-    StandaloneWorker(Composition(service="shop", workers=[scheduler], logging=logs))
+    StandaloneWorker(Application(service="shop", workers=[scheduler], logging=logs))
     with pytest.raises(
         FeatureConfigurationError, match=r"jobs\.exclude_success.*refresh"
     ):
         StandaloneWorker(
-            Composition(service="other", background=[Background()], logging=logs)
+            Application(service="other", background=[Background()], logging=logs)
         )
