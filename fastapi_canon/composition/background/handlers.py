@@ -20,7 +20,6 @@ from typing import Any, Concatenate, overload
 from dishka import AsyncContainer, Scope
 from fastapi import APIRouter, FastAPI
 
-from fastapi_canon.composition.lifespans import ApplicationLifespan
 from fastapi_canon.composition.settings import (
     sequence_items,
     single_line_name,
@@ -319,14 +318,6 @@ class BackgroundPlan:
             self._grace_seconds.validate(container, Scope.APP)
         if self._leadership is not None:
             self._leadership.validate(container)
-
-    def lifespan(self, container: AsyncContainer | None) -> ApplicationLifespan:
-        @asynccontextmanager
-        async def running(_app: FastAPI) -> AsyncGenerator[None]:
-            async with self.open(container):
-                yield
-
-        return running
 
     @property
     def failed(self) -> bool:

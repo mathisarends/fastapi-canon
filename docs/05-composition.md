@@ -97,6 +97,7 @@ projects = Feature(name="projects", providers=[provider], lifespan=worker_lifesp
 ```
 
 Lifespans start in feature order and stop in reverse. They inject APP services only.
+Parameters are optional.
 For loops and queues, use [background jobs](13-background.md).
 
 ### Fail fast on settings

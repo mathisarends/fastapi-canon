@@ -12,7 +12,6 @@ from fastapi_canon.diagnostics import WebSocketInfo
 from fastapi_canon.traversal import iter_contract_routes
 
 from .inputs import WebSocket
-from .lifespans import ApplicationLifespan
 
 
 def serves_websockets(routers: tuple[APIRouter, ...]) -> bool:
@@ -63,13 +62,10 @@ def drain_provider() -> Provider:
     return provider
 
 
-def drain_lifespan(container: AsyncContainer) -> ApplicationLifespan:
+@asynccontextmanager
+async def drained_sockets(container: AsyncContainer) -> AsyncGenerator[None]:
     from fastapi_canon.websockets import Drain  # noqa: PLC0415 -- load the optional transport only when used
 
-    @asynccontextmanager
-    async def drained(_app: FastAPI) -> AsyncGenerator[None]:
-        drain = await container.get(Drain)
-        yield
-        await drain.drain(timeout_seconds=0)
-
-    return drained
+    drain = await container.get(Drain)
+    yield
+    await drain.drain(timeout_seconds=0)
