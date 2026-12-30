@@ -363,12 +363,12 @@ async def test_standalone_websocket_rejection_uses_the_declared_error() -> None:
     assert result.model_dump()["error"]["data"]["problem"]["code"] == "project_missing"
 
 
-def test_missing_websocket_gate_argument_is_a_configuration_error() -> None:
+def test_conflicting_websocket_gate_argument_is_a_configuration_error() -> None:
     router = Router(websocket=WebSocket("/ws"))
 
     @router.ws.method(requires=owner)
-    async def view(other_id: int) -> int:
-        return other_id
+    async def view(project_id: str) -> str:
+        return project_id
 
     with pytest.raises(ProtocolDefinitionError, match="project_id"):
         Feature(name="projects", routers=[router])
@@ -535,3 +535,72 @@ def _app(router: Router) -> FastAPI:
     return Composition(features=[Feature(name="projects", routers=[router])]).build(
         FastAPI()
     )
+
+
+def test_gate_contributes_to_method_and_stream_without_forwarding_to_handler() -> None:
+    router = Router(websocket=WebSocket("/ws"))
+
+    @router.ws.method(requires=owner)
+    async def view(user: Inject[Account]) -> str:
+        return user.name
+
+    @router.ws.stream(requires=owner)
+    async def events() -> AsyncIterator[int]:
+        yield 1
+
+    app = _app(router)
+    with (
+        TestClient(app) as client,
+        client.websocket_connect("/ws", headers={"cookie": "access=alice"}) as socket,
+    ):
+        for method in ("view", "events.open"):
+            request = {"jsonrpc": "2.0", "id": 1, "method": method}
+            socket.send_json(request)
+            assert socket.receive_json()["error"]["code"] == -32602
+            socket.send_json({**request, "params": {"project_id": 8}})
+            assert (
+                socket.receive_json()["error"]["data"]["problem"]["code"] == "forbidden"
+            )
+            socket.send_json({**request, "params": {"project_id": 7}})
+            result = socket.receive_json()["result"]
+            if method == "view":
+                assert result == "alice"
+            else:
+                assert result["streamId"]
+                assert socket.receive_json()["params"]["payload"] == 1
+    document = export_contracts(app, kinds=["openrpc"]).documents["openrpc"]
+    (argument,) = document["methods"][0]["params"]
+    assert argument["name"] == "project_id"
+    assert argument["required"] is True
+    assert argument["schema"]["type"] == "integer"
+
+
+def test_gate_only_path_is_not_a_message_argument() -> None:
+    router = Router(websocket=WebSocket("/projects/{project_id}"))
+
+    @router.ws.method(requires=owner)
+    async def view() -> int:
+        return 1
+
+    with (
+        TestClient(_app(router)) as client,
+        client.websocket_connect(
+            "/projects/8", headers={"cookie": "access=alice"}
+        ) as socket,
+    ):
+        request = {"jsonrpc": "2.0", "id": 1, "method": "view"}
+        socket.send_json({**request, "params": {"project_id": 7}})
+        assert socket.receive_json()["error"]["code"] == -32602
+        socket.send_json(request)
+        assert socket.receive_json()["error"]["data"]["problem"]["code"] == "forbidden"
+
+
+def test_gate_and_handler_cannot_shadow_the_connection_path() -> None:
+    router = Router(websocket=WebSocket("/projects/{project_id}"))
+
+    @router.ws.method(requires=owner)
+    async def view(project_id: int) -> int:
+        return project_id
+
+    with pytest.raises(ProtocolDefinitionError, match="project_id"):
+        Feature(name="projects", routers=[router])

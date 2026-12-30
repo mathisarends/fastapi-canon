@@ -28,7 +28,7 @@ from fastapi_canon.errors import (
 from fastapi_canon.response import CanonResponse
 
 from .declarations import answers_null, declared_operation_name, normalize_raises
-from .gates import Requirements, gate_requirements, gate_steps
+from .gates import Requirements, gate_requirements, gate_steps, operation_inputs
 from .mcp_routes import McpRoutes
 
 if TYPE_CHECKING:
@@ -311,6 +311,11 @@ class HttpRouter(APIRouter):
         )
 
         def register(endpoint: CallableT) -> CallableT:
+            operation_inputs(
+                endpoint,
+                (*self.gate_steps, *gate_steps(requires)),
+                operation=self.prefix + path,
+            )
             configured: NativeAPIRouteKwargs = {
                 **kwargs,
                 "openapi_extra": _RouteMetadata(

@@ -60,11 +60,21 @@ def can(action: ProjectPermission, membership: Inject[Membership]) -> bool:
 
 
 @projects.delete("/{project_id}", requires=can(ProjectPermission.DELETE))
-async def delete(project_id: UUID) -> None: ...
+async def delete(membership: Inject[Membership]) -> None: ...
+
+
+@projects.ws.method(requires=can(ProjectPermission.READ))
+async def read(membership: Inject[Membership]) -> Project: ...
 ```
 
-The first parameter binds the action when declaring the route. The client
-supplies only the project ID. The returned `Gate` supports `.returning(True)`.
+Bind the action at registration. The returned `Gate` supports `.returning(True)`.
+
+| Gate input | Supplied by |
+| --- | --- |
+| HTTP, SSE or WebSocket handshake | URL path, explicit request inputs |
+| WebSocket method or stream | Connection path or named message parameter |
+| MCP operation | Operation argument or request metadata |
+| `Inject[T]` | Gate result or service |
 
 ## Read request inputs
 

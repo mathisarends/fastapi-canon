@@ -1,10 +1,10 @@
 from collections.abc import AsyncIterator
 from dataclasses import dataclass
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
 from dishka import Provider, Scope, from_context, provide
-from fastapi import FastAPI
+from fastapi import FastAPI, Path
 from fastapi.testclient import TestClient
 from starlette.requests import HTTPConnection
 from starlette.testclient import WebSocketDenialResponse
@@ -359,7 +359,7 @@ def test_a_provider_cannot_hide_the_value_of_a_gate(
     )
 
     @router.ws.method(requires=requires)
-    async def current(project_id: int) -> int:
+    async def current(project_id: Annotated[int, Path()]) -> int:
         return project_id
 
     composition = _composition(router, providers=[Services, bindings])

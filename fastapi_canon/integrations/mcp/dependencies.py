@@ -15,6 +15,7 @@ from fastapi_canon.routing import (
     bind_gate_values,
     gate_scope,
     injected_dependency,
+    operation_inputs,
     request_context,
 )
 
@@ -68,6 +69,8 @@ def inject_handler(  # noqa: C901 -- nested call wrapper for each handler kind
         raise ConfigurationError(
             "MCP handlers do not support positional-only parameters"
         )
+    extra = operation_inputs(function, gates, operation=operation)
+    parameters.extend(extra)
     admission = (
         GateAdmission(
             gates,
@@ -98,6 +101,8 @@ def inject_handler(  # noqa: C901 -- nested call wrapper for each handler kind
                     "the HTTP request of the call"
                 )
             values = await admission(connection, arguments)
+            for parameter in extra:
+                arguments.pop(parameter.name, None)
         elif connection is not None:
             values = gate_scope(connection)
         active = _ACTIVE.get(None)
@@ -124,6 +129,7 @@ def inject_handler(  # noqa: C901 -- nested call wrapper for each handler kind
     injected.__annotations__ = {
         name: value for name, value in hints.items() if name not in dependencies
     }
+    injected.__annotations__.update((p.name, p.annotation) for p in extra)
     supplied = frozenset() if admission is None else admission.supplied
     services = () if admission is None else admission.services
     injected.__dict__[_INJECTED] = tuple(
