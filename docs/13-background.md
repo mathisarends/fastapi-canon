@@ -195,8 +195,8 @@ async def execute(run: ClaimedRun, execution: Inject[RunExecution]) -> None:
 | Renewal every `ttl_seconds / 3` | Effect |
 | --- | --- |
 | `True` | Continue, also during shutdown |
-| `False` | Cancel the handler of a lost claim or stopped run |
-| Exception | Retry, then cancel after `ttl_seconds` |
+| `False` | Cancel. Claim lost or run stopped. |
+| Exception or hang | Retry, then cancel before the TTL ends |
 
 Use the TTL of your claim query. Save the result last, guarded by the claim.
 

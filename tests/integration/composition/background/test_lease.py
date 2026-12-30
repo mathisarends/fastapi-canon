@@ -18,6 +18,7 @@ class Queue:
     def __init__(self, *items: str) -> None:
         self._items = list(items)
         self.settled: list[tuple[str, str]] = []
+        self.changed = asyncio.Event()
 
     async def claim(self) -> AsyncIterator[str | None]:
         item = self._items.pop(0) if self._items else None
@@ -33,6 +34,7 @@ class Queue:
             raise
         finally:
             self.settled.append((item, outcome))
+            self.changed.set()
 
 
 async def test_renewals_outlive_the_ttl_and_a_failed_attempt() -> None:
@@ -109,7 +111,7 @@ async def _forgotten_result(item: str) -> Any:
     ("renew", "expected"),
     [
         pytest.param(_unreachable, "ConnectionError: stale", id="unreachable"),
-        pytest.param(_hanging, "", id="hanging"),
+        pytest.param(_hanging, "TimeoutError", id="hanging"),
         pytest.param(_forgotten_result, "must return a bool", id="no-result"),
     ],
 )
@@ -134,14 +136,106 @@ async def test_item_is_cancelled_once_the_ttl_passes_without_a_renewal(
         async with asyncio.timeout(3), app.router.lifespan_context(app):
             await cancelled.wait()
     assert queue.settled == [("stale", "cancelled")]
-    assert "lease expired after 0.09 seconds" in caplog.text
+    assert "before its lease of 0.09 seconds expired" in caplog.text
     assert expected in caplog.text
 
 
-async def test_handler_that_swallows_the_cancellation_is_not_acknowledged() -> None:
+async def test_hanging_renewal_is_abandoned_and_retried() -> None:
+    background = Background()
+    queue = Queue("report")
+    attempts: list[str] = []
+    retried = asyncio.Event()
+
+    async def renew(item: str) -> bool:
+        attempts.append(item)
+        if len(attempts) == 1:
+            await asyncio.Event().wait()
+        retried.set()
+        return True
+
+    @background.consume(queue.claim, lease=Lease(renew, ttl_seconds=0.6))
+    async def build(item: str) -> None:
+        await retried.wait()
+
+    app = Composition(background=[background]).build(FastAPI())
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await queue.changed.wait()
+    assert queue.settled == [("report", "done")]
+
+
+@pytest.mark.parametrize("claim_seconds", [0, 0.8])
+async def test_item_is_cancelled_before_the_ttl_of_its_claim_ends(
+    claim_seconds: float,
+) -> None:
+    background = Background()
+    loop = asyncio.get_running_loop()
+    cancelled = asyncio.Event()
+    times: list[float] = []
+
+    async def claim() -> str | None:
+        if times:
+            return None
+        times.append(loop.time())
+        returned = asyncio.Event()
+        loop.call_later(claim_seconds, returned.set)
+        await returned.wait()
+        return "stale"
+
+    @background.consume(claim, lease=Lease(_unreachable, ttl_seconds=1.2))
+    async def build(item: str) -> None:
+        try:
+            await asyncio.Event().wait()
+        finally:
+            times.append(loop.time())
+            cancelled.set()
+
+    app = Composition(background=[background]).build(FastAPI())
+    async with asyncio.timeout(5), app.router.lifespan_context(app):
+        await cancelled.wait()
+    claimed_at, cancelled_at = times
+    assert cancelled_at - claimed_at < 1.2
+
+
+async def test_claim_that_waits_longer_than_the_ttl_is_renewed_at_once() -> None:
+    background = Background()
+    renewed, finished = asyncio.Event(), asyncio.Event()
+    claims: list[str] = []
+
+    async def claim() -> str | None:
+        if claims:
+            return None
+        claims.append("late")
+        arrived = asyncio.Event()
+        asyncio.get_running_loop().call_later(0.7, arrived.set)
+        await arrived.wait()
+        return "late"
+
+    async def renew(item: str) -> bool:
+        renewed.set()
+        return True
+
+    @background.consume(claim, lease=Lease(renew, ttl_seconds=0.6))
+    async def build(item: str) -> None:
+        await renewed.wait()
+        finished.set()
+
+    app = Composition(background=[background]).build(FastAPI())
+    async with asyncio.timeout(3), app.router.lifespan_context(app):
+        await finished.wait()
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        pytest.param(None, id="swallowed"),
+        pytest.param(RuntimeError("claim lost while saving"), id="failed-cleanup"),
+    ],
+)
+async def test_source_sees_a_cancellation_however_the_handler_reacts(
+    error: Exception | None, caplog: pytest.LogCaptureFixture
+) -> None:
     background = Background()
     queue = Queue("stale")
-    swallowed = asyncio.Event()
 
     async def renew(item: str) -> bool:
         return False
@@ -151,12 +245,14 @@ async def test_handler_that_swallows_the_cancellation_is_not_acknowledged() -> N
         try:
             await asyncio.Event().wait()
         except asyncio.CancelledError:
-            swallowed.set()
+            if error is not None:
+                raise error from None
 
     app = Composition(background=[background]).build(FastAPI())
     async with asyncio.timeout(3), app.router.lifespan_context(app):
-        await swallowed.wait()
+        await queue.changed.wait()
     assert queue.settled == [("stale", "cancelled")]
+    assert str(error or "") in caplog.text
 
 
 async def test_shutdown_renews_until_the_current_item_is_finished() -> None:

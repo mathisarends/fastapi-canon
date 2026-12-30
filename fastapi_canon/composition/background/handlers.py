@@ -670,6 +670,7 @@ class _Pump:
                     await _wait(self._signal, delay_seconds)
                 self._signal.clear()
                 self._idle = True
+                claimed_at = asyncio.get_running_loop().time()
                 claim = self._claim(source)
                 item = await stack.enter_async_context(claim)
                 if item is None:
@@ -691,7 +692,7 @@ class _Pump:
             async with (
                 nullcontext()
                 if lease is None
-                else lease.hold(self._container, item, deadline)
+                else lease.hold(self._container, item, deadline, claimed_at=claimed_at)
             ):
                 await self._job.invoke_scoped(
                     self._container, item, shutdown=self._shutdown.signal

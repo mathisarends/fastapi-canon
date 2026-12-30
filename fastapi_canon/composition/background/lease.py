@@ -24,6 +24,7 @@ from .invocation import (
 logger = logging.getLogger(__name__)
 
 _RENEWALS_PER_TTL = 3
+_USABLE_TTL = 5 / 6
 
 
 @dataclass(frozen=True, slots=True)
@@ -63,20 +64,34 @@ class ClaimLease:
 
     @asynccontextmanager
     async def hold(
-        self, container: AsyncContainer | None, item: object, deadline: asyncio.Timeout
+        self,
+        container: AsyncContainer | None,
+        item: object,
+        deadline: asyncio.Timeout,
+        *,
+        claimed_at: float,
     ) -> AsyncGenerator[None]:
-        deadline.reschedule(asyncio.get_running_loop().time() + self.ttl_seconds)
+        now = asyncio.get_running_loop().time()
+        reserve = self.ttl_seconds - self._usable_seconds
+        deadline.reschedule(max(claimed_at + self._usable_seconds, now + reserve))
         renewing = asyncio.create_task(
-            self._keep(container, item, deadline), name=f"{self.owner} lease"
+            self._keep(container, item, deadline, due=claimed_at + self._interval),
+            name=f"{self.owner} lease",
         )
         try:
             yield
+        except Exception:
+            if not deadline.expired():
+                raise
+            logger.warning(
+                "Consumer %s failed after it lost its lease", self.owner, exc_info=True
+            )
         finally:
             if not deadline.expired():
                 deadline.reschedule(None)
             elif not renewing.done():
                 logger.warning(
-                    "Consumer %s was cancelled: its lease expired after %s seconds",
+                    "Consumer %s was cancelled before its lease of %s seconds expired",
                     self.owner,
                     self.ttl_seconds,
                 )
@@ -85,23 +100,38 @@ class ClaimLease:
         if deadline.expired():
             raise asyncio.CancelledError
 
+    @property
+    def _interval(self) -> float:
+        return self.ttl_seconds / _RENEWALS_PER_TTL
+
+    @property
+    def _usable_seconds(self) -> float:
+        return self.ttl_seconds * _USABLE_TTL
+
     async def _keep(
-        self, container: AsyncContainer | None, item: object, deadline: asyncio.Timeout
+        self,
+        container: AsyncContainer | None,
+        item: object,
+        deadline: asyncio.Timeout,
+        *,
+        due: float,
     ) -> None:
         loop = asyncio.get_running_loop()
         held = True
         while held:
-            await asyncio.sleep(self.ttl_seconds / _RENEWALS_PER_TTL)
+            await asyncio.sleep(due - loop.time())
             started = loop.time()
+            due = started + self._interval
             try:
-                held = await self._renewed(container, item)
+                async with asyncio.timeout_at(due):
+                    held = await self._renewed(container, item)
             except Exception:
                 logger.warning(
                     "Consumer %s could not renew its lease", self.owner, exc_info=True
                 )
                 continue
             if not deadline.expired():
-                deadline.reschedule(started + self.ttl_seconds if held else started)
+                deadline.reschedule(started + self._usable_seconds if held else started)
         logger.info(
             "Consumer %s was cancelled: %s returned False", self.owner, self.renew.name
         )
