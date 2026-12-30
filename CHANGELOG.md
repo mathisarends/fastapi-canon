@@ -2,7 +2,7 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.54.0 - 2026-12-30
 
 ### Breaking changes
 
@@ -69,6 +69,13 @@ regenerate clients and handle `project_missing`.
 
 ### Added
 
+- Combine [access gates](docs/15-authentication.md#bind-an-action) with
+  `&` and `|`. Bind an action with `@permission` and read bearer credentials
+  with `Inject[BearerToken]`.
+- Declare [request inputs](docs/15-authentication.md#read-request-inputs)
+  on gates for HTTP, SSE, WebSockets and MCP.
+- [Group exceptions](docs/02-errors.md#group-related-failures) in a single
+  error category. Expose typed problem fields with `data=` or `extensions=`.
 - Set response headers on [HTTP error categories](docs/02-errors.md#add-fields)
   with `headers=`.
 - Find routers and features you forgot to install with
