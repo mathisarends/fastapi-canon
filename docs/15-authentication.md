@@ -118,6 +118,16 @@ Bind actions at registration. Override individual gates with `.returning(True)`.
 | MCP operation | Operation argument or request metadata |
 | `Inject[T]` | Gate result or service |
 
+```yaml
+# OpenAPI for browser & service
+both:
+  security: [{CookieAuth_name_sid: [], ApiKeyHeader_name_X-Key: []}]
+
+# OpenAPI for browser | service
+either:
+  security: [{CookieAuth_name_sid: []}, {ApiKeyHeader_name_X-Key: []}]
+```
+
 ## Read request inputs
 
 Gates accept `Header()`, `Cookie()` and `Query()`. Missing required inputs return

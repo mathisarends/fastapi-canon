@@ -19,6 +19,7 @@ from .configuration import (
     logging_context,
 )
 from .credentials import bind_credentials
+from .gate_security import install_gate_security
 from .installation import (
     INSTALLATION_STATE_KEY,
     Installation,
@@ -131,6 +132,7 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
     app.openapi_schema = (
         dict(schema.document) if schema and schema.matches(app) else None
     )
+    install_gate_security(app)
     return True
 
 
