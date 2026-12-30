@@ -4,6 +4,13 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- Read binary downloads as they arrive with [`.stream()`](docs/08-file-transfers.md#read-a-download-while-it-arrives)
+  on TypeScript operations. Regenerate clients with `fastapi-canon generate`.
+
+## 0.54.0 - 2026-12-30
+
 ### Breaking changes
 
 For `session | api_key`, send the API key when the session check returns
@@ -69,13 +76,17 @@ regenerate clients and handle `project_missing`.
 
 ### Added
 
+- Combine [access gates](docs/15-authentication.md#bind-an-action) with
+  `&` and `|`. Bind an action with `@permission` and read bearer credentials
+  with `Inject[BearerToken]`.
+- Declare [request inputs](docs/15-authentication.md#read-request-inputs)
+  on gates for HTTP, SSE, WebSockets and MCP.
+- [Group exceptions](docs/02-errors.md#group-related-failures) in a single
+  error category. Expose typed problem fields with `data=` or `extensions=`.
 - Set response headers on [HTTP error categories](docs/02-errors.md#add-fields)
   with `headers=`.
-- Find routers and features you forgot to install with
-  [`require-installed = ["app.features"]`](docs/23-checks-and-diagnostics.md#find-forgotten-routers-and-features)
-  under `[checks.composition]`.
-- Read binary downloads as they arrive with [`.stream()`](docs/08-file-transfers.md#read-a-download-while-it-arrives)
-  on TypeScript operations. Regenerate clients with `fastapi-canon generate`.
+- Find [uninstalled routers and features](docs/23-checks-and-diagnostics.md#find-forgotten-routers-and-features)
+  with `require-installed = ["app.features"]` under `[checks.composition]`.
 
 ## 0.53.0 - 2026-12-30
 
