@@ -330,3 +330,31 @@ async def test_leadership_loss_drains_and_reacquires_with_a_fresh_signal() -> No
         await started.wait()
         assert [signal.requested for signal in signals] == [True, False]
     assert election.history == ["acquired by node-1", "drained", "released"] * 2
+
+
+def test_leadership_rejects_a_coroutine_before_startup() -> None:
+    async def lock() -> Lost:
+        return asyncio.Event().wait
+
+    with pytest.raises(ConfigurationError, match="async context manager"):
+        recorded([], "dispatch", lock=lock)
+
+
+async def test_grace_seconds_is_shared_by_all_elections() -> None:
+    calls: list[str] = []
+    first, second = Election(), Election()
+
+    def grace() -> float:
+        calls.append("grace")
+        return 2
+
+    worker = Worker(
+        "scheduler",
+        features=[Feature(name="nodes", providers=[node_provider()])],
+        background=[Background(leadership=lock.lock) for lock in (first, second)],
+        grace_seconds=grace,
+    )
+    async with asyncio.timeout(5), running(worker):
+        await first.acquired.wait()
+        await second.acquired.wait()
+    assert calls == ["grace"]

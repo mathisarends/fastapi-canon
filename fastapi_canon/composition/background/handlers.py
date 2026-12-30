@@ -239,11 +239,14 @@ class BackgroundPlan:
         if worker_exit is not None:
             start = partial(_Job.run_or_exit, worker_exit=worker_exit)
 
-        everywhere = await self._resolve(None, container, start)
+        seconds = await self._grace(container)
+        everywhere = await self._resolve(None, container, start, seconds=seconds)
         elections: list[Election] = []
         for leadership in self._jobs:
             if leadership is not None:
-                group = await self._resolve(leadership, container, start)
+                group = await self._resolve(
+                    leadership, container, start, seconds=seconds
+                )
                 elections.append(partial(leadership.lead, container, group.running))
         with nullcontext() if worker_exit is None else worker_exit.supervise():
             async with everywhere.running(elections):
@@ -254,25 +257,31 @@ class BackgroundPlan:
             self._worker_exit.finish()
 
     async def run(self, container: AsyncContainer) -> None:
-        group = await self._resolve(None, container, _Job.run)
+        seconds = await self._grace(container)
+        group = await self._resolve(None, container, _Job.run, seconds=seconds)
         async with group.running() as tasks:
             if tasks:
                 await asyncio.wait(tasks)
+
+    async def _grace(self, container: AsyncContainer | None) -> float:
+        seconds = await resolved_option(
+            self._grace_seconds, container, nonnegative_grace
+        )
+        return DEFAULT_GRACE_SECONDS if seconds is None else seconds
 
     async def _resolve(
         self,
         leadership: Leadership | None,
         container: AsyncContainer | None,
         start: _Start,
+        *,
+        seconds: float,
     ) -> _JobGroup:
-        seconds = await resolved_option(
-            self._grace_seconds, container, nonnegative_grace
-        )
         jobs = [await declared.job(container) for declared in self._jobs[leadership]]
         return _JobGroup(
             container,
             tuple(filter(None, jobs)),
-            DEFAULT_GRACE_SECONDS if seconds is None else seconds,
+            seconds,
             start,
         )
 
