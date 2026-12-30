@@ -8,7 +8,7 @@ from typing import Any
 from fastapi.params import Depends as Dependency
 from starlette.requests import HTTPConnection
 
-from fastapi_canon.dependency_graph import DependencyNode
+from fastapi_canon.dependency_graph import DependencyCache, DependencyNode
 from fastapi_canon.error import AnyError
 
 from .credentials import CredentialInput
@@ -56,7 +56,9 @@ class GateResult:
 @dataclass(frozen=True, slots=True, eq=False)
 class BranchInputs:
     graph: DependencyNode
-    resolve: Callable[[HTTPConnection, Resolve], Awaitable[BoundArguments]]
+    resolve: Callable[
+        [HTTPConnection, Resolve, DependencyCache], Awaitable[BoundArguments]
+    ]
 
 
 @dataclass(frozen=True, slots=True)

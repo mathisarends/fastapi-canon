@@ -4,7 +4,7 @@ from typing import Annotated
 
 import pytest
 from dishka import Provider, Scope, provide
-from fastapi import Cookie, Depends, FastAPI, Header, HTTPException
+from fastapi import Cookie, Depends, FastAPI, Header, HTTPException, Query
 from fastapi.security import APIKeyHeader
 from fastapi.testclient import TestClient
 
@@ -512,3 +512,67 @@ def test_socket_alternative_keeps_connection_with_local_values() -> None:
     with TestClient(_app(router)) as client, client.websocket_connect("/ws") as socket:
         socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "read"})
         assert socket.receive_json()["result"] is True
+
+
+type ClientVersion = Annotated[int, Header()]
+type PageNumber = Annotated[int, Query()]
+
+
+def test_fallback_aliases_are_optional_until_selected() -> None:
+    @gate()
+    def supported(x_version: ClientVersion, page: PageNumber) -> bool:
+        return x_version >= 3 and page > 0
+
+    router = Router()
+
+    @router.get("/skip", requires=yes | supported)
+    async def skip() -> str:
+        return "ok"
+
+    @router.get("/read", requires=no | supported)
+    async def read() -> str:
+        return "ok"
+
+    app = _app(router)
+    params = app.openapi()["paths"]["/skip"]["get"]["parameters"]
+    assert {p["name"]: p["required"] for p in params} == {
+        "page": False,
+        "x-version": False,
+    }
+    with TestClient(app) as client:
+        assert client.get("/skip").status_code == 200
+        assert client.get("/skip?page=bad").status_code == 200
+        assert client.get("/read").status_code == 422
+        assert client.get("/read?page=1", headers={"x-version": "3"}).status_code == 200
+
+
+def test_branch_shares_cached_dependencies_only_within_one_evaluation() -> None:
+    calls: list[int] = []
+
+    def next_number() -> int:
+        calls.append(len(calls) + 1)
+        return calls[-1]
+
+    @gate()
+    def begin(value: Annotated[int, Depends(next_number)]) -> bool:
+        return True
+
+    @gate()
+    def end(value: Annotated[int, Depends(next_number)]) -> bool:
+        return True
+
+    @gate()
+    def fresh(other: Annotated[int, Depends(next_number, use_cache=False)]) -> bool:
+        return True
+
+    router = Router()
+
+    @router.get("/", requires=(begin & end & fresh) | no)
+    async def read() -> str:
+        return "ok"
+
+    with TestClient(_app(router)) as client:
+        assert client.get("/").status_code == 200
+        assert calls == [1, 2]
+        assert client.get("/").status_code == 200
+        assert calls == [1, 2, 3, 4]

@@ -81,6 +81,10 @@ List features directly instead of grouping them in a `Bundle`:
 Then delete `contracts/bundles` and run `fastapi-canon generate`. In custom generators,
 read `include_features` instead of `include_bundles` from `TargetConfig`.
 
+Within a gate alternative, use `Depends(..., use_cache=False)` for dependencies that
+must run at each check. Regenerate clients for optional fallback headers and queries
+declared through type aliases.
+
 Replace `jobs = Background(settings=Settings)` with `jobs = Background()` and
 `settings = ref(Settings)`. Import `ref` from `fastapi_canon`. Replace
 `jobs.settings.field` with `settings.field` in job, lease and worker options.

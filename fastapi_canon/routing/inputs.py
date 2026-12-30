@@ -8,6 +8,7 @@ from fastapi.params import Body, Depends, Param, Path, Query
 from starlette.requests import HTTPConnection
 
 from fastapi_canon.dependency_graph import (
+    DependencyCache,
     DependencyNode,
     call_node,
     call_parameters,
@@ -77,6 +78,8 @@ def _parts(param: Parameter) -> tuple[object, ...]:
 
 def deferred_input(param: Parameter) -> bool:
     hint = param.annotation
+    while isinstance(hint, TypeAliasType):
+        hint = hint.__value__
     metadata = get_args(hint)[1:] if get_origin(hint) is Annotated else ()
     return any(
         isinstance(item, (Depends, Param)) and not isinstance(item, Path)
@@ -109,7 +112,9 @@ def branch_dependencies(parameters: list[Parameter]) -> BranchInputs | None:
     root = call_node(inputs, path="")
     graphs: dict[frozenset[str], DependencyNode] = {frozenset(): root}
 
-    async def resolve(connection: HTTPConnection, service: Resolve) -> BoundArguments:
+    async def resolve(
+        connection: HTTPConnection, service: Resolve, cache: DependencyCache
+    ) -> BoundArguments:
         if not isinstance(connection, (Request, WebSocket)):
             raise ConfigurationError("Gate dependencies require a request or WebSocket")
         names = frozenset(connection.path_params)
@@ -123,7 +128,7 @@ def branch_dependencies(parameters: list[Parameter]) -> BranchInputs | None:
             if node.call is not None
             and (dependency := injected_resolver_dependency(node.call)) is not None
         }
-        resolved = await graph.resolve(connection, overrides=overrides)
+        resolved = await graph.resolve(connection, overrides=overrides, cache=cache)
         if resolved.errors:
             if isinstance(connection, WebSocket):
                 raise WebSocketRequestValidationError(resolved.errors)
