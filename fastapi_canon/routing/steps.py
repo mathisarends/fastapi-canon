@@ -11,7 +11,7 @@ from starlette.requests import HTTPConnection
 from fastapi_canon.dependency_graph import DependencyNode
 from fastapi_canon.error import AnyError
 
-from .credentials import BearerInput
+from .credentials import CredentialInput
 
 type Check = Callable[..., object]
 type Resolve = Callable[[type], Awaitable[object]]
@@ -25,7 +25,7 @@ class ValueDependency(Dependency):
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class AuthenticationDependency(ValueDependency):
-    bearer: BearerInput | None = None
+    credential: CredentialInput | None = None
     expires_at: Callable[[Any], float] | None
 
 
