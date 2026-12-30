@@ -49,7 +49,8 @@ from fastapi_canon import (
 )
 ```
 
-[Contracts](22-contracts.md) · [checks](23-checks-and-diagnostics.md)
+[Contracts](22-contracts.md) · [checks](23-checks-and-diagnostics.md) ·
+[version](#package-and-dependencies)
 
 ```python
 from fastapi_canon import __version__, check_app, export_contracts, inspect_app
@@ -311,6 +312,10 @@ uv add "fastapi-canon[postgres,otel]~=0.54.0"
 ```
 
 [Package metadata](../pyproject.toml) lists the supported versions.
+
+```python
+print(__version__)
+```
 
 | Extra | Adds |
 | --- | --- |
