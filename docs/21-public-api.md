@@ -313,7 +313,7 @@ from fastapi_canon.integrations.base import (
 ## Package and dependencies
 
 ```console
-uv add "fastapi-canon[postgres,otel]~=0.54.0"
+uv add "fastapi-canon[postgres,otel]~=0.55.0"
 ```
 
 [Package metadata](../pyproject.toml) lists the supported versions.

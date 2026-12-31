@@ -2,7 +2,7 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.55.0 - 2026-12-31
 
 ### Breaking changes
 
@@ -96,6 +96,10 @@ without importing application code. Choose rules or groups with `select`, exclud
 them with `ignore` and list them with `fastapi-canon rules`. Bare `fastapi-canon check`
 runs the configured check sections. The composition rules recognize probe routers
 registered through `Worker(routers=...)`.
+
+Run the [structure checks at commit time](docs/25-structure.md#run-at-commit-time)
+with the `fastapi-canon-structure` pre-commit hook. The Rust launcher reuses a
+local Python worker to avoid parsing unchanged files on each commit.
 
 Set HTTP and job levels independently with [`RequestLogging` and `JobLogging`](docs/16-logging.md#http-and-job-levels).
 Slow 4xx and 5xx responses use the higher of the status and slow levels.
