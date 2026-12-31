@@ -25,7 +25,7 @@ class _Target(NamedTuple):
 def rules(arguments: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="fastapi-canon rules",
-        description="List opt-in structure rules and canonical severities.",
+        description="List opt-in structure rules and default severities.",
     )
     parser.add_argument("--format", choices=("text", "json"), default="text")
     args = parser.parse_args(arguments)
@@ -63,15 +63,16 @@ def main(arguments: Sequence[str]) -> int:
         help="Read [checks.structure] from a project file. Repeatable.",
     )
     parser.add_argument(
-        "--preset",
-        choices=("canonical",),
-        help="Enable the canonical policy before configured overrides",
-    )
-    parser.add_argument(
         "--select",
         action="append",
         default=[],
-        help="Run only these groups or rules, even if off. Repeatable.",
+        help="Replace the configured selection with groups, rules or ALL. Repeatable.",
+    )
+    parser.add_argument(
+        "--ignore",
+        action="append",
+        default=[],
+        help="Exclude additional groups or rules from the selection. Repeatable.",
     )
     parser.add_argument(
         "--fail-on",
@@ -99,11 +100,10 @@ def _check(args: argparse.Namespace) -> int:
     targets = _targets(args)
     results = []
     status = 0
-    selected: list[str] = []
-    for item in args.select:
-        selected.extend(item.split(","))
+    selected = _selectors(args.select)
+    ignored = _selectors(args.ignore)
     for name, root, policy in targets:
-        levels = policy.enabled(selected, preset=bool(args.preset))
+        levels = policy.enabled(selected, ignored=ignored)
         report = analyze_structure(policy, levels, root)
         status = max(
             status,
@@ -120,6 +120,13 @@ def _check(args: argparse.Namespace) -> int:
     if args.format == "json":
         print_reports(results)
     return status
+
+
+def _selectors(values: Sequence[str]) -> list[str]:
+    selectors: list[str] = []
+    for value in values:
+        selectors.extend(item.strip() for item in value.split(","))
+    return selectors
 
 
 def _targets(args: argparse.Namespace) -> list[_Target]:
@@ -142,9 +149,7 @@ def _policy(app: ApplicationConfig) -> Policy:
 
 def _print(report: Report, count: int) -> None:
     if not count:
-        print(
-            "No structure rules enabled. Use --preset canonical or --select GROUP/RULE."
-        )
+        print("No structure rules enabled. Use --select GROUP/RULE or --select ALL.")
         return
     for finding in (*report.diagnostics, *report.incomplete):
         print(

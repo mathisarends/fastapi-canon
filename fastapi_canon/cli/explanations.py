@@ -697,7 +697,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
     explanation = _EXPLANATIONS.get(args.code)
     if rule := RULES.get(args.code):
         explanation = _Explanation(
-            f"{rule.group.title()} convention. Canonical severity: {rule.severity}.",
+            f"{rule.group.title()} convention. Default severity: {rule.severity}.",
             rule.example,
             rule.repair,
             _DOCS + "25-structure.md",

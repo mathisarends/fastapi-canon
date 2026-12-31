@@ -5,12 +5,12 @@ All structure rules start off. Check a single convention without importing the a
 ```console
 fastapi-canon rules
 fastapi-canon explain naming/router-name
-fastapi-canon check structure src --select naming/router-name
-fastapi-canon check structure src --preset canonical --fail-on warning
+fastapi-canon check structure src --select naming/router-name --fail-on warning
+fastapi-canon check structure src --select ALL --ignore layout/empty-layer
 ```
 
 ```text
-src/app/features/jobs/presentation/router.py:3: naming/router-name [error] Rename 'job_router' to 'router' and update imports.
+src/app/features/jobs/presentation/router.py:3: naming/router-name [warning] Rename 'job_router' to 'router' and update imports.
 ```
 
 ## Select rules
@@ -18,26 +18,43 @@ src/app/features/jobs/presentation/router.py:3: naming/router-name [error] Renam
 ```toml
 # fastapi-canon.toml
 [checks.structure]
-roots = ["src"]
-
-[checks.structure.rules]
-"naming/router-name" = "error"
+select = ["architecture", "layout", "naming"]
+ignore = ["layout/empty-layer"]
 ```
 
-Or opt into the full preset. Individual rules override groups. Groups override the preset.
+Choose individual rules or mix them with groups. `ignore` always wins.
 
 ```toml
-# fastapi-canon.toml
 [checks.structure]
+select = [
+    "naming/router-name",
+    "naming/feature-name",
+    "layout/router-location",
+]
+```
+
+Use `ALL` to select every rule at its default severity.
+
+```toml
+[checks.structure]
+select = ["ALL"]
+```
+
+## Customize selected rules
+
+Rule settings override group settings. Neither enables a rule. Use `fail-on` to make warnings fail CI.
+
+```toml
+[checks.structure]
+select = ["ALL"]
+ignore = ["naming/feature-name"]
 roots = ["src"]
 features = ["app.features"]
-preset = "canonical"
 fail-on = "warning"
 
 [checks.structure.rules]
 architecture = "error"
 naming = "warning"
-"naming/feature-name" = "off"
 "naming/router-name" = { severity = "error", name = "router" }
 "layout/generic-module" = { severity = "note", names = ["utils", "helpers"] }
 
@@ -45,7 +62,7 @@ naming = "warning"
 presentation = "api"
 infrastructure = "infra"
 
-[[checks.structure.ignore]]
+[[checks.structure.per-file-ignores]]
 rules = ["layout/router-location"]
 paths = ["src/app/features/legacy/**"]
 reason = "External callers import the router from legacy.routes."
@@ -63,24 +80,10 @@ reason = "External callers import the router from legacy.routes."
 | `composition` | Registration of features, routers, providers, [`Tables(...)`](09-database.md) and background groups |
 
 Use `[tool.fastapi-canon.checks.structure]` in `pyproject.toml`. Paths start at the configuration
-directory. `*` matches within one path segment, `**` spans directories.
+directory. Without `roots`, Canon checks `src/` if present, otherwise the configuration directory.
+In `per-file-ignores`, `*` matches within one path segment and `**` spans directories.
 
 ## Grow a feature
-
-```console
-fastapi-canon new feature jobs
-fastapi-canon new feature orders --directory src/app/features
-```
-
-The command creates a feature and router, using the configured layout. It refuses to overwrite
-an existing package. Add the feature to your application.
-
-```python
-from app.features.jobs.feature import feature as jobs
-from fastapi_canon import Application
-
-app = Application(features=[jobs])
-```
 
 Default layout under `features/<name>/`. Only `feature.py` is required. Set `features` to
 choose other parent packages. Each layer name can be changed under `checks.structure.layout`.
@@ -125,6 +128,13 @@ from .presentation.routers.public import router as public
 feature = Feature(name="jobs", routers=[admin, public])
 ```
 
+```python
+from app.features.jobs.feature import feature as jobs
+from fastapi_canon import Application
+
+app = Application(features=[jobs])
+```
+
 ## Run in CI
 
 ```console
@@ -134,9 +144,10 @@ fastapi-canon check
 
 | Option | Effect |
 | --- | --- |
-| `--select` | Only named rules or groups, repeatable. Disabled selections run as errors. |
+| `--select` | Replace the configured selection. Repeat or separate names with commas. |
+| `--ignore` | Exclude additional groups or rules. Repeat or separate names with commas. |
 | `--config` | Repeat for separate applications. Positional import roots replace configuration. |
-| `--fail-on` | Exit 1 from `error` (default), `warning` or `note`. Unused active ignores also fail. |
+| `--fail-on` | Exit 1 from `error` (default), `warning` or `note`. Unused active per-file ignores also fail. |
 | `--require-complete` | Fail on an empty scan or unresolved registration lists |
 | `--format json` | Reports include `diagnostics`, `incomplete` and `stale`. Invalid inputs exit 2. |
 

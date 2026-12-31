@@ -4,6 +4,7 @@ from textwrap import dedent
 import pytest
 
 from fastapi_canon.checks.policy import Policy
+from fastapi_canon.checks.rules import RULES
 from fastapi_canon.checks.structure import Report, analyze_structure
 
 _FEATURE = "from fastapi_canon import Feature\nfeature = Feature(name='jobs')\n"
@@ -15,7 +16,15 @@ def _scan(root: Path, files: dict[str, str], *rules: str) -> Report:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(dedent(body), encoding="utf-8")
     policy = Policy((root,))
-    return analyze_structure(policy, policy.enabled(rules, preset=not rules), root)
+    return analyze_structure(policy, policy.enabled(rules or ("ALL",)), root)
+
+
+def test_all_uses_each_rules_default_severity(tmp_path: Path) -> None:
+    policy = Policy((tmp_path,))
+    assert policy.enabled() == {}
+    assert policy.enabled(["ALL"]) == {
+        code: rule.severity for code, rule in RULES.items()
+    }
 
 
 @pytest.mark.parametrize("split", [False, True])

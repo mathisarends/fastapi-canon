@@ -52,7 +52,7 @@ module-name = "app"
 [tool.fastapi-canon.checks.structure]
 roots = ["src"]
 features = ["app.features"]
-preset = "canonical"
+select = ["ALL"]
 fail-on = "warning"
 
 [tool.fastapi-canon.database]

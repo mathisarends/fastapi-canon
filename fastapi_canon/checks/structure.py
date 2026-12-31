@@ -8,7 +8,7 @@ from .handlers import check_handlers
 from .inventory import Module, Problem
 from .layout import check_layout, check_packages
 from .options import THRESHOLDS, Threshold
-from .policy import Ignore, Policy
+from .policy import FileIgnore, Policy
 from .registration import Registrations
 from .rules import RULES
 from .source import SourceIndex
@@ -50,9 +50,9 @@ def analyze_structure(
     source = SourceIndex.for_structure(policy.roots)
     modules = [Module(name, source, policy) for name in source.paths]
     active = {
-        item for item in policy.ignore if any(_applies(item, code) for code in levels)
+        item for item in policy.per_file_ignores if not item.rules.isdisjoint(levels)
     }
-    matched: set[Ignore] = set()
+    matched: set[FileIgnore] = set()
     findings: set[Finding] = set()
     incomplete: set[Finding] = set()
     for problem in _problems(modules, policy, levels):
@@ -66,7 +66,7 @@ def analyze_structure(
         ignored = {
             item
             for item in active
-            if _applies(item, code)
+            if code in item.rules
             and any(
                 _matches(pattern.split("/"), path.split("/")) for pattern in item.paths
             )
@@ -77,7 +77,9 @@ def analyze_structure(
             findings.add(
                 Finding(path, problem.line, code, levels[code], problem.message)
             )
-    stale = tuple(item.reason for item in policy.ignore if item in active - matched)
+    stale = tuple(
+        item.reason for item in policy.per_file_ignores if item in active - matched
+    )
     return Report(
         len(modules), tuple(sorted(findings)), tuple(sorted(incomplete)), stale
     )
@@ -114,10 +116,6 @@ def _relative(path: Path, root: Path) -> str:
         return path.relative_to(root, walk_up=True).as_posix()
     except ValueError:
         return path.as_posix()
-
-
-def _applies(item: Ignore, code: str) -> bool:
-    return code in item.rules or RULES[code].group in item.rules
 
 
 def _matches(pattern: list[str], parts: list[str]) -> bool:

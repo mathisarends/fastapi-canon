@@ -32,7 +32,6 @@ def main(argv: Sequence[str] | None = None) -> int:
         ("contracts", "Export contracts from the registered application routes"),
         ("check", "Check structure, error contracts or an imported composition"),
         ("rules", "List opt-in structure rules"),
-        ("new", "Create a feature package"),
         ("inspect", "Describe an installed application composition"),
         ("explain", "Explain a built-in source, composition or generation diagnostic"),
         ("generate", "Export contracts and generate clients for selected targets"),
@@ -78,10 +77,6 @@ def _run_command(command: str, remaining: Sequence[str]) -> int:
         from .structure import rules  # noqa: PLC0415 -- load only the requested command
 
         return rules(remaining)
-    if command == "new":
-        from .scaffold import main as scaffold  # noqa: PLC0415 -- load only the requested command
-
-        return scaffold(remaining)
     if command == "serve":
         from .serve import main as serve_main  # noqa: PLC0415 -- load only the requested command
 
