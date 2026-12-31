@@ -2,6 +2,33 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+HTTP access logs now default to `INFO` for completed 5xx responses and `WARNING` for
+slow or aborted requests, including 5xx. Aborted requests with
+`Application(request_logging=True)` also move from `INFO` to `WARNING`.
+Uvicorn still logs unhandled exceptions separately at `ERROR`.
+
+Update server-error alerts to match `event == "http.request.completed"` and
+`status >= 500`. Track `http.request.aborted` separately. If your log threshold
+is above `INFO`, allow access records through.
+
+```python
+logs = Logging(level="WARNING", overrides={"fastapi_canon.access": "INFO"})
+```
+
+To keep completed 5xx responses at `ERROR`, set
+`Logging(requests=RequestLogging(server_error="ERROR"))`. An unhandled exception
+can then produce two `ERROR` records. Aborts always use `aborted`.
+
+### Added
+
+Set HTTP and job levels independently with [`RequestLogging` and `JobLogging`](docs/16-logging.md#http-and-job-levels).
+Slow 4xx and 5xx responses use the higher of the status and slow levels.
+Failed and cancelled jobs keep their own levels regardless of duration.
+
 ## 0.54.0 - 2026-12-31
 
 ### Breaking changes

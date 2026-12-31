@@ -23,7 +23,7 @@ async def tasks() -> list[str]:
 | --- | --- |
 | HTTP request | `request_id`, returned in `X-Request-ID` |
 | WebSocket, including FastAPI routes and middleware | One `connection_id` per connection |
-| Canon WebSocket call | The same `connection_id` and a fresh `request_id` |
+| Canon WebSocket call | Shared `connection_id`, fresh `request_id` |
 | Active span | `trace_id` and `span_id` |
 
 ## Share configuration across packages
@@ -39,12 +39,11 @@ echo "100 250" | uv run --frozen python -m examples.logging_workspace.worker
 
 ```python
 # observability.py
-from fastapi_canon.integrations import Logging, RequestLogging
+from fastapi_canon.integrations import Logging
 
 logs = Logging(
     include_extra=["attempt"],
     overrides={"gateway": "INFO", "gateway.wire": "OFF"},
-    requests=RequestLogging(exclude_success=["/health"], slow_ms=1000),
 )
 ```
 
@@ -61,55 +60,69 @@ def connected(attempt: int) -> None:
 
 | Option on `Logging` | Effect |
 | --- | --- |
-| `level="DEBUG"` | Level for structlog and Canon. Default `INFO`. |
-| `format="console"` | Compact output without `schema_version` or trailing line breaks in event names |
-| `dependencies="WARNING"` | Level for other Python loggers |
-| `overrides={"httpx": "INFO"}` | Level for a logger and its children, or `"OFF"` |
-| `include_extra=["attempt"]` | Keep these `extra=` fields of Python logs |
+| `level="DEBUG"` | Minimum for structlog and Canon. Default `INFO`. |
+| `format="console"` | Compact output without `schema_version`. Trim event names. |
+| `dependencies="WARNING"` | Minimum for other loggers |
+| `overrides={"httpx": "INFO"}` | Minimum for a logger and descendants, or `"OFF"` |
+| `include_extra=["attempt"]` | Keep selected Python `extra=` fields |
 | `exclusive=True` | Detach existing handlers |
 | `stream="stdout"` | Write logs to stdout |
-| `overrides={"fastapi_canon.operations.jobs": "WARNING"}` | Hide `job.completed` and `job.cancelled` across jobs. Keep failures, stream and MCP events. |
+| `overrides={"fastapi_canon.operations.jobs": "DEBUG"}` | Include debug-level job records |
+
+## HTTP and job levels
 
 ```python
 from fastapi_canon.integrations import JobLogging, Logging, RequestLogging
 
 logs = Logging(
-    requests=RequestLogging(exclude_success=[live, tunnel, "/ops/ready"], slow_ms=500),
-    jobs=JobLogging(exclude_success=[poll], slow_ms=2000),
+    requests=RequestLogging(
+        exclude_success=[live, tunnel, "/ops/ready"],
+        slow_ms=1000,
+        completed="INFO",
+        client_error="WARNING",
+        server_error="ERROR",
+        slow="WARNING",
+        aborted="WARNING",
+    ),
+    jobs=JobLogging(
+        exclude_success=[poll],
+        slow_ms=5000,
+        completed="DEBUG",
+        failed="ERROR",
+        cancelled="INFO",
+        slow="WARNING",
+    ),
 )
 ```
 
-| Exclusion | Skips |
+Logger thresholds still apply. The example hides successful `DEBUG` jobs at the default `INFO` threshold.
+
+| Option | Effect |
 | --- | --- |
-| HTTP handler | Successful responses from the selected API route or worker probe, including router prefixes. |
-| WebSocket declaration | Successful connections. Individual calls remain visible. |
-| Full route template | Successful requests and connections on that path. |
-| Periodic, consumer or listener function | Successful runs of that handler. |
-| `slow_ms` | Keep slow requests and jobs. Failures and cancellations always survive exclusions. |
+| Excluded HTTP handler | Skip fast 2xx responses, including worker probes. Keep redirects. |
+| Excluded WebSocket | Skip successful connections. Keep calls. |
+| Excluded route template | Skip fast 2xx responses and successful connections. |
+| Excluded job | Skip fast successes. |
+| `slow_ms` | Slow requests and jobs bypass exclusions. |
 | `RequestLogging(enabled=False)` | Keep IDs without request records. |
 
 ## Identify a deployment
 
 ```python
-from fastapi_canon import Application, Service
+from fastapi_canon import Application, Service, Worker
 from observability import logs
 
 service = Service(name="tasks", version="1.4.2", environment="production")
 app = Application(service, logging=logs).build()
+worker = Worker("tasks-worker", background=[jobs], logging=logs)
 ```
 
-Concurrent apps share one `Service` and `Logging` configuration per process.
-For in-process tests with distinct services, omit `logging` on both apps.
-
-```python
-backend = Application("backend").build()
-browser = Application("browser").build()
-```
+Concurrent apps share one `Service` and `Logging` per process.
+Omit `logging` when testing distinct services together.
 
 ## Protect application events
 
-Install `fastapi-canon[settings]`. Creating a `Settings` instance masks its secrets in every
-later log record:
+With `fastapi-canon[settings]`, creating `Settings` masks its secrets in subsequent logs.
 
 ```python
 from pydantic import SecretStr
@@ -123,7 +136,7 @@ class BrokerSettings(Settings, env_prefix="BROKER_"):
 settings = BrokerSettings()
 ```
 
-Register the settings of a library that uses Pydantic's own `BaseSettings`:
+Register third-party Pydantic settings explicitly.
 
 ```python
 from fastapi_canon.logging import register_secrets
@@ -133,8 +146,8 @@ vendor = VendorSettings()
 register_secrets(vendor)
 ```
 
-Canon also masks authorization headers, cookies, URL passwords, JWTs and private keys. Secrets
-shorter than eight characters are not masked. Add your own rules:
+Canon masks authorization headers, cookies, URL passwords, JWTs and private keys.
+Registered secrets need at least eight characters.
 
 ```python
 import re
@@ -161,6 +174,10 @@ Trace exporters stay unfiltered. In your own structlog pipeline, put
 
 ## Request logging
 
+Defaults are `INFO` for completed HTTP responses, including 4xx and 5xx, and `WARNING`
+for slow or aborted requests. Slow 4xx/5xx responses use the higher level. Aborts
+always use `aborted`. Uvicorn logs unhandled exceptions separately at `ERROR`.
+
 | Event | `outcome` | Fields |
 | --- | --- | --- |
 | `http.request.completed` | `ok`, `error` | `method`, `status`, `problem_code`, `duration_ms`, `operation` |
@@ -170,11 +187,12 @@ Trace exporters stay unfiltered. In your own structlog pipeline, put
 | `mcp.tool.completed`, `mcp.prompt.completed`, `mcp.resource.completed` | `ok`, `error`, `cancelled` | `operation`, `duration_ms`, `problem_code` |
 | `job.completed`, `job.failed`, `job.cancelled` | `ok`, `error`, `cancelled` | `job_name`, `job_id`, `duration_ms`, plus `exception` on failure |
 
-To log HTTP requests with your own handlers, use `Application(request_logging=True)`.
+Use `Application(request_logging=True)` with your own HTTP log handlers.
 
 ## Correlate background jobs
 
-Use `bound_contextvars` to add fields alongside job or request IDs.
+Jobs default to `INFO` on success or cancellation, `WARNING` on slow success and `ERROR` on failure.
+Use `bound_contextvars` alongside job or request IDs.
 
 ```python
 from structlog.contextvars import bound_contextvars
@@ -189,7 +207,7 @@ async def execute(run: Run, execute_run: Inject[ExecuteRun]) -> None:
 
 ## Workers and commands
 
-`log_context` starts with only the supplied fields and restores the caller's fields on exit.
+`log_context` replaces fields temporarily.
 
 ```python
 from fastapi_canon.logging import log_context

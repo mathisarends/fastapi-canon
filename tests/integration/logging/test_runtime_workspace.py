@@ -1,18 +1,21 @@
 import json
 import logging
+import re
 import subprocess
 import sys
 from textwrap import dedent
+from threading import Event
 
 import pytest
 import structlog
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI, Response, WebSocket
 from fastapi.testclient import TestClient
+from pydantic import SecretStr
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from examples.logging_workspace.api import app as orders_api
-from fastapi_canon import Application, Feature, Router, Service
-from fastapi_canon.integrations import Logging, RequestLogging
+from fastapi_canon import Application, Background, Feature, Router, Service, Worker
+from fastapi_canon.integrations import Logging, Redaction, RequestLogging
 
 
 def test_api_and_worker_use_the_same_packages_in_separate_processes(
@@ -41,6 +44,56 @@ def test_api_and_worker_use_the_same_packages_in_separate_processes(
     assert second["run_id"] == last["run_id"] == 2
     assert summary["service"] == "orders-worker" and "request_id" not in summary
     assert summary["service_instance_id"] != order["service_instance_id"]
+
+
+def test_api_worker_and_command_share_redaction_without_sharing_context(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    secrets: set[SecretStr] = set()
+    logs = Logging(
+        exclusive=True,
+        redaction=Redaction(
+            secret_source=lambda: frozenset(secrets),
+            patterns=[re.compile(r"provider_[a-z]+")],
+        ),
+    )
+    app = FastAPI()
+    jobs = Background()
+    polled = Event()
+    logger = structlog.stdlib.get_logger("orders")
+
+    @app.get("/orders")
+    async def orders() -> Response:
+        secrets.add(SecretStr("private/value"))
+        logger.info("orders.unavailable", detail="private%2Fvalue")
+        return Response(status_code=503)
+
+    @jobs.every(seconds=60)
+    async def poll() -> None:
+        logging.getLogger("gateway").warning("retry %s", "provider_private")
+        polled.set()
+
+    with TestClient(Application("api", logging=logs).build(app)) as client:
+        response = client.get("/orders")
+    with TestClient(Worker("worker", background=[jobs], logging=logs).build()):
+        assert polled.wait(timeout=3)
+    with logs.activate("cli"):
+        logger.info("orders.retried", detail="private/value")
+
+    output = capsys.readouterr().err
+    assert "private" not in output
+    order, access, retry, job, cli = map(json.loads, output.splitlines())
+    assert order["service"] == access["service"] == "api"
+    assert (
+        order["request_id"] == access["request_id"] == response.headers["X-Request-ID"]
+    )
+    assert access["status"] == 503 and access["level"] == "info"
+    assert retry["service"] == job["service"] == "worker"
+    assert retry["job_id"] == job["job_id"] and "request_id" not in retry
+    assert retry["event"] == "retry [REDACTED]"
+    assert job["event"] == "job.completed" and job["level"] == "info"
+    assert cli["service"] == "cli" and "job_id" not in cli and "request_id" not in cli
+    assert order["detail"] == cli["detail"] == "[REDACTED]"
 
 
 def test_standalone_worker_without_web_or_telemetry_imports() -> None:

@@ -7,13 +7,14 @@ from fastapi import FastAPI
 from starlette.datastructures import MutableHeaders
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from fastapi_canon.logging.config import RequestLogging
+from fastapi_canon.logging.config import RequestLogging, level_number
 from fastapi_canon.logging.context import log_context
 from fastapi_canon.logging.tracing import trace_fields
 from fastapi_canon.routing import route_provenance
 from fastapi_canon.traversal import matched_route
 
 logger = logging.getLogger("fastapi_canon.access")
+_DEFAULT_REQUESTS = RequestLogging()
 
 
 def install_request_logging(
@@ -65,31 +66,28 @@ class _RequestLogging:
             correlation["request_id"] = request_id
         status: int | None = None
         completed = False
+        options = self._options or _DEFAULT_REQUESTS
+        threshold = options.slow_ms
 
         def record(event: str) -> None:
-            if self._options is not None and not self._options.enabled:
+            if not options.enabled:
                 return
             duration_ms = (perf_counter() - started) * 1000
             route, operation = _route_fields(scope)
             stream = scope.get("_canon_stream_outcome")
-            level = logging.INFO
+            slow = threshold is not None and duration_ms >= threshold
+            fast_success = (
+                completed and not slow and status is not None and 200 <= status < 300
+            )
+            if (
+                fast_success
+                and options.exclude_success
+                and stream in {None, "ok"}
+                and _excluded(options, scope, path if route is None else route)
+            ):
+                return
+            level = _access_level(options, status, completed=completed, slow=slow)
             if self._options is not None:
-                threshold = self._options.slow_ms
-                if status is not None and status >= 500:
-                    level = logging.ERROR
-                elif not completed or (
-                    threshold is not None and duration_ms >= threshold
-                ):
-                    level = logging.WARNING
-                elif (
-                    status is not None
-                    and 200 <= status < 300
-                    and stream in {None, "ok"}
-                    and _excluded(
-                        self._options, scope, path if route is None else route
-                    )
-                ):
-                    return
                 duration_ms = round(duration_ms, 2)
             fields: dict[str, object] = {
                 "event": event,
@@ -129,6 +127,19 @@ class _RequestLogging:
         finally:
             if not completed:
                 record("http.request.aborted")
+
+
+def _access_level(
+    options: RequestLogging, status: int | None, *, completed: bool, slow: bool
+) -> int:
+    if not completed:
+        return level_number(options.aborted)
+    if status is None or status < 400:
+        return level_number(options.slow if slow else options.completed)
+    level = level_number(
+        options.server_error if status >= 500 else options.client_error
+    )
+    return max(level, level_number(options.slow)) if slow else level
 
 
 def _excluded(options: RequestLogging, scope: Scope, path: str) -> bool:

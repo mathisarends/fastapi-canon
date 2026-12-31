@@ -468,33 +468,72 @@ def test_exclude_only_success_and_keep_failure_problem_code(
         if fail:
             raise RuntimeError("private failure")
 
-    config = Logging(requests=RequestLogging(exclude_success=["/health"]))
+    config = Logging(
+        level="WARNING",
+        overrides={"fastapi_canon.access": "INFO"},
+        requests=RequestLogging(exclude_success=["/health"]),
+    )
     composition = Application(service="demo", logging=config, request_logging=True)
     with TestClient(composition.build(app), raise_server_exceptions=False) as client:
         ok = client.get("/health")
         failed = client.get("/health?fail=true")
     assert ok.status_code == 200 and ok.headers["x-request-id"]
     record = json.loads(capsys.readouterr().err)
-    assert record["level"] == "error" and record["status"] == 500
+    assert record["level"] == "info" and record["status"] == 500
+    assert record["outcome"] == "error" and "exception" not in record
     assert record["problem_code"] == "internal_error"
     assert record["request_id"] == failed.headers["x-request-id"]
 
 
-def test_slow_success_is_visible_even_for_excluded_route(
-    capsys: pytest.CaptureFixture[str],
+@pytest.mark.parametrize(
+    ("slow_ms", "levels"),
+    [
+        pytest.param(None, ["debug", "debug", "warning", "critical"], id="fast"),
+        pytest.param(0.000001, ["error", "error", "error", "critical"], id="slow"),
+    ],
+)
+def test_access_levels_follow_status_and_keep_the_more_severe_error(
+    capsys: pytest.CaptureFixture[str], slow_ms: float | None, levels: list[str]
+) -> None:
+    app = FastAPI()
+
+    @app.get("/status/{status}")
+    async def report(status: int) -> Response:
+        return Response(status_code=status)
+
+    requests = RequestLogging(
+        completed="DEBUG",
+        client_error="WARNING",
+        server_error="CRITICAL",
+        slow="ERROR",
+        slow_ms=slow_ms,
+    )
+    logs = Logging(overrides={"fastapi_canon.access": "DEBUG"}, requests=requests)
+    with TestClient(Application("api", logging=logs).build(app)) as client:
+        for status in (204, 302, 404, 503):
+            assert client.get(f"/status/{status}").status_code == status
+    records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    assert [record["level"] for record in records] == levels
+    assert [record["outcome"] for record in records] == ["ok", "ok", "error", "error"]
+
+
+@pytest.mark.parametrize("status", [204, 503])
+def test_slow_requests_warn_even_for_excluded_routes(
+    capsys: pytest.CaptureFixture[str], status: int
 ) -> None:
     app = FastAPI()
 
     @app.get("/readiness")
     async def readiness() -> Response:
         await asyncio.sleep(0.04)
-        return Response(status_code=204)
+        return Response(status_code=status)
 
     requests = RequestLogging(exclude_success=[readiness], slow_ms=1)
     config = Logging(requests=requests)
     with TestClient(Application(service="demo", logging=config).build(app)) as client:
-        assert client.get("/readiness").status_code == 204
+        assert client.get("/readiness").status_code == status
     record = json.loads(capsys.readouterr().err)
+    assert record["status"] == status
     assert record["duration_ms"] >= 1 and record["level"] == "warning"
 
 
@@ -834,8 +873,8 @@ def test_worker_probe_reference_filters_only_successful_requests(
     probes = Router(prefix="/ops")
 
     @probes.get("/ready")
-    async def ready(*, fail: bool = False) -> Response:
-        return Response(status_code=503 if fail else 204)
+    async def ready(status: int = 204) -> Response:
+        return Response(status_code=status)
 
     worker = Worker(
         "queue",
@@ -845,9 +884,13 @@ def test_worker_probe_reference_filters_only_successful_requests(
     assert not worker.check().has_errors
     with TestClient(worker.build()) as client:
         assert client.get("/ops/ready").status_code == 204
-        assert client.get("/ops/ready?fail=true").status_code == 503
-    record = json.loads(capsys.readouterr().err)
-    assert (record["route"], record["status"]) == ("/ops/ready", 503)
+        assert client.get("/ops/ready?status=302").status_code == 302
+        assert client.get("/ops/ready?status=503").status_code == 503
+    redirect, failure = map(json.loads, capsys.readouterr().err.splitlines())
+    assert redirect["route"] == failure["route"] == "/ops/ready"
+    assert redirect["level"] == failure["level"] == "info"
+    assert redirect["status"] == 302
+    assert failure["status"] == 503 and failure["outcome"] == "error"
 
 
 def test_connection_reference_keeps_individual_requests(

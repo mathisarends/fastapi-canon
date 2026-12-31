@@ -4,7 +4,7 @@ from contextlib import AbstractContextManager, contextmanager, nullcontext
 from time import perf_counter
 from uuid import uuid4
 
-from .config import JobLogging
+from .config import JobLogging, level_number
 
 type _Isolate = Callable[..., AbstractContextManager[None]]
 type StartObserver = Callable[[], Callable[[str], None] | None]
@@ -49,30 +49,27 @@ class JobRun:
     def _record(self, outcome: str) -> bool:
         if self._started is None:
             return False
-        assert self._options is not None
+        options = self._options
+        assert options is not None
         duration_ms = (perf_counter() - self._started) * 1000
         self._started = None
-        threshold = self._options.slow_ms
+        threshold = options.slow_ms
         slow = threshold is not None and duration_ms >= threshold
         if (
             outcome == "ok"
             and not slow
-            and any(
-                handler is self._handler for handler in self._options.exclude_success
-            )
+            and any(handler is self._handler for handler in options.exclude_success)
         ):
             return True
-        event = {
-            "ok": "job.completed",
-            "error": "job.failed",
-            "cancelled": "job.cancelled",
+        events = {
+            "ok": ("job.completed", options.slow if slow else options.completed),
+            "error": ("job.failed", options.failed),
+            "cancelled": ("job.cancelled", options.cancelled),
         }
-        level = logging.WARNING if slow and outcome == "ok" else logging.INFO
-        if outcome == "error":
-            level = logging.ERROR
+        event, level = events[outcome]
         logging.getLogger(JOB_LOGGER).log(
-            level,
-            event[outcome],
+            level_number(level),
+            event,
             exc_info=outcome == "error",
             extra={"outcome": outcome, "duration_ms": round(duration_ms, 2)},
         )

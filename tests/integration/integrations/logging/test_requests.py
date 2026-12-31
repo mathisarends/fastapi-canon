@@ -20,7 +20,7 @@ from starlette.types import Message, Scope
 from fastapi_canon import Application, Error, Feature, Router
 from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import Logging
+from fastapi_canon.integrations import Logging, RequestLogging
 from tests.fixtures.lifetimes import uvicorn_running
 
 
@@ -86,6 +86,7 @@ def test_completion_fields(
     record = records[0]
     fields = vars(record)
     assert fields["event"] == "http.request.completed"
+    assert record.levelno == logging.INFO
     assert fields["method"] == "GET"
     assert fields["route"] == route
     assert fields["status"] == status
@@ -185,6 +186,7 @@ def test_stream_and_http_report_distinct_outcomes(
     )
     assert stream["outcome"] == outcome
     assert stream.get("problem_code") == code
+    assert access["level"] == "info"
     assert access["outcome"] == "ok" and "problem_code" not in access
 
 
@@ -224,8 +226,34 @@ def test_stream_duration_stops_before_background_tasks(
     assert len([r for r in caplog.records if r.name == record.name]) == 1
 
 
+@pytest.mark.parametrize(
+    ("config", "status", "level"),
+    [
+        pytest.param(None, 200, logging.WARNING, id="own-handlers"),
+        pytest.param(
+            Logging(requests=RequestLogging(exclude_success=["/stream"])),
+            200,
+            logging.WARNING,
+            id="excluded-route",
+        ),
+        pytest.param(Logging(), 503, logging.WARNING, id="server-error"),
+        pytest.param(
+            Logging(
+                requests=RequestLogging(
+                    server_error="ERROR",
+                    slow_ms=0.000001,
+                    slow="WARNING",
+                    aborted="INFO",
+                )
+            ),
+            503,
+            logging.INFO,
+            id="aborted-overrides-slow-and-status",
+        ),
+    ],
+)
 def test_stream_failure_after_headers_is_aborted(
-    caplog: pytest.LogCaptureFixture,
+    caplog: pytest.LogCaptureFixture, config: Logging | None, status: int, level: int
 ) -> None:
     caplog.set_level(logging.INFO, logger="fastapi_canon.access")
     app = FastAPI()
@@ -236,17 +264,19 @@ def test_stream_failure_after_headers_is_aborted(
 
     @app.get("/stream")
     async def stream() -> StreamingResponse:
-        return StreamingResponse(chunks())
+        return StreamingResponse(chunks(), status_code=status)
 
     ErrorRegistry(errors=[], type_base="https://example.test/problems").install(app)
-    Application(request_logging=True).build(app)
+    Application("stream", logging=config, request_logging=config is None).build(app)
     with TestClient(app, raise_server_exceptions=False) as client:
-        assert client.get("/stream").status_code == 200
+        assert client.get("/stream").status_code == status
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
     assert len(records) == 1
     assert vars(records[0])["event"] == "http.request.aborted"
+    assert records[0].levelno == level
     assert vars(records[0])["outcome"] == "aborted"
-    assert vars(records[0])["status"] == 200 and vars(records[0])["route"] == "/stream"
+    assert vars(records[0])["status"] == status
+    assert vars(records[0])["route"] == "/stream"
     assert records[0].exc_info is None
     assert not hasattr(records[0], "problem_code")
 
@@ -291,6 +321,7 @@ async def test_send_failure_records_only_successfully_sent_status(
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
     assert len(records) == 1
     assert vars(records[0])["event"] == "http.request.aborted"
+    assert records[0].levelno == logging.WARNING
     assert vars(records[0])["outcome"] == "aborted"
     assert vars(records[0])["status"] == sent_status
 
