@@ -77,7 +77,7 @@ reason = "External callers import the router from legacy.routes."
 | `errors` | Exception and mapping locations, unreferenced mappings and undocumented HTTP exceptions |
 | `injection` | Service construction, service dependencies and forwarding providers |
 | `redundancy` | Repeated gates, mappings and derived HTTP defaults |
-| `composition` | Registration of features, routers, providers, [`Tables(...)`](09-database.md) and background groups |
+| `composition` | Registration of features, routers (including `Worker(routers=...)`), providers, [`Tables(...)`](09-database.md) and background groups |
 
 Use `[tool.fastapi-canon.checks.structure]` in `pyproject.toml`. Paths start at the configuration
 directory. Without `roots`, Canon checks `src/` if present, otherwise the configuration directory.
@@ -86,7 +86,8 @@ In `per-file-ignores`, `*` matches within one path segment and `**` spans direct
 ## Grow a feature
 
 Default layout under `features/<name>/`. Only `feature.py` is required. Set `features` to
-choose other parent packages. Each layer name can be changed under `checks.structure.layout`.
+choose other parent packages. Each must contain a Python module below it in the source roots,
+even when selecting a single rule. Rename layers under `checks.structure.layout`.
 
 ```text
 jobs/

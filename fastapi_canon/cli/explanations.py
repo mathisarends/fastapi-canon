@@ -618,16 +618,16 @@ _EXPLANATIONS = {
     ),
     "canon.contracts.E001": _Explanation(
         (
-            "HTTP/OpenAPI response contracts cannot be compiled consistently with the "
-            "composed error policy."
+            "OpenAPI contains incompatible HTTP response contracts or security "
+            "scheme definitions."
         ),
         (
             "An HTTP error response declares a JSON body that conflicts with its "
             "required application/problem+json contract."
         ),
         (
-            "Align response status, media type and schema with the declared Error and "
-            "composed catalog; use the finding's HTTP contract hint."
+            "Match response status, media type and schema to the error catalog. "
+            "Give conflicting credentials distinct scheme_name values."
         ),
         _CHECKS,
     ),

@@ -2,8 +2,6 @@ import ast
 from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 
-from fastapi_canon.errors import ConfigurationError
-
 from .inventory import Declaration, Module, Problem
 from .policy import Policy
 from .syntax import is_docstring
@@ -44,11 +42,6 @@ def check_packages(
     for module in modules:
         if module.feature:
             groups.setdefault(module.feature, []).append(module)
-    for root in policy.features:
-        if not any(name.startswith(root + ".") for name in groups):
-            raise ConfigurationError(
-                f"no feature modules under {root!r} in the source roots"
-            )
     for feature, members in groups.items():
         first = members[0]
         depth = len(first.local) + int(first.path.name == "__init__.py")

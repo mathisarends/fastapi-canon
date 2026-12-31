@@ -126,6 +126,23 @@ def test_router_location_uses_configured_feature_and_layer(tmp_path: Path) -> No
     assert main(command) == 1
 
 
+@pytest.mark.parametrize("selection", ["composition", "naming/router-name", "layout"])
+def test_structure_rejects_each_missing_feature_package(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], selection: str
+) -> None:
+    config = _config(tmp_path, 'features = ["app.features", "app.featuers"]')
+    feature = tmp_path / "src/app/features/jobs/feature.py"
+    feature.parent.mkdir(parents=True)
+    feature.write_text(
+        "from fastapi_canon import Feature\nfeature = Feature(name='jobs')",
+        encoding="utf-8",
+    )
+    command = ["check", "structure", "--config", str(config), "--select", selection]
+    assert main([*command, "--require-complete", "--format", "json"]) == 2
+    report = json.loads(capsys.readouterr().out)["applications"][0]["report"]
+    assert "no feature modules under 'app.featuers'" in report["error"]
+
+
 def test_overrides_and_configuration_relative_paths(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

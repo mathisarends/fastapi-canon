@@ -11,10 +11,11 @@ _ARGUMENTS = {
     "integrations": "model",
     "background": "background",
 }
+_SHARED_APPLICATION_KEYS = ("features", "background")
 _KEYWORDS = {
     "feature": ("routers", "providers", "integrations"),
     "router": ("include",),
-    "application": ("features", "background"),
+    "application": (*_SHARED_APPLICATION_KEYS, "routers"),
 }
 _ENTRIES = {"feature", "background"}
 _TABLES = {
@@ -67,24 +68,29 @@ class Registrations:
         for owner, names in _TARGETS.items():
             if constructor not in names:
                 continue
-            if owner != "application" and not module.feature:
-                continue
             if owner == "application":
                 self._application = True
+                scope = ""
+            elif not (scope := module.feature):
+                continue
+            keywords = (
+                _SHARED_APPLICATION_KEYS
+                if constructor.endswith(".Application")
+                else _KEYWORDS[owner]
+            )
             for kw in node.keywords:
                 if kw.arg is None:
-                    for key in _KEYWORDS[owner]:
-                        self._unknown(module, key, kw.lineno)
-                elif kw.arg in _KEYWORDS[owner]:
+                    for key in keywords:
+                        self._unknown(module, key, kw.lineno, scope=scope)
+                elif kw.arg in keywords:
                     kind = _ARGUMENTS[kw.arg]
                     if not self._sequence(module, kw.value, kind):
-                        self._unknown(module, kw.arg, kw.lineno)
+                        self._unknown(module, kw.arg, kw.lineno, scope=scope)
 
-    def _unknown(self, module: Module, key: str, line: int) -> None:
+    def _unknown(self, module: Module, key: str, line: int, *, scope: str) -> None:
         kind = _ARGUMENTS[key]
         if _code(kind) not in self._enabled:
             return
-        scope = "" if kind in _ENTRIES else module.feature
         self._uncertain.setdefault(scope, set()).add(kind)
         self.incomplete.append(
             module.problem(
@@ -138,12 +144,14 @@ class Registrations:
     ) -> Iterator[Problem]:
         if not module.feature:
             return
+        uncertain = self._uncertain.get("", set()) | self._uncertain.get(
+            module.feature, set()
+        )
         for item in declarations:
             kind = item.kind
             if kind != "mapping" and kind not in _ARGUMENTS.values():
                 continue
-            scope = "" if kind in _ENTRIES else module.feature
-            if kind in self._uncertain.get(scope, set()):
+            if kind in uncertain:
                 continue
             if kind in _ENTRIES and not self._application:
                 continue

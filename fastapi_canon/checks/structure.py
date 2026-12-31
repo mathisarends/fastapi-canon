@@ -48,6 +48,7 @@ def analyze_structure(
     if not levels:
         return Report(0, (), (), ())
     source = SourceIndex.for_structure(policy.roots)
+    policy.validate_features(source.paths)
     modules = [Module(name, source, policy) for name in source.paths]
     active = {
         item for item in policy.per_file_ignores if not item.rules.isdisjoint(levels)

@@ -14,6 +14,7 @@ APPLICATIONS = {
     "fastapi_canon.Application",
     "fastapi_canon.Worker",
     "fastapi_canon.composition.application.Application",
+    "fastapi_canon.composition.Worker",
     "fastapi_canon.composition.worker.Worker",
 }
 _FACTORIES = {

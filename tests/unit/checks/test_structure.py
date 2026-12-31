@@ -371,6 +371,63 @@ def test_reports_unregistered_declarations(tmp_path: Path) -> None:
     }
 
 
+def test_worker_registers_only_its_listed_probe_routers(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "presentation/ready.py": "from fastapi_canon import Router\nrouter = Router()",
+            "presentation/live.py": "from fastapi_canon import Router\nrouter = Router()",
+            "../../worker.py": """
+                from fastapi_canon import Worker as Runner
+                from app.features.jobs.presentation.ready import router as ready
+
+                worker = Runner("jobs", routers=[ready])
+            """,
+        },
+        "composition/unregistered-router",
+    )
+    assert report.incomplete == ()
+    (missing,) = report.diagnostics
+    assert missing.path == "app/features/jobs/presentation/live.py"
+
+
+def test_dynamic_worker_probes_are_incomplete(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "presentation/router.py": "from fastapi_canon import Router\nrouter = Router()",
+            "../../worker.py": """
+                from fastapi_canon import Worker
+
+                worker = Worker("jobs", routers=discover())
+            """,
+        },
+        "composition/unregistered-router",
+    )
+    assert report.diagnostics == ()
+    (unknown,) = report.incomplete
+    assert unknown.path == "app/worker.py"
+    assert "routers=" in unknown.message
+
+
+def test_application_options_cannot_register_a_probe_router(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "presentation/router.py": "from fastapi_canon import Router\nrouter = Router()",
+            "../../app.py": """
+                from fastapi_canon import Application
+
+                app = Application(**options)
+            """,
+        },
+        "composition/unregistered-router",
+    )
+    assert report.incomplete == ()
+    (missing,) = report.diagnostics
+    assert missing.path == "app/features/jobs/presentation/router.py"
+
+
 def test_dynamic_registration_is_local_to_one_feature_and_selected_rule(
     tmp_path: Path,
 ) -> None:
