@@ -86,6 +86,10 @@ logs = Logging(
 )
 ```
 
+Completed 5xx responses default to `ERROR`, including failed readiness probes.
+If Canon or the server already logs the exception, the access record stays at
+`WARNING` or below. Set `server_error="INFO"` to alert on `status >= 500` instead.
+
 Logger thresholds still apply. The example hides successful `DEBUG` jobs at the default `INFO` threshold.
 
 | Option | Effect |

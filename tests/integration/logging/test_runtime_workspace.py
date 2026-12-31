@@ -87,7 +87,7 @@ def test_api_worker_and_command_share_redaction_without_sharing_context(
     assert (
         order["request_id"] == access["request_id"] == response.headers["X-Request-ID"]
     )
-    assert access["status"] == 503 and access["level"] == "info"
+    assert access["status"] == 503 and access["level"] == "error"
     assert retry["service"] == job["service"] == "worker"
     assert retry["job_id"] == job["job_id"] and "request_id" not in retry
     assert retry["event"] == "retry [REDACTED]"

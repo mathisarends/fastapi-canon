@@ -10,7 +10,7 @@ from collections.abc import AsyncIterator
 import httpx
 import pytest
 import uvicorn
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.responses import StreamingResponse
 from fastapi.testclient import TestClient
 from starlette.background import BackgroundTask
@@ -54,19 +54,20 @@ def application(*, enabled: bool = True) -> FastAPI:
 
 
 @pytest.mark.parametrize(
-    ("path", "status", "route", "code", "outcome"),
+    ("path", "status", "route", "code", "outcome", "level"),
     [
-        ("/tasks/1?secret=hidden", 200, "/tasks/{task_id}", None, "ok"),
-        ("/tasks/0", 404, "/tasks/{task_id}", "task_not_found", "error"),
-        ("/absent?secret=hidden", 404, None, "http_404", "error"),
+        ("/tasks/1?secret=hidden", 200, "/tasks/{task_id}", None, "ok", "INFO"),
+        ("/tasks/0", 404, "/tasks/{task_id}", "task_not_found", "error", "INFO"),
+        ("/absent?secret=hidden", 404, None, "http_404", "error", "INFO"),
         (
             "/tasks/invalid",
             422,
             "/tasks/{task_id}",
             "validation_error",
             "error",
+            "INFO",
         ),
-        ("/tasks/-1", 500, "/tasks/{task_id}", "internal_error", "error"),
+        ("/tasks/-1", 500, "/tasks/{task_id}", "internal_error", "error", "WARNING"),
     ],
 )
 def test_completion_fields(
@@ -76,6 +77,7 @@ def test_completion_fields(
     route: str | None,
     code: str | None,
     outcome: str,
+    level: str,
 ) -> None:
     caplog.set_level(logging.INFO, logger="fastapi_canon.access")
     with TestClient(application(), raise_server_exceptions=False) as client:
@@ -86,7 +88,7 @@ def test_completion_fields(
     record = records[0]
     fields = vars(record)
     assert fields["event"] == "http.request.completed"
-    assert record.levelno == logging.INFO
+    assert record.levelname == level
     assert fields["method"] == "GET"
     assert fields["route"] == route
     assert fields["status"] == status
@@ -99,6 +101,40 @@ def test_completion_fields(
     assert not hasattr(record, "trace_id") and not hasattr(record, "span_id")
     assert "hidden" not in str(fields)
     assert not any(r.exc_info for r in caplog.records)
+
+
+@pytest.mark.parametrize("slow_ms", [None, 0.000001])
+def test_warning_threshold_keeps_one_error_per_failure(
+    capsys: pytest.CaptureFixture[str], slow_ms: float | None
+) -> None:
+    app = FastAPI()
+
+    @app.get("/unavailable")
+    async def unavailable() -> None:
+        raise HTTPException(503, "database unavailable")
+
+    @app.get("/invalid", response_model=int)
+    async def invalid() -> object:
+        return "invalid response"
+
+    @app.get("/crash")
+    async def crash() -> None:
+        raise RuntimeError("private failure")
+
+    logs = Logging(
+        level="WARNING", requests=RequestLogging(slow_ms=slow_ms, slow="ERROR")
+    )
+    app = Application("api", integrations=[logs]).build(app)
+    with TestClient(app, raise_server_exceptions=False) as client:
+        for path in ("/unavailable", "/invalid", "/crash"):
+            assert client.get(path).status_code >= 500
+    records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    assert [(r["logger"], r["level"], r.get("route")) for r in records] == [
+        ("fastapi_canon.access", "error", "/unavailable"),
+        ("fastapi_canon.error.handlers", "error", None),
+        ("fastapi_canon.access", "warning", "/invalid"),
+        ("fastapi_canon.access", "warning", "/crash"),
+    ]
 
 
 def test_disabled_by_default(caplog: pytest.LogCaptureFixture) -> None:

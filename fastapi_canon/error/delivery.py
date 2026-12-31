@@ -42,6 +42,7 @@ def http_problem_response(
 def internal_error_response(
     registry: ErrorCatalog, request: Request | WebSocket
 ) -> Response:
+    request.scope["_canon_failure_reported"] = True
     return problem_response(
         request,
         {

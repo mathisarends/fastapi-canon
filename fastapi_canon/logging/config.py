@@ -118,7 +118,7 @@ class RequestLogging:
     slow_ms: float | None = None
     completed: _Level = "INFO"
     client_error: _Level = "INFO"
-    server_error: _Level = "INFO"
+    server_error: _Level = "ERROR"
     slow: _Level = "WARNING"
     aborted: _Level = "WARNING"
 

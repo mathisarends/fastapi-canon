@@ -86,7 +86,13 @@ class _RequestLogging:
                 and _excluded(options, scope, path if route is None else route)
             ):
                 return
-            level = _access_level(options, status, completed=completed, slow=slow)
+            level = _access_level(
+                options,
+                status,
+                completed=completed,
+                slow=slow,
+                reported="_canon_failure_reported" in scope,
+            )
             if self._options is not None:
                 duration_ms = round(duration_ms, 2)
             fields: dict[str, object] = {
@@ -130,7 +136,12 @@ class _RequestLogging:
 
 
 def _access_level(
-    options: RequestLogging, status: int | None, *, completed: bool, slow: bool
+    options: RequestLogging,
+    status: int | None,
+    *,
+    completed: bool,
+    slow: bool,
+    reported: bool,
 ) -> int:
     if not completed:
         return level_number(options.aborted)
@@ -139,7 +150,9 @@ def _access_level(
     level = level_number(
         options.server_error if status >= 500 else options.client_error
     )
-    return max(level, level_number(options.slow)) if slow else level
+    if slow:
+        level = max(level, level_number(options.slow))
+    return min(level, logging.WARNING) if status >= 500 and reported else level
 
 
 def _excluded(options: RequestLogging, scope: Scope, path: str) -> bool:
