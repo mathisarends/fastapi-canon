@@ -299,6 +299,7 @@ def test_ignores_are_scoped_and_stale_entries_fail(
             'per-file-ignores=[{rules=["naming"],paths=[],reason="migration"}]',
             "per-file-ignores.paths",
         ),
+        ('require-complete="true"', "require-complete must be a boolean"),
         ("ignored=true", "unknown settings"),
     ],
 )
@@ -309,6 +310,29 @@ def test_invalid_policy_is_rejected(
     assert main(["check", "structure", "--config", str(path), "--format", "json"]) == 2
     result = json.loads(capsys.readouterr().out)
     assert error in result["applications"][0]["report"]["error"]
+
+
+def test_configured_check_requires_complete_structure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    settings = 'select = ["composition"]\n'
+    _config(tmp_path, settings + "require-complete = true")
+    app = tmp_path / "src/main.py"
+    assert main(["check"]) == 1
+    app.write_text(
+        "from fastapi_canon import Application\napp = Application(features=[])",
+        encoding="utf-8",
+    )
+    assert main(["check"]) == 0
+    app.write_text(
+        "from fastapi_canon import Application\napp = Application(features=discover())",
+        encoding="utf-8",
+    )
+    assert main(["check"]) == 1
+    _config(tmp_path, settings + "require-complete = false")
+    assert main(["check"]) == 0
+    assert main(["check", "structure", "--require-complete"]) == 1
 
 
 def test_dynamic_registration_is_incomplete_not_missing(

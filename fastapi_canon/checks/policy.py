@@ -6,7 +6,14 @@ from types import MappingProxyType
 
 from fastapi_canon.errors import ConfigurationError
 
-from .options import THRESHOLDS, Threshold, check_keys, string_list, threshold
+from .options import (
+    THRESHOLDS,
+    Threshold,
+    check_keys,
+    require_complete,
+    string_list,
+    threshold,
+)
 from .rules import GROUPS, RULES
 
 LAYERS = ("domain", "application", "infrastructure", "presentation")
@@ -19,6 +26,7 @@ _FIELDS = {
     "rules",
     "layout",
     "fail-on",
+    "require-complete",
 }
 _PARAMETERS = {
     "naming/router-name": "name",
@@ -47,6 +55,7 @@ class Policy:
     layers: Mapping[str, str] = field(default_factory=lambda: {k: k for k in LAYERS})
     per_file_ignores: tuple[FileIgnore, ...] = ()
     fail_on: Threshold = Threshold.ERROR
+    require_complete: bool = False
 
     def name(self, kind: str) -> str:
         return self.names.get(f"naming/{kind}-name", kind)
@@ -113,6 +122,7 @@ def _policy(value: object, path: Path) -> Policy:
         layers=_layers(value.get("layout", {}), path),
         per_file_ignores=_file_ignores(value.get("per-file-ignores", []), path),
         fail_on=threshold(value, "structure", path, allowed=THRESHOLDS),
+        require_complete=require_complete(value, path),
     )
 
 

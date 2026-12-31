@@ -68,6 +68,7 @@ ignore = ["naming/feature-name"]
 roots = ["src"]
 features = ["app.features"]
 fail-on = "warning"
+require-complete = true
 
 [checks.structure.rules]
 architecture = "error"
@@ -213,7 +214,7 @@ Install Canon in the project's `.venv` and select rules in `[checks.structure]`.
 Pre-commit builds the hook with Rust. Use the same revision for both.
 
 ```yaml
-# .pre-commit-config.yml
+# .pre-commit-config.yaml
 repos:
   - repo: https://github.com/mathisarends/fastapi-canon
     rev: <pinned-revision>
@@ -238,7 +239,7 @@ fastapi-canon check
 | `--ignore` | Exclude additional groups or rules. Repeat or separate names with commas. |
 | `--config` | Repeat for separate applications. Positional import roots replace configuration. |
 | `--fail-on` | Exit 1 from `error` (default), `warning` or `note`. Unused active per-file ignores also fail. |
-| `--require-complete` | Fail on an empty scan or unresolved registration lists |
+| `--require-complete` | Fail on an empty scan or unresolved registration lists. Set `require-complete = true` for bare `check`. |
 | `--format json` | Reports include `diagnostics`, `incomplete` and `stale`. Invalid inputs exit 2. |
 
 Bare `check` runs configured sections. Only [composition](23-checks-and-diagnostics.md)
