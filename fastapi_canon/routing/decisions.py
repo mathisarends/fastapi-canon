@@ -24,6 +24,12 @@ from .steps import (
 )
 
 
+@dataclass(frozen=True, slots=True)
+class _Denial:
+    problem: AnyError
+    credential_only: bool = False
+
+
 @dataclass(frozen=False, slots=True)
 class _Context:
     scope: GateScope | None
@@ -73,7 +79,7 @@ async def choose(
     context = _Context(scope, arguments.__getitem__, resolve, contextual)
     denied = await _decide(choice, context, values)
     if denied is not None:
-        raise denied.error()
+        raise denied.problem.error()
     if (
         scope is not None
         and context.deadline is not None
@@ -106,35 +112,42 @@ async def _request_inputs(
 
 async def _decide(
     choice: AlternativeDependency, context: _Context, values: GateValues
-) -> AnyError | None:
+) -> _Denial | None:
     previous = context.deadline
-    fallback = _requires_credential(choice)
+    denied = None
+    credential_only = False
     for branch in choice.branches:
+        if credential_only and not _requires_credential(branch):
+            continue
         local = GateValues(values)
-        denied = await _evaluate(branch, context, local, fallback=fallback)
+        denied = await _evaluate(branch, context, local)
         if denied is None:
             for service in choice.guaranteed:
                 values.bind(service, choice.source, local.get(service))
             return None
+        credential_only = credential_only or denied.credential_only
         context.deadline = previous
-    return denied
+    assert denied is not None
+    return _Denial(denied.problem, credential_only=credential_only)
 
 
-def _requires_credential(dependency: object) -> bool:
-    if isinstance(dependency, AlternativeDependency):
-        return all(
-            any(_requires_credential(item.step.dependency) for item in branch)
-            for branch in dependency.branches
-        )
-    return (
-        isinstance(dependency, AuthenticationDependency)
-        and dependency.credential is not None
-    )
+def _requires_credential(branch: Branch) -> bool:
+    for item in branch:
+        match item.step.dependency:
+            case AuthenticationDependency(credential=credential) if (
+                credential is not None
+            ):
+                return True
+            case AlternativeDependency(branches=branches) if all(
+                _requires_credential(nested) for nested in branches
+            ):
+                return True
+    return False
 
 
 async def _evaluate(
-    branch: Branch, context: _Context, values: GateValues, *, fallback: bool
-) -> AnyError | None:
+    branch: Branch, context: _Context, values: GateValues
+) -> _Denial | None:
     async with AsyncExitStack() as stack:
         resolve = context.resolve
         isolated = False
@@ -142,11 +155,8 @@ async def _evaluate(
         for item in branch:
             step = item.step
             dependency = step.dependency
-            if (
-                fallback
-                and (missing := _missing(dependency, context.scope)) is not None
-            ):
-                return missing
+            if (missing := _missing(dependency, context.scope)) is not None:
+                return _Denial(missing, credential_only=True)
             if isinstance(dependency, AlternativeDependency):
                 denied = await _decide(dependency, context, values)
                 if denied is not None:
@@ -166,7 +176,7 @@ async def _evaluate(
                 cache.clear()
             elif result is False:
                 assert step.denied is not None
-                return step.denied
+                return _Denial(step.denied)
             elif result is not True:
                 raise ConfigurationError("A boolean gate must return True or False")
         return None

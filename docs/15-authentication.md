@@ -76,7 +76,7 @@ async def service(
 
 | Input | Rule |
 | --- | --- |
-| Credential | Declare one per authentication gate. WebSocket methods read the handshake. |
+| Credential | One per authentication gate. WebSockets use the handshake. |
 | Name | Use a literal or `ref(AuthSettings).field`. Names appear in OpenAPI. Never reference secret values. |
 | Settings | Register a cached synchronous APP provider without managed resources. Building the app resolves the settings for export. |
 
@@ -86,11 +86,11 @@ access = browser | service  # Prefer the cookie
 
 | First credential | Result |
 | --- | --- |
-| Missing | Try the next credential. If all are missing, return the last 401. |
+| Missing | Try the next credential. None present returns the last 401. |
 | Empty, invalid or expired | Stop with 401. |
 | Valid | Use this identity. |
 
-Both branches must declare credentials. Return the same type for injection.
+Missing credentials skip public alternatives. Return the same type for injection.
 
 ## Bind an action
 

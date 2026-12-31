@@ -54,11 +54,14 @@ def _choices(dependencies: Iterable[object]) -> Choices:
             ):
                 paths = tuple(path.union((credential.scheme_name,)) for path in paths)
             case AlternativeDependency(branches=branches):
-                left, right = (
-                    _choices(item.step.dependency for item in branch)
-                    for branch in branches
+                options = tuple(
+                    chain.from_iterable(
+                        _choices(item.step.dependency for item in branch)
+                        for branch in branches
+                    )
                 )
-                options = left if all(left) and not any(right) else left + right
+                if options[0]:
+                    options = tuple(option for option in options if option)
                 paths = tuple(
                     dict.fromkeys(
                         path | option for path, option in product(paths, options)
