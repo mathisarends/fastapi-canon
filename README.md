@@ -16,7 +16,7 @@ generate typed Python and TypeScript SDKs, and catch client drift in CI.
 [Reference service](https://github.com/mathisarends/fastapi-canon/blob/main/reference-service/README.md)
 
 ```console
-uv add "fastapi-canon[server]~=0.54.0"
+uv add "fastapi-canon[server]~=0.55.0"
 uv add --dev "fastapi-canon[codegen]"
 ```
 
