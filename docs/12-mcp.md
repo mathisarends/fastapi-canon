@@ -149,13 +149,13 @@ servers bypass router gates, so protect their endpoint (`canon.mcp.W001`).
 ## Errors
 
 ```python
-from fastapi_canon import Error
+from fastapi_canon.error import NotFound
 
 
 class PortfolioMissing(Exception): ...
 
 
-portfolio_missing = Error(error=PortfolioMissing, status=404, code="portfolio_missing")
+portfolio_missing = NotFound(PortfolioMissing)
 
 
 @mcp.tool(raises=[portfolio_missing])

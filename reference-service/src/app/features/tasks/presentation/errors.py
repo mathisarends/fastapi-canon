@@ -1,10 +1,8 @@
 from app.features.tasks.application import TaskNotFound
-from fastapi_canon import Error
+from fastapi_canon.error import NotFound
 
-NOT_FOUND = Error(
-    error=TaskNotFound,
-    status=404,
+NOT_FOUND = NotFound(
+    TaskNotFound,
     code="task_not_found",
-    title="Task not found",
     detail="The requested task does not exist.",
 )

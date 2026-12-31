@@ -6,6 +6,7 @@ All structure rules start off. Check a single convention without importing the a
 fastapi-canon rules
 fastapi-canon explain naming/router-name
 fastapi-canon check structure src --select naming/router-name --fail-on warning
+fastapi-canon check structure src --select errors/prefer-error-preset --fail-on note
 fastapi-canon check structure src --select ALL --ignore layout/empty-layer
 ```
 
@@ -31,6 +32,7 @@ select = [
     "naming/feature-name",
     "layout/router-location",
     "errors/mapping-namespace",
+    "errors/prefer-error-preset",
     "routing/mcp-binding",
     "redundancy/response-class",
     "redundancy/operation-id",
@@ -47,6 +49,7 @@ select = ["ALL"]
 | Rule | Write |
 | --- | --- |
 | `errors/mapping-namespace` | `from . import errors` and `raises=[errors.NOT_FOUND]` |
+| `errors/prefer-error-preset` | `NotFound(JobMissing)` for 404 or `Conflict(JobTaken, code="duplicate_job")` for 409. See [all presets](02-errors.md#define-an-error). |
 | `injection/prefer-static-provider` | Use `store = provide(Store)` only when the factory forwards every constructor dependency, including parameters with defaults. |
 | `routing/mcp-binding` | `mcp = router.mcp` and `@mcp.tool()` |
 | `redundancy/response-class` | `@router.get("/")` when `JSONResponse` is the default |
@@ -86,7 +89,7 @@ reason = "External callers import the router from legacy.routes."
 | `layout` | Feature entry point, layers, declaration locations, empty layers and module/package conflicts |
 | `architecture` | Layer imports, framework boundaries, public feature imports and cycles |
 | `routing` | Inline contracts, router choice, [MCP binding](12-mcp.md#a-tool), result annotations and bare 204 responses |
-| `errors` | Exception and mapping locations, mapping names and imports, unused mappings and undocumented HTTP exceptions |
+| `errors` | Exception and mapping locations, mapping names and imports, matching presets, unused mappings and undocumented HTTP exceptions |
 | `injection` | Service construction, service dependencies and forwarding providers |
 | `redundancy` | Repeated gates, mappings, response classes, operation IDs and other HTTP defaults |
 | `composition` | Registration of features, routers (including `Worker(routers=...)`), providers, [`Tables(...)`](09-database.md) and background groups |

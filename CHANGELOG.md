@@ -10,6 +10,12 @@ With `errors` or `ALL` in `check structure`, rename presentation mappings such a
 `NOT_FOUND_ERROR` to `NOT_FOUND`. Replace direct imports with `from . import errors`
 and use `raises=[errors.NOT_FOUND]`. Keep the published error code unchanged.
 
+The same selection includes `errors/prefer-error-preset`. Replace matching
+`Error` calls with presets from `fastapi_canon.error`. For example, use
+`NotFound(JobMissing, code="missing_job")` for 404 or `Conflict(JobTaken)`
+for 409. Keep published codes and omit `status=`. Keep `Error` for options
+such as `openapi_headers=` that presets do not support.
+
 When selecting `routing` or `ALL` in `check structure`, bind `mcp = router.mcp`
 and use `@mcp.tool()`, `@mcp.prompt()` and `@mcp.resource(uri)`. Check these
 handlers for missing annotations and repeated gates or errors.

@@ -700,7 +700,9 @@ def test_mapping_namespace_drops_the_repeated_error_suffix(tmp_path: Path) -> No
         },
         "errors",
     )
-    (issue,) = report.diagnostics
+    issue, preset = report.diagnostics
+    assert preset.code == "errors/prefer-error-preset"
+    assert "NotFound" in preset.message
     assert issue.code == "errors/mapping-namespace"
     assert issue.path.endswith("/errors.py")
     assert issue.line == 2
@@ -727,6 +729,102 @@ def test_split_error_package_can_reexport_mappings(tmp_path: Path) -> None:
     assert issue.path.endswith("/write.py")
     assert "from .. import errors" in issue.message
     assert "errors.NOT_FOUND" in issue.message
+
+
+@pytest.mark.parametrize(
+    ("status", "preset"),
+    [
+        (401, "Unauthenticated"),
+        (403, "Forbidden"),
+        (404, "NotFound"),
+        (409, "Conflict"),
+        (422, "InvalidArgument"),
+        (429, "RateLimited"),
+        (503, "Unavailable"),
+    ],
+)
+def test_error_preset_matches_the_status(
+    tmp_path: Path, status: int, preset: str
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "presentation/errors.py": f"""\
+            from fastapi_canon import Error as Mapping
+            from fastapi_canon.error import {preset}
+            mapped = Mapping(
+                error=JobFailed, status={status}, code="public_code",
+                title="Job failed", detail=describe, headers=headers,
+                extensions=fields, extensions_model=Fields,
+            )
+            preferred = {preset}(JobFailed, code="public_code")
+            """,
+        },
+        "errors/prefer-error-preset",
+    )
+    (issue,) = report.diagnostics
+    assert issue.line == 3
+    assert issue.severity == "note"
+    assert f"fastapi_canon.error.{preset}" in issue.message
+    assert "code=" in issue.message
+
+
+def test_inline_errors_resolve_imported_statuses_and_constructors(
+    tmp_path: Path,
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "public.py": "from fastapi_canon import Error as Problem\nMISSING = 404",
+            "presentation/router.py": """\
+            from http import HTTPStatus
+            from fastapi import status as codes
+            from starlette.status import HTTP_409_CONFLICT as duplicate
+            from ..public import Problem, MISSING
+            import fastapi_canon as canon
+            router = canon.Router(raises=[
+                Problem(error=Missing, status=MISSING, code="missing"),
+                canon.Error(error=Busy, status=duplicate, code="busy"),
+            ])
+            @router.get("/", raises=[
+                Problem(error=Gone, status=codes.HTTP_404_NOT_FOUND, code="gone"),
+                Problem[Taken](error=Taken, status=HTTPStatus.CONFLICT, code="taken", data=Ref),
+                Problem(error=Bad, status=codes.HTTP_422_UNPROCESSABLE_CONTENT, code="bad"),
+                Problem(error=Lost, status=HTTPStatus.NOT_FOUND.value, code="lost"),
+            ])
+            def get() -> None: ...
+            """,
+        },
+        "errors",
+    )
+    assert [issue.line for issue in report.diagnostics] == [7, 8, 11, 12, 13, 14]
+    assert all(
+        issue.code == "errors/prefer-error-preset" for issue in report.diagnostics
+    )
+
+
+def test_error_preset_requires_a_known_equivalent(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "presentation/errors.py": """\
+            from fastapi_canon import Error
+            from other import Error as Other, status
+            a = Error(error=Missing, status=410, code="gone")
+            b = Error(error=Missing, status=lookup(), code="missing")
+            c = Error(error=Missing, status=status.HTTP_404_NOT_FOUND, code="missing")
+            d = Error(error=Missing, status=404, code="missing", **options)
+            e = Error(error=Missing, status=404, code="missing", type=uri)
+            f = Error(error=Missing, status=404, code="missing", openapi_headers=headers)
+            g = Error(error=Missing, status=404, code="missing", description=text)
+            h = Error(error=Missing, status=404, code="missing", example=example)
+            i = Error(error=Missing, status=404, code="missing", schema_name="Missing")
+            j = Other(error=Missing, status=404, code="missing")
+            """,
+        },
+        "errors/prefer-error-preset",
+    )
+    assert report.diagnostics == ()
 
 
 def test_error_references_follow_import_aliases(tmp_path: Path) -> None:

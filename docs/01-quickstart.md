@@ -17,13 +17,13 @@ from pydantic import BaseModel
 
 from fastapi_canon import (
     Application,
-    Error,
     ErrorOptions,
     Feature,
     Inject,
     Router,
     gate,
 )
+from fastapi_canon.error import NotFound
 
 
 class ProjectMissing(Exception):
@@ -34,12 +34,8 @@ class Project(BaseModel):
     id: int
 
 
-project_missing = Error(
-    error=ProjectMissing,
-    status=404,
-    code="project_missing",
-    title="Project not found",
-    detail="Choose another project.",
+project_missing = NotFound(
+    ProjectMissing, title="Project not found", detail="Choose another project."
 )
 router = Router(namespace="projects")
 

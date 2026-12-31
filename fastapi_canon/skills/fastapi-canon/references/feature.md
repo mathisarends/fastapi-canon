@@ -5,9 +5,9 @@ Problem Details response and documents it in OpenAPI.
 
 ```python
 # presentation/errors.py
-from fastapi_canon import Error
+from fastapi_canon.error import NotFound
 
-NOT_FOUND = Error(error=ProjectMissing, status=404, code="project_missing")
+NOT_FOUND = NotFound(ProjectMissing)
 ```
 
 ```python

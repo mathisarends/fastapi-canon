@@ -29,9 +29,10 @@ and `close_reason`.
 ## Report connection failures
 
 ```python
-from fastapi_canon import Error, Inject, Router, WebSocket, gate
+from fastapi_canon import Inject, Router, WebSocket, gate
+from fastapi_canon.error import NotFound
 
-session_not_found = Error(error=SessionNotFound, status=404, code="session_not_found")
+session_not_found = NotFound(SessionNotFound)
 
 
 @gate(raises=[session_not_found])
@@ -85,18 +86,19 @@ limits = Limits(
 ## Authentication and credential expiry
 
 ```python
-from fastapi_canon import Error, Inject, Router, WebSocket, authenticated
+from fastapi_canon import Inject, Router, WebSocket, authenticated
+from fastapi_canon.error import Unauthenticated
 from starlette.requests import HTTPConnection
 
 
 @authenticated(
-    denied=Error(error=Unauthenticated, status=401, code="login_required"),
+    denied=Unauthenticated(LoginRequired, code="login_required"),
     expires_at=lambda login: login.expires_at,
 )
 async def signed_in(connection: HTTPConnection, sessions: Inject[Sessions]) -> Login:
     login = sessions.values.get(connection.cookies.get("session", ""))
     if login is None:
-        raise Unauthenticated()
+        raise LoginRequired()
     return login
 
 
