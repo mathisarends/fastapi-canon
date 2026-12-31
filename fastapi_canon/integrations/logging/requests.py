@@ -65,31 +65,28 @@ class _RequestLogging:
             correlation["request_id"] = request_id
         status: int | None = None
         completed = False
+        options = self._options
+        threshold = options.slow_ms if options is not None else None
 
         def record(event: str) -> None:
-            if self._options is not None and not self._options.enabled:
+            if options is not None and not options.enabled:
                 return
             duration_ms = (perf_counter() - started) * 1000
             route, operation = _route_fields(scope)
             stream = scope.get("_canon_stream_outcome")
-            level = logging.INFO
-            if self._options is not None:
-                threshold = self._options.slow_ms
-                if status is not None and status >= 500:
-                    level = logging.ERROR
-                elif not completed or (
-                    threshold is not None and duration_ms >= threshold
-                ):
-                    level = logging.WARNING
-                elif (
-                    status is not None
-                    and 200 <= status < 300
-                    and stream in {None, "ok"}
-                    and _excluded(
-                        self._options, scope, path if route is None else route
-                    )
-                ):
-                    return
+            successful_status = status is not None and 200 <= status < 300
+            if not completed or (threshold is not None and duration_ms >= threshold):
+                level = logging.WARNING
+            elif (
+                options is not None
+                and successful_status
+                and stream in {None, "ok"}
+                and _excluded(options, scope, path if route is None else route)
+            ):
+                return
+            else:
+                level = logging.INFO
+            if options is not None:
                 duration_ms = round(duration_ms, 2)
             fields: dict[str, object] = {
                 "event": event,
@@ -104,7 +101,7 @@ class _RequestLogging:
             problem = scope.get("_canon_problem_code")
             if problem is not None and status == scope.get("_canon_problem_status"):
                 fields["problem_code"] = problem
-            if stream is not None and self._options is not None:
+            if stream is not None and options is not None:
                 _record_stream(scope, fields, stream if completed else "aborted")
             logger.log(level, event, extra=fields)
 

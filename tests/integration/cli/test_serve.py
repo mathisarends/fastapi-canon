@@ -3,7 +3,7 @@ import socket
 import subprocess
 import sys
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from http.client import HTTPConnection
 from pathlib import Path
 from textwrap import dedent
@@ -27,6 +27,11 @@ _MODULE = dedent(
         from wording import status
 
         return status
+
+
+    @router.get("/broken")
+    async def broken() -> None:
+        raise RuntimeError("Bearer upstream-credential")
 
 
     @router.ws.method()
@@ -86,6 +91,29 @@ def test_serve_answers_requests_and_logs_as_the_service(project: Path) -> None:
             client.send('{"jsonrpc":"2.0","id":1,"method":"health.ping"}')
             assert json.loads(client.recv(timeout=10))["result"] == "pong"
     assert '"service":"shop-api"' in line
+
+
+def test_serve_logs_one_error_for_an_unhandled_exception(project: Path) -> None:
+    with serving(project) as process:
+        assert process.stdout is not None
+        address = _address(_line_with(process, "running on"))
+        with closing(HTTPConnection(address, timeout=30)) as connection:
+            connection.request("GET", "/broken")
+            access = json.loads(next(process.stdout))
+            diagnostic = json.loads(next(process.stdout))
+            response = connection.getresponse()
+            assert response.status == 500
+            request_id = response.headers["X-Request-ID"]
+            response.read()
+        assert _health(address) == b'"ok"'
+        healthy = json.loads(next(process.stdout))
+    assert healthy["event"] == "http.request.completed" and healthy["status"] == 200
+    assert access["event"] == "http.request.completed"
+    assert access["level"] == "info" and access["outcome"] == "error"
+    assert access["status"] == 500 and access["request_id"] == request_id
+    assert diagnostic["logger"] == "uvicorn.error" and diagnostic["level"] == "error"
+    assert "RuntimeError: Bearer [REDACTED]" in diagnostic["exception"]
+    assert "upstream-credential" not in diagnostic["exception"]
 
 
 def test_serve_uses_one_ephemeral_port_for_localhost(project: Path) -> None:
