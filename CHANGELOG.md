@@ -6,6 +6,12 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Remove `exception_handlers=` from `Feature`. Define an [error mapping](docs/02-errors.md)
+such as `BUSY = Unavailable(Busy)` and declare `raises=[BUSY]` on affected routes.
+To preserve a custom response, call `app.add_exception_handler(Busy, busy)`
+before `application.build(app)` instead. Remove references to the `handlers`
+check and `canon.handlers.E001` from CI.
+
 With `errors` or `ALL` in `check structure`, rename presentation mappings such as
 `NOT_FOUND_ERROR` to `NOT_FOUND`. Replace direct imports with `from . import errors`
 and use `raises=[errors.NOT_FOUND]`. Keep the published error code unchanged.

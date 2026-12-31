@@ -11,7 +11,6 @@ from fastapi import APIRouter, Depends, FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from starlette.responses import Response
-from starlette.types import ExceptionHandler
 
 from fastapi_canon import (
     Application,
@@ -725,7 +724,7 @@ def test_error_collision_does_not_install_routers() -> None:
     assert tuple(app.routes) == original_routes
 
 
-def test_feature_exception_handler_is_installed() -> None:
+def test_application_preserves_fastapi_exception_handler() -> None:
     class TeapotError(Exception):
         pass
 
@@ -739,62 +738,15 @@ def test_feature_exception_handler_is_installed() -> None:
     async def teapot() -> None:
         raise TeapotError
 
-    app = Application(
-        features=(
-            Feature(
-                name="teapot",
-                routers=[router],
-                exception_handlers={TeapotError: handler},
-            ),
-        ),
-    ).build(FastAPI())
+    app = FastAPI()
+    app.add_exception_handler(TeapotError, handler)
+    Application(features=[Feature(name="teapot", routers=[router])]).build(app)
 
     with TestClient(app) as client:
         response = client.get("/teapot")
 
     assert response.status_code == 418
     assert response.json() == {"handled": True}
-
-
-@pytest.mark.parametrize(
-    ("handlers", "message"),
-    [
-        ([object()], "must be a mapping"),
-        ({"Teapot": print}, "keys must be Exception subclasses"),
-        ({ValueError: "handler"}, "ValueError must be callable"),
-    ],
-)
-def test_feature_rejects_invalid_exception_handlers(
-    handlers: object, message: str
-) -> None:
-    with pytest.raises(FeatureConfigurationError, match=message):
-        Feature(name="teapot", exception_handlers=handlers)  # type: ignore[arg-type]  # Invalid input is the subject.
-
-
-def test_feature_exception_handlers_are_read_only() -> None:
-    async def handler(request: Request, exception: Exception) -> Response:
-        del request, exception
-        return Response(status_code=400)
-
-    handlers: dict[type[Exception], ExceptionHandler] = {ValueError: handler}
-    feature = Feature(name="teapot", exception_handlers=handlers)
-    handlers.clear()
-
-    assert dict(feature.exception_handlers) == {ValueError: handler}
-    with pytest.raises(TypeError):
-        feature.exception_handlers[KeyError] = handler  # type: ignore[index]  # Mutation is the subject.
-
-
-def test_feature_with_exception_handlers_stays_hashable() -> None:
-    async def handler(request: Request, exception: Exception) -> Response:
-        del request, exception
-        return Response(status_code=400)
-
-    first = Feature(name="teapot", exception_handlers={ValueError: handler})
-    second = Feature(name="teapot", exception_handlers={ValueError: handler})
-
-    assert first == second
-    assert hash(first) == hash(second)
 
 
 def test_router_factory_rejects_an_owned_websocket_without_operations() -> None:

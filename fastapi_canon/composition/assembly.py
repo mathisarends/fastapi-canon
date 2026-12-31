@@ -35,7 +35,7 @@ from .scopes import install_scopes
 from .sockets import drained_sockets, install_websocket_version, serves_websockets
 
 
-def apply_composition(  # noqa: C901 -- installs each part in a fixed order
+def apply_composition(
     app: FastAPI,
     composition: CompositionConfig,
     finalizers: IntegrationFinalizers,
@@ -79,8 +79,6 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
     if container is not None:
         install_scopes(app, container)
     contract_routes = include_feature_routes(app, composition, installed_routers)
-    for exception, handler in prepared.handlers:
-        app.add_exception_handler(exception, handler)
     install_handlers(
         registry,
         app,

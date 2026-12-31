@@ -191,8 +191,14 @@ Opt out on `ErrorOptions`:
 | `include_http_exceptions` | FastAPI's `HTTPException` response |
 | `include_unhandled_errors` | No handler for `Exception` |
 
-Document an `HTTPException` with `http_statuses=[401, 403]` on a router or operation. For
-your own format, use `Feature(exception_handlers={LegacyFailure: legacy_response})`.
+Document an `HTTPException` with `http_statuses=[401, 403]` on a router or operation.
+
+FastAPI exception handlers do not suppress [CAN002](07-error-checking.md#findings-and-ci).
+
+```python
+app.add_exception_handler(LegacyFailure, legacy_response)
+application.build(app)
+```
 
 ## Built-in errors
 

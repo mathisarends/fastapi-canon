@@ -6,11 +6,11 @@ from typing import ClassVar
 import pytest
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
 from fastapi.testclient import TestClient
 from starlette.types import Lifespan
 
 from fastapi_canon import Application, Feature, Inject, Router
+from fastapi_canon.error import Unauthenticated
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.base import (
     Installer,
@@ -87,6 +87,7 @@ def test_for_test_serves_selected_features_with_application_providers() -> None:
 
     assert (signed_in.status_code, signed_in.json()) == (200, "ada")
     assert signed_out.status_code == 401
+    assert signed_out.json()["code"] == "not_signed_in"
     assert auth_route.status_code == 404
     assert events == [
         "audit.start",
@@ -154,20 +155,18 @@ def test_for_test_reports_a_dependency_of_an_omitted_integration_at_build() -> N
 
 
 def _production(events: list[str]) -> Application:
+    login_required = Unauthenticated(NotSignedInError, detail="sign in")
     auth_router = Router(prefix="/auth")
 
-    @auth_router.get("/me")
+    @auth_router.get("/me", raises=[login_required])
     async def me(request: Request, auth: Inject[AuthService]) -> str:
         return auth.user(request.headers.get("x-user"))
 
     watchlist_router = Router(prefix="/watchlist")
 
-    @watchlist_router.get("")
+    @watchlist_router.get("", raises=[login_required])
     async def watchlist(request: Request, auth: Inject[AuthService]) -> str:
         return auth.user(request.headers.get("x-user"))
-
-    async def not_signed_in(request: Request, error: Exception) -> JSONResponse:
-        return JSONResponse({"detail": "sign in"}, status_code=401)
 
     return Application(
         features=[
@@ -175,7 +174,6 @@ def _production(events: list[str]) -> Application:
                 name="auth",
                 routers=[auth_router],
                 providers=[AuthProvider],
-                exception_handlers={NotSignedInError: not_signed_in},
                 lifespan=_recording(events, "auth"),
             ),
             Feature(name="audit", lifespan=_recording(events, "audit")),

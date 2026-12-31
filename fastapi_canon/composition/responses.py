@@ -5,7 +5,6 @@ from fastapi import APIRouter, FastAPI
 from fastapi.datastructures import DefaultPlaceholder
 from fastapi.routing import APIRoute
 from fastapi.utils import is_body_allowed_for_status_code
-from starlette.types import ExceptionHandler
 
 from fastapi_canon.diagnostics import CheckIssue
 from fastapi_canon.error import installed_catalog
@@ -78,41 +77,9 @@ def broad_error_issues(
     return tuple(issues)
 
 
-def flatten_handlers(
-    composition: CompositionConfig,
-) -> tuple[tuple[type[Exception], ExceptionHandler], ...]:
-    handlers: list[tuple[type[Exception], ExceptionHandler]] = []
-    for feature in composition.features:
-        handlers.extend(feature.exception_handlers.items())
-    return tuple(handlers)
-
-
-def validate_handlers(app: FastAPI, composition: CompositionConfig) -> None:
-    seen: dict[type[Exception], str] = {}
-    for feature in composition.features:
-        for exception in feature.exception_handlers:
-            previous = seen.get(exception)
-            if previous is not None:
-                msg = (
-                    f"features {previous!r} and {feature.name!r} define an "
-                    "exception handler for "
-                    f"{exception.__qualname__}"
-                )
-                raise FeatureConfigurationError(msg)
-            seen[exception] = feature.name
-            if exception in app.exception_handlers:
-                msg = (
-                    f"feature {feature.name!r} defines an exception handler for "
-                    f"{exception.__qualname__}, but the application already "
-                    "defines one"
-                )
-                raise FeatureConfigurationError(msg)
-
-
 def validate_error_installation(
     app: FastAPI,
     validation_app: FastAPI,
-    handlers: tuple[tuple[type[Exception], ExceptionHandler], ...],
     *,
     registry: ErrorRegistry,
     include_validation_errors: bool,
@@ -141,8 +108,6 @@ def validate_error_installation(
         except ConfigurationError as error:
             raise FeatureConfigurationError(str(error)) from error
     validation_app.exception_handlers.update(app.exception_handlers)
-    for exception, handler in handlers:
-        validation_app.add_exception_handler(exception, handler)
     try:
         registry.install(
             validation_app,

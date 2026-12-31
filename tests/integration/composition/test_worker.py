@@ -139,7 +139,6 @@ async def test_a_worker_runs_a_feature_of_the_api_without_its_routes() -> None:
         name="orders",
         routers=[orders],
         providers=[Resources, Orders],
-        exception_handlers={LookupError: pytest.fail},
         lifespan=feature_lifespan,
     )
     scheduler = Worker("scheduler", features=[shared], background=[jobs])
