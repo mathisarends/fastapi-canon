@@ -163,6 +163,15 @@ def test_public_imports_resolve_and_appear_in_the_linked_guides() -> None:
         assert names <= used, (namespace, names - used, guides)
 
 
+def test_repository_has_no_examples_directory() -> None:
+    files = subprocess.check_output(
+        ["git", "ls-files", "-co", "--exclude-standard", "--", "examples"],
+        cwd=_DOCS.parent,
+        timeout=10,
+    )
+    assert not files, files.decode()
+
+
 def test_guide_examples_use_public_imports() -> None:
     public = {(namespace, name) for namespace, names, _ in _IMPORTS for name in names}
     examples: dict[tuple[str, str], Path] = {}

@@ -8,8 +8,14 @@ repos:
         pass_filenames: false
         always_run: true
       - id: ty
-        name: Type-check generated Python clients with ty
+        name: Type-check generated SSE clients with ty
         entry: uv run --locked ty check
+        language: system
+        pass_filenames: false
+        always_run: true
+      - id: socket-client-types
+        name: Type-check generated WebSocket clients with ty
+        entry: uv run --locked pytest -q tests/unit/websockets/codegen/test_codegen_clients.py::test_generated_clients_pass_ty
         language: system
         pass_filenames: false
         always_run: true

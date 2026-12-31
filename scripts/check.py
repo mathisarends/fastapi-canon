@@ -11,9 +11,6 @@ _ROOT = Path(__file__).resolve().parents[1]
 _REFERENCE = _ROOT / "reference-service"
 _CLIENT_PROJECTS = (
     "tests/fixtures/sse/agent_runs",
-    "tests/fixtures/socket_apps/generated_clients",
-    "tests/fixtures/socket_apps/socket_protocol",
-    "tests/fixtures/socket_apps/typed_socket",
     "tests/fixtures/sse",
 )
 
@@ -78,6 +75,13 @@ def _main() -> None:
                     f"{project}/fastapi-canon.toml",
                     "--check",
                 )
+            runner(
+                _ROOT,
+                "-m",
+                "pytest",
+                "-q",
+                "tests/unit/websockets/codegen/test_codegen_clients.py",
+            )
             runner(_ROOT, "-m", "ty", "check", "--python", sys.executable)
             for task in ("typecheck", "test:coverage"):
                 runner(_ROOT, _pnpm(), "run", task, python=False)

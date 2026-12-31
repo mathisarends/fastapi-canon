@@ -1,6 +1,8 @@
 import asyncio
+import shutil
 from collections.abc import AsyncIterator
 from enum import StrEnum
+from pathlib import Path
 from typing import Literal
 
 import pytest
@@ -8,6 +10,7 @@ from pydantic import BaseModel
 
 import fastapi_canon.websockets.connection as connection_module
 from fastapi_canon import Error, Inject, Router
+from fastapi_canon.cli import main
 from fastapi_canon.websockets.protocol import ServiceProtocol
 from tests.fixtures.websocket_calls import group_of
 
@@ -143,3 +146,18 @@ def expiry_clock(monkeypatch):
     # smelt: ignore-next[tests/private-access] -- fires expiry on demand
     monkeypatch.setattr(connection_module, "_schedule_expiry", schedule)
     return timers
+
+
+@pytest.fixture(scope="session")
+def socket_clients(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    source = Path(__file__).parents[2] / "fixtures/socket_apps"
+    root = tmp_path_factory.mktemp("socket_clients")
+    for name in ("generated_clients", "socket_protocol", "typed_socket"):
+        project = shutil.copytree(
+            source / name,
+            root / name,
+            ignore=shutil.ignore_patterns("python", "typescript", "__pycache__"),
+        )
+        config = project / "fastapi-canon.toml"
+        assert main(["generate", "--config", str(config), "--offline"]) == 0
+    return root

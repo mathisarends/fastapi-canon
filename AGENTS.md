@@ -15,5 +15,7 @@ for where code belongs.
 - Update the existing guide in English for the current checkout. Show code instead of
   prose and stay within the [documentation limits](docs/contributing/guardrails.md#documentation).
   Skip version labels, history, commit hashes, rationale and internals.
+- Keep usage snippets in `docs/` and reusable test apps in `tests/fixtures/`.
+  Do not add an `examples/` directory or name modules after examples.
 - Work on a branch and open a PR. [Publish](docs/contributing/releases.md) only on explicit
   request. Never move tags or replace published artifacts.
