@@ -8,9 +8,9 @@ extensions:
   - package:smelt-cli/dishka
 project:
   root_packages: [fastapi_canon, app, scripts, examples]
-  source_roots: [., examples/reference-service/src]
+  source_roots: [., reference-service/src]
   test_roots: [tests/unit, tests/integration, tests/contract, tests/fixtures, 
-        examples/reference-service/tests]
+        reference-service/tests]
   exclude:
     - path: tests/__init__.py
       reason: Empty pytest package marker; test modules and fixtures are checked through their 
@@ -356,9 +356,10 @@ overrides:
     style:
       dataclass_options: [frozen, slots, kw_only]
 docs:
-  markdown: [README.md, VISION.md, AGENTS.md, "docs/**/*.md", "examples/**/README.md", "fastapi_canon/**/*.md"]
+  markdown: [README.md, VISION.md, AGENTS.md, "docs/**/*.md", "examples/**/README.md", "reference-service/README.md", "fastapi_canon/**/*.md"]
   budgets:
     README.md: 600
+    reference-service/README.md: 300
     VISION.md: 400
     AGENTS.md: 250
     docs/README.md: 150
@@ -387,7 +388,7 @@ ignore:
     paths:
       - tests/**/test_*example*.py
       - tests/integration/test_canonical_errors.py
-      - examples/reference-service/tests/**
+      - reference-service/tests/**
     reason: These tests run the shipped examples, which are not library modules.
   - rule: tests/misplaced-test
     paths: [tests/integration/scripts/test_benchmark_tests.py]

@@ -21,6 +21,11 @@ _FULL = {
 @pytest.mark.parametrize(
     ("paths", "expected"),
     [
+        pytest.param(
+            ["reference-service/pyproject.toml"],
+            _FULL - {"full"},
+            id="reference-dependencies",
+        ),
         pytest.param(["README.md"], {"static"}, id="readme"),
         pytest.param(["AGENTS.md"], {"static"}, id="agent-instructions"),
         pytest.param([".smelt/ruff.toml"], {"static"}, id="shared-policy"),
