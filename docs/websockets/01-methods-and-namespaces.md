@@ -192,7 +192,7 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
-from fastapi_canon import Error
+from fastapi_canon.error import Unavailable
 from fastapi_canon.websockets import Middleware, RequestScope
 
 
@@ -200,7 +200,7 @@ class CapacityReached(Exception):
     pass
 
 
-capacity_reached = Error(error=CapacityReached, status=503, code="capacity_reached")
+capacity_reached = Unavailable(CapacityReached)
 
 
 class SharedCapacity(Middleware):

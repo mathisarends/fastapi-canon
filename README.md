@@ -180,9 +180,9 @@ what clients see. Canon documents the 404 in OpenAPI and returns
 [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html) Problem Details.
 
 ```python
-from fastapi_canon import Error
+from fastapi_canon.error import NotFound
 
-job_missing = Error(error=JobMissing, status=404, code="job_missing")
+job_missing = NotFound(JobMissing)
 
 
 @router.get("/{job_id}/result", raises=[job_missing])

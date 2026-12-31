@@ -4,12 +4,13 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from .policy import Policy
-from .source import ERROR_DECLARATIONS, SourceIndex
+from .source import ERROR_CATEGORIES, ERROR_CONSTRUCTORS, SourceIndex
 from .syntax import FunctionNode, is_dotted
 
 ROUTERS = {"fastapi_canon.Router", "fastapi_canon.routing.api_router.Router"}
 NATIVE = {"fastapi.APIRouter", "fastapi.routing.APIRouter"}
 FEATURES = {"fastapi_canon.Feature", "fastapi_canon.composition.feature.Feature"}
+ERRORS = ERROR_CONSTRUCTORS | {"fastapi_canon.error.Error"}
 APPLICATIONS = {
     "fastapi_canon.Application",
     "fastapi_canon.Worker",
@@ -24,7 +25,7 @@ _FACTORIES = {
         "fastapi_canon.Background",
         "fastapi_canon.composition.background.handlers.Background",
     },
-    "mapping": ERROR_DECLARATIONS | {"fastapi_canon.error.Error"},
+    "mapping": ERRORS | ERROR_CATEGORIES,
     "model": {"sqlalchemy.Table", "sqlalchemy.schema.Table"},
 }
 _BASES = {

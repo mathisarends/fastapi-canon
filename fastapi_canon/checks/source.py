@@ -270,22 +270,22 @@ _INHERITED_OPTIONS = frozenset(
         "websocket",
     }
 )
-ERROR_CATEGORIES = frozenset(
-    f"fastapi_canon.error.{name}"
-    for name in (
-        "Conflict",
-        "Forbidden",
-        "InvalidArgument",
-        "NotFound",
-        "RateLimited",
-        "Unauthenticated",
-        "Unavailable",
-    )
-)
-ERROR_DECLARATIONS = ERROR_CATEGORIES | {
-    "fastapi_canon.Error",
-    "fastapi_canon.error.error.Error",
+ERROR_PRESETS = {
+    401: "Unauthenticated",
+    403: "Forbidden",
+    404: "NotFound",
+    409: "Conflict",
+    422: "InvalidArgument",
+    429: "RateLimited",
+    503: "Unavailable",
 }
+ERROR_CATEGORIES = frozenset(
+    f"fastapi_canon.error.{name}" for name in ERROR_PRESETS.values()
+)
+ERROR_CONSTRUCTORS = frozenset(
+    {"fastapi_canon.Error", "fastapi_canon.error.error.Error"}
+)
+ERROR_DECLARATIONS = ERROR_CATEGORIES | ERROR_CONSTRUCTORS
 _FACTORY_DECLARATIONS = _API_ROUTERS | _SOCKET_DECLARATIONS | ERROR_DECLARATIONS
 
 _REQUESTS = frozenset(

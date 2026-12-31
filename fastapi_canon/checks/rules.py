@@ -165,6 +165,12 @@ _RULES = (
         "HTTP exceptions in http_statuses=.",
     ),
     Rule(
+        "errors/prefer-error-preset",
+        "Error(error=JobMissing, status=404, code='job_missing')",
+        "Use NotFound(JobMissing, code='job_missing') from fastapi_canon.error. "
+        "Keep Error for statuses or options without a matching preset.",
+    ),
+    Rule(
         "errors/mapping-location",
         "missing = NotFound(JobMissing) in service.py",
         "Map public errors in presentation/errors.py or presentation/errors/.",

@@ -84,6 +84,7 @@ Forward messages unchanged, for example to a browser's CDP connection:
 import asyncio
 
 from fastapi_canon import Error, Inject, Router
+from fastapi_canon.error import NotFound
 from fastapi_canon.websockets import Socket
 
 
@@ -93,7 +94,7 @@ class BrowserNotFound(Exception): ...
 class CdpUnavailable(Exception): ...
 
 
-browser_not_found = Error(error=BrowserNotFound, status=404, code="browser_not_found")
+browser_not_found = NotFound(BrowserNotFound)
 cdp_unavailable = Error(error=CdpUnavailable, status=502, code="cdp_unavailable")
 
 router = Router(prefix="/browser", namespace="browser")
