@@ -11,8 +11,7 @@ app = Application(features=[projects], prefix="/api")
 
 - Use static `provide(Impl, provides=Port, scope=Scope.REQUEST)` bindings
   so the error checker can follow calls.
-- Declare `tables=`, `instrumentation=`, `raises=` and `mcp_mounts=` on `Feature`.
-  Configure `database=`, `telemetry=`, `mcp=`, `webrtc=` and `background=` on
-  `Application`.
-- Import `Logging`, `Telemetry` and `Instrumentation` from `fastapi_canon.integrations`.
-  Pair feature instrumentation with app telemetry.
+- Declare `raises=` and `integrations=[Instrumentation(ProjectService)]` on `Feature`.
+  Set `background=` and `integrations=[Logging(), Telemetry()]` on `Application`.
+- Import `Logging` from `fastapi_canon.integrations.logging` and `Telemetry` and
+  `Instrumentation` from `fastapi_canon.integrations.opentelemetry`.

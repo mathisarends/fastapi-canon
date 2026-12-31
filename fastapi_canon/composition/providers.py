@@ -18,18 +18,18 @@ from fastapi import APIRouter
 from fastapi_canon.diagnostics import qualified_name
 from fastapi_canon.error import ErrorCatalog
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import (
+from fastapi_canon.integrations.base import (
     Integration,
     IntegrationError,
     ProviderContext,
     TelemetryIntegration,
-    integration_kind,
 )
 from fastapi_canon.routing import GateResult
 
 from .configuration import CompositionConfig, provider_overrides
 from .integration_routes import GateTypes
 from .scopes import gate_value_provider, scoped_factories, scoped_providers
+from .settings import find_integration
 from .sockets import drain_provider, serves_websockets, websockets_imported
 
 if TYPE_CHECKING:
@@ -54,7 +54,7 @@ def prepare_container(
                 provided_keys(item.provider), f"feature {item.feature_name!r}"
             )
         )
-    for integration in composition.all_integrations:
+    for integration in composition.integrations:
         contributed = tuple(
             integration.providers(
                 ProviderContext(
@@ -86,7 +86,7 @@ def prepare_container(
                 dict.fromkeys(provided_keys(provider), "composition override")
             )
         providers = (*providers, *overrides)
-    for integration in composition.all_integrations:
+    for integration in composition.integrations:
         contributed = tuple(
             integration.final_providers(
                 ProviderContext(
@@ -111,7 +111,7 @@ def prepare_container(
 def uninstrumented_ports(
     composition: CompositionConfig, materialized: tuple[MaterializedProvider, ...]
 ) -> Mapping[str, tuple[str, ...]] | None:
-    telemetry: TelemetryIntegration | None = composition.telemetry
+    telemetry = find_integration(composition.integrations, TelemetryIntegration)
     if telemetry is None:
         return None
     listed = telemetry.uninstrumented_ports(
@@ -158,13 +158,13 @@ def session_gate_types(
 def integration_parts(
     composition: CompositionConfig, integration: Integration
 ) -> tuple[tuple[str, object], ...]:
-    kind = integration_kind(type(integration))
+    kind = type(integration)
     parts: list[tuple[str, object]] = []
     for feature in composition.features:
         parts.extend(
             (feature.name, part)
             for part in feature.all_integrations
-            if integration_kind(part.integration) is kind
+            if part.integration is kind
         )
     return tuple(parts)
 

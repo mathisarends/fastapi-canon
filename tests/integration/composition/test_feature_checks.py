@@ -26,7 +26,7 @@ from fastapi_canon import (
 )
 from fastapi_canon.diagnostics import CheckReport, CheckResult
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import (
+from fastapi_canon.integrations.base import (
     CheckLog,
     Installer,
     Integration,
@@ -34,7 +34,7 @@ from fastapi_canon.integration import (
     RouteContext,
     attached_route,
 )
-from fastapi_canon.integrations import Logging, RequestLogging
+from fastapi_canon.integrations.logging import Logging, RequestLogging
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
@@ -594,16 +594,18 @@ def test_built_app_reports_exclude_success_entries_that_match_no_route() -> None
         prefix="/api/v1",
         features=[Feature(name="tasks", routers=[router])],
         service="tasks",
-        logging=Logging(
-            requests=RequestLogging(
-                exclude_success=[
-                    "/api/v1/tasks/{task_id}",
-                    "/api/v1/tasks/ws",
-                    "/probes/live",
-                    "/tasks/ws",
-                ]
+        integrations=[
+            Logging(
+                requests=RequestLogging(
+                    exclude_success=[
+                        "/api/v1/tasks/{task_id}",
+                        "/api/v1/tasks/ws",
+                        "/probes/live",
+                        "/tasks/ws",
+                    ]
+                )
             )
-        ),
+        ],
     )
     app = FastAPI()
     app.mount("/probes", FastAPI())

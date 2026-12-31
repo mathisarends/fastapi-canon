@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import dataclass, field, replace
 
 from dishka import Provider
 from fastapi import APIRouter
@@ -10,15 +10,10 @@ from starlette.types import ExceptionHandler
 from fastapi_canon.error import ErrorDeclaration
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.errors import ErrorConfigurationError, FeatureConfigurationError
-from fastapi_canon.integration import (
-    DatabaseIntegration,
+from fastapi_canon.integrations.base import (
     Integration,
     IntegrationPart,
     McpIntegration,
-    SqlTable,
-    TelemetryIntegration,
-    WebRTCIntegration,
-    integration_kind,
 )
 
 from .errors import (
@@ -27,13 +22,13 @@ from .errors import (
     feature_error_registry,
     with_feature_errors,
 )
-from .inputs import Instrumentation, McpMount, WebSocket
+from .inputs import WebSocket
 from .lifespans import DeclaredLifespan, lifespan_injection
 from .operations import APPLICATION
 from .routers import prepare_connections, router_sessions, shared_socket
 from .settings import (
     SharedWebSocket,
-    feature_contributions,
+    feature_parts,
     single_line_name,
     unique_instances,
 )
@@ -44,19 +39,12 @@ class Feature:
     name: str
     routers: tuple[APIRouter, ...]
     providers: tuple[Provider | Callable[[], Provider], ...]
-    tables: tuple[type | SqlTable, ...]
-    instrumentation: tuple[type | Instrumentation, ...]
-    mcp_mounts: tuple[McpMount, ...]
     integrations: tuple[IntegrationPart, ...]
     _include_webrtc: bool = field(init=False, repr=False, compare=False)
-    _builtin_parts: tuple[IntegrationPart, ...] = field(
-        init=False, repr=False, compare=False
-    )
     raises: tuple[AnyError, ...]
     exception_handlers: Mapping[type[Exception], ExceptionHandler]
     lifespan: DeclaredLifespan | None
 
-    # smelt: ignore-next[complexity/excess-constructor-parameters] -- expose typed feature contributions as named options
     def __init__(
         self,
         *,
@@ -66,9 +54,6 @@ class Feature:
         raises: Sequence[ErrorDeclaration] = (),
         exception_handlers: Mapping[type[Exception], ExceptionHandler] | None = None,
         lifespan: DeclaredLifespan | None = None,
-        tables: Sequence[type | SqlTable] = (),
-        instrumentation: Sequence[type | Instrumentation] = (),
-        mcp_mounts: Sequence[McpMount] = (),
         integrations: Sequence[IntegrationPart] = (),
     ) -> None:
         feature_name = _feature_name(name)
@@ -84,15 +69,7 @@ class Feature:
             "providers",
             unique_provider_sources(providers, owner=f"{owner} providers"),
         )
-        contributions = feature_contributions(
-            owner=owner,
-            tables=tables,
-            instrumentation=instrumentation,
-            mcp_mounts=mcp_mounts,
-            integrations=integrations,
-        )
-        for item in fields(contributions):
-            object.__setattr__(self, item.name, getattr(contributions, item.name))
+        object.__setattr__(self, "integrations", feature_parts(integrations, owner))
         object.__setattr__(
             self,
             "exception_handlers",
@@ -109,7 +86,7 @@ class Feature:
     @property
     def all_integrations(self) -> tuple[IntegrationPart, ...]:
         sessions = router_sessions(self.routers) if self._include_webrtc else ()
-        return (*self._builtin_parts, *sessions, *self.integrations)
+        return (*self.integrations, *sessions)
 
     @property
     def error_registry(self) -> ErrorRegistry | None:
@@ -172,24 +149,16 @@ def feature_for_test(
     feature: Feature, *, selected: bool, enabled: frozenset[type[Integration]]
 ) -> Feature:
     if selected:
-        kinds = {
-            integration_kind(part.integration) for part in feature.all_integrations
-        }
-        if kinds <= enabled:
+        if all(part.integration in enabled for part in feature.all_integrations):
             return feature
-        integrations = tuple(
+        contributions = tuple(
             part for part in feature.integrations if part.integration in enabled
         )
-        projected = replace(
-            feature,
-            tables=feature.tables if DatabaseIntegration in enabled else (),
-            instrumentation=(
-                feature.instrumentation if TelemetryIntegration in enabled else ()
-            ),
-            mcp_mounts=feature.mcp_mounts if McpIntegration in enabled else (),
-            integrations=integrations,
-        )
-        if WebRTCIntegration not in enabled:
+        projected = replace(feature, integrations=contributions)
+        sessions = router_sessions(feature.routers)
+        if not feature._include_webrtc or any(
+            part.integration not in enabled for part in sessions
+        ):
             object.__setattr__(projected, "_include_webrtc", False)
         return projected
     registry = feature.error_registry
@@ -202,7 +171,12 @@ def feature_for_test(
 
 
 def feature_for_worker(feature: Feature) -> Feature:
-    return replace(feature, routers=(), mcp_mounts=())
+    contributions = tuple(
+        part
+        for part in feature.integrations
+        if not issubclass(part.integration, McpIntegration)
+    )
+    return replace(feature, routers=(), integrations=contributions)
 
 
 def declared_features(features: Sequence[Feature]) -> tuple[Feature, ...]:

@@ -9,8 +9,8 @@ from fastapi import APIRouter, FastAPI
 
 from fastapi_canon import Application, Feature, Scoped
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import Integration, ProviderContext
-from fastapi_canon.integrations import Telemetry
+from fastapi_canon.integrations.base import Integration, ProviderContext
+from fastapi_canon.integrations.opentelemetry import Telemetry
 
 
 @dataclass(frozen=True)
@@ -63,7 +63,7 @@ async def test_container_resolves_feature_and_integration_bindings() -> None:
     telemetry = Telemetry.disabled()
     composition = Application(
         features=[Feature(name="greetings", providers=[GreetingProvider])],
-        telemetry=telemetry,
+        integrations=[telemetry],
     )
 
     async with composition.container() as container:

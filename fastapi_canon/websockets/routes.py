@@ -15,7 +15,7 @@ from fastapi_canon.diagnostics import (
     qualified_name,
 )
 from fastapi_canon.error import AnyError
-from fastapi_canon.integration import (
+from fastapi_canon.integrations.base import (
     EXTERNAL_CONTAINER,
     IntegrationRoute,
     RouteContext,

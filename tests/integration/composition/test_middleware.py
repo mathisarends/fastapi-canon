@@ -16,7 +16,8 @@ from starlette.types import ASGIApp, Message, Receive, Scope as ASGIScope, Send
 
 from fastapi_canon import Application, Feature, Inject, Router
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import Telemetry
+from fastapi_canon.integrations.logging import AccessLog
+from fastapi_canon.integrations.opentelemetry import Telemetry
 
 
 class Routes:
@@ -332,9 +333,9 @@ def test_startup_failure_unwinds_the_composed_lifespan(placement: str) -> None:
     provider.provide(broken)
     app = Application(
         features=[_feature(provider)],
-        telemetry=replace(
-            Telemetry.disabled(), shutdown=lambda: events.append("shutdown")
-        ),
+        integrations=[
+            replace(Telemetry.disabled(), shutdown=lambda: events.append("shutdown"))
+        ],
         **{placement: [_declared(NeedsBroken)]},
     ).build(FastAPI())
 
@@ -364,5 +365,7 @@ def test_override_and_replace_keep_declared_middleware() -> None:
 
     assert composition.middleware == (entry,)
     assert composition.outer_middleware == (outer,)
-    assert replace(composition, request_logging=True).middleware == (entry,)
-    assert replace(composition, request_logging=True).outer_middleware == (outer,)
+    assert replace(composition, integrations=(AccessLog(),)).middleware == (entry,)
+    assert replace(composition, integrations=(AccessLog(),)).outer_middleware == (
+        outer,
+    )

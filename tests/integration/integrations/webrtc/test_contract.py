@@ -21,8 +21,15 @@ from fastapi_canon import (
     inspect_app,
 )
 from fastapi_canon.contracts import ContractSelection
-from fastapi_canon.integrations import IceServer, Peer, WebRTC
-from fastapi_canon.integrations.webrtc import Duplex, PeerEvent, Receive, Send
+from fastapi_canon.integrations.webrtc import (
+    Duplex,
+    IceServer,
+    Peer,
+    PeerEvent,
+    Receive,
+    Send,
+    WebRTC,
+)
 from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.codegen import TypeScriptClientOptions
@@ -42,9 +49,9 @@ def test_directions_keep_the_wire_contract_from_the_server_perspective() -> None
     async def screen() -> AsyncIterator[Peer]:
         yield Viewer()
 
-    app = Application(features=[Feature(name="media", routers=[router])]).build(
-        FastAPI()
-    )
+    app = Application(
+        integrations=[WebRTC()], features=[Feature(name="media", routers=[router])]
+    ).build(FastAPI())
     sessions = export_contracts(app).documents["webrtc"]["sessions"]
     assert {row["name"]: row["renegotiation"] for row in sessions} == {
         "talk": True,
@@ -76,7 +83,9 @@ def test_nested_sessions_use_router_contracts_without_consuming_the_handler() ->
 
     assert callable(watch)
     feature = Feature(name="renamable", routers=[parent])
-    app = Application(prefix="/v1", features=[feature]).build(FastAPI())
+    app = Application(integrations=[WebRTC()], prefix="/v1", features=[feature]).build(
+        FastAPI()
+    )
     (session,) = export_contracts(app).documents["webrtc"]["sessions"]
     assert session["feature"] == "renamable"
     assert session["name"] == "media.trackers.video"
@@ -126,7 +135,7 @@ def test_export_mounted_viewer_without_opening_peer_or_issuing_credentials() -> 
     child = Application(
         features=[cameras, sessions],
         prefix="/v1",
-        webrtc=WebRTC(ice_servers=servers, connection_timeout_seconds=15),
+        integrations=[WebRTC(ice_servers=servers, connection_timeout_seconds=15)],
     ).build(FastAPI())
     app = FastAPI()
     app.mount("/api", child)
@@ -195,7 +204,7 @@ async def test_gate_and_ice_dependencies_supply_the_session_inputs() -> None:
 
     app = Application(
         features=[Feature(name="sessions", routers=[router])],
-        webrtc=WebRTC(ice_servers=issue),
+        integrations=[WebRTC(ice_servers=issue)],
     ).build(FastAPI())
     (session,) = export_contracts(app).documents["webrtc"]["sessions"]
     assert issued == []
@@ -228,7 +237,7 @@ def test_export_preserves_typed_ids_in_the_path_and_ice_query() -> None:
 
     app = Application(
         features=[Feature(name="tracker", routers=[router])],
-        webrtc=WebRTC(ice_servers=issue),
+        integrations=[WebRTC(ice_servers=issue)],
     ).build(FastAPI())
     (session,) = export_contracts(app).documents["webrtc"]["sessions"]
     assert session["parameters"]["tracker_id"]["x-canon-brand"] == "TrackerId"
@@ -247,7 +256,7 @@ def test_ice_provider_cannot_redefine_an_input() -> None:
 
     app = Application(
         features=[Feature(name="tracker", routers=[router])],
-        webrtc=WebRTC(ice_servers=issue),
+        integrations=[WebRTC(ice_servers=issue)],
     ).build(FastAPI())
     with pytest.raises(ValueError, match="quality"):
         export_contracts(app)
@@ -264,7 +273,7 @@ def test_query_alias_cannot_hide_a_viewer_path_argument() -> None:
             yield peer
 
     feature = Feature(name="live", routers=[router])
-    app = Application(features=[feature]).build(FastAPI())
+    app = Application(integrations=[WebRTC()], features=[feature]).build(FastAPI())
     with pytest.raises(ValueError, match="room"):
         export_contracts(app)
 
@@ -282,7 +291,7 @@ def test_export_includes_the_query_inputs_of_a_viewer_gate() -> None:
             yield peer
 
     feature = Feature(name="live", routers=[router])
-    app = Application(features=[feature]).build(FastAPI())
+    app = Application(integrations=[WebRTC()], features=[feature]).build(FastAPI())
     (session,) = export_contracts(app).documents["webrtc"]["sessions"]
     assert session["name"] == "watch"
     assert session["query"] == {
@@ -364,10 +373,10 @@ def test_webrtc_declared_after_feature_is_checked_and_mounted(nested: bool) -> N
         for peer in tuple[Peer, ...]():
             yield peer
 
-    composition = Application(features=[feature])
-    assert composition.all_integrations == (WebRTC(),)
+    composition = Application(integrations=[WebRTC()], features=[feature])
+    assert composition.integrations == (WebRTC(),)
     assert not composition.check(FastAPI()).issues
-    disabled = composition.for_test(features=[feature], webrtc=None)
+    disabled = composition.for_test(features=[feature], integrations=[])
     assert "webrtc" not in export_contracts(disabled.build(FastAPI())).documents
     for target in (composition, composition.for_test(features=[feature])):
         app = target.build(FastAPI())

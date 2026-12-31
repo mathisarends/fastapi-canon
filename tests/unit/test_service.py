@@ -5,7 +5,7 @@ from fastapi import FastAPI
 
 from fastapi_canon import Application, Feature, Service
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import Logging
+from fastapi_canon.integrations.logging import Logging
 
 
 def test_string_service_survives_feature_selection() -> None:
@@ -29,7 +29,7 @@ def test_invalid_service_fields(options: dict[str, Any]) -> None:
 
 def test_logging_requires_a_service() -> None:
     with pytest.raises(FeatureConfigurationError, match="service"):
-        Application(logging=Logging())
+        Application(integrations=[Logging()])
 
 
 def test_reusing_an_app_requires_matching_services() -> None:

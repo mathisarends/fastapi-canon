@@ -4,6 +4,7 @@ import pytest
 
 from fastapi_canon import Application, Feature
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integrations.logging import AccessLog
 
 
 def test_application_snapshots_its_features() -> None:
@@ -13,7 +14,10 @@ def test_application_snapshots_its_features() -> None:
     declared.clear()
 
     assert application.features == (orders, health)
-    assert replace(application, request_logging=True).features == (orders, health)
+    assert replace(application, integrations=(AccessLog(),)).features == (
+        orders,
+        health,
+    )
 
 
 def test_feature_names_are_unique() -> None:

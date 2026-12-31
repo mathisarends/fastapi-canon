@@ -8,14 +8,15 @@ from fastapi.responses import FileResponse
 from starlette.requests import HTTPConnection
 
 from fastapi_canon import Application, Feature, Inject, Router, gate
-from fastapi_canon.integrations import Peer
 from fastapi_canon.integrations.webrtc import (
     Answer,
     IceCandidate,
     IceComplete,
     Offer,
+    Peer,
     PeerEvent,
     Send,
+    WebRTC,
 )
 from fastapi_canon.websockets import ConnectionClose, Socket
 
@@ -89,5 +90,5 @@ async def page() -> FileResponse:
 
 
 trackers = Feature(name="trackers", routers=[router])
-composition = Application(features=[trackers])
+composition = Application(integrations=[WebRTC()], features=[trackers])
 composition.build(app)

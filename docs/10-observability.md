@@ -6,15 +6,14 @@ Trace requests, services and queries with OpenTelemetry. For logs, see
 ## Automatic spans
 
 ```python
-from fastapi_canon.integrations import Logging, Telemetry
-from fastapi_canon.integrations.opentelemetry import console
+from fastapi_canon.integrations.logging import Logging
+from fastapi_canon.integrations.opentelemetry import Telemetry, console
 
 app = Application(
     "projects",
     features=[projects],
     background=[jobs],
-    logging=Logging(),
-    telemetry=Telemetry(sdk=console()),
+    integrations=[Logging(), Telemetry(sdk=console())],
 )
 ```
 
@@ -31,7 +30,7 @@ Jobs and MCP report `canon.operation.outcome` as `ok`, `error` or `cancelled`.
 Join logs on `trace_id` and `span_id`.
 
 ```python
-from fastapi_canon.integrations import OperationSpans, Telemetry
+from fastapi_canon.integrations.opentelemetry import OperationSpans, Telemetry
 
 telemetry = Telemetry(operation_spans=OperationSpans(jobs=False))
 ```
@@ -48,22 +47,21 @@ telemetry = Telemetry(operation_spans=OperationSpans(jobs=False))
 Install `fastapi-canon[otel]`.
 
 ```python
-from fastapi_canon.integrations import Instrumentation, Telemetry
-from fastapi_canon.integrations.opentelemetry import console
+from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry, console
 
 tasks = Feature(
     name="tasks",
     routers=[router],
     providers=[TaskProvider],
-    instrumentation=[
-        TaskRepository,
+    integrations=[
+        Instrumentation(TaskRepository),
         Instrumentation(TaskService, expected=[CacheMiss]),
     ],
 )
 app = Application(
     "tasks",
     features=[tasks],
-    telemetry=Telemetry(sdk=console()),
+    integrations=[Telemetry(sdk=console())],
 )
 ```
 
@@ -95,10 +93,9 @@ OTEL_METRICS_EXPORTER=otlp
 ```
 
 ```python
-from fastapi_canon.integrations import Telemetry
-from fastapi_canon.integrations.opentelemetry import otlp
+from fastapi_canon.integrations.opentelemetry import Telemetry, otlp
 
-application = Application("tasks", telemetry=Telemetry())
+application = Application("tasks", integrations=[Telemetry()])
 
 # Or set the collector base URL in code.
 telemetry = Telemetry(sdk=otlp(endpoint="http://collector:4318"))
@@ -124,8 +121,7 @@ With `fastapi-canon[otel-httpx,otel-sqlalchemy]`, Canon traces provided clients 
 automatically. Choose adapters yourself, or pass `resources=()` to turn it off:
 
 ```python
-from fastapi_canon.integrations import Telemetry
-from fastapi_canon.integrations.opentelemetry import ResourceInstrumentation
+from fastapi_canon.integrations.opentelemetry import ResourceInstrumentation, Telemetry
 from fastapi_canon.integrations.opentelemetry.httpx import (
     HttpxClients,
     instrument_httpx,

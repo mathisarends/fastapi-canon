@@ -7,8 +7,12 @@ from sqlalchemy import MetaData, Table
 
 from fastapi_canon import Application, Background, ErrorOptions, Feature
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import Integration
-from fastapi_canon.integrations import Database, Instrumentation, Mcp, Telemetry, WebRTC
+from fastapi_canon.integrations.base import Integration, IntegrationPart
+from fastapi_canon.integrations.database import Database, Tables
+from fastapi_canon.integrations.logging import AccessLog, Logging
+from fastapi_canon.integrations.mcp import Mcp
+from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
+from fastapi_canon.integrations.webrtc import WebRTC
 
 
 class Service:
@@ -17,7 +21,7 @@ class Service:
 
 
 class Audit(Integration):
-    auto_enable: ClassVar[bool] = True
+    pass
 
 
 @dataclass(frozen=True, slots=True)
@@ -25,92 +29,58 @@ class AuditLog:
     integration: ClassVar[type[Integration]] = Audit
 
 
-def test_feature_copies_its_settings() -> None:
-    table = Table("orders", MetaData())
-    tables = [table]
-    ports: list[type | Instrumentation] = [Service]
-    feature = Feature(name="orders", tables=tables, instrumentation=ports)
-    tables.clear()
-    ports.clear()
-
-    assert feature.tables == (table,)
-    assert feature.instrumentation == (Service,)
-    assert len(feature.all_integrations) == 2
+def test_feature_copies_its_contributions() -> None:
+    table = Tables(Table("orders", MetaData()))
+    spec = Instrumentation(Service)
+    parts: list[IntegrationPart] = [table, spec]
+    feature = Feature(name="orders", integrations=parts)
+    parts.clear()
+    assert feature.integrations == (table, spec)
 
 
-def test_configured_services_have_a_stable_order_and_copy_custom_entries() -> None:
-    database = Database.for_test()
-    telemetry = Telemetry.disabled()
-    mcp = Mcp()
-    webrtc = WebRTC()
-    other = Integration()
-    custom = [other]
-    composition = Application(
-        integrations=custom,
-        webrtc=webrtc,
-        mcp=mcp,
-        telemetry=telemetry,
-        database=database,
-    )
-    custom.clear()
-
-    assert composition.integrations == (other,)
-    assert composition.all_integrations == (database, telemetry, mcp, webrtc, other)
+def test_integrations_preserve_declaration_order() -> None:
+    configured = [Audit(), WebRTC(), Mcp(), Telemetry.disabled(), Database.for_test()]
+    expected = tuple(configured)
+    composition = Application(integrations=configured)
+    configured.clear()
+    assert composition.integrations == expected
 
 
-def test_for_test_replaces_named_settings_and_inherits_the_rest() -> None:
-    telemetry = Telemetry.disabled()
-    audit = Audit()
+def test_for_test_inherits_or_replaces_the_whole_list() -> None:
+    tables = Tables(Table("orders", MetaData()))
     feature = Feature(
         name="orders",
-        tables=[Table("orders", MetaData())],
-        instrumentation=[Service],
-        integrations=[AuditLog()],
+        integrations=[tables, Instrumentation(Service), AuditLog()],
     )
     production = Application(
         features=[feature],
-        database=Database(url="sqlite://"),
-        telemetry=telemetry,
-        integrations=[audit],
+        integrations=[Database(url="sqlite://"), Telemetry.disabled(), Audit()],
     )
     database = Database.for_test()
+    inherited = production.for_test(features=["orders"])
+    selected = production.for_test(features=["orders"], integrations=[database])
+    empty = production.for_test(features=["orders"], integrations=[])
 
-    test = production.for_test(features=["orders"], database=database)
-
-    assert test.all_integrations == (database, telemetry, audit)
-    assert test.features == (feature,)
-
-
-def test_for_test_disables_settings_passed_as_none_or_empty() -> None:
-    feature = Feature(
-        name="orders",
-        tables=[Table("orders", MetaData())],
-        instrumentation=[Service],
-        integrations=[AuditLog()],
-    )
-    production = Application(
-        features=[feature],
-        database=Database.for_test(),
-        telemetry=Telemetry.disabled(),
-        integrations=[Audit()],
-    )
-
-    test = production.for_test(features=["orders"], database=None, integrations=[])
-
-    assert test.all_integrations == (production.telemetry,)
-    assert test.features[0].tables == ()
-    assert test.features[0].integrations == ()
-    assert test.features[0].instrumentation == (Service,)
+    assert inherited.integrations == production.integrations
+    assert inherited.features == (feature,)
+    assert selected.integrations == (database,)
+    assert selected.features[0].integrations == (tables,)
+    assert empty.integrations == ()
+    assert empty.features[0].integrations == ()
+    assert len(production.integrations) == 3
 
 
-def test_for_test_shares_an_automatic_integration_with_its_source() -> None:
-    production = Application(
-        features=[Feature(name="orders", integrations=[AuditLog()])]
-    )
+def test_access_logging_cannot_be_installed_twice() -> None:
+    with pytest.raises(FeatureConfigurationError, match="Remove AccessLog"):
+        Application("orders", integrations=[Logging(), AccessLog()])
 
-    test = production.for_test(features=["orders"])
 
-    assert test.integrations[0] is production.integrations[0]
+def test_feature_does_not_activate_its_integration() -> None:
+    feature = Feature(name="orders", integrations=[AuditLog()])
+    app = Application(features=[feature])
+    assert app.integrations == ()
+    with pytest.raises(FeatureConfigurationError, match="Add Audit"):
+        app.build()
 
 
 @pytest.mark.parametrize(
@@ -119,24 +89,8 @@ def test_for_test_shares_an_automatic_integration_with_its_source() -> None:
         pytest.param(
             "raises", ErrorOptions(), "raises must be a sequence", id="error-options"
         ),
-        pytest.param(
-            "mcp_mounts",
-            Mcp(),
-            "mcp_mounts must be a sequence of McpMount",
-            id="mcp-options",
-        ),
-        pytest.param("tables", Service, "tables must be a sequence", id="bare-table"),
-        pytest.param("instrumentation", [Service()], "must be a class", id="instance"),
-        pytest.param(
-            "mcp_mounts", [Mcp()], r"mcp_mounts\[0\] expects a McpMount", id="app-mcp"
-        ),
         pytest.param("integrations", [Service()], "integration part", id="no-owner"),
-        pytest.param(
-            "integrations",
-            [Instrumentation(Service)],
-            "belongs in instrumentation=",
-            id="built-in",
-        ),
+        pytest.param("integrations", [Mcp()], "integration part", id="app-mcp"),
     ],
 )
 def test_feature_rejects_misplaced_declarations(
@@ -170,7 +124,8 @@ def test_each_feature_entry_is_registered_once() -> None:
 )
 def test_invalid_tables_fail_the_composition_check(tables: list[Any]) -> None:
     composition = Application(
-        features=[Feature(name="orders", tables=tables)], database=Database.for_test()
+        features=[Feature(name="orders", integrations=[Tables(*tables)])],
+        integrations=[Database.for_test()],
     )
     with pytest.raises(FeatureConfigurationError, match="feature 'orders' tables"):
         composition.build(FastAPI())
@@ -179,13 +134,20 @@ def test_invalid_tables_fail_the_composition_check(tables: list[Any]) -> None:
 @pytest.mark.parametrize(
     ("name", "value", "message"),
     [
-        pytest.param("database", Telemetry(), "database cannot be", id="database"),
-        pytest.param("telemetry", Mcp(), "telemetry cannot be", id="telemetry"),
-        pytest.param("mcp", WebRTC(), "mcp cannot be", id="mcp"),
-        pytest.param("webrtc", Telemetry(), "webrtc cannot be", id="webrtc"),
-        pytest.param("integrations", [Service()], "Integration instance", id="custom"),
         pytest.param(
-            "integrations", [Telemetry()], "belongs in telemetry=", id="built-in"
+            "integrations", [Service()], "Integration instance", id="no-owner"
+        ),
+        pytest.param(
+            "integrations",
+            [Instrumentation(Service)],
+            "Integration instance",
+            id="part",
+        ),
+        pytest.param(
+            "integrations",
+            [Telemetry(), Telemetry.disabled()],
+            "Telemetry again",
+            id="built-in",
         ),
         pytest.param("integrations", [Audit(), Audit()], "Audit again", id="repeated"),
     ],
@@ -214,8 +176,8 @@ def test_constructors_reject_unknown_settings() -> None:
 
 
 def test_missing_configuration_names_both_settings() -> None:
-    feature = Feature(name="orders", tables=[Table("orders", MetaData())])
+    feature = Feature(name="orders", integrations=[Tables(Table("orders", MetaData()))])
     with pytest.raises(
-        FeatureConfigurationError, match=r"'orders' declares tables=[\s\S]*database="
+        FeatureConfigurationError, match=r"'orders' declares Tables[\s\S]*Add Database"
     ):
         Application(features=[feature]).build(FastAPI())

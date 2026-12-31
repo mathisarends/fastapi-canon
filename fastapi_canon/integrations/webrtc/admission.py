@@ -12,7 +12,7 @@ from fastapi_canon.dependency_graph import call_node
 from fastapi_canon.diagnostics import CheckIssue, CheckResult, qualified_name
 from fastapi_canon.error.delivery import close_code
 from fastapi_canon.error.registry import ErrorRegistry
-from fastapi_canon.integration import EXTERNAL_CONTAINER, RouteContext
+from fastapi_canon.integrations.base import EXTERNAL_CONTAINER, RouteContext
 from fastapi_canon.routing import (
     admission_scope,
     admission_services,

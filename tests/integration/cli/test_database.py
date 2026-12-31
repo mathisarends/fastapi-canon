@@ -10,11 +10,11 @@ def test_database_target_loads_dotted_attributes(
 ) -> None:
     (tmp_path / "nested_database.py").write_text(
         "from types import SimpleNamespace\n"
-        "from fastapi_canon.integrations import Database\n"
+        "from fastapi_canon.integrations.database import Database, Tables\n"
         "from sqlalchemy import Column, Integer, MetaData, Table\n"
         "from fastapi_canon import Feature\n"
         "items = Table('items', MetaData(), Column('id', Integer, primary_key=True))\n"
-        "feature = Feature(name='items', tables=[items])\n"
+        "feature = Feature(name='items', integrations=[Tables(items)])\n"
         "db = Database(url='sqlite:///unused.db', schema_features=[feature])\n"
         "service = SimpleNamespace(db=db)\n",
         encoding="utf-8",
@@ -49,13 +49,13 @@ def test_offline_tables_include_schema_owners_outside_the_worker(
         "from fastapi import FastAPI\n"
         "from sqlalchemy import Column, ForeignKey, Integer, MetaData, Table\n"
         "from fastapi_canon import Application, Feature\n"
-        "from fastapi_canon.integrations import Database\n"
+        "from fastapi_canon.integrations.database import Database, Tables\n"
         "users = Table('users', MetaData(), Column('id', Integer, primary_key=True))\n"
         "jobs = Table('jobs', MetaData(), Column('owner', Integer, ForeignKey('users.id')))\n"
-        "accounts = Feature(name='accounts', tables=[users])\n"
-        "worker = Feature(name='worker', tables=[jobs])\n"
+        "accounts = Feature(name='accounts', integrations=[Tables(users)])\n"
+        "worker = Feature(name='worker', integrations=[Tables(jobs)])\n"
         "db = Database(url='sqlite:///unused.db', schema_features=[worker, accounts])\n"
-        "app = Application(features=[worker], database=db).build(FastAPI())\n",
+        "app = Application(features=[worker], integrations=[db]).build(FastAPI())\n",
         encoding="utf-8",
     )
     assert main(["tables"]) == 0
@@ -118,15 +118,15 @@ def test_app_factory_lists_qualified_tables_without_connecting(
         "from fastapi import FastAPI\n"
         "from sqlalchemy import Column, ForeignKey, Integer, MetaData, Table\n"
         "from fastapi_canon import Application, Feature\n"
-        "from fastapi_canon.integrations import Database\n"
+        "from fastapi_canon.integrations.database import Database, Tables\n"
         'metadata = MetaData(schema="main")\n'
         'parent = Table("parent", metadata, Column("id", Integer, primary_key=True))\n'
         'child = Table("child", metadata, Column("id", Integer, primary_key=True),\n'
         '    Column("parent_id", Integer, ForeignKey("parent.id")))\n'
         f"database = Database(url={'sqlite:///' + str(tmp_path / 'fk.db')!r})\n"
         "def create_app():\n"
-        "    feature = Feature(name='family', tables=[parent, child])\n"
-        "    return Application(features=[feature], database=database).build(FastAPI())\n"
+        "    feature = Feature(name='family', integrations=[Tables(parent, child)])\n"
+        "    return Application(features=[feature], integrations=[database]).build(FastAPI())\n"
         "plain = FastAPI()\n",
         encoding="utf-8",
     )

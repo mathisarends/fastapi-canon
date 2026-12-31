@@ -1,5 +1,5 @@
 from fastapi_canon.diagnostics import CheckResult
-from fastapi_canon.integration import CheckLog, RouteContext
+from fastapi_canon.integrations.base import CheckLog, RouteContext
 from fastapi_canon.websockets.routes import DependencyRoots, RegisteredRoute
 
 

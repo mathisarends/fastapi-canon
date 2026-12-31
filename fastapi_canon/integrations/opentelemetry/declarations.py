@@ -9,6 +9,7 @@ from typing import (
     TYPE_CHECKING,
     Annotated,
     Any,
+    ClassVar,
     Protocol,
     Self,
     runtime_checkable,
@@ -18,17 +19,16 @@ from dishka import FromComponent, Provider, Scope
 from starlette.types import Scope as ASGIScope
 
 from fastapi_canon.errors import FeatureConfigurationError, MissingDependencyError
-from fastapi_canon.integration import (
-    DeclaredPort,
+from fastapi_canon.integrations.base import (
     ErrorLookup,
     Installer,
+    Integration,
     IntegrationContext,
     JobTracing,
     McpTracing,
     Parts,
     ProviderContext,
     TelemetryIntegration,
-    TelemetryPart,
 )
 from fastapi_canon.service import Service
 
@@ -63,54 +63,6 @@ class ResourceInstrumentation(Protocol):
         ...
 
 
-@dataclass(frozen=True, slots=True, init=False)
-class Instrumentation(TelemetryPart):
-    port: type[Any]
-    expected: tuple[type[Exception], ...]
-    component: str
-
-    def __init__(
-        self,
-        port: type[Any],
-        *,
-        expected: Sequence[type[Exception]] = (),
-        component: str = "",
-    ) -> None:
-        _validate_port(port)
-        failures = _expected_exceptions(expected)
-        if not isinstance(component, str):
-            raise FeatureConfigurationError("component must be a string")
-        object.__setattr__(self, "port", port)
-        object.__setattr__(self, "expected", failures)
-        object.__setattr__(self, "component", component)
-
-
-def _validate_port(port: object) -> None:
-    if not isinstance(port, type):
-        raise FeatureConfigurationError("Instrumentation port must be a class")
-    if not instrumented_methods(port):
-        raise FeatureConfigurationError(
-            f"{port.__name__}: Instrumentation requires public async methods or "
-            "async __call__"
-        )
-
-
-def _expected_exceptions(
-    expected: Sequence[type[Exception]],
-) -> tuple[type[Exception], ...]:
-    failures = tuple(expected)
-    if any(
-        not isinstance(cls, type) or not issubclass(cls, Exception) for cls in failures
-    ):
-        raise FeatureConfigurationError("expected must contain Exception subclasses")
-    return failures
-
-
-def _require_bool(name: str, value: object) -> None:
-    if not isinstance(value, bool):
-        raise FeatureConfigurationError(f"{name} must be a bool")
-
-
 @dataclass(frozen=True, slots=True, kw_only=True)
 class OperationSpans:
     fastapi: bool = True
@@ -125,6 +77,8 @@ class OperationSpans:
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Telemetry(TelemetryIntegration):
+    supports_worker: ClassVar[bool] = True
+
     exclude: Callable[[ASGIScope], bool] | None = None
     operation_spans: bool | OperationSpans = True
     port_spans: bool = True
@@ -206,6 +160,10 @@ class Telemetry(TelemetryIntegration):
             exclude=exclude,
         )
 
+    @property
+    def worker_service(self) -> type | None:
+        return type(self) if callable(self.sdk) else None
+
     def finalizer(self) -> Callable[[], None] | None:
         return self.shutdown
 
@@ -233,11 +191,10 @@ class Telemetry(TelemetryIntegration):
 
     def uninstrumented_ports(
         self,
-        parts: Parts[Instrumentation | DeclaredPort],
+        parts: Parts[Instrumentation],
         providers: Parts[Provider],
     ) -> Parts[type[Any]]:
-        specs = tuple(_instrumentation(part) for _, part in parts)
-        declared = frozenset((spec.component, spec.port) for spec in specs)
+        declared = frozenset((spec.component, spec.port) for _, spec in parts)
         ports = dict.fromkeys(undeclared_ports(providers, declared))
         adapters = self._resource_adapters() if ports else ()
         return tuple(
@@ -323,14 +280,36 @@ class Telemetry(TelemetryIntegration):
         return default_resources()
 
 
+@dataclass(frozen=True, slots=True, init=False)
+class Instrumentation:
+    integration: ClassVar[type[Integration]] = Telemetry
+    port: type[Any]
+    expected: tuple[type[Exception], ...]
+    component: str
+
+    def __init__(
+        self,
+        port: type[Any],
+        *,
+        expected: Sequence[type[Exception]] = (),
+        component: str = "",
+    ) -> None:
+        _validate_port(port)
+        failures = _expected_exceptions(expected)
+        if not isinstance(component, str):
+            raise FeatureConfigurationError("component must be a string")
+        object.__setattr__(self, "port", port)
+        object.__setattr__(self, "expected", failures)
+        object.__setattr__(self, "component", component)
+
+
 def instrumentation_providers(
-    parts: Parts[Instrumentation | DeclaredPort],
+    parts: Parts[Instrumentation],
     options: Telemetry,
     errors: ErrorLookup | None = None,
 ) -> tuple[Provider, ...]:
-    registrations = tuple((feature, _instrumentation(part)) for feature, part in parts)
     seen: dict[tuple[str, type[Any]], str] = {}
-    for feature, spec in registrations:
+    for feature, spec in parts:
         port = spec.port
         key = (spec.component, port)
         if key in seen:
@@ -341,13 +320,13 @@ def instrumentation_providers(
             )
         seen[key] = feature
     port_spans = options.tracing and options.port_spans
-    if not registrations or not (port_spans or options.port_metrics):
+    if not parts or not (port_spans or options.port_metrics):
         return ()
     from .ports import (  # noqa: PLC0415 -- load the optional dependency only when used
         create_instrumentation_providers,
     )
 
-    return create_instrumentation_providers(registrations, options, errors)
+    return create_instrumentation_providers(parts, options, errors)
 
 
 def instrumented_methods(
@@ -376,16 +355,38 @@ def resolve_spans(options: Telemetry) -> OperationSpans:
     return OperationSpans(fastapi=value, jobs=value, mcp=value)
 
 
+def _validate_port(port: object) -> None:
+    if not isinstance(port, type):
+        raise FeatureConfigurationError("Instrumentation port must be a class")
+    if not instrumented_methods(port):
+        raise FeatureConfigurationError(
+            f"{port.__name__}: Instrumentation requires public async methods or "
+            "async __call__"
+        )
+
+
+def _expected_exceptions(
+    expected: Sequence[type[Exception]],
+) -> tuple[type[Exception], ...]:
+    failures = tuple(expected)
+    if any(
+        not isinstance(cls, type) or not issubclass(cls, Exception) for cls in failures
+    ):
+        raise FeatureConfigurationError("expected must contain Exception subclasses")
+    return failures
+
+
+def _require_bool(name: str, value: object) -> None:
+    if not isinstance(value, bool):
+        raise FeatureConfigurationError(f"{name} must be a bool")
+
+
 def _job_tracing(options: Telemetry) -> JobTracing:
     return operation_spans(sdk_providers(options).tracer_provider, JobTracing)
 
 
 def _mcp_tracing(options: Telemetry) -> McpTracing:
     return operation_spans(sdk_providers(options).tracer_provider, McpTracing)
-
-
-def _instrumentation(part: Instrumentation | DeclaredPort) -> Instrumentation:
-    return Instrumentation(part.port) if isinstance(part, DeclaredPort) else part
 
 
 def _resources(

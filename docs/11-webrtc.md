@@ -9,8 +9,7 @@ from collections.abc import AsyncIterator
 
 
 from fastapi_canon import Application, Feature, Inject, Router
-from fastapi_canon.integrations import Peer
-from fastapi_canon.integrations.webrtc import Receive, Send
+from fastapi_canon.integrations.webrtc import Peer, Receive, Send, WebRTC
 
 
 router = Router(namespace="trackers", prefix="/trackers")
@@ -27,7 +26,7 @@ feature = Feature(
     providers=[TrackerProvider],
     routers=[router],
 )
-app = Application(features=[feature])
+app = Application(features=[feature], integrations=[WebRTC()])
 ```
 
 - [Gates](15-authentication.md) run before ICE credentials are issued.
@@ -154,7 +153,7 @@ error to send its code as the close reason.
 ## Configure ICE servers
 
 ```python
-from fastapi_canon.integrations import IceServer, WebRTC
+from fastapi_canon.integrations.webrtc import IceServer, WebRTC
 
 
 def ice_servers(user: Inject[User]) -> list[IceServer]:
@@ -175,7 +174,7 @@ def ice_servers(user: Inject[User]) -> list[IceServer]:
 
 app = Application(
     features=[feature],
-    webrtc=WebRTC(ice_servers=ice_servers, connection_timeout_seconds=15),
+    integrations=[WebRTC(ice_servers=ice_servers, connection_timeout_seconds=15)],
 )
 ```
 

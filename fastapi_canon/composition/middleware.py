@@ -11,11 +11,13 @@ from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
 
 from fastapi_canon.diagnostics import qualified_name
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integrations.base import LoggingIntegration
 
 from .lifespans import (
     callable_injection,
     read_signature,
 )
+from .settings import configured_logging, find_integration
 
 if TYPE_CHECKING:
     from .configuration import CompositionConfig
@@ -59,11 +61,12 @@ def install_middleware(
 
 
 def install_request_records(app: FastAPI, composition: CompositionConfig) -> None:
-    if composition.logging is None and not composition.request_logging:
+    if find_integration(composition.integrations, LoggingIntegration) is None:
         return
     from fastapi_canon.integrations.logging.requests import install_request_logging  # noqa: PLC0415 -- load the optional transport only when used
 
-    requests = composition.logging.requests if composition.logging else None
+    logging = configured_logging(composition.integrations)
+    requests = logging.requests if logging else None
     install_request_logging(app, requests)
 
 

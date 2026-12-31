@@ -3,7 +3,7 @@ from dishka.entities.factory_type import FactoryType
 from fastapi import FastAPI
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import dependency_factory
+from fastapi_canon.integrations.base import dependency_factory
 from fastapi_canon.routing.credentials import credential_name
 from fastapi_canon.routing.references import FieldRef
 

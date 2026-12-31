@@ -32,7 +32,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession
 
 from fastapi_canon import Application, Error, Feature, Inject, Router, Scoped
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import Database, Mcp, McpMount
+from fastapi_canon.integrations.database import Database
+from fastapi_canon.integrations.mcp import Mcp, McpMount
 from tests.fixtures.lifetimes import cancelling
 from tests.fixtures.mcp import Service, Services, application, connected
 
@@ -133,9 +134,9 @@ async def test_mount_serves_skill_catalog_alongside_router_tools() -> None:
     feature = Feature(
         name="portfolio",
         routers=[router],
-        mcp_mounts=[McpMount(server=skills, namespace="portfolio")],
+        integrations=[McpMount(server=skills, namespace="portfolio")],
     )
-    app = Application(features=[feature], mcp=Mcp()).build(FastAPI())
+    app = Application(features=[feature], integrations=[Mcp()]).build(FastAPI())
 
     async with connected(app, skills=True) as client:
         entries = await client.list_skills()
@@ -204,7 +205,9 @@ async def test_extension_serves_the_endpoint_and_its_router_tools() -> None:
         return ["equities"]
 
     feature = Feature(name="portfolio", routers=[router])
-    composition = Application(features=[feature], mcp=Mcp(extensions=(Audit(),)))
+    composition = Application(
+        features=[feature], integrations=[Mcp(extensions=(Audit(),))]
+    )
     first = composition.build(FastAPI(title="first"))
     second = composition.build(FastAPI(title="second"))
     async with connected(first) as first_client, connected(second) as second_client:
@@ -237,7 +240,7 @@ def test_duplicate_extensions_fail_before_adding_routes() -> None:
 
     feature = Feature(name="portfolio", routers=[router])
     options = Mcp(extensions=(Audit(), Audit()))
-    composition = Application(features=[feature], mcp=options)
+    composition = Application(features=[feature], integrations=[options])
     app = FastAPI()
 
     report = composition.check(app)
@@ -350,9 +353,9 @@ async def test_calls_from_one_client_share_only_app_services(
         calls.append(resource)
 
     feature = Feature(name="resources", routers=[router], providers=[provider])
-    app = Application(features=[feature], mcp=Mcp(stateless_http=stateless)).build(
-        FastAPI()
-    )
+    app = Application(
+        features=[feature], integrations=[Mcp(stateless_http=stateless)]
+    ).build(FastAPI())
     async with connected(app) as client:
         await client.call_tool("identify")
         await client.call_tool("identify")
@@ -435,22 +438,22 @@ async def test_resources_and_prompts_use_dishka() -> None:
 def test_mounts_require_explicit_composition_options() -> None:
     feature = Feature(
         name="portfolio",
-        mcp_mounts=[McpMount(server=FastMCP("Portfolio"), namespace="portfolio")],
+        integrations=[McpMount(server=FastMCP("Portfolio"), namespace="portfolio")],
     )
-    with pytest.raises(FeatureConfigurationError, match="mcp="):
+    with pytest.raises(FeatureConfigurationError, match="Add Mcp"):
         Application(features=[feature]).build(FastAPI())
 
 
 def test_duplicate_namespaces_are_rejected() -> None:
     feature = Feature(
         name="portfolio",
-        mcp_mounts=[
+        integrations=[
             McpMount(server=FastMCP("First"), namespace="portfolio"),
             McpMount(server=FastMCP("Second"), namespace="portfolio"),
         ],
     )
     with pytest.raises(FeatureConfigurationError, match="Mount each MCP server once"):
-        Application(features=[feature], mcp=Mcp()).build(FastAPI())
+        Application(features=[feature], integrations=[Mcp()]).build(FastAPI())
 
 
 async def test_native_fastmcp_tools_need_no_providers() -> None:
@@ -462,9 +465,9 @@ async def test_native_fastmcp_tools_need_no_providers() -> None:
 
     feature = Feature(
         name="native",
-        mcp_mounts=[McpMount(server=server, namespace="native")],
+        integrations=[McpMount(server=server, namespace="native")],
     )
-    app = Application(features=[feature], mcp=Mcp()).build(FastAPI())
+    app = Application(features=[feature], integrations=[Mcp()]).build(FastAPI())
     async with connected(app) as client:
         result = await client.call_tool("native_greet", {"name": "Canon"})
         assert result.data == "Hello Canon"
@@ -489,14 +492,14 @@ async def test_mcp_lifespan_runs_once_inside_container_lifetime() -> None:
 async def test_composition_is_idempotent_with_mcp() -> None:
     feature = Feature(
         name="native",
-        mcp_mounts=[McpMount(server=FastMCP("Native"), namespace="native")],
+        integrations=[McpMount(server=FastMCP("Native"), namespace="native")],
     )
-    composition = Application(features=[feature], mcp=Mcp())
+    composition = Application(features=[feature], integrations=[Mcp()])
     app = composition.build(FastAPI())
     assert composition.build(app) is app
     assert [getattr(route, "path", None) for route in app.routes].count("/mcp") == 1
     with pytest.raises(FeatureConfigurationError, match="different composition"):
-        Application(features=[feature], mcp=Mcp(path="/other")).build(app)
+        Application(features=[feature], integrations=[Mcp(path="/other")]).build(app)
 
 
 @pytest.mark.parametrize("background", [False, True])
@@ -555,7 +558,10 @@ async def test_shared_database_transactions_commit_and_rollback() -> None:
     router.mcp.tool()(insert)
     database = Database(url="sqlite:///:memory:")
     feature = Feature(name="store", routers=[router], providers=[StoreProvider])
-    app = Application(features=[feature], database=database, mcp=Mcp()).build(FastAPI())
+    app = Application(
+        features=[feature],
+        integrations=[database, Mcp()],
+    ).build(FastAPI())
     async with connected(app) as client:
         engine = await app.state.dishka_container.get(AsyncEngine)
         async with engine.begin() as connection:
@@ -580,15 +586,15 @@ def test_child_http_auth_is_rejected_instead_of_silently_ignored() -> None:
     )
     feature = Feature(
         name="protected",
-        mcp_mounts=[McpMount(server=server, namespace="protected")],
+        integrations=[McpMount(server=server, namespace="protected")],
     )
     with pytest.raises(FeatureConfigurationError, match="Mcp"):
-        Application(features=[feature], mcp=Mcp()).build(FastAPI())
+        Application(features=[feature], integrations=[Mcp()]).build(FastAPI())
 
 
 async def test_root_http_auth_rejects_unauthenticated_requests() -> None:
     auth = StaticTokenVerifier(tokens={"secret": {"client_id": "test", "scopes": []}})
-    app = Application(mcp=Mcp(auth=auth)).build(FastAPI())
+    app = Application(integrations=[Mcp(auth=auth)]).build(FastAPI())
     async with (
         app.router.lifespan_context(app),
         httpx2.AsyncClient(
@@ -659,7 +665,7 @@ async def test_runtime_factories_borrow_each_app_container_without_opening_resou
             routers=[router],
             providers=[lambda: Identities(name)],
         )
-        composition = Application(features=[feature], mcp=options)
+        composition = Application(features=[feature], integrations=[options])
         app = FastAPI()
         assert not composition.check(app).has_errors
         return composition.build(app)
@@ -687,7 +693,7 @@ def test_invalid_runtime_factory_result_fails_before_app_mutation(
 ) -> None:
     feature = Feature(name="services", providers=[lambda: Services([])])
     options = Mcp(**{parameter: lambda container: object()})  # type: ignore[arg-type]  # Exercise invalid factory output.
-    composition = Application(features=[feature], mcp=options)
+    composition = Application(features=[feature], integrations=[options])
     app = FastAPI()
     routes = tuple(app.routes)
 
@@ -700,7 +706,9 @@ def test_invalid_runtime_factory_result_fails_before_app_mutation(
 
 
 def test_runtime_factory_requires_an_app_container() -> None:
-    composition = Application(mcp=Mcp(middleware_factory=lambda container: []))
+    composition = Application(
+        integrations=[Mcp(middleware_factory=lambda container: [])]
+    )
 
     with pytest.raises(
         FeatureConfigurationError, match="requires features with Dishka providers"
@@ -785,7 +793,7 @@ async def test_tool_can_open_a_fresh_service_scope_after_rollback() -> None:
 
 @pytest.mark.parametrize("stateless", [False, True])
 async def test_http_session_mode_is_explicitly_configurable(stateless: bool) -> None:
-    app = Application(mcp=Mcp(stateless_http=stateless)).build(FastAPI())
+    app = Application(integrations=[Mcp(stateless_http=stateless)]).build(FastAPI())
     async with (
         app.router.lifespan_context(app),
         httpx2.AsyncClient(
@@ -840,7 +848,7 @@ async def test_root_middleware_wraps_operations_before_dependency_cleanup() -> N
     )
     app = Application(
         features=[feature],
-        mcp=Mcp(middleware=(Recording("root"),)),
+        integrations=[Mcp(middleware=(Recording("root"),))],
     ).build(FastAPI())
 
     async with connected(app) as client:
@@ -875,10 +883,10 @@ async def test_root_masks_forwarded_execution_failures_when_requested(
         features=[
             Feature(
                 name="native",
-                mcp_mounts=[McpMount(server=server, namespace="native")],
+                integrations=[McpMount(server=server, namespace="native")],
             )
         ],
-        mcp=Mcp(mask_error_details=masked),
+        integrations=[Mcp(mask_error_details=masked)],
     ).build(FastAPI())
 
     async with connected(app) as client:
@@ -893,7 +901,7 @@ def test_masking_endpoint_rejects_a_server_that_exposes_error_details() -> None:
         features=[
             Feature(
                 name="portfolio",
-                mcp_mounts=[
+                integrations=[
                     McpMount(
                         server=FastMCP("Masked", mask_error_details=True),
                         namespace="masked",
@@ -902,7 +910,7 @@ def test_masking_endpoint_rejects_a_server_that_exposes_error_details() -> None:
                 ],
             )
         ],
-        mcp=Mcp(mask_error_details=True),
+        integrations=[Mcp(mask_error_details=True)],
     )
 
     with pytest.raises(FeatureConfigurationError, match="mounted server 'Portfolio'"):
@@ -920,12 +928,12 @@ async def test_late_tool_registration_cannot_expose_a_duplicate_name(
 
     feature = Feature(
         name="collision",
-        mcp_mounts=[
+        integrations=[
             McpMount(server=first, namespace="a"),
             McpMount(server=second, namespace="a_b"),
         ],
     )
-    app = Application(features=[feature], mcp=Mcp()).build(FastAPI())
+    app = Application(features=[feature], integrations=[Mcp()]).build(FastAPI())
 
     @second.tool(name="c")
     async def two() -> str:
@@ -948,12 +956,12 @@ async def test_late_prompt_registration_cannot_expose_a_duplicate_name(
 
     feature = Feature(
         name="collision",
-        mcp_mounts=[
+        integrations=[
             McpMount(server=first, namespace="a"),
             McpMount(server=second, namespace="a_b"),
         ],
     )
-    app = Application(features=[feature], mcp=Mcp()).build(FastAPI())
+    app = Application(features=[feature], integrations=[Mcp()]).build(FastAPI())
 
     @second.prompt(name="c")
     async def two() -> str:
@@ -978,12 +986,12 @@ async def test_distinct_versions_of_a_public_tool_name_remain_supported() -> Non
 
     feature = Feature(
         name="versions",
-        mcp_mounts=[
+        integrations=[
             McpMount(server=first, namespace="a"),
             McpMount(server=second, namespace="a_b"),
         ],
     )
-    app = Application(features=[feature], mcp=Mcp()).build(FastAPI())
+    app = Application(features=[feature], integrations=[Mcp()]).build(FastAPI())
 
     async with connected(app) as client:
         assert [tool.name for tool in await client.list_tools()] == ["a_b_c"]
@@ -1001,12 +1009,12 @@ async def test_late_tool_registration_cannot_introduce_an_ambiguous_call() -> No
 
     feature = Feature(
         name="dynamic",
-        mcp_mounts=[
+        integrations=[
             McpMount(server=first, namespace="a"),
             McpMount(server=second, namespace="a_b"),
         ],
     )
-    app = Application(features=[feature], mcp=Mcp()).build(FastAPI())
+    app = Application(features=[feature], integrations=[Mcp()]).build(FastAPI())
 
     async with connected(app) as client:
         assert [tool.name for tool in await client.list_tools()] == ["a_b_c"]

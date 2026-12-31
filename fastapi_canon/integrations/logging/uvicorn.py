@@ -1,9 +1,9 @@
+from fastapi_canon.logging.config import level_number
+from fastapi_canon.logging.formatting import formatter_factory
+from fastapi_canon.logging.runtime import OutputHandler
 from fastapi_canon.service import Service, as_service
 
 from .activation import Logging
-from .config import level_number
-from .formatting import formatter_factory
-from .runtime import OutputHandler
 
 
 class UvicornConfig(dict[str, object]):

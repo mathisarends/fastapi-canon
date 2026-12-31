@@ -24,8 +24,7 @@ from fastapi_canon.errors import (
     ConfigurationError,
     FeatureConfigurationError,
 )
-from fastapi_canon.integration import (
-    BuiltinIntegration,
+from fastapi_canon.integrations.base import (
     CheckLog,
     Installer,
     Integration,
@@ -81,6 +80,7 @@ from .routes import (
     unmet_prerequisites,
     validated_schema,
 )
+from .settings import configured_logging
 
 type _ValidateJobs = Callable[[AsyncContainer | None], None]
 
@@ -298,7 +298,7 @@ class _CheckComposition:
     def _integration_steps(
         self, action: Callable[[Integration], None], prerequisites: tuple[str, ...]
     ) -> Iterator[_CheckStep]:
-        for integration in self.composition.all_integrations:
+        for integration in self.composition.integrations:
             yield _CheckStep(
                 f"integrations.{type(integration).__name__}",
                 partial(action, integration),
@@ -535,7 +535,7 @@ class _CheckComposition:
             self.installers.append(installer)
 
     def _reject_installer(self, integration: Integration) -> None:
-        if isinstance(integration, BuiltinIntegration):
+        if integration.supports_worker:
             return
         if type(integration).prepare is not Integration.prepare:
             name = type(integration).__name__
@@ -614,7 +614,7 @@ class _CheckComposition:
         )
 
     def _has_log_references(self) -> bool:
-        config = self.composition.logging
+        config = configured_logging(self.composition.integrations)
         if config is None:
             return False
         if config.jobs.exclude_success:

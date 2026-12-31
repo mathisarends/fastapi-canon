@@ -29,8 +29,7 @@ from fastapi_canon import (
     authenticated,
 )
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import Peer
-from fastapi_canon.integrations.webrtc import Send
+from fastapi_canon.integrations.webrtc import Peer, Send, WebRTC
 from fastapi_canon.websockets import Socket
 from tests.fixtures.webrtc import Viewer
 
@@ -583,7 +582,8 @@ def test_parallel_scopes_share_one_session_service(path: str) -> None:
         yield Viewer()
 
     app = Application(
-        features=[Feature(name="cart", routers=[router], providers=[carts])]
+        integrations=[WebRTC()],
+        features=[Feature(name="cart", routers=[router], providers=[carts])],
     ).build(FastAPI())
     with TestClient(app) as client, client.websocket_connect(path) as socket:
         assert socket.receive()["type"] == "websocket.send"

@@ -9,7 +9,7 @@ from dishka import AsyncContainer
 from fastapi import APIRouter, FastAPI
 
 from fastapi_canon.diagnostics import CheckReport
-from fastapi_canon.integration import Integration
+from fastapi_canon.integrations.base import Integration, TelemetryIntegration
 from fastapi_canon.service import Service, as_service
 
 from .application import Application
@@ -28,16 +28,14 @@ from .configuration import (
     without_routes,
 )
 from .feature import Feature
-from .inputs import Database, Logging, Telemetry
 from .lifespans import FeatureLifespan
 from .process import Stage
 from .reports import nested_routers
 from .runtime import build_app, new_app, standalone_container
-from .settings import sequence_items, unique_instances
+from .settings import find_integration, sequence_items, unique_instances
 
 
 class Worker:
-    # smelt: ignore-next[complexity/excess-constructor-parameters] -- keep integration defaults visible to callers
     def __init__(
         self,
         service: str | Service,
@@ -46,9 +44,6 @@ class Worker:
         background: Sequence[Background] = (),
         grace_seconds: Option[float] = DEFAULT_GRACE_SECONDS,
         routers: Sequence[APIRouter] = (),
-        logging: Logging | None = None,
-        database: Database | None = None,
-        telemetry: Telemetry | None = None,
         integrations: Sequence[Integration] = (),
     ) -> None:
         self._service = as_service(service)
@@ -60,9 +55,6 @@ class Worker:
             features=features,
             background=background,
             grace_seconds=grace_seconds,
-            logging=logging,
-            database=database,
-            telemetry=telemetry,
             integrations=integrations,
         )
 
@@ -110,7 +102,7 @@ class WorkerProcess:
         return self._plan.failure
 
     def logging(self) -> AbstractContextManager[None]:
-        return logging_context(self._composition.logging, self._composition.service)
+        return logging_context(self._composition)
 
     @asynccontextmanager
     async def open(self) -> AsyncGenerator[AsyncContainer]:
@@ -118,9 +110,11 @@ class WorkerProcess:
             yield container
 
     def _stages(self, container: AsyncContainer) -> Iterator[Stage]:
-        telemetry = self._composition.telemetry
-        if telemetry is not None and callable(telemetry.sdk):
-            yield partial(_resolved, container, type(telemetry))
+        telemetry = find_integration(
+            self._composition.integrations, TelemetryIntegration
+        )
+        if telemetry is not None and telemetry.worker_service is not None:
+            yield partial(_resolved, container, telemetry.worker_service)
         for feature in self._composition.features:
             if feature.lifespan is not None:
                 lifespan = FeatureLifespan.declared(feature.name, feature.lifespan)

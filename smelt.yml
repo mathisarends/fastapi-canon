@@ -129,7 +129,7 @@ architecture:
       - fastapi_canon.traversal
       - fastapi_canon.dependency_graph
     extension:
-      - fastapi_canon.integration
+      - fastapi_canon.integrations.base
     composition:
       - fastapi_canon.integrations.logging
       - fastapi_canon.targets
@@ -143,7 +143,7 @@ architecture:
     persistence:
       - fastapi_canon.integrations.database
 
-    settings: [fastapi_canon.integrations.environment]
+    settings: [fastapi_canon.integrations.settings]
     integration-config:
       - fastapi_canon.integrations
     mcp:
@@ -258,10 +258,10 @@ architecture:
       - fastapi_canon.error
       - fastapi_canon.contracts
       - fastapi_canon.openapi
-      - fastapi_canon.integration
+      - fastapi_canon.integrations.base
       - fastapi_canon.integrations
       - fastapi_canon.testing
-      - fastapi_canon.logging
+      - fastapi_canon.integrations.logging
       - fastapi_canon.sse
       - fastapi_canon.websockets
     extras:
@@ -278,7 +278,7 @@ architecture:
       test_access: mirrored
       required: [error, composition, routing, cli, contracts, diagnostics, logging, openapi, response, sse, websockets]
       public: [
-        ., error, diagnostics, errors, logging, openapi, contracts, integration, integrations,
+        ., error, diagnostics, errors, openapi, contracts, integrations,
         integrations.**, sse.**, websockets.**, codegen, cli, testing,
       ]
     error-models:

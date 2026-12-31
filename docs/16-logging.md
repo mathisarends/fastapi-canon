@@ -7,10 +7,10 @@ JSON on stderr with `schema_version=1`, UTC timestamps and masked secrets.
 ```python
 import structlog
 from fastapi_canon import Application
-from fastapi_canon.integrations import Logging
+from fastapi_canon.integrations.logging import Logging
 
 logger = structlog.get_logger(__name__)
-app = Application("tasks", logging=Logging()).build()
+app = Application("tasks", integrations=[Logging()]).build()
 
 
 @app.get("/tasks")
@@ -30,7 +30,7 @@ async def tasks() -> list[str]:
 
 ```python
 # observability.py
-from fastapi_canon.integrations import Logging
+from fastapi_canon.integrations.logging import Logging
 
 logs = Logging(
     include_extra=["attempt"],
@@ -63,7 +63,7 @@ def connected(attempt: int) -> None:
 ## HTTP and job levels
 
 ```python
-from fastapi_canon.integrations import JobLogging, Logging, RequestLogging
+from fastapi_canon.integrations.logging import JobLogging, Logging, RequestLogging
 
 logs = Logging(
     requests=RequestLogging(
@@ -104,8 +104,8 @@ from fastapi_canon import Application, Service, Worker
 from observability import logs
 
 service = Service(name="tasks", version="1.4.2", environment="production")
-app = Application(service, logging=logs).build()
-worker = Worker("tasks-worker", background=[jobs], logging=logs)
+app = Application(service, integrations=[logs]).build()
+worker = Worker("tasks-worker", background=[jobs], integrations=[logs])
 ```
 
 Concurrent apps share one `Service` and `Logging` per process.
@@ -117,7 +117,7 @@ With `fastapi-canon[settings]`, creating `Settings` masks its secrets in subsequ
 
 ```python
 from pydantic import SecretStr
-from fastapi_canon.integrations import Settings
+from fastapi_canon.integrations.settings import Settings
 
 
 class BrokerSettings(Settings, env_prefix="BROKER_"):
@@ -130,7 +130,7 @@ settings = BrokerSettings()
 Register third-party Pydantic settings explicitly.
 
 ```python
-from fastapi_canon.logging import register_secrets
+from fastapi_canon.integrations.logging import register_secrets
 from vendor_sdk import VendorSettings
 
 vendor = VendorSettings()
@@ -142,7 +142,7 @@ Registered secrets need at least eight characters.
 
 ```python
 import re
-from fastapi_canon.integrations import Logging, Redaction
+from fastapi_canon.integrations.logging import Logging, Redaction
 
 logs = Logging(
     include_extra=["attempt"],
@@ -178,7 +178,13 @@ always use `aborted`. Uvicorn logs unhandled exceptions separately at `ERROR`.
 | `mcp.tool.completed`, `mcp.prompt.completed`, `mcp.resource.completed` | `ok`, `error`, `cancelled` | `operation`, `duration_ms`, `problem_code` |
 | `job.completed`, `job.failed`, `job.cancelled` | `ok`, `error`, `cancelled` | `job_name`, `job_id`, `duration_ms`, plus `exception` on failure |
 
-Use `Application(request_logging=True)` with your own HTTP log handlers.
+With existing HTTP log handlers
+
+```python
+from fastapi_canon.integrations.logging import AccessLog
+
+app = Application(integrations=[AccessLog()]).build()
+```
 
 ## Correlate background jobs
 
@@ -201,7 +207,7 @@ async def execute(run: Run, execute_run: Inject[ExecuteRun]) -> None:
 `log_context` replaces fields temporarily.
 
 ```python
-from fastapi_canon.logging import log_context
+from fastapi_canon.integrations.logging import log_context
 from observability import logs
 
 with logs.activate("market-data"):
@@ -222,7 +228,7 @@ you override `uvicorn.error` separately.
 
 ```python
 import uvicorn
-from fastapi_canon.logging import UvicornConfig, uvicorn_config
+from fastapi_canon.integrations.logging import UvicornConfig, uvicorn_config
 
 if __name__ == "__main__":
     config: UvicornConfig = uvicorn_config(logs, service=service)

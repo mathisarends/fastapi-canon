@@ -29,7 +29,7 @@ scheduler = Worker(
     "scheduler",
     features=[orders, stock],
     background=[dispatch, reaper],
-    logging=logs,
+    integrations=[logs],
 )
 ```
 
@@ -39,7 +39,7 @@ fastapi-canon worker --app shop.scheduler:scheduler
 
 | Option | Effect |
 | --- | --- |
-| `logging=`, `database=`, `telemetry=`, `integrations=` | As on `Application`, for this process |
+| `integrations=` | `Database`, `Logging`, `Telemetry` or custom providers. Keep `Mcp` and `WebRTC` on the application. |
 | `grace_seconds=` | Seconds to drain (default 5), [field or callable](#read-options-from-settings) |
 | `routers=[probes]` | Serve only these routes with `--port 8001`. Needs `fastapi-canon[server]`. |
 

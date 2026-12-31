@@ -18,8 +18,14 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 from starlette.types import Message, Scope
 
 from fastapi_canon import Application, Background, Error, Feature, Inject, Router
-from fastapi_canon.integrations import Database, Logging, Mcp, OperationSpans, Telemetry
-from fastapi_canon.integrations.opentelemetry import SdkProviders
+from fastapi_canon.integrations.database import Database
+from fastapi_canon.integrations.logging import Logging
+from fastapi_canon.integrations.mcp import Mcp
+from fastapi_canon.integrations.opentelemetry import (
+    OperationSpans,
+    SdkProviders,
+    Telemetry,
+)
 from fastapi_canon.integrations.opentelemetry.sqlalchemy import SqlAlchemyEngines
 from tests.fixtures.mcp import connected
 from tests.fixtures.telemetry import SpanCapture
@@ -86,8 +92,7 @@ async def test_job_spans_cover_cleanup_skip_empty_polls_and_correlate_logs(
         app = Application(
             service="jobs",
             background=[jobs],
-            logging=Logging(),
-            telemetry=_options(capture),
+            integrations=[Logging(), _options(capture)],
         ).build(FastAPI())
         with capture.provider.get_tracer("test").start_as_current_span("startup"):
             async with asyncio.timeout(5), app.router.lifespan_context(app):
@@ -125,7 +130,7 @@ async def test_background_tracing_is_independent_of_logging(*, enabled: bool) ->
 
     with SpanCapture() as capture:
         app = Application(
-            background=[jobs], telemetry=_options(capture, operations=enabled)
+            background=[jobs], integrations=[_options(capture, operations=enabled)]
         ).build(FastAPI())
         async with asyncio.timeout(5), app.router.lifespan_context(app):
             await called.wait()
@@ -163,8 +168,7 @@ async def test_operation_spans_are_independent(spans: OperationSpans) -> None:
         app = Application(
             features=[Feature(name="store", routers=[router])],
             background=[jobs],
-            mcp=Mcp(),
-            telemetry=_options(capture, operations=spans),
+            integrations=[Mcp(), _options(capture, operations=spans)],
         ).build(FastAPI())
         async with (
             connected(app) as client,
@@ -210,9 +214,7 @@ async def test_mcp_operations_follow_http_and_only_report_declared_names(
         app = Application(
             service="store",
             features=[Feature(name="store", routers=[router])],
-            logging=Logging(),
-            telemetry=_options(capture),
-            mcp=Mcp(mask_error_details=True),
+            integrations=[Logging(), _options(capture), Mcp(mask_error_details=True)],
         ).build(FastAPI())
         async with connected(app) as client:
             result = await client.call_tool(
@@ -263,9 +265,8 @@ def test_native_http_endpoint_parents_only_one_span_per_sql_statement() -> None:
             resources=[SqlAlchemyEngines(capture_statement=True)],
         )
         app = Application(
-            database=Database(url="sqlite://"),
+            integrations=[Database(url="sqlite://"), options],
             features=[Feature(name="store", routers=[router])],
-            telemetry=options,
         ).build(FastAPI())
         with TestClient(app) as client:
             response = client.get(
@@ -346,7 +347,7 @@ async def test_sse_reuses_one_live_server_span_after_the_first_item(
     with SpanCapture() as capture:
         app = Application(
             features=[Feature(name="events", routers=[router])],
-            telemetry=_options(capture),
+            integrations=[_options(capture)],
         ).build(FastAPI())
         async with asyncio.timeout(5), app.router.lifespan_context(app):
             await app(scope, receive, send)
@@ -368,7 +369,8 @@ def test_global_sdk_traces_one_safe_operation_without_changing_client_spans() ->
         from opentelemetry import trace
         from opentelemetry.trace import SpanKind
         from fastapi_canon import Application, Feature, Router
-        from fastapi_canon.integrations import Mcp, Telemetry
+        from fastapi_canon.integrations.mcp import Mcp
+        from fastapi_canon.integrations.opentelemetry import Telemetry
         from tests.fixtures.mcp import connected
         from tests.fixtures.telemetry import SpanCapture
 
@@ -387,7 +389,7 @@ def test_global_sdk_traces_one_safe_operation_without_changing_client_spans() ->
                 trace.set_tracer_provider(capture.provider)
                 app = Application(
                     features=[Feature(name="products", routers=[router])],
-                    telemetry=Telemetry(), mcp=Mcp(),
+                    integrations=[Telemetry(), Mcp()],
                 ).build(FastAPI())
                 async with connected(app) as client:
                     await client.call_tool("products_ping", {})

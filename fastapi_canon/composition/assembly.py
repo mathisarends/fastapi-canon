@@ -9,7 +9,7 @@ from starlette.types import Lifespan
 
 from fastapi_canon.error.handlers import install_handlers
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import Installer
+from fastapi_canon.integrations.base import Installer
 
 from .background import BackgroundPlan, BackgroundRun
 from .checks import prepare_composition, raise_check_errors
@@ -99,7 +99,7 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
         process=Process(
             container,
             finalizers,
-            partial(logging_context, composition.logging, composition.service),
+            partial(logging_context, composition),
         ),
         before_features=(
             original_lifespan,

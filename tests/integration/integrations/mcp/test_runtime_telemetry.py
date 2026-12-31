@@ -11,8 +11,12 @@ from fastmcp.utilities.asgi_transport import StreamingASGITransport
 from pydantic import ConfigDict, Field
 
 from fastapi_canon import Application, Feature, Router, gate
-from fastapi_canon.integrations import Instrumentation, Mcp, Telemetry
-from fastapi_canon.integrations.opentelemetry import SdkProviders
+from fastapi_canon.integrations.mcp import Mcp
+from fastapi_canon.integrations.opentelemetry import (
+    Instrumentation,
+    SdkProviders,
+    Telemetry,
+)
 from tests.fixtures.mcp import connected
 from tests.fixtures.telemetry import SpanCapture
 
@@ -122,15 +126,17 @@ async def test_typed_capability_authentication_over_instrumented_http(
         name="tools",
         routers=[router],
         providers=[dependencies],
-        instrumentation=[Instrumentation(port=ToolAccessRegistry)],
+        integrations=[Instrumentation(port=ToolAccessRegistry)],
     )
     with SpanCapture() as capture:
         app = Application(
             features=[feature],
-            telemetry=Telemetry(sdk=SdkProviders(tracer_provider=capture.provider))
-            if telemetry_enabled
-            else Telemetry.disabled(),
-            mcp=Mcp(auth_factory=ToolCapabilityVerifier),
+            integrations=[
+                Telemetry(sdk=SdkProviders(tracer_provider=capture.provider))
+                if telemetry_enabled
+                else Telemetry.disabled(),
+                Mcp(auth_factory=ToolCapabilityVerifier),
+            ],
         ).build(FastAPI())
 
         async with (

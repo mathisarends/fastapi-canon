@@ -193,6 +193,7 @@ def _main() -> None:  # noqa: C901, PLR0915 -- runs its steps in order
 
 def _request_logging_check() -> None:
     from fastapi_canon import Application
+    from fastapi_canon.integrations.logging import AccessLog
 
     logger = logging.getLogger("fastapi_canon.access")
     previous_level = logger.level
@@ -200,7 +201,7 @@ def _request_logging_check() -> None:
     logger.setLevel(logging.INFO)
     logger.addHandler(capture)
     try:
-        app = Application(request_logging=True).build(FastAPI())
+        app = Application(integrations=[AccessLog()]).build(FastAPI())
         with TestClient(app) as client:
             assert client.get("/absent?secret=hidden").status_code == 404
         assert len(capture.buffer) == 1

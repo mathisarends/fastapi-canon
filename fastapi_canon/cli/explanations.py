@@ -317,12 +317,13 @@ _EXPLANATIONS = {
             "that the composition does not enable."
         ),
         (
-            "Feature(name='tools', mcp_mounts=[McpMount(server=server, "
-            "namespace='tools')]) requires Application(mcp=Mcp())."
+            "Feature(name='tools', integrations=[McpMount(server=server, "
+            "namespace='tools')]) requires Application(integrations=[Mcp()])."
         ),
         (
             "Enable the owning integration explicitly, for example "
-            "Application(mcp=Mcp(path='/mcp')), or remove the part from the feature."
+            "Application(integrations=[Mcp(path='/mcp')]), or remove the part "
+            "from the feature."
         ),
         _DOCS + "05-composition.md#integrations",
     ),
@@ -402,7 +403,8 @@ _EXPLANATIONS = {
         ),
         (
             "Application(router_factory=lambda: Router(requires=signed_in), "
-            "mcp=Mcp()) serves the tools of Feature(mcp_mounts=[McpMount(...)]) "
+            "integrations=[Mcp()]) serves the tools of "
+            "Feature(integrations=[McpMount(...)]) "
             "without a login."
         ),
         (

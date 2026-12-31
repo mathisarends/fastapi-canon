@@ -2,9 +2,10 @@
 
 ```text
 fastapi_canon/          Library and public facades
+  integrations/base.py Integration and feature contribution contracts
   composition/         Features, installation, checks and application lifecycle
-  logging/             Standalone logging, context and redaction
-  integrations/logging/ HTTP and WebSocket access records
+  logging/             Internal logging, context and redaction
+  integrations/logging/ Logging configuration, HTTP and WebSocket access records
   routing/             HTTP routing, transport composition and dependency injection
   contracts/           Application contract export
   diagnostics/         Immutable descriptions and check results

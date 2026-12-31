@@ -12,7 +12,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 from sqlalchemy.schema import CreateSchema, DropSchema, Sequence as SqlSequence
 
-from fastapi_canon.integration import IntegrationError
+from fastapi_canon.integrations.base import IntegrationError
 
 from .errors import SchemaCleanupError
 from .schema import DatabaseSchema

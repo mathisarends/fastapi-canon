@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from typing import Any, ClassVar
 
@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 from fastapi_canon import Application, Feature, export_contracts
 from fastapi_canon.diagnostics import CheckIssue, CheckResult
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import (
+from fastapi_canon.integrations.base import (
     Installer,
     Integration,
     IntegrationContext,
@@ -78,6 +78,50 @@ def test_enabled_integration_receives_feature_parts_providers_and_installer() ->
 
     with TestClient(app) as client:
         assert client.get("/greetings").json() == ["first:ada", "second:grace"]
+
+
+def test_integration_phases_follow_the_list_and_close_in_reverse() -> None:
+    events: list[str] = []
+
+    class First(Integration):
+        def providers(self, context: ProviderContext) -> Sequence[Provider]:
+            events.append(f"providers {type(self).__name__}")
+            return super().providers(context)
+
+        def final_providers(self, context: ProviderContext) -> Sequence[Provider]:
+            events.append(f"final {type(self).__name__}")
+            return super().final_providers(context)
+
+        def prepare(self, context: IntegrationContext) -> Installer:
+            name = type(self).__name__
+            events.append(f"prepare {name}")
+
+            def install(app: FastAPI, container: AsyncContainer | None) -> None:
+                assert app is context.app
+                assert container is context.container
+                events.append(f"install {name}")
+
+            return Installer(install)
+
+        def finalizer(self) -> Callable[[], None]:
+            return lambda: events.append(f"close {type(self).__name__}")
+
+    class Second(First):
+        pass
+
+    app = Application(integrations=[Second(), First()]).build()
+    with TestClient(app):
+        assert events == [
+            "providers Second",
+            "providers First",
+            "final Second",
+            "final First",
+            "prepare Second",
+            "prepare First",
+            "install Second",
+            "install First",
+        ]
+    assert events[-2:] == ["close First", "close Second"]
 
 
 def _shadowing_feature() -> Feature:
