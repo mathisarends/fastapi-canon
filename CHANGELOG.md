@@ -2,9 +2,12 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.54.0 - 2026-12-31
 
 ### Breaking changes
+
+Update runtime and code generation dependencies together. Keep the extras your app uses.
+Follow the [upgrade guide](docs/24-upgrading.md) and regenerate clients after migrating.
 
 `Composition` is now `Application`, and each `Worker` is its own application.
 Move every entry of `workers=[...]` to its own module and give it the features it uses:
@@ -79,8 +82,8 @@ List features directly instead of grouping them in a `Bundle`:
 
 | Replace | With |
 | --- | --- |
-| `Application(bundles=[Bundle(name="sales", features=[orders])])` | `Application(features=[orders])` |
-| `application.for_test(bundles=["sales"])` | `application.for_test(features=["orders"])` |
+| `Composition(bundles=[Bundle(name="sales", features=[orders])])` | `Application(features=[orders])` |
+| `composition.for_test(bundles=["sales"])` | `application.for_test(features=["orders"])` |
 | `ContractSelection(bundles=("sales",))` | `ContractSelection(features=("orders",))` |
 | `include-bundles = ["sales"]` | `include-features = ["orders"]` |
 
@@ -89,50 +92,17 @@ read `include_features` instead of `include_bundles` from `TargetConfig`.
 
 Within a gate alternative, use `Depends(..., use_cache=False)` for dependencies that
 must run at each check. Regenerate clients for optional fallback headers and queries
-declared through type aliases.
+declared through type aliases and security schemes declared through `Depends`.
 
 Replace `jobs = Background(settings=Settings)` with `jobs = Background()` and
 `settings = ref(Settings)`. Import `ref` from `fastapi_canon`. Replace
 `jobs.settings.field` with `settings.field` in job, lease and worker options.
 Use `Background` in type annotations instead of `Background[Settings]`.
 
-Replace `token: Inject[BearerToken]` with `token: Annotated[str, Bearer()]` in
-`@authenticated`. Import `Annotated` from `typing` and `Bearer` from `fastapi_canon`.
-Pass `token` directly to your verifier instead of `token.value`. Keep the raw
-string out of logs.
-
 With `browser | service`, a missing credential now tries the next authentication
 gate. Put the preferred method first. Missing credentials never select a public
 fallback, even in nested alternatives. Put the public check first if anonymous
 access is intentional. Empty and invalid credentials still stop evaluation.
-
-### Added
-
-- Serve an [`Application`](docs/05-composition.md#features) directly with
-  `fastapi-canon serve --app shop.api:app`. Its `Service` sets the OpenAPI title and version.
-- Test a [worker](docs/13-background.md#check-and-test-every-process) with
-  `running(worker)`. A failed listener raises its exception.
-- Elect a leader for single [background groups](docs/13-background.md#run-one-leader)
-  with `Background(leadership=lock)`, also in an `Application`.
-- Read [cookies and API keys](docs/15-authentication.md#read-a-cookie-or-api-key)
-  with `CookieAuth` and `ApiKeyHeader`. Use `ref(Settings).field` for their names.
-- Read binary downloads as they arrive with [`.stream()`](docs/08-file-transfers.md#read-a-download-while-it-arrives)
-  on TypeScript operations. Regenerate clients with `fastapi-canon generate`.
-- Renew queue claims while a consumer runs with
-  [`lease=Lease(renew_run, ttl_seconds=30)`](docs/13-background.md#renew-a-claim).
-
-### Fixed
-
-- Run [feature lifespans](docs/05-composition.md#feature-lifespans) without
-  parameters in FastAPI applications. Only `fastapi-canon run` accepted them.
-
-## 0.54.0 - 2026-12-30
-
-### Breaking changes
-
-For `session | api_key`, send the API key when the session check returns
-`False`. Regenerate clients with `fastapi-canon generate` for optional fallback
-inputs and security schemes declared through `Depends`.
 
 For WebSocket gates under a router prefix such as `/projects/{project_id}`,
 send `project_id` only in the connection URL. Remove the duplicate message
@@ -156,7 +126,12 @@ from the connection path with `Path()`. Regenerate clients with
 To bind an action with `@permission`, replace the local gate factory with a
 boolean predicate accepting the action first. When adopting `Annotated[str, Bearer()]`,
 remove manual header parsing from `@authenticated` and keep token verification
-in the application. Missing bearer credentials raise the configured 401.
+in the application. A missing bearer token raises the configured 401 unless
+another credential can be tried.
+
+If you used `Inject[BearerToken]` from a Git checkout, switch to
+`Annotated[str, Bearer()]` and pass the token directly instead of `token.value`.
+Keep the raw string out of logs.
 
 In composed apps, add missing `raises=[...]` on operations, gates or their
 parents. Run `fastapi-canon check errors src` to find omissions. A mapping
@@ -174,8 +149,40 @@ codes. For `NotFound(ProjectMissingException)`, pass
 `code="project_missing_exception"` to keep the published code. Otherwise
 regenerate clients and handle `project_missing`.
 
+### Added
+
+- Serve an [`Application`](docs/05-composition.md#features) directly with
+  `fastapi-canon serve --app shop.api:app`. Its `Service` sets the OpenAPI title and version.
+- Test a [worker](docs/13-background.md#check-and-test-every-process) with
+  `running(worker)`. A failed listener raises its exception.
+- Elect a leader for single [background groups](docs/13-background.md#run-one-leader)
+  with `Background(leadership=lock)`, also in an `Application`.
+- Read [cookies and API keys](docs/15-authentication.md#read-a-cookie-or-api-key)
+  with `CookieAuth` and `ApiKeyHeader`. Use `ref(Settings).field` for their names.
+- Read binary downloads as they arrive with [`.stream()`](docs/08-file-transfers.md#read-a-download-while-it-arrives)
+  on TypeScript operations. Regenerate clients with `fastapi-canon generate`.
+- Renew queue claims while a consumer runs with
+  [`lease=Lease(renew_run, ttl_seconds=30)`](docs/13-background.md#renew-a-claim).
+- Combine [access gates](docs/15-authentication.md#bind-an-action) with
+  `&` and `|`. Bind an action with `@permission` and read bearer credentials
+  with `Annotated[str, Bearer()]`.
+- Declare [request inputs](docs/15-authentication.md#read-request-inputs)
+  on gates for HTTP, SSE, WebSockets and MCP.
+- [Group exceptions](docs/02-errors.md#group-related-failures) in a single
+  error category. Expose typed problem fields with `data=` or `extensions=`.
+- Set response headers on [HTTP error categories](docs/02-errors.md#add-fields)
+  with `headers=`.
+- Find [uninstalled routers and features](docs/23-checks-and-diagnostics.md#find-forgotten-routers-and-features)
+  with `require-installed = ["app.features"]` under `[checks.composition]`.
+
 ### Fixed
 
+- Renew late queue claims before starting the handler. A refused renewal cancels
+  the claim even when the handler finishes at the same time.
+- Preserve initialized dataclass values returned by problem converters.
+- Keep HTTP authentication alternatives and OpenAPI security requirements in sync.
+  Missing credentials cannot grant anonymous access through a nested fallback.
+- Run feature lifespans without parameters in FastAPI applications.
 - FastAPI dependencies in gate alternatives can inject values and services
   from the active branch. Skipped gates no longer validate request headers,
   cookies or query parameters.
@@ -190,20 +197,6 @@ regenerate clients and handle `project_missing`.
   Dishka provider.
 - [WebRTC sessions](docs/11-webrtc.md) reject invalid inputs before they issue
   ICE credentials.
-
-### Added
-
-- Combine [access gates](docs/15-authentication.md#bind-an-action) with
-  `&` and `|`. Bind an action with `@permission` and read bearer credentials
-  with `Annotated[str, Bearer()]`.
-- Declare [request inputs](docs/15-authentication.md#read-request-inputs)
-  on gates for HTTP, SSE, WebSockets and MCP.
-- [Group exceptions](docs/02-errors.md#group-related-failures) in a single
-  error category. Expose typed problem fields with `data=` or `extensions=`.
-- Set response headers on [HTTP error categories](docs/02-errors.md#add-fields)
-  with `headers=`.
-- Find [uninstalled routers and features](docs/23-checks-and-diagnostics.md#find-forgotten-routers-and-features)
-  with `require-installed = ["app.features"]` under `[checks.composition]`.
 
 ## 0.53.0 - 2026-12-30
 

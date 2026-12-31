@@ -3,10 +3,8 @@
 Build a small Projects API with one HTTP route, one event stream and one WebSocket
 method that share an error. Then generate typed clients for it.
 
-Install from `main` to follow this guide. Commit `uv.lock` to pin the revision.
-
 ```console
-uv add "fastapi-canon[server] @ git+https://github.com/mathisarends/fastapi-canon.git@main"
+uv add "fastapi-canon[server]~=0.54.0"
 uv add --dev "fastapi-canon[codegen]"
 ```
 

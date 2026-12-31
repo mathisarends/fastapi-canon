@@ -1,18 +1,22 @@
 # 24. Upgrading
 
-Apply the **Breaking changes** of each release in the [changelog](../CHANGELOG.md). Then
-check the app and regenerate its clients:
+Keep the extras your project uses. Remove any `fastapi-canon` Git entry from
+`[tool.uv.sources]`. For the quickstart, update both dependencies before resolving them.
 
 ```console
-uv add "fastapi-canon @ git+https://github.com/mathisarends/fastapi-canon.git@main"
-uv lock --upgrade-package fastapi-canon
-fastapi-canon check composition --app app.main:app
-fastapi-canon check errors src --fail-on warning --require-complete
-fastapi-canon generate --check --diff
-fastapi-canon generate
+uv add --frozen --dev "fastapi-canon[codegen]~=0.54.0"
+uv add "fastapi-canon[server]~=0.54.0"
 ```
 
-Keep old client manifests until the first generation finishes.
+Apply the **Breaking changes** in the [changelog](../CHANGELOG.md). Keep the
+existing client manifests until generation finishes.
+
+```console
+uv run fastapi-canon check composition --app src.app:app
+uv run fastapi-canon check errors src --fail-on warning --require-complete
+uv run fastapi-canon generate
+uv run fastapi-canon generate --check --diff
+```
 
 ## Older versions
 
