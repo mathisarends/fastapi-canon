@@ -1,7 +1,6 @@
 # 12. MCP
 
-Expose services to AI agents with your existing gates and errors. Install
-`fastapi-canon[mcp]`.
+Install `fastapi-canon[mcp]`.
 
 ## A tool
 
@@ -23,9 +22,10 @@ class PortfolioProvider(Provider):
 
 
 router = Router(namespace="portfolio", prefix="/portfolios")
+mcp = router.mcp
 
 
-@router.mcp.tool()
+@mcp.tool()
 async def get_portfolio(
     portfolio_id: str,
     service: Inject[PortfolioService],
@@ -47,9 +47,9 @@ Agents call `portfolio_get_portfolio` at `/mcp`.
 
 | On `Router(namespace="tasks.admin")` | Agents see |
 | --- | --- |
-| `@router.mcp.tool(name="count")` | `tasks_admin_count` |
-| `@router.mcp.prompt(name="review")` | `tasks_admin_review` |
-| `@router.mcp.resource("tasks://{task_id}")` | `tasks://tasks_admin/{task_id}` |
+| `@mcp.tool(name="count")` | `tasks_admin_count` |
+| `@mcp.prompt(name="review")` | `tasks_admin_review` |
+| `@mcp.resource("tasks://{task_id}")` | `tasks://tasks_admin/{task_id}` |
 
 ## Tool hints
 
@@ -57,7 +57,7 @@ Agents call `portfolio_get_portfolio` at `/mcp`.
 from mcp.types import ToolAnnotations
 
 
-@router.mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
+@mcp.tool(annotations=ToolAnnotations(read_only_hint=True))
 async def list_portfolios() -> list[str]: ...
 ```
 
@@ -82,7 +82,7 @@ request scope. Dishka's `Scope.SESSION` also ends with the call.
 from fastapi_canon import Scoped
 
 
-@router.mcp.tool()
+@mcp.tool()
 async def load_portfolios(
     ids: list[str], services: Inject[Scoped[PortfolioService]]
 ) -> list[dict[str, str]]:
@@ -99,9 +99,10 @@ async def load_portfolios(
 
 ```python
 router = Router(namespace="portfolio", prefix="/portfolios", requires=signed_in)
+mcp = router.mcp
 
 
-@router.mcp.tool(requires=accessible_portfolio)
+@mcp.tool(requires=accessible_portfolio)
 async def rename_portfolio(
     portfolio_id: str, name: str, portfolio: Inject[Portfolio]
 ) -> str:
@@ -157,7 +158,7 @@ class PortfolioMissing(Exception): ...
 portfolio_missing = Error(error=PortfolioMissing, status=404, code="portfolio_missing")
 
 
-@router.mcp.tool(raises=[portfolio_missing])
+@mcp.tool(raises=[portfolio_missing])
 async def archive_portfolio(
     portfolio_id: str, service: Inject[PortfolioService]
 ) -> None: ...
@@ -204,7 +205,7 @@ from mcp.types import (
 )
 
 
-@router.mcp.tool()
+@mcp.tool()
 async def export_portfolio(
     portfolio_id: str, ctx: Context, service: Inject[PortfolioService]
 ) -> dict[str, str] | InputRequiredResult:
@@ -242,7 +243,7 @@ Install `fastapi-canon[mcp-tasks]`. A background tool cannot have gates.
 from fastmcp_tasks import TasksExtension
 
 
-@router.mcp.tool(task=True)
+@mcp.tool(task=True)
 async def build_report(
     portfolio_id: str, service: Inject[PortfolioService]
 ) -> dict[str, str]:
