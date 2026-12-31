@@ -85,7 +85,8 @@ access = browser | service
 | Credential | One per gate. WebSockets use the handshake. |
 | Name | Literal or `ref(AuthSettings).field`. OpenAPI exposes names. Never reference secrets. |
 | Settings | Cached synchronous APP provider without managed resources. |
-| OpenAPI | `Bearer`, `CookieAuth` and `ApiKeyHeader` accept `scheme_name=` and `description=`. Set `scheme_name` for stable names across environments. |
+| OpenAPI | Use `description=` and distinct, stable `scheme_name=` values. |
+| Conflicts | `Application.check()` compares known fields. `build()` resolves settings. |
 | Defaults | `access_token` → `AccessToken`, `X-Key` → `XKey`, `Bearer()` → `HTTPBearer` |
 
 | First credential | Result |

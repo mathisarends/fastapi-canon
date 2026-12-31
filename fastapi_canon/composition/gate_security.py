@@ -1,5 +1,5 @@
 import re
-from collections.abc import Iterable, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from itertools import chain, product
 from typing import Any, NamedTuple, cast
 
@@ -12,6 +12,7 @@ from fastapi_canon.routing import (
     AuthenticationDependency,
     Bearer,
     CookieAuth,
+    constituent_dependencies,
 )
 from fastapi_canon.routing.credentials import CredentialInput
 from fastapi_canon.routing.references import FieldRef
@@ -26,7 +27,7 @@ class _Operation(NamedTuple):
 
 
 class _Schemes:
-    def __init__(self, names: Mapping[FieldRef, str]) -> None:
+    def __init__(self, names: Mapping[FieldRef, str] | None = None) -> None:
         self.names = names
         self.definitions: dict[str, dict[str, str]] = {}
 
@@ -37,14 +38,28 @@ class _Schemes:
             scheme = {"type": "http", "scheme": "bearer"}
         else:
             field = credential.reference
-            name = self.names[field] if field is not None else marker.name
-            key = marker.scheme_name or _default_name(name) or type(marker).__name__
+            name = (
+                marker.name
+                if field is None
+                else self._referenced_name(field, marker.scheme_name)
+            )
+            key = (
+                marker.scheme_name or _default_name(name or "") or type(marker).__name__
+            )
             location = "cookie" if isinstance(marker, CookieAuth) else "header"
-            scheme = {"type": "apiKey", "in": location, "name": name}
+            scheme = {"type": "apiKey", "in": location}
+            if name is not None:
+                scheme["name"] = name
         if marker.description is not None:
             scheme["description"] = marker.description
         _add_scheme(self.definitions, key, scheme)
         return key
+
+    def _referenced_name(self, field: FieldRef, key: str | None) -> str | None:
+        if self.names is not None:
+            return self.names[field]
+        assert key is not None
+        return self.definitions.get(key, {}).get("name")
 
 
 def _default_name(name: str) -> str:
@@ -63,19 +78,46 @@ def _add_scheme(
         )
 
 
+def validate_gate_security(app: FastAPI, document: dict[str, Any]) -> None:
+    schemes = _Schemes()
+    schemes.definitions.update(
+        document.get("components", {}).get("securitySchemes", {})
+    )
+    pending: list[CredentialInput] = []
+    for _, route in _documented_routes(app):
+        for step in constituent_dependencies(getattr(route, "dependencies", ())):
+            if (
+                not isinstance(step, AuthenticationDependency)
+                or step.credential is None
+            ):
+                continue
+            credential = step.credential
+            if credential.reference is None:
+                schemes.register(credential)
+            elif credential.marker.scheme_name:
+                pending.append(credential)
+    for credential in pending:
+        schemes.register(credential)
+
+
 def _requirements(app: FastAPI, schemes: _Schemes) -> dict[_Operation, Choices]:
     requirements: dict[_Operation, Choices] = {}
-    for path, route in iter_contract_routes(app.routes, include_mounts=False):
-        methods = getattr(route, "methods", None)
-        if not methods or not getattr(route, "include_in_schema", True):
-            continue
+    for path, route in _documented_routes(app):
         choices = _choices(getattr(route, "dependencies", ()), schemes)
         if "security" in (getattr(route, "openapi_extra", None) or {}):
             continue
         if any(choices):
-            for method in methods:
+            for method in route.methods:
                 requirements[_Operation(path, method.lower())] = choices
     return requirements
+
+
+def _documented_routes(app: FastAPI) -> Iterator[tuple[str, Any]]:
+    for path, route in iter_contract_routes(app.routes, include_mounts=False):
+        if getattr(route, "methods", None) and getattr(
+            route, "include_in_schema", True
+        ):
+            yield path, route
 
 
 def install_gate_security(app: FastAPI, names: Mapping[FieldRef, str]) -> None:

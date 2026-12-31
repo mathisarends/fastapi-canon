@@ -10,6 +10,10 @@ Rename any `fastapi_canon.commands` entry point named `rules` and update its
 invocations. To keep CI source-only, run `check structure` and `check errors`
 explicitly when the configuration also defines `[checks.composition]`.
 
+Check every `features` entry in `[checks.structure]` against the configured
+`roots`. Correct or remove parent packages with no Python modules below them.
+They now fail configuration validation even when selecting only `composition`.
+
 Import built-ins from `fastapi_canon.integrations.<name>`. Use `database`,
 `logging` (including helpers from `fastapi_canon.logging`), `opentelemetry`,
 `mcp`, `webrtc` or `settings`. Move custom integration imports from
@@ -74,9 +78,10 @@ regenerate clients. The cookie and header names sent over HTTP stay the same.
 | `ApiKeyHeader_name_X-Key` | `XKey` |
 | `CookieAuth_ref_AuthSettings.2e.access_cookie` | `AccessToken` for cookie `access_token` |
 
-Different definitions sharing a scheme name now fail the build. Set `scheme_name=`
-to disambiguate them or keep a stable name across environments. `Bearer()` still
-uses `HTTPBearer`.
+`Application.check()` now reports conflicting OpenAPI security schemes, including
+conflicts with FastAPI dependencies. Set distinct `scheme_name=` values before
+running checks. Conflicts that depend on resolved settings still fail at build
+time. `Bearer()` still uses `HTTPBearer`.
 
 ```python
 CookieAuth(settings.access_cookie, scheme_name="AccessToken")
@@ -89,7 +94,8 @@ Bearer(scheme_name="DeviceToken", description="Authenticates registered devices.
 Use [`fastapi-canon check structure`](docs/25-structure.md) to check conventions
 without importing application code. Choose rules or groups with `select`, exclude
 them with `ignore` and list them with `fastapi-canon rules`. Bare `fastapi-canon check`
-runs the configured check sections.
+runs the configured check sections. The composition rules recognize probe routers
+registered through `Worker(routers=...)`.
 
 Set HTTP and job levels independently with [`RequestLogging` and `JobLogging`](docs/16-logging.md#http-and-job-levels).
 Slow 4xx and 5xx responses use the higher of the status and slow levels.

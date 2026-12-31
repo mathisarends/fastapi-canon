@@ -3,7 +3,7 @@ from typing import Annotated
 
 import pytest
 from dishka import Provider, Scope
-from fastapi import Depends
+from fastapi import Depends, FastAPI
 from fastapi.security import APIKeyHeader
 from fastapi.testclient import TestClient
 
@@ -165,6 +165,38 @@ class AuthCookieSettings:
     refresh_token_name: str = "__Host-refresh"
 
 
+@pytest.mark.parametrize(
+    ("scheme", "codes"), [("Sid", []), ("XKey", ["canon.contracts.E001"])]
+)
+def test_check_compares_explicit_schemes_without_loading_settings(
+    scheme: str, codes: list[str]
+) -> None:
+    cookie = CookieAuth(ref(AuthCookieSettings).access_token_name, scheme_name=scheme)
+
+    @authenticated(denied=denied)
+    def signed_in(token: Annotated[str, cookie]) -> Browser:
+        return Browser()
+
+    router = Router()
+
+    @router.get("/session", requires=signed_in)
+    async def session() -> str:
+        return "ok"
+
+    @router.get("/users", requires=browser | service)
+    async def users() -> str:
+        return "ok"
+
+    def load() -> AuthCookieSettings:
+        pytest.fail("check() must not resolve settings")
+
+    provider = Provider(scope=Scope.APP)
+    provider.provide(load)
+    feature = Feature(name="accounts", routers=[router], providers=[provider])
+    report = Application(features=[feature]).check()
+    assert [issue.code for issue in report.issues] == codes
+
+
 def test_cookie_schemes_use_public_names_and_resolved_cookies() -> None:
     settings = ref(AuthCookieSettings)
     access = CookieAuth(settings.access_token_name, description="For signed-in users.")
@@ -273,6 +305,43 @@ def test_custom_schemes_in_alternatives() -> None:
     }
 
 
+def test_check_reports_colliding_default_names_before_installation() -> None:
+    @authenticated(denied=denied)
+    def cookie(token: Annotated[str, CookieAuth("session_id")]) -> Browser:
+        return Browser()
+
+    @authenticated(denied=denied)
+    def header(token: Annotated[str, ApiKeyHeader("Session-Id")]) -> Service:
+        return Service()
+
+    router = Router()
+
+    @router.get("/users", requires=cookie)
+    async def users() -> str:
+        return "ok"
+
+    @router.get("/admin", requires=header)
+    async def admin() -> str:
+        return "ok"
+
+    application = Application(features=[Feature(name="accounts", routers=[router])])
+    target = FastAPI()
+    routes = tuple(target.routes)
+    report = application.check(target)
+    assert report.has_errors
+    (issue,) = report.issues
+    assert issue.code == "canon.contracts.E001"
+    assert "SessionId" in issue.message
+    assert "scheme_name" in issue.hint
+    assert ("contracts.http", "failed") in {
+        (check.name, check.status) for check in report.checks
+    }
+    with pytest.raises(FeatureConfigurationError, match="SessionId"):
+        application.build(target)
+    assert tuple(target.routes) == routes
+    assert target.openapi_schema is None
+
+
 def test_conflicting_schemes_cannot_overwrite_a_cookie() -> None:
     @authenticated(denied=denied)
     def other(token: Annotated[str, Bearer(scheme_name="Sid")]) -> Device:
@@ -285,8 +354,11 @@ def test_conflicting_schemes_cannot_overwrite_a_cookie() -> None:
         return "ok"
 
     feature = Feature(name="devices", routers=[router])
+    application = Application(features=[feature])
+    (issue,) = application.check().issues
+    assert "Sid" in issue.message
     with pytest.raises(FeatureConfigurationError, match="Sid"):
-        Application(features=[feature]).build()
+        application.build()
 
 
 def test_native_security_and_cookie_alternatives_share_an_operation() -> None:
@@ -315,5 +387,8 @@ def test_a_gate_cannot_replace_a_native_security_scheme() -> None:
         return tenant
 
     feature = Feature(name="tenants", routers=[router])
+    application = Application(features=[feature])
+    (issue,) = application.check().issues
+    assert "Sid" in issue.message
     with pytest.raises(FeatureConfigurationError, match="Sid"):
-        Application(features=[feature]).build()
+        application.build()

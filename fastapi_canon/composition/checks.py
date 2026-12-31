@@ -49,6 +49,7 @@ from .configuration import (
     require_enabled_integrations,
 )
 from .credentials import validate_credentials
+from .gate_security import validate_gate_security
 from .integration_routes import (
     GateTypes,
     check_integration_routes,
@@ -703,7 +704,17 @@ class _CheckComposition:
         )
         self.issues.extend(findings)
         document = self._validation_app.openapi_schema
-        if self._can_reuse_schema and document is not None:
+        if document is None:
+            return
+        try:
+            validate_gate_security(self._validation_app, document)
+        except FeatureConfigurationError as error:
+            raise IntegrationError(
+                "canon.contracts.E001",
+                str(error),
+                "Set scheme_name on conflicting credentials or FastAPI dependencies.",
+            ) from error
+        if self._can_reuse_schema:
             self.schema = validated_schema(document, self._validation_app.router)
 
     def _require_routers(self) -> tuple[APIRouter, ...]:

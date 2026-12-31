@@ -1,4 +1,4 @@
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass, field
 from keyword import iskeyword
 from pathlib import Path
@@ -50,6 +50,13 @@ class Policy:
 
     def name(self, kind: str) -> str:
         return self.names.get(f"naming/{kind}-name", kind)
+
+    def validate_features(self, modules: Collection[str]) -> None:
+        for root in self.features:
+            if not any(name.startswith(root + ".") for name in modules):
+                raise ConfigurationError(
+                    f"no feature modules under {root!r} in the source roots"
+                )
 
     def enabled(
         self, selected: Sequence[str] = (), *, ignored: Sequence[str] = ()
