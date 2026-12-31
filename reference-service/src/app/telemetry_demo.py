@@ -19,10 +19,15 @@ from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
 from starlette.types import Lifespan
 
 from fastapi_canon import Application, Feature, Inject, Router
-from fastapi_canon.integrations import Database, Telemetry
-from fastapi_canon.integrations.opentelemetry import SdkProviders
+from fastapi_canon.integrations.database import Database
+from fastapi_canon.integrations.logging import AccessLog
+from fastapi_canon.integrations.opentelemetry import (
+    Instrumentation,
+    SdkProviders,
+    Telemetry,
+)
 
-from .main import composition, create_app
+from .main import composition, create_app, database as default_database
 from .telemetry_logging import export_python_logs
 
 logger = logging.getLogger(__name__)
@@ -110,9 +115,11 @@ def create_tasks_app(
     plan = replace(
         composition,
         features=(*composition.features, _notification_feature(notifier_client)),
-        database=database if database is not None else composition.database,
-        telemetry=options,
-        request_logging=True,
+        integrations=(
+            database if database is not None else default_database,
+            options,
+            AccessLog(),
+        ),
     )
     return create_app(plan, title="Canon telemetry: tasks", lifespan=lifecycle)
 
@@ -124,8 +131,7 @@ def create_notifier_app(
     options, lifecycle = telemetry("notifier")
     notifier = Application(
         features=(Feature(name="notifications", routers=(_notifier_router(),)),),
-        telemetry=options,
-        request_logging=True,
+        integrations=[options, AccessLog()],
     )
     return notifier.build(
         FastAPI(title="Canon telemetry: notifier", lifespan=lifecycle)
@@ -158,7 +164,7 @@ def _notification_feature(notifier_client: NotifierClientFactory) -> Feature:
         name="notifications",
         routers=(_notification_router(),),
         providers=(NotifierProvider,),
-        instrumentation=[NotificationGateway],
+        integrations=[Instrumentation(NotificationGateway)],
     )
 
 

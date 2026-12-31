@@ -11,8 +11,13 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 
 from fastapi_canon import Application, Service
-from fastapi_canon.integrations import Logging, Redaction
-from fastapi_canon.logging import UvicornConfig, register_secrets, uvicorn_config
+from fastapi_canon.integrations.logging import (
+    Logging,
+    Redaction,
+    UvicornConfig,
+    register_secrets,
+    uvicorn_config,
+)
 
 
 def test_uvicorn_worker_formats_lifecycle_once_and_hides_raw_paths(
@@ -48,7 +53,7 @@ def test_uvicorn_worker_formats_lifecycle_once_and_hides_raw_paths(
 
 def _serve(config: UvicornConfig, path: Path) -> None:
     logs = Logging(stream="stderr", fields={"schema_version": 1})
-    app = Application(service="api", logging=logs).build(FastAPI())
+    app = Application(service="api", integrations=[logs]).build(FastAPI())
     with path.open("w", encoding="utf-8") as file, redirect_stderr(file):
         uvicorn.Config(app, log_config=config)
         server = logging.getLogger("uvicorn.error")

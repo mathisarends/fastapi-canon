@@ -14,7 +14,7 @@ from pydantic import SecretStr
 from starlette.types import ASGIApp, Receive, Scope, Send
 
 from fastapi_canon import Application, Background, Feature, Router, Service, Worker
-from fastapi_canon.integrations import Logging, Redaction, RequestLogging
+from fastapi_canon.integrations.logging import Logging, Redaction, RequestLogging
 from tests.fixtures.logging_workspace.api import app as orders_api
 
 
@@ -73,9 +73,9 @@ def test_api_worker_and_command_share_redaction_without_sharing_context(
         logging.getLogger("gateway").warning("retry %s", "provider_private")
         polled.set()
 
-    with TestClient(Application("api", logging=logs).build(app)) as client:
+    with TestClient(Application("api", integrations=[logs]).build(app)) as client:
         response = client.get("/orders")
-    with TestClient(Worker("worker", background=[jobs], logging=logs).build()):
+    with TestClient(Worker("worker", background=[jobs], integrations=[logs]).build()):
         assert polled.wait(timeout=3)
     with logs.activate("cli"):
         logger.info("orders.retried", detail="private/value")
@@ -101,8 +101,8 @@ def test_standalone_worker_without_web_or_telemetry_imports() -> None:
         import logging
         import sys
         import structlog
-        from fastapi_canon.integrations import Logging
-        from fastapi_canon.logging import log_context
+        from fastapi_canon.integrations.logging import Logging
+        from fastapi_canon.integrations.logging import log_context
 
         sys.modules["opentelemetry"] = None
         logger = structlog.stdlib.get_logger("orders.worker")
@@ -152,7 +152,9 @@ def test_packages_share_the_request_and_keep_their_logger_names(
         logging.getLogger("gateway_vendor").info("private")
         return order_id
 
-    with TestClient(Application(service=service, logging=logs).build(app)) as client:
+    with TestClient(
+        Application(service=service, integrations=[logs]).build(app)
+    ) as client:
         response = client.get("/orders/123?query=private")
     assert gateway.getEffectiveLevel() == previous
     output = capsys.readouterr()
@@ -213,7 +215,7 @@ def test_websocket_middleware_and_routes_share_one_id_per_connection(
     Application(
         service="api",
         features=[Feature(name="orders", routers=[router])],
-        logging=Logging(),
+        integrations=[Logging()],
     ).build(app)
     with TestClient(app) as client:
         with client.websocket_connect("/chat") as chat_socket:
@@ -252,7 +254,7 @@ def test_disabled_access_records_keep_request_and_connection_context(
     app = Application(
         service="api",
         features=[Feature(name="orders", routers=[router])],
-        logging=Logging(requests=RequestLogging(enabled=False)),
+        integrations=[Logging(requests=RequestLogging(enabled=False))],
     ).build(FastAPI())
     with TestClient(app) as client:
         response = client.get("/orders")

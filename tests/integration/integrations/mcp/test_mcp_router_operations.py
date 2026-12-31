@@ -25,7 +25,7 @@ from fastapi_canon import (
     gate,
 )
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
-from fastapi_canon.integrations import Mcp
+from fastapi_canon.integrations.mcp import Mcp
 from tests.fixtures.mcp import connected
 
 
@@ -142,7 +142,7 @@ def application(
 ) -> FastAPI:
     feature = Feature(name="projects", routers=routers, providers=providers)
     options = Mcp(mask_error_details=True)
-    composition = Application(features=[feature], mcp=options, **settings)
+    composition = Application(features=[feature], integrations=[options], **settings)
     return composition.build(FastAPI(title="Workspace"))
 
 
@@ -415,7 +415,7 @@ async def test_gate_override_replaces_the_gate_for_tools() -> None:
     feature = Feature(
         name="projects", routers=[projects_router()], providers=[Services]
     )
-    composition = Application(features=[feature], mcp=Mcp())
+    composition = Application(features=[feature], integrations=[Mcp()])
     app = composition.override(signed_in.returning(User("ada"))).build(FastAPI())
 
     assert await call(app, "projects_whoami", auth=None) == (False, "ada")
@@ -433,7 +433,7 @@ async def test_gates_run_without_providers() -> None:
         return user.name
 
     feature = Feature(name="visitors", routers=[router])
-    app = Application(features=[feature], mcp=Mcp()).build(FastAPI())
+    app = Application(features=[feature], integrations=[Mcp()]).build(FastAPI())
 
     assert await call(app, "greet") == (False, "guest")
 
@@ -501,7 +501,7 @@ async def test_background_tool_without_gates_runs() -> None:
 
     feature = Feature(name="reports", routers=[router])
     options = Mcp(extensions=(TasksExtension(),))
-    app = Application(features=[feature], mcp=options).build(FastAPI())
+    app = Application(features=[feature], integrations=[options]).build(FastAPI())
 
     async with connected(app) as client:
         result = await client.call_tool("reports_build", {"dataset": "q3"})
@@ -520,7 +520,7 @@ def test_background_tool_rejects_gates() -> None:
     options = Mcp(extensions=(TasksExtension(),))
 
     with pytest.raises(FeatureConfigurationError, match="runs in the background"):
-        Application(features=[feature], mcp=options).build(FastAPI())
+        Application(features=[feature], integrations=[options]).build(FastAPI())
 
 
 def test_router_dependencies_are_rejected_above_operations() -> None:
@@ -578,9 +578,9 @@ def test_test_selection_builds_without_the_integration() -> None:
     feature = Feature(
         name="projects", routers=[projects_router()], providers=[Services]
     )
-    composition = Application(features=[feature], mcp=Mcp())
+    composition = Application(features=[feature], integrations=[Mcp()])
 
-    app = composition.for_test(features=["projects"], mcp=None).build(FastAPI())
+    app = composition.for_test(features=["projects"], integrations=[]).build(FastAPI())
 
     with TestClient(app) as http:
         assert http.post("/mcp").status_code == 404

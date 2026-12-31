@@ -22,7 +22,7 @@ _MODULE = dedent(
     from fastapi import APIRouter
 
     from fastapi_canon import Application, Background, Feature, Worker
-    from fastapi_canon.integrations import Logging, Redaction
+    from fastapi_canon.integrations.logging import Logging, Redaction
 
     failing, busy = Background(), Background()
     stopping = asyncio.Event()
@@ -72,10 +72,10 @@ _MODULE = dedent(
 
     options = {
         "features": [Feature(name="runs", lifespan=lifespan)],
-        "logging": Logging(
+        "integrations": [Logging(
             stream="stderr",
             redaction=Redaction(patterns=[re.compile("token-[a-z]+")]),
-        ),
+        )],
     }
     api = Application("api", background=[busy], **options)
     listener = Worker("listener", background=[failing], **options)
@@ -254,7 +254,7 @@ def test_the_only_configured_worker_starts_without_the_api_or_fastapi(
         from contextlib import asynccontextmanager
         from fastapi import FastAPI
         from fastapi_canon import Background, Feature, Worker
-        from fastapi_canon.integrations import Logging
+        from fastapi_canon.integrations.logging import Logging
 
         def observe(frame, event, arg):
             if event == "call" and frame.f_code is FastAPI.__init__.__code__:
@@ -282,7 +282,7 @@ def test_the_only_configured_worker_starts_without_the_api_or_fastapi(
             "scheduler",
             background=[jobs],
             features=[Feature(name="queue", lifespan=startup)],
-            logging=Logging(),
+            integrations=[Logging()],
         )
     """),
         encoding="utf-8",

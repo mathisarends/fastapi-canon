@@ -10,7 +10,7 @@ from dishka import Provider, Scope, provide
 from fastapi import FastAPI
 
 from fastapi_canon import Application, Feature, Inject, Router
-from fastapi_canon.integrations import Mcp
+from fastapi_canon.integrations.mcp import Mcp
 
 
 class PortfolioService:
@@ -40,7 +40,7 @@ portfolio_feature = Feature(
     providers=[PortfolioProvider],
 )
 
-app = Application("maximus", features=[portfolio_feature], mcp=Mcp())
+app = Application("maximus", features=[portfolio_feature], integrations=[Mcp()])
 ```
 
 Agents call `portfolio_get_portfolio` at `/mcp`.
@@ -173,7 +173,7 @@ catch `DeclaredMcpError`.
 from fastmcp import FastMCP, Skill
 from fastmcp.skills.provider import SkillCatalogProvider
 
-from fastapi_canon.integrations import McpMount
+from fastapi_canon.integrations.mcp import McpMount
 
 review = Skill.from_package("myapp.portfolio", "skills/portfolio-review")
 skills = FastMCP("Portfolio", providers=[SkillCatalogProvider([review])])
@@ -182,7 +182,7 @@ portfolio_feature = Feature(
     name="portfolio",
     routers=[router],
     providers=[PortfolioProvider],
-    mcp_mounts=[McpMount(server=skills, namespace="portfolio")],
+    integrations=[McpMount(server=skills, namespace="portfolio")],
 )
 ```
 

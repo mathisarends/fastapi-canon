@@ -3,7 +3,7 @@ from collections.abc import Iterable
 from inspect import iscoroutinefunction
 from typing import Any
 
-from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.errors import FeatureConfigurationError, MissingDependencyError
 
 
 def validate_auth(auth: object, auth_factory: object) -> None:
@@ -139,7 +139,7 @@ def validate_server(server: object) -> None:
     except ModuleNotFoundError as error:
         if error.name != "fastmcp":
             raise
-        raise FeatureConfigurationError(
+        raise MissingDependencyError(
             "Install fastapi-canon[mcp] to mount MCP servers"
         ) from error
     if not isinstance(server, FastMCP):

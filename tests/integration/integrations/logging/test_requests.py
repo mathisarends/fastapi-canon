@@ -20,7 +20,7 @@ from starlette.types import Message, Scope
 from fastapi_canon import Application, Error, Feature, Router
 from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import Logging, RequestLogging
+from fastapi_canon.integrations.logging import AccessLog, Logging, RequestLogging
 from tests.fixtures.lifetimes import uvicorn_running
 
 
@@ -50,7 +50,7 @@ def application(*, enabled: bool = True) -> FastAPI:
             )
         ],
     ).install(app)
-    return Application(request_logging=enabled).build(app)
+    return Application(integrations=([AccessLog()] if enabled else [])).build(app)
 
 
 @pytest.mark.parametrize(
@@ -121,7 +121,7 @@ def test_included_router_logs_complete_template_without_telemetry(
     app = Application(
         features=(Feature(name="tasks", routers=[router]),),
         router_factory=lambda: Router(prefix="/api/v1"),
-        request_logging=True,
+        integrations=[AccessLog()],
     ).build(FastAPI())
     with TestClient(app) as client:
         assert client.get("/api/v1/tasks/17").json() == 17
@@ -143,7 +143,7 @@ def test_event_stream_records_use_the_declared_route_name(
         raise TaskNotFound
 
     app = Application(
-        features=[Feature(name="session", routers=[router])], request_logging=True
+        features=[Feature(name="session", routers=[router])], integrations=[AccessLog()]
     ).build(FastAPI())
     with TestClient(app) as client:
         assert client.get("/updates").status_code == 200
@@ -171,7 +171,7 @@ def test_stream_and_http_report_distinct_outcomes(
     app = Application(
         features=[Feature(name="session", routers=[router])],
         service="stream",
-        logging=Logging(),
+        integrations=[Logging()],
     ).build(FastAPI())
     with TestClient(app) as client:
         response = client.get("/events")
@@ -213,7 +213,7 @@ def test_stream_duration_stops_before_background_tasks(
         return StreamingResponse(chunks(), background=BackgroundTask(background))
 
     ErrorRegistry(errors=[], type_base="https://example.test/problems").install(app)
-    Application(request_logging=True).build(app)
+    Application(integrations=[AccessLog()]).build(app)
     with TestClient(app) as client:
         assert client.get("/stream").content == b"firstlast"
     assert len(background_records) == 1
@@ -267,7 +267,10 @@ def test_stream_failure_after_headers_is_aborted(
         return StreamingResponse(chunks(), status_code=status)
 
     ErrorRegistry(errors=[], type_base="https://example.test/problems").install(app)
-    Application("stream", logging=config, request_logging=config is None).build(app)
+    Application(
+        "stream",
+        integrations=[config if config is not None else AccessLog()],
+    ).build(app)
     with TestClient(app, raise_server_exceptions=False) as client:
         assert client.get("/stream").status_code == status
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
@@ -295,7 +298,7 @@ async def test_send_failure_records_only_successfully_sent_status(
     async def index() -> Response:
         return Response(b"ok", status_code=201)
 
-    Application(request_logging=True).build(app)
+    Application(integrations=[AccessLog()]).build(app)
     scope: Scope = {
         "type": "http",
         "asgi": {"version": "3.0"},
@@ -327,7 +330,7 @@ async def test_send_failure_records_only_successfully_sent_status(
 
 
 def test_composition_logging_identity_and_late_installation() -> None:
-    composition = Application(request_logging=True)
+    composition = Application(integrations=[AccessLog()])
     app = composition.build(FastAPI())
     assert composition.build(app) is app
     with pytest.raises(FeatureConfigurationError, match="different composition"):
@@ -336,7 +339,7 @@ def test_composition_logging_identity_and_late_installation() -> None:
     with TestClient(late) as client:
         assert client.get("/").status_code == 404
         with pytest.raises(FeatureConfigurationError, match="before the app starts"):
-            Application(request_logging=True).build(late)
+            Application(integrations=[AccessLog()]).build(late)
 
 
 @pytest.mark.parametrize("failure", ["renderer", "response_validation"])
@@ -367,7 +370,7 @@ def test_consumed_exceptions_retain_one_diagnostic(
             )
         ],
     ).install(app)
-    Application(request_logging=True).build(app)
+    Application(integrations=[AccessLog()]).build(app)
     with TestClient(app) as client:
         response = client.get("/broken")
     assert response.status_code == 500
@@ -444,7 +447,8 @@ def test_request_logging_without_optional_telemetry_runtimes() -> None:
         logger = logging.getLogger('fastapi_canon.access')
         logger.setLevel(logging.INFO)
         logger.addHandler(Capture())
-        app = Application(request_logging=True).build(FastAPI())
+        from fastapi_canon.integrations.logging import AccessLog
+        app = Application(integrations=[AccessLog()]).build(FastAPI())
         with TestClient(app) as client:
             assert client.get('/missing').status_code == 404
         assert len(records) == 1

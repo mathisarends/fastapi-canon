@@ -27,16 +27,18 @@ from fastapi_canon import (
     authenticated,
     gate,
 )
-from fastapi_canon.integrations import IceServer, Peer, WebRTC
 from fastapi_canon.integrations.webrtc import (
     Answer,
     ConnectionState,
     Duplex,
     IceCandidate,
     IceComplete,
+    IceServer,
     Offer,
+    Peer,
     PeerEvent,
     Send,
+    WebRTC,
 )
 from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets import Disconnect
@@ -122,7 +124,7 @@ async def test_viewer_admission_trickle_and_disconnect() -> None:
                 routers=[router],
             )
         ],
-        webrtc=WebRTC(ice_servers=servers),
+        integrations=[WebRTC(ice_servers=servers)],
     ).build(FastAPI())
 
     async with asyncio.timeout(10), serve(app) as base:
@@ -187,7 +189,9 @@ async def test_replaced_gates_admit_a_viewer() -> None:
     async def watch(tracker_id: int) -> AsyncIterator[Peer]:
         yield Viewer()
 
-    composition = Application(features=[Feature(name="tracker", routers=[router])])
+    composition = Application(
+        integrations=[WebRTC()], features=[Feature(name="tracker", routers=[router])]
+    )
     app = composition.override(signed_in.returning(User(7))).build(FastAPI())
     async with asyncio.timeout(10), serve(app) as base:
         with pytest.raises(InvalidStatus) as denied:
@@ -213,7 +217,7 @@ async def test_browser_offer_and_peer_shutdown(
         yield viewer
 
     feature = Feature(name="talk", routers=[router])
-    app = Application(features=[feature]).build(FastAPI())
+    app = Application(integrations=[WebRTC()], features=[feature]).build(FastAPI())
     async with (
         asyncio.timeout(10),
         serve(app) as base,
@@ -262,7 +266,7 @@ async def test_invalid_signal_or_timeout_releases_viewer(
 
     app = Application(
         features=[Feature(name="tracker", routers=[router])],
-        webrtc=WebRTC(connection_timeout_seconds=0.1 if frame is None else 5),
+        integrations=[WebRTC(connection_timeout_seconds=0.1 if frame is None else 5)],
     ).build(FastAPI())
     async with (
         asyncio.timeout(10),
@@ -288,7 +292,7 @@ async def test_trickle_stops_at_end_of_candidates() -> None:
         yield viewer
 
     feature = Feature(name="tracker", routers=[router])
-    app = Application(features=[feature]).build(FastAPI())
+    app = Application(integrations=[WebRTC()], features=[feature]).build(FastAPI())
     async with (
         asyncio.timeout(10),
         serve(app) as base,
@@ -317,7 +321,7 @@ async def test_declared_error_rejects_before_acceptance() -> None:
         yield Viewer()
 
     feature = Feature(name="tracker", routers=[parent])
-    app = Application(features=[feature]).build(FastAPI())
+    app = Application(integrations=[WebRTC()], features=[feature]).build(FastAPI())
     async with asyncio.timeout(10), serve(app) as base:
         with pytest.raises(InvalidStatus) as busy:
             await connect(f"{base}/view/busy")
@@ -344,7 +348,7 @@ async def test_browser_can_read_a_declared_worker_refusal_after_gates() -> None:
         yield Viewer()
 
     feature = Feature(name="tracker", routers=[router])
-    app = Application(features=[feature]).build(FastAPI())
+    app = Application(integrations=[WebRTC()], features=[feature]).build(FastAPI())
     async with asyncio.timeout(10), serve(app) as base:
         with pytest.raises(InvalidStatus) as denied:
             await connect(f"{base}/view/private", subprotocols=[protocol])
@@ -375,7 +379,7 @@ async def test_declared_error_after_acceptance_closes_with_its_code() -> None:
         yield FailedCapture()
 
     feature = Feature(name="tracker", routers=[router])
-    app = Application(features=[feature]).build(FastAPI())
+    app = Application(integrations=[WebRTC()], features=[feature]).build(FastAPI())
     async with asyncio.timeout(5), InMemorySocketFactory(app) as connect:
         socket = await connect("/view")
         await socket.recv()
@@ -404,7 +408,7 @@ async def test_connected_viewer_cannot_outlive_its_credentials() -> None:
         yield viewer
 
     feature = Feature(name="tracker", routers=[router])
-    app = Application(features=[feature]).build(FastAPI())
+    app = Application(integrations=[WebRTC()], features=[feature]).build(FastAPI())
     async with (
         asyncio.timeout(10),
         serve(app) as base,
@@ -449,6 +453,7 @@ async def test_root_router_protects_and_prefixes_signaling() -> None:
         yield Viewer()
 
     app = Application(
+        integrations=[WebRTC()],
         router_factory=lambda: Router(prefix="/api/v1", requires=session_cookie),
         features=[
             Feature(
@@ -499,7 +504,7 @@ async def test_malformed_gate_input_rejects_before_credentials_and_subscription(
 
     app = Application(
         features=[Feature(name="tracker", routers=[router])],
-        webrtc=WebRTC(ice_servers=servers),
+        integrations=[WebRTC(ice_servers=servers)],
     ).build(FastAPI())
     async with asyncio.timeout(10), serve(app) as base:
         with pytest.raises(InvalidStatus) as rejected:
@@ -530,7 +535,7 @@ def test_malformed_session_input_rejects_before_credentials() -> None:
 
     app = Application(
         features=[Feature(name="tracker", routers=[router])],
-        webrtc=WebRTC(ice_servers=servers),
+        integrations=[WebRTC(ice_servers=servers)],
     ).build(FastAPI())
     with TestClient(app) as client:
         with (
@@ -563,7 +568,9 @@ def test_generator_cannot_reuse_a_released_request_service() -> None:
 
     app = FastAPI()
     setup_dishka(make_async_container(Access()), app)
-    Application(features=[Feature(name="tracker", routers=[router])]).build(app)
+    Application(
+        integrations=[WebRTC()], features=[Feature(name="tracker", routers=[router])]
+    ).build(app)
     with (
         TestClient(app) as client,
         pytest.raises(NoFactoryError),
@@ -593,7 +600,9 @@ def test_generator_cannot_reuse_a_dependency_with_a_released_service() -> None:
 
     app = FastAPI()
     setup_dishka(make_async_container(Access()), app)
-    Application(features=[Feature(name="tracker", routers=[router])]).build(app)
+    Application(
+        integrations=[WebRTC()], features=[Feature(name="tracker", routers=[router])]
+    ).build(app)
     with (
         TestClient(app) as client,
         pytest.raises(NoFactoryError),
@@ -614,7 +623,7 @@ def test_invalid_ice_servers_do_not_expose_credentials() -> None:
 
     app = Application(
         features=[Feature(name="tracker", routers=[router])],
-        webrtc=WebRTC(ice_servers=servers),  # type: ignore[arg-type]  # An application can return untyped dictionaries.
+        integrations=[WebRTC(ice_servers=servers)],  # type: ignore[arg-type]  # An application can return untyped dictionaries.
     ).build(FastAPI())
     with (
         TestClient(app) as client,
@@ -637,7 +646,7 @@ def test_engine_timeout_is_reported_as_a_peer_failure() -> None:
         yield UnreachableEngine()
 
     feature = Feature(name="tracker", routers=[router])
-    app = Application(features=[feature]).build(FastAPI())
+    app = Application(integrations=[WebRTC()], features=[feature]).build(FastAPI())
     with (
         TestClient(app) as client,
         pytest.raises(TimeoutError, match="engine unavailable"),
@@ -674,7 +683,7 @@ async def test_browser_leaving_during_a_peer_call_ends_the_session_normally() ->
         completed.put_nowait("finished")
 
     feature = Feature(name="tracker", routers=[router])
-    app = Application(features=[feature]).build(FastAPI())
+    app = Application(integrations=[WebRTC()], features=[feature]).build(FastAPI())
     async with asyncio.timeout(10), serve(app) as base:
         async with connect(f"{base}/watch") as client:
             await client.recv()
@@ -712,9 +721,9 @@ async def test_busy_ice_is_cancelled_and_the_backlog_discarded(
         finally:
             released.set()
 
-    app = Application(features=[Feature(name="tracker", routers=[router])]).build(
-        FastAPI()
-    )
+    app = Application(
+        integrations=[WebRTC()], features=[Feature(name="tracker", routers=[router])]
+    ).build(FastAPI())
     async with asyncio.timeout(3), InMemorySocketFactory(app) as connect:
         socket = await connect("/watch")
         await socket.recv()
@@ -761,7 +770,7 @@ async def test_connection_budget_starts_before_the_first_gate() -> None:
 
     app = Application(
         features=[Feature(name="tracker", routers=[router])],
-        webrtc=WebRTC(connection_timeout_seconds=0.1),
+        integrations=[WebRTC(connection_timeout_seconds=0.1)],
     ).build(FastAPI())
     async with asyncio.timeout(3), InMemorySocketFactory(app) as connect:
         with pytest.raises(HandshakeRejected) as rejected:
@@ -787,7 +796,7 @@ def _blocking_ice_provider(cancelled: asyncio.Event) -> FastAPI:
 
     return Application(
         features=[Feature(name="tracker", routers=[router])],
-        webrtc=WebRTC(ice_servers=servers, connection_timeout_seconds=0.1),
+        integrations=[WebRTC(ice_servers=servers, connection_timeout_seconds=0.1)],
     ).build(FastAPI())
 
 
@@ -826,7 +835,7 @@ def _delayed_watch(peer: Viewer) -> FastAPI:
 
     return Application(
         features=[Feature(name="tracker", routers=[router])],
-        webrtc=WebRTC(connection_timeout_seconds=0.6),
+        integrations=[WebRTC(connection_timeout_seconds=0.6)],
     ).build(FastAPI())
 
 
@@ -885,6 +894,7 @@ def test_root_dependencies_can_use_request_services() -> None:
         yield Viewer()
 
     app = Application(
+        integrations=[WebRTC()],
         router_factory=lambda: Router(dependencies=[Depends(audit)]),
         features=[
             Feature(
@@ -912,7 +922,7 @@ def test_client_can_leave_repeatedly_without_cancellation_errors() -> None:
             released.append(attempt)
 
     feature = Feature(name="tracker", routers=[router])
-    app = Application(features=[feature]).build(FastAPI())
+    app = Application(integrations=[WebRTC()], features=[feature]).build(FastAPI())
     attempts = list(range(30))
     with TestClient(app) as client:
         for attempt in attempts:

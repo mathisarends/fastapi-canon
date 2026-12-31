@@ -1,12 +1,14 @@
 from importlib import import_module
 from typing import TYPE_CHECKING, Any
 
+from .declarations import Mcp, McpMount
+
 if TYPE_CHECKING:
     from fastapi_canon.routing import McpRoutes
 
     from .tool_errors import DeclaredMcpError
 
-__all__ = ["DeclaredMcpError", "McpRoutes"]
+__all__ = ["DeclaredMcpError", "Mcp", "McpMount", "McpRoutes"]
 
 
 def __getattr__(name: str) -> Any:

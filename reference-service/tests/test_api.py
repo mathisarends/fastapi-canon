@@ -11,7 +11,7 @@ from httpx import ASGITransport, AsyncClient
 from app.application import CurrentUser
 from app.features.tasks.application import TaskService
 from app.main import composition, create_app
-from fastapi_canon.integrations import Database
+from fastapi_canon.integrations.database import Database
 from fastapi_canon.testing import Services, running
 
 
@@ -51,7 +51,7 @@ def test_checked_in_migrations_match_the_task_model(
 def application(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
     monkeypatch.setenv("AUTHENTICATION_LOCAL_USER_ID", str(UUID(int=1)))
     return create_app(
-        composition.for_test(features=["tasks"], database=Database.for_test())
+        composition.for_test(features=["tasks"], integrations=[Database.for_test()])
     )
 
 

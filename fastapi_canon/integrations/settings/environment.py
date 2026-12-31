@@ -3,7 +3,7 @@ from typing import Self
 from pydantic import model_validator
 
 from fastapi_canon.errors import MissingDependencyError
-from fastapi_canon.logging import register_secrets
+from fastapi_canon.logging.literals import register_secrets
 
 try:
     from pydantic_settings import BaseSettings, SettingsConfigDict

@@ -12,7 +12,7 @@ from fastapi import FastAPI
 
 from fastapi_canon import Application, Background, Feature, Inject, Lease, ref
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
-from fastapi_canon.integrations import Logging
+from fastapi_canon.integrations.logging import Logging
 
 
 class Queue:
@@ -85,7 +85,7 @@ async def test_refused_renewal_cancels_the_item_and_claims_the_next(
         finished.set()
 
     app = Application(
-        service="reports", background=[background], logging=Logging()
+        service="reports", background=[background], integrations=[Logging()]
     ).build(FastAPI())
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await finished.wait()

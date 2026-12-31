@@ -13,8 +13,11 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from fastapi_canon import Application, Feature, inspect_app
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import Telemetry
-from fastapi_canon.integrations.opentelemetry import SdkProviders
+from fastapi_canon.integrations.opentelemetry import (
+    Instrumentation,
+    SdkProviders,
+    Telemetry,
+)
 from tests.fixtures.telemetry import SpanCapture
 
 
@@ -42,15 +45,15 @@ def test_composition_binds_borrowed_configuration_per_app_and_component() -> Non
         second_options = Telemetry(
             sdk=SdkProviders(tracer_provider=second.provider), tracing=False, logs=False
         )
-        first_app = Application(features=(shared,), telemetry=first_options).build(
+        first_app = Application(features=(shared,), integrations=[first_options]).build(
             FastAPI()
         )
-        second_app = Application(features=(shared,), telemetry=second_options).build(
-            FastAPI()
-        )
+        second_app = Application(
+            features=(shared,), integrations=[second_options]
+        ).build(FastAPI())
         disabled = Application(
             features=(shared,),
-            telemetry=Telemetry.disabled(),
+            integrations=[Telemetry.disabled()],
         ).build(FastAPI())
 
         async def run() -> None:
@@ -104,7 +107,7 @@ def test_composition_rejects_a_second_telemetry_binding() -> None:
             features=(
                 Feature(name="duplicate", providers=[Telemetry.disabled().provider()]),
             ),
-            telemetry=Telemetry.disabled(),
+            integrations=[Telemetry.disabled()],
         ).build(FastAPI())
 
 
@@ -140,7 +143,8 @@ def _trading(**options: Any) -> tuple[Feature, Feature]:
 
 def test_inspect_lists_provided_async_ports_without_instrumentation() -> None:
     app = Application(
-        features=_trading(instrumentation=[Orders]), telemetry=Telemetry.disabled()
+        features=_trading(integrations=[Instrumentation(Orders)]),
+        integrations=[Telemetry.disabled()],
     ).build(FastAPI())
 
     trading, billing = inspect_app(app).features
@@ -164,7 +168,7 @@ def test_inspect_leaves_out_classes_from_installed_libraries() -> None:
     library.provide(lambda: asyncio.Event(), provides=asyncio.Event)
     library.provide(Quotes)
     feature = Feature(name="trading", providers=[library])
-    app = Application(features=[feature], telemetry=Telemetry()).build(FastAPI())
+    app = Application(features=[feature], integrations=[Telemetry()]).build(FastAPI())
 
     assert inspect_app(app).features[0].uninstrumented_ports == (f"{__name__}.Quotes",)
 
@@ -190,7 +194,7 @@ def test_inspect_lists_the_ports_of_an_installed_application(
     monkeypatch.syspath_prepend(installed)
     shop = import_module("installed_shop")
     feature = Feature(name="shop", providers=[shop.ShopProvider])
-    app = Application(features=[feature], telemetry=Telemetry()).build(FastAPI())
+    app = Application(features=[feature], integrations=[Telemetry()]).build(FastAPI())
 
     assert inspect_app(app).features[0].uninstrumented_ports == (
         "installed_shop.Quotes",
@@ -217,7 +221,7 @@ def test_build_does_not_evaluate_descriptors_of_provided_classes() -> None:
     ports = Provider(scope=Scope.APP)
     ports.provide(LazyQuotes)
     feature = Feature(name="trading", providers=[ports])
-    app = Application(features=[feature], telemetry=Telemetry()).build(FastAPI())
+    app = Application(features=[feature], integrations=[Telemetry()]).build(FastAPI())
 
     assert inspect_app(app).features[0].uninstrumented_ports == (
         f"{__name__}.LazyQuotes",
@@ -227,8 +231,10 @@ def test_build_does_not_evaluate_descriptors_of_provided_classes() -> None:
 def test_inspect_skips_the_source_of_an_instrumented_alias() -> None:
     ports = Provider(scope=Scope.APP)
     ports.provide(MarketQuotes, provides=AnyOf[MarketQuotes, Quotes])
-    feature = Feature(name="trading", providers=[ports], instrumentation=[Quotes])
-    app = Application(features=[feature], telemetry=Telemetry()).build(FastAPI())
+    feature = Feature(
+        name="trading", providers=[ports], integrations=[Instrumentation(Quotes)]
+    )
+    app = Application(features=[feature], integrations=[Telemetry()]).build(FastAPI())
 
     assert inspect_app(app).features[0].uninstrumented_ports == ()
 
@@ -244,7 +250,7 @@ class QuoteResources:
 
 def test_inspect_skips_resources_that_telemetry_instruments() -> None:
     telemetry = Telemetry(logs=False, resources=[QuoteResources()])
-    app = Application(features=_trading(), telemetry=telemetry).build(FastAPI())
+    app = Application(features=_trading(), integrations=[telemetry]).build(FastAPI())
 
     trading, _ = inspect_app(app).features
 

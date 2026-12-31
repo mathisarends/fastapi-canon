@@ -14,7 +14,7 @@ from fastapi_canon.dependency_graph import (
 from fastapi_canon.error.delivery import close_code
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
-from fastapi_canon.integration import IntegrationRoute, attached_route
+from fastapi_canon.integrations.base import IntegrationRoute, attached_route
 from fastapi_canon.openapi import AnnotateBrands
 from fastapi_canon.validation import is_operation_name, operation_name_error
 from fastapi_canon.websockets.closing import MAX_CLOSE_REASON_BYTES

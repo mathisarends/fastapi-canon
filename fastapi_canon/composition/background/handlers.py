@@ -22,7 +22,7 @@ from fastapi_canon.errors import (
     ConfigurationError,
     FeatureConfigurationError,
 )
-from fastapi_canon.integration import JobTracing
+from fastapi_canon.integrations.base import JobTracing
 from fastapi_canon.logging import jobs
 from fastapi_canon.routing import keyword_decorator
 

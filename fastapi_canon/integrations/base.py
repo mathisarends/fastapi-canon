@@ -7,20 +7,18 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, ClassVar, Protocol, runtime_checkable
 
-from dishka import DependencyKey, Scope
-
-from .diagnostics import (
+from fastapi_canon.diagnostics import (
     CheckIssue,
     CheckResult,
     McpEndpointInfo,
     McpOperationInfo,
     OperationInfo,
 )
-from .errors import ConfigurationError
-from .service import Service
+from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.service import Service
 
 if TYPE_CHECKING:
-    from dishka import AsyncContainer, Provider
+    from dishka import AsyncContainer, DependencyKey, Provider, Scope
     from dishka.dependency_source import Factory
     from fastapi import APIRouter, FastAPI
     from fastapi.params import Depends
@@ -36,7 +34,7 @@ type Parts[PartT] = tuple[tuple[str, PartT], ...]
 
 class Integration:
     __slots__ = ()
-    auto_enable: ClassVar[bool] = False
+    supports_worker: ClassVar[bool] = False
 
     def providers(
         self,
@@ -69,16 +67,12 @@ class IntegrationPart(Protocol):
     integration: ClassVar[type[Integration]]
 
 
-class BuiltinIntegration(Integration):
+class TelemetryIntegration(Integration):
     __slots__ = ()
 
-
-class DatabaseIntegration(BuiltinIntegration):
-    __slots__ = ()
-
-
-class TelemetryIntegration(BuiltinIntegration):
-    __slots__ = ()
+    @property
+    def worker_service(self) -> type | None:
+        return None
 
     def uninstrumented_ports(
         self,
@@ -94,6 +88,8 @@ class OperationTracing:
 
     @classmethod
     def available(cls, container: AsyncContainer | None) -> bool:
+        from dishka import DependencyKey, Scope  # noqa: PLC0415 -- standalone logging needs no container
+
         return (
             dependency_factory(container, DependencyKey(cls, ""), Scope.APP) is not None
         )
@@ -113,52 +109,16 @@ class McpTracing(OperationTracing):
     __slots__ = ()
 
 
-class McpIntegration(BuiltinIntegration):
+class LoggingIntegration(Integration):
     __slots__ = ()
 
 
-class WebRTCIntegration(BuiltinIntegration):
+class McpIntegration(Integration):
     __slots__ = ()
 
 
-class TelemetryPart:
+class WebRTCIntegration(Integration):
     __slots__ = ()
-    integration: ClassVar[type[Integration]] = TelemetryIntegration
-
-
-class McpPart:
-    __slots__ = ()
-    integration: ClassVar[type[Integration]] = McpIntegration
-
-
-class SqlTable(Protocol):
-    """A SQLAlchemy ``Table`` declared by a feature."""
-
-    @property
-    def key(self) -> str:
-        """Name of the table, qualified by its schema."""
-
-    @property
-    def metadata(self) -> Any:
-        """SQLAlchemy metadata that owns the table."""
-
-
-@dataclass(frozen=True, slots=True)
-class DeclaredTables:
-    integration: ClassVar[type[Integration]] = DatabaseIntegration
-    models: tuple[type | SqlTable, ...]
-
-
-@dataclass(frozen=True, slots=True)
-class DeclaredPort(TelemetryPart):
-    port: type[Any]
-
-
-def integration_kind(integration: type[Integration]) -> type[Integration]:
-    for kind in integration.__mro__:
-        if BuiltinIntegration in kind.__bases__:
-            return kind
-    return integration
 
 
 class DeclaredError(Protocol):
@@ -317,6 +277,8 @@ class RouteContext:
         self._log = log
 
     def request_dependencies(self, key: DependencyKey) -> Iterator[DependencyKey]:
+        from dishka import Scope  # noqa: PLC0415 -- standalone logging needs no container
+
         pending = [key]
         seen: set[DependencyKey] = set()
         while pending:

@@ -17,7 +17,7 @@ _MODULE = dedent(
     from fastapi import FastAPI
 
     from fastapi_canon import Application, Feature, Router
-    from fastapi_canon.integrations import Logging
+    from fastapi_canon.integrations.logging import Logging
 
     router = Router(namespace="health")
 
@@ -41,7 +41,7 @@ _MODULE = dedent(
 
     composition = Application(
         service="shop-api",
-        logging=Logging(stream="stderr"),
+        integrations=[Logging(stream="stderr")],
         features=[Feature(name="health", routers=[router])],
     )
     app = composition.build(FastAPI())

@@ -3,7 +3,7 @@ from fastapi import FastAPI
 
 from fastapi_canon import Application
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import OperationSpans, Telemetry
+from fastapi_canon.integrations.opentelemetry import OperationSpans, Telemetry
 
 
 def test_telemetry_rejects_invalid_operation_spans() -> None:
@@ -23,7 +23,7 @@ def test_telemetry_requires_native_fastapi_support(
     app = FastAPI()
     monkeypatch.delattr(app, "_telemetry")
     with pytest.raises(FeatureConfigurationError, match=r"FastAPI >=0\.165"):
-        Application(telemetry=Telemetry()).build(app)
+        Application(integrations=[Telemetry()]).build(app)
 
 
 def test_telemetry_rejects_changed_native_configuration(
@@ -32,4 +32,4 @@ def test_telemetry_rejects_changed_native_configuration(
     app = FastAPI()
     monkeypatch.setattr(app, "_telemetry", {})
     with pytest.raises(FeatureConfigurationError, match="fields changed"):
-        Application(telemetry=Telemetry()).build(app)
+        Application(integrations=[Telemetry()]).build(app)

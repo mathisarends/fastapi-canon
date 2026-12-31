@@ -26,7 +26,7 @@ from fastapi_canon import (
 )
 from fastapi_canon.diagnostics import WebSocketInfo
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
-from fastapi_canon.integrations import Peer
+from fastapi_canon.integrations.webrtc import Peer, WebRTC
 
 
 class NotAuthenticated(Exception):
@@ -671,9 +671,10 @@ def test_operation_ids_find_websocket_and_webrtc_operations() -> None:
 
     chat.get("/chat", operation_id="chat.read")(read)
     description = inspect_app(
-        Application(features=[Feature(name="live", routers=[cameras, chat])]).build(
-            FastAPI()
-        )
+        Application(
+            integrations=[WebRTC()],
+            features=[Feature(name="live", routers=[cameras, chat])],
+        ).build(FastAPI())
     )
 
     assert description.operation_by_id("cam.session").path == "/cameras/live"

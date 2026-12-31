@@ -10,7 +10,7 @@ from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from fastapi_canon import Application, Feature
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.integrations import Database
+from fastapi_canon.integrations.database import Database, Tables
 
 
 class Schema(DeclarativeBase):
@@ -53,9 +53,9 @@ class Line(Schema):
 @pytest.fixture
 def features() -> list[Feature]:
     return [
-        Feature(name="accounts", tables=[User]),
-        Feature(name="inventory", tables=[Product]),
-        Feature(name="checkout", tables=[Order, Line]),
+        Feature(name="accounts", integrations=[Tables(User)]),
+        Feature(name="inventory", integrations=[Tables(Product)]),
+        Feature(name="checkout", integrations=[Tables(Order, Line)]),
     ]
 
 
@@ -64,7 +64,7 @@ async def test_original_mappings_join_across_flattened_schemas(
 ) -> None:
     composition = Application(
         features=features,
-        database=Database.for_test(flatten_schemas=True),
+        integrations=[Database.for_test(flatten_schemas=True)],
     )
     async with asyncio.timeout(10), composition.container() as container:
         engine = await container.get(AsyncEngine)
@@ -110,7 +110,7 @@ async def test_flattened_foreign_keys_are_enforced(
 ) -> None:
     composition = Application(
         features=features,
-        database=Database.for_test(flatten_schemas=True),
+        integrations=[Database.for_test(flatten_schemas=True)],
     )
     async with asyncio.timeout(10), composition.container() as container:
         async with container(scope=Scope.REQUEST) as writer:
@@ -136,11 +136,11 @@ def test_flattening_reports_both_tables_and_their_owners(
     other = Table(name, MetaData(), Column("id", Integer), schema=schema)
     composition = Application(
         features=[
-            Feature(name="accounts", tables=[User]),
-            Feature(name="checkout", tables=[Order]),
-            Feature(name="dispatch", tables=[other]),
+            Feature(name="accounts", integrations=[Tables(User)]),
+            Feature(name="checkout", integrations=[Tables(Order)]),
+            Feature(name="dispatch", integrations=[Tables(other)]),
         ],
-        database=Database.for_test(flatten_schemas=True),
+        integrations=[Database.for_test(flatten_schemas=True)],
     )
     report = composition.check(FastAPI())
     assert [issue.code for issue in report.issues] == ["canon.database.E001"]
@@ -153,11 +153,11 @@ def test_flattening_cannot_substitute_a_target_from_another_schema() -> None:
     other = Table("products", MetaData(), Column("id", Integer), schema="warehouse")
     composition = Application(
         features=[
-            Feature(name="accounts", tables=[User]),
-            Feature(name="warehouse", tables=[other]),
-            Feature(name="checkout", tables=[Order, Line]),
+            Feature(name="accounts", integrations=[Tables(User)]),
+            Feature(name="warehouse", integrations=[Tables(other)]),
+            Feature(name="checkout", integrations=[Tables(Order, Line)]),
         ],
-        database=Database.for_test(flatten_schemas=True),
+        integrations=[Database.for_test(flatten_schemas=True)],
     )
     report = composition.check(FastAPI())
     assert [issue.code for issue in report.issues] == ["canon.database.E001"]

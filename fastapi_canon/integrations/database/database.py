@@ -6,7 +6,8 @@ from contextlib import (
     asynccontextmanager,
     nullcontext,
 )
-from typing import Any, NamedTuple, Protocol, Self
+from dataclasses import dataclass
+from typing import Any, ClassVar, NamedTuple, Protocol, Self
 
 from anyio import CancelScope
 from dishka import AsyncContainer, Provider, Scope, provide
@@ -27,10 +28,9 @@ from sqlalchemy.ext.asyncio import (
 )
 
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
-from fastapi_canon.integration import (
-    DatabaseIntegration,
-    DeclaredTables,
+from fastapi_canon.integrations.base import (
     Installer,
+    Integration,
     IntegrationContext,
     IntegrationPart,
     IntegrationRoute,
@@ -66,7 +66,9 @@ class SchemaFeature(Protocol):
         """Integration parts, including declared tables."""
 
 
-class Database(DatabaseIntegration):
+class Database(Integration):
+    supports_worker: ClassVar[bool] = True
+
     def __init__(
         self,
         *,
@@ -150,10 +152,10 @@ class Database(DatabaseIntegration):
     def check_route(self, route: IntegrationRoute, context: RouteContext) -> None:
         check_stream_sessions(route, context)
 
-    def _schema(self, parts: Parts[DeclaredTables]) -> DatabaseSchema | None:
+    def _schema(self, parts: Parts[Tables]) -> DatabaseSchema | None:
         return compose_schema(_tables(parts), declared=self._declared)
 
-    def _table_info(self, parts: Parts[DeclaredTables]) -> tuple[TableInfo, ...]:
+    def _table_info(self, parts: Parts[Tables]) -> tuple[TableInfo, ...]:
         schema = self._schema(parts)
         if schema is None:
             return ()
@@ -291,12 +293,21 @@ _ASYNC_DRIVERS = {
 }
 
 
+@dataclass(frozen=True, slots=True, init=False)
+class Tables:
+    integration: ClassVar[type[Integration]] = Database
+    models: tuple[type | Table, ...]
+
+    def __init__(self, model: type | Table, /, *others: type | Table) -> None:
+        object.__setattr__(self, "models", (model, *others))
+
+
 def _declared_tables(
     features: Sequence[SchemaFeature] | None,
 ) -> Parts[Table] | None:
     if features is None:
         return None
-    parts: list[tuple[str, DeclaredTables]] = []
+    parts: list[tuple[str, Tables]] = []
     names: set[str] = set()
     for feature in features:
         if feature.name in names:
@@ -306,12 +317,12 @@ def _declared_tables(
         parts.extend(
             (feature.name, part)
             for part in feature.all_integrations
-            if isinstance(part, DeclaredTables)
+            if isinstance(part, Tables)
         )
     return _tables(tuple(parts))
 
 
-def _tables(parts: Parts[DeclaredTables]) -> Parts[Table]:
+def _tables(parts: Parts[Tables]) -> Parts[Table]:
     tables: list[tuple[str, Table]] = []
     for feature, part in parts:
         tables.extend(

@@ -9,11 +9,10 @@ from fastapi import APIRouter
 from starlette.middleware import Middleware
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import (
+from fastapi_canon.integrations.base import (
     Integration,
     IntegrationError,
     McpIntegration,
-    integration_kind,
 )
 from fastapi_canon.routing import Gate, GateResult, declares_mcp
 from fastapi_canon.service import Service, as_service
@@ -29,13 +28,12 @@ from .feature import (
     feature_for_worker,
     unique_provider_sources,
 )
-from .inputs import Database, Logging, Mcp, Telemetry, WebRTC, WebSocket
+from .inputs import WebSocket
 from .routers import prefixed_router, validate_root_router
 from .settings import (
     SharedWebSocket,
-    contribution_name,
-    enabled_kinds,
-    missing_integration_hint,
+    configured_logging,
+    find_integration,
     sequence_items,
     unique_instances,
 )
@@ -59,15 +57,8 @@ class CompositionConfig:
     shared_websocket: SharedWebSocket | None = field(
         init=False, repr=False, compare=False
     )
-    database: Database | None
-    telemetry: Telemetry | None
-    mcp: Mcp | None
-    webrtc: WebRTC | None
     integrations: tuple[Integration, ...]
-    all_integrations: tuple[Integration, ...] = field(init=False, repr=False)
     service: Service | None
-    logging: Logging | None
-    request_logging: bool
     middleware: tuple[Middleware, ...]
     outer_middleware: tuple[Middleware, ...]
     background: tuple[Background, ...]
@@ -172,28 +163,24 @@ def without_routes[CompositionT: CompositionConfig](
         composition,
         features=tuple(map(feature_for_worker, composition.features)),
         websocket=None,
-        mcp=None,
-        webrtc=None,
         _derivation=derivation,
     )
 
 
-def logging_context(
-    config: Logging | None, service: Service | None
-) -> AbstractContextManager[None]:
+def logging_context(composition: CompositionConfig) -> AbstractContextManager[None]:
+    config = configured_logging(composition.integrations)
+    service = composition.service
     if config is None or service is None:
         return nullcontext()
     return config.activate(service)
 
 
 def composition_service(
-    value: Service | str | None, logging: Logging | None
+    value: Service | str | None, integrations: Sequence[Integration]
 ) -> Service | None:
-    if logging is not None and not isinstance(logging, Logging):
-        raise FeatureConfigurationError("logging must be Logging or None")
     if value is not None:
         return as_service(value)
-    if logging is not None:
+    if configured_logging(integrations) is not None:
         raise FeatureConfigurationError(
             "Application requires service when logging is enabled"
         )
@@ -210,29 +197,23 @@ def error_options(value: ErrorOptions | None) -> ErrorOptions:
     return raw_value
 
 
-def requested_integrations(
-    features: Sequence[Feature],
-) -> tuple[type[Integration], ...]:
-    requested: list[type[Integration]] = []
-    for feature in features:
-        requested.extend(part.integration for part in feature.all_integrations)
-    return tuple(requested)
-
-
 def require_enabled_integrations(composition: CompositionConfig) -> None:
-    enabled = enabled_kinds(composition.all_integrations)
+    enabled = {type(item) for item in composition.integrations}
     for feature in composition.features:
         for part in feature.all_integrations:
             kind = part.integration
-            if integration_kind(kind) in enabled:
+            if kind in enabled:
                 continue
             raise IntegrationError(
                 "canon.integrations.E001",
-                f"Feature {feature.name!r} declares {contribution_name(part)}, but "
+                f"Feature {feature.name!r} declares {type(part).__name__}, but "
                 "the composition does not enable its integration",
-                missing_integration_hint(kind),
+                f"Add {kind.__name__}(...) to integrations.",
             )
-    if composition.mcp is not None or composition.declared is not None:
+    if (
+        composition.declared is not None
+        or find_integration(composition.integrations, McpIntegration) is not None
+    ):
         return
     for feature in composition.features:
         if declares_mcp(feature.routers):
@@ -240,7 +221,7 @@ def require_enabled_integrations(composition: CompositionConfig) -> None:
                 "canon.integrations.E001",
                 f"Feature {feature.name!r} declares MCP operations on a router, "
                 "but the composition does not enable its integration",
-                missing_integration_hint(McpIntegration),
+                "Add Mcp() to integrations.",
             )
 
 

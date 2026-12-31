@@ -17,12 +17,13 @@ from fastapi_canon.diagnostics import (
     CompositionInfo,
     qualified_name,
 )
-from fastapi_canon.integration import (
+from fastapi_canon.integrations.base import (
     EXTERNAL_CONTAINER,
     CheckLog,
     Integration,
     IntegrationError,
     IntegrationRoute,
+    McpIntegration,
     RouteContext,
     attached_route,
 )
@@ -46,6 +47,7 @@ from .configuration import (
 )
 from .installation import Installation
 from .operations import APPLICATION, websocket_routes
+from .settings import find_integration
 
 
 def check_integration_routes(
@@ -67,7 +69,7 @@ def check_integration_routes(
             dependencies = (*inherited, *dependencies)
         _check_route(
             _AttachedEntry(owner, path, mounted),
-            composition.all_integrations,
+            composition.integrations,
             dependencies=dependencies,
             container=container,
             external=external,
@@ -86,7 +88,7 @@ def skipped_provider_checks(
     names: list[str] = []
     for entry in _attached_entries(app, composition, routers):
         names.extend(entry.route.provider_checks(entry.owner, entry.path))
-    if composition.mcp is not None:
+    if find_integration(composition.integrations, McpIntegration) is not None:
         for feature, router in owned_routers(composition):
             names.extend(
                 f"providers.mcp:{feature.name}:{namespace}"
@@ -279,7 +281,7 @@ def _required_gates(
 def _mcp_gates(
     composition: CompositionConfig, root: APIRouter | None
 ) -> list[tuple[str, tuple[Depends, ...]]]:
-    if composition.mcp is None:
+    if find_integration(composition.integrations, McpIntegration) is None:
         return []
     routers = composition_routers(composition) if root is None else (root,)
     gates: list[tuple[str, tuple[Depends, ...]]] = []

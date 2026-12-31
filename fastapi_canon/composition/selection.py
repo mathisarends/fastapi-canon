@@ -1,7 +1,7 @@
 from collections.abc import Sequence
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import Integration
+from fastapi_canon.integrations.base import Integration
 
 from .feature import Feature, feature_for_test
 

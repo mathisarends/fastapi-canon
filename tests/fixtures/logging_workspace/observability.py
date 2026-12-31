@@ -1,3 +1,3 @@
-from fastapi_canon.integrations import Logging
+from fastapi_canon.integrations.logging import Logging
 
 logs = Logging()

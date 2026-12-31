@@ -6,7 +6,7 @@ One transaction per request on async SQLAlchemy or SQLModel. Install
 ## Configuration and ownership
 
 ```python
-from fastapi_canon.integrations import Database
+from fastapi_canon.integrations.database import Database, Tables
 
 database = Database(url=settings.database_url)
 
@@ -14,9 +14,9 @@ orders = Feature(
     name="orders",
     routers=[router],
     providers=[OrderProvider],
-    tables=[OrderRow, OrderLineRow],
+    integrations=[Tables(OrderRow, OrderLineRow)],
 )
-app = Application(features=[orders], database=database)
+app = Application(features=[orders], integrations=[database])
 ```
 
 | Option | Use |
@@ -35,7 +35,7 @@ database = Database(
     url=settings.database_url,
     schema_features=[accounts, orders, payments],
 )
-payments_only = Application(features=[payments], database=database)
+payments_only = Application(features=[payments], integrations=[database])
 ```
 
 List owners and foreign keys offline. Set a default target in `fastapi-canon.toml`:
@@ -172,7 +172,7 @@ can repeat an effect, so make handlers idempotent.
 ```python
 app = application.for_test(
     features=["accounts", "orders"],
-    database=Database.for_test(),
+    integrations=[Database.for_test()],
 ).build()
 
 with TestClient(app) as client:

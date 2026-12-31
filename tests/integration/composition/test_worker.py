@@ -18,14 +18,11 @@ from fastapi_canon import (
     authenticated,
 )
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import Installer, Integration, IntegrationContext
-from fastapi_canon.integrations import (
-    JobLogging,
-    Logging,
-    Peer,
-    Telemetry,
-)
-from fastapi_canon.integrations.opentelemetry import SdkProviders
+from fastapi_canon.integrations.base import Installer, Integration, IntegrationContext
+from fastapi_canon.integrations.logging import JobLogging, Logging
+from fastapi_canon.integrations.mcp import Mcp
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
+from fastapi_canon.integrations.webrtc import Peer, WebRTC
 from fastapi_canon.testing import running
 
 
@@ -317,6 +314,14 @@ def test_an_integration_that_installs_into_an_application_is_rejected(
         worker.build()
 
 
+@pytest.mark.parametrize("integration", [Mcp(), WebRTC()])
+def test_worker_rejects_http_integrations(integration: Integration) -> None:
+    worker = Worker("runner", integrations=[integration])
+    (issue,) = worker.check().issues
+    assert issue.code == "canon.integrations.E002"
+    assert type(integration).__name__ in issue.message
+
+
 async def test_a_lifespan_without_parameters_runs_with_and_without_fastapi() -> None:
     history: list[str] = []
 
@@ -356,7 +361,7 @@ async def test_a_worker_starts_without_application_providers(
     async def listen() -> None:
         started.set()
 
-    worker = Worker("runner", background=[jobs], telemetry=telemetry)
+    worker = Worker("runner", background=[jobs], integrations=[telemetry])
     async with asyncio.timeout(5), running(worker):
         await started.wait()
 
@@ -380,7 +385,7 @@ async def test_a_worker_owns_telemetry_for_the_feature_lifetime() -> None:
 
     worker = Worker(
         "runner",
-        telemetry=Telemetry(sdk=sdk),
+        integrations=[Telemetry(sdk=sdk)],
         features=[Feature(name="jobs", lifespan=lifespan)],
     )
     async with running(worker):
@@ -396,7 +401,9 @@ def test_job_log_filters_must_name_a_job_of_the_worker() -> None:
         pass
 
     logs = Logging(jobs=JobLogging(exclude_success=[refresh]))
-    assert not Worker("scheduler", background=[jobs], logging=logs).check().issues
-    (issue,) = Worker("runner", logging=logs).check().issues
+    assert (
+        not Worker("scheduler", background=[jobs], integrations=[logs]).check().issues
+    )
+    (issue,) = Worker("runner", integrations=[logs]).check().issues
     assert issue.code == "canon.logging.E001"
     assert "jobs.exclude_success" in issue.message and "refresh" in issue.message

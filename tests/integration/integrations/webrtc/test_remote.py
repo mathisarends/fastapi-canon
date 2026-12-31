@@ -8,17 +8,19 @@ from fastapi import FastAPI, WebSocketException
 from websockets.asyncio.client import connect as open_websocket
 
 from fastapi_canon import Application, Error, Feature, Router
-from fastapi_canon.integrations import IceServer, Peer, WebRTC
 from fastapi_canon.integrations.webrtc import (
     Answer,
     ConnectionState,
     IceCandidate,
     IceComplete,
+    IceServer,
     Offer,
+    Peer,
     PeerEvent,
     Receive,
     Send,
     SignalingPeer,
+    WebRTC,
     signaling_peer,
 )
 from fastapi_canon.testing import InMemorySocketFactory
@@ -64,7 +66,9 @@ def _tracker(
 
     return Application(
         features=[Feature(name="tracker", routers=[router])],
-        webrtc=WebRTC(ice_servers=_SERVERS, connection_timeout_seconds=timeout_seconds),
+        integrations=[
+            WebRTC(ice_servers=_SERVERS, connection_timeout_seconds=timeout_seconds)
+        ],
     ).build(FastAPI())
 
 
@@ -128,9 +132,9 @@ async def test_peer_relays_between_two_endpoints() -> None:
             upstream = await connect("/watch/42")
             yield await signaling_peer(send=upstream.send, receive=upstream.recv)
 
-    relay = Application(features=[Feature(name="viewer", routers=[router])]).build(
-        FastAPI()
-    )
+    relay = Application(
+        integrations=[WebRTC()], features=[Feature(name="viewer", routers=[router])]
+    ).build(FastAPI())
     async with asyncio.timeout(10), InMemorySocketFactory(relay) as connect:
         socket = await connect("/view")
         browser = await signaling_peer(send=socket.send, receive=socket.recv)
@@ -187,9 +191,9 @@ async def test_relay_rejects_an_incompatible_worker_before_accept(
         finally:
             released.set()
 
-    relay = Application(features=[Feature(name="viewer", routers=[router])]).build(
-        FastAPI()
-    )
+    relay = Application(
+        integrations=[WebRTC()], features=[Feature(name="viewer", routers=[router])]
+    ).build(FastAPI())
     async with asyncio.timeout(5), InMemorySocketFactory(relay) as connect:
         with pytest.raises(HandshakeRejected) as rejected:
             await connect("/view")
@@ -251,7 +255,9 @@ async def test_relay_passes_on_how_the_upstream_session_ended(
                 yield await signaling_peer(send=upstream.send, receive=upstream.recv)
 
         feature = Feature(name="viewer", routers=[router])
-        relay = Application(features=[feature]).build(FastAPI())
+        relay = Application(integrations=[WebRTC()], features=[feature]).build(
+            FastAPI()
+        )
         async with InMemorySocketFactory(relay) as connect:
             socket = await connect("/view")
             with pytest.raises(Disconnect):
@@ -283,7 +289,7 @@ async def test_silent_upstream_rejects_the_viewer_after_the_connection_timeout()
 
     relay = Application(
         features=[Feature(name="viewer", routers=[router])],
-        webrtc=WebRTC(connection_timeout_seconds=0.1),
+        integrations=[WebRTC(connection_timeout_seconds=0.1)],
     ).build(FastAPI())
     async with asyncio.timeout(5), InMemorySocketFactory(relay) as connect:
         with pytest.raises(HandshakeRejected) as rejected:
@@ -304,7 +310,7 @@ async def test_declared_timeout_keeps_its_own_status() -> None:
         yield Viewer()
 
     feature = Feature(name="viewer", routers=[router])
-    app = Application(features=[feature]).build(FastAPI())
+    app = Application(integrations=[WebRTC()], features=[feature]).build(FastAPI())
     async with asyncio.timeout(5), InMemorySocketFactory(app) as connect:
         with pytest.raises(HandshakeRejected) as rejected:
             await connect("/view")

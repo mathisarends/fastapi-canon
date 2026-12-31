@@ -10,7 +10,7 @@ from fastapi.routing import APIRoute
 from fastapi_canon.composition import Feature
 from fastapi_canon.composition.installation import installed_contract_routes
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.integration import (
+from fastapi_canon.integrations.base import (
     ContractExporter,
     FeatureContractExporter,
     attached_route,

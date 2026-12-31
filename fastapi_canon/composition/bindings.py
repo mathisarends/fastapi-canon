@@ -20,7 +20,7 @@ from fastapi_canon.diagnostics import (
     CompositionInfo,
     qualified_name,
 )
-from fastapi_canon.integration import EXTERNAL_CONTAINER, CheckLog
+from fastapi_canon.integrations.base import EXTERNAL_CONTAINER, CheckLog
 from fastapi_canon.routing import (
     injected_resolver_dependency,
     route_provenance,

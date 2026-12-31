@@ -2,7 +2,7 @@ from fastapi import FastAPI
 
 from fastapi_canon.diagnostics import CheckReport
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import CheckLog
+from fastapi_canon.integrations.base import CheckLog
 
 from .bindings import (
     ENDPOINT_DEPENDENCIES,
@@ -13,6 +13,7 @@ from .bindings import (
 from .installation import Installation
 from .integration_routes import check_later_routes, check_native_sockets
 from .routes import check_installed
+from .settings import configured_logging
 
 
 def check_installation(app: FastAPI, installed: Installation) -> CheckReport:
@@ -34,7 +35,7 @@ def check_installation(app: FastAPI, installed: Installation) -> CheckReport:
         available=Availability(installed.container, installed.gate_types),
         log=native,
     )
-    logging = None if installed.worker else installed.logging
+    logging = None if installed.worker else configured_logging(installed.integrations)
     exclusions = () if logging is None else logging.requests.exclude_success
     current = check_installed(
         app,

@@ -5,7 +5,8 @@ from fastapi import FastAPI
 from fastmcp.exceptions import McpError
 
 from fastapi_canon import Application, Error, Feature, Router
-from fastapi_canon.integrations import Logging, Mcp
+from fastapi_canon.integrations.logging import Logging
+from fastapi_canon.integrations.mcp import Mcp
 from tests.fixtures.mcp import connected
 
 
@@ -36,8 +37,7 @@ async def test_mcp_logs_only_declared_names_and_codes(
     app = Application(
         service="reports",
         features=[Feature(name="portfolio", routers=[router])],
-        logging=Logging(),
-        mcp=Mcp(mask_error_details=True),
+        integrations=[Logging(), Mcp(mask_error_details=True)],
     ).build(FastAPI())
     async with connected(app) as client:
         result = await client.call_tool(

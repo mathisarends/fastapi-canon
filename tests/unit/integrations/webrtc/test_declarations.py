@@ -6,8 +6,7 @@ from fastapi import FastAPI, WebSocket
 
 from fastapi_canon import Application, Error, Feature, Inject, Router, gate, inspect_app
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import IceServer, Peer, WebRTC
-from fastapi_canon.integrations.webrtc import Duplex, Send
+from fastapi_canon.integrations.webrtc import Duplex, IceServer, Peer, Send, WebRTC
 
 trackers = Router(namespace="trackers")
 
@@ -57,7 +56,14 @@ def test_renegotiation_requires_explicit_opt_in() -> None:
         )(no_viewers)
 
 
-def test_features_share_one_default_integration() -> None:
+def test_session_requires_explicit_webrtc() -> None:
+    app = Application(features=[Feature(name="video", routers=[trackers])])
+    assert app.integrations == ()
+    with pytest.raises(FeatureConfigurationError, match="Add WebRTC"):
+        app.build()
+
+
+def test_features_share_one_explicit_integration() -> None:
     calls = Router(namespace="calls")
 
     @calls.webrtc("/voice", audio=Duplex())
@@ -65,25 +71,27 @@ def test_features_share_one_default_integration() -> None:
         yield peer
 
     composition = Application(
+        integrations=[WebRTC()],
         features=[
             Feature(name="trackers", routers=[trackers]),
             Feature(name="calls", routers=[calls]),
-        ]
+        ],
     )
-    assert composition.all_integrations == (WebRTC(),)
+    assert composition.integrations == (WebRTC(),)
 
 
-def test_for_test_can_disable_automatic_signaling() -> None:
+def test_for_test_can_disable_signaling() -> None:
     feature = Feature(name="trackers", routers=[trackers])
-    isolated = Application(features=[feature]).for_test(
-        features=["trackers"], webrtc=None
+    isolated = Application(integrations=[WebRTC()], features=[feature]).for_test(
+        features=["trackers"], integrations=[]
     )
-    assert isolated.all_integrations == ()
+    assert isolated.integrations == ()
     assert isolated.features[0].all_integrations == ()
 
 
 def test_root_router_cannot_declare_webrtc_sessions() -> None:
     production = Application(
+        integrations=[WebRTC()],
         features=[Feature(name="other", routers=[Router()])],
         router_factory=viewers,
     )
@@ -95,10 +103,11 @@ def test_session_names_must_be_unique_across_features() -> None:
     other = Router()
     other.webrtc("/second")(no_viewers)
     production = Application(
+        integrations=[WebRTC()],
         features=[
             Feature(name="one", routers=[viewers()]),
             Feature(name="two", routers=[other]),
-        ]
+        ],
     )
     with pytest.raises(
         FeatureConfigurationError, match="Duplicate WebRTC session name"
@@ -116,9 +125,9 @@ def test_invalid_session_name_fails_at_declaration(name: str) -> None:
 def test_session_name_accepts_the_names_of_other_transports(name: str) -> None:
     router = Router(namespace="cameras")
     router.webrtc("/live", name=name)(no_viewers)
-    app = Application(features=[Feature(name="cameras", routers=[router])]).build(
-        FastAPI()
-    )
+    app = Application(
+        integrations=[WebRTC()], features=[Feature(name="cameras", routers=[router])]
+    ).build(FastAPI())
     (feature,) = inspect_app(app).features
     (operation,) = feature.websocket_operations
     assert operation.operation_id == f"cameras.{name}"
@@ -126,13 +135,13 @@ def test_session_name_accepts_the_names_of_other_transports(name: str) -> None:
 
 def test_missing_peer_dependency_fails_at_build_time() -> None:
     feature = Feature(name="trackers", routers=[trackers])
-    report = Application(features=[feature]).check(FastAPI())
+    report = Application(integrations=[WebRTC()], features=[feature]).check(FastAPI())
     assert [issue.code for issue in report.issues] == ["canon.providers.E004"]
     assert [check.name for check in report.checks if check.status == "failed"] == [
         "providers.webrtc:trackers:/trackers/{tracker_id}"
     ]
     with pytest.raises(FeatureConfigurationError, match=r"cannot inject.*Peer"):
-        Application(features=[feature]).build(FastAPI())
+        Application(integrations=[WebRTC()], features=[feature]).build(FastAPI())
 
 
 @pytest.mark.parametrize(
@@ -141,18 +150,20 @@ def test_missing_peer_dependency_fails_at_build_time() -> None:
         pytest.param(
             "gate or dependency",
             Application(
+                integrations=[WebRTC()],
                 features=[
                     Feature(
                         name="trackers",
                         routers=[viewers(secured=True)],
                     )
-                ]
+                ],
             ),
             id="gate",
         ),
         pytest.param(
             "gate or dependency",
             Application(
+                integrations=[WebRTC()],
                 router_factory=lambda: Router(requires=trusted),
                 features=[
                     Feature(
@@ -172,7 +183,7 @@ def test_missing_peer_dependency_fails_at_build_time() -> None:
                         routers=[viewers()],
                     )
                 ],
-                webrtc=WebRTC(ice_servers=issue_servers),
+                integrations=[WebRTC(ice_servers=issue_servers)],
             ),
             id="ice-provider",
         ),
@@ -201,7 +212,9 @@ def test_signaling_cannot_shadow_existing_websocket(prefix: str) -> None:
         await socket.close()
 
     feature = Feature(name="viewers", routers=[trackers])
-    composition = Application(prefix=prefix, features=[feature])
+    composition = Application(
+        integrations=[WebRTC()], prefix=prefix, features=[feature]
+    )
     with pytest.raises(FeatureConfigurationError, match="Duplicate WebSocket path"):
         composition.build(app)
 
@@ -216,7 +229,7 @@ def test_inherited_error_must_fit_a_close_reason() -> None:
     parent = Router(raises=[busy], include=[viewers()])
     feature = Feature(name="trackers", routers=[parent])
     with pytest.raises(FeatureConfigurationError, match="123"):
-        Application(features=[feature]).build(FastAPI())
+        Application(integrations=[WebRTC()], features=[feature]).build(FastAPI())
 
 
 @pytest.mark.parametrize("seconds", [0, float("inf"), float("nan")])
@@ -232,7 +245,7 @@ def test_failed_provider_graph_skips_the_session_check() -> None:
             return "unused"
 
     feature = Feature(name="trackers", routers=[viewers()], providers=[Broken])
-    report = Application(features=[feature]).check(FastAPI())
+    report = Application(integrations=[WebRTC()], features=[feature]).check(FastAPI())
     assert [issue.code for issue in report.issues] == ["canon.providers.E001"]
     assert {check.name: check.status for check in report.checks}[
         "providers.webrtc:trackers:/view"

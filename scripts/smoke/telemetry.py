@@ -12,7 +12,7 @@ def _main() -> None:
 
 
 def _resource_telemetry_check(selected: set[str]) -> None:
-    from fastapi_canon.integrations import Telemetry
+    from fastapi_canon.integrations.opentelemetry import Telemetry
 
     if "--httpx" in selected:
         import httpx
@@ -55,7 +55,7 @@ def _observation_check(*, enabled: bool) -> None:
     from dishka.integrations.fastapi import inject
 
     from fastapi_canon import Application, Feature, Router
-    from fastapi_canon.integrations import Instrumentation, Telemetry
+    from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
 
     global_provider = None
     if enabled:
@@ -91,10 +91,10 @@ def _observation_check(*, enabled: bool) -> None:
                 name="observed",
                 providers=[Dependencies],
                 routers=[router],
-                instrumentation=[Instrumentation(port=Ping)],
+                integrations=[Instrumentation(port=Ping)],
             ),
         ),
-        telemetry=Telemetry() if enabled else Telemetry.disabled(),
+        integrations=[Telemetry() if enabled else Telemetry.disabled()],
     ).build(FastAPI())
     with TestClient(app) as client:
         assert client.get("/observed").json() == "pong"

@@ -1,7 +1,7 @@
 import pytest
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import Mcp
+from fastapi_canon.integrations.mcp import Mcp
 
 
 @pytest.mark.parametrize(

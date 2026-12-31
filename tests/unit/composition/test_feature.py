@@ -24,6 +24,7 @@ from fastapi_canon import (
 )
 from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integrations.logging import AccessLog
 
 
 def test_feature_copies_inputs_and_is_frozen() -> None:
@@ -634,12 +635,12 @@ def test_replace_changes_composition_field_and_keeps_overrides() -> None:
     override = Provider()
     composition = Application(features=[feature]).override(override)
 
-    changed = replace(composition, request_logging=True)
+    changed = replace(composition, integrations=(AccessLog(),))
 
-    assert changed.request_logging is True
+    assert isinstance(changed.integrations[0], AccessLog)
     assert changed.features == (feature,)
     assert changed.overrides == (override,)
-    assert composition.request_logging is False
+    assert composition.integrations == ()
 
 
 def test_shared_error_definition_is_registered_once_across_features() -> None:
