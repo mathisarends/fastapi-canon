@@ -923,6 +923,9 @@ def test_split_router_and_provider_advice(tmp_path: Path) -> None:
         native = APIRouter()
         jobs = Router(include=[native])
         job_background = Background(source=work)
+        class Repo: pass
+        class Jobs:
+            def __init__(self, repo: Repo) -> None: pass
         class JobProvider(Provider):
             @provide
             def jobs(self, repo: Repo) -> Jobs:
@@ -940,3 +943,107 @@ def test_split_router_and_provider_advice(tmp_path: Path) -> None:
         "naming/background-name",
         "injection/prefer-static-provider",
     }
+
+
+def test_static_provider_requires_a_known_constructor_without_hidden_options(
+    tmp_path: Path,
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "infrastructure/provider.py": """
+            from pathlib import Path
+            from dishka import Provider, provide
+            from pydantic_settings import BaseSettings
+            from external import Client
+
+            class Store:
+                def __init__(self, path: Path | None = None) -> None: pass
+
+            class Settings(BaseSettings): pass
+
+            class JobProvider(Provider):
+                @provide
+                def store(self) -> Store:
+                    return Store()
+
+                @provide
+                def settings(self) -> Settings:
+                    return Settings()
+
+                @provide
+                def client(self) -> Client:
+                    return Client()
+            """
+        },
+        "injection/prefer-static-provider",
+    )
+    assert report.diagnostics == ()
+
+
+@pytest.mark.parametrize(
+    "parameters",
+    [
+        "repo: Repo, *, limit: int = 10",
+        "repo: Repo, *args: int",
+        "repo: Repo, **kwargs: int",
+        "repo: Repo | None",
+        "repo",
+    ],
+)
+def test_static_provider_requires_matching_constructor_dependencies(
+    tmp_path: Path, parameters: str
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "infrastructure/provider.py": f"""
+            from dishka import Provider, provide
+
+            class Repo: pass
+            class Jobs:
+                def __init__(self, {parameters}) -> None: pass
+
+            class JobProvider(Provider):
+                @provide
+                def jobs(self, repo: Repo) -> Jobs:
+                    return Jobs(repo)
+            """
+        },
+        "injection/prefer-static-provider",
+    )
+    assert report.diagnostics == ()
+
+
+def test_static_provider_follows_imported_constructor_and_dependency_aliases(
+    tmp_path: Path,
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "application/service.py": """
+            class Repo: pass
+            class Service:
+                def __init__(self, repository: Repo, limit: int = 10) -> None: pass
+
+            class Jobs(Service): pass
+            """,
+            "infrastructure/provider.py": """
+            from dishka import Provider, provide
+            from ..application.service import Jobs, Repo as Repository
+
+            class JobProvider(Provider):
+                @provide
+                def jobs(self, repo: Repository, limit: int) -> Jobs:
+                    return Jobs(repo, limit)
+
+                @provide
+                def limited(self, repo: Repository) -> Jobs:
+                    return Jobs(repo)
+            """,
+        },
+        "injection/prefer-static-provider",
+    )
+    (finding,) = report.diagnostics
+    assert finding.code == "injection/prefer-static-provider"
+    assert "registering jobs" in finding.message

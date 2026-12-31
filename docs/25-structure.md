@@ -50,6 +50,7 @@ select = ["ALL"]
 | --- | --- |
 | `errors/mapping-namespace` | `from . import errors` and `raises=[errors.NOT_FOUND]` |
 | `errors/prefer-error-preset` | `NotFound(JobMissing)` for 404 or `Conflict(JobTaken, code="duplicate_job")` for 409. See [all presets](02-errors.md#define-an-error). |
+| `injection/prefer-static-provider` | Use `store = provide(Store)` only when the factory forwards every constructor dependency, including parameters with defaults. |
 | `routing/mcp-binding` | `mcp = router.mcp` and `@mcp.tool()` |
 | `redundancy/response-class` | `@router.get("/")` when `JSONResponse` is the default |
 | `redundancy/operation-id` | `@router.get("/", name="list")` for `jobs.list` on `Router(namespace="jobs")` |
