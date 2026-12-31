@@ -24,7 +24,6 @@ The `lint` gate checks the documentation, the policy files, Ruff and Smelt.
 | A chain of `isinstance` checks | `match` |
 | `except Exception:` | The same with `# noqa: BLE001 -- reason` |
 | Comments and docstrings | A better name. Only protocols and abstract classes have docstrings. |
-| A plain FastAPI route | One with `operation_id`, `status_code` and `response_model` |
 | `asyncio.sleep()` in a test | A bounded wait for an event |
 | An unnamed container case | `pytest.param(..., id="blank-reason")` |
 
@@ -37,8 +36,9 @@ Show code. Describe the current checkout, never its history.
 | 250 words of prose | Each page in `docs/`. Code and tables are free. | `check_documentation.py` |
 | 20 words | Each table cell in `docs/` | `check_documentation.py` |
 | No commits or CI runs | `docs/` | `check_documentation.py` |
-| 50 words | Each paragraph and list item | Smelt and `check_documentation.py` |
-| Total words | Every Markdown file | `docs.budgets` in `smelt.yml` |
+| 50 words | Each paragraph and list item | `check_documentation.py` |
+| Total words without code | Every Markdown file | `docs.prose_budgets` in `smelt.yml` |
+| Listed files only | Every Markdown file | `docs.allow` in `smelt.yml` |
 
 Cut text to meet a limit. Never raise it. A new page covers a new capability, and its name
 says which one.
@@ -51,13 +51,14 @@ broad exclusions or weaker rules. Every suppression and test skip needs a reason
 ## Upgrade Smelt
 
 1. Pin `smelt-cli` in `pyproject.toml` and run `uv lock`.
-2. Follow the [Smelt upgrade guide](https://github.com/mathisarends/smelt/blob/v0.41.0/docs/upgrading.md).
+2. Follow the [Smelt upgrade guide](https://github.com/mathisarends/smelt/blob/v0.42.0/docs/upgrading.md).
 3. Refresh the managed files and remove settings that repeat the policy:
 
 ```console
 uv run --frozen smelt policy sync
+uv run --frozen smelt config migrate --write
 uv run --frozen smelt skill install --force
-uv run --frozen smelt policy show
+uv run --frozen smelt policy check --active
 ```
 
 Never edit `.smelt/base.yml` or `.agents/skills/smelt` by hand. Keep Canon's rules in

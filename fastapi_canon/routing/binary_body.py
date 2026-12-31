@@ -46,7 +46,7 @@ def require_body_limit(
     )
 
 
-# smelt: ignore-next[typing/untyped-dict-return] -- FastAPI openapi_extra fragment
+# smelt: ignore[typing/untyped-dict-return] -- FastAPI openapi_extra fragment
 def binary_body_openapi(
     path: str, extra: dict[str, Any] | None, media_type: str
 ) -> dict[str, Any]:

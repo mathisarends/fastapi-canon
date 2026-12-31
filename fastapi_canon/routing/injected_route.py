@@ -370,7 +370,7 @@ def _request_container(request: Request) -> AsyncContainer:
 
 class _EndpointSignature(NamedTuple):
     signature: inspect.Signature
-    # smelt: ignore-next[typing/untyped-dict-field] -- get_type_hints result
+    # smelt: ignore[typing/untyped-dict-field] -- get_type_hints result
     hints: dict[str, Any]
     source: Callable[..., Any]
 

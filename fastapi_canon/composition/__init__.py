@@ -1,4 +1,4 @@
-# smelt: ignore-next[api/foreign-reexport] -- the composition layer assembles routers
+# smelt: ignore[api/foreign-reexport] -- the composition layer assembles routers
 from fastapi_canon.routing.api_router import Router
 
 from .application import Application

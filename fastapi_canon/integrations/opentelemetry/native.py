@@ -182,7 +182,7 @@ class _ServerTracer(trace.Tracer):
     def __init__(self, tracer: trace.Tracer) -> None:
         self.tracer = tracer
 
-    # smelt: ignore-next[typing/implicit-keyword-contract] -- OpenTelemetry Tracer.start_span signature
+    # smelt: ignore[typing/implicit-keyword-contract] -- OpenTelemetry Tracer.start_span signature
     def start_span(self, *args: Any, **kwargs: Any) -> Span:
         kind = kwargs.get("kind", args[2] if len(args) > 2 else SpanKind.INTERNAL)
         if kind == SpanKind.SERVER and kwargs.get("attributes"):

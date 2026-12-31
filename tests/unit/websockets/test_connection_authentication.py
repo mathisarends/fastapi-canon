@@ -23,7 +23,7 @@ def test_authentication_rejects_before_accept(headers, status):
 
 
 def test_authenticated_calls_and_expiry(expiry_clock):
-    # smelt: ignore-next[tests/nondeterministic-data] -- logins expire by wall clock
+    # smelt: ignore[tests/nondeterministic-data] -- logins expire by wall clock
     expiry = time.time() + 3600
     app = create_app()
     with TestClient(app) as client:

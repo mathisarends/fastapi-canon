@@ -44,11 +44,11 @@ class WebSocketContract:
     protocol: ServiceProtocol
     title: str
     description: str = "Typed JSON-RPC API."
-    # smelt: ignore-next[typing/untyped-dict-field] -- public, callers may add keys
+    # smelt: ignore[typing/untyped-dict-field] -- public, callers may add keys
     connections: tuple[Mapping[str, Any], ...] = ()
-    # smelt: ignore-next[typing/untyped-dict-field] -- public, callers may add keys
+    # smelt: ignore[typing/untyped-dict-field] -- public, callers may add keys
     binary_streams: tuple[Mapping[str, Any], ...] = ()
-    # smelt: ignore-next[typing/untyped-dict-field] -- public, callers may add keys
+    # smelt: ignore[typing/untyped-dict-field] -- public, callers may add keys
     sockets: tuple[Mapping[str, Any], ...] = ()
     registry: ErrorCatalog | None = field(default=None, repr=False, compare=False)
     input_types: Mapping[InputKey, Any] = field(default_factory=dict, repr=False)
@@ -58,7 +58,7 @@ class WebSocketContract:
             raise ProtocolDefinitionError("WebSocket contract title cannot be empty")
         self._freeze_documents()
 
-    # smelt: ignore-next[typing/untyped-dict-return] -- public OpenRPC document
+    # smelt: ignore[typing/untyped-dict-return] -- public OpenRPC document
     def to_openrpc(self) -> dict[str, Any]:
 
         return render_openrpc(

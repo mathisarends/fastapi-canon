@@ -49,7 +49,7 @@ class TargetConfig:
     allow_diagnostics: Path | None = None
     include_operations: tuple[str, ...] | None = None
     bindings: tuple[str, ...] = ()
-    # smelt: ignore-next[typing/untyped-dict-field] -- keys each generator declares
+    # smelt: ignore[typing/untyped-dict-field] -- keys each generator declares
     options: Mapping[str, Any] = field(default_factory=dict)
 
     @property

@@ -90,7 +90,7 @@ def _protocol_schemas(schemas: Iterable[object]) -> tuple[str, ...]:
     return uris
 
 
-# smelt: ignore-next[typing/prefer-inline-type-parameters] -- defaults need Python 3.13
+# smelt: ignore[typing/prefer-inline-type-parameters] -- defaults need Python 3.13
 class Socket(Generic[_IncomingT, _OutgoingT]):
     __slots__ = (
         "_activity",

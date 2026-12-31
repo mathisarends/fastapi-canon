@@ -433,7 +433,7 @@ def test_validation_records_the_workflow_run(
     )
 
 
-# smelt: ignore-next[tests/excess-patches] -- replaces the artifacts and the PyPI request
+# smelt: ignore[tests/excess-patches] -- replaces the artifacts and the PyPI request
 def test_verified_artifacts_decide_the_publication_state(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

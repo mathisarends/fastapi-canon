@@ -743,7 +743,7 @@ class _ParamsModel(NamedTuple):
 
 
 class _SplitParameters(NamedTuple):
-    # smelt: ignore-next[typing/untyped-dict-field] -- get_type_hints result
+    # smelt: ignore[typing/untyped-dict-field] -- get_type_hints result
     hints: dict[str, Any]
     injected: tuple[InjectedParameter, ...]
     wire: list[inspect.Parameter]

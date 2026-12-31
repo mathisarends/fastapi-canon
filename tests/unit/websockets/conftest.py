@@ -143,7 +143,7 @@ def expiry_clock(monkeypatch):
         timers.put_nowait(timer)
         return timer
 
-    # smelt: ignore-next[tests/private-access] -- fires expiry on demand
+    # smelt: ignore[tests/private-access] -- fires expiry on demand
     monkeypatch.setattr(connection_module, "_schedule_expiry", schedule)
     return timers
 

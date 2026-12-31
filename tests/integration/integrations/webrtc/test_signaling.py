@@ -394,7 +394,7 @@ async def test_connected_viewer_cannot_outlive_its_credentials() -> None:
 
     @authenticated(
         denied=Error(error=Denied, status=401, code="not_signed_in"),
-        # smelt: ignore-next[tests/nondeterministic-data] -- The live socket must expire after admission and within the test deadline.
+        # smelt: ignore[tests/nondeterministic-data] -- The live socket must expire after admission and within the test deadline.
         expires_at=lambda user: time() + 2,
     )
     async def temporary_access() -> User:

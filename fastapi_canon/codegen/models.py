@@ -338,7 +338,7 @@ def _shape(schema: Any) -> Any:
     return result
 
 
-# smelt: ignore-next[typing/untyped-dict-return] -- JSON Schema nodes
+# smelt: ignore[typing/untyped-dict-return] -- JSON Schema nodes
 def _objects(value: Any) -> Iterator[dict[str, Any]]:
     pending = [value]
     while pending:
