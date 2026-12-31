@@ -108,7 +108,8 @@ def _check(args: argparse.Namespace) -> int:
         status = max(
             status,
             report.status(
-                args.fail_on or policy.fail_on, complete=args.require_complete
+                args.fail_on or policy.fail_on,
+                complete=args.require_complete or policy.require_complete,
             ),
         )
         if args.format == "json":

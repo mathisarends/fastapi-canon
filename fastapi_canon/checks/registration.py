@@ -2,6 +2,7 @@ import ast
 from collections.abc import Collection, Iterator, Mapping, Sequence
 
 from .inventory import APPLICATIONS, FEATURES, ROUTERS, Declaration, Module, Problem
+from .syntax import is_dotted
 
 _ARGUMENTS = {
     "features": "feature",
@@ -84,10 +85,20 @@ class Registrations:
                         self._unknown(module, key, kw.lineno, scope=scope)
                 elif kw.arg in keywords:
                     kind = _ARGUMENTS[kw.arg]
-                    if not self._sequence(module, kw.value, kind):
-                        self._unknown(module, kw.arg, kw.lineno, scope=scope)
+                    if reason := self._sequence(module, kw.value, kind):
+                        self._unknown(
+                            module, kw.arg, kw.lineno, scope=scope, reason=reason
+                        )
 
-    def _unknown(self, module: Module, key: str, line: int, *, scope: str) -> None:
+    def _unknown(
+        self,
+        module: Module,
+        key: str,
+        line: int,
+        *,
+        scope: str,
+        reason: str = "Use a list or tuple.",
+    ) -> None:
         kind = _ARGUMENTS[key]
         if _code(kind) not in self._enabled:
             return
@@ -96,34 +107,39 @@ class Registrations:
             module.problem(
                 "incomplete",
                 line,
-                f"Cannot determine {key}= statically. Use a list or tuple.",
+                f"Cannot determine {key}= statically. {reason}",
             )
         )
 
-    def _sequence(self, module: Module, value: ast.expr, kind: str) -> bool:
+    def _sequence(self, module: Module, value: ast.expr, kind: str) -> str | None:
         scope, node = module.source.value(value, module.name)
+        if isinstance(node, ast.Constant) and node.value is None:
+            return None
         if not isinstance(node, ast.Tuple | ast.List):
-            return isinstance(node, ast.Constant) and node.value is None
+            return "Use a list or tuple."
         source = Module(scope, module.source, module.policy)
-        for owner, item in _expanded(source, node.elts):
+        for index, (owner, item) in enumerate(_expanded(source, node.elts), start=1):
             if kind == "model":
                 if not self._integration(owner, item):
-                    return False
+                    return f"Cannot resolve integration {index}."
                 continue
             target = item.func if isinstance(item, ast.Call) else item
             resolved = owner.resolve(target)
-            if not resolved:
-                return False
-            if (
+            if not resolved or (
                 isinstance(item, ast.Call)
                 and kind != "provider"
                 and not any(
                     resolved in constructors for constructors in _TARGETS.values()
                 )
             ):
-                return False
+                entry = f"entry {index}"
+                if isinstance(item, ast.Call) and is_dotted(target):
+                    entry = f"{ast.unparse(target)}(...)"
+                if kind == "feature":
+                    return f"Replace {entry} with a module-level Feature."
+                return f"Cannot resolve {entry}."
             self._used.setdefault(kind, set()).add(resolved)
-        return True
+        return None
 
     def _integration(self, module: Module, item: ast.expr) -> bool:
         scope, part = module.source.value(item, module.name)

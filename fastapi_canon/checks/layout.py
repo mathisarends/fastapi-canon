@@ -70,6 +70,7 @@ def _directories(folder: Path, policy: Policy) -> Iterator[Problem]:
             not child.is_dir()
             or not child.name.isidentifier()
             or child.name == "__pycache__"
+            or _only_cache(child)
         ):
             continue
         if child.name not in policy.layers.values():
@@ -86,13 +87,19 @@ def _directories(folder: Path, policy: Policy) -> Iterator[Problem]:
             )
         for stem, package in PACKAGES.items():
             path = child / f"{stem}.py"
-            if path.is_file() and (child / package).is_dir():
+            package_dir = child / package
+            if path.is_file() and package_dir.is_dir() and not _only_cache(package_dir):
                 yield Problem(
                     "layout/module-package-conflict",
                     path,
                     1,
                     f"Choose {stem}.py or {package}/, not both.",
                 )
+
+
+def _only_cache(folder: Path) -> bool:
+    cache = folder / "__pycache__"
+    return cache.is_dir() and all(entry == cache for entry in folder.iterdir())
 
 
 def check_layout(

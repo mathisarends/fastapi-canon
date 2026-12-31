@@ -14,7 +14,14 @@ from fastapi_canon.configuration import (
 )
 from fastapi_canon.errors import ConfigurationError
 
-from .options import THRESHOLDS, Threshold, check_keys, string_list, threshold
+from .options import (
+    THRESHOLDS,
+    Threshold,
+    check_keys,
+    require_complete,
+    string_list,
+    threshold,
+)
 from .policy import Policy, read_policy
 
 if TYPE_CHECKING:
@@ -125,7 +132,7 @@ def _load(path: Path, override: str | None) -> ApplicationConfig:
         else CompositionCheckConfig(
             app=app,
             workers=workers,
-            require_complete=_flag(composition, "require-complete", path),
+            require_complete=require_complete(composition, path),
             require_installed=tuple(required) if app == configured else (),
             fail_on_warning=fail_on == "warning",
         )
@@ -158,7 +165,7 @@ def _errors(value: object, path: Path) -> ErrorCheckConfig:
             value.get("reference-roots", []), "reference-roots", path
         ),
         fail_on=threshold(value, "errors", path, allowed=THRESHOLDS),
-        require_complete=_flag(value, "require-complete", path),
+        require_complete=require_complete(value, path),
         reviewed=_reviewed(value.get("reviewed", []), path),
     )
 
@@ -215,11 +222,4 @@ def _text(value: object, key: str, path: Path) -> str:
         raise ConfigurationError(
             f"{path}: checks.errors.reviewed.{key} must be a nonempty string"
         )
-    return value
-
-
-def _flag(table: dict[str, object], key: str, path: Path) -> bool:
-    value = table.get(key, False)
-    if type(value) is not bool:
-        raise ConfigurationError(f"{path}: {key} must be a boolean")
     return value

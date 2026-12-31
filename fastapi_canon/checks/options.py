@@ -30,6 +30,13 @@ def string_list(value: object, key: str, path: Path) -> list[str]:
     return names
 
 
+def require_complete(table: dict[str, object], path: Path) -> bool:
+    value = table.get("require-complete", False)
+    if type(value) is not bool:
+        raise ConfigurationError(f"{path}: require-complete must be a boolean")
+    return value
+
+
 def threshold(
     table: dict[str, object],
     check: str,

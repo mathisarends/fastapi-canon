@@ -28,6 +28,19 @@ def test_all_uses_each_rules_default_severity(tmp_path: Path) -> None:
     }
 
 
+def test_layers_with_only_bytecode_are_ignored(tmp_path: Path) -> None:
+    files = {
+        "feature.py": _FEATURE,
+        "domain/__pycache__/jobs.pyc": "",
+        "old/__pycache__/jobs.pyc": "",
+        "application/service.py": "",
+        "application/services/__pycache__/jobs.pyc": "",
+    }
+    assert _scan(tmp_path, files, "layout").diagnostics == ()
+    report = _scan(tmp_path, {"domain/__init__.py": ""}, "layout")
+    assert [item.code for item in report.diagnostics] == ["layout/empty-layer"]
+
+
 @pytest.mark.parametrize("split", [False, True])
 def test_services_can_share_a_module_or_split_by_responsibility(
     tmp_path: Path, split: bool
@@ -924,6 +937,23 @@ def test_router_ancestors_respect_direct_and_nested_mounts(tmp_path: Path) -> No
         )
         report = _scan(tmp_path, {"presentation/parent.py": nested}, "redundancy/gate")
         assert report.diagnostics == ()
+
+
+def test_incomplete_feature_list_identifies_the_factory(tmp_path: Path) -> None:
+    (tmp_path / "main.py").write_text(
+        "from fastapi_canon import Application\n"
+        "from app.features.jobs.feature import feature as jobs\n"
+        "from shared import platform\n"
+        "app = Application(features=[jobs, platform('key')])",
+        encoding="utf-8",
+    )
+    report = _scan(tmp_path, {"feature.py": _FEATURE}, "composition")
+    assert report.diagnostics == ()
+    (finding,) = report.incomplete
+    assert "features=" in finding.message
+    assert "platform(...)" in finding.message
+    assert "module-level Feature" in finding.message
+    assert "key" not in finding.message
 
 
 def test_dynamic_application_without_feature_modules_is_still_incomplete(
