@@ -20,7 +20,17 @@ def test_clients_match_the_live_contract(socket_clients: Path, name: str) -> Non
 def test_generated_clients_pass_strict_mypy(socket_clients: Path) -> None:
     roots = [str(path) for path in socket_clients.glob("*/python")]
     result = subprocess.run(
-        [sys.executable, "-m", "mypy", "--strict", "--explicit-package-bases", *roots],
+        [
+            sys.executable,
+            "-m",
+            "mypy",
+            "--config-file",
+            Path(__file__).resolve().parents[4] / "pyproject.toml",
+            "--strict",
+            "--explicit-package-bases",
+            *roots,
+        ],
+        cwd=socket_clients,
         env={**os.environ, "MYPYPATH": os.pathsep.join(roots)},
         capture_output=True,
         text=True,
