@@ -25,6 +25,9 @@ fn committed_inputs_are_checked_again_in_the_same_worker() {
             "VIRTUAL_ENV",
             std::env::current_dir().unwrap().join(".venv"),
         );
+    #[cfg(windows)]
+    let first = run_with_inherited_handle(&mut hook, &root.join("runner.lock"));
+    #[cfg(not(windows))]
     let first = hook.output().unwrap();
     assert!(first.status.success(), "{first:?}");
     let sessions = cache.path().join("fastapi-canon/structure-v1");
@@ -73,4 +76,29 @@ fn committed_inputs_are_checked_again_in_the_same_worker() {
         String::from_utf8_lossy(&direct.stdout).trim(),
         String::from_utf8_lossy(&empty.stdout).trim()
     );
+}
+
+#[cfg(windows)]
+fn run_with_inherited_handle(hook: &mut Command, path: &std::path::Path) -> std::process::Output {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
+    let lock = fs::File::options()
+        .write(true)
+        .create_new(true)
+        .share_mode(0)
+        .open(path)
+        .unwrap();
+    // SAFETY: the test owns this handle until after the hook exits.
+    let changed = unsafe {
+        SetHandleInformation(
+            lock.as_raw_handle(),
+            HANDLE_FLAG_INHERIT,
+            HANDLE_FLAG_INHERIT,
+        )
+    };
+    assert_ne!(changed, 0);
+    let output = hook.output().unwrap();
+    drop(lock);
+    fs::File::open(path).expect("the background worker retained the runner's handle");
+    output
 }

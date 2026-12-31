@@ -121,20 +121,7 @@ fn request(path: &Path) -> io::Result<Report> {
 }
 
 #[cfg(windows)]
-fn detach_pipes(command: &mut Command) {
-    use std::os::windows::{io::AsRawHandle, process::CommandExt};
-    use windows_sys::Win32::Foundation::{HANDLE_FLAG_INHERIT, SetHandleInformation};
-    // Rust can pass the original pipe handles to the worker even with null stdio.
-    // SAFETY: the standard streams remain open and only inheritance is changed.
-    for handle in [
-        io::stdin().as_raw_handle(),
-        io::stdout().as_raw_handle(),
-        io::stderr().as_raw_handle(),
-    ] {
-        unsafe { SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0) };
-    }
-    command.creation_flags(0x08000000); // CREATE_NO_WINDOW
-}
+mod windows;
 
 fn check(python: &Path, args: &[OsString]) -> io::Result<Report> {
     let path = session(python, args)?;
@@ -142,9 +129,7 @@ fn check(python: &Path, args: &[OsString]) -> io::Result<Report> {
         return Ok(result);
     }
     let mut command = Command::new(python);
-    #[cfg(windows)]
-    detach_pipes(&mut command);
-    let mut child = command
+    command
         .args(["-I", "-m", "fastapi_canon.cli.hook"])
         .arg(&path)
         .arg(env::current_dir()?)
@@ -152,8 +137,11 @@ fn check(python: &Path, args: &[OsString]) -> io::Result<Report> {
         .current_dir(path.parent().unwrap())
         .stdin(Stdio::null())
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()?;
+        .stderr(Stdio::null());
+    #[cfg(windows)]
+    let mut child = windows::spawn(&command)?;
+    #[cfg(not(windows))]
+    let mut child = command.spawn()?;
     let deadline = Instant::now() + STARTUP;
     while Instant::now() < deadline && child.try_wait()?.is_none() {
         if path.is_file()
@@ -164,6 +152,7 @@ fn check(python: &Path, args: &[OsString]) -> io::Result<Report> {
         thread::sleep(Duration::from_millis(10));
     }
     let _ = child.kill();
+    #[cfg(not(windows))]
     let _ = child.wait();
     Err(io::Error::other("could not start hook worker"))
 }
