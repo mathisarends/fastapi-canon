@@ -28,79 +28,35 @@ architecture:
     - app.main
     - app.telemetry_demo
   layer_root: fastapi_canon
+  layer_access: inherited
   layers:
-    facade: [values, responses, adapters, routing, extension, logging, composition, contracts, sse, websocket]
-    tooling: [
-      facade, values, responses, adapters, routing, extension, logging, composition, contracts,
-      integration-config, sse, websocket, telemetry, generation, cli, analysis, persistence, mcp,
-      settings,
-    ]
+    facade: [contracts]
+    tooling: [facade, integration-config, cli]
     values: []
     responses: [values]
-    adapters: [values, responses]
-    routing: [values, responses, adapters]
+    adapters: [responses]
+    routing: [adapters]
     extension: [values]
     logging: [values]
-    composition: [values, responses, adapters, routing, extension, logging, sse, websocket]
+    composition: [logging, sse, websocket]
     analysis: [values]
-    persistence: [values, responses, adapters, routing, extension, logging, composition, telemetry, websocket, mcp]
-    settings: [values, logging]
-    integration-config: [
-      values, responses, adapters, routing, extension, logging, composition, persistence, telemetry,
-      websocket, mcp, sse, settings,
-    ]
-    mcp: [values, responses, adapters, routing, extension]
-    sse: [values, responses, adapters, routing, extension]
-    websocket: [values, responses, adapters, routing, extension]
-    telemetry: [values, responses, adapters, routing, extension, websocket]
-    generation:
-      - values
-      - responses
-      - adapters
-      - routing
-      - extension
-      - sse
-      - websocket
-      - logging
-      - composition
-      - contracts
-      - telemetry
-      - analysis
-      - persistence
-      - mcp
-    cli:
-      - values
-      - responses
-      - adapters
-      - routing
-      - extension
-      - sse
-      - websocket
-      - logging
-      - composition
-      - contracts
-      - generation
-      - telemetry
-      - analysis
-      - persistence
-      - mcp
-    contracts: [values, responses, adapters, routing, extension, logging, composition, sse, websocket]
+    persistence: [logging, telemetry, mcp]
+    settings: [logging]
+    integration-config: [composition, persistence, settings]
+    mcp: [routing, extension]
+    sse: [routing, extension]
+    websocket: [routing, extension]
+    telemetry: [websocket]
+    generation: [contracts, analysis, persistence]
+    cli: [generation]
+    contracts: [composition]
     reference-domain: []
     reference-application: []
     authentication-application: [reference-application]
     tasks-application: [reference-application, reference-domain]
-    reference-infrastructure: [reference-domain, reference-application, authentication-application, tasks-application]
-    reference-presentation: [
-      facade, reference-domain, reference-application, authentication-application,
-      tasks-application, values, responses, adapters, routing, extension, logging, composition,
-      contracts, sse, websocket,
-    ]
-    reference-composition: [
-      facade, values, responses, adapters, routing, extension, logging, composition, contracts,
-      integration-config, telemetry, sse, websocket, persistence, mcp, reference-domain,
-      reference-application, authentication-application, tasks-application,
-      reference-infrastructure, reference-presentation,
-    ]
+    reference-infrastructure: [authentication-application, tasks-application]
+    reference-presentation: [facade, authentication-application, tasks-application]
+    reference-composition: [persistence, reference-infrastructure, reference-presentation]
   layer_modules:
     facade: [fastapi_canon]
     tooling:
