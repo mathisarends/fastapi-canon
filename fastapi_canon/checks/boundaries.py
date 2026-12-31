@@ -34,15 +34,12 @@ def check_imports(modules: Sequence[Module]) -> Iterator[Problem]:
         if not module.feature:
             continue
         edges = graph.setdefault(module.name, {})
-        for statement in module.body:
-            for node in ast.walk(statement):
-                if not isinstance(node, ast.Import | ast.ImportFrom):
-                    continue
-                for target, imported in _targets(module, node):
-                    owner = _owner(imported, indexed)
-                    if owner and owner != module.name:
-                        edges[owner] = node.lineno
-                    yield from _dependency(module, target, imported, line=node.lineno)
+        for node in module.source.syntax(module.name).facts.imports:
+            for target, imported in _targets(module, node):
+                owner = _owner(imported, indexed)
+                if owner and owner != module.name:
+                    edges[owner] = node.lineno
+                yield from _dependency(module, target, imported, line=node.lineno)
     yield from _cycles(graph, indexed)
 
 

@@ -236,22 +236,14 @@ def union_members(node: ast.expr) -> list[ast.expr]:
     return [node]
 
 
-def walk_scopes(tree: ast.Module) -> Iterator[tuple[ast.AST, ast.AST | None]]:
+def walk_scopes(tree: ast.AST) -> Iterator[tuple[ast.AST, ast.AST | None]]:
     pending: deque[tuple[ast.AST, ast.AST | None]] = deque([(tree, None)])
     while pending:
         node, owner = pending.popleft()
         yield node, owner
-        if owner is None and isinstance(
-            node,
-            ast.FunctionDef
-            | ast.AsyncFunctionDef
-            | ast.ClassDef
-            | ast.Lambda
-            | ast.ListComp
-            | ast.SetComp
-            | ast.DictComp
-            | ast.GeneratorExp,
-        ):
+        if isinstance(node, ast.Name | ast.Constant | ast.alias):
+            continue
+        if owner is None and isinstance(node, _SCOPES):
             owner = node
         pending.extend((child, owner) for child in ast.iter_child_nodes(node))
 

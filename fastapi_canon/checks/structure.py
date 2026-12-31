@@ -89,26 +89,26 @@ def _problems(
     modules: list[Module], policy: Policy, levels: Mapping[str, Threshold]
 ) -> Iterator[Problem]:
     groups = {RULES[code].group for code in levels}
-    if "layout" in groups or "architecture" in groups:
-        yield from check_packages(modules, policy)
+    declarations = {module.name: tuple(module.declarations()) for module in modules}
+    if groups.intersection({"layout", "architecture"}):
+        yield from check_packages(modules, policy, declarations)
     if "architecture" in groups:
         yield from check_imports(modules)
     registrations = Registrations(levels)
     registrations_enabled = "composition" in groups or "errors/unused-error" in levels
     if registrations_enabled:
-        for module in modules:
-            registrations.collect(module)
+        registrations.collect(modules, declarations)
         yield from registrations.incomplete
     for module in modules:
-        declarations = tuple(module.declarations())
+        items = declarations[module.name]
         if groups.intersection({"layout", "naming", "errors"}):
-            yield from check_layout(module, declarations)
+            yield from check_layout(module, items)
         if groups.intersection(
             {"routing", "injection", "redundancy", "errors", "naming"}
         ):
-            yield from check_handlers(module, declarations)
+            yield from check_handlers(module, items)
         if registrations_enabled:
-            yield from registrations.missing(module, declarations)
+            yield from registrations.missing(module, items)
 
 
 def _relative(path: Path, root: Path) -> str:

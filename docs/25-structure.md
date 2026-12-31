@@ -135,6 +135,24 @@ from fastapi_canon import Application
 app = Application(features=[jobs])
 ```
 
+## Run at commit time
+
+Install Canon in the project's `.venv` and select rules in `[checks.structure]`.
+Pre-commit builds the hook with Rust. Use the same revision for both.
+
+```yaml
+# .pre-commit-config.yml
+repos:
+  - repo: https://github.com/mathisarends/fastapi-canon
+    rev: <pinned-revision>
+    hooks:
+      - id: fastapi-canon-structure
+        args: [--require-complete]
+```
+
+The hook checks all roots, including unchanged modules. Its local worker exits after
+three idle minutes. Set `CI=1` to run once without a worker.
+
 ## Run in CI
 
 ```console

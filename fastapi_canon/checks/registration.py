@@ -1,8 +1,7 @@
 import ast
-from collections.abc import Collection, Iterator, Sequence
+from collections.abc import Collection, Iterator, Mapping, Sequence
 
 from .inventory import APPLICATIONS, FEATURES, ROUTERS, Declaration, Module, Problem
-from .syntax import is_dotted
 
 _ARGUMENTS = {
     "features": "feature",
@@ -28,22 +27,40 @@ _TARGETS = {"feature": FEATURES, "router": ROUTERS, "application": APPLICATIONS}
 class Registrations:
     def __init__(self, enabled: Collection[str]) -> None:
         self._enabled = enabled
+        self._composition = any(code.startswith("composition/") for code in enabled)
         self._used: dict[str, set[str]] = {}
         self._uncertain: dict[str, set[str]] = {}
         self.incomplete: list[Problem] = []
         self._application = False
 
-    def collect(self, module: Module) -> None:
-        for statement in module.body:
-            for node in ast.walk(statement):
-                if isinstance(node, ast.Call) and is_dotted(node.func):
-                    self._call(module, node)
-                if (
-                    "errors/unused-error" in self._enabled
-                    and isinstance(node, ast.Name | ast.Attribute)
-                    and isinstance(node.ctx, ast.Load)
-                ):
-                    self._used.setdefault("mapping", set()).add(module.resolve(node))
+    def collect(
+        self,
+        modules: Sequence[Module],
+        declarations: Mapping[str, Sequence[Declaration]],
+    ) -> None:
+        kinds: set[str] = set()
+        for module in modules:
+            if module.feature:
+                kinds.update(item.kind for item in declarations[module.name])
+        for module in modules:
+            self._collect(module, kinds)
+
+    def _collect(self, module: Module, kinds: set[str]) -> None:
+        parsed = module.source.syntax(module.name)
+        if "mapping" in kinds and "errors/unused-error" in self._enabled:
+            used = self._used.setdefault("mapping", set())
+            used.update(module.resolve(node) for node in parsed.facts.loads)
+        if not self._composition:
+            return
+        keywords = _ARGUMENTS if module.feature else _KEYWORDS["application"]
+        entries = not kinds.isdisjoint(_ENTRIES)
+        if not entries and not parsed.contains("**", *keywords):
+            return
+        for call in parsed.facts.calls:
+            if entries or any(
+                kw.arg is None or kw.arg in keywords for kw in call.keywords
+            ):
+                self._call(module, call)
 
     def _call(self, module: Module, node: ast.Call) -> None:
         constructor = module.resolve(node.func)
