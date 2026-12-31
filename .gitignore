@@ -17,6 +17,7 @@ coverage*.lcov
 htmlcov/
 
 build/
+/target/
 .wheel-venv/
 
 tests/fixtures/socket_apps/*/python/
