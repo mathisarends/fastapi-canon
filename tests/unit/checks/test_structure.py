@@ -847,6 +847,58 @@ def test_split_router_and_provider_advice(tmp_path: Path) -> None:
     }
 
 
+@pytest.mark.parametrize(
+    ("statement", "base"),
+    [
+        ("from pydantic_settings import BaseSettings", "BaseSettings"),
+        ("from pydantic_settings import BaseSettings as Env", "Env"),
+        ("import pydantic_settings as ps", "Mixin, ps.BaseSettings"),
+        ("from pydantic_settings.main import BaseSettings", "BaseSettings"),
+    ],
+)
+def test_settings_warns_only_on_direct_pydantic_bases(
+    tmp_path: Path, statement: str, base: str
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "infrastructure/settings.py": f"""
+            {statement}
+
+            class Mixin: pass
+            class Common({base}): pass
+            class Child(Common): pass
+            """
+        },
+        "settings",
+    )
+    (finding,) = report.diagnostics
+    assert finding.line == 5
+    assert finding.code == "settings/prefer-canon-settings"
+    assert finding.severity == "warning"
+    assert "fastapi_canon.integrations.settings.Settings" in finding.message
+
+
+def test_settings_accepts_canon_and_third_party_bases(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "infrastructure/settings.py": """
+            from fastapi_canon.integrations.settings import Settings
+            from pydantic_settings import SettingsConfigDict
+            from vendor import BaseSettings
+
+            class Database(Settings):
+                model_config = SettingsConfigDict(env_prefix="DATABASE_")
+
+            class Client(BaseSettings): pass
+            """
+        },
+        "settings/prefer-canon-settings",
+    )
+    assert report.diagnostics == ()
+
+
 def test_static_provider_requires_a_known_constructor_without_hidden_options(
     tmp_path: Path,
 ) -> None:

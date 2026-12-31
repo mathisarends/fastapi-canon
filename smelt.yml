@@ -54,7 +54,8 @@ architecture:
     reference-application: []
     authentication-application: [reference-application]
     tasks-application: [reference-application, reference-domain]
-    reference-infrastructure: [authentication-application, tasks-application]
+    reference-settings: [settings]
+    reference-infrastructure: [authentication-application, tasks-application, reference-settings]
     reference-presentation: [facade, authentication-application, tasks-application]
     reference-composition: [persistence, reference-infrastructure, reference-presentation]
   layer_modules:
@@ -117,8 +118,9 @@ architecture:
     reference-application: [app.application]
     authentication-application: [app.authentication.application]
     tasks-application: [app.features.tasks.application]
+    reference-settings: [app.settings, app.authentication.infrastructure.settings]
     reference-infrastructure: [
-      app.infrastructure, app.settings, app.authentication.infrastructure,
+      app.infrastructure, app.authentication.infrastructure,
       app.features.tasks.infrastructure,
     ]
     reference-presentation: [app.presentation, app.authentication.presentation, app.features.tasks.presentation]
@@ -177,6 +179,7 @@ architecture:
       - structlog
       - uvicorn
     contracts: [dishka, fastapi, starlette, pydantic, opentelemetry, pydantic_core, fastmcp, anyio, structlog]
+    reference-settings: [pydantic, pydantic_settings]
     reference-infrastructure: [dishka, pydantic, sqlalchemy, sqlmodel]
     reference-presentation: [
       fastapi, starlette, pydantic, pydantic_core, dishka, opentelemetry, anyio, fastmcp, structlog,
@@ -198,8 +201,6 @@ architecture:
       - structlog
     # FastAPI does not document its dependency graph. Other modules read a DependencyNode.
     fastapi_canon.dependency_graph: [fastapi.dependencies]
-    app.settings: [pydantic_settings]
-    app.authentication.infrastructure.settings: [pydantic_settings]
     fastapi_canon.routing.http: [typing_extensions]
     fastapi_canon.websockets.sockets: [typing_extensions]
   import_graph:

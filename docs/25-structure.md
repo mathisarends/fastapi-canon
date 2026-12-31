@@ -48,6 +48,7 @@ select = ["ALL"]
 | --- | --- |
 | `errors/mapping-namespace` | `from . import errors` and `raises=[errors.NOT_FOUND]` |
 | `injection/prefer-static-provider` | Use `store = provide(Store)` only when the factory forwards every constructor dependency, including parameters with defaults. |
+| `settings/prefer-canon-settings` | Inherit from [`fastapi_canon.integrations.settings.Settings`](16-logging.md#protect-application-events) for automatic secret registration. Keep `SettingsConfigDict`. |
 | `routing/mcp-binding` | `mcp = router.mcp` and `@mcp.tool()` |
 | `redundancy/response-class` | `@router.get("/")` when `JSONResponse` is the default |
 | `redundancy/operation-id` | `@router.get("/", name="list")` for `jobs.list` on `Router(namespace="jobs")` |
@@ -88,6 +89,7 @@ reason = "External callers import the router from legacy.routes."
 | `routing` | Inline contracts, router choice, [MCP binding](12-mcp.md#a-tool), result annotations and bare 204 responses |
 | `errors` | Exception and mapping locations, mapping names and imports, unused mappings and undocumented HTTP exceptions |
 | `injection` | Service construction, service dependencies and forwarding providers |
+| `settings` | Direct subclasses of `pydantic_settings.BaseSettings` |
 | `redundancy` | Repeated gates, mappings, response classes, operation IDs and other HTTP defaults |
 | `composition` | Registration of features, routers (including `Worker(routers=...)`), providers, [`Tables(...)`](09-database.md) and background groups |
 
