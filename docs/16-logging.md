@@ -86,9 +86,8 @@ logs = Logging(
 )
 ```
 
-Completed 5xx responses default to `ERROR`, including failed readiness probes.
-If Canon or the server already logs the exception, the access record stays at
-`WARNING` or below. Set `server_error="INFO"` to alert on `status >= 500` instead.
+See [request logging](#request-logging) for HTTP defaults.
+Set `server_error="INFO"` if you alert on `status >= 500` instead of log level.
 
 Logger thresholds still apply. The example hides successful `DEBUG` jobs at the default `INFO` threshold.
 
@@ -169,9 +168,15 @@ Trace exporters stay unfiltered. In your own structlog pipeline, put
 
 ## Request logging
 
-Defaults are `INFO` for completed HTTP responses, including 4xx and 5xx, and `WARNING`
-for slow or aborted requests. Slow 4xx/5xx responses use the higher level. Aborts
-always use `aborted`. Uvicorn logs unhandled exceptions separately at `ERROR`.
+| HTTP request | Default access level |
+| --- | --- |
+| Completed 2xx, 3xx or 4xx | `INFO` |
+| Completed 5xx, including failed readiness probes | `ERROR` |
+| Slow | `WARNING`. Slow 4xx and 5xx responses use the higher of the status and slow levels. |
+| Aborted | `WARNING`. Always uses `aborted`. |
+
+If Canon or the server logs the exception, the 5xx access record stays at
+`WARNING` or below. Uvicorn logs unhandled exceptions at `ERROR`.
 
 | Event | `outcome` | Fields |
 | --- | --- | --- |
