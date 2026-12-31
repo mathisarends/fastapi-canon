@@ -10,6 +10,7 @@ from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
 from fastapi_canon._version import __version__
+from fastapi_canon.configuration import config_path, read_configuration
 from fastapi_canon.errors import ConfigurationError
 
 
@@ -29,7 +30,9 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands = parser.add_subparsers(dest="command", required=True)
     builtin = (
         ("contracts", "Export contracts from the registered application routes"),
-        ("check", "Check source contracts or an imported application composition"),
+        ("check", "Check structure, error contracts or an imported composition"),
+        ("rules", "List opt-in structure rules"),
+        ("new", "Create a feature package"),
         ("inspect", "Describe an installed application composition"),
         ("explain", "Explain a built-in source, composition or generation diagnostic"),
         ("generate", "Export contracts and generate clients for selected targets"),
@@ -71,6 +74,14 @@ def _describe(load: Callable[[], object]) -> str:
 
 
 def _run_command(command: str, remaining: Sequence[str]) -> int:
+    if command == "rules":
+        from .structure import rules  # noqa: PLC0415 -- load only the requested command
+
+        return rules(remaining)
+    if command == "new":
+        from .scaffold import main as scaffold  # noqa: PLC0415 -- load only the requested command
+
+        return scaffold(remaining)
     if command == "serve":
         from .serve import main as serve_main  # noqa: PLC0415 -- load only the requested command
 
@@ -108,16 +119,31 @@ def _check_main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="fastapi-canon check",
         description=(
-            "Source error checking never imports application code; composition "
-            "checking imports its target modules."
+            "Structure and error checks never import application code. Composition "
+            "checking imports its target modules. Without a subcommand, run the "
+            "explicit [checks] sections of the project configuration."
         ),
     )
-    commands = parser.add_subparsers(dest="kind", required=True)
+    parser.add_argument("--config", type=Path, help="Run the configured check sections")
+    commands = parser.add_subparsers(dest="kind")
+    commands.add_parser(
+        "structure", help="Check opt-in source conventions", add_help=False
+    )
     commands.add_parser("errors", help="Check source error contracts", add_help=False)
     commands.add_parser(
         "composition", help="Check an application composition", add_help=False
     )
     args, remaining = parser.parse_known_args(argv)
+    if args.kind is None:
+        if remaining:
+            parser.error(f"unexpected arguments: {' '.join(remaining)}")
+        return _configured(args.config or config_path())
+    if args.config is not None:
+        parser.error("Pass --config after the check name to run a single check.")
+    if args.kind == "structure":
+        from .structure import main as structure_main  # noqa: PLC0415 -- load only the requested command
+
+        return structure_main(remaining)
     if args.kind == "composition":
         from .composition import main as composition_main  # noqa: PLC0415 -- load only the requested command
 
@@ -125,6 +151,26 @@ def _check_main(argv: Sequence[str]) -> int:
     from fastapi_canon.checks.cli import main as check_main  # noqa: PLC0415 -- load only the requested command
 
     return check_main(remaining)
+
+
+def _configured(path: Path) -> int:
+    try:
+        sections = read_configuration(path).checks
+        if not isinstance(sections, dict) or not sections:
+            raise ConfigurationError(f"{path}: configure one or more [checks] sections")
+        commands = ("structure", "errors", "composition")
+        if unknown := sections.keys() - set(commands):
+            raise ConfigurationError(f"{path}: unknown checks: {sorted(unknown)}")
+    except (OSError, ValueError) as error:
+        print(f"fastapi-canon check: {error}", file=sys.stderr)
+        return 2
+    status = 0
+    for kind in commands:
+        if kind in sections:
+            status = max(status, _check_main([kind, "--config", str(path)]))
+            if status == 2:
+                break
+    return status
 
 
 def _skill_main(argv: Sequence[str]) -> int:

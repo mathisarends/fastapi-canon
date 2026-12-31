@@ -49,6 +49,12 @@ build-backend = "uv_build"
 [tool.uv.build-backend]
 module-name = "app"
 
+[tool.fastapi-canon.checks.structure]
+roots = ["src"]
+features = ["app.features"]
+preset = "canonical"
+fail-on = "warning"
+
 [tool.fastapi-canon.database]
 app = "app.main:app"
 

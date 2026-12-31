@@ -6,7 +6,7 @@ from .infrastructure.models import TaskModel
 from .infrastructure.provider import TaskProvider
 from .presentation.router import router
 
-tasks = Feature(
+feature = Feature(
     name="tasks",
     routers=(router,),
     providers=(TaskProvider,),

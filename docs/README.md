@@ -28,6 +28,7 @@ New here? Start with the [quickstart](01-quickstart.md).
 
 ## Check and ship
 
+- [Check feature structure](25-structure.md)
 - [Find undeclared errors](07-error-checking.md)
 - [Check the composition](23-checks-and-diagnostics.md)
 - [Testing](14-testing.md)

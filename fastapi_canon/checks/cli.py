@@ -7,8 +7,9 @@ from pathlib import Path
 from fastapi_canon.configuration import config_path
 from fastapi_canon.errors import ConfigurationError
 
-from .configuration import THRESHOLDS, Threshold, load_applications
+from .configuration import load_applications
 from .contracts import ContractReport, analyze_error_contracts
+from .options import THRESHOLDS, Threshold
 
 _ROOT_CAUSES = 10
 _ANALYSIS_ERRORS = (OSError, SyntaxError, UnicodeError, ValueError)

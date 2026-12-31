@@ -8,6 +8,7 @@ fastapi-canon inspect --app app.main:app --format json
 
 | Question | Command |
 | --- | --- |
+| Does my feature follow project conventions? | [`fastapi-canon check structure`](25-structure.md) |
 | Is my composition correct? | `fastapi-canon check composition` |
 | What is installed? | `fastapi-canon inspect` |
 | Are all raised errors declared? | [`fastapi-canon check errors`](07-error-checking.md) |

@@ -1,0 +1,311 @@
+from dataclasses import dataclass, field
+from types import MappingProxyType
+
+from .options import Threshold
+
+
+@dataclass(frozen=True, slots=True)
+class Rule:
+    code: str
+    example: str
+    repair: str
+    severity: Threshold = field(default=Threshold.NOTE, kw_only=True)
+
+    @property
+    def group(self) -> str:
+        return self.code.partition("/")[0]
+
+
+_RULES = (
+    Rule(
+        "naming/router-name",
+        "jobs_router = Router()",
+        "Name the only router in a module router. Alias it on import.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "naming/feature-name",
+        "jobs = Feature(name='jobs')",
+        "Bind the feature to feature. Import it as jobs in the application.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "naming/background-name",
+        "email_background = Background(source=mail)",
+        "Name the only background group in a module background.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "naming/module-name",
+        "services/scheduling_service.py",
+        "Drop the role or feature repeated in the module name, e.g. "
+        "services/scheduling.py.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "naming/handler-name",
+        "@router.get('/')\ndef list_jobs(): ...  # namespace jobs",
+        "Use a short operation name. Pin the public ID before a rename.",
+    ),
+    Rule(
+        "layout/feature-declaration",
+        "features/jobs/service.py without a Feature",
+        "Declare exactly one module-level Feature in each feature package.",
+        severity=Threshold.ERROR,
+    ),
+    Rule(
+        "layout/feature-location",
+        "features/jobs/__init__.py defines feature",
+        "Declare the Feature in feature.py at the feature root.",
+        severity=Threshold.ERROR,
+    ),
+    Rule(
+        "layout/feature-root",
+        "features/jobs/service.py",
+        "Keep only feature.py and __init__.py at the feature root. Move "
+        "implementations into layers.",
+        severity=Threshold.ERROR,
+    ),
+    Rule(
+        "layout/feature-layers",
+        "features/jobs/handlers/list.py",
+        "Use a domain, application, infrastructure or presentation package.",
+        severity=Threshold.ERROR,
+    ),
+    Rule(
+        "layout/module-package-conflict",
+        "application/service.py and application/services/run.py",
+        "Use either one module or the corresponding package for a role.",
+        severity=Threshold.ERROR,
+    ),
+    Rule(
+        "layout/empty-layer",
+        "domain/ contains only an empty __init__.py",
+        "Omit unused layer directories.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "layout/package-initializer",
+        "class JobService in __init__.py",
+        "Keep only imports and __all__ in package initializers.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "layout/generic-module",
+        "application/utils.py",
+        "Name modules after their responsibility.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "layout/multiple-routers",
+        "admin = Router() and public = Router() in the same file",
+        "Split feature routers into routers/admin.py and routers/public.py.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "layout/router-location",
+        "application/api.py defines a Router",
+        "Declare routers in presentation/router.py or presentation/routers/.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "layout/provider-location",
+        "application/di.py defines a Dishka Provider",
+        "Declare providers in infrastructure/provider.py or infrastructure/providers/.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "layout/schema-location",
+        "presentation/requests.py defines a request model",
+        "Keep wire models in presentation/schemas.py or presentation/schemas/.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "layout/model-location",
+        "domain/entities.py defines an ORM table",
+        "Keep database models in infrastructure/models.py or infrastructure/models/.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "layout/gate-location",
+        "presentation/router.py defines @gate()",
+        "Declare access checks in presentation/gates.py or presentation/gates/.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "layout/background-location",
+        "infrastructure/queue.py defines a Background",
+        "Declare background handlers in presentation/background.py or "
+        "presentation/backgrounds/.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "layout/service-location",
+        "presentation/service.py defines JobService",
+        "Keep service implementations in application/service.py or "
+        "application/services/.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "layout/repository-location",
+        "presentation/router.py defines SqlJobRepository",
+        "Keep repository implementations in infrastructure/repository.py or "
+        "infrastructure/repositories/.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "errors/unused-error",
+        "missing = NotFound(JobMissing) with no references in the source roots",
+        "Use the mapping in raises= or on a gate. Review external uses before removal.",
+    ),
+    Rule(
+        "errors/prefer-error-declaration",
+        "raise HTTPException(404) in a Canon handler",
+        "Map a business exception once and list it in raises=. Keep deliberate "
+        "HTTP exceptions in http_statuses=.",
+    ),
+    Rule(
+        "errors/mapping-location",
+        "missing = NotFound(JobMissing) in service.py",
+        "Map public errors in presentation/errors.py or presentation/errors/.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "errors/exception-location",
+        "class JobMissing(Exception) in router.py",
+        "Declare business exceptions in domain/errors.py or application/errors.py.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "architecture/layer-import",
+        "presentation imports infrastructure.repository",
+        "Depend on application services or domain interfaces. Wire their "
+        "implementations in feature.py.",
+        severity=Threshold.ERROR,
+    ),
+    Rule(
+        "architecture/framework-import",
+        "from fastapi import HTTPException in domain",
+        "Keep web, persistence and dependency injection frameworks outside "
+        "domain and application.",
+        severity=Threshold.ERROR,
+    ),
+    Rule(
+        "architecture/composition-import",
+        "application imports feature.py",
+        "Import the feature from the composition root. Pass dependencies "
+        "into services.",
+        severity=Threshold.ERROR,
+    ),
+    Rule(
+        "architecture/cross-feature-import",
+        "from app.features.users.infrastructure.repository import SqlUsers",
+        "Import a public export of the other feature package.",
+        severity=Threshold.ERROR,
+    ),
+    Rule(
+        "architecture/layer-cycle",
+        "service imports ports, which imports service",
+        "Break the import cycle by extracting a contract.",
+        severity=Threshold.ERROR,
+    ),
+    Rule(
+        "routing/contract-in-router",
+        "class Request(BaseModel) alongside router = Router()",
+        "Import wire models and error mappings from schemas and errors.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "routing/prefer-canon-router",
+        "router = APIRouter()",
+        "Use fastapi_canon.Router for feature endpoints.",
+    ),
+    Rule(
+        "routing/missing-return-annotation",
+        "@router.get('/')\nasync def get(): ...",
+        "Annotate the operation result, e.g. async def get() -> JobResponse.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "routing/prefer-requires",
+        "dependencies=[Depends(signed_in)] where signed_in is a Canon gate",
+        "Use requires=signed_in to declare access checks on the router or operation.",
+    ),
+    Rule(
+        "routing/prefer-empty-response",
+        "return Response(status_code=204)",
+        "Declare response=CanonResponse.empty(), annotate -> None and omit "
+        "the bare response.",
+    ),
+    Rule(
+        "injection/prefer-inject",
+        "service: JobService = Depends(JobService)",
+        "Register the service with a provider and use service: Inject[JobService].",
+    ),
+    Rule(
+        "injection/manual-service-construction",
+        "service = JobService() in a handler",
+        "Receive the service through Inject[JobService].",
+    ),
+    Rule(
+        "injection/prefer-static-provider",
+        "@provide\ndef jobs(self, repo: Repo) -> Jobs: return Jobs(repo)",
+        "Use jobs = provide(Jobs) when the constructor already declares the "
+        "same dependencies.",
+    ),
+    Rule(
+        "redundancy/status-code",
+        "@router.get('/', status_code=200)",
+        "Omit a repeated default HTTP 200 status.",
+    ),
+    Rule(
+        "redundancy/response-model",
+        "@router.get('/', response_model=Job)\ndef get() -> Job: ...",
+        "Let Canon infer the identical model from the return type.",
+    ),
+    Rule(
+        "redundancy/operation-id",
+        "operation_id='jobs.get' on get in namespace jobs",
+        "Omit the derived ID unless it intentionally pins a public name.",
+    ),
+    Rule(
+        "redundancy/gate",
+        "@router.get('/', requires=signed_in) with the same router gate",
+        "Keep a shared gate on the router.",
+    ),
+    Rule(
+        "redundancy/error",
+        "@router.get('/', raises=[missing]) with the same router error",
+        "Keep the shared mapping on the router.",
+    ),
+    Rule(
+        "composition/unregistered-router",
+        "router = Router() outside every routers= and include=",
+        "Register the router on its feature or include it from a parent router.",
+        severity=Threshold.ERROR,
+    ),
+    Rule(
+        "composition/unregistered-provider",
+        "class JobProvider(Provider) absent from providers=",
+        "Add the provider to the feature's providers.",
+    ),
+    Rule(
+        "composition/unregistered-table",
+        "class JobModel(SQLModel, table=True) absent from tables=",
+        "List feature-owned tables in tables= when Canon manages the schema.",
+    ),
+    Rule(
+        "composition/unregistered-feature",
+        "feature = Feature(name='jobs') absent from features=",
+        "Pass the feature to Application or Worker. Verify installation "
+        "with check composition.",
+    ),
+    Rule(
+        "composition/unregistered-background",
+        "background = Background(...) absent from background=",
+        "Add the background group to Application or Worker.",
+    ),
+)
+_BY_CODE = {rule.code: rule for rule in _RULES}
+RULES = MappingProxyType(_BY_CODE)
+GROUPS = frozenset(rule.group for rule in _RULES)

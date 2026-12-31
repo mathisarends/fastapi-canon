@@ -1,0 +1,412 @@
+from pathlib import Path
+from textwrap import dedent
+
+import pytest
+
+from fastapi_canon.checks.policy import Policy
+from fastapi_canon.checks.structure import Report, analyze_structure
+
+_FEATURE = "from fastapi_canon import Feature\nfeature = Feature(name='jobs')\n"
+
+
+def _scan(root: Path, files: dict[str, str], *rules: str) -> Report:
+    for name, body in files.items():
+        path = root / "app/features/jobs" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(dedent(body), encoding="utf-8")
+    policy = Policy((root,))
+    return analyze_structure(policy, policy.enabled(rules, preset=not rules), root)
+
+
+@pytest.mark.parametrize("split", [False, True])
+def test_services_can_share_a_module_or_split_by_responsibility(
+    tmp_path: Path, split: bool
+) -> None:
+    files = {"feature.py": _FEATURE}
+    if split:
+        files["application/services/scheduling.py"] = "class SchedulingService: pass"
+        files["application/services/execution.py"] = "class ExecutionService: pass"
+        files["application/__init__.py"] = (
+            "from .services.scheduling import SchedulingService"
+        )
+    else:
+        files["application/service.py"] = (
+            "class SchedulingService: pass\nclass ExecutionService: pass"
+        )
+        files["application/__init__.py"] = "from .service import SchedulingService"
+    files["presentation/router.py"] = "from ..application import SchedulingService"
+    report = _scan(tmp_path, files)
+    assert report.diagnostics == ()
+    assert report.incomplete == ()
+
+
+@pytest.mark.parametrize(
+    ("layer", "single", "plural"),
+    [
+        ("application", "service", "services"),
+        ("infrastructure", "repository", "repositories"),
+        ("infrastructure", "provider", "providers"),
+        ("presentation", "router", "routers"),
+        ("presentation", "errors", "errors"),
+        ("presentation", "schemas", "schemas"),
+        ("presentation", "gates", "gates"),
+        ("application", "ports", "ports"),
+        ("presentation", "mapper", "mappers"),
+        ("infrastructure", "models", "models"),
+    ],
+)
+def test_single_and_split_modules_are_mutually_exclusive(
+    tmp_path: Path, layer: str, single: str, plural: str
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "feature.py": _FEATURE,
+            f"{layer}/{single}.py": "",
+            f"{layer}/{plural}/__init__.py": "",
+            f"{layer}/{plural}/jobs.py": "",
+        },
+    )
+    assert [item.code for item in report.diagnostics] == [
+        "layout/module-package-conflict"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("path", "source", "rule"),
+    [
+        ("feature.py", "", "layout/feature-declaration"),
+        ("__init__.py", _FEATURE, "layout/feature-location"),
+        ("service.py", "", "layout/feature-root"),
+        ("handlers/index.py", "", "layout/feature-layers"),
+        ("domain/__init__.py", "", "layout/empty-layer"),
+        (
+            "application/__init__.py",
+            "class Service: pass",
+            "layout/package-initializer",
+        ),
+        ("application/utils.py", "", "layout/generic-module"),
+        ("application/services/jobs_service.py", "", "naming/module-name"),
+        (
+            "presentation/jobs.py",
+            "from fastapi_canon import Router\nrouter=Router()",
+            "layout/router-location",
+        ),
+        (
+            "presentation/jobs.py",
+            "from fastapi_canon import Background\nbackground=Background(source=mail)",
+            "layout/background-location",
+        ),
+        (
+            "application/di.py",
+            "from dishka import Provider as P\nclass Jobs(P): pass",
+            "layout/provider-location",
+        ),
+        (
+            "presentation/requests.py",
+            "import pydantic as p\nclass Job(p.BaseModel): pass",
+            "layout/schema-location",
+        ),
+        (
+            "domain/data.py",
+            "from sqlmodel import SQLModel\nclass Job(SQLModel,table=True): pass",
+            "layout/model-location",
+        ),
+        (
+            "presentation/router.py",
+            "from fastapi_canon import authenticated as auth\n@auth()\ndef user(): pass",
+            "layout/gate-location",
+        ),
+        (
+            "presentation/router.py",
+            "class JobsService: pass",
+            "layout/service-location",
+        ),
+        (
+            "application/db.py",
+            "class JobsRepository: pass",
+            "layout/repository-location",
+        ),
+        (
+            "application/service.py",
+            "from fastapi_canon.error import NotFound\nmissing=NotFound(Missing)",
+            "errors/mapping-location",
+        ),
+        (
+            "domain/entities.py",
+            "class Missing(Exception): pass",
+            "errors/exception-location",
+        ),
+    ],
+)
+def test_feature_roles(tmp_path: Path, path: str, source: str, rule: str) -> None:
+    report = _scan(tmp_path, {path: source}, rule)
+    assert [item.code for item in report.diagnostics] == [rule]
+
+
+@pytest.mark.parametrize(
+    ("statement", "rule"),
+    [
+        ("from ..infrastructure import db", "architecture/layer-import"),
+        ("from . import adapter", "architecture/layer-import"),
+        (
+            "from app.features.users.infrastructure import db",
+            "architecture/cross-feature-import",
+        ),
+        (
+            "from app.features.jobs.feature import feature",
+            "architecture/composition-import",
+        ),
+        ("from app.main import app", "architecture/composition-import"),
+        ("import sqlalchemy.orm as orm", "architecture/framework-import"),
+    ],
+)
+def test_application_imports(tmp_path: Path, statement: str, rule: str) -> None:
+    files = {
+        "application/service.py": statement,
+        "application/__init__.py": "from ..infrastructure import db as adapter",
+    }
+    report = _scan(tmp_path, files, rule)
+    assert any(
+        item.path.endswith("/service.py") and item.code == rule
+        for item in report.diagnostics
+    )
+
+
+def test_relative_import_cycles_report_a_path(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "application/a.py": "from .b import B",
+            "application/b.py": "from .a import A",
+        },
+        "architecture",
+    )
+    (issue,) = report.diagnostics
+    assert issue.code == "architecture/layer-cycle"
+    assert (
+        "jobs.application.a" in issue.message and "jobs.application.b" in issue.message
+    )
+
+
+def test_names_resolve_reexports_and_ignore_local_and_unrelated_routers(
+    tmp_path: Path,
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "api.py": "from fastapi_canon import Router as R",
+            "routes.py": "from .api import R as Routes\njobs: Routes = Routes()",
+            "factory.py": "from fastapi_canon import Router\ndef make():\n    other=Router()\n    return other",
+            "native.py": "import fastapi as f\nrouter=f.APIRouter()",
+            "another.py": "from unrelated import Router\nother=Router()",
+            "multi.py": "from fastapi_canon import Router\na=Router()\nb=Router()",
+            "consumer.py": "from .routes import jobs as job_router",
+        },
+        "naming/router-name",
+    )
+    (issue,) = report.diagnostics
+    assert issue.path == "app/features/jobs/routes.py"
+    assert issue.line == 2
+    assert "'jobs' to 'router'" in issue.message
+
+
+def test_canon_handlers_distinguish_derived_and_explicit_contracts(
+    tmp_path: Path,
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "presentation/router.py": """
+        from fastapi import Depends, Response
+        from fastapi_canon import Router as R
+        from pydantic import BaseModel
+        from .gates import allowed
+        from .errors import missing
+
+        class Job(BaseModel): pass
+        class JobService: pass
+        router = R(namespace="jobs", requires=allowed, raises=[missing])
+
+        @router.get("/", requires=allowed, raises=[missing], status_code=200,
+                    operation_id="jobs.get", response_model=Job)
+        def get(jobs: JobService = Depends(JobService)) -> Job:
+            return JobService().get()
+
+        @router.delete("/")
+        def remove():
+            return Response(status_code=204)
+
+        @router.get("/other", response_model=Job, operation_id="stable", status_code=201)
+        def other() -> dict:
+            return {}
+
+        @router.delete("/cookies")
+        def cookies() -> Response:
+            return Response(status_code=204, headers={"x-name":"value"})
+    """
+        },
+        "routing",
+        "injection",
+        "redundancy",
+    )
+    assert sorted(item.code for item in report.diagnostics) == [
+        "injection/manual-service-construction",
+        "injection/prefer-inject",
+        "redundancy/error",
+        "redundancy/gate",
+        "redundancy/operation-id",
+        "redundancy/response-model",
+        "redundancy/status-code",
+        "routing/contract-in-router",
+        "routing/missing-return-annotation",
+        "routing/prefer-empty-response",
+    ]
+
+
+def test_registrations_follow_router_aliases_and_expanded_lists(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "presentation/routers/read.py": "from fastapi_canon import Router\nrouter = Router()",
+            "presentation/routers/all.py": "from fastapi_canon import Router\nfrom .read import router as read\nrouter = Router(include=[read])",
+            "feature.py": """
+            from fastapi_canon import Feature
+            from .presentation.routers.all import router
+            routes = (router,)
+            feature = Feature(name="jobs",routers=[*routes])
+        """,
+        },
+    )
+    assert report.diagnostics == ()
+    assert report.incomplete == ()
+
+
+def test_reports_unregistered_declarations(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "feature.py": """
+        from fastapi_canon import Application, Feature, Router, Background
+        from dishka import Provider
+        from sqlmodel import SQLModel
+        app=Application(features=[])
+        feature=Feature(name='jobs')
+        router=Router()
+        background=Background(source=queue)
+        class Jobs(Provider): pass
+        class Job(SQLModel, table=True): pass
+    """
+        },
+        "composition",
+    )
+    assert {item.code for item in report.diagnostics} == {
+        "composition/unregistered-router",
+        "composition/unregistered-feature",
+        "composition/unregistered-background",
+        "composition/unregistered-provider",
+        "composition/unregistered-table",
+    }
+
+
+def test_dynamic_registration_is_local_to_one_feature_and_selected_rule(
+    tmp_path: Path,
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "feature.py": "from fastapi_canon import Feature\nfeature=Feature(name='jobs',routers=discover(),providers=more())",
+            "presentation/router.py": "from fastapi_canon import Router\nrouter=Router()",
+            "../users/presentation/router.py": "from fastapi_canon import Router\nrouter=Router()",
+        },
+        "composition/unregistered-router",
+    )
+    (missing,) = report.diagnostics
+    assert missing.path == "app/features/users/presentation/router.py"
+    (unknown,) = report.incomplete
+    assert "routers=" in unknown.message
+
+
+def test_gate_and_error_advice_is_specific_to_canon(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "presentation/router.py": """
+        from fastapi import Depends, HTTPException
+        from fastapi_canon import Router, gate
+
+        @gate()
+        def signed_in() -> bool:
+            return True
+
+        router = Router(namespace="jobs", dependencies=[Depends(signed_in)])
+
+        @router.get("/")
+        def list_jobs() -> None:
+            raise HTTPException(403)
+
+        @router.get("/native", http_statuses=[404], operation_id="jobs.find")
+        def find_jobs() -> None:
+            raise HTTPException(404)
+    """
+        },
+        "routing/prefer-requires",
+        "errors/prefer-error-declaration",
+        "naming/handler-name",
+    )
+    assert {issue.code for issue in report.diagnostics} == {
+        "routing/prefer-requires",
+        "errors/prefer-error-declaration",
+        "naming/handler-name",
+    }
+
+
+def test_error_references_follow_import_aliases(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "presentation/errors.py": """
+            from fastapi_canon.error import NotFound
+            missing = NotFound(JobMissing)
+            obsolete = NotFound(OldJobMissing)
+        """,
+            "presentation/router.py": """
+            from .errors import missing as job_missing
+            from fastapi_canon import Router
+            router = Router(raises=[job_missing])
+        """,
+        },
+        "errors/unused-error",
+    )
+    (issue,) = report.diagnostics
+    assert "obsolete" in issue.message
+
+
+def test_split_router_and_provider_advice(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "presentation/router.py": """
+        from fastapi import APIRouter
+        from fastapi_canon import Background, Router
+        from dishka import Provider, provide
+        native = APIRouter()
+        jobs = Router(include=[native])
+        job_background = Background(source=work)
+        class JobProvider(Provider):
+            @provide
+            def jobs(self, repo: Repo) -> Jobs:
+                return Jobs(repo)
+    """
+        },
+        "routing",
+        "injection",
+        "naming",
+        "layout/multiple-routers",
+    )
+    assert {item.code for item in report.diagnostics} == {
+        "routing/prefer-canon-router",
+        "layout/multiple-routers",
+        "naming/background-name",
+        "injection/prefer-static-provider",
+    }

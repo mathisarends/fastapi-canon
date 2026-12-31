@@ -506,6 +506,9 @@ class SourceIndex:
     def paths(self) -> Mapping[str, Path]:
         return MappingProxyType(self._paths)
 
+    def statements(self, module: str) -> Sequence[ast.stmt]:
+        return self._trees[module].body
+
     @property
     def definitions(self) -> Mapping[str, SourceDefinition]:
         return MappingProxyType(self._definitions)
@@ -639,7 +642,17 @@ class SourceIndex:
             self._touched = previous
 
     @classmethod
-    def read(cls, roots: list[Path], references: Sequence[Path] = ()) -> Self:  # noqa: C901, PLR0912 -- visits every definition kind
+    def read(cls, roots: list[Path], references: Sequence[Path] = ()) -> Self:
+        return cls._read(roots, references, structure=False)
+
+    @classmethod
+    def for_structure(cls, roots: Sequence[Path]) -> Self:
+        return cls._read(roots, (), structure=True)
+
+    @classmethod
+    def _read(  # noqa: C901, PLR0912 -- visits every definition kind
+        cls, roots: Sequence[Path], references: Sequence[Path], *, structure: bool
+    ) -> Self:
         source = cls()
         calls: list[_MountCall] = []
         for root, reference in [
@@ -667,6 +680,12 @@ class SourceIndex:
                     parts = path.relative_to(root).with_suffix("").parts
                     package = filename == "__init__.py"
                     module = ".".join(parts[:-1] if package else parts)
+                    if (
+                        structure
+                        and not package
+                        and (path.with_suffix("") / "__init__.py").is_file()
+                    ):
+                        continue
                     if module in source._paths:
                         if source._paths[module] == path and reference == (
                             module in source._references
@@ -721,6 +740,8 @@ class SourceIndex:
                                 )
         for module, call, direct, _ in calls:
             source._index_mount(call, module, unconditional=direct)
+        if structure:
+            return source
         source._index_helper_calls()
         source._index_route_factories()
         return source

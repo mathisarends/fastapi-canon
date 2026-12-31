@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+If a `fastapi_canon.commands` entry point is named `rules` or `new`, rename the entry
+point and update its invocations. Canon now uses both command names. To keep CI
+source-only, run `check structure` and `check errors` explicitly when the configuration
+also defines `[checks.composition]`.
+
 HTTP access logs now default to `INFO` for completed 5xx responses and `WARNING` for
 slow or aborted requests, including 5xx. Aborted requests with
 `Application(request_logging=True)` also move from `INFO` to `WARNING`.
@@ -44,6 +49,11 @@ Bearer(scheme_name="DeviceToken", description="Authenticates registered devices.
 ```
 
 ### Added
+
+Use [`fastapi-canon check structure`](docs/25-structure.md) to opt into individual
+rules, groups or the canonical feature layout. List conventions with `fastapi-canon rules`
+and create a matching package with `fastapi-canon new feature jobs`. Bare
+`fastapi-canon check` runs the configured check sections.
 
 Set HTTP and job levels independently with [`RequestLogging` and `JobLogging`](docs/16-logging.md#http-and-job-levels).
 Slow 4xx and 5xx responses use the higher of the status and slow levels.

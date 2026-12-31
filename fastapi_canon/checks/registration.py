@@ -1,0 +1,149 @@
+import ast
+from collections.abc import Collection, Iterator, Sequence
+
+from .inventory import APPLICATIONS, FEATURES, ROUTERS, Declaration, Module, Problem
+from .syntax import is_dotted
+
+_ARGUMENTS = {
+    "features": "feature",
+    "routers": "router",
+    "include": "router",
+    "providers": "provider",
+    "tables": "model",
+    "background": "background",
+}
+_KEYWORDS = {
+    "feature": ("routers", "providers", "tables"),
+    "router": ("include",),
+    "application": ("features", "background"),
+}
+_ENTRIES = {"feature", "background"}
+_TARGETS = {"feature": FEATURES, "router": ROUTERS, "application": APPLICATIONS}
+
+
+class Registrations:
+    def __init__(self, enabled: Collection[str]) -> None:
+        self._enabled = enabled
+        self._used: dict[str, set[str]] = {}
+        self._uncertain: dict[str, set[str]] = {}
+        self.incomplete: list[Problem] = []
+        self._application = False
+
+    def collect(self, module: Module) -> None:
+        for statement in module.body:
+            for node in ast.walk(statement):
+                if isinstance(node, ast.Call) and is_dotted(node.func):
+                    self._call(module, node)
+                if (
+                    "errors/unused-error" in self._enabled
+                    and isinstance(node, ast.Name | ast.Attribute)
+                    and isinstance(node.ctx, ast.Load)
+                ):
+                    self._used.setdefault("mapping", set()).add(module.resolve(node))
+
+    def _call(self, module: Module, node: ast.Call) -> None:
+        constructor = module.resolve(node.func)
+        for owner, names in _TARGETS.items():
+            if constructor not in names:
+                continue
+            if owner != "application" and not module.feature:
+                continue
+            if owner == "application":
+                self._application = True
+            for kw in node.keywords:
+                if kw.arg is None:
+                    for key in _KEYWORDS[owner]:
+                        self._unknown(module, key, kw.lineno)
+                elif kw.arg in _KEYWORDS[owner]:
+                    kind = _ARGUMENTS[kw.arg]
+                    if not self._sequence(module, kw.value, kind, seen=frozenset()):
+                        self._unknown(module, kw.arg, kw.lineno)
+
+    def _unknown(self, module: Module, key: str, line: int) -> None:
+        kind = _ARGUMENTS[key]
+        if _code(kind) not in self._enabled:
+            return
+        scope = "" if kind in _ENTRIES else module.feature
+        self._uncertain.setdefault(scope, set()).add(kind)
+        self.incomplete.append(
+            module.problem(
+                "incomplete",
+                line,
+                f"Cannot determine {key}= statically. Use a list or tuple.",
+            )
+        )
+
+    def _sequence(
+        self, module: Module, value: ast.expr, kind: str, *, seen: frozenset[ast.expr]
+    ) -> bool:
+        scope, node = module.source.value(value, module.name)
+        if node in seen or not isinstance(node, ast.Tuple | ast.List):
+            return isinstance(node, ast.Constant) and node.value is None
+        owner = Module(scope, module.source, module.policy)
+        for item in node.elts:
+            if isinstance(item, ast.Starred):
+                if not self._sequence(owner, item.value, kind, seen=seen | {node}):
+                    return False
+                continue
+            target = item.func if isinstance(item, ast.Call) else item
+            resolved = owner.resolve(target)
+            if not resolved:
+                return False
+            if (
+                isinstance(item, ast.Call)
+                and kind not in {"provider", "model"}
+                and not any(
+                    resolved in constructors for constructors in _TARGETS.values()
+                )
+            ):
+                return False
+            self._used.setdefault(kind, set()).add(resolved)
+        return True
+
+    def missing(
+        self, module: Module, declarations: Sequence[Declaration]
+    ) -> Iterator[Problem]:
+        if not module.feature:
+            return
+        for item in declarations:
+            kind = item.kind
+            if kind != "mapping" and kind not in _ARGUMENTS.values():
+                continue
+            scope = "" if kind in _ENTRIES else module.feature
+            if kind in self._uncertain.get(scope, set()):
+                continue
+            if kind in _ENTRIES and not self._application:
+                continue
+            if kind == "model" and not _table(item):
+                continue
+            if f"{module.name}.{item.name}" not in self._used.get(kind, set()):
+                yield module.problem(
+                    _code(kind),
+                    item.node.lineno,
+                    f"No static reference found for {item.name!r}.",
+                )
+
+
+def _table(item: Declaration) -> bool:
+    if isinstance(item.node, ast.ClassDef):
+        return any(
+            kw.arg == "table"
+            and isinstance(kw.value, ast.Constant)
+            and kw.value.value is True
+            for kw in item.node.keywords
+        ) or any(
+            isinstance(statement, ast.Assign)
+            and any(
+                isinstance(target, ast.Name) and target.id == "__tablename__"
+                for target in statement.targets
+            )
+            for statement in item.node.body
+        )
+    return isinstance(item.node, ast.Call)
+
+
+def _code(kind: str) -> str:
+    if kind == "mapping":
+        return "errors/unused-error"
+    role = "table" if kind == "model" else kind
+    return f"composition/unregistered-{role}"

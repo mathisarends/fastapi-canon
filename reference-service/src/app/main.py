@@ -4,8 +4,8 @@ from starlette.types import Lifespan
 from fastapi_canon import Application, ErrorOptions
 from fastapi_canon.integrations import Database, Telemetry
 
-from .authentication.feature import authentication
-from .features.tasks.feature import tasks
+from .authentication.feature import feature as authentication
+from .features.tasks.feature import feature as tasks
 from .presentation import health
 from .settings import DatabaseSettings
 
