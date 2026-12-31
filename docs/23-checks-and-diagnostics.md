@@ -110,7 +110,7 @@ fastapi-canon explain canon.routing.E002
 | Codes | Area |
 | --- | --- |
 | `canon.composition`, `canon.integrations` | Installation and integrations |
-| `canon.routing`, `canon.handlers`, `canon.errors` | Routers, exception handlers and error catalogs |
+| `canon.routing`, `canon.errors` | Routers and error catalogs |
 | `canon.providers` | Missing Dishka bindings and wrong scopes |
 | `canon.contracts`, `canon.description` | OpenAPI responses and security schemes |
 | `canon.database`, `canon.mcp`, `canon.logging` | The integration of that name |

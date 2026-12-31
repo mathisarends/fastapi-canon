@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 
 from dishka import Provider
 from fastapi import APIRouter
-from starlette.types import ExceptionHandler
 
 from fastapi_canon.error import ErrorDeclaration
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
@@ -18,7 +17,6 @@ from fastapi_canon.integrations.base import (
 
 from .errors import (
     declared_errors,
-    exception_handler_map,
     feature_error_registry,
     with_feature_errors,
 )
@@ -42,7 +40,6 @@ class Feature:
     integrations: tuple[IntegrationPart, ...]
     _include_webrtc: bool = field(init=False, repr=False, compare=False)
     raises: tuple[AnyError, ...]
-    exception_handlers: Mapping[type[Exception], ExceptionHandler]
     lifespan: DeclaredLifespan | None
 
     def __init__(
@@ -52,7 +49,6 @@ class Feature:
         routers: Sequence[APIRouter] = (),
         providers: Sequence[Provider | Callable[[], Provider]] = (),
         raises: Sequence[ErrorDeclaration] = (),
-        exception_handlers: Mapping[type[Exception], ExceptionHandler] | None = None,
         lifespan: DeclaredLifespan | None = None,
         integrations: Sequence[IntegrationPart] = (),
     ) -> None:
@@ -70,11 +66,6 @@ class Feature:
             unique_provider_sources(providers, owner=f"{owner} providers"),
         )
         object.__setattr__(self, "integrations", feature_parts(integrations, owner))
-        object.__setattr__(
-            self,
-            "exception_handlers",
-            exception_handler_map(exception_handlers, owner=owner),
-        )
         object.__setattr__(self, "raises", declared)
         object.__setattr__(
             self, "lifespan", _validate_lifespan(lifespan, feature_name=feature_name)
@@ -166,7 +157,6 @@ def feature_for_test(
         name=feature.name,
         providers=feature.providers,
         raises=tuple(registry) if registry is not None else (),
-        exception_handlers=feature.exception_handlers,
     )
 
 

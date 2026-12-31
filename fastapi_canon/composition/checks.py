@@ -9,7 +9,6 @@ from itertools import chain
 from dishka import AsyncContainer, make_async_container
 from fastapi import APIRouter, FastAPI
 from starlette.datastructures import State
-from starlette.types import ExceptionHandler
 
 from fastapi_canon.diagnostics import (
     CheckIssue,
@@ -66,10 +65,8 @@ from .providers import (
 )
 from .responses import (
     broad_error_issues,
-    flatten_handlers,
     prepare_registry,
     validate_error_installation,
-    validate_handlers,
 )
 from .routes import (
     ValidatedSchema,
@@ -96,7 +93,6 @@ class Preparation:
     missing_dependency: ModuleNotFoundError | None
     installers: tuple[Installer, ...]
     schema: ValidatedSchema | None
-    handlers: tuple[tuple[type[Exception], ExceptionHandler], ...]
     gate_types: GateTypes
 
 
@@ -196,15 +192,6 @@ class _CheckComposition:
                         "application router."
                     ),
                 ),
-                _CheckStep(
-                    "handlers",
-                    self._handlers,
-                    code="canon.handlers.E001",
-                    hint=(
-                        "Keep one handler per exception across the application and "
-                        "its features."
-                    ),
-                ),
             ),
             _CheckStep(
                 "integrations.routes",
@@ -217,7 +204,7 @@ class _CheckComposition:
             _CheckStep(
                 "description.http",
                 self._describe,
-                ("routing.routers", "errors", "handlers"),
+                ("routing.routers", "errors"),
                 code="canon.description.E001",
                 hint="Ensure declared HTTP errors are present in the composed catalog.",
             ),
@@ -399,7 +386,6 @@ class _CheckComposition:
             self._missing_dependencies[0] if self._missing_dependencies else None,
             tuple(self.installers),
             self.schema,
-            flatten_handlers(self.composition),
             self._gate_types,
         )
 
@@ -413,9 +399,6 @@ class _CheckComposition:
                 f.name
                 for f in self.composition.features
                 if f.providers or f.all_integrations
-            ),
-            "handlers": tuple(
-                f.name for f in self.composition.features if f.exception_handlers
             ),
             "routing.routers": tuple(
                 f.name for f in self.composition.features if f.routers
@@ -456,9 +439,6 @@ class _CheckComposition:
     def _prepare_routers(self) -> None:
         self._contract_routers = prepare_feature_routers(self.app, self.composition)
         self.routers = () if self.composition.is_worker else self._contract_routers
-
-    def _handlers(self) -> None:
-        validate_handlers(self.app, self.composition)
 
     def _prepare_errors(self) -> None:
         source = self.composition.contract_source
@@ -696,7 +676,6 @@ class _CheckComposition:
         findings = validate_error_installation(
             self.app,
             self._validation_app,
-            flatten_handlers(self.composition),
             registry=self._require_registry(),
             include_validation_errors=options.include_validation_errors,
             include_http_exceptions=options.include_http_exceptions,

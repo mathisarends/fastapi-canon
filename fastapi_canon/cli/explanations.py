@@ -431,21 +431,6 @@ _EXPLANATIONS = {
         ),
         _DOCS + "websockets/02-message-streams.md#database-work-in-a-stream",
     ),
-    "canon.handlers.E001": _Explanation(
-        (
-            "Features contribute conflicting exception handlers for the same "
-            "exception type."
-        ),
-        (
-            "Two features each register exception_handlers={Missing: handler}, using "
-            "different handlers."
-        ),
-        (
-            "Choose one handler owner or share the same handler instance for that "
-            "exception; inspect all named feature contributions."
-        ),
-        _CHECKS,
-    ),
     "canon.errors.E001": _Explanation(
         "Feature or policy error catalogs contain incompatible definitions.",
         (
