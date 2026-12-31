@@ -1085,7 +1085,7 @@ Import [SDK errors](docs/06-codegen.md#errors-in-clients) from the package root.
 
 #### Example applications
 
-- Set `DATABASE_URL` before importing `app.main` in the [reference service](examples/reference-service/README.md#test-the-task-api).
+- Set `DATABASE_URL` before importing `app.main` in the [reference service](reference-service/README.md).
   Pass `composition.for_test(features=["tasks"], database=db, telemetry=options)`
   to `create_app` in place of separate arguments.
 - Generate Projects targets `python` and `web`. Import `ProjectsClient` and `ProblemError`
