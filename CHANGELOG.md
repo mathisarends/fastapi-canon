@@ -2,6 +2,18 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+When selecting `routing` or `ALL` in `check structure`, bind `mcp = router.mcp`
+and use `@mcp.tool()`, `@mcp.prompt()` and `@mcp.resource(uri)`. Check these
+handlers for missing annotations and repeated gates or errors.
+
+With `redundancy` or `ALL`, omit `response_class=` when it repeats the default.
+Omit `operation_id=` when it repeats the derived name, including on routers
+without a namespace. Keep IDs that intentionally pin public names.
+
 ## 0.55.0 - 2026-12-31
 
 ### Breaking changes

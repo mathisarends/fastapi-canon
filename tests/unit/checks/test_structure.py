@@ -221,6 +221,183 @@ def test_names_resolve_reexports_and_ignore_local_and_unrelated_routers(
     assert "'jobs' to 'router'" in issue.message
 
 
+def test_mcp_operations_use_the_mcp_binding(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": "from fastapi_canon import Router\nrouter = Router()\nmcp = router.mcp",
+            "handlers.py": """\
+            from .routes import router as jobs
+            from other import router, server
+            @jobs.mcp.tool()
+            def count() -> int: ...
+            @jobs.mcp.prompt()
+            async def review() -> str: ...
+            jobs.mcp.resource("jobs://all")(count)
+            tools = jobs.mcp
+            @tools.tool()
+            def search() -> int: ...
+            @router.mcp.tool()
+            @server.tool()
+            @jobs.ws.method()
+            def other() -> int: ...
+            from .routes import mcp as imported
+            imported.tool()(count)
+            """,
+        },
+        "routing/mcp-binding",
+    )
+    assert [item.line for item in report.diagnostics] == [3, 5, 7, 9, 16]
+    assert "mcp = jobs.mcp" in report.diagnostics[0].message
+    assert "Import the MCP routes as mcp" in report.diagnostics[-1].message
+
+
+def test_bound_mcp_handlers_keep_router_checks(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": """
+            from fastapi_canon import Router
+            from .gates import allowed
+            router = Router(requires=allowed)
+            mcp = router.mcp
+            @mcp.tool()
+            def count() -> int: ...
+            """,
+            "handlers.py": """
+            from .routes import mcp
+            from .gates import allowed
+            @mcp.prompt(requires=allowed)
+            def review(): ...
+            """,
+        },
+        "routing",
+        "redundancy",
+    )
+    assert sorted(item.code for item in report.diagnostics) == [
+        "redundancy/gate",
+        "routing/missing-return-annotation",
+    ]
+
+
+def test_response_class_matches_the_effective_default(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": """\
+            from fastapi_canon import Router, CanonResponse
+            from fastapi.responses import JSONResponse as JSON, PlainTextResponse
+            from starlette.responses import Response
+            from fastapi.sse import EventSourceResponse
+            router = Router()
+            text = Router(default_response_class=PlainTextResponse)
+            @router.get("/", response_class=JSON)
+            def read() -> int: ...
+            @text.get("/", response_class=PlainTextResponse)
+            def message() -> str: ...
+            @router.delete("/", response=CanonResponse.empty(), response_class=Response)
+            def remove() -> None: ...
+            @text.post("/", response=CanonResponse.json(), response_class=JSON)
+            def update() -> int: ...
+            @router.sse.get("/events", response_class=EventSourceResponse)
+            def events(): yield 1
+            """,
+        },
+        "redundancy/response-class",
+    )
+    assert [item.line for item in report.diagnostics] == [7, 9, 11, 13, 15]
+
+
+def test_response_class_follows_the_contract_media_type(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "contracts.py": """
+            from fastapi_canon import CanonResponse as Contract
+            pdf = Contract.binary("application/pdf")
+            data = Contract(media_type="application/vnd.jobs+json")
+            stream = Contract.stream(media_type=content_type)
+            """,
+            "routes.py": """\
+            from fastapi_canon import Router
+            from fastapi import Response
+            from starlette.responses import JSONResponse, StreamingResponse
+            from .contracts import pdf, data, stream
+            router = Router()
+            @router.get("/pdf", response=pdf, response_class=Response)
+            @router.get("/data", response=data, response_class=JSONResponse)
+            @router.get("/file", response=pdf, response_class=StreamingResponse)
+            @router.get("/stream", response=stream, response_class=Response)
+            def read() -> Response: ...
+            """,
+        },
+        "redundancy/response-class",
+    )
+    assert [item.line for item in report.diagnostics] == [6, 7]
+
+
+def test_response_class_overrides_and_unknown_defaults_are_preserved(
+    tmp_path: Path,
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": """
+            from fastapi_canon import Router, CanonResponse
+            from fastapi.responses import JSONResponse, PlainTextResponse
+            from custom import CustomEvents
+            router = Router()
+            text = Router(default_response_class=PlainTextResponse)
+            other = Router(**options)
+            child = Router()
+            text.include_router(child)
+            @router.get("/", response_class=PlainTextResponse)
+            @text.get("/", response_class=JSONResponse)
+            @child.get("/", response_class=JSONResponse)
+            @other.get("/", response_class=JSONResponse)
+            @router.get("/custom", response=custom, response_class=JSONResponse)
+            @router.get("/empty", response=CanonResponse.empty(), response_class=JSONResponse)
+            @router.get("/options", response_class=JSONResponse, **options)
+            def read() -> str: ...
+            @router.sse.post("/events", response_class=CustomEvents)
+            @router.get("/stream", response_class=JSONResponse)
+            def events(): yield 1
+            """,
+        },
+        "redundancy/response-class",
+    )
+    assert report.diagnostics == ()
+
+
+def test_operation_id_follows_name_and_namespace_but_not_summary(
+    tmp_path: Path,
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": """\
+            from fastapi_canon import Router
+            router = Router()
+            jobs = Router(namespace="jobs")
+            custom = Router(namespace="jobs", generate_unique_id_function=make_id)
+            dynamic = Router(namespace=namespace)
+            @router.get("/", operation_id="read")
+            @router.get("/all", name="list", operation_id="list")
+            @jobs.get("/", name="list", operation_id="jobs.list")
+            @jobs.get("/other", operation_id="read", summary="read")
+            @router.get("/title", operation_id="title", summary="title")
+            @jobs.get("/named", name=public_name, operation_id="jobs.read")
+            @custom.get("/", operation_id="jobs.read")
+            @dynamic.get("/", operation_id="read")
+            @router.get("/id", operation_id="read", generate_unique_id_function=make_id)
+            def read() -> int: ...
+            """,
+        },
+        "redundancy/operation-id",
+    )
+    assert [item.line for item in report.diagnostics] == [6, 7, 8]
+
+
 def test_canon_handlers_distinguish_derived_and_explicit_contracts(
     tmp_path: Path,
 ) -> None:

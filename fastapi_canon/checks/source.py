@@ -522,15 +522,22 @@ class SourceIndex:
     def nested(self) -> tuple[SourceDefinition, ...]:
         return tuple(self._nested)
 
-    def router_ancestors(
-        self, router: ast.Call
-    ) -> tuple[list[tuple[str, ast.Call]], list[_MountSite]]:
+    def _index_mounts(self) -> None:
         if self._syntax and not self._mounts_indexed:
             for module, parsed in self._syntax.items():
                 if parsed.contains("include", "routers", "router_factory"):
                     for call, direct in parsed.facts.mounts:
                         self._index_mount(call, module, unconditional=direct)
             self._mounts_indexed = True
+
+    def has_router_parent(self, router: ast.Call) -> bool:
+        self._index_mounts()
+        return router in self._router_parents
+
+    def router_ancestors(
+        self, router: ast.Call
+    ) -> tuple[list[tuple[str, ast.Call]], list[_MountSite]]:
+        self._index_mounts()
         layers: list[tuple[str, ast.Call]] = []
         unresolved = list(self._unresolved_mounts)
         pending: list[tuple[ast.expr, bool]] = [(router, True)]

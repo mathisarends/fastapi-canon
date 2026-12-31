@@ -89,7 +89,7 @@ fastapi-canon check errors --config backend/fastapi-canon.toml --config e2e/fast
 | `@router.get()` and other methods | Includes dependencies and SSE generators |
 | `@tasks.ws.method()`, `@tasks.ws.stream()` | Includes errors of their connection |
 | `@router.socket()`, `@router.stream()`, `@router.webrtc()` | Includes the handshake |
-| `@jobs.mcp.tool()`, `.resource(uri)`, `.prompt()` | |
+| `@mcp.tool()`, `@mcp.resource(uri)`, `@mcp.prompt()` | `mcp = jobs.mcp` |
 
 Gates, parent routers and operations contribute their `raises=`. The checker skips plain FastAPI
 routers, `FastMCP` servers and `FastAPI(dependencies=...)`. Verify [feature errors](02-errors.md)
