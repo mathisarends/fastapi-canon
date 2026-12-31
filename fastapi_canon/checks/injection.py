@@ -2,7 +2,14 @@ import ast
 from collections.abc import Iterator, Sequence
 
 from .inventory import GATES, Declaration, Module, Problem
-from .syntax import FunctionNode, executed_nodes, keyword_value, parameter_defaults
+from .source import SourceIndex
+from .syntax import (
+    FunctionNode,
+    executed_nodes,
+    keyword_value,
+    parameter_defaults,
+    parsed_annotation,
+)
 
 
 def check_injection(module: Module, handler: FunctionNode) -> Iterator[Problem]:
@@ -57,7 +64,7 @@ def _providers(module: Module, provider: ast.ClassDef) -> Iterator[Problem]:
             "dishka.provider.provide",
         }:
             continue
-        if _forwarder(method):
+        if _forwarder(module, method):
             yield module.problem(
                 "injection/prefer-static-provider",
                 method.lineno,
@@ -65,24 +72,68 @@ def _providers(module: Module, provider: ast.ClassDef) -> Iterator[Problem]:
             )
 
 
-def _forwarder(method: ast.FunctionDef) -> bool:
+def _forwarder(module: Module, method: ast.FunctionDef) -> bool:
     match method.body:
         case [
-            ast.Return(value=ast.Call(func=ast.Name(id=name), args=args, keywords=[]))
+            ast.Return(
+                value=ast.Call(func=ast.Name() as target, args=args, keywords=[])
+            )
         ]:
-            params = method.args
-            if params.vararg or params.kwarg or params.kwonlyargs or params.defaults:
+            params = [*method.args.posonlyargs, *method.args.args][1:]
+            if method.args.defaults or len(params) != len(args):
                 return False
-            parameters = [param.arg for param in params.args[1:] if param.annotation]
-            return (
-                name[:1].isupper()
-                and len(parameters) == len(args) == len(params.args) - 1
-                and all(
-                    isinstance(arg, ast.Name) and arg.id == param
-                    for arg, param in zip(args, parameters, strict=True)
-                )
+            if not all(
+                isinstance(arg, ast.Name) and arg.id == param.arg
+                for arg, param in zip(args, params, strict=True)
+            ):
+                return False
+            dependencies = _dependencies(module.source, module.name, method.args)
+            if dependencies is None:
+                return False
+            return dependencies == _constructor_dependencies(
+                module.source, module.resolve(target)
             )
     return False
+
+
+def _constructor_dependencies(source: SourceIndex, target: str) -> list[str] | None:
+    definition = source.definition(target)
+    if definition is None or not isinstance(definition.node, ast.ClassDef):
+        return None
+    constructor = source.definition(f"{target}.__init__")
+    if constructor is None:
+        lineage = source.lineage(target)
+        if lineage is None or lineage[1]:
+            return None
+        signatures = source.signatures(definition)
+        if len(signatures) != 1:
+            return None
+        constructor = signatures[0]
+    if (
+        not isinstance(constructor.node, ast.FunctionDef)
+        or constructor.node.decorator_list
+    ):
+        return None
+    return _dependencies(source, constructor.module, constructor.node.args)
+
+
+def _dependencies(
+    source: SourceIndex, module: str, args: ast.arguments
+) -> list[str] | None:
+    positional = [*args.posonlyargs, *args.args]
+    if not positional or args.vararg or args.kwarg or args.kwonlyargs:
+        return None
+    dependencies = []
+    for param in positional[1:]:
+        if param.annotation is None:
+            return None
+        annotation = parsed_annotation(param.annotation)
+        if annotation is None:
+            return None
+        dependencies.append(
+            source.resolve(annotation, module) or f"{module}:{ast.dump(annotation)}"
+        )
+    return dependencies
 
 
 def check_dependencies(module: Module, call: ast.Call) -> Iterator[Problem]:
