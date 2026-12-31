@@ -39,12 +39,11 @@ echo "100 250" | uv run --frozen python -m examples.logging_workspace.worker
 
 ```python
 # observability.py
-from fastapi_canon.integrations import Logging, RequestLogging
+from fastapi_canon.integrations import Logging
 
 logs = Logging(
     include_extra=["attempt"],
     overrides={"gateway": "INFO", "gateway.wire": "OFF"},
-    requests=RequestLogging(exclude_success=["/health"], slow_ms=1000),
 )
 ```
 
@@ -61,31 +60,50 @@ def connected(attempt: int) -> None:
 
 | Option on `Logging` | Effect |
 | --- | --- |
-| `level="DEBUG"` | Level for structlog and Canon. Default `INFO`. |
-| `format="console"` | Compact output without `schema_version`. Trim trailing newlines from event names. |
-| `dependencies="WARNING"` | Level for other Python loggers |
-| `overrides={"httpx": "INFO"}` | Level for a logger and its children, or `"OFF"` |
-| `include_extra=["attempt"]` | Keep these `extra=` fields of Python logs |
+| `level="DEBUG"` | Minimum for structlog and Canon. Default `INFO`. |
+| `format="console"` | Compact output without `schema_version`. Trim event names. |
+| `dependencies="WARNING"` | Minimum for other loggers |
+| `overrides={"httpx": "INFO"}` | Minimum for a logger and descendants, or `"OFF"` |
+| `include_extra=["attempt"]` | Keep selected Python `extra=` fields |
 | `exclusive=True` | Detach existing handlers |
 | `stream="stdout"` | Write logs to stdout |
-| `overrides={"fastapi_canon.operations.jobs": "WARNING"}` | Keep job warnings and failures. Stream and MCP events stay unchanged. |
+| `overrides={"fastapi_canon.operations.jobs": "DEBUG"}` | Include debug-level job records |
+
+## HTTP and job levels
 
 ```python
 from fastapi_canon.integrations import JobLogging, Logging, RequestLogging
 
 logs = Logging(
-    requests=RequestLogging(exclude_success=[live, tunnel, "/ops/ready"], slow_ms=500),
-    jobs=JobLogging(exclude_success=[poll], slow_ms=2000),
+    requests=RequestLogging(
+        exclude_success=[live, tunnel, "/ops/ready"],
+        slow_ms=1000,
+        completed="INFO",
+        client_error="WARNING",
+        server_error="ERROR",
+        slow="WARNING",
+        aborted="WARNING",
+    ),
+    jobs=JobLogging(
+        exclude_success=[poll],
+        slow_ms=5000,
+        completed="DEBUG",
+        failed="ERROR",
+        cancelled="INFO",
+        slow="WARNING",
+    ),
 )
 ```
 
-| Exclusion | Skips |
+Logger thresholds still apply. The example hides successful `DEBUG` jobs at the default `INFO` threshold.
+
+| Option | Effect |
 | --- | --- |
-| HTTP handler | Fast 2xx responses from API routes and worker probes. Redirects stay visible. |
-| WebSocket declaration | Successful connections. Individual calls remain visible. |
-| Full route template | Fast 2xx responses and successful connections on that path. |
-| Periodic, consumer or listener function | Successful runs of that handler. |
-| `slow_ms` | Keep slow requests and jobs. Failures and cancellations stay visible. |
+| Excluded HTTP handler | Skip fast 2xx responses, including worker probes. Keep redirects. |
+| Excluded WebSocket | Skip successful connections. Keep calls. |
+| Excluded route template | Skip fast 2xx responses and successful connections. |
+| Excluded job | Skip fast successes. |
+| `slow_ms` | Slow requests and jobs bypass exclusions. |
 | `RequestLogging(enabled=False)` | Keep IDs without request records. |
 
 ## Identify a deployment
@@ -101,11 +119,6 @@ worker = Worker("tasks-worker", background=[jobs], logging=logs)
 
 Concurrent apps share one `Service` and `Logging` per process.
 Omit `logging` when testing distinct services together.
-
-```python
-backend = Application("backend").build()
-browser = Application("browser").build()
-```
 
 ## Protect application events
 
@@ -161,9 +174,9 @@ Trace exporters stay unfiltered. In your own structlog pipeline, put
 
 ## Request logging
 
-HTTP completions use `INFO`, including 4xx and 5xx. Slow or aborted requests use
-`WARNING`. Monitor `status >= 500` for server errors. Uvicorn logs unhandled
-exceptions separately at `ERROR`.
+Defaults are `INFO` for completed HTTP responses, including 4xx and 5xx, and `WARNING`
+for slow or aborted requests. Slow 4xx/5xx responses use the higher level. Aborts
+always use `aborted`. Uvicorn logs unhandled exceptions separately at `ERROR`.
 
 | Event | `outcome` | Fields |
 | --- | --- | --- |
@@ -178,7 +191,7 @@ Use `Application(request_logging=True)` with your own HTTP log handlers.
 
 ## Correlate background jobs
 
-Jobs log success at `INFO`, slow successes at `WARNING` and failures at `ERROR`.
+Jobs default to `INFO` on success or cancellation, `WARNING` on slow success and `ERROR` on failure.
 Use `bound_contextvars` alongside job or request IDs.
 
 ```python
@@ -194,7 +207,7 @@ async def execute(run: Run, execute_run: Inject[ExecuteRun]) -> None:
 
 ## Workers and commands
 
-`log_context` starts with only the supplied fields and restores the caller's fields on exit.
+`log_context` replaces fields temporarily.
 
 ```python
 from fastapi_canon.logging import log_context

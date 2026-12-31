@@ -5,7 +5,7 @@ from pydantic import SecretBytes, SecretStr
 
 from fastapi_canon import Application
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import Logging, Redaction, RequestLogging
+from fastapi_canon.integrations import JobLogging, Logging, Redaction, RequestLogging
 from fastapi_canon.logging import register_secrets
 
 
@@ -73,6 +73,22 @@ def test_invalid_redaction_settings(options: dict[str, Any]) -> None:
 def test_invalid_request_settings(options: dict[str, Any]) -> None:
     with pytest.raises(FeatureConfigurationError):
         RequestLogging(**options)
+
+
+@pytest.mark.parametrize(
+    "name", ["completed", "client_error", "server_error", "slow", "aborted"]
+)
+def test_request_levels_reject_logger_switches(name: str) -> None:
+    options: dict[str, Any] = {name: "OFF"}
+    with pytest.raises(FeatureConfigurationError, match=name):
+        RequestLogging(**options)
+
+
+@pytest.mark.parametrize("name", ["completed", "failed", "cancelled", "slow"])
+def test_job_levels_reject_unknown_names(name: str) -> None:
+    options: dict[str, Any] = {name: "TRACE"}
+    with pytest.raises(FeatureConfigurationError, match=name):
+        JobLogging(**options)
 
 
 @pytest.mark.parametrize(

@@ -227,19 +227,33 @@ def test_stream_duration_stops_before_background_tasks(
 
 
 @pytest.mark.parametrize(
-    ("config", "status"),
+    ("config", "status", "level"),
     [
-        pytest.param(None, 200, id="own-handlers"),
+        pytest.param(None, 200, logging.WARNING, id="own-handlers"),
         pytest.param(
             Logging(requests=RequestLogging(exclude_success=["/stream"])),
             200,
+            logging.WARNING,
             id="excluded-route",
         ),
-        pytest.param(Logging(), 503, id="server-error"),
+        pytest.param(Logging(), 503, logging.WARNING, id="server-error"),
+        pytest.param(
+            Logging(
+                requests=RequestLogging(
+                    server_error="ERROR",
+                    slow_ms=0.000001,
+                    slow="WARNING",
+                    aborted="INFO",
+                )
+            ),
+            503,
+            logging.INFO,
+            id="aborted-overrides-slow-and-status",
+        ),
     ],
 )
 def test_stream_failure_after_headers_is_aborted(
-    caplog: pytest.LogCaptureFixture, config: Logging | None, status: int
+    caplog: pytest.LogCaptureFixture, config: Logging | None, status: int, level: int
 ) -> None:
     caplog.set_level(logging.INFO, logger="fastapi_canon.access")
     app = FastAPI()
@@ -259,7 +273,7 @@ def test_stream_failure_after_headers_is_aborted(
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
     assert len(records) == 1
     assert vars(records[0])["event"] == "http.request.aborted"
-    assert records[0].levelno == logging.WARNING
+    assert records[0].levelno == level
     assert vars(records[0])["outcome"] == "aborted"
     assert vars(records[0])["status"] == status
     assert vars(records[0])["route"] == "/stream"

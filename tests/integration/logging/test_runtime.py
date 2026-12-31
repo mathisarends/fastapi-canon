@@ -485,6 +485,38 @@ def test_exclude_only_success_and_keep_failure_problem_code(
     assert record["request_id"] == failed.headers["x-request-id"]
 
 
+@pytest.mark.parametrize(
+    ("slow_ms", "levels"),
+    [
+        pytest.param(None, ["debug", "debug", "warning", "critical"], id="fast"),
+        pytest.param(0.000001, ["error", "error", "error", "critical"], id="slow"),
+    ],
+)
+def test_access_levels_follow_status_and_keep_the_more_severe_error(
+    capsys: pytest.CaptureFixture[str], slow_ms: float | None, levels: list[str]
+) -> None:
+    app = FastAPI()
+
+    @app.get("/status/{status}")
+    async def report(status: int) -> Response:
+        return Response(status_code=status)
+
+    requests = RequestLogging(
+        completed="DEBUG",
+        client_error="WARNING",
+        server_error="CRITICAL",
+        slow="ERROR",
+        slow_ms=slow_ms,
+    )
+    logs = Logging(overrides={"fastapi_canon.access": "DEBUG"}, requests=requests)
+    with TestClient(Application("api", logging=logs).build(app)) as client:
+        for status in (204, 302, 404, 503):
+            assert client.get(f"/status/{status}").status_code == status
+    records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
+    assert [record["level"] for record in records] == levels
+    assert [record["outcome"] for record in records] == ["ok", "ok", "error", "error"]
+
+
 @pytest.mark.parametrize("status", [204, 503])
 def test_slow_requests_warn_even_for_excluded_routes(
     capsys: pytest.CaptureFixture[str], status: int

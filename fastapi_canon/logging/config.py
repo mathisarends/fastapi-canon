@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
@@ -22,6 +23,9 @@ if TYPE_CHECKING:
 type _Level = Literal["DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"]
 type _LoggerLevel = _Level | Literal["OFF"]
 type _Field = str | int | float | bool
+
+_LEVELS = get_args(_Level.__value__)
+_LEVEL_NUMBERS = logging.getLevelNamesMapping()
 
 _RESERVED = frozenset(
     {
@@ -91,10 +95,20 @@ class Redaction:
 class JobLogging:
     exclude_success: Sequence[Handler] = ()
     slow_ms: float | None = None
+    completed: _Level = "INFO"
+    failed: _Level = "ERROR"
+    cancelled: _Level = "INFO"
+    slow: _Level = "WARNING"
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "exclude_success", job_handlers(self.exclude_success))
         _validate_slow_ms(self.slow_ms)
+        _validate_levels(
+            completed=self.completed,
+            failed=self.failed,
+            cancelled=self.cancelled,
+            slow=self.slow,
+        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -102,12 +116,24 @@ class RequestLogging:
     enabled: bool = True
     exclude_success: Sequence[Reference] = ()
     slow_ms: float | None = None
+    completed: _Level = "INFO"
+    client_error: _Level = "INFO"
+    server_error: _Level = "INFO"
+    slow: _Level = "WARNING"
+    aborted: _Level = "WARNING"
 
     def __post_init__(self) -> None:
         if not isinstance(self.enabled, bool):
             raise FeatureConfigurationError("requests.enabled must be a bool")
         object.__setattr__(self, "exclude_success", references(self.exclude_success))
         _validate_slow_ms(self.slow_ms)
+        _validate_levels(
+            completed=self.completed,
+            client_error=self.client_error,
+            server_error=self.server_error,
+            slow=self.slow,
+            aborted=self.aborted,
+        )
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -134,6 +160,12 @@ class LoggingConfig:
             _field_names(self.include_extra, "logging.include_extra"),
         )
         object.__setattr__(self, "fields", _static_fields(self.fields))
+
+
+def level_number(level: str) -> int:
+    if level == "OFF":
+        return logging.CRITICAL + 1
+    return _LEVEL_NUMBERS[level]
 
 
 def _patterns(patterns: Sequence[re.Pattern[str]]) -> tuple[re.Pattern[str], ...]:
@@ -174,14 +206,19 @@ def _levels(config: LoggingConfig) -> Mapping[str, _LoggerLevel]:
     if not isinstance(config.overrides, Mapping):
         raise FeatureConfigurationError("logging.overrides expects logger names")
     _names(tuple(config.overrides), "logging.overrides")
-    levels = get_args(_Level.__value__)
-    for level in (config.level, config.dependencies):
-        if level not in levels:
-            raise FeatureConfigurationError(f"Invalid logging level: {level!r}")
+    _validate_levels(level=config.level, dependencies=config.dependencies)
     for override in config.overrides.values():
-        if override not in (*levels, "OFF"):
+        if override not in (*_LEVELS, "OFF"):
             raise FeatureConfigurationError(f"Invalid logging level: {override!r}")
     return MappingProxyType(dict(config.overrides))
+
+
+def _validate_levels(**levels: str) -> None:
+    for name, level in levels.items():
+        if level not in _LEVELS:
+            raise FeatureConfigurationError(
+                f"Invalid logging level for {name}: {level!r}"
+            )
 
 
 def _static_fields(fields: Mapping[str, _Field]) -> Mapping[str, _Field]:

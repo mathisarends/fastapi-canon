@@ -11,7 +11,7 @@ from structlog.stdlib import ProcessorFormatter
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.service import Service, as_service
 
-from .config import LoggingConfig
+from .config import LoggingConfig, level_number
 from .context import log_context
 from .formatting import APPLICATION_LOGGER, formatter_factory
 from .jobs import correlated_jobs
@@ -51,12 +51,6 @@ def activated(config: LoggingConfig, service: str | Service) -> Iterator[None]:
             if not _owners:
                 _active = None
                 _cleanup.close()
-
-
-def level_number(level: str) -> int:
-    if level == "OFF":
-        return logging.CRITICAL + 1
-    return logging.getLevelNamesMapping()[level]
 
 
 def _install(config: LoggingConfig, service: Service, stack: ExitStack) -> None:
