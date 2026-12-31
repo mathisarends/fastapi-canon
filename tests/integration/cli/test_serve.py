@@ -109,7 +109,7 @@ def test_serve_logs_one_error_for_an_unhandled_exception(project: Path) -> None:
         healthy = json.loads(next(process.stdout))
     assert healthy["event"] == "http.request.completed" and healthy["status"] == 200
     assert access["event"] == "http.request.completed"
-    assert access["level"] == "info" and access["outcome"] == "error"
+    assert access["level"] == "warning" and access["outcome"] == "error"
     assert access["status"] == 500 and access["request_id"] == request_id
     assert diagnostic["logger"] == "uvicorn.error" and diagnostic["level"] == "error"
     assert "RuntimeError: Bearer [REDACTED]" in diagnostic["exception"]

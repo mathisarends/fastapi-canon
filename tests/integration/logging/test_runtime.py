@@ -482,7 +482,7 @@ def test_exclude_only_success_and_keep_failure_problem_code(
         failed = client.get("/health?fail=true")
     assert ok.status_code == 200 and ok.headers["x-request-id"]
     record = json.loads(capsys.readouterr().err)
-    assert record["level"] == "info" and record["status"] == 500
+    assert record["level"] == "warning" and record["status"] == 500
     assert record["outcome"] == "error" and "exception" not in record
     assert record["problem_code"] == "internal_error"
     assert record["request_id"] == failed.headers["x-request-id"]
@@ -520,9 +520,9 @@ def test_access_levels_follow_status_and_keep_the_more_severe_error(
     assert [record["outcome"] for record in records] == ["ok", "ok", "error", "error"]
 
 
-@pytest.mark.parametrize("status", [204, 503])
-def test_slow_requests_warn_even_for_excluded_routes(
-    capsys: pytest.CaptureFixture[str], status: int
+@pytest.mark.parametrize(("status", "level"), [(204, "warning"), (503, "error")])
+def test_slow_requests_are_logged_even_for_excluded_routes(
+    capsys: pytest.CaptureFixture[str], status: int, level: str
 ) -> None:
     app = FastAPI()
 
@@ -539,7 +539,7 @@ def test_slow_requests_warn_even_for_excluded_routes(
         assert client.get("/readiness").status_code == status
     record = json.loads(capsys.readouterr().err)
     assert record["status"] == status
-    assert record["duration_ms"] >= 1 and record["level"] == "warning"
+    assert record["duration_ms"] >= 1 and record["level"] == level
 
 
 def test_logging_lifetime_is_shared_and_reversible(
@@ -894,7 +894,7 @@ def test_worker_probe_reference_filters_only_successful_requests(
         assert client.get("/ops/ready?status=503").status_code == 503
     redirect, failure = map(json.loads, capsys.readouterr().err.splitlines())
     assert redirect["route"] == failure["route"] == "/ops/ready"
-    assert redirect["level"] == failure["level"] == "info"
+    assert redirect["level"] == "info" and failure["level"] == "error"
     assert redirect["status"] == 302
     assert failure["status"] == 503 and failure["outcome"] == "error"
 

@@ -30,6 +30,13 @@ With `redundancy` or `ALL`, omit `response_class=` when it repeats the default.
 Omit `operation_id=` when it repeats the derived name, including on routers
 without a namespace. Keep IDs that intentionally pin public names.
 
+HTTP access logs now default to `ERROR` for completed 5xx responses. If Canon or
+the server already logs the exception, the access record uses at most `WARNING`,
+even with `server_error="ERROR"`. Remove that setting if you added it for 0.55.
+To alert on unhandled exceptions by level, watch `uvicorn.error` and
+`fastapi_canon.error.handlers`. To keep the previous default, set
+`Logging(requests=RequestLogging(server_error="INFO"))`.
+
 ## 0.55.0 - 2026-12-31
 
 ### Breaking changes
