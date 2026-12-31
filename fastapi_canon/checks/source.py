@@ -1467,14 +1467,17 @@ class SourceIndex:
         function: SourceDefinition,
         receiver: str | None = None,
         dependency_transport: str | None = None,
+        *,
+        type_arguments: tuple[str, ...] = (),
     ) -> SymbolEnvironment:
         assert isinstance(function.node, ast.FunctionDef | ast.AsyncFunctionDef)
         env: SymbolEnvironment = {}
+        bindings = self._type_bindings(function, type_arguments)
         arguments = function.node.args
         for arg in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]:
             env[arg.arg] = SymbolValue()
             if arg.annotation is not None:
-                value = self.typed(arg.annotation, function.module)
+                value = self.typed(arg.annotation, function.module, bindings)
                 if value.name in _CONNECTIONS and dependency_transport in {
                     "http",
                     "sse",
@@ -1488,13 +1491,17 @@ class SourceIndex:
             positional = [*arguments.posonlyargs, *arguments.args]
             if positional:
                 if self.classmethod(function) or function.node.name == "__new__":
-                    env[positional[0].arg] = SymbolValue(owner_type)
+                    env[positional[0].arg] = SymbolValue(
+                        owner_type, arguments=type_arguments
+                    )
                 elif not any(
                     self.resolve(decorator, function.module) == "builtins.staticmethod"
                     for decorator in function.node.decorator_list
                 ):
                     receiver_name = positional[0].arg
-                    env[receiver_name] = SymbolValue(owner_type, instance=True)
+                    env[receiver_name] = SymbolValue(
+                        owner_type, instance=True, arguments=type_arguments
+                    )
                     for attribute, value in self.fields(owner_type).items():
                         env[f"{receiver_name}.{attribute}"] = value
         return env

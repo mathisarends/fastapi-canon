@@ -22,6 +22,13 @@ To preserve a custom response, call `app.add_exception_handler(Busy, busy)`
 before `application.build(app)` instead. Remove references to the `handlers`
 check and `canon.handlers.E001` from CI.
 
+Run `fastapi-canon check errors src --fail-on warning --require-complete` for
+generic services such as `Inject[Calls[PhoneCall]]`. Calls through typed method
+parameters can now reveal exceptions behind a previous `CAN003`. Map newly
+reported exceptions and add missing declarations to `raises=`.
+If you override `SourceIndex.environment`, accept and forward the optional
+`type_arguments` keyword.
+
 With `ALL` in `check structure`, install `fastapi-canon[settings]` and replace
 `pydantic_settings.BaseSettings` with `fastapi_canon.integrations.settings.Settings`
 as the base for application settings. Keep existing `SettingsConfigDict` options.

@@ -58,6 +58,26 @@ class User:
         raise Missing()
 """
 
+CALLS = """
+from typing import Protocol
+from fastapi_canon import Inject
+
+class Call(Protocol):
+    async def hang_up(self) -> None: ...
+
+class PhoneCall:
+    async def hang_up(self) -> None:
+        pass
+
+class FailedCall:
+    async def hang_up(self) -> None:
+        raise Missing()
+
+class Calls[C: Call]:
+    async def end(self, call: C) -> None:
+        await call.hang_up()
+"""
+
 
 @pytest.fixture
 def scan(
@@ -81,6 +101,66 @@ def scan(
         return status, json.loads(capsys.readouterr().out)["applications"][0]["report"]
 
     return run
+
+
+def test_generic_method_uses_the_injected_type_argument(
+    scan: Callable[[str], tuple[int, dict[str, Any]]],
+) -> None:
+    status, report = scan(
+        PRELUDE
+        + CALLS
+        + """
+@router.post("/calls")
+async def end(calls: Inject[Calls[PhoneCall]]) -> None:
+    await calls.end(PhoneCall())
+"""
+    )
+
+    [operation] = report["operations"]
+    assert status == 0
+    assert operation["complete"]
+    assert operation["diagnostics"] == []
+
+
+def test_generic_method_keeps_distinct_errors_per_type_argument(
+    scan: Callable[[str], tuple[int, dict[str, Any]]],
+) -> None:
+    status, report = scan(
+        PRELUDE
+        + CALLS
+        + """
+@router.post("/calls")
+async def end(ok: Inject[Calls[PhoneCall]], failed: Inject[Calls[FailedCall]]) -> None:
+    await ok.end(PhoneCall())
+    await failed.end(FailedCall())
+"""
+    )
+
+    [operation] = report["operations"]
+    assert status == 1
+    assert operation["complete"]
+    [finding] = operation["diagnostics"]
+    assert finding["code"] == "CAN001"
+    assert finding["trace"] == ["api.end", "api.Calls.end", "api.FailedCall.hang_up"]
+
+
+def test_generic_method_without_a_type_argument_stays_incomplete(
+    scan: Callable[[str], tuple[int, dict[str, Any]]],
+) -> None:
+    status, report = scan(
+        PRELUDE
+        + CALLS
+        + """
+@router.post("/calls")
+async def end(calls: Inject[Calls], call: Call) -> None:
+    await calls.end(call)
+"""
+    )
+
+    [operation] = report["operations"]
+    assert status == 1
+    assert not operation["complete"]
+    assert [item["code"] for item in operation["diagnostics"]] == ["CAN003"]
 
 
 @pytest.mark.parametrize(
