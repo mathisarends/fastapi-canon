@@ -1,7 +1,5 @@
 # 15. Authentication and access gates
 
-Verify credentials in your service.
-
 ## Sign in and check access
 
 ```python
@@ -39,16 +37,15 @@ async def star(session: Inject[Session], sessions: Inject[Sessions]) -> SessionR
 
 | Gate returns | Behavior |
 | --- | --- |
-| A class | `Inject[T]` supplies the value. An exception from `raises=` denies access. |
-| `bool` | Only `True` grants access. Set `denied=` to replace the `forbidden` problem. |
+| A class | Inject with `Inject[T]`. Declared exceptions deny access. |
+| `bool` | Only `True` grants access. `denied=` replaces `forbidden`. |
 
-Use exceptions callable without arguments for `denied=` (401 for authentication,
-403 for boolean gates).
+`denied=` requires no-argument exceptions (401 for authentication, 403 for boolean gates).
 
-- `Router(requires=...)` protects every operation. Put public routes on another router.
-- Lists and `&` run left to right. Shared prerequisites run once.
-- Inject values supplied on every successful path. Keep their classes out of providers.
-- Return plain data. The gate's scope closes before a stream or WebSocket starts.
+- `Router(requires=...)` protects every operation. Separate public routes.
+- Lists and `&` run left-to-right. Shared prerequisites run once.
+- Inject only values guaranteed on success. Exclude their classes from providers.
+- Return plain data. Gate scopes close before streams and WebSockets start.
 
 ## Read a cookie or API key
 
@@ -56,11 +53,17 @@ Use exceptions callable without arguments for `denied=` (401 for authentication,
 from fastapi_canon import ApiKeyHeader, CookieAuth, ref
 
 settings = ref(AuthSettings)
+access_token = CookieAuth(
+    settings.access_cookie,
+    scheme_name="AccessToken",
+    description="Authenticates signed-in users.",
+)
+service_key = ApiKeyHeader("X-API-Key", scheme_name="ServiceKey")
 
 
 @authenticated(denied=login_required)
 async def browser(
-    token: Annotated[str, CookieAuth(settings.access_cookie)],
+    token: Annotated[str, access_token],
     auth: Inject[AuthenticationService],
 ) -> CurrentUser:
     return await auth.authenticate(token)
@@ -68,21 +71,22 @@ async def browser(
 
 @authenticated(denied=login_required)
 async def service(
-    key: Annotated[str, ApiKeyHeader("X-API-Key")],
+    key: Annotated[str, service_key],
     auth: Inject[AuthenticationService],
 ) -> ServiceAccount:
     return await auth.verify_key(key)
+
+
+access = browser | service
 ```
 
 | Input | Rule |
 | --- | --- |
-| Credential | One per authentication gate. WebSockets use the handshake. |
-| Name | Use a literal or `ref(AuthSettings).field`. Names appear in OpenAPI. Never reference secret values. |
-| Settings | Register a cached synchronous APP provider without managed resources. Building the app resolves the settings for export. |
-
-```python
-access = browser | service  # Prefer the cookie
-```
+| Credential | One per gate. WebSockets use the handshake. |
+| Name | Literal or `ref(AuthSettings).field`. OpenAPI exposes names. Never reference secrets. |
+| Settings | Cached synchronous APP provider without managed resources. |
+| OpenAPI | `Bearer`, `CookieAuth` and `ApiKeyHeader` accept `scheme_name=` and `description=`. Set `scheme_name` for stable names across environments. |
+| Defaults | `access_token` → `AccessToken`, `X-Key` → `XKey`, `Bearer()` → `HTTPBearer` |
 
 | First credential | Result |
 | --- | --- |
@@ -91,6 +95,21 @@ access = browser | service  # Prefer the cookie
 | Valid | Use this identity. |
 
 Missing credentials skip public alternatives. Return the same type for injection.
+
+```yaml
+# Required cookie, no scopes
+security: [{AccessToken: []}]
+```
+
+```yaml
+# AND
+security: [{AccessToken: [], ServiceKey: []}]
+```
+
+```yaml
+# OR
+security: [{AccessToken: []}, {ServiceKey: []}]
+```
 
 ## Bind an action
 
@@ -131,20 +150,10 @@ Bind actions at registration. Override individual gates with `.returning(True)`.
 | MCP operation | Operation argument or request metadata |
 | `Inject[T]` | Gate result or service |
 
-```yaml
-# AND
-security: [{CookieAuth_name_sid: [], ApiKeyHeader_name_X-Key: []}]
-```
-
-```yaml
-# OR
-security: [{CookieAuth_name_sid: []}, {ApiKeyHeader_name_X-Key: []}]
-```
-
 ## Read request inputs
 
-Gates accept `Header()`, `Cookie()` and `Query()`. Missing required inputs return
-422 only when their gate runs. This also applies to type aliases.
+Missing required `Header()`, `Cookie()` or `Query()` inputs, including aliases, return
+422 only when their gate runs.
 
 ```python
 @gate(requires=signed_in)

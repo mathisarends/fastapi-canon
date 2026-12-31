@@ -71,7 +71,7 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
         raise FeatureConfigurationError("Composed error catalog is unavailable")
     container = prepared.container
 
-    bind_credentials(app, container, prepared.gate_types.references)
+    credential_names = bind_credentials(app, container, prepared.gate_types.references)
     install_websocket_version(app, composition.websocket)
     integrations = _CollectLifespans()
     integrations(app, container, prepared.installers, before_routes=True)
@@ -127,12 +127,12 @@ def apply_composition(  # noqa: C901 -- installs each part in a fixed order
     )
     for result in gate_results(composition.overrides):
         app.dependency_overrides[result.step.check] = result
+    install_gate_security(app, credential_names)
     setattr(app.state, INSTALLATION_STATE_KEY, completed)
     schema = prepared.schema
     app.openapi_schema = (
         dict(schema.document) if schema and schema.matches(app) else None
     )
-    install_gate_security(app)
     return True
 
 

@@ -17,7 +17,6 @@ from fastapi_canon.diagnostics import (
     CompositionInfo,
     qualified_name,
 )
-from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import (
     EXTERNAL_CONTAINER,
     CheckLog,
@@ -180,7 +179,7 @@ def root_router(
 class GateTypes:
     supplied: frozenset[type] = frozenset()
     per_call: frozenset[type] = frozenset()
-    references: tuple[tuple[str, FieldRef], ...] = ()
+    references: tuple[FieldRef, ...] = ()
 
 
 def gate_types(
@@ -190,7 +189,7 @@ def gate_types(
 ) -> GateTypes:
     supplied: set[type] = set()
     per_call: set[type] = set()
-    references: dict[str, FieldRef] = {}
+    references: dict[FieldRef, None] = {}
     bindings = partial(_gate_bindings, references=references)
     inherited = root.dependencies if root is not None else ()
     for feature in composition.features:
@@ -220,9 +219,7 @@ def gate_types(
                 )
     for label, gates in _mcp_gates(composition, root):
         supplied |= bindings(gates, operation=label)
-    return GateTypes(
-        frozenset(supplied), frozenset(per_call), tuple(references.items())
-    )
+    return GateTypes(frozenset(supplied), frozenset(per_call), tuple(references))
 
 
 def reject_unmatched_gates(
@@ -243,21 +240,15 @@ def reject_unmatched_gates(
 
 
 def _gate_bindings(
-    dependencies: Sequence[Depends], *, operation: str, references: dict[str, FieldRef]
+    dependencies: Sequence[Depends], *, operation: str, references: dict[FieldRef, None]
 ) -> frozenset[type]:
     supplied_types(dependencies, operation=operation)
     steps = constituent_dependencies(dependencies)
     for step in steps:
         if isinstance(step, AuthenticationDependency) and step.credential is not None:
-            credential = step.credential
-            field = credential.reference
-            if (
-                field is not None
-                and references.setdefault(credential.scheme_name, field) != field
-            ):
-                raise FeatureConfigurationError(
-                    f"Ambiguous credential reference {field.label}"
-                )
+            field = step.credential.reference
+            if field is not None:
+                references[field] = None
     return frozenset(chain.from_iterable(map(outputs, steps)))
 
 

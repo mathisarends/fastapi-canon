@@ -23,6 +23,26 @@ To keep completed 5xx responses at `ERROR`, set
 `Logging(requests=RequestLogging(server_error="ERROR"))`. An unhandled exception
 can then produce two `ERROR` records. Aborts always use `aborted`.
 
+`CookieAuth` and `ApiKeyHeader` now derive OpenAPI scheme names from the resolved
+cookie or header name. Update security references and client configuration, then
+regenerate clients. The cookie and header names sent over HTTP stay the same.
+
+| Old scheme | New default |
+| --- | --- |
+| `CookieAuth_name_sid` | `Sid` |
+| `ApiKeyHeader_name_X-Key` | `XKey` |
+| `CookieAuth_ref_AuthSettings.2e.access_cookie` | `AccessToken` for cookie `access_token` |
+
+Different definitions sharing a scheme name now fail the build. Set `scheme_name=`
+to disambiguate them or keep a stable name across environments. `Bearer()` still
+uses `HTTPBearer`.
+
+```python
+CookieAuth(settings.access_cookie, scheme_name="AccessToken")
+ApiKeyHeader("X-Key", scheme_name="ServiceKey")
+Bearer(scheme_name="DeviceToken", description="Authenticates registered devices.")
+```
+
 ### Added
 
 Set HTTP and job levels independently with [`RequestLogging` and `JobLogging`](docs/16-logging.md#http-and-job-levels).
