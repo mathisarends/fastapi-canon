@@ -87,8 +87,9 @@ _RULES = (
     Rule(
         "layout/package-initializer",
         "class JobService in __init__.py",
-        "Keep only imports and __all__ in package initializers.",
-        severity=Threshold.WARNING,
+        "Keep the feature initializer empty. Use only imports and __all__ "
+        "in nested package initializers.",
+        severity=Threshold.ERROR,
     ),
     Rule(
         "layout/generic-module",
@@ -214,7 +215,8 @@ _RULES = (
     Rule(
         "architecture/cross-feature-import",
         "from app.features.users.infrastructure.repository import SqlUsers",
-        "Import a public export of the other feature package.",
+        "Import a name listed in __all__ from the other feature's domain, "
+        "application or presentation package. Keep infrastructure private.",
         severity=Threshold.ERROR,
     ),
     Rule(

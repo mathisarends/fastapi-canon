@@ -1,6 +1,6 @@
 # 25. Check feature structure
 
-All structure rules start off. Check a single convention without importing the app.
+Structure checks are opt-in and never import the app.
 
 ```console
 fastapi-canon rules
@@ -23,7 +23,7 @@ select = ["architecture", "layout", "naming"]
 ignore = ["layout/empty-layer"]
 ```
 
-Choose individual rules or mix them with groups. `ignore` always wins.
+Mix rules and groups. `ignore` wins.
 
 ```toml
 [checks.structure]
@@ -39,7 +39,7 @@ select = [
 ]
 ```
 
-Use `ALL` to select every rule at its default severity.
+`ALL` selects every rule.
 
 ```toml
 [checks.structure]
@@ -103,9 +103,8 @@ In `per-file-ignores`, `*` matches within one path segment and `**` spans direct
 
 ## Grow a feature
 
-Default layout under `features/<name>/`. Only `feature.py` is required. Set `features` to
-choose other parent packages. Each must contain a Python module below it in the source roots,
-even when selecting a single rule. Rename layers under `checks.structure.layout`.
+Only `features/<name>/feature.py` is required. Override parent packages with `features`.
+Each must contain a Python module within the source roots. Rename layers under `checks.structure.layout`.
 
 ```text
 jobs/
@@ -115,6 +114,29 @@ jobs/
   infrastructure/     provider.py, repository.py, models.py
   presentation/       router.py, schemas.py, mapper.py, gates.py, errors.py, background.py
 ```
+
+Keep `jobs/__init__.py` empty. Share names through a literal `__all__` list or tuple
+in each layer's `__init__.py`.
+
+| Importing layer | Allowed layers in another feature |
+| --- | --- |
+| Domain | `domain` |
+| Application | `domain`, `application` |
+| Infrastructure | `domain`, `application` |
+| Presentation | `domain`, `application`, `presentation` |
+
+```python
+# jobs/domain/__init__.py
+from .entities import Job
+
+__all__ = ["Job"]
+
+
+# alarms/domain/entities.py
+from app.features.jobs.domain import Job
+```
+
+Infrastructure and deeper modules stay private. Layer rules cover re-exports.
 
 Keep mappings in `presentation/errors.py` or re-export them from `presentation/errors/__init__.py`. Drop the `_ERROR` suffix.
 
@@ -134,6 +156,17 @@ from . import errors
 
 @router.get("/{job_id}", raises=[errors.NOT_FOUND])
 async def get(job_id: int) -> Job: ...
+```
+
+```python
+# jobs/presentation/__init__.py
+from .errors import NOT_FOUND as JOB_NOT_FOUND
+
+__all__ = ["JOB_NOT_FOUND"]
+
+
+# alarms/presentation/router.py
+from app.features.jobs.presentation import JOB_NOT_FOUND
 ```
 
 Keep related services together or replace `service.py` with `services/`.
@@ -208,6 +241,6 @@ fastapi-canon check
 | `--require-complete` | Fail on an empty scan or unresolved registration lists |
 | `--format json` | Reports include `diagnostics`, `incomplete` and `stale`. Invalid inputs exit 2. |
 
-Bare `check` runs explicitly configured sections. Only [composition](23-checks-and-diagnostics.md)
-imports the app. Use it to verify installation and injection. Static checks follow module-level
+Bare `check` runs configured sections. Only [composition](23-checks-and-diagnostics.md)
+imports the app to verify installation and injection. Static checks follow module-level
 declarations and literal registration lists. Factories and runtime mutations can escape detection.

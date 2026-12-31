@@ -26,6 +26,7 @@ _FRAMEWORKS = {
 class _Import(NamedTuple):
     target: str
     resolved: str
+    member: str = ""
 
 
 def check_mapping_namespaces(
@@ -74,6 +75,7 @@ def _mapping_imports(module: Module, mappings: Mapping[str, str]) -> Iterator[Pr
                 not namespace
                 or module.name == namespace
                 or module.name.startswith(namespace + ".")
+                or _shared_mapping(module, node, alias, namespace=namespace)
             ):
                 continue
             parent, _, stem = (node.module or "").rpartition(".")
@@ -91,6 +93,22 @@ def _mapping_imports(module: Module, mappings: Mapping[str, str]) -> Iterator[Pr
             )
 
 
+def _shared_mapping(
+    module: Module, node: ast.ImportFrom, alias: ast.alias, *, namespace: str
+) -> bool:
+    package = namespace.removesuffix(".errors")
+    feature = feature_of(package, module.policy)
+    if not feature or package != f"{feature}.{module.policy.layers['presentation']}":
+        return False
+    if module.name == package:
+        return (alias.asname or alias.name) in _exports(module, package)
+    return (
+        module.feature != feature
+        and _from_package(module, node) == package
+        and alias.name in _exports(module, package)
+    )
+
+
 def check_imports(modules: Sequence[Module]) -> Iterator[Problem]:
     graph: dict[str, dict[str, int]] = {}
     indexed = {module.name: module for module in modules}
@@ -99,11 +117,11 @@ def check_imports(modules: Sequence[Module]) -> Iterator[Problem]:
             continue
         edges = graph.setdefault(module.name, {})
         for node in module.source.syntax(module.name).facts.imports:
-            for target, imported in _targets(module, node):
-                owner = _owner(imported, indexed)
+            for item in _targets(module, node):
+                owner = _owner(item.resolved, indexed)
                 if owner and owner != module.name:
                     edges[owner] = node.lineno
-                yield from _dependency(module, target, imported, line=node.lineno)
+                yield from _dependency(module, item, line=node.lineno)
     yield from _cycles(graph, indexed)
 
 
@@ -112,17 +130,26 @@ def _targets(module: Module, node: ast.Import | ast.ImportFrom) -> Iterator[_Imp
         for alias in node.names:
             yield _Import(alias.name, alias.name)
         return
+    target = _from_package(module, node)
+    resolved = module.source.imports(node, module.name)
+    for alias in node.names:
+        name = f"{target}.{alias.name}"
+        origin = resolved.get(alias.asname or alias.name, target)
+        if origin == name and (
+            name in module.source.paths or feature_of(name, module.policy) == name
+        ):
+            yield _Import(name, origin)
+        else:
+            yield _Import(target, origin, alias.name)
+
+
+def _from_package(module: Module, node: ast.ImportFrom) -> str:
     package = (
         module.name
         if module.path.name == "__init__.py"
         else module.name.rpartition(".")[0]
     )
-    target = resolve_name("." * node.level + (node.module or ""), package)
-    resolved = module.source.imports(node, module.name)
-    for alias in node.names:
-        name = f"{target}.{alias.name}"
-        direct = name if name in module.source.paths else target
-        yield _Import(direct, resolved.get(alias.asname or alias.name, target))
+    return resolve_name("." * node.level + (node.module or ""), package)
 
 
 def _owner(name: str, modules: dict[str, Module]) -> str:
@@ -131,10 +158,8 @@ def _owner(name: str, modules: dict[str, Module]) -> str:
     return name
 
 
-def _dependency(
-    module: Module, target: str, imported: str, *, line: int
-) -> Iterator[Problem]:
-    feature = feature_of(target, module.policy)
+def _dependency(module: Module, item: _Import, *, line: int) -> Iterator[Problem]:
+    feature = feature_of(item.target, module.policy)
     if (
         feature
         and feature != module.feature
@@ -143,22 +168,50 @@ def _dependency(
             or feature.rpartition(".")[0] == module.feature.rpartition(".")[0]
         )
     ):
-        if target != feature or imported.startswith(feature + "._"):
-            yield module.problem(
-                "architecture/cross-feature-import",
-                line,
-                f"Import a public export of {feature} instead of {target}.",
-            )
-        return
+        message = _private_import(module, item, feature)
+        if message:
+            yield module.problem("architecture/cross-feature-import", line, message)
     if not module.layer:
         return
-    for name in dict.fromkeys((target, imported)):
+    for name in dict.fromkeys((item.target, item.resolved)):
         violation = _violation(module, name)
         if violation:
             yield module.problem(
                 "architecture/" + violation, line, f"{module.layer} imports {name}."
             )
             return
+
+
+def _private_import(module: Module, item: _Import, feature: str) -> str:
+    layers = module.policy.layers
+    public = (layers["domain"], layers["application"], layers["presentation"])
+    path = item.resolved if item.target == feature else item.target
+    folder = path.removeprefix(feature + ".").partition(".")[0]
+    package = f"{feature}.{folder}"
+    if folder not in public or not item.member or item.member == "*":
+        return (
+            f"Import a name listed in __all__ from {feature}'s "
+            f"{public[0]}, {public[1]} or {public[2]} package."
+        )
+    if item.resolved in module.source.paths or item.resolved.startswith(
+        f"{feature}.{layers['infrastructure']}."
+    ):
+        return f"Keep {item.resolved} private to {feature}."
+    if item.member not in _exports(module, package):
+        return (
+            f"{item.member} is private. Re-export it from {package} "
+            "and list it in __all__ to share it."
+        )
+    if item.target != package:
+        return f"Import {item.member} from {package} instead of {item.target}."
+    return ""
+
+
+def _exports(module: Module, package: str) -> frozenset[str]:
+    path = module.source.paths.get(package)
+    if path is None or path.name != "__init__.py":
+        return frozenset()
+    return module.source.syntax(package).exports
 
 
 def _violation(module: Module, name: str) -> str:

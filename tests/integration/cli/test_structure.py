@@ -126,6 +126,35 @@ def test_router_location_uses_configured_feature_and_layer(tmp_path: Path) -> No
     assert main(command) == 1
 
 
+def test_public_imports_follow_configured_features_and_layers(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = _config(
+        tmp_path,
+        """
+        select = ["architecture/cross-feature-import"]
+        features = ["backend.modules", "shared.modules"]
+        [checks.structure.layout]
+        domain = "model"
+        infrastructure = "db"
+        """,
+    )
+    package = tmp_path / "src/shared/modules/jobs/model"
+    package.mkdir(parents=True)
+    (package / "__init__.py").write_text(
+        "from .entities import Job\nfrom ..db import Store\n__all__ = ['Job', 'Store']",
+        encoding="utf-8",
+    )
+    consumer = tmp_path / "src/backend/modules/alarms/db/provider.py"
+    consumer.parent.mkdir(parents=True)
+    consumer.write_text("from shared.modules.jobs.model import Job", encoding="utf-8")
+    command = ["check", "structure", "--config", str(config)]
+    assert main(command) == 0
+    consumer.write_text("from shared.modules.jobs.model import Store", encoding="utf-8")
+    assert main(command) == 1
+    assert "shared.modules.jobs.db.Store" in capsys.readouterr().out
+
+
 def test_mapping_namespace_uses_the_configured_presentation_layer(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
