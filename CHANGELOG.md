@@ -6,6 +6,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+With `errors` or `ALL` in `check structure`, rename presentation mappings such as
+`NOT_FOUND_ERROR` to `NOT_FOUND`. Replace direct imports with `from . import errors`
+and use `raises=[errors.NOT_FOUND]`. Keep the published error code unchanged.
+
 When selecting `routing` or `ALL` in `check structure`, bind `mcp = router.mcp`
 and use `@mcp.tool()`, `@mcp.prompt()` and `@mcp.resource(uri)`. Check these
 handlers for missing annotations and repeated gates or errors.

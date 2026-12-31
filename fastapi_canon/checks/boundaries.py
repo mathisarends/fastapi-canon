@@ -1,10 +1,11 @@
 import ast
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from graphlib import CycleError, TopologicalSorter
 from importlib.util import resolve_name
+from itertools import pairwise
 from typing import NamedTuple
 
-from .inventory import Module, Problem, feature_of, layer_of
+from .inventory import Declaration, Module, Problem, feature_of, layer_of
 
 _ALLOWED = {
     "domain": {"domain"},
@@ -25,6 +26,69 @@ _FRAMEWORKS = {
 class _Import(NamedTuple):
     target: str
     resolved: str
+
+
+def check_mapping_namespaces(
+    modules: Sequence[Module], declarations: Mapping[str, Sequence[Declaration]]
+) -> Iterator[Problem]:
+    mappings: dict[str, str] = {}
+    for module in modules:
+        namespace = _errors_package(module)
+        if not namespace:
+            continue
+        for item in declarations[module.name]:
+            if item.kind != "mapping":
+                continue
+            mappings[f"{module.name}.{item.name}"] = namespace
+            short = item.name.removesuffix("_ERROR")
+            if short and short != item.name:
+                yield module.problem(
+                    "errors/mapping-namespace",
+                    item.node.lineno,
+                    f"Rename {item.name} to {short} and use errors.{short}.",
+                )
+    if mappings:
+        for module in modules:
+            yield from _mapping_imports(module, mappings)
+
+
+def _errors_package(module: Module) -> str:
+    parts = module.name.split(".")
+    layer = module.policy.layers["presentation"]
+    for depth, pair in enumerate(pairwise(parts), start=2):
+        if pair == (layer, "errors"):
+            return ".".join(parts[:depth])
+    return ""
+
+
+def _mapping_imports(module: Module, mappings: Mapping[str, str]) -> Iterator[Problem]:
+    for node in module.source.syntax(module.name).facts.imports:
+        if not isinstance(node, ast.ImportFrom):
+            continue
+        resolved = module.source.imports(node, module.name)
+        for alias in node.names:
+            local = alias.asname or alias.name
+            target = resolved.get(local, "")
+            namespace = mappings.get(target)
+            if (
+                not namespace
+                or module.name == namespace
+                or module.name.startswith(namespace + ".")
+            ):
+                continue
+            parent, _, stem = (node.module or "").rpartition(".")
+            if stem == "errors" and (parent or node.level):
+                statement = f"from {'.' * node.level}{parent} import errors"
+                name = alias.name
+            else:
+                owner, _, name = target.rpartition(".")
+                statement = f"import {owner} as errors"
+            short = name.removesuffix("_ERROR") or name
+            yield module.problem(
+                "errors/mapping-namespace",
+                alias.lineno,
+                f"Use '{statement}' and errors.{short} instead of {local}.",
+            )
 
 
 def check_imports(modules: Sequence[Module]) -> Iterator[Problem]:

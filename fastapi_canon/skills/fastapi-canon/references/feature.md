@@ -4,13 +4,22 @@ Map a domain exception once. With `Application`, `raises=` registers the
 Problem Details response and documents it in OpenAPI.
 
 ```python
-from fastapi_canon import Error, Inject, Router
+# presentation/errors.py
+from fastapi_canon import Error
 
-missing = Error(error=ProjectMissing, status=404, code="project_missing")
+NOT_FOUND = Error(error=ProjectMissing, status=404, code="project_missing")
+```
+
+```python
+# presentation/router.py
+from fastapi_canon import Inject, Router
+
+from . import errors
+
 router = Router(namespace="projects", prefix="/projects")
 
 
-@router.get("/{project_id}", raises=[missing])
+@router.get("/{project_id}", raises=[errors.NOT_FOUND])
 async def get(project_id: int, service: Inject[ProjectService]) -> Project:
     return await service.get(project_id)
 ```

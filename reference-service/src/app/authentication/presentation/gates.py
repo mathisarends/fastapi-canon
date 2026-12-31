@@ -7,7 +7,7 @@ from app.application import CurrentUser
 from app.authentication.application import AuthenticationFailed, TokenVerifier
 from fastapi_canon import Inject, authenticated
 
-from .errors import authentication_required
+from . import errors
 
 bearer = HTTPBearer(
     auto_error=False,
@@ -16,7 +16,7 @@ bearer = HTTPBearer(
 )
 
 
-@authenticated(denied=authentication_required)
+@authenticated(denied=errors.AUTHENTICATION_REQUIRED)
 async def signed_in(
     credentials: Annotated[
         HTTPAuthorizationCredentials | None,
