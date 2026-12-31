@@ -102,9 +102,9 @@ Pass `token` directly to your verifier instead of `token.value`. Keep the raw
 string out of logs.
 
 With `browser | service`, a missing credential now tries the next authentication
-gate. Put the preferred method first. Remove the
-alternative if a missing cookie must always fail. Empty and invalid credentials
-still stop evaluation.
+gate. Put the preferred method first. Missing credentials never select a public
+fallback, even in nested alternatives. Put the public check first if anonymous
+access is intentional. Empty and invalid credentials still stop evaluation.
 
 ### Added
 

@@ -98,3 +98,55 @@ def test_gate_security_matches_http_requirements_after_schema_rebuild() -> None:
                 bearer | key,
             ]
             app.openapi_schema = None
+
+
+def test_missing_credentials_never_select_a_public_fallback() -> None:
+    router = Router()
+
+    @router.get("/left", requires=(browser | service) | public)
+    async def left() -> str:
+        return "ok"
+
+    @router.get("/right", requires=browser | (service | public))
+    async def right() -> str:
+        return "ok"
+
+    @router.get("/middle", requires=browser | public | service)
+    async def middle() -> str:
+        return "ok"
+
+    @router.get("/group", requires=((browser | service) & public) | public)
+    async def group() -> str:
+        return "ok"
+
+    feature = Feature(name="accounts", routers=[router])
+    app = Application(features=[feature]).build()
+    paths = app.openapi()["paths"]
+    with TestClient(app) as http:
+        for path in ("/left", "/right", "/middle", "/group"):
+            assert paths[path]["get"]["security"] == [
+                {"CookieAuth_name_sid": []},
+                {"ApiKeyHeader_name_X-Key": []},
+            ]
+            assert http.get(path).status_code == 401
+            assert http.get(path, headers={"X-Key": "abc"}).status_code == 200
+            assert http.get(path, headers={"cookie": "sid=abc"}).status_code == 200
+            headers = {"cookie": "sid=", "X-Key": "abc"}
+            assert http.get(path, headers=headers).status_code == 401
+
+
+def test_missing_cookie_keeps_the_denial_from_the_api_key_branch() -> None:
+    @gate()
+    def allowed() -> bool:
+        return False
+
+    router = Router()
+
+    @router.get("/", requires=browser | (service & allowed))
+    async def read() -> str:
+        return "ok"
+
+    feature = Feature(name="accounts", routers=[router])
+    with TestClient(Application(features=[feature]).build()) as http:
+        assert http.get("/").status_code == 401
+        assert http.get("/", headers={"X-Key": "abc"}).status_code == 403

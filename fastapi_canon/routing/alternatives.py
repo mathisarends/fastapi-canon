@@ -88,11 +88,19 @@ def alternative(
     dependency = AlternativeDependency(
         dependency=admit,
         source=declared,
-        branches=(left, right),
+        branches=(*_branches(left), *_branches(right)),
         guaranteed=_supplied(left) & _supplied(right),
         services=tuple(services),
     )
     return GateStep(dependency, declared, raises=errors)
+
+
+def _branches(branch: Branch) -> tuple[Branch, ...]:
+    if len(branch) == 1:
+        dependency = branch[0].step.dependency
+        if isinstance(dependency, AlternativeDependency):
+            return dependency.branches
+    return (branch,)
 
 
 class _Scheme(SecurityBase):
@@ -134,9 +142,8 @@ def _branch_nodes(
         dependency = item.step.dependency
         conditional = optional or index > 0
         if isinstance(dependency, AlternativeDependency):
-            left, right = dependency.branches
-            yield from _branch_nodes(left, optional=conditional)
-            yield from _branch_nodes(right, optional=True)
+            for position, nested in enumerate(dependency.branches):
+                yield from _branch_nodes(nested, optional=conditional or position > 0)
         elif item.dependencies is not None:
             for node in item.dependencies.graph.walk():
                 yield node, conditional
