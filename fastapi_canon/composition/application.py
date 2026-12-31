@@ -54,7 +54,7 @@ _NOT_DERIVED = Derivation()
 
 @dataclass(frozen=True, slots=True, init=False)
 class Application(CompositionConfig):
-    # smelt: ignore-next[complexity/excess-constructor-parameters] -- keep application options explicit
+    # smelt: ignore[complexity/excess-constructor-parameters] -- keep application options explicit
     def __init__(
         self,
         service: str | Service | None = None,

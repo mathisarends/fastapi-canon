@@ -48,6 +48,7 @@ class StreamMediaTypes(TypedDict, total=False):
     inputMediaType: str
 
 
+# smelt: ignore[pydantic/prefer-model] -- part of the TypedDict contract document
 class QueryDocument(TypedDict):
     schema: JsonObject
     required: bool

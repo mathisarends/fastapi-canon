@@ -132,7 +132,7 @@ _REFERENCES = frozenset(
 )
 
 
-# smelt: ignore-next[typing/untyped-dict-return] -- public OpenAPI document
+# smelt: ignore[typing/untyped-dict-return] -- public OpenAPI document
 def export_openapi(
     app: FastAPI, select: Callable[[dict[str, Any]], None] | None = None
 ) -> dict[str, Any]:

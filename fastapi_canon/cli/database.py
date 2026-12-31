@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 
 def main(argv: Sequence[str] | None = None) -> int:
-    # smelt: ignore-next[layout/forbidden-docstring] -- the command list shows it
+    # smelt: ignore[layout/forbidden-docstring] -- the command list shows it
     """List declared tables, owners and foreign keys offline."""
     parser = argparse.ArgumentParser(prog="fastapi-canon db")
     parser.add_argument(

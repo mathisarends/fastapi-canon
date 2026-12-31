@@ -52,7 +52,7 @@ def _accepts_service(sdk: Callable[..., object], parameter: Parameter) -> bool:
     return Service in (hint, *get_args(hint))
 
 
-# smelt: ignore-next[typing/untyped-dict-return] -- module globals of the factory
+# smelt: ignore[typing/untyped-dict-return] -- module globals of the factory
 def _namespace(sdk: Callable[..., object]) -> dict[str, Any]:
     while isinstance(sdk, partial):
         sdk = sdk.func

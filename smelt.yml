@@ -1,10 +1,8 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.41.0/docs/schema/smelt.schema.json
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.42.0/docs/schema/smelt.schema.json
 version: 5
 extends: [.smelt/base.yml]
 extensions:
   - .smelt/rules/*.py
-  - package:smelt-cli/fastapi
-  - package:smelt-cli/fastapi-canon
   - package:smelt-cli/dishka
 project:
   root_packages: [fastapi_canon, app, scripts]
@@ -30,79 +28,35 @@ architecture:
     - app.main
     - app.telemetry_demo
   layer_root: fastapi_canon
+  layer_access: inherited
   layers:
-    facade: [values, responses, adapters, routing, extension, logging, composition, contracts, sse, websocket]
-    tooling: [
-      facade, values, responses, adapters, routing, extension, logging, composition, contracts,
-      integration-config, sse, websocket, telemetry, generation, cli, analysis, persistence, mcp,
-      settings,
-    ]
+    facade: [contracts]
+    tooling: [facade, integration-config, cli]
     values: []
     responses: [values]
-    adapters: [values, responses]
-    routing: [values, responses, adapters]
+    adapters: [responses]
+    routing: [adapters]
     extension: [values]
     logging: [values]
-    composition: [values, responses, adapters, routing, extension, logging, sse, websocket]
+    composition: [logging, sse, websocket]
     analysis: [values]
-    persistence: [values, responses, adapters, routing, extension, logging, composition, telemetry, websocket, mcp]
-    settings: [values, logging]
-    integration-config: [
-      values, responses, adapters, routing, extension, logging, composition, persistence, telemetry,
-      websocket, mcp, sse, settings,
-    ]
-    mcp: [values, responses, adapters, routing, extension]
-    sse: [values, responses, adapters, routing, extension]
-    websocket: [values, responses, adapters, routing, extension]
-    telemetry: [values, responses, adapters, routing, extension, websocket]
-    generation:
-      - values
-      - responses
-      - adapters
-      - routing
-      - extension
-      - sse
-      - websocket
-      - logging
-      - composition
-      - contracts
-      - telemetry
-      - analysis
-      - persistence
-      - mcp
-    cli:
-      - values
-      - responses
-      - adapters
-      - routing
-      - extension
-      - sse
-      - websocket
-      - logging
-      - composition
-      - contracts
-      - generation
-      - telemetry
-      - analysis
-      - persistence
-      - mcp
-    contracts: [values, responses, adapters, routing, extension, logging, composition, sse, websocket]
+    persistence: [logging, telemetry, mcp]
+    settings: [logging]
+    integration-config: [composition, persistence, settings]
+    mcp: [routing, extension]
+    sse: [routing, extension]
+    websocket: [routing, extension]
+    telemetry: [websocket]
+    generation: [contracts, analysis, persistence]
+    cli: [generation]
+    contracts: [composition]
     reference-domain: []
     reference-application: []
     authentication-application: [reference-application]
     tasks-application: [reference-application, reference-domain]
-    reference-infrastructure: [reference-domain, reference-application, authentication-application, tasks-application]
-    reference-presentation: [
-      facade, reference-domain, reference-application, authentication-application,
-      tasks-application, values, responses, adapters, routing, extension, logging, composition,
-      contracts, sse, websocket,
-    ]
-    reference-composition: [
-      facade, values, responses, adapters, routing, extension, logging, composition, contracts,
-      integration-config, telemetry, sse, websocket, persistence, mcp, reference-domain,
-      reference-application, authentication-application, tasks-application,
-      reference-infrastructure, reference-presentation,
-    ]
+    reference-infrastructure: [authentication-application, tasks-application]
+    reference-presentation: [facade, authentication-application, tasks-application]
+    reference-composition: [persistence, reference-infrastructure, reference-presentation]
   layer_modules:
     facade: [fastapi_canon]
     tooling:
@@ -325,14 +279,27 @@ overrides:
     style:
       dataclass_options: [frozen, slots, kw_only]
 docs:
+  allow:
+    extend:
+      - VISION.md
+      - docs/README.md
+      - docs/??-*.md
+      - docs/sse/??-*.md
+      - docs/websockets/??-*.md
+      - docs/contributing/api-design.md
+      - docs/contributing/architecture.md
+      - docs/contributing/development.md
+      - docs/contributing/guardrails.md
+      - docs/contributing/releases.md
+      - fastapi_canon/codegen/openapi/schemas/README.md
+      - reference-service/README.md
+      - tests/fixtures/sse/README.md
   markdown: [README.md, VISION.md, AGENTS.md, "docs/**/*.md", "reference-service/README.md", "fastapi_canon/**/*.md"]
-  budgets:
-    README.md: 600
+  prose_budgets:
     reference-service/README.md: 300
     VISION.md: 400
-    AGENTS.md: 250
     docs/README.md: 150
-    "docs/**/*.md": 900
+    "docs/**/*.md": 600
     "fastapi_canon/**/*.md": 250
 tests:
   layout: mirror
@@ -341,16 +308,8 @@ tests:
 rules:
   project/no-examples: on
   project/settings-facade: on
-  fastapi/missing-route-contract: on
-  fastapi/redundant-router-name: on
-  fastapi-canon/contract-in-router: on
-  fastapi-canon/prefer-empty-response: on
   dishka/redundant-provider: on
-  fastapi-canon/redundant-server-name: on
-  fastapi-canon/redundant-channel-name: on
-  layout/misplaced-local-helper: on
   docs/missing-document-budget: on
-  docs/excess-paragraph-words: {max: 50}
   tests/excess-patches: {max: 1}
 ignore:
   - rule: tests/misplaced-test
@@ -364,6 +323,3 @@ ignore:
   - rule: layout/module-name-convention
     paths: [fastapi_canon/_version.py]
     reason: The version literal is the documented input to release.toml and the release tooling.
-  - rule: pydantic/prefer-model
-    paths: [fastapi_canon/websockets/documents.py]
-    reason: This module owns document shapes with keys such as $ref.

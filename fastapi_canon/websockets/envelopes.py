@@ -38,8 +38,8 @@ class RequestEnvelope(WireSchema):
     jsonrpc: Literal["2.0"]
     id: StrictStr | StrictInt | None = None
     method: str
-    # smelt: ignore-next[pydantic/mutable-field-in-frozen-model] -- one call owns it
-    # smelt: ignore-next[typing/untyped-dict-field] -- each method owns its keys
+    # smelt: ignore[pydantic/mutable-field-in-frozen-model] -- one call owns it
+    # smelt: ignore[typing/untyped-dict-field] -- each method owns its keys
     params: dict[str, Any] | list[Any] = Field(default_factory=dict)
     meta: Mapping[str, str] | None = None
 

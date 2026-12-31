@@ -192,7 +192,7 @@ class ContractExporter(Protocol):
         """The stable document name, also used as its ``<kind>.json`` filename."""
         ...
 
-    # smelt: ignore-next[typing/untyped-dict-return] -- public contract document
+    # smelt: ignore[typing/untyped-dict-return] -- public contract document
     def export(
         self, app: FastAPI, routes: Sequence[tuple[str, Any]], *, base_url: str
     ) -> dict[str, Any] | None:
@@ -204,7 +204,7 @@ class ContractExporter(Protocol):
 class FeatureContractExporter(Protocol):
     """Export routes that several features share for a selection of them."""
 
-    # smelt: ignore-next[typing/untyped-dict-return] -- public contract document
+    # smelt: ignore[typing/untyped-dict-return] -- public contract document
     def export_features(
         self,
         app: FastAPI,

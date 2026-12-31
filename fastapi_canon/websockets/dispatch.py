@@ -88,11 +88,11 @@ class Dispatcher:
 @dataclass(frozen=True, slots=True)
 class AdmittedOperation:
     definition: _Operation
-    # smelt: ignore-next[typing/untyped-dict-field] -- validated handler arguments
+    # smelt: ignore[typing/untyped-dict-field] -- validated handler arguments
     inputs: Mapping[str, object]
     gate_values: GateValues
 
-    # smelt: ignore-next[typing/untyped-dict-return] -- keyword arguments of the handler
+    # smelt: ignore[typing/untyped-dict-return] -- keyword arguments of the handler
     async def arguments(self, resolver: DependencyResolver) -> dict[str, Any]:
         resolver = with_gate_values(resolver, self.gate_values)
         arguments: dict[str, Any] = dict(self.inputs)

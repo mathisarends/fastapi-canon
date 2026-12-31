@@ -48,7 +48,7 @@ class FormLimits(TypedDict, total=False):
 class OpenAPIKwargs[DependencyT](TypedDict, total=False):
     tags: list[str | Enum] | None
     dependencies: Sequence[DependencyT] | None
-    # smelt: ignore-next[typing/untyped-dict-field] -- FastAPI's responses
+    # smelt: ignore[typing/untyped-dict-field] -- FastAPI's responses
     responses: dict[int | str, dict[str, Any]] | None
     callbacks: list[BaseRoute] | None
     deprecated: bool | None
@@ -93,7 +93,7 @@ class RouteOptions[DependencyT](OpenAPIKwargs[DependencyT], total=False):
     response_description: str
     operation_id: str | None
     name: str | None
-    # smelt: ignore-next[typing/untyped-dict-field] -- FastAPI's openapi_extra
+    # smelt: ignore[typing/untyped-dict-field] -- FastAPI's openapi_extra
     openapi_extra: dict[str, Any] | None
 
 
