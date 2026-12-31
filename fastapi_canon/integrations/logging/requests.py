@@ -20,12 +20,27 @@ _DEFAULT_REQUESTS = RequestLogging()
 def install_request_logging(
     app: FastAPI, options: RequestLogging | None = None
 ) -> None:
+    if options is None or options.enabled:
+        app.add_middleware(_MarkUnhandledErrors)
     build = app.build_middleware_stack
 
     def build_with_logging() -> ASGIApp:
         return _RequestLogging(build(), options)
 
     app.build_middleware_stack = build_with_logging  # type: ignore[method-assign]  # Install the per-app lazy stack wrapper.
+
+
+class _MarkUnhandledErrors:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        try:
+            await self.app(scope, receive, send)
+        except Exception:
+            if scope["type"] == "http":
+                scope["_canon_failure_reported"] = True
+            raise
 
 
 class _RequestLogging:

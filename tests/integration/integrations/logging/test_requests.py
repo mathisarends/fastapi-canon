@@ -17,7 +17,7 @@ from starlette.background import BackgroundTask
 from starlette.responses import Response
 from starlette.types import Message, Scope
 
-from fastapi_canon import Application, Error, Feature, Router
+from fastapi_canon import Application, Error, ErrorOptions, Feature, Router
 from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.logging import AccessLog, Logging, RequestLogging
@@ -28,7 +28,7 @@ class TaskNotFound(Exception):
     pass
 
 
-def application(*, enabled: bool = True) -> FastAPI:
+def application(*, normalize: bool = True) -> FastAPI:
     app = FastAPI()
 
     @app.get("/tasks/{task_id}")
@@ -49,8 +49,11 @@ def application(*, enabled: bool = True) -> FastAPI:
                 title="Missing",
             )
         ],
-    ).install(app)
-    return Application(integrations=([AccessLog()] if enabled else [])).build(app)
+    ).install(app, include_unhandled_errors=normalize)
+    return Application(
+        errors=ErrorOptions(include_unhandled_errors=normalize),
+        integrations=[AccessLog()],
+    ).build(app)
 
 
 @pytest.mark.parametrize(
@@ -103,11 +106,16 @@ def test_completion_fields(
     assert not any(r.exc_info for r in caplog.records)
 
 
+@pytest.mark.parametrize("normalize", [True, False])
 @pytest.mark.parametrize("slow_ms", [None, 0.000001])
 def test_warning_threshold_keeps_one_error_per_failure(
-    capsys: pytest.CaptureFixture[str], slow_ms: float | None
+    capsys: pytest.CaptureFixture[str], slow_ms: float | None, normalize: bool
 ) -> None:
     app = FastAPI()
+
+    @app.get("/failed")
+    async def failed() -> Response:
+        return Response(status_code=500)
 
     @app.get("/unavailable")
     async def unavailable() -> None:
@@ -124,12 +132,17 @@ def test_warning_threshold_keeps_one_error_per_failure(
     logs = Logging(
         level="WARNING", requests=RequestLogging(slow_ms=slow_ms, slow="ERROR")
     )
-    app = Application("api", integrations=[logs]).build(app)
+    app = Application(
+        "api",
+        errors=ErrorOptions(include_unhandled_errors=normalize),
+        integrations=[logs],
+    ).build(app)
     with TestClient(app, raise_server_exceptions=False) as client:
-        for path in ("/unavailable", "/invalid", "/crash"):
+        for path in ("/failed", "/unavailable", "/invalid", "/crash"):
             assert client.get(path).status_code >= 500
     records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
     assert [(r["logger"], r["level"], r.get("route")) for r in records] == [
+        ("fastapi_canon.access", "error", "/failed"),
         ("fastapi_canon.access", "error", "/unavailable"),
         ("fastapi_canon.error.handlers", "error", None),
         ("fastapi_canon.access", "warning", "/invalid"),
@@ -421,8 +434,9 @@ def test_consumed_exceptions_retain_one_diagnostic(
     assert records[0].exc_info is None
 
 
+@pytest.mark.parametrize("normalize", [True, False])
 async def test_uvicorn_owns_one_propagated_traceback(
-    caplog: pytest.LogCaptureFixture,
+    caplog: pytest.LogCaptureFixture, normalize: bool
 ) -> None:
     caplog.set_level(logging.INFO)
     with socket.socket() as listener:
@@ -431,7 +445,7 @@ async def test_uvicorn_owns_one_propagated_traceback(
         port = listener.getsockname()[1]
         server = uvicorn.Server(
             uvicorn.Config(
-                application(),
+                application(normalize=normalize),
                 log_config=None,
                 access_log=False,
                 lifespan="off",
@@ -447,11 +461,13 @@ async def test_uvicorn_owns_one_propagated_traceback(
     diagnostics = [r for r in caplog.records if r.exc_info]
     assert len(diagnostics) == 1
     assert diagnostics[0].name == "uvicorn.error"
+    assert [r for r in caplog.records if r.levelno >= logging.ERROR] == diagnostics
     exc_info = diagnostics[0].exc_info
     assert exc_info
     assert isinstance(exc_info[1], RuntimeError)
     records = [r for r in caplog.records if r.name == "fastapi_canon.access"]
     assert len(records) == 1 and vars(records[0])["status"] == 500
+    assert records[0].levelno == logging.WARNING
     assert vars(records[0])["event"] == "http.request.completed"
 
 
