@@ -237,8 +237,8 @@ def test_release_excludes_nonlibrary_targets(release_repo: Path, name: str) -> N
         ("pyproject.toml", f"=={_RELEASE_VERSION}", "==0.0.1", "Dependency pin"),
         (
             "reference-service/pyproject.toml",
-            "fastapi-canon[sqlite]>=",
-            "fastapi-canon[sqlite]<",
+            "fastapi-canon[settings,sqlite]>=",
+            "fastapi-canon[settings,sqlite]<",
             "Reference service",
         ),
         ("CHANGELOG.md", f"## {_RELEASE_VERSION} -", "## 9.9.9 -", "Changelog"),
@@ -248,9 +248,9 @@ def test_release_rejects_inconsistent_metadata(
     release_repo: Path, path: str, before: str, after: str, message: str
 ) -> None:
     target = release_repo / path
-    target.write_text(
-        target.read_text("utf-8").replace(before, after), encoding="utf-8"
-    )
+    original = target.read_text("utf-8")
+    assert before in original
+    target.write_text(original.replace(before, after), encoding="utf-8")
     with pytest.raises(SystemExit, match=message):
         release.validate_release("fastapi-canon", _RELEASE_VERSION, root=release_repo)
 

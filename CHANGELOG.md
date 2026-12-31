@@ -12,6 +12,10 @@ To preserve a custom response, call `app.add_exception_handler(Busy, busy)`
 before `application.build(app)` instead. Remove references to the `handlers`
 check and `canon.handlers.E001` from CI.
 
+With `ALL` in `check structure`, install `fastapi-canon[settings]` and replace
+`pydantic_settings.BaseSettings` with `fastapi_canon.integrations.settings.Settings`
+as the base for application settings. Keep existing `SettingsConfigDict` options.
+
 With `errors` or `ALL` in `check structure`, rename presentation mappings such as
 `NOT_FOUND_ERROR` to `NOT_FOUND`. Replace direct imports with `from . import errors`
 and use `raises=[errors.NOT_FOUND]`. Keep the published error code unchanged.

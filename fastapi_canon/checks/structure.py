@@ -1,3 +1,4 @@
+import ast
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
@@ -105,8 +106,7 @@ def _problems(
         yield from registrations.incomplete
     for module in modules:
         items = declarations[module.name]
-        if "errors/prefer-error-preset" in levels:
-            yield from check_error_presets(module)
+        yield from _check_module_rules(module, levels)
         if groups.intersection({"layout", "naming", "errors"}):
             yield from check_layout(module, items)
         if groups.intersection(
@@ -115,6 +115,26 @@ def _problems(
             yield from check_handlers(module, items)
         if registrations_enabled:
             yield from registrations.missing(module, items)
+
+
+def _check_module_rules(
+    module: Module, levels: Mapping[str, Threshold]
+) -> Iterator[Problem]:
+    if "errors/prefer-error-preset" in levels:
+        yield from check_error_presets(module)
+    if "settings/prefer-canon-settings" in levels:
+        yield from _check_settings(module)
+
+
+def _check_settings(module: Module) -> Iterator[Problem]:
+    rule = RULES["settings/prefer-canon-settings"]
+    for node in module.body:
+        if isinstance(node, ast.ClassDef) and any(
+            module.resolve(base)
+            in {"pydantic_settings.BaseSettings", "pydantic_settings.main.BaseSettings"}
+            for base in node.bases
+        ):
+            yield module.problem(rule.code, node.lineno, rule.repair)
 
 
 def _relative(path: Path, root: Path) -> str:

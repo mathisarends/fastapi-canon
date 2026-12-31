@@ -223,6 +223,13 @@ _RULES = (
         severity=Threshold.ERROR,
     ),
     Rule(
+        "settings/prefer-canon-settings",
+        "class AppSettings(pydantic_settings.BaseSettings): ...",
+        "Inherit from fastapi_canon.integrations.settings.Settings to register "
+        "secrets for log redaction and hide inputs in validation messages.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
         "routing/contract-in-router",
         "class Request(BaseModel) alongside router = Router()",
         "Import wire models and error mappings from schemas and errors.",
