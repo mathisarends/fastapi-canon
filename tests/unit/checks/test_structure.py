@@ -657,6 +657,78 @@ def test_gate_and_error_advice_is_specific_to_canon(tmp_path: Path) -> None:
     }
 
 
+def test_presentation_mappings_are_imported_through_errors(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "presentation/errors.py": """\
+            from fastapi_canon.error import NotFound
+            NOT_FOUND = NotFound(JobMissing)
+            DETAIL = "No job"
+            """,
+            "presentation/router.py": """\
+            from .errors import DETAIL
+            from .errors import NOT_FOUND as NOT_FOUND_ERROR
+            from ..application.errors import JobMissing
+            from other.errors import NOT_FOUND
+            """,
+            "presentation/gates.py": "from app.features.jobs.presentation.errors import NOT_FOUND",
+        },
+        "errors/mapping-namespace",
+    )
+    gate, router = report.diagnostics
+    assert gate.path.endswith("/gates.py")
+    assert gate.severity == "warning"
+    assert "from app.features.jobs.presentation import errors" in gate.message
+    assert router.path.endswith("/router.py")
+    assert router.line == 2
+    assert "from . import errors" in router.message
+    assert "errors.NOT_FOUND" in router.message
+    assert "NOT_FOUND_ERROR" in router.message
+
+
+def test_mapping_namespace_drops_the_repeated_error_suffix(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "presentation/errors.py": """\
+            from fastapi_canon import Error
+            NOT_FOUND_ERROR = Error(error=JobMissing, status=404, code="job_missing")
+            OTHER_ERROR = 500
+            """,
+            "presentation/router.py": "from . import errors\nraises = [errors.NOT_FOUND_ERROR]",
+        },
+        "errors",
+    )
+    (issue,) = report.diagnostics
+    assert issue.code == "errors/mapping-namespace"
+    assert issue.path.endswith("/errors.py")
+    assert issue.line == 2
+    assert "Rename NOT_FOUND_ERROR to NOT_FOUND" in issue.message
+    assert "use errors.NOT_FOUND." in issue.message
+
+
+def test_split_error_package_can_reexport_mappings(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "presentation/errors/read.py": """
+            from fastapi_canon.error import NotFound
+            MISSING = NotFound(JobMissing)
+            """,
+            "presentation/errors/__init__.py": "from .read import MISSING as NOT_FOUND",
+            "presentation/routers/read.py": "from .. import errors\nraises = [errors.NOT_FOUND]",
+            "presentation/routers/write.py": "from ..errors import NOT_FOUND",
+        },
+        "errors",
+    )
+    (issue,) = report.diagnostics
+    assert issue.code == "errors/mapping-namespace"
+    assert issue.path.endswith("/write.py")
+    assert "from .. import errors" in issue.message
+    assert "errors.NOT_FOUND" in issue.message
+
+
 def test_error_references_follow_import_aliases(tmp_path: Path) -> None:
     report = _scan(
         tmp_path,

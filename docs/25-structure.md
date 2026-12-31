@@ -30,6 +30,7 @@ select = [
     "naming/router-name",
     "naming/feature-name",
     "layout/router-location",
+    "errors/mapping-namespace",
     "routing/mcp-binding",
     "redundancy/response-class",
     "redundancy/operation-id",
@@ -45,6 +46,7 @@ select = ["ALL"]
 
 | Rule | Write |
 | --- | --- |
+| `errors/mapping-namespace` | `from . import errors` and `raises=[errors.NOT_FOUND]` |
 | `routing/mcp-binding` | `mcp = router.mcp` and `@mcp.tool()` |
 | `redundancy/response-class` | `@router.get("/")` when `JSONResponse` is the default |
 | `redundancy/operation-id` | `@router.get("/", name="list")` for `jobs.list` on `Router(namespace="jobs")` |
@@ -83,7 +85,7 @@ reason = "External callers import the router from legacy.routes."
 | `layout` | Feature entry point, layers, declaration locations, empty layers and module/package conflicts |
 | `architecture` | Layer imports, framework boundaries, public feature imports and cycles |
 | `routing` | Inline contracts, router choice, [MCP binding](12-mcp.md#a-tool), result annotations and bare 204 responses |
-| `errors` | Exception and mapping locations, unreferenced mappings and undocumented HTTP exceptions |
+| `errors` | Exception and mapping locations, mapping names and imports, unused mappings and undocumented HTTP exceptions |
 | `injection` | Service construction, service dependencies and forwarding providers |
 | `redundancy` | Repeated gates, mappings, response classes, operation IDs and other HTTP defaults |
 | `composition` | Registration of features, routers (including `Worker(routers=...)`), providers, [`Tables(...)`](09-database.md) and background groups |
@@ -105,6 +107,26 @@ jobs/
   application/        service.py, ports.py, errors.py
   infrastructure/     provider.py, repository.py, models.py
   presentation/       router.py, schemas.py, mapper.py, gates.py, errors.py, background.py
+```
+
+Keep mappings in `presentation/errors.py` or re-export them from `presentation/errors/__init__.py`. Drop the `_ERROR` suffix.
+
+```python
+# presentation/errors.py
+from fastapi_canon.error import NotFound
+
+from app.features.jobs.application import JobMissing
+
+NOT_FOUND = NotFound(JobMissing)
+```
+
+```python
+# presentation/router.py
+from . import errors
+
+
+@router.get("/{job_id}", raises=[errors.NOT_FOUND])
+async def get(job_id: int) -> Job: ...
 ```
 
 Keep related services together or replace `service.py` with `services/`.

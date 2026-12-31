@@ -10,11 +10,12 @@ class ProjectMissing(Exception):
 ```
 
 ```python
+# presentation/errors.py
 from fastapi_canon.error import NotFound
 
 from app.domain.errors import ProjectMissing
 
-project_missing = NotFound(ProjectMissing, detail="Choose another project.")
+NOT_FOUND = NotFound(ProjectMissing, detail="Choose another project.")
 ```
 
 | Mapping | Status |
@@ -31,7 +32,7 @@ Canon converts the class name to snake_case without a trailing `Error` or `Excep
 Keep the published code when renaming an exception.
 
 ```python
-project_missing = NotFound(
+NOT_FOUND = NotFound(
     ProjectNotFoundError, code="project_missing", detail="Choose another project."
 )
 ```
@@ -53,7 +54,7 @@ Exception messages stay private. To describe one occurrence, pass a function:
 ```python
 from fastapi_canon import Error
 
-project_missing = Error(
+NOT_FOUND = Error(
     error=ProjectMissing,
     status=404,
     code="project_missing",
@@ -69,10 +70,14 @@ caller's mistake (`canon.errors.W001`).
 ```python
 from fastapi_canon.error import ErrorDeclaration
 
-missing: ErrorDeclaration = NotFound(ProjectMissing, MembershipMissing)
+NOT_FOUND: ErrorDeclaration = NotFound(ProjectMissing, MembershipMissing)
+```
+
+```python
+from . import errors
 
 
-@router.get("/{project_id}", raises=[missing])
+@router.get("/{project_id}", raises=[errors.NOT_FOUND])
 async def get(project_id: int) -> Project: ...
 ```
 
@@ -92,7 +97,7 @@ class LimitExceeded:
     current: int
 
 
-limit_reached = Conflict(ProjectLimitReached, data=LimitExceeded)
+LIMIT_REACHED = Conflict(ProjectLimitReached, data=LimitExceeded)
 ```
 
 `data=` accepts dataclasses, Pydantic models or converters returning either.
@@ -101,7 +106,7 @@ Set `headers=` for response headers.
 ```python
 from fastapi_canon.error import Unauthenticated
 
-login_required = Unauthenticated(LoginRequired, headers={"WWW-Authenticate": "Bearer"})
+LOGIN_REQUIRED = Unauthenticated(LoginRequired, headers={"WWW-Authenticate": "Bearer"})
 ```
 
 Use `Error` for full control:
@@ -115,7 +120,7 @@ def retry_fields(error: ProjectQuotaReached) -> RetryFields:
     return RetryFields(retry_after=error.seconds)
 
 
-rate_limited = Error(
+RATE_LIMITED = Error(
     error=ProjectQuotaReached,
     status=429,
     code="rate_limited",
@@ -141,10 +146,13 @@ Canon reads the schema from the return annotation. Without one, pass
 ## Declare where it can happen
 
 ```python
+# presentation/router.py
 from fastapi_canon import Router
 
+from . import errors
+
 project = Router(
-    prefix="/projects/{project_id}", namespace="projects", raises=[project_missing]
+    prefix="/projects/{project_id}", namespace="projects", raises=[errors.NOT_FOUND]
 )
 
 

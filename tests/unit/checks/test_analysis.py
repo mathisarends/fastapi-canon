@@ -917,7 +917,7 @@ def test_reference_service_detects_removed_contract(tmp_path: Path) -> None:
     assert before.incomplete == 0
     router = tmp_path / "src/app/features/tasks/presentation/router.py"
     router.write_text(
-        router.read_text("utf-8").replace("    raises=[task_not_found],\n", ""),
+        router.read_text("utf-8").replace("    raises=[errors.NOT_FOUND],\n", ""),
         encoding="utf-8",
     )
     after = analyze_error_contracts([tmp_path / "src"])

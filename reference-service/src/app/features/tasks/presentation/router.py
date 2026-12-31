@@ -7,7 +7,7 @@ from app.authentication.presentation import signed_in
 from app.features.tasks.application import TaskService
 from fastapi_canon import Inject, Router
 
-from .errors import task_not_found
+from . import errors
 from .mapper import to_list_response, to_response
 from .schemas import (
     CreateTaskRequest,
@@ -46,7 +46,7 @@ async def list_recent(
 
 @router.post(
     "/{task_id}/completion",
-    raises=[task_not_found],
+    raises=[errors.NOT_FOUND],
 )
 async def complete(
     task_id: UUID,

@@ -171,6 +171,13 @@ _RULES = (
         severity=Threshold.WARNING,
     ),
     Rule(
+        "errors/mapping-namespace",
+        "from .errors import NOT_FOUND_ERROR",
+        "Drop the _ERROR suffix. Use 'from . import errors' and "
+        "raises=[errors.NOT_FOUND].",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
         "errors/exception-location",
         "class JobMissing(Exception) in router.py",
         "Declare business exceptions in domain/errors.py or application/errors.py.",

@@ -1,7 +1,7 @@
 from app.authentication.application import AuthenticationFailed
 from fastapi_canon import Error
 
-authentication_required = Error(
+AUTHENTICATION_REQUIRED = Error(
     error=AuthenticationFailed,
     status=401,
     code="authentication_required",

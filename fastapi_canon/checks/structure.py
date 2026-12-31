@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from .boundaries import check_imports
+from .boundaries import check_imports, check_mapping_namespaces
 from .handlers import check_handlers
 from .inventory import Module, Problem
 from .layout import check_layout, check_packages
@@ -95,6 +95,8 @@ def _problems(
         yield from check_packages(modules, policy, declarations)
     if "architecture" in groups:
         yield from check_imports(modules)
+    if "errors/mapping-namespace" in levels:
+        yield from check_mapping_namespaces(modules, declarations)
     registrations = Registrations(levels)
     registrations_enabled = "composition" in groups or "errors/unused-error" in levels
     if registrations_enabled:

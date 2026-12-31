@@ -7,10 +7,10 @@ from typing import Annotated
 
 from fastapi_canon import Bearer, Inject, Router, authenticated, gate
 
-from app.features.sessions.presentation import errors
+from . import errors
 
 
-@authenticated(denied=login_required, raises=[login_unavailable])
+@authenticated(denied=errors.LOGIN_REQUIRED, raises=[errors.LOGIN_UNAVAILABLE])
 async def signed_in(
     token: Annotated[str, Bearer()],
     auth: Inject[AuthenticationService],
@@ -18,7 +18,7 @@ async def signed_in(
     return await auth.authenticate(token)
 
 
-@gate(requires=signed_in, raises=[errors.not_found, errors.access_denied])
+@gate(requires=signed_in, raises=[errors.NOT_FOUND, errors.ACCESS_DENIED])
 async def open_session(
     session_id: UUID,
     user: Inject[CurrentUser],
@@ -61,7 +61,7 @@ access_token = CookieAuth(
 service_key = ApiKeyHeader("X-API-Key", scheme_name="ServiceKey")
 
 
-@authenticated(denied=login_required)
+@authenticated(denied=errors.LOGIN_REQUIRED)
 async def browser(
     token: Annotated[str, access_token],
     auth: Inject[AuthenticationService],
@@ -69,7 +69,7 @@ async def browser(
     return await auth.authenticate(token)
 
 
-@authenticated(denied=login_required)
+@authenticated(denied=errors.LOGIN_REQUIRED)
 async def service(
     key: Annotated[str, service_key],
     auth: Inject[AuthenticationService],

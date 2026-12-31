@@ -126,6 +126,36 @@ def test_router_location_uses_configured_feature_and_layer(tmp_path: Path) -> No
     assert main(command) == 1
 
 
+def test_mapping_namespace_uses_the_configured_presentation_layer(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = _config(
+        tmp_path,
+        """
+        select = ["errors/mapping-namespace"]
+        fail-on = "warning"
+        [checks.structure.layout]
+        presentation = "api"
+        """,
+    )
+    root = tmp_path / "src/app/features/jobs"
+    for layer in ("api", "presentation"):
+        package = root / layer / "errors"
+        package.mkdir(parents=True)
+        (package / "read.py").write_text(
+            "from fastapi_canon.error import NotFound\nNOT_FOUND = NotFound(JobMissing)",
+            encoding="utf-8",
+        )
+        (root / layer / "router.py").write_text(
+            "from .errors.read import NOT_FOUND", encoding="utf-8"
+        )
+    command = ["check", "structure", "--config", str(config)]
+    assert main(command) == 1
+    output = capsys.readouterr().out
+    assert "import app.features.jobs.api.errors.read as errors" in output
+    assert "presentation/router.py" not in output
+
+
 @pytest.mark.parametrize("selection", ["composition", "naming/router-name", "layout"])
 def test_structure_rejects_each_missing_feature_package(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], selection: str
