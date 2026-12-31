@@ -3,18 +3,21 @@ from collections.abc import Iterator, Sequence
 
 from .injection import check_dependencies, check_injection, check_providers
 from .inventory import NATIVE, ROUTERS, Declaration, Module, Problem
+from .responses import check_response_class
 from .syntax import HTTP_ROUTE_METHODS, FunctionNode, executed_nodes, keyword_value
 
-_OPERATIONS = HTTP_ROUTE_METHODS | {
-    "websocket",
-    "socket",
-    "stream",
-    "webrtc",
-    "method",
-    "tool",
-    "resource",
-    "prompt",
-}
+_MCP = {"tool", "resource", "prompt"}
+_OPERATIONS = (
+    HTTP_ROUTE_METHODS
+    | _MCP
+    | {
+        "websocket",
+        "socket",
+        "stream",
+        "webrtc",
+        "method",
+    }
+)
 _RESPONSES = {
     "fastapi.Response",
     "fastapi.responses.Response",
@@ -49,48 +52,94 @@ def check_handlers(
                     "Use fastapi_canon.Router for feature routes.",
                 )
     yield from check_providers(module, declarations)
-    for statement in module.body:
-        if isinstance(statement, ast.FunctionDef | ast.AsyncFunctionDef):
-            yield from _handlers(module, statement)
+    for decorator, handler in _operations(module.body):
+        yield from _operation(module, decorator, handler)
 
 
-def _handlers(module: Module, handler: FunctionNode) -> Iterator[Problem]:
-    for decorator in handler.decorator_list:
-        if not isinstance(decorator, ast.Call) or not isinstance(
-            decorator.func, ast.Attribute
-        ):
-            continue
-        method = decorator.func.attr
-        receiver = decorator.func.value
-        if isinstance(receiver, ast.Attribute) and receiver.attr in {
-            "ws",
-            "sse",
-            "mcp",
-        }:
-            receiver = receiver.value
-        scope, router = module.source.value(receiver, module.name)
-        if method not in _OPERATIONS or not isinstance(router, ast.Call):
-            continue
-        if module.source.resolve(router.func, scope) not in ROUTERS:
-            continue
-        if handler.returns is None:
-            yield module.problem(
-                "routing/missing-return-annotation",
-                handler.lineno,
-                f"Annotate the return type of {handler.name}.",
-            )
-        yield from check_injection(module, handler)
-        yield from check_dependencies(module, decorator)
-        yield from _exceptions(module, handler, decorator, router=router)
-        yield from _shared(
-            module,
-            decorator,
-            parents=[(scope, router), *module.source.router_ancestors(router)[0]],
+def _operations(
+    body: Sequence[ast.stmt],
+) -> Iterator[tuple[ast.Call, FunctionNode | None]]:
+    for statement in body:
+        match statement:
+            case ast.FunctionDef() | ast.AsyncFunctionDef():
+                for decorator in statement.decorator_list:
+                    if isinstance(decorator, ast.Call):
+                        yield decorator, statement
+            case (
+                ast.Expr(value=ast.Call() as call)
+                | ast.Assign(value=ast.Call() as call)
+                | ast.AnnAssign(value=ast.Call() as call)
+            ):
+                factory = call.func if isinstance(call.func, ast.Call) else call
+                if (
+                    isinstance(factory.func, ast.Attribute)
+                    and factory.func.attr in _MCP
+                ):
+                    yield factory, None
+
+
+def _operation(
+    module: Module, decorator: ast.Call, handler: FunctionNode | None
+) -> Iterator[Problem]:
+    if (
+        not isinstance(decorator.func, ast.Attribute)
+        or decorator.func.attr not in _OPERATIONS
+    ):
+        return
+    method = decorator.func.attr
+    receiver = decorator.func.value
+    binding_scope, owner = module.name, receiver
+    if method in _MCP:
+        binding_scope, owner = module.source.aliased(receiver, module.name)
+        if not isinstance(owner, ast.Attribute) or owner.attr != "mcp":
+            return
+    if isinstance(owner, ast.Attribute) and owner.attr in {"ws", "sse", "mcp"}:
+        owner = owner.value
+    scope, router = module.source.value(owner, binding_scope)
+    if (
+        not isinstance(router, ast.Call)
+        or module.source.resolve(router.func, scope) not in ROUTERS
+    ):
+        return
+    if method in _MCP and not (isinstance(receiver, ast.Name) and receiver.id == "mcp"):
+        repair = (
+            f"Bind mcp = {ast.unparse(owner)}.mcp"
+            if binding_scope == module.name
+            else "Import the MCP routes as mcp"
         )
-        if method in HTTP_ROUTE_METHODS and not any(
-            kw.arg is None for kw in decorator.keywords
-        ):
-            yield from _http(module, handler, decorator, router=router)
+        yield module.problem(
+            "routing/mcp-binding",
+            decorator.lineno,
+            f"{repair} and use mcp.{method}(...).",
+        )
+    if handler is None:
+        return
+    if handler.returns is None:
+        yield module.problem(
+            "routing/missing-return-annotation",
+            handler.lineno,
+            f"Annotate the return type of {handler.name}.",
+        )
+    yield from check_injection(module, handler)
+    yield from check_dependencies(module, decorator)
+    yield from _exceptions(module, handler, decorator, router=router)
+    yield from _shared(
+        module,
+        decorator,
+        parents=[(scope, router), *module.source.router_ancestors(router)[0]],
+    )
+    if method in HTTP_ROUTE_METHODS and not any(
+        kw.arg is None for kw in decorator.keywords
+    ):
+        yield from _http(module, handler, decorator, router=router)
+        yield from check_response_class(
+            module,
+            handler,
+            decorator,
+            router=router,
+            scope=scope,
+            sse=isinstance(receiver, ast.Attribute) and receiver.attr == "sse",
+        )
 
 
 def _shared(
@@ -141,7 +190,6 @@ def _http(
             "The return annotation already declares this model.",
         )
     namespace = _literal(keyword_value(router, "namespace"))
-    name = _literal(keyword_value(decorator, "name")) or handler.name
     operation = _literal(keyword_value(decorator, "operation_id"))
     if namespace and not operation and handler.name.endswith("_" + namespace):
         yield module.problem(
@@ -149,7 +197,7 @@ def _http(
             handler.lineno,
             f"{handler.name} repeats the namespace {namespace!r}. Pin published IDs.",
         )
-    if namespace and operation == f"{namespace}.{name}":
+    if operation and operation == _derived_id(handler, decorator, router):
         yield module.problem(
             "redundancy/operation-id",
             decorator.lineno,
@@ -161,6 +209,25 @@ def _http(
             handler.lineno,
             "Use response=CanonResponse.empty() and return None.",
         )
+
+
+def _derived_id(handler: FunctionNode, decorator: ast.Call, router: ast.Call) -> str:
+    if any(
+        kw.arg in {None, "generate_unique_id_function"}
+        for kw in (*router.keywords, *decorator.keywords)
+    ):
+        return ""
+    name = _defaulted(keyword_value(decorator, "name"), handler.name)
+    namespace = _defaulted(keyword_value(router, "namespace"), "")
+    if not name or namespace is None:
+        return ""
+    return f"{namespace}.{name}" if namespace else name
+
+
+def _defaulted(node: ast.expr | None, default: str) -> str | None:
+    if node is None or (isinstance(node, ast.Constant) and node.value is None):
+        return default
+    return _literal(node) or None
 
 
 def _literal(node: ast.expr | None) -> str:

@@ -9,7 +9,7 @@
 | `@router.socket(path)` | A typed or raw message socket on its own WebSocket |
 | `@router.webrtc(path)` | [WebRTC session](11-webrtc.md) |
 | `@router.websocket(...)` | Native FastAPI WebSocket |
-| `@router.mcp.tool()`, `@router.mcp.resource(uri)`, `@router.mcp.prompt()` | [MCP](12-mcp.md) operations |
+| `@mcp.tool()`, `@mcp.resource(uri)`, `@mcp.prompt()` | [MCP](12-mcp.md) operations on `mcp = router.mcp` |
 
 ## Include several routers
 
@@ -67,6 +67,7 @@ Make repeated requests safe. OpenAPI exports
 
 ```python
 projects = Router(namespace="projects")
+mcp = projects.mcp
 
 
 @projects.get("/{project_id}")
@@ -94,7 +95,7 @@ summary derived from `name=`.
 | `@projects.webrtc("/live", name="video")` | `projects.video` |
 | `@projects.socket("/chat", name="talk")` | `projects.talk` |
 | `@projects.stream("/preview", name="frames")` | `projects.frames` |
-| `@projects.mcp.tool()` on `get` | `projects_get` |
+| `@mcp.tool()` on `get` | `projects_get` |
 
 ## Protect WebSocket operations
 

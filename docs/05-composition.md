@@ -150,7 +150,7 @@ app = Application(
 | [Logging](16-logging.md) | | `Logging()` or `AccessLog()` |
 | [Database](09-database.md) | `Tables(OrderRow)` | `Database(url=url)` |
 | [Telemetry](10-observability.md) | `Instrumentation(Repository)` | `Telemetry()` |
-| [MCP](12-mcp.md) | `@router.mcp.*` or `McpMount(...)` | `Mcp()` |
+| [MCP](12-mcp.md) | `mcp = router.mcp` with `@mcp.tool()` or `McpMount(...)` | `Mcp()` |
 | [WebRTC](11-webrtc.md) | `@router.webrtc(path)` | `WebRTC()` |
 | [Your own](21-public-api.md#custom-integrations) | `part` | `service` |
 

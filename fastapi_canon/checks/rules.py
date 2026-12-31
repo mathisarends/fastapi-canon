@@ -221,6 +221,12 @@ _RULES = (
         "Use fastapi_canon.Router for feature endpoints.",
     ),
     Rule(
+        "routing/mcp-binding",
+        "@router.mcp.tool()",
+        "Bind mcp = router.mcp and use mcp.tool(), mcp.prompt() or mcp.resource(uri).",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
         "routing/missing-return-annotation",
         "@router.get('/')\nasync def get(): ...",
         "Annotate the operation result, e.g. async def get() -> JobResponse.",
@@ -262,6 +268,11 @@ _RULES = (
         "redundancy/response-model",
         "@router.get('/', response_model=Job)\ndef get() -> Job: ...",
         "Let Canon infer the identical model from the return type.",
+    ),
+    Rule(
+        "redundancy/response-class",
+        "@router.get('/', response_class=JSONResponse)",
+        "Omit response_class when the route already uses that class by default.",
     ),
     Rule(
         "redundancy/operation-id",

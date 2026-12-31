@@ -30,6 +30,9 @@ select = [
     "naming/router-name",
     "naming/feature-name",
     "layout/router-location",
+    "routing/mcp-binding",
+    "redundancy/response-class",
+    "redundancy/operation-id",
 ]
 ```
 
@@ -39,6 +42,12 @@ Use `ALL` to select every rule at its default severity.
 [checks.structure]
 select = ["ALL"]
 ```
+
+| Rule | Write |
+| --- | --- |
+| `routing/mcp-binding` | `mcp = router.mcp` and `@mcp.tool()` |
+| `redundancy/response-class` | `@router.get("/")` when `JSONResponse` is the default |
+| `redundancy/operation-id` | `@router.get("/", name="list")` for `jobs.list` on `Router(namespace="jobs")` |
 
 ## Customize selected rules
 
@@ -73,10 +82,10 @@ reason = "External callers import the router from legacy.routes."
 | `naming` | Sole module-level router, feature and background group, repeated module names |
 | `layout` | Feature entry point, layers, declaration locations, empty layers and module/package conflicts |
 | `architecture` | Layer imports, framework boundaries, public feature imports and cycles |
-| `routing` | Inline contracts, router choice, result annotations and bare 204 responses |
+| `routing` | Inline contracts, router choice, [MCP binding](12-mcp.md#a-tool), result annotations and bare 204 responses |
 | `errors` | Exception and mapping locations, unreferenced mappings and undocumented HTTP exceptions |
 | `injection` | Service construction, service dependencies and forwarding providers |
-| `redundancy` | Repeated gates, mappings and derived HTTP defaults |
+| `redundancy` | Repeated gates, mappings, response classes, operation IDs and other HTTP defaults |
 | `composition` | Registration of features, routers (including `Worker(routers=...)`), providers, [`Tables(...)`](09-database.md) and background groups |
 
 Use `[tool.fastapi-canon.checks.structure]` in `pyproject.toml`. Paths start at the configuration
