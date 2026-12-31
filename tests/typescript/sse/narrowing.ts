@@ -1,6 +1,6 @@
-import type { RunEvent, RunRequest } from "../../../examples/sse/agent_runs/generated/src/index.js";
-import { createClient } from "../../../examples/sse/agent_runs/generated/src/index.js";
-import { RunEventType } from "../../../examples/sse/agent_runs/generated/src/index.js";
+import type { RunEvent, RunRequest } from "../../fixtures/sse/agent_runs/generated/src/index.js";
+import { createClient } from "../../fixtures/sse/agent_runs/generated/src/index.js";
+import { RunEventType } from "../../fixtures/sse/agent_runs/generated/src/index.js";
 
 export function describe(event: RunEvent): string {
   switch (event.type) {

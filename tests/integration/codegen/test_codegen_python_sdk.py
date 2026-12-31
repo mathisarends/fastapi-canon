@@ -24,7 +24,6 @@ from starlette.websockets import WebSocket
 from websockets import Subprotocol
 from websockets.asyncio.client import connect
 
-from examples.canonical_errors.app import create_app
 from fastapi_canon import Application, Feature, Router, export_contracts
 from fastapi_canon.codegen import TargetConfig
 from fastapi_canon.codegen.cli import main
@@ -41,6 +40,7 @@ from tests.fixtures.app_sdk_variables import app as variables
 from tests.fixtures.feature_errors import create_app as feature_app
 from tests.fixtures.http_retries import app as retry_app
 from tests.fixtures.http_statuses import app as reports
+from tests.fixtures.projects.app import create_app
 from tests.fixtures.python_sdk import app
 from tests.fixtures.server import serve
 
@@ -617,7 +617,7 @@ async def test_python_sdk_keeps_http_imports_distinct_from_contract_names(
 
 async def test_python_sdk_renews_a_shared_session(tmp_path: Path) -> None:  # noqa: C901 -- one scenario with shared setup
     config = _project(
-        tmp_path, "examples.canonical_errors.app:create_app", "session_client", ""
+        tmp_path, "tests.fixtures.projects.app:create_app", "session_client", ""
     )
     generate(load_config(config))
     sdk = _import(tmp_path, "session_client")
@@ -826,7 +826,7 @@ async def test_declined_http_renewal_preserves_the_original_denial(
 ) -> None:
     config = _project(
         tmp_path,
-        "examples.canonical_errors.app:create_app",
+        "tests.fixtures.projects.app:create_app",
         "denied_client",
         'transports = ["http"]',
     )
@@ -1135,7 +1135,7 @@ async def test_python_sdk_never_replays_a_write(tmp_path: Path) -> None:
 
 async def test_one_python_feature_shares_http_sse_and_websocket(tmp_path: Path) -> None:
     config = _project(
-        tmp_path, "examples.canonical_errors.app:create_app", "projects_client", ""
+        tmp_path, "tests.fixtures.projects.app:create_app", "projects_client", ""
     )
     generate(load_config(config))
     sdk = _import(tmp_path, "projects_client")
@@ -1294,7 +1294,7 @@ async def use(api: Service) -> None:
 
 def test_python_consumer_sees_concrete_types_across_transports(tmp_path: Path) -> None:
     config = _project(
-        tmp_path, "examples.canonical_errors.app:create_app", "acme.projects_client", ""
+        tmp_path, "tests.fixtures.projects.app:create_app", "acme.projects_client", ""
     )
     generate(load_config(config))
     checked = _type_check(
@@ -1648,7 +1648,7 @@ def test_websocket_enum_default_is_a_member_even_when_declared_later(
     tmp_path: Path,
 ) -> None:
     config = _project(
-        tmp_path, "examples.canonical_errors.app:create_app", "buttons_client", ""
+        tmp_path, "tests.fixtures.projects.app:create_app", "buttons_client", ""
     )
     generate(load_config(config))
     path = tmp_path / "contracts/openrpc.json"
@@ -1826,7 +1826,7 @@ async def test_http_problem_class_and_response_status_are_shared(
     name = f"parity_{transport}"
     settings = f'transports = ["{transport}"]' if transport != "both" else ""
     config = _project(
-        tmp_path, "examples.canonical_errors.app:create_app", name, settings
+        tmp_path, "tests.fixtures.projects.app:create_app", name, settings
     )
     generate(load_config(config))
     sdk = _import(tmp_path, name)
@@ -1973,7 +1973,7 @@ def auth_sdk(tmp_path_factory: pytest.TempPathFactory) -> ModuleType:
     name = "auth_refresh_client"
     config = _project(
         root,
-        "examples.canonical_errors.app:create_app",
+        "tests.fixtures.projects.app:create_app",
         name,
         "",
     )
@@ -2356,7 +2356,7 @@ def test_http_string_enums_have_the_same_type_with_and_without_sse(
 ) -> None:
     name = "project_enums_mixed" if with_events else "project_enums_http"
     config = load_config(
-        _project(tmp_path, "examples.canonical_errors.app:create_app", name, "")
+        _project(tmp_path, "tests.fixtures.projects.app:create_app", name, "")
     )
     generate(config)
     path = tmp_path / "contracts/openapi.json"
@@ -2440,7 +2440,7 @@ def test_http_field_enum_cannot_silently_adopt_a_different_stream_enum(
     tmp_path: Path,
 ) -> None:
     config = load_config(
-        _project(tmp_path, "examples.canonical_errors.app:create_app", "enums", "")
+        _project(tmp_path, "tests.fixtures.projects.app:create_app", "enums", "")
     )
     generate(config)
     path = tmp_path / "contracts/openapi.json"

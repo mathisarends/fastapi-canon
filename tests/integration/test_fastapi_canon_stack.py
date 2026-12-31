@@ -1,16 +1,11 @@
-import runpy
-from pathlib import Path
-
 from fastapi.testclient import TestClient
 
 from fastapi_canon import export_contracts
-
-ROOT = Path(__file__).resolve().parents[2]
+from tests.fixtures.stack_service import Counter, create_app
 
 
 def test_http_sse_and_websocket_share_application_state_and_close_scopes() -> None:
-    example = runpy.run_path(str(ROOT / "examples/stack_service.py"))
-    app = example["create_app"]()
+    app = create_app()
     with TestClient(app) as client:
         assert client.post("/counter").json() == {"value": 1}
         response = client.get("/counter/events")
@@ -27,7 +22,7 @@ def test_http_sse_and_websocket_share_application_state_and_close_scopes() -> No
                     "result": {"value": value},
                 }
         assert '"value":3' in client.get("/counter/events").text
-        counter = client.portal.call(app.state.dishka_container.get, example["Counter"])
+        counter = client.portal.call(app.state.dishka_container.get, Counter)
         assert counter.calls_closed == 3
         assert not counter.closed
         schema = app.openapi()

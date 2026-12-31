@@ -13,9 +13,9 @@ from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from examples.logging_workspace.api import app as orders_api
 from fastapi_canon import Application, Background, Feature, Router, Service, Worker
 from fastapi_canon.integrations import Logging, Redaction, RequestLogging
+from tests.fixtures.logging_workspace.api import app as orders_api
 
 
 def test_api_and_worker_use_the_same_packages_in_separate_processes(
@@ -28,7 +28,7 @@ def test_api_and_worker_use_the_same_packages_in_separate_processes(
     assert prices["request_id"] == order["request_id"] == access["request_id"]
     assert order["service"] == "orders-api"
     worker = subprocess.run(
-        [sys.executable, "-m", "examples.logging_workspace.worker"],
+        [sys.executable, "-m", "tests.fixtures.logging_workspace.worker"],
         input="100 250\n120\n",
         capture_output=True,
         text=True,

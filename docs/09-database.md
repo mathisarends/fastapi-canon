@@ -26,9 +26,7 @@ app = Application(features=[orders], database=database)
 | `engine_context=` | attach engine listeners for the engine's lifetime |
 
 Canon opens the engine on demand and disposes it at shutdown. It never
-creates tables. Run Alembic with your own [SQLAlchemy](../examples/database/migrations/env.py)
-or [SQLModel](../reference-service/src/app/migrations/env.py) environment before
-starting workers.
+creates tables. Run [Alembic](../reference-service/src/app/migrations/env.py) before starting workers.
 
 If another app installs only some features, declare all table owners:
 
@@ -168,7 +166,6 @@ class DeleteProject:
 
 A [background job](13-background.md#consume-an-outbox) reads the events after the commit. A crash
 can repeat an effect, so make handlers idempotent.
-Runnable: `uv run python -m examples.database.outbox`.
 
 ## Isolated tests
 
@@ -199,8 +196,6 @@ await acquire_lock(allocation_key)  # an injected AcquireTransactionLock
 
 A PostgreSQL advisory lock, held until the transaction ends. In SQLite tests, pass
 `Database.for_test(sqlite_advisory_locks="ignore")`.
-
-Runnable: [`examples/database`](../examples/database/README.md)
 
 ---
 

@@ -7,8 +7,11 @@ import pytest
 from fastapi import FastAPI
 from pydantic import TypeAdapter, ValidationError
 
-from examples.sse.agent_runs import app
-from examples.sse.agent_runs.generated_python import (
+from fastapi_canon import Application, Feature, Router
+from fastapi_canon.codegen.openapi import export_schema
+from fastapi_canon.sse.codegen import build_ir, generate_python
+from tests.fixtures.sse.agent_runs import app
+from tests.fixtures.sse.agent_runs.generated_python import (
     Client,
     EventStreamParseError,
     HttpError,
@@ -19,10 +22,9 @@ from examples.sse.agent_runs.generated_python import (
     RunRequest,
     TransportError,
 )
-from examples.sse.agent_runs.generated_python.transport.sse.runtime import iter_sse
-from fastapi_canon import Application, Feature, Router
-from fastapi_canon.codegen.openapi import export_schema
-from fastapi_canon.sse.codegen import build_ir, generate_python
+from tests.fixtures.sse.agent_runs.generated_python.transport.sse.runtime import (
+    iter_sse,
+)
 from tests.unit.sse.codegen.helpers import load_models, load_package
 
 

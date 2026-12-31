@@ -8,8 +8,7 @@ uv add "fastapi-canon[server]~=0.54.0"
 uv add --dev "fastapi-canon[codegen]"
 ```
 
-Put everything below in `src/app.py` (and an empty `src/__init__.py`). The
-finished version is the [Projects example](../examples/canonical_errors/README.md).
+Save the server code in `src/app.py` and create an empty `src/__init__.py`.
 
 ## Step 1: a route with a public error
 

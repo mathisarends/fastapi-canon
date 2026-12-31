@@ -28,15 +28,6 @@ async def tasks() -> list[str]:
 
 ## Share configuration across packages
 
-Run the [API](../examples/logging_workspace/api.py) and [worker](../examples/logging_workspace/worker.py)
-in separate processes.
-
-```console
-uv run --frozen fastapi-canon serve --app examples.logging_workspace.api:app
-curl -H "Content-Type: application/json" -d "[100,250]" http://127.0.0.1:8000/total
-echo "100 250" | uv run --frozen python -m examples.logging_workspace.worker
-```
-
 ```python
 # observability.py
 from fastapi_canon.integrations import Logging

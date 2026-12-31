@@ -173,7 +173,7 @@ def _main() -> None:  # noqa: C901, PLR0915 -- runs its steps in order
     if codegen:
         _websocket_codegen(app)
     example = runpy.run_path(
-        str(Path(__file__).resolve().parents[1] / "examples/stack_service.py")
+        str(Path(__file__).resolve().parents[1] / "tests/fixtures/stack_service.py")
     )
     stack = example["create_app"]()
     with TestClient(stack) as client:

@@ -9,11 +9,11 @@ from types import ModuleType
 import pytest
 import uvicorn
 
-from examples.websockets.socket_protocol.calculator import app
+from tests.fixtures.socket_apps.socket_protocol.calculator import app
 
 from .sdk import run_typescript_example
 
-EXAMPLE = Path(__file__).parents[3] / "examples/websockets" / "socket_protocol"
+EXAMPLE = Path(__file__).parents[3] / "tests/fixtures/socket_apps" / "socket_protocol"
 
 _RUNNER = """
 import { createClient } from "@example/socket-protocol";

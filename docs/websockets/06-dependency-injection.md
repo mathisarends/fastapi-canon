@@ -86,17 +86,6 @@ To run code around the whole connection, pass a `yield` dependency to
 [`Router(dependencies=...)`](01-methods-and-namespaces.md#capacity-across-connections) on the
 router that owns it.
 
-## Authenticated connections
-
-The [authenticated example](../../examples/websockets/authenticated.py) checks
-the Origin and a session cookie before acceptance and
-[expires the connection](03-connections-and-lifecycle.md#authentication-and-credential-expiry)
-with the session:
-
-```console
-uv run --frozen uvicorn examples.websockets.authenticated:app
-```
-
-Replace its in-memory sessions with your own service.
+[Authenticate a connection](03-connections-and-lifecycle.md#authentication-and-credential-expiry)
 
 [Back to documentation](../04-websockets.md)

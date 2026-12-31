@@ -29,7 +29,6 @@ def release_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "pyproject.toml",
         "uv.lock",
         "reference-service/pyproject.toml",
-        "examples/streams/README.md",
         "docs/03-streaming.md",
         "fastapi_canon/_version.py",
         "fastapi_canon/__init__.py",

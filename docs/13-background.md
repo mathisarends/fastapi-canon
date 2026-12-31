@@ -131,10 +131,6 @@ async def welcome(event: UserCreated, send: Inject[SendWelcomeEmail]) -> None:
 
 Acknowledge on normal exit. Failure retries all handlers.
 
-```console
-uv run --frozen python -m examples.background.app
-```
-
 ## Consume an existing queue
 
 ```python

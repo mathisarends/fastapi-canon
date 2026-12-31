@@ -188,7 +188,7 @@ def test_explanation_and_help_keep_optional_runtimes_and_apps_unimported() -> No
                     "    main(['explain', '--help'])",
                     "except SystemExit as error:",
                     "    assert error.code == 0",
-                    "assert not any(name in sys.modules for name in ('jinja2', 'jsonschema', 'fastmcp', 'opentelemetry.sdk', 'examples.canonical_errors.app'))",
+                    "assert not any(name in sys.modules for name in ('jinja2', 'jsonschema', 'fastmcp', 'opentelemetry.sdk', 'tests.fixtures.projects.app'))",
                 ]
             ),
         ],

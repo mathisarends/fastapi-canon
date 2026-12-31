@@ -18,13 +18,6 @@ from jsonschema.exceptions import ValidationError as SchemaValidationError
 from pydantic import BaseModel, Field
 from websockets.asyncio.client import connect
 
-from examples.canonical_errors.app import (
-    ProjectEvent,
-    ProjectMissing,
-    create_app,
-    feature as projects,
-    project_missing,
-)
 from fastapi_canon import (
     Application,
     Error,
@@ -43,6 +36,13 @@ from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.codegen import (
     PythonClientOptions,
     TypeScriptClientOptions,
+)
+from tests.fixtures.projects.app import (
+    ProjectEvent,
+    ProjectMissing,
+    create_app,
+    feature as projects,
+    project_missing,
 )
 from tests.fixtures.server import serve
 from tests.fixtures.websocket_runtime import (

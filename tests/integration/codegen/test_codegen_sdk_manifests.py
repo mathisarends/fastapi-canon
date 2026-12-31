@@ -145,7 +145,7 @@ def _project(root: Path, language: str, transport: str, extra: str = "") -> Path
         else 'output = "web"'
     )
     config.write_text(
-        '[codegen]\nversion = 2\napp = "examples.canonical_errors.app:create_app"\n'
+        '[codegen]\nversion = 2\napp = "tests.fixtures.projects.app:create_app"\n'
         f'[codegen.targets.api]\nlanguage = "{language}"\n{output}\n'
         f'transports = ["{transport}"]\n{extra}\n',
         encoding="utf-8",

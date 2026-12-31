@@ -1,0 +1,45 @@
+{
+  "files": [
+    "tests/fixtures/sse/agent_runs/generated_python/.canon-app-sdk.json",
+    "tests/fixtures/sse/agent_runs/generated_python/__init__.py",
+    "tests/fixtures/sse/agent_runs/generated_python/client.py",
+    "tests/fixtures/sse/agent_runs/generated_python/context.py",
+    "tests/fixtures/sse/agent_runs/generated_python/errors.py",
+    "tests/fixtures/sse/agent_runs/generated_python/events.py",
+    "tests/fixtures/sse/agent_runs/generated_python/models.py",
+    "tests/fixtures/sse/agent_runs/generated_python/operations.py",
+    "tests/fixtures/sse/agent_runs/generated_python/py.typed",
+    "tests/fixtures/sse/agent_runs/generated_python/transport/__init__.py",
+    "tests/fixtures/sse/agent_runs/generated_python/transport/auth.py",
+    "tests/fixtures/sse/agent_runs/generated_python/transport/contracts.py",
+    "tests/fixtures/sse/agent_runs/generated_python/transport/formats.py",
+    "tests/fixtures/sse/agent_runs/generated_python/transport/http.py",
+    "tests/fixtures/sse/agent_runs/generated_python/transport/options.py",
+    "tests/fixtures/sse/agent_runs/generated_python/transport/problem.py",
+    "tests/fixtures/sse/agent_runs/generated_python/transport/registry.py",
+    "tests/fixtures/sse/agent_runs/generated_python/transport/sse/__init__.py",
+    "tests/fixtures/sse/agent_runs/generated_python/transport/sse/_root/__init__.py",
+    "tests/fixtures/sse/agent_runs/generated_python/transport/sse/_root/api.py",
+    "tests/fixtures/sse/agent_runs/generated_python/transport/sse/client.py",
+    "tests/fixtures/sse/agent_runs/generated_python/transport/sse/py.typed",
+    "tests/fixtures/sse/agent_runs/generated_python/transport/sse/runtime.py"
+  ],
+  "generation": {
+    "generator": "fastapi-canon",
+    "generator_version": "0.54.0",
+    "schema_sha256": "92f894ef4926b8d8f6c39fd34216871d8e9d540b29b492dbad6355ee20a13b18",
+    "schema_hash_encoding": "canonical-json-v1",
+    "target": "python",
+    "python_http_client": "httpx"
+  },
+  "operations": {
+    "sse:stream_run_events": {
+      "route": "GET /v1/runs/{run_id}/events",
+      "client": "stream_run_events"
+    },
+    "sse:stream_prompt": {
+      "route": "POST /v1/runs/{run_id}/events",
+      "client": "stream_prompt"
+    }
+  }
+}

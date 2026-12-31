@@ -1,16 +1,14 @@
 # Test fixtures
 
-The committed OpenAPI documents are regression fixtures for the example apps and
-client generators:
+Regenerate the SSE contracts and clients from the repository root.
 
 | Fixture | Source app |
 | --- | --- |
-| `examples/sse/agent_runs/contracts/openapi.json` | `examples.sse.agent_runs:app` |
+| `agent_runs/contracts/openapi.json` | `tests.fixtures.sse.agent_runs:app` |
 | `contracts/openapi.json` | `tests.fixtures.sse.models_app:app` |
 
-Regenerate each document and its clients with the `fastapi-canon.toml` next to it:
-
 ```console
+uv run --frozen fastapi-canon generate --config tests/fixtures/sse/agent_runs/fastapi-canon.toml
 uv run --frozen fastapi-canon generate --config tests/fixtures/sse/fastapi-canon.toml
 ```
 

@@ -9,7 +9,7 @@ from pathlib import Path
 import pytest
 from starlette.types import ASGIApp, Receive, Scope, Send
 
-from examples.canonical_errors.app import create_app
+from tests.fixtures.projects.app import create_app
 from tests.fixtures.server import serve
 
 
@@ -46,9 +46,10 @@ async def test_migration_consumers_run_against_real_http_sse_and_websocket(
     compiler = root / "node_modules/typescript/bin/tsc"
     if node is None or not compiler.is_file():
         pytest.skip("Install Node and the root pnpm dependencies")
-    example = tmp_path / "examples/canonical_errors"
-    example.mkdir(parents=True)
-    (tmp_path / "examples/__init__.py").touch()
+    project = tmp_path / "tests/fixtures/projects"
+    project.mkdir(parents=True)
+    (tmp_path / "tests/__init__.py").touch()
+    (tmp_path / "tests/fixtures/__init__.py").touch()
     for name in (
         "__init__.py",
         "app.py",
@@ -57,25 +58,25 @@ async def test_migration_consumers_run_against_real_http_sse_and_websocket(
         "tsconfig.json",
         "fastapi-canon.toml",
     ):
-        (example / name).write_bytes(
-            (root / "examples/canonical_errors" / name).read_bytes()
+        (project / name).write_bytes(
+            (root / "tests/fixtures/projects" / name).read_bytes()
         )
-    generated = await _run([sys.executable, "-m", "fastapi_canon", "generate"], example)
+    generated = await _run([sys.executable, "-m", "fastapi_canon", "generate"], project)
     assert generated.returncode == 0, generated.stdout + generated.stderr
     checked = await _run(
-        [sys.executable, "-m", "fastapi_canon", "generate", "--check"], example
+        [sys.executable, "-m", "fastapi_canon", "generate", "--check"], project
     )
     assert checked.returncode == 0, checked.stdout + checked.stderr
     compiled = await _run(
-        [node, str(compiler), "-p", str(example / "tsconfig.json")], tmp_path
+        [node, str(compiler), "-p", str(project / "tsconfig.json")], tmp_path
     )
     assert compiled.returncode == 0, compiled.stdout + compiled.stderr
     python = tmp_path / "consumer_check.py"
     python.write_text(
         """import asyncio, json, sys
 from httpx2 import AsyncClient
-from examples.canonical_errors.consumer import read_events
-from examples.canonical_errors.dist.python.projects_client import ProblemError, ProjectsClient
+from tests.fixtures.projects.consumer import read_events
+from tests.fixtures.projects.dist.python.projects_client import ProblemError, ProjectsClient
 async def main():
     base = sys.argv[1]
     async with AsyncClient() as http:
@@ -108,8 +109,8 @@ asyncio.run(main())
     javascript = tmp_path / "consumer_check.cjs"
     javascript.write_text(
         """const assert = require("node:assert/strict");
-const { projectsClient, readEvents } = require("./examples/canonical_errors/dist/consumer/consumer.js");
-const { ApiError, ProblemError, problemFrom } = require("./examples/canonical_errors/dist/consumer/dist/web/src/index.js");
+const { projectsClient, readEvents } = require("./tests/fixtures/projects/dist/consumer/consumer.js");
+const { ApiError, ProblemError, problemFrom } = require("./tests/fixtures/projects/dist/consumer/dist/web/src/index.js");
 (async () => {
   const base = process.argv[2];
   const signal = AbortSignal.timeout(10000);

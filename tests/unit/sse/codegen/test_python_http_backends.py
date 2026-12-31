@@ -5,11 +5,11 @@ import sys
 
 import pytest
 
-from examples.sse.agent_runs import app
 from fastapi_canon.codegen import write_generated_files
 from fastapi_canon.codegen.openapi import ContractError, export_schema
 from fastapi_canon.sse.codegen import build_ir, generate_python
 from tests.fixtures.generation import run_generate, save_contract, stream_sdk
+from tests.fixtures.sse.agent_runs import app
 from tests.unit.sse.codegen.helpers import load_package
 
 

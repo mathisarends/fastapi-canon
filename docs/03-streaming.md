@@ -149,8 +149,7 @@ async with ApiClient("http://localhost:8000") as client:
 ```
 
 More: [clients](sse/01-clients.md) ·
-[generation options](sse/02-codegen.md) ·
-[runnable example](../examples/streams/README.md)
+[generation options](sse/02-codegen.md)
 
 ---
 

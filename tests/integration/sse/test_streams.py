@@ -16,7 +16,17 @@ from fastapi.sse import EventSourceResponse
 from fastapi.testclient import TestClient
 from starlette.types import Message, Receive, Scope as ASGIScope, Send
 
-from examples.streams.app import (
+from fastapi_canon import (
+    Application,
+    Error,
+    ErrorOptions,
+    Feature,
+    Router,
+)
+from fastapi_canon.codegen.openapi import export_schema
+from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
+from tests.fixtures.generation import run_generate, stream_sdk
+from tests.fixtures.sse.streams import (
     RunCompleted,
     RunEvent,
     RunNotFound,
@@ -29,16 +39,6 @@ from examples.streams.app import (
     router,
     run_not_found,
 )
-from fastapi_canon import (
-    Application,
-    Error,
-    ErrorOptions,
-    Feature,
-    Router,
-)
-from fastapi_canon.codegen.openapi import export_schema
-from fastapi_canon.errors import ConfigurationError, ErrorConfigurationError
-from tests.fixtures.generation import run_generate, stream_sdk
 
 AUTH = {"Authorization": "Bearer demo"}
 
@@ -498,7 +498,7 @@ def export_and_generate(root: Path, language: str) -> str:
     if language == "python":
         sdk["python-http-client"] = "httpx"
     targets = {"sdk": sdk}
-    application = "examples.streams.app:app"
+    application = "tests.fixtures.sse.streams:app"
     assert run_generate(root, targets, app=application) == 0
     assert json.loads((root / "contracts/openapi.json").read_text()) == document
     assert run_generate(root, targets, "--check", app=application) == 0

@@ -117,14 +117,11 @@ dev = [
 fastapi-canon-reference = { path = "reference-service", editable = true }
 fastapi-canon = { workspace = true }
 
-[tool.fastapi-canon.database]
-app = "examples.database.app:app"
-
 [tool.ruff]
 extend = ".smelt/ruff.toml"
 src = [".", "reference-service/src"]
 # Snapshots must match the unformatted generator output.
-extend-exclude = ["examples/sse/agent_runs/generated_python", "tests/fixtures/sse/generated_python"]
+extend-exclude = ["tests/fixtures/sse/agent_runs/generated_python", "tests/fixtures/sse/generated_python"]
 
 [tool.ruff.lint]
 preview = true
@@ -152,9 +149,9 @@ banned-module-level-imports = [
 [tool.ruff.lint.extend-per-file-ignores]
 # The generators own the shape of these files.
 "fastapi_canon/**/codegen/templates/**" = ["C901", "FBT", "PLC0415", "PLR0911", "PLR0912", "PLR0915"]
-"examples/websockets/{generated_clients,socket_protocol,typed_socket}/python/**" = ["C4", "C901", "E501", "FBT", "I001", "PLC0415", "PLR0911", "PLR0912", "PLR0915"]
+"tests/fixtures/socket_apps/{generated_clients,socket_protocol,typed_socket}/python/**" = ["C4", "C901", "E501", "FBT", "I001", "PLC0415", "PLR0911", "PLR0912", "PLR0915"]
 # These modules need the optional packages when they load.
-"{examples,scripts,reference-service}/**" = ["TID253"]
+"{scripts,reference-service}/**" = ["TID253"]
 "tests/**/{conftest,mcp,test_*}.py" = ["TID253"]
 "fastapi_canon/integrations/mcp/{checks,component_validation,components,configuration,operations,runtime,tool_errors}.py" = ["TID253"]
 "fastapi_canon/integrations/opentelemetry/{httpx_tracing,native}.py" = ["TID253"]
@@ -166,9 +163,9 @@ banned-module-level-imports = [
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["fastapi_canon", "tests/unit", "tests/integration/error", "tests/contract/error", "tests/integration/test_fastapi_canon_opentelemetry.py", "tests/integration/composition/test_feature_telemetry.py", "tests/integration/composition/test_feature_telemetry_resources.py", "tests/integration/test_fastapi_canon_optional_streams.py", "tests/integration/integrations", "tests/integration/test_canonical_errors.py", "tests/integration/sse/test_streams.py", "tests/integration/scripts", "examples/canonical_errors", "scripts/check.py", "scripts/benchmark_tests.py"]
+files = ["fastapi_canon", "tests/unit", "tests/integration/error", "tests/contract/error", "tests/integration/test_fastapi_canon_opentelemetry.py", "tests/integration/composition/test_feature_telemetry.py", "tests/integration/composition/test_feature_telemetry_resources.py", "tests/integration/test_fastapi_canon_optional_streams.py", "tests/integration/integrations", "tests/integration/test_canonical_errors.py", "tests/integration/sse/test_streams.py", "tests/integration/scripts", "tests/fixtures/projects", "scripts/check.py", "scripts/benchmark_tests.py"]
 # SSE retains a focused type check in scripts/check.py; WebSockets uses root strict mypy.
-exclude = ["fastapi_canon/sse/", "tests/(unit|integration)/(sse|websockets)/", "tests/unit/test_release.py", "examples/canonical_errors/(dist|generated)/"]
+exclude = ["fastapi_canon/sse/", "tests/(unit|integration)/(sse|websockets)/", "tests/unit/test_release.py", "tests/fixtures/projects/(dist|generated)/"]
 pretty = true
 show_error_codes = true
 warn_unreachable = true
@@ -195,7 +192,7 @@ filterwarnings = [
 min_completeness = 0.92
 
 [tool.pyright]
-include = ["fastapi_canon/codegen/openapi", "fastapi_canon/sse", "examples/sse", "tests/fixtures/sse/generated_python"]
+include = ["fastapi_canon/codegen/openapi", "fastapi_canon/sse", "tests/fixtures/sse/agent_runs", "tests/fixtures/sse/native_proxy.py", "tests/fixtures/sse/generated_python"]
 venvPath = "."
 venv = ".venv"
 typeCheckingMode = "strict"
@@ -204,10 +201,10 @@ pythonVersion = "3.12"
 # Consumers type-check generated Python clients with ty; Canon's own source is out of scope.
 [tool.ty.src]
 include = [
-    "examples/websockets/generated_clients/python",
-    "examples/websockets/socket_protocol/python",
-    "examples/websockets/typed_socket/python",
-    "examples/sse/agent_runs/generated_python",
+    "tests/fixtures/socket_apps/generated_clients/python",
+    "tests/fixtures/socket_apps/socket_protocol/python",
+    "tests/fixtures/socket_apps/typed_socket/python",
+    "tests/fixtures/sse/agent_runs/generated_python",
     "tests/fixtures/sse/generated_python",
 ]
 
@@ -229,7 +226,7 @@ score = false
 
 [tool.coverage.run]
 branch = true
-source = ["fastapi_canon.codegen.openapi", "fastapi_canon.sse", "examples.sse.agent_runs.generated_python.transport.sse.runtime"]
+source = ["fastapi_canon.codegen.openapi", "fastapi_canon.sse", "tests.fixtures.sse.agent_runs.generated_python.transport.sse.runtime"]
 omit = ["*/codegen/templates/*"]
 
 [tool.coverage.report]

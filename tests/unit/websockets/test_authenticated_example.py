@@ -5,7 +5,7 @@ from fastapi.testclient import TestClient
 from starlette.testclient import WebSocketDenialResponse
 from starlette.websockets import WebSocketDisconnect
 
-from examples.websockets.authenticated import Login, Sessions, create_app
+from tests.fixtures.socket_apps.authenticated import Login, Sessions, create_app
 
 
 @pytest.mark.parametrize(

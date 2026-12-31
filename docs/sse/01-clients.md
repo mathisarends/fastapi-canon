@@ -169,9 +169,6 @@ def decode_validation_error(error: HttpError) -> StreamRunEventsErrorBody | None
 
 Your TypeScript guard must check every field. A type assertion checks nothing.
 
-See the complete [TypeScript](../../examples/sse/agent_runs/errors.ts) and
-[Python](../../examples/sse/agent_runs/errors.py) examples.
-
 ## Python model fields
 
 Omitted optional fields are `None`. Use `model_fields_set` to tell an omitted

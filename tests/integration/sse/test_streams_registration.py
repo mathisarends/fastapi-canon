@@ -9,12 +9,12 @@ from fastapi import APIRouter, Depends, FastAPI, Header, HTTPException
 from fastapi.testclient import TestClient
 from pydantic import BaseModel, Field, TypeAdapter
 
-from examples.sse.agent_runs import app
 from fastapi_canon import Application, Feature, Router
 from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integrations import Logging
 from fastapi_canon.sse.codegen import build_ir, generate_python
+from tests.fixtures.sse.agent_runs import app
 from tests.unit.sse.codegen.helpers import load_models
 
 

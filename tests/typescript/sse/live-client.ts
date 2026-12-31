@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { createClient, ProblemError } from "../../../examples/sse/agent_runs/generated/src/index.js";
-import type { RunEvent } from "../../../examples/sse/agent_runs/generated/src/index.js";
+import { createClient, ProblemError } from "../../fixtures/sse/agent_runs/generated/src/index.js";
+import type { RunEvent } from "../../fixtures/sse/agent_runs/generated/src/index.js";
 
 import { createClient as createFixture, ProblemError as FixtureProblem } from "../../fixtures/sse/generated/src/index.js";
 import type { Event, runs } from "../../fixtures/sse/generated/src/index.js";

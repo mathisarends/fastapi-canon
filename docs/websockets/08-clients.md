@@ -201,6 +201,4 @@ async with TasksClient(base_url, websocket=WebSocketAdapter(transports=fake)) as
 
 For session reconnects and authentication, use `socket_factory=` instead.
 
-Runnable: [example clients](../../examples/websockets/generated_clients)
-
 [Back to documentation](../04-websockets.md)

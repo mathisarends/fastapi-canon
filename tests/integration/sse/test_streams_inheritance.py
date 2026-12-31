@@ -6,7 +6,6 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from jsonschema import Draft202012Validator
 
-from examples.canonical_errors.app import ProjectMissing, project_missing
 from fastapi_canon import (
     Application,
     Error,
@@ -16,6 +15,7 @@ from fastapi_canon import (
     inspect_app,
 )
 from tests.fixtures.feature_errors import create_app, missing, router
+from tests.fixtures.projects.app import ProjectMissing, project_missing
 
 
 def test_feature_errors_cover_dependencies_before_http_and_stream_responses() -> None:
