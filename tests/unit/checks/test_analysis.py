@@ -1652,9 +1652,17 @@ def second(): shared()
         function: SourceDefinition,
         receiver: str | None = None,
         dependency_transport: str | None = None,
+        *,
+        type_arguments: tuple[str, ...] = (),
     ) -> SymbolEnvironment:
         calls.append(function.name)
-        return original(source, function, receiver, dependency_transport)
+        return original(
+            source,
+            function,
+            receiver,
+            dependency_transport,
+            type_arguments=type_arguments,
+        )
 
     monkeypatch.setattr(SourceIndex, "environment", counted)
     report = analyze_error_contracts([tmp_path])

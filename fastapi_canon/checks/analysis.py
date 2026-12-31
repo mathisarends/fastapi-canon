@@ -153,6 +153,7 @@ class ContractAnalyzer:
         *,
         iterated: bool = False,
         receiver: str | None = None,
+        type_arguments: tuple[str, ...] = (),
         dependency_transport: str | None = None,
         callables: _Callables = (),
     ) -> ExceptionFlow:
@@ -161,21 +162,19 @@ class ContractAnalyzer:
                 self._pending[-1].add(function.name)
             return ExceptionFlow(self._partial.get(function.name, ()))
         summary_key = _SummaryKey(
-            function.name, iterated, receiver, dependency_transport, callables
+            function.name,
+            iterated,
+            receiver,
+            type_arguments,
+            dependency_transport,
+            callables,
         )
         if summary_key in self._summaries:
             escapes, unknowns, modules = self._summaries[summary_key]
             self.source.record_usage(modules)
             return ExceptionFlow(list(escapes), list(unknowns))
         with self.source.track_usage():
-            flow, pending = self._fixed_point(
-                function,
-                stack,
-                iterated=iterated,
-                receiver=receiver,
-                dependency_transport=dependency_transport,
-                callables=callables,
-            )
+            flow, pending = self._fixed_point(function, stack, summary_key)
             if self._pending:
                 self._pending[-1].update(pending)
             if not pending:
@@ -297,24 +296,13 @@ class ContractAnalyzer:
         self,
         function: SourceDefinition,
         stack: tuple[str, ...],
-        *,
-        iterated: bool,
-        receiver: str | None,
-        dependency_transport: str | None,
-        callables: _Callables,
+        key: _SummaryKey,
     ) -> tuple[ExceptionFlow, set[str]]:
         flow = ExceptionFlow()
         pending: set[str] = set()
         for _ in range(_FIXED_POINT_LIMIT):
             self._pending.append(set())
-            flow = self._analyze_function(
-                function,
-                stack,
-                iterated=iterated,
-                receiver=receiver,
-                dependency_transport=dependency_transport,
-                callables=callables,
-            )
+            flow = self._analyze_function(function, stack, key)
             previous = self._partial.get(function.name, ())
             flow.add_escapes(previous)
             flow.deduplicate(self._signature)
@@ -351,11 +339,7 @@ class ContractAnalyzer:
         self,
         function: SourceDefinition,
         stack: tuple[str, ...],
-        *,
-        iterated: bool,
-        receiver: str | None = None,
-        dependency_transport: str | None = None,
-        callables: _Callables = (),
+        key: _SummaryKey,
     ) -> ExceptionFlow:
         node = function.node
         assert isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
@@ -382,12 +366,17 @@ class ContractAnalyzer:
             )
         env = {
             **self._closures.get(function.name, {}),
-            **self.source.environment(function, receiver, dependency_transport),
+            **self.source.environment(
+                function,
+                key.receiver,
+                key.dependency_transport,
+                type_arguments=key.type_arguments,
+            ),
         }
-        for name, value in callables:
+        for name, value in key.callables:
             env[name] = _declared_callable(value, env.get(name))
         body = self.block(node.body, function, env, stack=(*stack, function.name))
-        if not iterated and is_generator(node):
+        if not key.iterated and is_generator(node):
             body.defer()
         flow.extend(body)
         return flow
@@ -1054,6 +1043,9 @@ class ContractAnalyzer:
                 ):
                     candidates.extend(self._overrides(receiver, node.func.attr))
             for candidate, receiver_type in dict(candidates).items():
+                type_arguments = (
+                    target.arguments if candidate.owner == target.receiver else ()
+                )
                 flow.extend(
                     self._call(
                         candidate,
@@ -1062,6 +1054,7 @@ class ContractAnalyzer:
                         awaited=awaited,
                         iterated=iterated,
                         receiver=receiver_type,
+                        type_arguments=type_arguments,
                         transport=self._transport(node, candidate, function, env=env),
                         callables=self._callables(node, candidate, function, env=env),
                     )
@@ -1784,6 +1777,7 @@ class ContractAnalyzer:
         awaited: bool,
         iterated: bool,
         receiver: str | None = None,
+        type_arguments: tuple[str, ...] = (),
         transport: str | None = None,
         callables: _Callables = (),
     ) -> ExceptionFlow:
@@ -1797,6 +1791,7 @@ class ContractAnalyzer:
                 stack,
                 iterated=iterated_generator,
                 receiver=receiver,
+                type_arguments=type_arguments,
                 dependency_transport=transport,
                 callables=callables,
             ),
@@ -2496,6 +2491,7 @@ class _SummaryKey(NamedTuple):
     function: str
     iterated: bool
     receiver: str | None
+    type_arguments: tuple[str, ...]
     dependency_transport: str | None
     callables: _Callables
 

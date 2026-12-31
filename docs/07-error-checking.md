@@ -161,6 +161,7 @@ Unresolved returns produce `CAN003` and skip `CAN004`.
 
 | Cause | Fix |
 | --- | --- |
+| Unknown receiver in a generic method | Supply the concrete type, e.g. `Inject[Calls[PhoneCall]]` for `Calls[C: Call]` |
 | Unknown exception from `raise failure()` | Give the helper a precise return type, e.g. `def failure() -> TaskNotFound:` |
 | Unknown receiver: a lambda passed to an unannotated parameter, or a value retyped by a branch or loop | Annotate a local variable or use a named helper with an annotated parameter |
 | `getattr(obj, name)()`, `eval`, `exec` | Call the function directly |
