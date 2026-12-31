@@ -6,8 +6,7 @@ from functools import partial
 from typing import Annotated, Any, TypeAliasType, get_args, get_origin, get_type_hints
 
 from fastapi import Depends
-from fastapi.security import APIKeyCookie, APIKeyHeader, HTTPBearer
-from fastapi.security.base import SecurityBase
+from fastapi.security import HTTPBearer
 from starlette.requests import HTTPConnection
 
 from fastapi_canon.error import AnyError
@@ -18,18 +17,36 @@ from .references import FieldRef
 bearer_scheme = HTTPBearer(auto_error=False)
 
 
+@dataclass(frozen=True, slots=True, kw_only=True)
+class _SecurityScheme:
+    scheme_name: str | None = None
+    description: str | None = None
+
+    def __post_init__(self) -> None:
+        _validate_scheme_name(self.scheme_name)
+        if not isinstance(self.description, str | None):
+            raise ConfigurationError("description must be a string")
+
+
+def _validate_scheme_name(value: object) -> None:
+    if value is None:
+        return
+    if not isinstance(value, str) or not re.fullmatch(r"[a-zA-Z0-9._-]+", value):
+        raise ConfigurationError("scheme_name must be a valid OpenAPI component name")
+
+
 @dataclass(frozen=True, slots=True)
-class Bearer:
+class Bearer(_SecurityScheme):
     pass
 
 
 @dataclass(frozen=True, slots=True)
-class CookieAuth:
+class CookieAuth(_SecurityScheme):
     name: str
 
 
 @dataclass(frozen=True, slots=True)
-class ApiKeyHeader:
+class ApiKeyHeader(_SecurityScheme):
     name: str
 
 
@@ -41,35 +58,24 @@ def credential_name(value: object, label: str) -> str:
     return value
 
 
-def _scheme(marker: CookieAuth | ApiKeyHeader) -> SecurityBase:
+def _reference(marker: CookieAuth | ApiKeyHeader | Bearer) -> FieldRef | None:
+    if isinstance(marker, Bearer):
+        return None
     field: object = marker.name
     if isinstance(field, FieldRef):
-        name = field.name
-        suffix = f"ref_{field.model.__name__}.{field.name}"
-    else:
-        name = credential_name(field, type(marker).__name__)
-        suffix = f"name_{name}"
-    suffix = re.sub(r"[^a-zA-Z0-9_-]", lambda m: f".{ord(m[0]):x}.", suffix)
-    key = f"{type(marker).__name__}_{suffix}"
-    factory = APIKeyCookie if isinstance(marker, CookieAuth) else APIKeyHeader
-    return factory(name=name, scheme_name=key, auto_error=False)
+        return field
+    credential_name(field, type(marker).__name__)
+    return None
 
 
-class CredentialInput(SecurityBase):
+class CredentialInput:
     def __init__(
         self, name: str, denied: AnyError, marker: CookieAuth | ApiKeyHeader | Bearer
     ) -> None:
         self.name = name
         self.denied = denied
         self.marker = marker
-        scheme = bearer_scheme if isinstance(marker, Bearer) else _scheme(marker)
-        self.model = scheme.model
-        self.scheme_name = scheme.scheme_name
-
-    @property
-    def reference(self) -> FieldRef | None:
-        field: object = None if isinstance(self.marker, Bearer) else self.marker.name
-        return field if isinstance(field, FieldRef) else None
+        self.reference = _reference(marker)
 
     async def __call__(self, connection: HTTPConnection) -> str:
         if isinstance(self.marker, Bearer):
@@ -94,7 +100,7 @@ class CredentialInput(SecurityBase):
             return connection.headers.get("authorization")
         key = self.marker.name
         if self.reference is not None:
-            key = connection.app.state.canon_credential_names[self.scheme_name]
+            key = connection.app.state.canon_credential_names[self.reference]
         if isinstance(self.marker, CookieAuth):
             return connection.cookies.get(key)
         return connection.headers.get(key)

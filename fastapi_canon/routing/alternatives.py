@@ -31,7 +31,6 @@ from .steps import (
     Branch,
     Candidate,
     GateStep,
-    constituent_dependencies,
     outputs,
 )
 
@@ -81,7 +80,6 @@ def alternative(
         parameters=[
             *(p for p in signature.parameters.values() if p.kind is not p.VAR_KEYWORD),
             *(_deferred(index, item) for index, item in enumerate(services)),
-            *_security(left, right),
             *_contract(left, right),
         ]
     )
@@ -155,25 +153,6 @@ def _request_fields(parameters: tuple[inspect.Parameter, ...]) -> Callable[..., 
 
     marker.__dict__["__signature__"] = inspect.Signature(parameters)
     return marker
-
-
-def _security(left: Branch, right: Branch) -> tuple[inspect.Parameter, ...]:
-    dependencies = constituent_dependencies(
-        item.step.dependency for item in (*left, *right)
-    )
-    schemes = {
-        dep.credential.scheme_name: dep.credential
-        for dep in dependencies
-        if isinstance(dep, AuthenticationDependency) and dep.credential is not None
-    }
-    return tuple(
-        inspect.Parameter(
-            f"credential_{index}",
-            inspect.Parameter.KEYWORD_ONLY,
-            default=Depends(_Scheme(schemes[name])),
-        )
-        for index, name in enumerate(sorted(schemes))
-    )
 
 
 def _deferred(index: int, service: type) -> inspect.Parameter:

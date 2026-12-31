@@ -1,22 +1,17 @@
-from typing import Any, cast
-
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 from dishka.entities.factory_type import FactoryType
 from fastapi import FastAPI
-from pydantic import JsonValue
 
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integration import dependency_factory
 from fastapi_canon.routing.credentials import credential_name
 from fastapi_canon.routing.references import FieldRef
 
-type References = tuple[tuple[str, FieldRef], ...]
-
 
 def validate_credentials(
-    container: AsyncContainer | None, references: References
+    container: AsyncContainer | None, references: tuple[FieldRef, ...]
 ) -> None:
-    for _, field in references:
+    for field in references:
         root = DependencyKey(field.model, DEFAULT_COMPONENT)
         pending = [root]
         seen: set[DependencyKey] = set()
@@ -55,21 +50,11 @@ def _resolve(container: AsyncContainer, field: FieldRef) -> str:
 
 
 def bind_credentials(
-    app: FastAPI, container: AsyncContainer | None, references: References
-) -> None:
+    app: FastAPI, container: AsyncContainer | None, references: tuple[FieldRef, ...]
+) -> dict[FieldRef, str]:
     if not references:
-        return
+        return {}
     assert container is not None
-    names = {scheme: _resolve(container, field) for scheme, field in references}
+    names = {field: _resolve(container, field) for field in references}
     app.state.canon_credential_names = names
-    previous = app.openapi
-
-    def openapi() -> dict[str, JsonValue]:
-        document = previous()
-        schemes = document.get("components", {}).get("securitySchemes", {})
-        for scheme, name in names.items():
-            if scheme in schemes:
-                schemes[scheme]["name"] = name
-        return document
-
-    cast(Any, app).openapi = openapi
+    return names

@@ -102,18 +102,21 @@ def test_credentials_use_one_settings_instance_per_app() -> None:
     app = base.build(FastAPI())
     other = base.override(_provider(second, calls)).build(FastAPI())
     assert calls == [first, second]
-    for target, config, wrong in ((app, first, second), (other, second, first)):
+    for target, config, wrong, cookie, header in (
+        (app, first, second, "SessionId", "XClient"),
+        (other, second, first, "OtherId", "XOther"),
+    ):
         target.openapi_schema = None
         schema = export_contracts(target).openapi
         assert schema is not None
-        for path, location, name in (
-            ("/me", "cookie", config.cookie),
-            ("/service", "header", config.header),
+        for path, location, name, scheme in (
+            ("/me", "cookie", config.cookie, cookie),
+            ("/service", "header", config.header, header),
         ):
             operation = schema["paths"][path]["get"]
             assert not operation.get("parameters")
             assert "401" in operation["responses"]
-            (scheme,) = operation["security"][0]
+            assert operation["security"] == [{scheme: []}]
             assert schema["components"]["securitySchemes"][scheme] == {
                 "type": "apiKey",
                 "in": location,
@@ -230,6 +233,19 @@ def test_invalid_names_are_rejected_without_exposing_values() -> None:
     with pytest.raises(ConfigurationError, match=r"Names\.cookie") as failure:
         _composition(_provider(Names("invalid value", "X-Key"), [])).build(FastAPI())
     assert "invalid value" not in str(failure.value)
+
+
+@pytest.mark.parametrize("name", ["", "two words", "a/b", "invalid!"])
+def test_invalid_openapi_scheme_names_are_rejected(name: str) -> None:
+    with pytest.raises(ConfigurationError, match="scheme_name"):
+        CookieAuth("sid", scheme_name=name)
+
+
+def test_openapi_metadata_cannot_reference_settings() -> None:
+    with pytest.raises(ConfigurationError, match="scheme_name"):
+        ApiKeyHeader("X-Key", scheme_name=names.header)
+    with pytest.raises(ConfigurationError, match="description"):
+        Bearer(description=names.cookie)
 
 
 def test_credential_declaration_requires_a_single_string() -> None:
