@@ -657,6 +657,33 @@ def test_gate_and_error_advice_is_specific_to_canon(tmp_path: Path) -> None:
     }
 
 
+def test_fastapi_responses_do_not_declare_canon_errors(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "presentation/router.py": """\
+            from fastapi import HTTPException
+            from fastapi_canon import Router
+
+            router = Router()
+
+            @router.get("/raw", responses={409: {"description": "Busy"}})
+            def raw() -> None:
+                raise HTTPException(409, "busy")
+
+            @router.get("/normalized", http_statuses=[409])
+            def normalized() -> None:
+                raise HTTPException(409, "busy")
+            """
+        },
+        "errors/prefer-error-declaration",
+    )
+    (issue,) = report.diagnostics
+    assert issue.line == 8
+    assert "http_statuses=" in issue.message
+    assert "responses=" in issue.message
+
+
 def test_presentation_mappings_are_imported_through_errors(tmp_path: Path) -> None:
     report = _scan(
         tmp_path,

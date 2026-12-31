@@ -161,8 +161,9 @@ _RULES = (
     Rule(
         "errors/prefer-error-declaration",
         "raise HTTPException(404) in a Canon handler",
-        "Map a business exception once and list it in raises=. Keep deliberate "
-        "HTTP exceptions in http_statuses=.",
+        "Map business exceptions with raises=. Use http_statuses= for normalized "
+        "HTTP exceptions. If you keep FastAPI's response format with "
+        "include_http_exceptions=False, ignore this rule for the affected files.",
     ),
     Rule(
         "errors/prefer-error-preset",
