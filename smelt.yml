@@ -18,12 +18,6 @@ project:
     - path: '**/codegen/templates/**'
       reason: Generated SDK runtime assets; checked by generator drift, consumer and client-runtime 
         suites.
-    - path: tests/fixtures/socket_apps/generated_clients/python/**
-      reason: Generated Python client snapshot checked by the client drift and runtime suites.
-    - path: tests/fixtures/socket_apps/socket_protocol/python/**
-      reason: Generated Python client snapshot checked by the client drift and runtime suites.
-    - path: tests/fixtures/socket_apps/typed_socket/python/**
-      reason: Generated Python client snapshot checked by the client drift and runtime suites.
     - path: tests/fixtures/sse/agent_runs/generated_python/**
       reason: Generated Python client snapshot checked by the client drift and runtime suites.
     - path: tests/fixtures/sse/generated_python/**
@@ -345,6 +339,7 @@ tests:
   mirror_suffixes: true
   forbidden_mock_paths: [tests/integration/**, tests/contract/**, tests/unit/error/**]
 rules:
+  project/no-examples: on
   project/settings-facade: on
   fastapi/missing-route-contract: on
   fastapi/redundant-router-name: on
@@ -360,7 +355,6 @@ rules:
 ignore:
   - rule: tests/misplaced-test
     paths:
-      - tests/**/test_*example*.py
       - tests/integration/test_canonical_errors.py
       - reference-service/tests/**
     reason: These tests exercise complete applications across multiple library modules.

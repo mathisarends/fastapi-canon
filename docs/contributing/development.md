@@ -29,13 +29,15 @@ uv run --frozen python scripts/check.py test --parallel-tests
 ## Regenerate clients
 
 ```console
-uv run --frozen fastapi-canon generate --config tests/fixtures/socket_apps/typed_socket/fastapi-canon.toml
+uv run --frozen fastapi-canon generate --config tests/fixtures/sse/fastapi-canon.toml
+uv run --frozen fastapi-canon generate --config tests/fixtures/sse/agent_runs/fastapi-canon.toml
 uv run --frozen python scripts/check.py clients
 ```
 
-Repeat the first command for `generated_clients`, `socket_protocol`,
-`tests/fixtures/sse/agent_runs` and `tests/fixtures/sse`. If generated code changed, tell users
-to regenerate in the changelog.
+WebSocket tests generate temporary clients. To refresh a socket contract, run
+`uv run --frozen fastapi-canon generate --config tests/fixtures/socket_apps/typed_socket/fastapi-canon.toml`
+with the affected project. Commit the contracts only. If generated code changed,
+tell users to regenerate in the changelog.
 
 ## Pull request checks
 
