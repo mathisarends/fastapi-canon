@@ -250,9 +250,22 @@ _RULES = (
         severity=Threshold.WARNING,
     ),
     Rule(
+        "routing/missing-parameter-annotation",
+        "@router.get('/{job_id}')\nasync def get(job_id) -> Job: ...",
+        "Give each handler parameter a concrete type, e.g. job_id: int.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
         "routing/missing-return-annotation",
         "@router.get('/')\nasync def get(): ...",
         "Annotate the operation result, e.g. async def get() -> JobResponse.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
+        "routing/pydantic-return-model",
+        "@router.get('/')\nasync def get() -> dict[str, str]: ...",
+        "Annotate JSON results with a Pydantic model or a list of models, "
+        "e.g. Job or list[Job].",
         severity=Threshold.WARNING,
     ),
     Rule(

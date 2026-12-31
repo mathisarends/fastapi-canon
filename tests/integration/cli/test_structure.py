@@ -105,6 +105,28 @@ def test_unknown_cli_selectors_are_rejected(
     assert "naming/typo" in capsys.readouterr().err
 
 
+def test_routing_checks_typed_json_handlers_without_importing_the_app(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = _config(tmp_path, 'select = ["routing"]')
+    (tmp_path / "src/routes.py").write_text(
+        "from fastapi_canon import Router\n"
+        "raise RuntimeError('imported')\n"
+        "router = Router()\n"
+        "@router.get('/{job_id}')\n"
+        "async def get(job_id) -> dict[str, int]: ...\n"
+        "@router.get('/')\n"
+        "async def jobs(): ...\n",
+        encoding="utf-8",
+    )
+    command = ["check", "structure", "--config", str(config), "--fail-on", "warning"]
+    assert main(command) == 1
+    output = capsys.readouterr().out
+    assert "routes.py:5: routing/missing-parameter-annotation [warning]" in output
+    assert "routes.py:5: routing/pydantic-return-model [warning]" in output
+    assert "routes.py:7: routing/missing-return-annotation [warning]" in output
+
+
 def test_router_location_uses_configured_feature_and_layer(tmp_path: Path) -> None:
     config = _config(
         tmp_path,

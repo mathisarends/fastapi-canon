@@ -6,6 +6,7 @@ Structure checks are opt-in and never import the app.
 fastapi-canon rules
 fastapi-canon explain naming/router-name
 fastapi-canon check structure src --select naming/router-name --fail-on warning
+fastapi-canon check structure src --select routing --fail-on warning
 fastapi-canon check structure src --select errors/prefer-error-preset --fail-on note
 fastapi-canon check structure src --select ALL --ignore layout/empty-layer
 ```
@@ -34,6 +35,9 @@ select = [
     "errors/mapping-namespace",
     "errors/prefer-error-preset",
     "routing/mcp-binding",
+    "routing/missing-parameter-annotation",
+    "routing/missing-return-annotation",
+    "routing/pydantic-return-model",
     "redundancy/response-class",
     "redundancy/operation-id",
 ]
@@ -54,12 +58,34 @@ select = ["ALL"]
 | `injection/prefer-static-provider` | Use `store = provide(Store)` only when the factory forwards every constructor dependency, including parameters with defaults. |
 | `settings/prefer-canon-settings` | Inherit from [`fastapi_canon.integrations.settings.Settings`](16-logging.md#protect-application-events) for automatic secret registration. Keep `SettingsConfigDict`. |
 | `routing/mcp-binding` | `mcp = router.mcp` and `@mcp.tool()` |
+| `routing/missing-parameter-annotation` | Type every parameter, including those with defaults. Avoid `Any`. |
+| `routing/missing-return-annotation` | Annotate results even with `response_model=`. Use `-> None` for empty responses. |
+| `routing/pydantic-return-model` | Return a concrete Pydantic model or a list of models for HTTP JSON. Files, streams and empty responses are exempt. |
 | `redundancy/response-class` | `@router.get("/")` when `JSONResponse` is the default |
 | `redundancy/operation-id` | `@router.get("/", name="list")` for `jobs.list` on `Router(namespace="jobs")` |
 
+```python
+# presentation/schemas.py
+from pydantic import BaseModel
+
+
+class Job(BaseModel):
+    id: int
+```
+
+```python
+# presentation/router.py
+from .schemas import Job
+
+
+@router.get("/")
+async def list_jobs(limit: int = 20) -> list[Job]:
+    return await load_jobs(limit)
+```
+
 ## Customize selected rules
 
-Rule settings override group settings. Neither enables a rule. Use `fail-on` to make warnings fail CI.
+Rule settings override group settings. Neither enables a rule.
 
 ```toml
 [checks.structure]
@@ -91,7 +117,7 @@ reason = "External callers import the router from legacy.routes."
 | `naming` | Sole module-level router, feature and background group, repeated module names |
 | `layout` | Feature entry point, layers, declaration locations, empty layers and module/package conflicts |
 | `architecture` | Layer imports, framework boundaries, public feature imports and cycles |
-| `routing` | Inline contracts, router choice, [MCP binding](12-mcp.md#a-tool), result annotations and bare 204 responses |
+| `routing` | Inline contracts, router choice, [MCP binding](12-mcp.md#a-tool), parameter and return types, Pydantic JSON models and bare 204 responses |
 | `errors` | Exception and mapping locations, mapping names and imports, matching presets, unused mappings and HTTP exceptions without Canon declarations |
 | `injection` | Service construction, service dependencies and forwarding providers |
 | `settings` | Direct subclasses of `pydantic_settings.BaseSettings` |

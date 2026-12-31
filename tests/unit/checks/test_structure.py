@@ -293,6 +293,198 @@ def test_bound_mcp_handlers_keep_router_checks(tmp_path: Path) -> None:
     ]
 
 
+def test_router_parameters_need_types_across_transports(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": """\
+            from fastapi_canon import Router
+            from typing import Any as Unknown
+            router = Router()
+            mcp = router.mcp
+            @router.get("/")
+            @router.post("/")
+            def read(first, /, second: int, *args, limit=1, **options) -> int: ...
+            @router.ws.method()
+            def cancel(job: Unknown) -> None: ...
+            @mcp.tool()
+            async def count(filter_by) -> int: ...
+            def helper(untyped): ...
+            """,
+        },
+        "routing/missing-parameter-annotation",
+    )
+    assert [item.line for item in report.diagnostics] == [7, 7, 7, 7, 9, 11]
+    for name in ("first", "args", "limit", "options", "job", "filter_by"):
+        assert any(f"'{name}'" in item.message for item in report.diagnostics)
+
+
+def test_json_returns_require_a_pydantic_model(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": """\
+            from fastapi_canon import Router
+            from pydantic import BaseModel
+            from typing import Any
+            router = Router()
+            class Job(BaseModel): ...
+            class Plain: ...
+            @router.get("/", response_model=Job)
+            def read() -> dict[str, str]: ...
+            @router.post("/")
+            async def create() -> Plain: ...
+            @router.get("/count")
+            def count() -> int: ...
+            @router.get("/all")
+            def jobs() -> list[Plain]: ...
+            @router.get("/find")
+            def find() -> Job | None: ...
+            @router.api_route("/any", methods=["GET"])
+            def anything() -> Any: ...
+            @router.get("/unknown")
+            def unknown(): ...
+            """,
+        },
+        "routing/pydantic-return-model",
+        "routing/missing-return-annotation",
+    )
+    assert [item.line for item in report.diagnostics] == [8, 10, 12, 14, 16, 18, 20]
+    assert report.diagnostics[-1].code == "routing/missing-return-annotation"
+    assert all(item.severity == "warning" for item in report.diagnostics)
+
+
+@pytest.mark.parametrize(
+    "result",
+    [
+        "BaseModel",
+        "list[BaseModel]",
+        "list",
+        "list[int]",
+        "list[Job | None]",
+        "list[Job] | None",
+        "list[list[Job]]",
+        "list[FileResponse]",
+        "Optional[Job]",
+        "tuple[Job, ...]",
+        "None",
+    ],
+)
+def test_json_returns_reject_non_model_shapes(tmp_path: Path, result: str) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": f"""
+            from typing import Optional
+            from fastapi.responses import FileResponse
+            from fastapi_canon import Router
+            from pydantic import BaseModel
+            router = Router()
+            class Job(BaseModel): ...
+            @router.get("/")
+            def read() -> {result}: ...
+            """,
+        },
+        "routing/pydantic-return-model",
+    )
+    (finding,) = report.diagnostics
+    assert "list[Job]" in finding.message
+
+
+def test_json_returns_follow_imports_aliases_and_model_bases(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "schemas.py": """
+            from pydantic import BaseModel as Model, RootModel
+            class Schema(Model): ...
+            class Job(Schema): ...
+            class Jobs(RootModel[list[Job]]): ...
+            class Page[T](Model): ...
+            type Result = Page[Job]
+            type Batch = list[Job]
+            """,
+            "routes.py": """
+            from typing import Annotated, List
+            from fastapi_canon import Router
+            from .schemas import Job as Item, Jobs, Result, Batch
+            router = Router()
+            @router.get("/")
+            def read() -> "Annotated[Item, 'public']": ...
+            @router.get("/all")
+            def jobs() -> Jobs: ...
+            @router.get("/page")
+            def page() -> Result: ...
+            @router.get("/items")
+            def items() -> list[Item]: ...
+            @router.get("/batch")
+            def batch() -> Batch: ...
+            @router.get("/legacy")
+            def legacy() -> List["Item"]: ...
+            @router.get("/public")
+            def public() -> Annotated[list[Annotated[Item, "item"]], "public"]: ...
+            """,
+        },
+        "routing/pydantic-return-model",
+    )
+    assert report.diagnostics == ()
+
+
+def test_non_json_handlers_keep_their_transport_types(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": """
+            from fastapi import APIRouter, status
+            from fastapi.responses import FileResponse, PlainTextResponse
+            from fastapi_canon import CanonResponse, Router
+            from collections.abc import AsyncIterator
+            router = Router()
+            native = APIRouter()
+            @router.delete("/", response=CanonResponse.empty())
+            def remove() -> None: ...
+            @router.delete("/all", status_code=status.HTTP_204_NO_CONTENT)
+            def clear() -> None: ...
+            @router.get("/pdf", response=CanonResponse.binary("application/pdf"))
+            def pdf() -> bytes: ...
+            @router.get("/download")
+            def download() -> FileResponse: ...
+            @router.get("/text", response_class=PlainTextResponse)
+            def text() -> str: ...
+            @router.sse.get("/events")
+            async def events() -> AsyncIterator[int]: yield 1
+            @router.ws.method()
+            def count() -> int: ...
+            @native.get("/")
+            def other() -> dict: ...
+            """,
+        },
+        "routing/pydantic-return-model",
+    )
+    assert report.diagnostics == ()
+
+
+def test_json_contracts_override_a_text_default(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": """\
+            from fastapi.responses import JSONResponse, PlainTextResponse
+            from fastapi_canon import CanonResponse, Router
+            router = Router(default_response_class=PlainTextResponse)
+            @router.get("/")
+            def read() -> str: ...
+            @router.get("/explicit", response_class=JSONResponse)
+            def explicit() -> str: ...
+            @router.get("/contract", response=CanonResponse.json())
+            def contract() -> str: ...
+            """,
+        },
+        "routing/pydantic-return-model",
+    )
+    assert [item.line for item in report.diagnostics] == [7, 9]
+
+
 def test_response_class_matches_the_effective_default(tmp_path: Path) -> None:
     report = _scan(
         tmp_path,
@@ -461,6 +653,7 @@ def test_canon_handlers_distinguish_derived_and_explicit_contracts(
         "routing/contract-in-router",
         "routing/missing-return-annotation",
         "routing/prefer-empty-response",
+        "routing/pydantic-return-model",
     ]
 
 
