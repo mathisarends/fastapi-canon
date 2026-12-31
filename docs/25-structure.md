@@ -150,8 +150,8 @@ repos:
         args: [--require-complete]
 ```
 
-The hook checks all roots, including unchanged modules. Its local worker exits after
-three idle minutes. Set `CI=1` to run once without a worker.
+The hook checks all roots on every commit. Its local worker reuses unchanged files
+for up to 30 idle minutes. Set `CI=1` to run once without a worker.
 
 ## Run in CI
 

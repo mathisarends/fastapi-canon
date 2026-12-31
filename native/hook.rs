@@ -19,6 +19,8 @@ fn committed_inputs_are_checked_again_in_the_same_worker() {
     let mut hook = Command::new(env!("CARGO_BIN_EXE_fastapi-canon-structure"));
     hook.current_dir(root)
         .env_remove("CI")
+        .env("GIT_AUTHOR_DATE", "@1800000000 +0000")
+        .env("GIT_COMMITTER_DATE", "@1800000000 +0000")
         .env("XDG_CACHE_HOME", cache.path())
         .env("LOCALAPPDATA", cache.path())
         .env(
@@ -31,7 +33,7 @@ fn committed_inputs_are_checked_again_in_the_same_worker() {
     let first = hook.output().unwrap();
     assert!(first.status.success(), "{first:?}");
     let sessions = cache.path().join("fastapi-canon/structure-v1");
-    let path = fs::read_dir(sessions)
+    let path = fs::read_dir(&sessions)
         .unwrap()
         .next()
         .unwrap()
@@ -51,9 +53,14 @@ fn committed_inputs_are_checked_again_in_the_same_worker() {
         .unwrap()
         .set_modified(timestamp)
         .unwrap();
-    let warning = hook.output().unwrap();
+    let warning = hook
+        .env("GIT_AUTHOR_DATE", "@1800000250 +0000")
+        .env("GIT_COMMITTER_DATE", "@1800000250 +0000")
+        .output()
+        .unwrap();
     assert_eq!(warning.status.code(), Some(1), "{warning:?}");
     assert!(String::from_utf8_lossy(&warning.stdout).contains("naming/router-name"));
+    assert_eq!(fs::read_dir(&sessions).unwrap().count(), 1);
     fs::write(&config, settings.replace("warning", "error")).unwrap();
     assert!(hook.output().unwrap().status.success());
 

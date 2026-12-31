@@ -1,7 +1,10 @@
+from __future__ import annotations
+
 from collections.abc import Sequence
 from dataclasses import dataclass
 from itertools import product
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fastapi_canon.configuration import (
     DatabaseTargetKind,
@@ -11,9 +14,11 @@ from fastapi_canon.configuration import (
 )
 from fastapi_canon.errors import ConfigurationError
 
-from .contracts import Review
 from .options import THRESHOLDS, Threshold, check_keys, string_list, threshold
 from .policy import Policy, read_policy
+
+if TYPE_CHECKING:
+    from .contracts import Review
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -163,6 +168,10 @@ def _reviewed(value: object, path: Path) -> tuple[Review, ...]:
         raise ConfigurationError(
             f"{path}: checks.errors.reviewed must be an array of tables"
         )
+    if not value:
+        return ()
+    from .contracts import Review  # noqa: PLC0415 -- only error reviews need the contract analyzer
+
     reviews: list[Review] = []
     for entry in value:
         check_keys(

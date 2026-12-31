@@ -9,7 +9,6 @@ from types import MappingProxyType
 from typing import Any, NamedTuple
 
 from .analysis import (
-    HTTP_ROUTE_METHODS,
     MCP_OPERATIONS,
     MESSAGE_STREAM,
     WEBSOCKET_METHOD,
@@ -27,6 +26,7 @@ from .source import (
     SourceIndex,
 )
 from .syntax import (
+    HTTP_ROUTE_METHODS,
     is_docstring,
     keyword_value,
     parameter_defaults,

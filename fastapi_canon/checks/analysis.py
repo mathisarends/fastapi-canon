@@ -17,6 +17,7 @@ from .source import (
     ValueSource,
 )
 from .syntax import (
+    HTTP_ROUTE_METHODS,
     always_raises,
     class_captures,
     executed_nodes,
@@ -2378,19 +2379,6 @@ class ContractAnalyzer:
                 env[self.source.key(child)] = SymbolValue()
 
 
-HTTP_ROUTE_METHODS = frozenset(
-    {
-        "get",
-        "post",
-        "put",
-        "patch",
-        "delete",
-        "head",
-        "options",
-        "trace",
-        "api_route",
-    }
-)
 WEBSOCKET_METHOD = "method"
 MESSAGE_STREAM = "stream"
 WEBSOCKET_OPERATIONS = "ws"

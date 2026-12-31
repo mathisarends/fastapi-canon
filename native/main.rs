@@ -80,6 +80,10 @@ fn session(python: &Path, args: &[OsString]) -> io::Result<PathBuf> {
     }
     key.update([0xff]);
     for (name, value) in env::vars_os().collect::<BTreeMap<_, _>>() {
+        // Git sets a fresh author date in each pre-commit hook invocation.
+        if name == "GIT_AUTHOR_DATE" || name == "GIT_COMMITTER_DATE" {
+            continue;
+        }
         key.update(name.as_encoded_bytes());
         key.update([0]);
         key.update(value.as_encoded_bytes());

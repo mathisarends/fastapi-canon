@@ -1,18 +1,23 @@
+from __future__ import annotations
+
 import argparse
 import json
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from fastapi_canon.configuration import config_path
 from fastapi_canon.errors import ConfigurationError
 
 from .configuration import load_applications
-from .contracts import ContractReport, analyze_error_contracts
 from .options import THRESHOLDS, Threshold
 
 _ROOT_CAUSES = 10
 _ANALYSIS_ERRORS = (OSError, SyntaxError, UnicodeError, ValueError)
+
+if TYPE_CHECKING:
+    from .contracts import ContractReport
 
 
 def main(arguments: Sequence[str] | None = None) -> int:
@@ -96,7 +101,14 @@ def main(arguments: Sequence[str] | None = None) -> int:
     return _check_applications(parser, args)
 
 
+def print_reports(reports: Sequence[tuple[str, Mapping[str, object]]]) -> None:
+    applications = [{"name": name, "report": report} for name, report in reports]
+    print(json.dumps({"schema_version": 1, "applications": applications}, indent=2))
+
+
 def _check_roots(parser: argparse.ArgumentParser, args: argparse.Namespace) -> int:
+    from .contracts import analyze_error_contracts  # noqa: PLC0415 -- keep shared reporting independent of error analysis
+
     try:
         report = analyze_error_contracts(args.roots, args.references)
     except _ANALYSIS_ERRORS as error:
@@ -115,6 +127,8 @@ def _check_roots(parser: argparse.ArgumentParser, args: argparse.Namespace) -> i
 def _check_applications(
     parser: argparse.ArgumentParser, args: argparse.Namespace
 ) -> int:
+    from .contracts import analyze_error_contracts  # noqa: PLC0415 -- keep shared reporting independent of error analysis
+
     try:
         applications = load_applications(args.configs)
         for application in applications:
@@ -155,11 +169,6 @@ def _check_applications(
     if args.format == "json":
         print_reports(results)
     return status
-
-
-def print_reports(reports: Sequence[tuple[str, Mapping[str, object]]]) -> None:
-    applications = [{"name": name, "report": report} for name, report in reports]
-    print(json.dumps({"schema_version": 1, "applications": applications}, indent=2))
 
 
 def _fail(parser: argparse.ArgumentParser, output: str, message: str) -> int:

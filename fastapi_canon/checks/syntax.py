@@ -3,6 +3,19 @@ from collections import deque
 from collections.abc import Iterator, Sequence
 
 type FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
+HTTP_ROUTE_METHODS = frozenset(
+    {
+        "get",
+        "post",
+        "put",
+        "patch",
+        "delete",
+        "head",
+        "options",
+        "trace",
+        "api_route",
+    }
+)
 _SCOPES = (
     ast.FunctionDef,
     ast.AsyncFunctionDef,
@@ -241,11 +254,19 @@ def walk_scopes(tree: ast.AST) -> Iterator[tuple[ast.AST, ast.AST | None]]:
     while pending:
         node, owner = pending.popleft()
         yield node, owner
-        if isinstance(node, ast.Name | ast.Constant | ast.alias):
+        if isinstance(node, (ast.Name, ast.Constant, ast.alias)):
             continue
         if owner is None and isinstance(node, _SCOPES):
             owner = node
-        pending.extend((child, owner) for child in ast.iter_child_nodes(node))
+        for field in node._fields:
+            value = getattr(node, field, None)
+            match value:
+                case ast.AST():
+                    pending.append((value, owner))
+                case list():
+                    for child in value:
+                        if isinstance(child, ast.AST):
+                            pending.append((child, owner))
 
 
 def local_bindings(owner: ast.AST) -> dict[str, list[ast.expr | None]]:
