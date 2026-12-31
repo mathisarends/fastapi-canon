@@ -6,7 +6,13 @@ from functools import cached_property
 from pathlib import Path
 from typing import NamedTuple
 
-from .syntax import imported_statements, is_dotted, mounts_router, walk_scopes
+from .syntax import (
+    assigned_names,
+    imported_statements,
+    is_dotted,
+    mounts_router,
+    walk_scopes,
+)
 
 
 class Facts(NamedTuple):
@@ -24,6 +30,22 @@ class ParsedModule:
 
     def contains(self, *tokens: str) -> bool:
         return not self.text.isascii() or any(token in self.text for token in tokens)
+
+    @cached_property
+    def exports(self) -> frozenset[str]:
+        for node in reversed(self.tree.body):
+            if not isinstance(node, ast.Assign | ast.AnnAssign):
+                continue
+            if "__all__" not in assigned_names(node, None):
+                continue
+            if isinstance(node.value, ast.List | ast.Tuple):
+                return frozenset(
+                    item.value
+                    for item in node.value.elts
+                    if isinstance(item, ast.Constant) and isinstance(item.value, str)
+                )
+            break
+        return frozenset()
 
     @cached_property
     def facts(self) -> Facts:

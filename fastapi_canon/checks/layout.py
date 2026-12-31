@@ -128,6 +128,15 @@ def check_layout(
 def _file(module: Module) -> Iterator[Problem]:
     if module.path.name == "__init__.py":
         for node in module.body:
+            if is_docstring(node) or isinstance(node, ast.Pass):
+                continue
+            if not module.local:
+                yield module.problem(
+                    "layout/package-initializer",
+                    node.lineno,
+                    "Keep the feature initializer empty. Export names from layers.",
+                )
+                return
             if not _export(node):
                 yield module.problem(
                     "layout/package-initializer",
@@ -155,14 +164,14 @@ def _file(module: Module) -> Iterator[Problem]:
 
 def _export(node: ast.stmt) -> bool:
     match node:
-        case ast.Import() | ast.ImportFrom() | ast.Pass():
+        case ast.Import() | ast.ImportFrom():
             return True
         case (
             ast.Assign(targets=[ast.Name(id="__all__")])
             | ast.AnnAssign(target=ast.Name(id="__all__"))
         ):
             return True
-    return is_docstring(node)
+    return False
 
 
 def _bindings(module: Module, declarations: Sequence[Declaration]) -> Iterator[Problem]:

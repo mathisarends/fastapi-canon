@@ -6,6 +6,16 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+With `architecture` or `ALL` in `check structure`, replace cross-feature imports
+such as `from app.features.jobs import Job` with `from app.features.jobs.domain import Job`.
+Re-export shared names in `domain`, `application` or `presentation` package initializers
+and list them in a literal `__all__` list or tuple. Follow the
+[layer rules](docs/25-structure.md#grow-a-feature) for re-exports too.
+
+With `layout` or `ALL`, empty each feature's root `__init__.py`. Move implementation
+out of nested initializers, leaving only imports and `__all__`.
+`layout/package-initializer` now defaults to an error.
+
 Remove `exception_handlers=` from `Feature`. Define an [error mapping](docs/02-errors.md)
 such as `BUSY = Unavailable(Busy)` and declare `raises=[BUSY]` on affected routes.
 To preserve a custom response, call `app.add_exception_handler(Busy, busy)`
