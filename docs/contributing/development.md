@@ -77,6 +77,8 @@ Compare medians with the same selection and cache state.
 
 ## Verify release artifacts
 
+Run the [reference service](../../reference-service/README.md) against the built wheel.
+
 ```console
 uv run --locked python scripts/check_distributions.py
 uv run --locked python scripts/check_distributions.py --python 3.12 --dependencies minimum

@@ -28,7 +28,7 @@ def release_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "release.toml",
         "pyproject.toml",
         "uv.lock",
-        "examples/reference-service/pyproject.toml",
+        "reference-service/pyproject.toml",
         "examples/streams/README.md",
         "docs/03-streaming.md",
         "fastapi_canon/_version.py",
@@ -237,7 +237,7 @@ def test_release_excludes_nonlibrary_targets(release_repo: Path, name: str) -> N
         ),
         ("pyproject.toml", f"=={_RELEASE_VERSION}", "==0.0.1", "Dependency pin"),
         (
-            "examples/reference-service/pyproject.toml",
+            "reference-service/pyproject.toml",
             "fastapi-canon[sqlite]>=",
             "fastapi-canon[sqlite]<",
             "Reference service",

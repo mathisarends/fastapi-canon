@@ -31,7 +31,7 @@ def _check_documentation(root: Path = _ROOT) -> list[str]:
         )
         if any(re.split(r"[\[<>=]", value)[0] in legacy for value in dependencies)
     )
-    for folder in ("docs", "examples"):
+    for folder in ("docs", "examples", "reference-service"):
         for path in (root / folder).rglob("*.md"):
             if (
                 path.name == "CHANGELOG.md"

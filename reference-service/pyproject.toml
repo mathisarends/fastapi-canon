@@ -53,12 +53,12 @@ module-name = "app"
 app = "app.main:app"
 
 [tool.pytest.ini_options]
-pythonpath = ["../../tests/fixtures"]
+pythonpath = ["../tests/fixtures"]
 asyncio_mode = "auto"
 testpaths = ["tests"]
 
 [tool.mypy]
-mypy_path = "$MYPY_CONFIG_FILE_DIR/../../tests/fixtures"
+mypy_path = "$MYPY_CONFIG_FILE_DIR/../tests/fixtures"
 plugins = ["pydantic.mypy"]
 python_version = "3.12"
 strict = true

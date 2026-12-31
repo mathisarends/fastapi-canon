@@ -114,7 +114,7 @@ dev = [
 ]
 
 [tool.uv.sources]
-fastapi-canon-reference = { path = "examples/reference-service", editable = true }
+fastapi-canon-reference = { path = "reference-service", editable = true }
 fastapi-canon = { workspace = true }
 
 [tool.fastapi-canon.database]
@@ -122,7 +122,7 @@ app = "examples.database.app:app"
 
 [tool.ruff]
 extend = ".smelt/ruff.toml"
-src = [".", "examples/reference-service/src"]
+src = [".", "reference-service/src"]
 # Snapshots must match the unformatted generator output.
 extend-exclude = ["examples/sse/agent_runs/generated_python", "tests/fixtures/sse/generated_python"]
 
@@ -154,7 +154,7 @@ banned-module-level-imports = [
 "fastapi_canon/**/codegen/templates/**" = ["C901", "FBT", "PLC0415", "PLR0911", "PLR0912", "PLR0915"]
 "examples/websockets/{generated_clients,socket_protocol,typed_socket}/python/**" = ["C4", "C901", "E501", "FBT", "I001", "PLC0415", "PLR0911", "PLR0912", "PLR0915"]
 # These modules need the optional packages when they load.
-"{examples,scripts}/**" = ["TID253"]
+"{examples,scripts,reference-service}/**" = ["TID253"]
 "tests/**/{conftest,mcp,test_*}.py" = ["TID253"]
 "fastapi_canon/integrations/mcp/{checks,component_validation,components,configuration,operations,runtime,tool_errors}.py" = ["TID253"]
 "fastapi_canon/integrations/opentelemetry/{httpx_tracing,native}.py" = ["TID253"]

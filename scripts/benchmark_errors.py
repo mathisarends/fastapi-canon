@@ -54,7 +54,7 @@ def _main() -> None:
         "depth": args.depth,
         "scenarios": {
             "reference": asdict(
-                _measure(_ROOT / "examples/reference-service/src", args.rounds, None)
+                _measure(_ROOT / "reference-service/src", args.rounds, None)
             )
         },
     }

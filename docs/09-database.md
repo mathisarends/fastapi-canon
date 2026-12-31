@@ -27,7 +27,7 @@ app = Application(features=[orders], database=database)
 
 Canon opens the engine on demand and disposes it at shutdown. It never
 creates tables. Run Alembic with your own [SQLAlchemy](../examples/database/migrations/env.py)
-or [SQLModel](../examples/reference-service/src/app/migrations/env.py) environment before
+or [SQLModel](../reference-service/src/app/migrations/env.py) environment before
 starting workers.
 
 If another app installs only some features, declare all table owners:

@@ -17,6 +17,7 @@ fastapi_canon/          Library and public facades
   checks/              Static error-contract analysis
 tests/                 Unit, integration, contract and TypeScript suites
   fixtures/            Shared support, snapshots and generated clients
+reference-service/     Tasks API tested against installed wheels
 examples/              Runnable applications
 docs/                  Task guides and contributor reference
 scripts/               Development, artifact and release commands

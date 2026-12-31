@@ -178,7 +178,7 @@ def _minimum_dependencies(requirements: tuple[str, ...], projects: dict) -> list
 
 
 def _check_reference(canon_wheel: str, python_version: str) -> None:
-    reference = _ROOT / "examples/reference-service"
+    reference = _ROOT / "reference-service"
     project = tomllib.loads((reference / "pyproject.toml").read_text("utf-8"))[
         "project"
     ]
