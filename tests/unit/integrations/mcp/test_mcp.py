@@ -9,7 +9,7 @@ def test_core_and_mcp_declarations_do_not_load_fastmcp() -> None:
             "-I",
             "-c",
             "import sys; from fastapi_canon import Application, Feature; "
-            "from fastapi_canon.integrations import Mcp; "
+            "from fastapi_canon.integrations.mcp import Mcp; "
             "from fastapi_canon.integrations.mcp import McpRoutes; "
             "assert not any(name == 'fastmcp' or name.startswith('fastmcp.') "
             "for name in sys.modules); assert Feature(name='core').all_integrations == (); "

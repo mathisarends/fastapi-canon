@@ -12,7 +12,7 @@ from pydantic import BaseModel, Field, TypeAdapter
 from fastapi_canon import Application, Feature, Router
 from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.integrations import Logging
+from fastapi_canon.integrations.logging import Logging
 from fastapi_canon.sse.codegen import build_ir, generate_python
 from tests.fixtures.sse.agent_runs import app
 from tests.unit.sse.codegen.helpers import load_models
@@ -232,7 +232,7 @@ async def test_disconnect_records_one_aborted_stream(
     application = Application(
         service="stream",
         features=[Feature(name="session", routers=[router])],
-        logging=Logging(),
+        integrations=[Logging()],
     ).build(FastAPI())
     writable = asyncio.Event()
     writable.set()

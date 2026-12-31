@@ -62,8 +62,11 @@ def _verify() -> None:  # noqa: PLR0915 -- runs its steps in order
     )
 
     from fastapi_canon import Application, Feature, Router
-    from fastapi_canon.integrations import Instrumentation, Telemetry
-    from fastapi_canon.integrations.opentelemetry import SdkProviders
+    from fastapi_canon.integrations.opentelemetry import (
+        Instrumentation,
+        SdkProviders,
+        Telemetry,
+    )
 
     class Ping:
         async def __call__(self) -> str:
@@ -107,10 +110,10 @@ def _verify() -> None:  # noqa: PLR0915 -- runs its steps in order
                     name="compatibility",
                     routers=[router],
                     providers=[provider],
-                    instrumentation=[Instrumentation(port=Ping)],
+                    integrations=[Instrumentation(port=Ping)],
                 ),
             ),
-            telemetry=options,
+            integrations=[options],
         )
         composition.build(app)
         composition.build(app)

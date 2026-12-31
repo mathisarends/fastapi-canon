@@ -18,8 +18,7 @@ from opentelemetry.sdk.trace.sampling import ALWAYS_OFF
 from opentelemetry.trace import SpanKind, StatusCode
 
 from fastapi_canon import Application, Error, Feature, Inject, Router, WebSocket
-from fastapi_canon.integrations import Telemetry
-from fastapi_canon.integrations.opentelemetry import SdkProviders
+from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 from fastapi_canon.websockets import (
     BinaryInput,
     BinaryOutput,
@@ -806,7 +805,7 @@ def _configured_router(options):
 
 def _read_stream(router, telemetry):
     feature = Feature(name="media", routers=[router])
-    app = Application(features=[feature], telemetry=telemetry).build(FastAPI())
+    app = Application(features=[feature], integrations=[telemetry]).build(FastAPI())
     with TestClient(app) as client, client.websocket_connect("/frames") as socket:
         assert socket.receive_bytes() == b"frame"
         assert socket.receive()["code"] == 1000

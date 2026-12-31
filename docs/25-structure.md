@@ -60,7 +60,7 @@ reason = "External callers import the router from legacy.routes."
 | `errors` | Exception and mapping locations, unreferenced mappings and undocumented HTTP exceptions |
 | `injection` | Service construction, service dependencies and forwarding providers |
 | `redundancy` | Repeated gates, mappings and derived HTTP defaults |
-| `composition` | Static registration of features, routers, providers, tables and background groups |
+| `composition` | Registration of features, routers, providers, [`Tables(...)`](09-database.md) and background groups |
 
 Use `[tool.fastapi-canon.checks.structure]` in `pyproject.toml`. Paths start at the configuration
 directory. `*` matches within one path segment, `**` spans directories.

@@ -1,6 +1,6 @@
 import sys
 
-from fastapi_canon.logging import log_context
+from fastapi_canon.integrations.logging import log_context
 
 from .observability import logs
 from .orders.summary import total_cents

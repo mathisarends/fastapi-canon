@@ -62,16 +62,22 @@ from fastapi_canon import __version__, check_app, export_contracts, inspect_app
 [MCP](12-mcp.md) · [WebRTC](11-webrtc.md)
 
 ```python
-from fastapi_canon.integrations import Database
-from fastapi_canon.integrations import (
+from fastapi_canon.integrations.database import Database, Tables
+from fastapi_canon.integrations.logging import (
+    AccessLog,
     JobLogging,
     Logging,
     Redaction,
     RequestLogging,
-    Settings,
 )
-from fastapi_canon.integrations import Instrumentation, OperationSpans, Telemetry
-from fastapi_canon.integrations import IceServer, Mcp, McpMount, Peer, WebRTC
+from fastapi_canon.integrations.mcp import Mcp, McpMount
+from fastapi_canon.integrations.opentelemetry import (
+    Instrumentation,
+    OperationSpans,
+    Telemetry,
+)
+from fastapi_canon.integrations.settings import Settings
+from fastapi_canon.integrations.webrtc import IceServer, Peer, WebRTC
 ```
 
 ### Testing
@@ -228,7 +234,7 @@ from fastapi_canon.integrations.database import (
 [Logging and settings](16-logging.md)
 
 ```python
-from fastapi_canon.logging import (
+from fastapi_canon.integrations.logging import (
     UvicornConfig,
     log_context,
     register_secrets,
@@ -290,7 +296,7 @@ from fastapi_canon.integrations.webrtc import (
 [Your own](#custom-integrations)
 
 ```python
-from fastapi_canon.integration import (
+from fastapi_canon.integrations.base import (
     ContractExporter,
     Installer,
     Integration,
@@ -359,7 +365,7 @@ from dataclasses import dataclass
 
 from dishka import Provider, Scope
 from fastapi_canon import Application
-from fastapi_canon.integration import Integration, ProviderContext
+from fastapi_canon.integrations.base import Integration, ProviderContext
 
 
 @dataclass(frozen=True)
@@ -378,11 +384,11 @@ class Audit(Integration):
 application = Application("tasks", integrations=[Audit()])
 ```
 
-- Features contribute each `IntegrationPart` through `Feature(integrations=[part])`.
-  Read them from the `ProviderContext`.
-- Set `auto_enable: ClassVar[bool] = True` to start when a feature contributes a part.
-- Return an `Installer` from `prepare()`, which takes an `IntegrationContext`. Raise
-  `IntegrationError` for invalid settings.
+- Read feature `IntegrationPart` instances from `ProviderContext`.
+- Register each type once. Canon runs `providers()`, overrides, then
+  `final_providers()`. Each phase follows list order. Lifespans close in reverse.
+- Return an `Installer` from `prepare(context: IntegrationContext)`.
+  Raise `IntegrationError` for invalid settings.
 - For routes, call `attach_route(endpoint, route)` with an `IntegrationRoute`. Implement
   `check_route(route, context)` with a `RouteContext` and set a `ContractExporter` as
   `route.contract`.
@@ -407,11 +413,11 @@ fastapi-canon skill install
 
 | `serve` option | Effect |
 | --- | --- |
-| `--reload` | Restarts on changes below the project directory |
+| `--reload` | Restarts on project changes |
 | `--ws-ping-interval 5`, `--ws-ping-timeout 5` | Seconds between WebSocket pings and for the pong |
 | `--timeout-graceful-shutdown 35` | Seconds to wait for open connections on shutdown |
 
-Run a command from your own entry point:
+### Custom entry point
 
 ```python
 from fastapi_canon.cli import main

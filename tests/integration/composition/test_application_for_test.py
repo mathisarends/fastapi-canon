@@ -12,7 +12,7 @@ from starlette.types import Lifespan
 
 from fastapi_canon import Application, Feature, Inject, Router
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import (
+from fastapi_canon.integrations.base import (
     Installer,
     Integration,
     IntegrationContext,

@@ -2,14 +2,14 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
-from dataclasses import dataclass, fields, replace
+from dataclasses import dataclass, replace
 
 from dishka import AsyncContainer
 from fastapi import APIRouter, FastAPI
 from starlette.middleware import Middleware
 
 from fastapi_canon.diagnostics import CheckReport
-from fastapi_canon.integration import Integration
+from fastapi_canon.integrations.base import Integration
 from fastapi_canon.service import Service
 
 from .background import (
@@ -26,7 +26,6 @@ from .configuration import (
     declared_background,
     error_options,
     extend_overrides,
-    requested_integrations,
     root_factory,
 )
 from .feature import (
@@ -34,9 +33,8 @@ from .feature import (
     Feature,
     declared_features,
     shared_connection,
-    validate_bool,
 )
-from .inputs import Database, Logging, Mcp, Telemetry, WebRTC, WebSocket
+from .inputs import WebSocket
 from .runtime import (
     UseCase,
     build_app,
@@ -47,10 +45,7 @@ from .runtime import (
 )
 from .selection import ProjectFeature, selected_feature_names
 from .settings import (
-    AppSettings,
-    Inherit,
-    app_services,
-    enabled_kinds,
+    declared_integrations,
     unique_instances,
 )
 
@@ -59,48 +54,31 @@ _NOT_DERIVED = Derivation()
 
 @dataclass(frozen=True, slots=True, init=False)
 class Application(CompositionConfig):
-    # smelt: ignore-next[complexity/excess-constructor-parameters] -- keep integration defaults visible to callers
+    # smelt: ignore-next[complexity/excess-constructor-parameters] -- keep application options explicit
     def __init__(
         self,
         service: str | Service | None = None,
         *,
         features: Sequence[Feature] = (),
         errors: ErrorOptions | None = None,
-        logging: Logging | None = None,
-        request_logging: bool = False,
         middleware: Sequence[Middleware] = (),
         outer_middleware: Sequence[Middleware] = (),
         prefix: str = "",
         router_factory: Callable[[], APIRouter] | None = None,
         websocket: WebSocket | None = None,
-        database: Database | None = None,
-        telemetry: Telemetry | None = None,
-        mcp: Mcp | None = None,
-        webrtc: WebRTC | None = None,
         integrations: Sequence[Integration] = (),
         background: Sequence[Background] = (),
         grace_seconds: Option[float] = DEFAULT_GRACE_SECONDS,
         _derivation: Derivation = _NOT_DERIVED,
     ) -> None:
-        object.__setattr__(self, "service", composition_service(service, logging))
-        object.__setattr__(self, "logging", logging)
-        validate_bool(request_logging, "request_logging")
-        object.__setattr__(self, "request_logging", request_logging)
+        enabled = declared_integrations(integrations)
+        object.__setattr__(self, "integrations", enabled)
+        object.__setattr__(self, "service", composition_service(service, enabled))
         installed = declared_features(features)
         object.__setattr__(self, "features", installed)
         object.__setattr__(self, "websocket", websocket)
         shared = shared_connection(installed, websocket)
         object.__setattr__(self, "shared_websocket", shared)
-        settings = AppSettings(
-            database=database,
-            telemetry=telemetry,
-            mcp=mcp,
-            webrtc=webrtc,
-            integrations=integrations,
-        )
-        services = app_services(settings, requested=requested_integrations(installed))
-        for item in fields(services):
-            object.__setattr__(self, item.name, getattr(services, item.name))
         object.__setattr__(self, "errors", error_options(errors))
         object.__setattr__(
             self,
@@ -145,34 +123,20 @@ class Application(CompositionConfig):
         self,
         *,
         features: Sequence[Feature | str] = (),
-        database: Database | Inherit | None = Inherit.DEFAULT,
-        telemetry: Telemetry | Inherit | None = Inherit.DEFAULT,
-        mcp: Mcp | Inherit | None = Inherit.DEFAULT,
-        webrtc: WebRTC | Inherit | None = Inherit.DEFAULT,
-        integrations: Sequence[Integration] | Inherit = Inherit.DEFAULT,
+        integrations: Sequence[Integration] | None = None,
     ) -> Application:
         selected = selected_feature_names(self.features, features)
-        if integrations is Inherit.DEFAULT:
-            integrations = self.integrations
-        settings = AppSettings(
-            database=self.database if database is Inherit.DEFAULT else database,
-            telemetry=self.telemetry if telemetry is Inherit.DEFAULT else telemetry,
-            mcp=self.mcp if mcp is Inherit.DEFAULT else mcp,
-            webrtc=self.webrtc if webrtc is Inherit.DEFAULT else webrtc,
-            integrations=integrations,
+        active = (
+            self.integrations
+            if integrations is None
+            else declared_integrations(integrations)
         )
-        services = app_services(settings)
-        enabled = enabled_kinds(services.all_integrations)
-        project = ProjectFeature(selected, enabled)
+        project = ProjectFeature(selected, frozenset(type(item) for item in active))
         declared = self if self.declared is None else self.declared
         return replace(
             self,
             features=tuple(map(project, self.features)),
-            database=services.database,
-            telemetry=services.telemetry,
-            mcp=services.mcp,
-            webrtc=services.webrtc,
-            integrations=services.integrations,
+            integrations=active,
             _derivation=replace(self._derivation, declared=declared),
         )
 

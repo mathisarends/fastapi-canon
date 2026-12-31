@@ -18,7 +18,7 @@ from fastapi_canon.errors import (
     MissingDependencyError,
     ResponseConfigurationError,
 )
-from fastapi_canon.integration import IntegrationError
+from fastapi_canon.integrations.base import IntegrationError
 from fastapi_canon.websockets.errors import ProtocolDefinitionError
 
 

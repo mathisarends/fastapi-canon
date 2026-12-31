@@ -6,7 +6,7 @@ from fastmcp import FastMCP
 
 from fastapi_canon import Application, Feature, Router
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import Mcp, McpMount
+from fastapi_canon.integrations.mcp import Mcp, McpMount
 from tests.fixtures.mcp import connected
 
 
@@ -20,8 +20,8 @@ async def answer_for(key: str) -> str:
 
 def composition(*routers: Router, mount: McpMount | None = None) -> Application:
     mounts = [] if mount is None else [mount]
-    feature = Feature(name="tasks", routers=routers, mcp_mounts=mounts)
-    return Application(features=[feature], mcp=Mcp())
+    feature = Feature(name="tasks", routers=routers, integrations=mounts)
+    return Application(features=[feature], integrations=[Mcp()])
 
 
 def declare_tools(admin: Router, tasks: Router) -> None:

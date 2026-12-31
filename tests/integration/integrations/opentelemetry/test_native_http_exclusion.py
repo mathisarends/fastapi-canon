@@ -24,8 +24,11 @@ from starlette.routing import Route
 from starlette.types import Scope as ASGIScope
 
 from fastapi_canon import Application, Feature, Router
-from fastapi_canon.integrations import Instrumentation, Telemetry
-from fastapi_canon.integrations.opentelemetry import SdkProviders
+from fastapi_canon.integrations.opentelemetry import (
+    Instrumentation,
+    SdkProviders,
+    Telemetry,
+)
 from tests.fixtures.telemetry import SpanCapture
 
 
@@ -120,7 +123,7 @@ async def scenario(
                     name="http",
                     providers=[provider],
                     routers=[router],
-                    instrumentation=[
+                    integrations=[
                         Instrumentation(port=UseCase),
                         Instrumentation(port=Repository),
                     ],
@@ -146,14 +149,18 @@ async def request_with_http_exclusion(
 
     app = Application(
         features=(scenario.feature,),
-        telemetry=Telemetry(
-            sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter),
-            tracing=native_signals,
-            metrics=native_signals,
-            port_metrics=True,
-            logs=False,
-            exclude=exclude,
-        ),
+        integrations=[
+            Telemetry(
+                sdk=SdkProviders(
+                    tracer_provider=capture.provider, meter_provider=meter
+                ),
+                tracing=native_signals,
+                metrics=native_signals,
+                port_metrics=True,
+                logs=False,
+                exclude=exclude,
+            )
+        ],
     ).build(FastAPI())
     async with (
         asyncio.timeout(5),
@@ -326,12 +333,16 @@ async def test_parallel_applications_reuse_features_without_exclusion_leaks(
     capture, meter, reader = telemetry
     excluded = Application(
         features=(scenario.feature,),
-        telemetry=Telemetry(
-            sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter),
-            port_metrics=True,
-            logs=False,
-            exclude=lambda scope: True,
-        ),
+        integrations=[
+            Telemetry(
+                sdk=SdkProviders(
+                    tracer_provider=capture.provider, meter_provider=meter
+                ),
+                port_metrics=True,
+                logs=False,
+                exclude=lambda scope: True,
+            )
+        ],
     ).build(FastAPI())
     included = _application(scenario.feature, capture, meter)
     async with (
@@ -366,11 +377,15 @@ async def test_mounted_http_application_keeps_inherited_exclusion(
     capture, meter, reader = telemetry
     inner = _application(scenario.feature, capture, meter)
     outer = Application(
-        telemetry=Telemetry(
-            sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter),
-            logs=False,
-            exclude=lambda scope: True,
-        ),
+        integrations=[
+            Telemetry(
+                sdk=SdkProviders(
+                    tracer_provider=capture.provider, meter_provider=meter
+                ),
+                logs=False,
+                exclude=lambda scope: True,
+            )
+        ],
     ).build(FastAPI())
     outer.mount("/inner", inner)
     async with (
@@ -395,12 +410,16 @@ def _application(
 ) -> FastAPI:
     return Application(
         features=(feature,),
-        telemetry=Telemetry(
-            sdk=SdkProviders(tracer_provider=capture.provider, meter_provider=meter),
-            port_metrics=True,
-            logs=False,
-            exclude=lambda scope: scope["path"].startswith("/excluded"),
-        ),
+        integrations=[
+            Telemetry(
+                sdk=SdkProviders(
+                    tracer_provider=capture.provider, meter_provider=meter
+                ),
+                port_metrics=True,
+                logs=False,
+                exclude=lambda scope: scope["path"].startswith("/excluded"),
+            )
+        ],
     ).build(FastAPI())
 
 

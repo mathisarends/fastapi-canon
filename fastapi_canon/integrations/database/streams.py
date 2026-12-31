@@ -2,7 +2,7 @@ from dishka import DependencyKey
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fastapi_canon.diagnostics import CheckIssue, qualified_name
-from fastapi_canon.integration import IntegrationRoute, RouteContext
+from fastapi_canon.integrations.base import IntegrationRoute, RouteContext
 from fastapi_canon.websockets.routes import RegisteredRoute
 
 

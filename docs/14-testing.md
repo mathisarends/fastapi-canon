@@ -5,14 +5,14 @@ Tests derive their own app from the `Application` you serve:
 ```python
 from fastapi_canon import Application
 
-application = Application("shop", features=[orders, health], database=database)
+application = Application("shop", features=[orders, health], integrations=[database])
 ```
 
 ## Run the app
 
 ```python
 from fastapi import FastAPI
-from fastapi_canon.integrations import Database
+from fastapi_canon.integrations.database import Database
 from fastapi_canon.testing import Services, running
 from httpx import ASGITransport, AsyncClient
 
@@ -21,7 +21,9 @@ ada = CurrentUser(id=1)
 
 @pytest.fixture
 def app() -> FastAPI:
-    selected = application.for_test(features=["orders"], database=Database.for_test())
+    selected = application.for_test(
+        features=["orders"], integrations=[Database.for_test()]
+    )
     return selected.override(signed_in.returning(ada)).build()
 
 
@@ -96,16 +98,16 @@ Rebinding an existing dependency in this phase fails the composition check.
 ```python
 app = application.for_test(
     features=["watchlist"],
-    database=Database.for_test(),
-    telemetry=None,
+    integrations=[Database.for_test()],
 ).build(background=False)
 ```
 
 Only named features contribute routes and lifespans. All features contribute
 providers and errors. `background=False` skips API jobs and their dependency checks.
 
-Integrations you omit keep their settings, including the production database.
-Pass a value to replace one or `None` to disable it. Use `[]` for your own.
+Omit `integrations` to inherit everything, including the production database.
+A list replaces all integrations. Use `[]` to disable all. Selected features keep
+only contributions to enabled integrations.
 
 Combine it with `.override(...)` in any order. The original application stays unchanged.
 

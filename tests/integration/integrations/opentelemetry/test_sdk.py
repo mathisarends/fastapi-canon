@@ -31,8 +31,13 @@ from fastapi_canon import (
     export_contracts,
 )
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import Instrumentation, Logging, Telemetry
-from fastapi_canon.integrations.opentelemetry import SdkProviders, service_resource
+from fastapi_canon.integrations.logging import Logging
+from fastapi_canon.integrations.opentelemetry import (
+    Instrumentation,
+    SdkProviders,
+    Telemetry,
+    service_resource,
+)
 
 if TYPE_CHECKING:
     import fastapi_canon as typing_only
@@ -109,7 +114,7 @@ def orders(**options: Any) -> Feature:
         name="orders",
         routers=[router],
         providers=[Dependencies],
-        instrumentation=[
+        integrations=[
             Instrumentation(port=OrderRepository),
             Instrumentation(port=Audit),
         ],
@@ -130,7 +135,7 @@ def health() -> Feature:
 def build(sdk: RecordingSdk, *features: Feature) -> FastAPI:
     return Application(
         features=features or [orders()],
-        telemetry=Telemetry(sdk=sdk),
+        integrations=[Telemetry(sdk=sdk)],
     ).build(FastAPI())
 
 
@@ -161,7 +166,7 @@ async def test_borrowed_sdk_outlives_the_app_and_calls_its_finalizer() -> None:
         options = Telemetry(
             sdk=providers, shutdown=lambda: sdk.events.append("finalize")
         )
-        app = Application(features=[orders()], telemetry=options).build(FastAPI())
+        app = Application(features=[orders()], integrations=[options]).build(FastAPI())
 
         async with app.router.lifespan_context(app):
             await get_orders(app)
@@ -185,7 +190,7 @@ async def test_each_app_owns_its_sdk_providers() -> None:
     sdk = RecordingSdk()
     telemetry = Telemetry(sdk=sdk)
     outer, inner = (
-        Application(features=[orders()], telemetry=telemetry).build(FastAPI())
+        Application(features=[orders()], integrations=[telemetry]).build(FastAPI())
         for _ in range(2)
     )
 
@@ -216,7 +221,7 @@ async def test_components_share_one_sdk() -> None:
     feature = Feature(
         name="billing",
         providers=[billing],
-        instrumentation=[Instrumentation(port=BillingGateway, component="billing")],
+        integrations=[Instrumentation(port=BillingGateway, component="billing")],
     )
     app = build(sdk, orders(), feature)
 
@@ -251,7 +256,7 @@ async def test_failed_startup_exits_the_sdk() -> None:
 
 def test_build_check_and_contract_export_do_not_enter_the_sdk() -> None:
     sdk = RecordingSdk()
-    composition = Application(features=[orders()], telemetry=Telemetry(sdk=sdk))
+    composition = Application(features=[orders()], integrations=[Telemetry(sdk=sdk)])
     app = composition.build(FastAPI())
 
     assert not composition.check(app).has_errors
@@ -262,7 +267,7 @@ def test_build_check_and_contract_export_do_not_enter_the_sdk() -> None:
 
 async def test_standalone_container_owns_the_sdk() -> None:
     sdk = RecordingSdk()
-    composition = Application(features=[orders()], telemetry=Telemetry(sdk=sdk))
+    composition = Application(features=[orders()], integrations=[Telemetry(sdk=sdk)])
 
     async with composition.container() as container:
         telemetry = await container.get(Telemetry)
@@ -279,7 +284,7 @@ async def test_sdk_must_yield_sdk_providers() -> None:
 
     app = Application(
         features=[orders()],
-        telemetry=Telemetry(sdk=wrong),
+        integrations=[Telemetry(sdk=wrong)],
     ).build(FastAPI())
 
     with pytest.raises(FeatureConfigurationError, match="must yield SdkProviders"):
@@ -324,8 +329,7 @@ async def test_factory_taking_the_service_shares_its_identity_with_logs(
     app = Application(
         service=Service(name="orders", version="1.4.0", environment="prod"),
         features=[orders()],
-        logging=Logging(),
-        telemetry=Telemetry(sdk=sdk),
+        integrations=[Logging(), Telemetry(sdk=sdk)],
     ).build(FastAPI())
 
     async with app.router.lifespan_context(app):
@@ -345,7 +349,7 @@ def test_factory_taking_the_service_requires_one_on_the_composition() -> None:
         yield SdkProviders()
 
     with pytest.raises(FeatureConfigurationError, match="pass service= to Application"):
-        Application(telemetry=Telemetry(sdk=sdk)).build(FastAPI())
+        Application(integrations=[Telemetry(sdk=sdk)]).build(FastAPI())
 
 
 @contextmanager
@@ -436,7 +440,7 @@ async def test_sdk_factory_receives_the_service_it_declares(
 ) -> None:
     spy = ServiceSpy()
     telemetry = Telemetry(sdk=select(spy))
-    app = Application(service=_ORDERS, telemetry=telemetry).build(FastAPI())
+    app = Application(service=_ORDERS, integrations=[telemetry]).build(FastAPI())
 
     async with app.router.lifespan_context(app):
         assert spy.received == [received]
@@ -451,7 +455,7 @@ def test_sdk_factory_may_import_its_annotations_for_type_checking_only() -> None
         yield service
 
     with pytest.raises(FeatureConfigurationError, match="pass service= to Application"):
-        Application(telemetry=Telemetry(sdk=cast(Any, sdk))).build(FastAPI())
+        Application(integrations=[Telemetry(sdk=cast(Any, sdk))]).build(FastAPI())
 
 
 def test_sdk_does_not_configure_websocket_middleware() -> None:
@@ -486,9 +490,9 @@ async def test_standalone_run_shuts_down_after_app_services(
     provider.provide(UseCase, scope=Scope.REQUEST)
     composition = Application(
         features=[Feature(name="jobs", providers=[provider])],
-        telemetry=Telemetry(
-            sdk=SdkProviders(), shutdown=lambda: events.append("shutdown")
-        ),
+        integrations=[
+            Telemetry(sdk=SdkProviders(), shutdown=lambda: events.append("shutdown"))
+        ],
     )
     with outcome:
         await composition.run(UseCase)
@@ -509,7 +513,7 @@ async def test_telemetry_shuts_down_after_the_jobs() -> None:
             events.append("stopped")
 
     composition = Application(
-        telemetry=Telemetry(shutdown=lambda: events.append("shutdown")),
+        integrations=[Telemetry(shutdown=lambda: events.append("shutdown"))],
         background=[background],
         grace_seconds=0,
     )
@@ -529,7 +533,7 @@ async def test_invalid_standalone_graph_shuts_down_once() -> None:
 
     composition = Application(
         features=[Feature(name="jobs", providers=[Broken])],
-        telemetry=Telemetry(shutdown=lambda: events.append("shutdown")),
+        integrations=[Telemetry(shutdown=lambda: events.append("shutdown"))],
     )
     with pytest.raises(FeatureConfigurationError):
         async with composition.container():

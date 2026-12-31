@@ -4,7 +4,7 @@ from fastapi.testclient import TestClient
 
 from fastapi_canon import Application, Feature
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import Mcp
+from fastapi_canon.integrations.mcp import Mcp
 
 
 @pytest.mark.parametrize("path", ["/mcp", "/mcp/", "/{rest:path}"])
@@ -21,7 +21,7 @@ def test_http_routes_cannot_shadow_mcp(path: str, on_app: bool) -> None:
         app.include_router(router)
     composition = Application(
         features=[] if on_app else [Feature(name="conflict", routers=[router])],
-        mcp=Mcp(),
+        integrations=[Mcp()],
     )
     routes = tuple(app.routes)
 
@@ -44,7 +44,7 @@ def test_conflicts_include_router_factory_prefixes() -> None:
     composition = Application(
         features=[Feature(name="conflict", routers=[router])],
         router_factory=lambda: APIRouter(prefix="/api"),
-        mcp=Mcp(path="/v1/mcp"),
+        integrations=[Mcp(path="/v1/mcp")],
     )
 
     with pytest.raises(FeatureConfigurationError, match=r"MCP path.*conflicts"):
@@ -56,7 +56,7 @@ def test_existing_parent_mount_cannot_shadow_mcp() -> None:
     app.mount("/", FastAPI())
 
     with pytest.raises(FeatureConfigurationError, match=r"MCP path.*conflicts"):
-        Application(mcp=Mcp()).build(app)
+        Application(integrations=[Mcp()]).build(app)
 
 
 def test_another_http_method_cannot_block_the_slashless_mcp_redirect() -> None:
@@ -68,7 +68,7 @@ def test_another_http_method_cannot_block_the_slashless_mcp_redirect() -> None:
 
     composition = Application(
         features=[Feature(name="conflict", routers=[router])],
-        mcp=Mcp(),
+        integrations=[Mcp()],
     )
 
     with pytest.raises(FeatureConfigurationError, match=r"MCP path.*conflicts"):
@@ -84,7 +84,7 @@ def test_neighboring_http_route_remains_accessible() -> None:
 
     composition = Application(
         features=[Feature(name="status", routers=[router])],
-        mcp=Mcp(),
+        integrations=[Mcp()],
     )
     app = FastAPI()
     assert not composition.check(app).has_errors

@@ -32,7 +32,9 @@ from fastapi_canon import (
 )
 from fastapi_canon.cli import main
 from fastapi_canon.errors import ConfigurationError
-from fastapi_canon.integrations import Logging, Mcp, Peer
+from fastapi_canon.integrations.logging import Logging
+from fastapi_canon.integrations.mcp import Mcp
+from fastapi_canon.integrations.webrtc import Peer, WebRTC
 from fastapi_canon.testing import running
 
 Owner = NewType("Owner", str)
@@ -148,7 +150,7 @@ def test_worker_mounts_no_feature_routes_and_keeps_the_error_catalog() -> None:
         prefix="/api",
         features=[shared],
         websocket=WebSocket("/ws"),
-        mcp=Mcp(),
+        integrations=[Mcp(), WebRTC()],
     )
     source = inspect_app(application.build())
     assert source.operations and source.websockets and source.mcp_endpoints
@@ -212,7 +214,7 @@ def test_worker_logs_under_its_name(capsys: pytest.CaptureFixture[str]) -> None:
     async def probe() -> str:
         return "ok"
 
-    app = Worker("scheduler", logging=Logging(), routers=[probes]).build()
+    app = Worker("scheduler", integrations=[Logging()], routers=[probes]).build()
     assert check_app(app).issues == ()
     with TestClient(app) as client:
         client.get("/probe")

@@ -11,9 +11,46 @@ point and update its invocations. Canon now uses both command names. To keep CI
 source-only, run `check structure` and `check errors` explicitly when the configuration
 also defines `[checks.composition]`.
 
+Import built-ins from `fastapi_canon.integrations.<name>`. Use `database`,
+`logging` (including helpers from `fastapi_canon.logging`), `opentelemetry`,
+`mcp`, `webrtc` or `settings`. Move custom integration imports from
+`fastapi_canon.integration` to `fastapi_canon.integrations.base`.
+
+Replace `tables=`, `instrumentation=` and `mcp_mounts=` on `Feature`.
+Wrap each class in `Instrumentation` and keep existing `McpMount` instances.
+Move `database=`, `logging=`, `telemetry=`, `mcp=` and `webrtc=` into the
+same list as custom integrations on `Application` or `Worker` where supported.
+
+```python
+# Before
+tasks = Feature(name="tasks", tables=[TaskRow], instrumentation=[Repository])
+app = Application("api", features=[tasks], database=db, telemetry=telemetry)
+
+# After
+from fastapi_canon.integrations.database import Tables
+from fastapi_canon.integrations.opentelemetry import Instrumentation
+
+tasks = Feature(
+    name="tasks",
+    integrations=[Tables(TaskRow), Instrumentation(Repository)],
+)
+app = Application("api", features=[tasks], integrations=[db, telemetry])
+```
+
+Replace `request_logging=True` with `AccessLog()` in the list. Omit it when
+using `Logging()`. Remove `auto_enable` and register every required integration
+explicitly, including `WebRTC()` for `@router.webrtc`. Register each type once,
+in the intended order within each phase. Read `application.integrations`
+instead of `application.all_integrations` or individual options.
+
+Replace `app.for_test(features=[tasks], database=Database.for_test())` with
+`app.for_test(features=[tasks], integrations=[Database.for_test()])`.
+Include **every** integration the test needs. Omitting `integrations` inherits
+all settings, including the production database. Pass `[]` to disable all.
+
 HTTP access logs now default to `INFO` for completed 5xx responses and `WARNING` for
 slow or aborted requests, including 5xx. Aborted requests with
-`Application(request_logging=True)` also move from `INFO` to `WARNING`.
+`AccessLog()` also move from `INFO` to `WARNING`.
 Uvicorn still logs unhandled exceptions separately at `ERROR`.
 
 Update server-error alerts to match `event == "http.request.completed"` and

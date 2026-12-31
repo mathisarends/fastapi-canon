@@ -5,7 +5,7 @@ from contextlib import ExitStack
 from contextvars import ContextVar
 from typing import TYPE_CHECKING
 
-from fastapi_canon.integration import OperationTracing
+from fastapi_canon.integrations.base import OperationTracing
 
 if TYPE_CHECKING:
     from opentelemetry.trace import TracerProvider

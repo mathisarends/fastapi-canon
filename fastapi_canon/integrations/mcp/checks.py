@@ -9,7 +9,7 @@ from fastmcp.utilities.components import FastMCPComponent
 from fastapi_canon.diagnostics import CheckIssue, CheckResult, qualified_name
 from fastapi_canon.error import AnyError
 from fastapi_canon.error.broad import broad_error_issue
-from fastapi_canon.integration import IntegrationContext
+from fastapi_canon.integrations.base import IntegrationContext
 from fastapi_canon.routing import gate_names
 
 from .components import OperationServer, local_components

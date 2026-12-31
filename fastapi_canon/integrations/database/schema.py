@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from sqlalchemy import ForeignKeyConstraint, MetaData, Table
 from sqlalchemy.exc import NoReferenceError
 
-from fastapi_canon.integration import IntegrationError, Parts
+from fastapi_canon.integrations.base import IntegrationError, Parts
 
 
 @dataclass(frozen=True, slots=True)

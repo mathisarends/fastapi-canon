@@ -6,12 +6,12 @@ from pathlib import Path
 import pytest
 
 
-async def run_typescript_example(example: Path, destination: Path, source: str) -> str:
+async def run_typescript_client(project: Path, destination: Path, source: str) -> str:
     node = shutil.which("node")
     tsc = Path(__file__).parents[3] / "node_modules/typescript/bin/tsc"
     if not node or not tsc.is_file():
         pytest.skip("Install the pinned TypeScript dependencies to compile the SDK")
-    shutil.copytree(example / "typescript", destination, dirs_exist_ok=True)
+    shutil.copytree(project / "typescript", destination, dirs_exist_ok=True)
     (destination / "consumer.ts").write_text(source, encoding="utf-8")
 
     async def run(*args: str) -> str:

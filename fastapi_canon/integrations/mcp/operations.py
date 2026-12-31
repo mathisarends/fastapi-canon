@@ -8,7 +8,7 @@ from fastmcp import FastMCP
 from fastapi_canon.diagnostics import ErrorInfo, McpKind, McpOperationInfo
 from fastapi_canon.error import AnyError
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import IntegrationContext, IntegrationError
+from fastapi_canon.integrations.base import IntegrationContext, IntegrationError
 from fastapi_canon.routing import (
     HttpRouter,
     McpGroup,

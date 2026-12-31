@@ -4,14 +4,15 @@ from typing import Annotated, Literal, NewType
 from fastapi import FastAPI, Query
 
 from fastapi_canon import Application, Error, Feature, Router
-from fastapi_canon.integrations import Peer
 from fastapi_canon.integrations.webrtc import (
     Answer,
     ConnectionState,
     Duplex,
     Offer,
+    Peer,
     Receive,
     Send,
+    WebRTC,
 )
 from tests.fixtures.webrtc import Viewer
 
@@ -75,6 +76,7 @@ async def talk() -> AsyncIterator[Peer]:
 
 
 app = Application(
+    integrations=[WebRTC()],
     prefix="/api/v1",
     features=[
         Feature(name="video_sessions", routers=[sessions]),

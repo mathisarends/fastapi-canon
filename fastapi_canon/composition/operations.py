@@ -24,7 +24,7 @@ from fastapi_canon.error.contracts import (
     undeclared_error,
 )
 from fastapi_canon.error.openapi import inherited_contract
-from fastapi_canon.integration import attached_route
+from fastapi_canon.integrations.base import attached_route
 from fastapi_canon.routing import (
     AdmissionDependency,
     HttpRouter,

@@ -15,7 +15,7 @@ from starlette.routing import Match
 from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import McpTracing
+from fastapi_canon.integrations.base import McpTracing
 
 from .component_validation import ComponentValidation
 from .configuration import MOUNTED_ENDPOINT_PATH

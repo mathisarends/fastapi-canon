@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from fastapi_canon import Application, Feature, Router
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import Integration, ProviderContext
+from fastapi_canon.integrations.base import Integration, ProviderContext
 
 
 class Greeter(Protocol):

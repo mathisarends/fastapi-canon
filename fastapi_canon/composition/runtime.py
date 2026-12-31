@@ -32,9 +32,10 @@ from .installation import (
 from .process import Process, Stage
 from .reports import check_app
 from .scopes import Scoped
+from .settings import configured_logging
 
 if TYPE_CHECKING:
-    from fastapi_canon.logging import UvicornConfig
+    from fastapi_canon.integrations.logging import UvicornConfig
     from fastapi_canon.service import Service
 
 
@@ -49,11 +50,12 @@ class UseCase[**Parameters, ResultT](Protocol):
 
 def server_logging(app: FastAPI) -> UvicornConfig | None:
     composition = _installed_composition(app)
-    if composition.logging is None or composition.service is None:
+    logging = configured_logging(composition.integrations)
+    if logging is None or composition.service is None:
         return None
-    from fastapi_canon.logging import uvicorn_config  # noqa: PLC0415 -- load logging parts only when used
+    from fastapi_canon.integrations.logging import uvicorn_config  # noqa: PLC0415 -- load logging parts only when used
 
-    return uvicorn_config(composition.logging, service=composition.service)
+    return uvicorn_config(logging, service=composition.service)
 
 
 def new_app(service: Service | None, *, documented: bool = True) -> FastAPI:
@@ -102,7 +104,7 @@ async def standalone_container(
     composition: CompositionConfig,
     stages: Callable[[AsyncContainer], Iterable[Stage]] = lambda _: (),
 ) -> AsyncGenerator[AsyncContainer, None]:
-    with logging_context(composition.logging, composition.service):
+    with logging_context(composition):
         finalizers = integration_finalizers(composition)
         try:
             container = prepare_standalone_container(composition)

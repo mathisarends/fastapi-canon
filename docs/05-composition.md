@@ -128,28 +128,34 @@ Use `outer_middleware=` to wrap FastAPI's full stack. List the outermost first.
 ## Integrations
 
 ```python
-from fastapi_canon.integrations import Telemetry
+from fastapi_canon.integrations.database import Database, Tables
+from fastapi_canon.integrations.logging import Logging
+from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
 
 projects = Feature(
     name="projects",
     routers=[router],
-    instrumentation=[ProjectRepository],
+    providers=[ProjectProvider],
+    integrations=[Tables(ProjectRow), Instrumentation(ProjectRepository)],
 )
-app = Application(features=[projects], telemetry=Telemetry())
+app = Application(
+    "shop-api",
+    features=[projects],
+    integrations=[Logging(), Database(url=url), Telemetry()],
+)
 ```
 
-| Setting | On `Feature` | On `Application` |
+| Integration | On `Feature` | On `Application` |
 | --- | --- | --- |
-| [Errors](02-errors.md) | `raises=[missing]` | `errors=ErrorOptions(...)` |
-| [Background](13-background.md) | Not declared | `background=[group]` |
-| [Database](09-database.md) | `tables=`, optional | `database=`, required |
-| [Telemetry](10-observability.md) | `instrumentation=`, optional | `telemetry=`, required |
-| [MCP](12-mcp.md) | `@router.mcp.*` or `mcp_mounts=` | `mcp=`, required |
-| [WebRTC](11-webrtc.md) | `@router.webrtc(path)` | `webrtc=`, optional |
-| [Your own](21-public-api.md#custom-integrations) | `integrations=[part]` | `integrations=[service]`, optional with `auto_enable` |
+| [Logging](16-logging.md) | | `Logging()` or `AccessLog()` |
+| [Database](09-database.md) | `Tables(OrderRow)` | `Database(url=url)` |
+| [Telemetry](10-observability.md) | `Instrumentation(Repository)` | `Telemetry()` |
+| [MCP](12-mcp.md) | `@router.mcp.*` or `McpMount(...)` | `Mcp()` |
+| [WebRTC](11-webrtc.md) | `@router.webrtc(path)` | `WebRTC()` |
+| [Your own](21-public-api.md#custom-integrations) | `part` | `service` |
 
-A feature that uses an integration without its required setting fails with
-`canon.integrations.E001`.
+Register each integration once. A missing registration fails the application check
+with `canon.integrations.E001`.
 
 ## Testing
 

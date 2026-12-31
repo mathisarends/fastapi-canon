@@ -149,7 +149,6 @@ banned-module-level-imports = [
 [tool.ruff.lint.extend-per-file-ignores]
 # The generators own the shape of these files.
 "fastapi_canon/**/codegen/templates/**" = ["C901", "FBT", "PLC0415", "PLR0911", "PLR0912", "PLR0915"]
-"tests/fixtures/socket_apps/{generated_clients,socket_protocol,typed_socket}/python/**" = ["C4", "C901", "E501", "FBT", "I001", "PLC0415", "PLR0911", "PLR0912", "PLR0915"]
 # These modules need the optional packages when they load.
 "{scripts,reference-service}/**" = ["TID253"]
 "tests/**/{conftest,mcp,test_*}.py" = ["TID253"]
@@ -201,9 +200,6 @@ pythonVersion = "3.12"
 # Consumers type-check generated Python clients with ty; Canon's own source is out of scope.
 [tool.ty.src]
 include = [
-    "tests/fixtures/socket_apps/generated_clients/python",
-    "tests/fixtures/socket_apps/socket_protocol/python",
-    "tests/fixtures/socket_apps/typed_socket/python",
     "tests/fixtures/sse/agent_runs/generated_python",
     "tests/fixtures/sse/generated_python",
 ]

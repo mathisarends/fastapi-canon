@@ -487,7 +487,7 @@ def test_canon_findings_survive_import_and_factory_failures(
     )
     assert result.returncode == 2
     assert "canon.integrations.E001: Feature 'tasks'" in result.stderr
-    assert "Hint: Pass mcp= to Application." in result.stderr
+    assert "Hint: Add Mcp() to integrations." in result.stderr
     assert result.stderr.endswith("  at broken.py:12\n")
     assert "lifespan" not in result.stderr
 
@@ -575,7 +575,7 @@ def test_a_missing_canon_extra_keeps_its_installation_hint(
 ) -> None:
     (application_module / "eager.py").write_text(
         "import sys\nsys.modules['pydantic_settings'] = None\n"
-        "from fastapi_canon.integrations import Settings\n",
+        "from fastapi_canon.integrations.settings import Settings\n",
         encoding="utf-8",
     )
     result = _run(application_module, "inspect", "eager:app", output_format="text")

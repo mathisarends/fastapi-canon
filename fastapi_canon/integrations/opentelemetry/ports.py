@@ -18,7 +18,7 @@ except ModuleNotFoundError as exc:
         name=exc.name,
     ) from exc
 
-from fastapi_canon.integration import ErrorLookup, Parts
+from fastapi_canon.integrations.base import ErrorLookup, Parts
 
 from .declarations import (
     Instrumentation,

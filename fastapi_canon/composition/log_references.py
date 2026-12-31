@@ -8,10 +8,11 @@ from fastapi_canon.websockets.endpoints import ENDPOINT_ATTRIBUTE, MethodEndpoin
 
 from .configuration import CompositionConfig
 from .operations import declared_endpoint, http_routes, websocket_routes
+from .settings import configured_logging
 
 
 def check_references(composition: CompositionConfig, *routers: APIRouter) -> None:
-    config = composition.logging
+    config = configured_logging(composition.integrations)
     if config is None:
         return
     references = [

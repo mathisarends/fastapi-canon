@@ -10,7 +10,7 @@ from fastapi import APIRouter, FastAPI
 
 from fastapi_canon.diagnostics import CheckReport, CompositionInfo
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import Integration, attached_route
+from fastapi_canon.integrations.base import Integration, attached_route
 from fastapi_canon.traversal import iter_contract_mounts, iter_contract_routes
 
 from .configuration import CompositionConfig, owned_routers
@@ -21,7 +21,6 @@ if TYPE_CHECKING:
 
     from .background import BackgroundRun
     from .feature import ErrorOptions, Feature
-    from .inputs import Logging
 
 INSTALLATION_STATE_KEY = "_fastapi_canon_installation"
 
@@ -61,8 +60,6 @@ class Installation:
     router_factory_id: int | None
     integration_ids: tuple[int, ...]
     service: Service | None
-    logging: Logging | None
-    request_logging: bool
     background: BackgroundRun
     worker: bool
     override_ids: tuple[int, ...]
@@ -91,7 +88,7 @@ def pending_finalizers(
 
 def integration_finalizers(composition: CompositionConfig) -> IntegrationFinalizers:
     with ExitStack() as stack:
-        for integration in composition.all_integrations:
+        for integration in composition.integrations:
             finalizer = integration.finalizer()
             if finalizer is not None:
                 stack.callback(finalizer)
@@ -177,12 +174,10 @@ def requested_installation(
         background=background,
         worker=composition.is_worker,
         integration_ids=tuple(
-            id(integration) for integration in composition.all_integrations
+            id(integration) for integration in composition.integrations
         ),
-        integrations=composition.all_integrations,
+        integrations=composition.integrations,
         service=composition.service,
-        logging=composition.logging,
-        request_logging=composition.request_logging,
         features=composition.features,
         feature_ids=tuple(id(feature) for feature in composition.features),
         errors=composition.errors,

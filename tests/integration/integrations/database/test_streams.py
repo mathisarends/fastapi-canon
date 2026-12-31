@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from fastapi_canon import Application, Feature, Inject, Router, Scoped
-from fastapi_canon.integrations import Database
+from fastapi_canon.integrations.database import Database
 
 
 class Conversations:
@@ -27,7 +27,7 @@ class ChatProvider(Provider):
 
 def chat(router: Router) -> Application:
     feature = Feature(name="chat", providers=[ChatProvider], routers=[router])
-    return Application(features=[feature], database=Database(url="sqlite://"))
+    return Application(features=[feature], integrations=[Database(url="sqlite://")])
 
 
 def test_stream_holding_the_request_session_warns() -> None:

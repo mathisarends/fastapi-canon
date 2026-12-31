@@ -5,8 +5,13 @@ from pydantic import SecretBytes, SecretStr
 
 from fastapi_canon import Application
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations import JobLogging, Logging, Redaction, RequestLogging
-from fastapi_canon.logging import register_secrets
+from fastapi_canon.integrations.logging import (
+    JobLogging,
+    Logging,
+    Redaction,
+    RequestLogging,
+    register_secrets,
+)
 
 
 def test_logging_constructor_annotations_resolve() -> None:
@@ -133,13 +138,15 @@ def test_composition_snapshots_mutable_inputs() -> None:
     levels: dict[str, Any] = {"httpx": "INFO"}
     composition = Application(
         service="test",
-        logging=Logging(
-            overrides=levels,
-            fields=fields,
-            include_extra=extra,
-            redaction=Redaction(keys=keys, secrets=secrets),
-            requests=RequestLogging(exclude_success=routes),
-        ),
+        integrations=[
+            Logging(
+                overrides=levels,
+                fields=fields,
+                include_extra=extra,
+                redaction=Redaction(keys=keys, secrets=secrets),
+                requests=RequestLogging(exclude_success=routes),
+            )
+        ],
     )
     routes.clear()
     fields.clear()
@@ -147,10 +154,11 @@ def test_composition_snapshots_mutable_inputs() -> None:
     keys.clear()
     secrets.clear()
     levels.clear()
-    assert composition.logging is not None
-    assert composition.logging.overrides == {"httpx": "INFO"}
-    assert composition.logging.fields == {"schema_version": 1}
-    assert composition.logging.include_extra == ("attempt",)
-    assert composition.logging.redaction.keys == ("pin",)
-    assert composition.logging.redaction.secrets == (SecretStr("known-value"),)
-    assert composition.logging.requests.exclude_success == ("/health",)
+    (config,) = composition.integrations
+    assert isinstance(config, Logging)
+    assert config.overrides == {"httpx": "INFO"}
+    assert config.fields == {"schema_version": 1}
+    assert config.include_extra == ("attempt",)
+    assert config.redaction.keys == ("pin",)
+    assert config.redaction.secrets == (SecretStr("known-value"),)
+    assert config.requests.exclude_success == ("/health",)

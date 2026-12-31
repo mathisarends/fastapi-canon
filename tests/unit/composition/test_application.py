@@ -1,4 +1,3 @@
-import re
 from collections.abc import Callable
 from inspect import Parameter, signature
 from typing import assert_type
@@ -8,93 +7,38 @@ from dishka import Provider, Scope
 from dishka.exceptions import NoFactoryError
 from fastapi import FastAPI
 
-from fastapi_canon import Application, Feature, Service, WebSocket
-from fastapi_canon.composition import inputs
-from fastapi_canon.integrations import (
-    Database,
-    Instrumentation,
-    Mcp,
-    McpMount,
-    Telemetry,
-    WebRTC,
-)
+from fastapi_canon import Application, Feature, Service, WebSocket, Worker
+from fastapi_canon.integrations.base import Integration, IntegrationPart
 
 
 @pytest.mark.parametrize(
-    ("target", "names"),
+    ("target", "public"),
     [
-        (
-            Feature,
-            (
-                "tables",
-                "instrumentation",
-                "mcp_mounts",
-                "raises",
-                "integrations",
-            ),
-        ),
-        (
-            Application,
-            (
-                "database",
-                "telemetry",
-                "mcp",
-                "webrtc",
-                "integrations",
-                "background",
-                "grace_seconds",
-                "prefix",
-                "router_factory",
-            ),
-        ),
-        (
-            Application.for_test,
-            ("database", "telemetry", "mcp", "webrtc", "integrations"),
-        ),
+        pytest.param(Feature, "IntegrationPart", id="feature"),
+        pytest.param(Application, "Integration", id="app"),
+        pytest.param(Application.for_test, "Integration", id="test"),
+        pytest.param(Worker, "Integration", id="worker"),
     ],
 )
-def test_integration_settings_are_discoverable(
-    target: Callable[..., object], names: tuple[str, ...]
+def test_explicit_integration_signatures(
+    target: Callable[..., object], public: str
 ) -> None:
     parameters = signature(target).parameters
-    assert set(names) <= parameters.keys()
-    assert all(parameters[name].kind is Parameter.KEYWORD_ONLY for name in names)
-    assert all(parameters[name].annotation is not Parameter.empty for name in names)
+    assert parameters["integrations"].kind is Parameter.KEYWORD_ONLY
+    assert f"Sequence[{public}]" in str(parameters["integrations"].annotation)
+    removed = {
+        "database",
+        "telemetry",
+        "logging",
+        "request_logging",
+        "mcp",
+        "webrtc",
+        "tables",
+        "instrumentation",
+        "mcp_mounts",
+    }
+    assert removed.isdisjoint(parameters)
     assert all(item.kind is not Parameter.VAR_KEYWORD for item in parameters.values())
-
-
-@pytest.mark.parametrize(
-    ("target", "types"),
-    [
-        (
-            Application,
-            {
-                "websocket": "WebSocket",
-                "database": "Database",
-                "mcp": "Mcp",
-                "webrtc": "WebRTC",
-                "telemetry": "Telemetry",
-            },
-        ),
-        (
-            Application.for_test,
-            {
-                "database": "Database",
-                "mcp": "Mcp",
-                "webrtc": "WebRTC",
-                "telemetry": "Telemetry",
-            },
-        ),
-        (Feature, {"mcp_mounts": "McpMount", "instrumentation": "Instrumentation"}),
-    ],
-)
-def test_integration_parameters_name_the_public_types(
-    target: Callable[..., object], types: dict[str, str]
-) -> None:
-    parameters = signature(target).parameters
-    assert types.keys() <= parameters.keys()
-    for name, public in types.items():
-        assert public in re.findall(r"\w+", str(parameters[name].annotation))
 
 
 def test_overrides_are_only_added_to_an_existing_composition() -> None:
@@ -118,37 +62,16 @@ def test_override_extends_a_test_fixture_without_mutating_it() -> None:
     assert original.overrides == ()
 
 
-def test_composition_keeps_concrete_integration_types() -> None:
-    for declaration in (
-        WebSocket,
-        Database,
-        Telemetry,
-        Mcp,
-        McpMount,
-        Instrumentation,
-        WebRTC,
-    ):
-        reference = getattr(inputs, declaration.__name__)
-        assert reference.__forward_module__ == declaration.__module__
-        assert reference.__forward_arg__ == declaration.__name__
-
+def test_integration_types_and_defaults() -> None:
     options = Application(websocket=WebSocket())
     feature = Feature(name="orders")
     assert_type(options.websocket, WebSocket | None)
-    assert_type(options.mcp, Mcp | None)
-    assert_type(options.database, Database | None)
-    assert_type(options.telemetry, Telemetry | None)
-    assert_type(options.webrtc, WebRTC | None)
-    assert_type(feature.mcp_mounts, tuple[McpMount, ...])
-    assert_type(feature.instrumentation, tuple[type | Instrumentation, ...])
+    assert_type(options.integrations, tuple[Integration, ...])
+    assert_type(feature.integrations, tuple[IntegrationPart, ...])
     assert isinstance(options.websocket, WebSocket)
-
-
-def test_settings_distinguish_inherited_and_explicit_defaults() -> None:
-    assert signature(Feature).parameters["tables"].default == ()
-    assert signature(Application).parameters["database"].default is None
-    assert signature(Application).parameters["prefix"].default == ""
-    assert signature(Application.for_test).parameters["database"].default is not None
+    assert signature(Feature).parameters["integrations"].default == ()
+    assert signature(Application).parameters["integrations"].default == ()
+    assert signature(Application.for_test).parameters["integrations"].default is None
 
 
 def test_applying_signature_defaults_keeps_inherited_settings() -> None:

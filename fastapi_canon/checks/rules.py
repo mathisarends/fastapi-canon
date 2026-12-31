@@ -291,8 +291,8 @@ _RULES = (
     ),
     Rule(
         "composition/unregistered-table",
-        "class JobModel(SQLModel, table=True) absent from tables=",
-        "List feature-owned tables in tables= when Canon manages the schema.",
+        "class JobModel(SQLModel, table=True) absent from Tables(...)",
+        "Register the model with Feature(..., integrations=[Tables(JobModel)]).",
     ),
     Rule(
         "composition/unregistered-feature",

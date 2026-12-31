@@ -19,7 +19,7 @@ from fastapi_canon.routing.websocket_router import (
 from .settings import SharedWebSocket
 
 if TYPE_CHECKING:
-    from fastapi_canon.integration import IntegrationPart
+    from fastapi_canon.integrations.base import IntegrationPart
 
 from .inputs import WebSocket
 

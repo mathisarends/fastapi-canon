@@ -20,6 +20,8 @@ class UploadSummary(BaseModel):
 def _main() -> None:
     selected = set(sys.argv[1:])
     _settings_check(selected)
+    if selected == {"fastapi-canon"}:
+        _missing_extras_check()
     _database_check(selected)
     _mcp_check(selected)
     if "--uploads" in selected:
@@ -27,14 +29,14 @@ def _main() -> None:
 
 
 def _settings_check(selected: set[str]) -> None:
-    from fastapi_canon.integrations import Redaction
+    from fastapi_canon.integrations.logging import Redaction
 
     if "pydantic_settings" in sys.modules:
         raise SystemExit("Core imports loaded pydantic-settings")
     if "--settings" not in selected and selected != {"fastapi-canon"}:
         return
     try:
-        from fastapi_canon.integrations import Settings
+        from fastapi_canon.integrations.settings import Settings
     except ModuleNotFoundError as error:
         assert "--settings" not in selected
         assert "fastapi-canon[settings]" in str(error)
@@ -48,6 +50,28 @@ def _settings_check(selected: set[str]) -> None:
     settings = ServiceSettings(credential=SecretStr("installed-secret"))
     event = {"event": settings.credential.get_secret_value()}
     assert redact(None, "info", event) == {"event": "[REDACTED]"}
+
+
+def _missing_extras_check() -> None:
+    from fastapi_canon import Application
+    from fastapi_canon.errors import MissingDependencyError
+    from fastapi_canon.integrations.mcp import Mcp
+    from fastapi_canon.integrations.opentelemetry import Telemetry
+
+    Application().build()
+    try:
+        from fastapi_canon.integrations.database import Database
+    except MissingDependencyError as error:
+        assert "fastapi-canon[database]" in str(error)
+    else:
+        raise SystemExit(f"Imported {Database} without the database extra")
+    for integration, extra in ((Mcp(), "mcp"), (Telemetry(), "otel")):
+        try:
+            Application(integrations=[integration]).build()
+        except MissingDependencyError as error:
+            assert f"fastapi-canon[{extra}]" in str(error)
+        else:
+            raise SystemExit(f"Enabled {integration} without the {extra} extra")
 
 
 def _uploads_check() -> None:
@@ -105,7 +129,7 @@ def _uploads_check() -> None:
 
 
 def _mcp_check(selected: set[str]) -> None:
-    from fastapi_canon.integrations import Mcp
+    from fastapi_canon.integrations.mcp import Mcp
 
     assert Mcp().path == "/mcp"
     if "--mcp" not in selected:
@@ -143,7 +167,7 @@ def _mcp_check(selected: set[str]) -> None:
 
         options = Mcp(extensions=(TasksExtension(),))
     feature = Feature(name="installed-mcp", routers=[router], providers=[Services])
-    app = Application(features=[feature], mcp=options).build(FastAPI())
+    app = Application(features=[feature], integrations=[options]).build(FastAPI())
 
     def factory(**kwargs: object) -> httpx2.AsyncClient:
         return httpx2.AsyncClient(transport=StreamingASGITransport(app), **kwargs)
@@ -172,7 +196,7 @@ def _database_check(selected: set[str]) -> None:
         return
     from sqlalchemy.ext.asyncio import AsyncSession
 
-    from fastapi_canon.integrations import Database
+    from fastapi_canon.integrations.database import Database, Tables
 
     session_class: type[AsyncSession] = AsyncSession
     if "--sqlmodel" in selected:
@@ -192,8 +216,8 @@ def _database_check(selected: set[str]) -> None:
 
         table = Table("items", MetaData(), Column("name", String(80), primary_key=True))
         app = Application(
-            features=[Feature(name="items", tables=[table])],
-            database=Database.for_test(session_class=session_class),
+            features=[Feature(name="items", integrations=[Tables(table)])],
+            integrations=[Database.for_test(session_class=session_class)],
         ).build(FastAPI())
         async with app.router.lifespan_context(app):
             async with app.state.dishka_container(scope=Scope.REQUEST) as scope:

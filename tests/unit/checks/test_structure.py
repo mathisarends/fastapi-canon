@@ -282,6 +282,58 @@ def test_registrations_follow_router_aliases_and_expanded_lists(tmp_path: Path) 
     assert report.incomplete == ()
 
 
+def test_only_tables_in_feature_integrations_register_models(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "infrastructure/models.py": """
+                from fastapi_canon.integrations.database import Tables as Schema
+                from sqlmodel import SQLModel
+
+                class Job(SQLModel, table=True): pass
+                class Run(SQLModel, table=True): pass
+                class Other(SQLModel, table=True): pass
+
+                more = (Run,)
+                schema = Schema(Job, *more)
+                unused = Schema(Other)
+            """,
+            "feature.py": """
+                from fastapi_canon import Feature
+                from fastapi_canon.integrations.opentelemetry import Instrumentation
+                from .infrastructure.models import Other, schema
+
+                parts = (schema, Instrumentation(Other))
+                feature = Feature(name="jobs", integrations=[*parts])
+            """,
+        },
+        "composition/unregistered-table",
+    )
+    assert report.incomplete == ()
+    (missing,) = report.diagnostics
+    assert "Other" in missing.message
+
+
+def test_dynamic_tables_mark_registration_incomplete(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "feature.py": """
+                from fastapi_canon import Feature
+                from fastapi_canon.integrations.database import Tables
+                from sqlmodel import SQLModel
+
+                class Job(SQLModel, table=True): pass
+                feature = Feature(name="jobs", integrations=[Tables(*discover())])
+            """,
+        },
+        "composition/unregistered-table",
+    )
+    assert report.diagnostics == ()
+    (unknown,) = report.incomplete
+    assert "integrations=" in unknown.message
+
+
 def test_reports_unregistered_declarations(tmp_path: Path) -> None:
     report = _scan(
         tmp_path,

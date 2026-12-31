@@ -9,15 +9,19 @@ _ARGUMENTS = {
     "routers": "router",
     "include": "router",
     "providers": "provider",
-    "tables": "model",
+    "integrations": "model",
     "background": "background",
 }
 _KEYWORDS = {
-    "feature": ("routers", "providers", "tables"),
+    "feature": ("routers", "providers", "integrations"),
     "router": ("include",),
     "application": ("features", "background"),
 }
 _ENTRIES = {"feature", "background"}
+_TABLES = {
+    "fastapi_canon.integrations.database.Tables",
+    "fastapi_canon.integrations.database.database.Tables",
+}
 _TARGETS = {"feature": FEATURES, "router": ROUTERS, "application": APPLICATIONS}
 
 
@@ -56,7 +60,7 @@ class Registrations:
                         self._unknown(module, key, kw.lineno)
                 elif kw.arg in _KEYWORDS[owner]:
                     kind = _ARGUMENTS[kw.arg]
-                    if not self._sequence(module, kw.value, kind, seen=frozenset()):
+                    if not self._sequence(module, kw.value, kind):
                         self._unknown(module, kw.arg, kw.lineno)
 
     def _unknown(self, module: Module, key: str, line: int) -> None:
@@ -73,16 +77,14 @@ class Registrations:
             )
         )
 
-    def _sequence(
-        self, module: Module, value: ast.expr, kind: str, *, seen: frozenset[ast.expr]
-    ) -> bool:
+    def _sequence(self, module: Module, value: ast.expr, kind: str) -> bool:
         scope, node = module.source.value(value, module.name)
-        if node in seen or not isinstance(node, ast.Tuple | ast.List):
+        if not isinstance(node, ast.Tuple | ast.List):
             return isinstance(node, ast.Constant) and node.value is None
-        owner = Module(scope, module.source, module.policy)
-        for item in node.elts:
-            if isinstance(item, ast.Starred):
-                if not self._sequence(owner, item.value, kind, seen=seen | {node}):
+        source = Module(scope, module.source, module.policy)
+        for owner, item in _expanded(source, node.elts):
+            if kind == "model":
+                if not self._integration(owner, item):
                     return False
                 continue
             target = item.func if isinstance(item, ast.Call) else item
@@ -91,13 +93,27 @@ class Registrations:
                 return False
             if (
                 isinstance(item, ast.Call)
-                and kind not in {"provider", "model"}
+                and kind != "provider"
                 and not any(
                     resolved in constructors for constructors in _TARGETS.values()
                 )
             ):
                 return False
             self._used.setdefault(kind, set()).add(resolved)
+        return True
+
+    def _integration(self, module: Module, item: ast.expr) -> bool:
+        scope, part = module.source.value(item, module.name)
+        if not isinstance(part, ast.Call):
+            return False
+        owner = Module(scope, module.source, module.policy)
+        constructor = owner.resolve(part.func)
+        if constructor not in _TABLES:
+            return bool(constructor)
+        for source, arg in _expanded(owner, part.args):
+            if not (model := source.resolve(arg)):
+                return False
+            self._used.setdefault("model", set()).add(model)
         return True
 
     def missing(
@@ -122,6 +138,22 @@ class Registrations:
                     item.node.lineno,
                     f"No static reference found for {item.name!r}.",
                 )
+
+
+def _expanded(
+    module: Module,
+    items: Sequence[ast.expr],
+    *,
+    seen: frozenset[ast.expr] = frozenset(),
+) -> Iterator[tuple[Module, ast.expr]]:
+    for item in items:
+        if isinstance(item, ast.Starred):
+            scope, node = module.source.value(item.value, module.name)
+            if isinstance(node, ast.List | ast.Tuple) and node not in seen:
+                owner = Module(scope, module.source, module.policy)
+                yield from _expanded(owner, node.elts, seen=seen | {node})
+                continue
+        yield module, item
 
 
 def _table(item: Declaration) -> bool:

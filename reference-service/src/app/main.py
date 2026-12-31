@@ -2,22 +2,24 @@ from fastapi import FastAPI
 from starlette.types import Lifespan
 
 from fastapi_canon import Application, ErrorOptions
-from fastapi_canon.integrations import Database, Telemetry
+from fastapi_canon.integrations.database import Database
+from fastapi_canon.integrations.opentelemetry import Telemetry
 
 from .authentication.feature import feature as authentication
 from .features.tasks.feature import feature as tasks
 from .presentation import health
 from .settings import DatabaseSettings
 
+database = Database(
+    url=DatabaseSettings().url,
+    engine_options={"pool_pre_ping": True},
+)
+
 composition = Application(
     features=(authentication, tasks),
     prefix="/api/v1",
     errors=ErrorOptions(type_base="https://api.example.test/problems"),
-    database=Database(
-        url=DatabaseSettings().url,
-        engine_options={"pool_pre_ping": True},
-    ),
-    telemetry=Telemetry.disabled(),
+    integrations=[database, Telemetry.disabled()],
 )
 
 

@@ -10,7 +10,7 @@ from fastapi import FastAPI, WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
 
 from fastapi_canon import Application, Feature, Gate, Inject, Router, Scoped, gate
-from fastapi_canon.integration import SessionLock
+from fastapi_canon.integrations.base import SessionLock
 from fastapi_canon.websockets import Socket
 from fastapi_canon.websockets.adapters.dishka import DishkaResolver
 from fastapi_canon.websockets.definition import ServiceDefinition

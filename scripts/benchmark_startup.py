@@ -13,7 +13,7 @@ from sqlalchemy import Column, Integer, MetaData, String, Table
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from fastapi_canon import Application, Error, Feature, Router
-from fastapi_canon.integrations import Database
+from fastapi_canon.integrations.database import Database, Tables
 
 
 class _Item(BaseModel):
@@ -102,12 +102,12 @@ async def _database(url: str, tables: int, rounds: int) -> None:
         )
     feature = Feature(
         name="items",
-        tables=[*metadata.tables.values()],
+        integrations=[Tables(*metadata.tables.values())],
     )
     base = Application(features=[feature])
     composition = base.for_test(
         features=["items"],
-        database=Database.for_test(url=url),
+        integrations=[Database.for_test(url=url)],
     )
     samples = []
     for _ in range(rounds + 1):

@@ -4,7 +4,7 @@ from typing import Any
 from fastapi.params import Depends
 from pydantic import BaseModel
 
-from fastapi_canon.integration import attach_route
+from fastapi_canon.integrations.base import attach_route
 from fastapi_canon.routing import outputs
 from fastapi_canon.websockets.connection import Connection
 from fastapi_canon.websockets.endpoints import (

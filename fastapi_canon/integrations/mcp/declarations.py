@@ -5,8 +5,8 @@ from itertools import chain
 from typing import ClassVar
 
 from fastapi_canon.diagnostics import McpEndpointInfo
-from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import (
+from fastapi_canon.errors import FeatureConfigurationError, MissingDependencyError
+from fastapi_canon.integrations.base import (
     Installer,
     Integration,
     IntegrationContext,
@@ -37,7 +37,7 @@ class Mcp(McpOptions):
         except ModuleNotFoundError as error:
             if error.name != "fastmcp":
                 raise
-            raise FeatureConfigurationError(
+            raise MissingDependencyError(
                 "Install fastapi-canon[mcp] to enable MCP"
             ) from error
         mounts: tuple[McpMount, ...] = tuple(part for _, part in context.parts)

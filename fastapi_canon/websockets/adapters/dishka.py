@@ -6,7 +6,7 @@ from dishka import AsyncContainer, Scope
 from fastapi import WebSocket
 
 from fastapi_canon.errors import ContainerUnavailableError
-from fastapi_canon.integration import SessionLock, bind_service_session
+from fastapi_canon.integrations.base import SessionLock, bind_service_session
 from fastapi_canon.routing import (
     GateScope,
     GateValues,

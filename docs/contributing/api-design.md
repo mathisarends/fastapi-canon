@@ -8,7 +8,7 @@
 5. **Short names.** The import path names the package, so names carry no `Canon` prefix.
    `CanonResponse` keeps it, because `Response` would hide FastAPI's class.
 6. **Small facades.** Give each public name one import path with at most three dots.
-   Use `fastapi_canon` for apps, `fastapi_canon.integrations` for infrastructure and
+   Use `fastapi_canon` for apps, `fastapi_canon.integrations.<name>` for infrastructure and
    `fastapi_canon.testing` for tests. Show each name in a [guide](../21-public-api.md).
 
 ```python

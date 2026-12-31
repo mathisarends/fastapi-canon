@@ -223,7 +223,7 @@ def test_cli_inspect_lists_ports_without_loading_adapters_of_disabled_telemetry(
         from dishka import Provider, Scope
         from fastapi import FastAPI
         from fastapi_canon import Application, Feature
-        from fastapi_canon.integrations import Telemetry
+        from fastapi_canon.integrations.opentelemetry import Telemetry
 
         class Quotes:
             async def latest(self) -> None:
@@ -233,7 +233,7 @@ def test_cli_inspect_lists_ports_without_loading_adapters_of_disabled_telemetry(
         ports.provide(Quotes)
         app = Application(
             features=[Feature(name="trading", providers=[ports])],
-            telemetry=Telemetry.disabled(),
+            integrations=[Telemetry.disabled()],
         ).build(FastAPI())
     """),
         encoding="utf-8",
@@ -406,7 +406,7 @@ def _check_owned_target(
         from dishka import Provider, Scope, provide
         from fastapi import FastAPI
         from fastapi_canon import Application, Feature, check_app
-        from fastapi_canon.integration import Integration
+        from fastapi_canon.integrations.base import Integration
 
         def record(event):
             with Path("events").open("a") as out:
@@ -982,7 +982,7 @@ def _inspect_mcp_app(tmp_path: Path, output: str) -> str:
         dedent("""
         from fastapi import FastAPI
         from fastapi_canon import Application, Error, Feature, Router, gate
-        from fastapi_canon.integrations import Mcp
+        from fastapi_canon.integrations.mcp import Mcp
 
         class RoomMissing(Exception): ...
 
@@ -999,7 +999,7 @@ def _inspect_mcp_app(tmp_path: Path, output: str) -> str:
             return room
 
         app = Application(
-            features=[Feature(name="rooms", routers=[rooms])], mcp=Mcp()
+            features=[Feature(name="rooms", routers=[rooms])], integrations=[Mcp()]
         ).build(FastAPI())
         """),
         encoding="utf-8",
@@ -1127,7 +1127,7 @@ def test_unserializable_finding_returns_a_json_error(tmp_path: Path) -> None:
         from fastapi import FastAPI
         from fastapi_canon import Application
         from fastapi_canon.diagnostics import CheckIssue
-        from fastapi_canon.integration import Integration
+        from fastapi_canon.integrations.base import Integration
 
         class BrokenReport(Integration):
             def prepare(self, context):

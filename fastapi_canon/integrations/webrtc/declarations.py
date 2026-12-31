@@ -14,7 +14,7 @@ from fastapi_canon.diagnostics import ErrorInfo, OperationInfo
 from fastapi_canon.error import ErrorDeclaration
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integration import (
+from fastapi_canon.integrations.base import (
     Installer,
     Integration,
     IntegrationContext,
@@ -60,7 +60,6 @@ _OFFERER_ADAPTER = TypeAdapter(Offerer)
 
 @dataclass(frozen=True, slots=True, kw_only=True)
 class WebRTC(WebRTCIntegration):
-    auto_enable: ClassVar[bool] = True
     ice_servers: _Servers | _Source = ()
     connection_timeout_seconds: float = 10
 

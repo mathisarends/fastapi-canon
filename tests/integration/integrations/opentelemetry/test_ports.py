@@ -6,8 +6,11 @@ from fastapi import FastAPI
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
 from fastapi_canon import Application, Feature
-from fastapi_canon.integrations import Instrumentation, Telemetry
-from fastapi_canon.integrations.opentelemetry import SdkProviders
+from fastapi_canon.integrations.opentelemetry import (
+    Instrumentation,
+    SdkProviders,
+    Telemetry,
+)
 from tests.fixtures.telemetry import SpanCapture
 
 
@@ -54,12 +57,14 @@ async def test_typed_model_retains_the_instrumented_dependency(
     feature = Feature(
         name="registry",
         providers=[dependencies],
-        instrumentation=[Instrumentation(port=Registry)],
+        integrations=[Instrumentation(port=Registry)],
     )
     with SpanCapture() as capture:
         app = Application(
             features=[feature],
-            telemetry=Telemetry(sdk=SdkProviders(tracer_provider=capture.provider)),
+            integrations=[
+                Telemetry(sdk=SdkProviders(tracer_provider=capture.provider))
+            ],
         ).build(FastAPI())
         async with asyncio.timeout(5), app.router.lifespan_context(app):
             resolved = await app.state.dishka_container.get(Registry)
@@ -82,12 +87,14 @@ async def test_typed_model_rejects_an_instrumented_unrelated_implementation() ->
     feature = Feature(
         name="registry",
         providers=[dependencies],
-        instrumentation=[Instrumentation(port=Registry)],
+        integrations=[Instrumentation(port=Registry)],
     )
     with SpanCapture() as capture:
         app = Application(
             features=[feature],
-            telemetry=Telemetry(sdk=SdkProviders(tracer_provider=capture.provider)),
+            integrations=[
+                Telemetry(sdk=SdkProviders(tracer_provider=capture.provider))
+            ],
         ).build(FastAPI())
         async with asyncio.timeout(5), app.router.lifespan_context(app):
             resolved = await app.state.dishka_container.get(Registry)
@@ -103,12 +110,14 @@ async def test_port_methods_do_not_shadow_proxy_operations() -> None:
     feature = Feature(
         name="proxy-names",
         providers=[dependencies],
-        instrumentation=[Instrumentation(port=PortWithProxyMethodNames)],
+        integrations=[Instrumentation(port=PortWithProxyMethodNames)],
     )
     with SpanCapture() as capture:
         app = Application(
             features=[feature],
-            telemetry=Telemetry(sdk=SdkProviders(tracer_provider=capture.provider)),
+            integrations=[
+                Telemetry(sdk=SdkProviders(tracer_provider=capture.provider))
+            ],
         ).build(FastAPI())
         async with asyncio.timeout(5), app.router.lifespan_context(app):
             resolved = await app.state.dishka_container.get(PortWithProxyMethodNames)

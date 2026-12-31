@@ -42,22 +42,7 @@ def test_public_names_have_one_short_import_path() -> None:
 
 
 def test_infrastructure_and_test_entry_points() -> None:
-    assert set(integrations.__all__) == {
-        "Database",
-        "IceServer",
-        "Instrumentation",
-        "JobLogging",
-        "Logging",
-        "Mcp",
-        "McpMount",
-        "OperationSpans",
-        "Peer",
-        "Redaction",
-        "RequestLogging",
-        "Settings",
-        "Telemetry",
-        "WebRTC",
-    }
+    assert not hasattr(integrations, "__all__")
     assert set(testing.__all__) == {
         "InMemorySocketFactory",
         "Services",
@@ -75,7 +60,9 @@ def test_application_imports_do_not_load_unrelated_integrations() -> None:
             "-c",
             "import sys\n"
             "from fastapi_canon import Application, Router\n"
-            "from fastapi_canon.integrations import Logging\n"
+            "Application().build()\n"
+            "assert 'fastapi_canon.integrations.logging' not in sys.modules\n"
+            "from fastapi_canon.integrations.logging import Logging\n"
             "from fastapi_canon.testing import running\n"
             "assert not {'fastapi_canon.integrations.database', 'fastapi_canon.integrations.mcp', "
             "'fastapi_canon.integrations.opentelemetry', 'fastapi_canon.integrations.webrtc', "
@@ -124,12 +111,12 @@ def test_pylint_finds_every_documented_import(tmp_path: Path) -> None:
         "fastapi_canon.contracts",
         "fastapi_canon.diagnostics",
         "fastapi_canon.error",
-        "fastapi_canon.integrations",
+        "fastapi_canon.integrations.logging",
         "fastapi_canon.integrations.database",
         "fastapi_canon.integrations.mcp",
         "fastapi_canon.integrations.opentelemetry",
         "fastapi_canon.integrations.webrtc",
-        "fastapi_canon.logging",
+        "fastapi_canon.integrations.settings",
         "fastapi_canon.testing",
         "fastapi_canon.websockets",
         "fastapi_canon.websockets.codegen.bindings",
@@ -161,6 +148,15 @@ def test_public_imports_resolve_and_appear_in_the_linked_guides() -> None:
                 text = _API.split(heading + "\n", 1)[1].split("\n## ", 1)[0]
             used.update(re.findall(r"\b\w+\b", text))
         assert names <= used, (namespace, names - used, guides)
+
+
+def test_repository_has_no_examples_directory() -> None:
+    files = subprocess.check_output(
+        ["git", "ls-files", "-co", "--exclude-standard", "--", "examples"],
+        cwd=_DOCS.parent,
+        timeout=10,
+    )
+    assert not files, files.decode()
 
 
 def test_guide_examples_use_public_imports() -> None:
@@ -198,11 +194,21 @@ def test_guide_examples_use_public_imports() -> None:
         ),
         ("contracts", ("OPENAPI", "route_exporters", "export_contracts")),
         ("diagnostics", ("CheckContext", "FeatureCheck")),
-        ("integrations", ("AlembicMigrations",)),
+        (
+            "integrations",
+            (
+                "AlembicMigrations",
+                "Database",
+                "Logging",
+                "Telemetry",
+                "Mcp",
+                "WebRTC",
+                "Settings",
+            ),
+        ),
         (
             "integrations.database",
             (
-                "Database",
                 "AlembicMigrations",
                 "run_migrations",
                 "run_alembic_environment",
@@ -211,10 +217,18 @@ def test_guide_examples_use_public_imports() -> None:
                 "installed_database",
             ),
         ),
-        ("integrations.mcp", ("Mcp", "McpMount", "McpScope")),
-        ("integrations.opentelemetry", ("Instrumentation", "Telemetry")),
-        ("integrations.webrtc", ("IceServer", "Peer", "WebRTC")),
-        ("logging", ("Logging", "Redaction", "RequestLogging")),
+        ("integrations.mcp", ("McpScope",)),
+        (
+            "logging",
+            (
+                "Logging",
+                "Redaction",
+                "RequestLogging",
+                "log_context",
+                "uvicorn_config",
+                "register_secrets",
+            ),
+        ),
         (
             "websockets.testing",
             ("InMemorySocketFactory", "SocketFaults", "WebSocketTestClient"),

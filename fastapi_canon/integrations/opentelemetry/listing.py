@@ -7,7 +7,7 @@ from pathlib import Path
 from types import FunctionType
 from typing import TYPE_CHECKING, Any
 
-from fastapi_canon.integration import Parts
+from fastapi_canon.integrations.base import Parts
 
 if TYPE_CHECKING:
     from dishka import Provider
