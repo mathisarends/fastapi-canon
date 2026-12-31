@@ -309,5 +309,6 @@ def _exceptions(
             yield module.problem(
                 "errors/prefer-error-declaration",
                 node.lineno,
-                "Map business failures with raises= or document the HTTP status.",
+                "Use raises= for business errors or http_statuses= for normalized "
+                "HTTP exceptions. FastAPI's responses= does not satisfy this rule.",
             )

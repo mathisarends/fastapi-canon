@@ -188,10 +188,10 @@ Opt out on `ErrorOptions`:
 | Flag | With `False` |
 | --- | --- |
 | `include_validation_errors` | FastAPI's 422 response |
-| `include_http_exceptions` | FastAPI's `HTTPException` response |
+| `include_http_exceptions` | FastAPI's `HTTPException` response. Omit `http_statuses=` and [ignore `errors/prefer-error-declaration` for affected files](25-structure.md#customize-selected-rules). |
 | `include_unhandled_errors` | No handler for `Exception` |
 
-Document an `HTTPException` with `http_statuses=[401, 403]` on a router or operation.
+For normalized exceptions, declare `http_statuses=[401, 403]` on a router or operation.
 
 FastAPI exception handlers do not suppress [CAN002](07-error-checking.md#findings-and-ci).
 
