@@ -136,6 +136,9 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/setup-checks
+      - name: Check the native structure hook
+        if: matrix.python == '3.12' || (matrix.os == 'windows-latest' && matrix.python == '3.14')
+        run: cargo test --locked
       # Static gates run once; real Python and generated-client runtime tests
       # retain the complete supported platform/version matrix.
       - run: uv run --locked python scripts/check.py test --parallel-tests --report-dir dist/checks

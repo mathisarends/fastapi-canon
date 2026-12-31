@@ -1,4 +1,6 @@
 import json
+import subprocess
+import sys
 from pathlib import Path
 from textwrap import dedent
 
@@ -326,3 +328,29 @@ def test_reference_service_passes_all_structure_rules() -> None:
         )
         == 0
     )
+
+
+def test_structure_hook_skips_unrelated_analyzers(tmp_path: Path) -> None:
+    config = _config(tmp_path, 'select = ["ALL"]\n[checks.errors]\nroots = ["src"]')
+    (tmp_path / "src/api.py").write_text(
+        "from fastapi_canon import Router\nrouter = Router()", encoding="utf-8"
+    )
+    script = """
+import sys
+from fastapi_canon.cli import hook
+from fastapi_canon.cli.structure import main
+
+status = main(["--config", sys.argv[1]])
+for name in ("analysis", "contracts", "components"):
+    assert f"fastapi_canon.checks.{name}" not in sys.modules, name
+raise SystemExit(status)
+"""
+    result = subprocess.run(
+        [sys.executable, "-I", "-c", script, str(config)],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        check=False,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "Checked 1 modules" in result.stdout

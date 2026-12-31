@@ -20,6 +20,7 @@ from .declarations import (
     SymbolValue,
 )
 from .libraries import inherits, overlaps_source
+from .scan import ParsedModule, parse_module
 from .syntax import (
     FunctionNode,
     assigned_names,
@@ -27,7 +28,6 @@ from .syntax import (
     bound_value,
     has_parameters,
     has_two_arguments,
-    imported_statements,
     is_docstring,
     is_dotted,
     is_generator,
@@ -492,6 +492,8 @@ class SourceIndex:
         self._keys: dict[ast.expr, str] = {}
         self._mros: dict[str, tuple[tuple[str, ...] | None, frozenset[str]]] = {}
         self._trees: dict[str, ast.Module] = {}
+        self._syntax: dict[str, ParsedModule] = {}
+        self._mounts_indexed = False
         self._provided_values: dict[str, list[ValueSource] | None] | None = None
         self._provider_aliases: dict[str, list[ProviderAlias]] = {}
         self._alias_parameters: dict[str, list[str]] = {}
@@ -509,6 +511,9 @@ class SourceIndex:
     def statements(self, module: str) -> Sequence[ast.stmt]:
         return self._trees[module].body
 
+    def syntax(self, module: str) -> ParsedModule:
+        return self._syntax[module]
+
     @property
     def definitions(self) -> Mapping[str, SourceDefinition]:
         return MappingProxyType(self._definitions)
@@ -520,6 +525,12 @@ class SourceIndex:
     def router_ancestors(
         self, router: ast.Call
     ) -> tuple[list[tuple[str, ast.Call]], list[_MountSite]]:
+        if self._syntax and not self._mounts_indexed:
+            for module, parsed in self._syntax.items():
+                if parsed.contains("include", "routers", "router_factory"):
+                    for call, direct in parsed.facts.mounts:
+                        self._index_mount(call, module, unconditional=direct)
+            self._mounts_indexed = True
         layers: list[tuple[str, ast.Call]] = []
         unresolved = list(self._unresolved_mounts)
         pending: list[tuple[ast.expr, bool]] = [(router, True)]
@@ -695,49 +706,20 @@ class SourceIndex:
                     source._paths[module] = path
                     if reference:
                         source._references.add(module)
-                    tree = ast.parse(path.read_text("utf-8-sig"), filename=str(path))
-                    tree.body = list(imported_statements(tree.body))
-                    source._trees[module] = tree
+                    parsed = (
+                        parse_module(path)
+                        if structure
+                        else ParsedModule(path, path.read_text("utf-8-sig"))
+                    )
+                    source._trees[module] = parsed.tree
                     names: set[str] = set()
-                    source._index(module, tree.body, package=package, names=names)
-                    indexed = {id(source._definitions[name].node) for name in names}
-                    unconditional = {
-                        stmt.value
-                        for stmt in tree.body
-                        if isinstance(stmt, ast.Expr | ast.Assign | ast.AnnAssign)
-                    }
-                    applied: set[ast.AST] = set()
-                    for node, owner in walk_scopes(tree):
-                        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
-                            applied.update(node.decorator_list)
-                        match node:
-                            case ast.Call() if not reference:
-                                if node not in applied:
-                                    applied.add(node.func)
-                                    source._index_registration(node, module, owner)
-                                source._error_declarations.extend(
-                                    (module, item.value)
-                                    for item in node.keywords
-                                    if item.arg in {"raises", "errors"}
-                                )
-                                if mounts_router(node):
-                                    direct = (
-                                        node in unconditional if owner is None else None
-                                    )
-                                    calls.append(
-                                        _MountCall(module, node, direct, owner)
-                                    )
-                            case ast.FunctionDef() | ast.AsyncFunctionDef() if (
-                                id(node) not in indexed
-                            ):
-                                source._nested.append(
-                                    SourceDefinition(
-                                        f"{module}.<local>.{node.name}:{node.lineno}",
-                                        module,
-                                        node,
-                                        enclosing=owner,
-                                    )
-                                )
+                    source._index(
+                        module, parsed.tree.body, package=package, names=names
+                    )
+                    if structure:
+                        source._syntax[module] = parsed
+                    else:
+                        calls.extend(source._contract_calls(module, names))
         for module, call, direct, _ in calls:
             source._index_mount(call, module, unconditional=direct)
         if structure:
@@ -745,6 +727,44 @@ class SourceIndex:
         source._index_helper_calls()
         source._index_route_factories()
         return source
+
+    def _contract_calls(self, module: str, names: set[str]) -> Iterator[_MountCall]:
+        tree = self._trees[module]
+        reference = module in self._references
+        indexed = {id(self._definitions[name].node) for name in names}
+        unconditional = {
+            stmt.value
+            for stmt in tree.body
+            if isinstance(stmt, ast.Expr | ast.Assign | ast.AnnAssign)
+        }
+        applied: set[ast.AST] = set()
+        for node, owner in walk_scopes(tree):
+            if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                applied.update(node.decorator_list)
+            match node:
+                case ast.Call() if not reference:
+                    if node not in applied:
+                        applied.add(node.func)
+                        self._index_registration(node, module, owner)
+                    self._error_declarations.extend(
+                        (module, item.value)
+                        for item in node.keywords
+                        if item.arg in {"raises", "errors"}
+                    )
+                    if mounts_router(node):
+                        direct = node in unconditional if owner is None else None
+                        yield _MountCall(module, node, direct, owner)
+                case ast.FunctionDef() | ast.AsyncFunctionDef() if (
+                    id(node) not in indexed
+                ):
+                    self._nested.append(
+                        SourceDefinition(
+                            f"{module}.<local>.{node.name}:{node.lineno}",
+                            module,
+                            node,
+                            enclosing=owner,
+                        )
+                    )
 
     def _index_mount(  # noqa: C901, PLR0912 -- visits every definition kind
         self, call: ast.Call, module: str, *, unconditional: bool | None

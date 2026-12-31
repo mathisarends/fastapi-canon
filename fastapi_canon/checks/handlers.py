@@ -1,10 +1,9 @@
 import ast
 from collections.abc import Iterator, Sequence
 
-from .analysis import HTTP_ROUTE_METHODS
 from .injection import check_dependencies, check_injection, check_providers
 from .inventory import NATIVE, ROUTERS, Declaration, Module, Problem
-from .syntax import FunctionNode, executed_nodes, keyword_value
+from .syntax import HTTP_ROUTE_METHODS, FunctionNode, executed_nodes, keyword_value
 
 _OPERATIONS = HTTP_ROUTE_METHODS | {
     "websocket",

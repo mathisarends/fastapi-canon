@@ -1,12 +1,8 @@
 import argparse
-import shutil
 import sys
 from collections.abc import Callable, Sequence
 from contextlib import ExitStack
-from importlib.metadata import entry_points
-from importlib.resources import as_file, files
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from typing import NamedTuple
 
 from fastapi_canon._version import __version__
@@ -39,13 +35,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         ("skill", "Install the bundled fastapi-canon agent skill in your project"),
         ("worker", "Run the background work of a Worker"),
     )
-    extensions = {
-        point.name: point
-        for point in entry_points(group=COMMANDS)
-        if point.name not in dict(builtin)
-    }
     arguments = list(sys.argv[1:] if argv is None else argv)
     describe = not arguments or arguments[0] in {"-h", "--help"}
+    extensions = {}
+    if not arguments or arguments[0] not in dict(builtin):
+        from importlib.metadata import entry_points  # noqa: PLC0415 -- built-ins take precedence over plugins
+
+        extensions = {
+            point.name: point
+            for point in entry_points(group=COMMANDS)
+            if point.name not in dict(builtin)
+        }
     for name, description in builtin:
         commands.add_parser(name, help=description, add_help=False)
     for name, point in sorted(extensions.items()):
@@ -169,6 +169,8 @@ def _configured(path: Path) -> int:
 
 
 def _skill_main(argv: Sequence[str]) -> int:
+    from importlib.resources import as_file, files  # noqa: PLC0415 -- only skill installation reads resources
+
     parser = argparse.ArgumentParser(prog="fastapi-canon skill")
     commands = parser.add_subparsers(dest="command", required=True)
     install = commands.add_parser("install", help="Copy the bundled skill")
@@ -207,6 +209,9 @@ def _skill_main(argv: Sequence[str]) -> int:
 
 
 def _install_skill(source: Path, destinations: Sequence[Path], *, force: bool) -> None:
+    import shutil  # noqa: PLC0415 -- only skill installation copies files
+    from tempfile import TemporaryDirectory  # noqa: PLC0415 -- stage the skill before replacement
+
     _check_destinations(source, destinations, force=force)
     with ExitStack() as stack:
         prepared: list[_StagedSkill] = []

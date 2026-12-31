@@ -1,5 +1,5 @@
 import ast
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from pathlib import Path
 
 from .inventory import Declaration, Module, Problem
@@ -33,7 +33,11 @@ _LOCATIONS = {
 }
 
 
-def check_packages(modules: Sequence[Module], policy: Policy) -> Iterator[Problem]:
+def check_packages(
+    modules: Sequence[Module],
+    policy: Policy,
+    indexed: Mapping[str, Sequence[Declaration]],
+) -> Iterator[Problem]:
     groups: dict[str, list[Module]] = {}
     for module in modules:
         if module.feature:
@@ -48,7 +52,7 @@ def check_packages(modules: Sequence[Module], policy: Policy) -> Iterator[Proble
         declarations: list[Declaration] = []
         for module in members:
             declarations.extend(
-                item for item in module.declarations() if item.kind == "feature"
+                item for item in indexed[module.name] if item.kind == "feature"
             )
         if len(declarations) != 1:
             yield Problem(

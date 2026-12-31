@@ -5,6 +5,7 @@ import pytest
 
 from fastapi_canon.checks.policy import Policy
 from fastapi_canon.checks.rules import RULES
+from fastapi_canon.checks.scan import retain_syntax
 from fastapi_canon.checks.structure import Report, analyze_structure
 
 _FEATURE = "from fastapi_canon import Feature\nfeature = Feature(name='jobs')\n"
@@ -498,6 +499,70 @@ def test_error_references_follow_import_aliases(tmp_path: Path) -> None:
     )
     (issue,) = report.diagnostics
     assert "obsolete" in issue.message
+
+
+def test_retained_syntax_rechecks_reexports_and_removed_registrations(
+    tmp_path: Path,
+) -> None:
+    files = {
+        "presentation/router.py": "from .api import R\nrouter = R()",
+        "presentation/api.py": "from fastapi_canon import Router as R",
+        "feature.py": (
+            "from fastapi_canon import Feature\n"
+            "from .presentation.router import router\n"
+            "feature = Feature(name='jobs', routers=[router])"
+        ),
+    }
+    rule = "composition/unregistered-router"
+    with retain_syntax():
+        assert _scan(tmp_path, files, rule).diagnostics == ()
+        (tmp_path / "app/features/jobs/feature.py").unlink()
+        (finding,) = _scan(tmp_path, {}, rule).diagnostics
+        assert finding.code == rule
+        assert finding.path.endswith("presentation/router.py")
+        replaced = {"presentation/api.py": "from other_library import Router as R"}
+        assert _scan(tmp_path, replaced, rule).diagnostics == ()
+
+
+def test_router_ancestors_respect_direct_and_nested_mounts(tmp_path: Path) -> None:
+    files = {
+        "presentation/router.py": """
+            from fastapi_canon import Router
+            from .gates import allowed
+            router = Router()
+            @router.get("/", requires=allowed)
+            def list_jobs() -> None: pass
+        """,
+        "presentation/parent.py": """
+            from fastapi_canon import Router
+            from .router import router
+            from .gates import allowed
+            parent = Router(requires=allowed)
+            parent.include_router(router)
+        """,
+    }
+    with retain_syntax():
+        report = _scan(tmp_path, files, "redundancy/gate")
+        assert [issue.code for issue in report.diagnostics] == ["redundancy/gate"]
+        nested = files["presentation/parent.py"].replace(
+            "parent.include_router(router)",
+            "def mount(): parent.include_router(router)",
+        )
+        report = _scan(tmp_path, {"presentation/parent.py": nested}, "redundancy/gate")
+        assert report.diagnostics == ()
+
+
+def test_dynamic_application_without_feature_modules_is_still_incomplete(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "main.py").write_text(
+        "from fastapi_canon import Application as App\napp = App(**settings)",
+        encoding="utf-8",
+    )
+    report = _scan(tmp_path, {}, "composition/unregistered-feature")
+    (finding,) = report.incomplete
+    assert finding.path == "main.py"
+    assert "features=" in finding.message
 
 
 def test_split_router_and_provider_advice(tmp_path: Path) -> None:
