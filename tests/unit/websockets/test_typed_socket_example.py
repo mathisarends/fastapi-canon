@@ -11,11 +11,11 @@ from types import ModuleType
 import pytest
 import uvicorn
 
-from examples.websockets.typed_socket.ping import app
+from tests.fixtures.socket_apps.typed_socket.ping import app
 
 from .sdk import run_typescript_example
 
-EXAMPLE = Path(__file__).parents[3] / "examples/websockets" / "typed_socket"
+EXAMPLE = Path(__file__).parents[3] / "tests/fixtures/socket_apps" / "typed_socket"
 
 
 @pytest.fixture

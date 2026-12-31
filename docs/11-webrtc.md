@@ -2,12 +2,6 @@
 
 Canon carries [signaling](22-contracts.md#webrtc-messages). Media flows between peers.
 
-```console
-uv run --frozen uvicorn examples.webrtc.app:app
-```
-
-Select **Connect** in the [viewer](http://127.0.0.1:8000).
-
 ## Subscribe to a tracker
 
 ```python

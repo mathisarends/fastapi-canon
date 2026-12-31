@@ -164,9 +164,6 @@ async def export(request: Request, build: Inject[BuildExport]) -> Export:
 Raising the declared `ClientGone` rolls back the request's transaction. SSE and
 `StreamingResponse` generators are cancelled on disconnect without this.
 
-Runnable: [`examples/uploads`](../examples/uploads/app.py)
-(`uv run --frozen uvicorn examples.uploads.app:app --reload`).
-
 ---
 
 Previous: [7. Error checking](07-error-checking.md) · [Docs](README.md) · Next: [9. Database](09-database.md)

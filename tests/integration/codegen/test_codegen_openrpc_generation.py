@@ -24,7 +24,7 @@ TYPESCRIPT = {
 @pytest.fixture
 def project(tmp_path: Path) -> Path:
     source = (
-        Path(__file__).parents[3] / "examples/canonical_errors/contracts/openrpc.json"
+        Path(__file__).parents[3] / "tests/fixtures/projects/contracts/openrpc.json"
     )
     save_contract(tmp_path, "openrpc", json.loads(source.read_bytes()))
     return tmp_path

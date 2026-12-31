@@ -3,11 +3,11 @@ from pathlib import Path
 
 import pytest
 
-from examples.sse.agent_runs import app
 from fastapi_canon.codegen.cli import main
 from fastapi_canon.codegen.openapi import ContractError, Reference, Union, export_schema
 from fastapi_canon.sse.codegen import build_ir, generate_typescript
 from tests.fixtures.generation import run_generate, save_contract, stream_sdk
+from tests.fixtures.sse.agent_runs import app
 
 
 @pytest.mark.parametrize(
@@ -101,7 +101,9 @@ def test_generator_rejects_untyped_streams_and_name_collisions():
 
 
 @pytest.mark.snapshot
-@pytest.mark.parametrize("project", ["examples/sse/agent_runs", "tests/fixtures/sse"])
+@pytest.mark.parametrize(
+    "project", ["tests/fixtures/sse/agent_runs", "tests/fixtures/sse"]
+)
 def test_committed_contracts_and_clients_are_current(project):
     config = Path(__file__).parents[4] / project / "fastapi-canon.toml"
     assert main(["--config", str(config), "--check"]) == 0
@@ -109,7 +111,7 @@ def test_committed_contracts_and_clients_are_current(project):
 
 @pytest.mark.parametrize("language", ["typescript", "python"])
 def test_check_detects_contract_and_client_drift_without_writing(tmp_path, language):
-    application = "examples.sse.agent_runs:app"
+    application = "tests.fixtures.sse.agent_runs:app"
     targets = {"sdk": stream_sdk(language)}
     assert run_generate(tmp_path, targets, app=application) == 0
     assert run_generate(tmp_path, targets, "--check", app=application) == 0

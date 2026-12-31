@@ -2,28 +2,26 @@ from copy import deepcopy
 
 import httpx
 
-from examples.sse.native_proxy import create_app
-from examples.sse.rest_codegen import rest_codegen_document
-from fastapi_canon.codegen.openapi import export_schema
+from fastapi_canon.codegen.openapi import export_schema, validate_contract
 from fastapi_canon.sse.codegen import build_ir, generate_python
+from tests.fixtures.sse.native_proxy import create_app
 
 
-def test_native_contract_and_private_rest_view_share_event_models():
+def test_native_contract_exposes_discriminated_json_event_models():
     app = create_app()
     authoritative = export_schema(app)
     before = deepcopy(authoritative)
     generated = generate_python(build_ir(authoritative))
     assert "class Started" in generated["models.py"]
     assert "pattern='^run_" in generated["models.py"]
-    private = rest_codegen_document(authoritative)
+    validate_contract(authoritative)
     assert authoritative == before and authoritative["openapi"] == "3.2.0"
-    assert private["openapi"] == "3.1.0"
-    media = private["paths"]["/runs/{run_id}/events"]["get"]["responses"]["200"][
+    media = authoritative["paths"]["/runs/{run_id}/events"]["get"]["responses"]["200"][
         "content"
     ]["text/event-stream"]
-    assert "itemSchema" not in media
-    assert media["schema"]["discriminator"]["propertyName"] == "type"
-    assert private["components"] == authoritative["components"]
+    data = media["itemSchema"]["properties"]["data"]
+    assert data["contentMediaType"] == "application/json"
+    assert data["contentSchema"]["discriminator"]["propertyName"] == "type"
 
 
 async def test_native_proxy_preserves_bytes_status_and_closes_upstream():

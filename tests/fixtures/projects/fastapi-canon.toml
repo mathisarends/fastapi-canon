@@ -1,0 +1,16 @@
+[codegen]
+version = 2
+app = "app:create_app"
+contracts = "contracts"
+
+[codegen.targets.python]
+language = "python"
+output = "../../.."
+package = "tests.fixtures.projects.dist.python.projects_client"
+client-name = "ProjectsClient"
+
+[codegen.targets.web]
+language = "typescript"
+output = "dist/web"
+package-name = "@example/projects"
+client-name = "ProjectsClient"

@@ -113,7 +113,7 @@ account = Router(
 | Revoke access now | `connection.close(ConnectionClose.POLICY_VIOLATION, reason="credentials_revoked")` |
 
 An expired connection closes with 1008 `credentials_expired`. Clients with `reconnect` then renew
-their credentials. Runnable: [authenticated example](../../examples/websockets/authenticated.py).
+their credentials.
 
 ### Refresh credentials in Python
 

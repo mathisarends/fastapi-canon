@@ -7,7 +7,7 @@ extensions:
   - package:smelt-cli/fastapi-canon
   - package:smelt-cli/dishka
 project:
-  root_packages: [fastapi_canon, app, scripts, examples]
+  root_packages: [fastapi_canon, app, scripts]
   source_roots: [., reference-service/src]
   test_roots: [tests/unit, tests/integration, tests/contract, tests/fixtures, 
         reference-service/tests]
@@ -18,21 +18,14 @@ project:
     - path: '**/codegen/templates/**'
       reason: Generated SDK runtime assets; checked by generator drift, consumer and client-runtime 
         suites.
-    - path: examples/canonical_errors/**
-      reason: Runnable demos and generated SDKs; checked by lint, consumer and installed-artifact 
-        suites.
-    - path: examples/showcase/**
-      reason: Runnable demos and generated SDKs; checked by lint, consumer and installed-artifact 
-        suites.
-    - path: examples/streams/**
-      reason: Runnable demos and generated SDKs; checked by lint, consumer and installed-artifact 
-        suites.
-    - path: examples/sse/**
-      reason: Runnable demos and generated SDKs; checked by lint, consumer and installed-artifact 
-        suites.
-    - path: examples/websockets/**
-      reason: Runnable demos and generated SDKs; checked by lint, consumer and installed-artifact 
-        suites.
+    - path: tests/fixtures/socket_apps/generated_clients/python/**
+      reason: Generated Python client snapshot checked by the client drift and runtime suites.
+    - path: tests/fixtures/socket_apps/socket_protocol/python/**
+      reason: Generated Python client snapshot checked by the client drift and runtime suites.
+    - path: tests/fixtures/socket_apps/typed_socket/python/**
+      reason: Generated Python client snapshot checked by the client drift and runtime suites.
+    - path: tests/fixtures/sse/agent_runs/generated_python/**
+      reason: Generated Python client snapshot checked by the client drift and runtime suites.
     - path: tests/fixtures/sse/generated_python/**
       reason: Generated Python client snapshot; checked by the client drift and runtime suites.
     - path: '**/dist/**'
@@ -49,11 +42,6 @@ architecture:
       facade, values, responses, adapters, routing, extension, logging, composition, contracts,
       integration-config, sse, websocket, telemetry, generation, cli, analysis, persistence, mcp,
       settings,
-    ]
-    showcase: [
-      facade, values, responses, adapters, routing, extension, logging, composition, contracts,
-      integration-config, sse, websocket, telemetry, generation, cli, analysis,
-      reference-composition, persistence, mcp, settings,
     ]
     values: []
     responses: [values]
@@ -125,8 +113,6 @@ architecture:
     facade: [fastapi_canon]
     tooling:
       - scripts
-    showcase:
-      - examples
     values:
       - fastapi_canon.errors
       - fastapi_canon.configuration
@@ -196,10 +182,6 @@ architecture:
       packaging, fastapi, pydantic, pydantic_core, starlette, dishka, httpx, httpx2, jsonschema,
       jinja2, pytest, uvicorn, anyio, opentelemetry, sqlalchemy, sqlmodel, fastmcp, fastmcp_tasks,
       structlog, python_sdk,
-    ]
-    showcase: [
-      fastapi, pydantic, pydantic_core, starlette, dishka, opentelemetry, httpx, httpx2, sqlmodel,
-      sqlalchemy, uvicorn, anyio, alembic, fastmcp, structlog,
     ]
     values: [pydantic]
     responses: [pydantic]
@@ -319,13 +301,6 @@ architecture:
     integration-facades:
       match: fastapi_canon.integrations.*
       min_importers_to_export: 3
-    examples:
-      match: examples
-      public_symbols:
-        - names: [stack_service.create_app, uploads.app.create_app]
-          reason: Application factories that uvicorn and fastapi-canon commands load by import string.
-        - names: [database.migrations.versions.initial_items.upgrade, database.migrations.versions.initial_items.downgrade]
-          reason: Alembic loads revision modules by path and calls their upgrade and downgrade steps.
     reference-service:
       match: app
       public_symbols:
@@ -356,7 +331,7 @@ overrides:
     style:
       dataclass_options: [frozen, slots, kw_only]
 docs:
-  markdown: [README.md, VISION.md, AGENTS.md, "docs/**/*.md", "examples/**/README.md", "reference-service/README.md", "fastapi_canon/**/*.md"]
+  markdown: [README.md, VISION.md, AGENTS.md, "docs/**/*.md", "reference-service/README.md", "fastapi_canon/**/*.md"]
   budgets:
     README.md: 600
     reference-service/README.md: 300
@@ -364,7 +339,6 @@ docs:
     AGENTS.md: 250
     docs/README.md: 150
     "docs/**/*.md": 900
-    "examples/**/README.md": 1000
     "fastapi_canon/**/*.md": 250
 tests:
   layout: mirror
@@ -389,19 +363,13 @@ ignore:
       - tests/**/test_*example*.py
       - tests/integration/test_canonical_errors.py
       - reference-service/tests/**
-    reason: These tests run the shipped examples, which are not library modules.
+    reason: These tests exercise complete applications across multiple library modules.
   - rule: tests/misplaced-test
     paths: [tests/integration/scripts/test_benchmark_tests.py]
     reason: The benchmark script is a maintainer tool outside the package.
   - rule: layout/module-name-convention
     paths: [fastapi_canon/_version.py]
     reason: The version literal is the documented input to release.toml and the release tooling.
-  - rule: layout/module-docstring-convention
-    paths: [examples/database/migrations/versions/**]
-    reason: Alembic shows each revision's module docstring as its message.
-  - rule: fastapi-canon/contract-in-router
-    paths: [examples/database/app.py]
-    reason: The example shows a whole application in one module, as the quickstart does.
   - rule: pydantic/prefer-model
     paths: [fastapi_canon/websockets/documents.py]
     reason: This module owns document shapes with keys such as $ref.

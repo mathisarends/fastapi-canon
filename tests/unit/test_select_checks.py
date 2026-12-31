@@ -33,7 +33,7 @@ _FULL = {
         pytest.param(["docs/12-mcp.md"], {"static"}, id="mcp-guide"),
         pytest.param(["docs/sse/01-clients.md"], {"static"}, id="nested-guide"),
         pytest.param(
-            ["CHANGELOG.md", "examples/sse/README.md", "LICENSE"],
+            ["CHANGELOG.md", "LICENSE"],
             set(),
             id="unchecked-docs",
         ),

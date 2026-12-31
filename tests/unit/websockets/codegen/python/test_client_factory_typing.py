@@ -12,7 +12,7 @@ def test_generated_backends_and_differently_named_custom_factories_are_typed(
 ) -> None:
     source = (
         Path(__file__).parents[5]
-        / "examples/websockets/generated_clients/contracts/openrpc.json"
+        / "tests/fixtures/socket_apps/generated_clients/contracts/openrpc.json"
     )
     write_python_runtime(
         json.loads(source.read_text("utf-8")),

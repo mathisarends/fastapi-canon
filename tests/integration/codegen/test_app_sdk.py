@@ -12,8 +12,6 @@ from starlette.responses import RedirectResponse, Response
 from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocket
 
-from examples.canonical_errors.app import create_app
-from examples.websockets.generated_clients.automation import app as automation
 from fastapi_canon import export_contracts
 from fastapi_canon.codegen import (
     ClientNameError,
@@ -36,7 +34,9 @@ from tests.fixtures.app_sdk_webrtc import app as video_app
 from tests.fixtures.http_downloads import app as recordings
 from tests.fixtures.http_retries import app as retry_app
 from tests.fixtures.http_statuses import app as reports
+from tests.fixtures.projects.app import create_app
 from tests.fixtures.server import serve
+from tests.fixtures.socket_apps.generated_clients.automation import app as automation
 
 _ROOT = Path(__file__).parents[3]
 _STRING = {"type": "string"}
@@ -153,7 +153,7 @@ async def test_typescript_operation_problems_from_saved_contracts(
     config = _project(tmp_path)
     config.write_text(
         config.read_text(encoding="utf-8").replace(
-            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.projects.app:create_app",
             "tests.fixtures.app_sdk_problems:app",
         ),
         encoding="utf-8",
@@ -176,7 +176,7 @@ async def test_typescript_converts_only_declared_fields_across_transports(
     config = _project(tmp_path)
     config.write_text(
         config.read_text(encoding="utf-8").replace(
-            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.projects.app:create_app",
             "tests.fixtures.app_sdk_fields:app",
         ),
         encoding="utf-8",
@@ -207,7 +207,7 @@ def test_websocket_only_sdk_exports_ids_from_inline_results(tmp_path: Path) -> N
     config = _project(tmp_path, 'transports = ["websocket"]')
     config.write_text(
         config.read_text().replace(
-            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.projects.app:create_app",
             "tests.fixtures.app_sdk_ids:only",
         )
     )
@@ -576,7 +576,7 @@ async def test_application_sdk_combines_live_transports_and_owns_their_lifetime(
 async def test_http_statuses_share_the_blank_problem_type(tmp_path: Path) -> None:
     config = _project(tmp_path)
     text = config.read_text(encoding="utf-8")
-    source = "examples.canonical_errors.app:create_app"
+    source = "tests.fixtures.projects.app:create_app"
     config.write_text(
         text.replace(source, "tests.fixtures.http_statuses:app"), encoding="utf-8"
     )
@@ -592,7 +592,7 @@ async def test_http_statuses_share_the_blank_problem_type(tmp_path: Path) -> Non
 @pytest.mark.asyncio
 async def test_null_results_are_void_on_every_transport(tmp_path: Path) -> None:
     config = _project(tmp_path)
-    source = "examples.canonical_errors.app:create_app"
+    source = "tests.fixtures.projects.app:create_app"
     config.write_text(
         config.read_text("utf-8").replace(source, "tests.fixtures.app_sdk_empty:app"),
         encoding="utf-8",
@@ -615,8 +615,8 @@ async def test_message_streams_and_dedicated_sockets_share_client_lifetime(
     config = _project(tmp_path)
     config.write_text(
         config.read_text(encoding="utf-8").replace(
-            "examples.canonical_errors.app:create_app",
-            "examples.websockets.generated_clients.automation:app",
+            "tests.fixtures.projects.app:create_app",
+            "tests.fixtures.socket_apps.generated_clients.automation:app",
         ),
         encoding="utf-8",
     )
@@ -652,7 +652,7 @@ async def test_socket_only_sdk_opens_one_connection_per_call(
     config = _project(tmp_path)
     config.write_text(
         config.read_text(encoding="utf-8").replace(
-            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.projects.app:create_app",
             f"tests.fixtures.app_sdk_sockets:{target}",
         ),
         encoding="utf-8",
@@ -677,7 +677,7 @@ async def test_url_variables_are_typed_and_sent_like_http_parameters(
     config = _project(tmp_path)
     config.write_text(
         config.read_text(encoding="utf-8").replace(
-            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.projects.app:create_app",
             "tests.fixtures.app_sdk_variables:app",
         ),
         encoding="utf-8",
@@ -699,7 +699,7 @@ async def test_typed_binding_works_in_app_sdk_and_offline(tmp_path: Path) -> Non
     )
     config.write_text(
         config.read_text(encoding="utf-8").replace(
-            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.projects.app:create_app",
             "tests.fixtures.app_sdk_bindings:app",
         ),
         encoding="utf-8",
@@ -740,8 +740,8 @@ def test_session_operations_stay_in_their_namespace(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("transport", "app"),
     [
-        ("websocket", "examples.canonical_errors.app:create_app"),
-        ("sse", "examples.canonical_errors.app:create_app"),
+        ("websocket", "tests.fixtures.projects.app:create_app"),
+        ("sse", "tests.fixtures.projects.app:create_app"),
     ],
 )
 def test_selected_transport_builds_without_unused_http_calls(
@@ -759,7 +759,7 @@ def test_webrtc_only_client_preserves_signaling_scheme(tmp_path: Path) -> None:
 def _build_selected_transport(tmp_path: Path, transport: str, app: str) -> None:
     config = _project(tmp_path, f'transports = ["{transport}"]')
     config.write_text(
-        config.read_text().replace("examples.canonical_errors.app:create_app", app)
+        config.read_text().replace("tests.fixtures.projects.app:create_app", app)
     )
     generate(load_config(config))
     runtime = tmp_path / "sdk/src/transport"
@@ -774,7 +774,7 @@ def test_discriminated_members_require_their_tag(tmp_path: Path) -> None:
     config = _project(tmp_path)
     config.write_text(
         config.read_text(encoding="utf-8").replace(
-            "examples.canonical_errors.app:create_app", "tests.fixtures.app_sdk:app"
+            "tests.fixtures.projects.app:create_app", "tests.fixtures.app_sdk:app"
         ),
         encoding="utf-8",
     )
@@ -994,7 +994,7 @@ def _project(root: Path, options: str = "") -> Path:
     (root / "contracts").mkdir()
     path = root / "fastapi-canon.toml"
     path.write_text(
-        '[codegen]\nversion=2\napp="examples.canonical_errors.app:create_app"\n'
+        '[codegen]\nversion=2\napp="tests.fixtures.projects.app:create_app"\n'
         '[codegen.targets.sdk]\ngenerator="app-sdk"\noutput="sdk"\npackage-name="@example/api"\n'
         f"{options}\n[codegen.targets.sdk.operation-names]\n",
         encoding="utf-8",
@@ -1026,7 +1026,7 @@ def test_viewer_rejects_duplicate_typescript_parameters(tmp_path: Path) -> None:
     config = _project(tmp_path)
     config.write_text(
         config.read_text(encoding="utf-8").replace(
-            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.projects.app:create_app",
             "tests.fixtures.app_sdk_webrtc:app",
         ),
         encoding="utf-8",
@@ -1045,7 +1045,7 @@ async def test_generated_viewer_paths_options_and_cancellation(tmp_path: Path) -
     config = _project(tmp_path)
     config.write_text(
         config.read_text(encoding="utf-8").replace(
-            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.projects.app:create_app",
             "tests.fixtures.app_sdk_webrtc:app",
         ),
         encoding="utf-8",
@@ -1069,7 +1069,7 @@ def _sessions_project(root: Path) -> Path:
     )
     config.write_text(
         config.read_text(encoding="utf-8").replace(
-            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.projects.app:create_app",
             "tests.fixtures.app_sdk_sessions:app",
         ),
         encoding="utf-8",
@@ -1337,7 +1337,7 @@ def test_untagged_unions_select_the_variant_that_fits(tmp_path: Path) -> None:
     config = _project(tmp_path)
     config.write_text(
         config.read_text(encoding="utf-8").replace(
-            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.projects.app:create_app",
             "tests.fixtures.app_sdk_unions:app",
         ),
         encoding="utf-8",
@@ -1354,7 +1354,7 @@ def test_websocket_namespaces_can_match_typescript_builtins_and_index(
     config = _project(tmp_path)
     config.write_text(
         config.read_text().replace(
-            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.projects.app:create_app",
             "tests.fixtures.app_sdk_names:app",
         )
     )
@@ -1382,7 +1382,7 @@ def test_viewer_exports_cannot_shadow_models(tmp_path: Path, model: str) -> None
     config = _project(tmp_path)
     config.write_text(
         config.read_text().replace(
-            "examples.canonical_errors.app:create_app",
+            "tests.fixtures.projects.app:create_app",
             "tests.fixtures.app_sdk_webrtc:app",
         )
     )

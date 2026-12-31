@@ -43,6 +43,18 @@ from fastapi_canon.websockets import Disconnect
 from fastapi_canon.websockets.testing import HandshakeRejected
 from tests.fixtures.server import serve
 from tests.fixtures.webrtc import Viewer
+from tests.fixtures.webrtc_browser.app import app as tracker_app
+
+
+def test_tracker_pairs_the_browser_with_its_source() -> None:
+    origin = "http://127.0.0.1:8000"
+    with TestClient(tracker_app, base_url=origin, headers={"origin": origin}) as client:
+        assert client.get("/").headers["content-type"].startswith("text/html")
+        with client.websocket_connect("ws://127.0.0.1:8000/source") as source:
+            ticket = source.receive_json()
+            assert ticket.startswith("/watch/")
+            with client.websocket_connect("ws://127.0.0.1:8000" + ticket) as viewer:
+                assert viewer.receive_json()["type"] == "session"
 
 
 @dataclass(frozen=True, slots=True)

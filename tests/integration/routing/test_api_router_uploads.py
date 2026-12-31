@@ -2,8 +2,8 @@ import asyncio
 
 from httpx import ASGITransport, AsyncClient
 
-from examples.uploads.app import create_app
 from fastapi_canon.openapi import export_openapi
+from tests.fixtures.uploads import create_app
 
 
 async def test_single_and_repeated_uploads_preserve_fields_and_download_bytes() -> None:

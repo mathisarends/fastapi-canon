@@ -425,10 +425,10 @@ def test_sdk_ownership_removes_stale_files_and_preserves_handwritten_files(
 
 
 def _write_project(root: Path) -> None:
-    example = Path(__file__).parents[3] / "examples/canonical_errors"
+    project = Path(__file__).parents[3] / "tests/fixtures/projects"
     (root / "application.py").write_text(
         "print('private app output')\n"
-        + (example / "app.py").read_text(encoding="utf-8"),
+        + (project / "app.py").read_text(encoding="utf-8"),
         encoding="utf-8",
     )
     (root / "fastapi-canon.toml").write_text(

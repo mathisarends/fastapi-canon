@@ -12,10 +12,10 @@ import httpx
 import pytest
 from pydantic import ValidationError
 
-from examples.sse.agent_runs.generated_python import Client, RunRequest
 from fastapi_canon.codegen.openapi import export_schema
 from fastapi_canon.sse.codegen import build_ir, generate_python
 from tests.fixtures.sse import generated_python as fixture
+from tests.fixtures.sse.agent_runs.generated_python import Client, RunRequest
 from tests.fixtures.sse.integration_app import app
 from tests.unit.sse.codegen.helpers import load_package, typescript_sdk
 

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ApiError, createClient, HttpError, isHttpError, ProblemError, problemFrom, ProtocolError, TransportError } from "../../../examples/sse/agent_runs/generated/src/index.js";
-import { closeErrorCode } from "../../../examples/sse/agent_runs/generated/src/transport/problem.js";
-import { consumeWithErrors, decodeValidationError } from "../../../examples/sse/agent_runs/errors.js";
+import { ApiError, createClient, HttpError, isHttpError, ProblemError, problemFrom, ProtocolError, TransportError } from "../../fixtures/sse/agent_runs/generated/src/index.js";
+import { closeErrorCode } from "../../fixtures/sse/agent_runs/generated/src/transport/problem.js";
+import { consumeWithErrors, decodeValidationError } from "../../fixtures/sse/agent_runs/errors.js";
 
 type MissingProblem = {
   code: "missing";

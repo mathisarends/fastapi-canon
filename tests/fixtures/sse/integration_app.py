@@ -6,8 +6,8 @@ from fastapi import APIRouter, Depends, FastAPI, Header, Query
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
-from examples.sse.agent_runs import router as runs_router
 from fastapi_canon import Application, ErrorOptions
+from tests.fixtures.sse.agent_runs import router as runs_router
 from tests.fixtures.sse.models_app import router as models_router, updates
 
 lifecycles: dict[str, list[str]] = {}

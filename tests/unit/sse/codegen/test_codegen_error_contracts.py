@@ -9,15 +9,15 @@ from fastapi.responses import JSONResponse
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel, ConfigDict, TypeAdapter, ValidationError
 
-from examples.sse.agent_runs.errors import consume_with_errors
-from examples.sse.agent_runs.generated_python import (
+from fastapi_canon.codegen.openapi import ContractError, export_schema
+from fastapi_canon.sse.codegen import build_ir, generate_python, generate_typescript
+from tests.fixtures.sse.agent_runs.errors import consume_with_errors
+from tests.fixtures.sse.agent_runs.generated_python import (
     Client,
     HttpError,
     ProblemError,
     ProtocolError,
 )
-from fastapi_canon.codegen.openapi import ContractError, export_schema
-from fastapi_canon.sse.codegen import build_ir, generate_python, generate_typescript
 from tests.unit.sse.codegen.helpers import event_document, load_package
 
 

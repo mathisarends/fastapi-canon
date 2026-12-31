@@ -10,10 +10,10 @@ from time import perf_counter
 _ROOT = Path(__file__).resolve().parents[1]
 _REFERENCE = _ROOT / "reference-service"
 _CLIENT_PROJECTS = (
-    "examples/sse/agent_runs",
-    "examples/websockets/generated_clients",
-    "examples/websockets/socket_protocol",
-    "examples/websockets/typed_socket",
+    "tests/fixtures/sse/agent_runs",
+    "tests/fixtures/socket_apps/generated_clients",
+    "tests/fixtures/socket_apps/socket_protocol",
+    "tests/fixtures/socket_apps/typed_socket",
     "tests/fixtures/sse",
 )
 
@@ -146,17 +146,17 @@ class _RunCheck:
 
 
 def _check_types(runner: _RunCheck) -> None:
-    example = "examples/canonical_errors/fastapi-canon.toml"
+    project = "tests/fixtures/projects/fastapi-canon.toml"
     runner(
         _ROOT,
         "-m",
         "fastapi_canon",
         "generate",
         "--config",
-        example,
+        project,
         "--offline",
     )
-    runner(_ROOT, "-m", "fastapi_canon", "generate", "--config", example, "--check")
+    runner(_ROOT, "-m", "fastapi_canon", "generate", "--config", project, "--check")
     runner(_ROOT, "-m", "mypy")
     runner(
         _ROOT,

@@ -29,12 +29,12 @@ uv run --frozen python scripts/check.py test --parallel-tests
 ## Regenerate clients
 
 ```console
-uv run --frozen fastapi-canon generate --config examples/websockets/typed_socket/fastapi-canon.toml
+uv run --frozen fastapi-canon generate --config tests/fixtures/socket_apps/typed_socket/fastapi-canon.toml
 uv run --frozen python scripts/check.py clients
 ```
 
 Repeat the first command for `generated_clients`, `socket_protocol`,
-`examples/sse/agent_runs` and `tests/fixtures/sse`. If generated code changed, tell users
+`tests/fixtures/sse/agent_runs` and `tests/fixtures/sse`. If generated code changed, tell users
 to regenerate in the changelog.
 
 ## Pull request checks
@@ -45,7 +45,7 @@ to regenerate in the changelog.
 | Other Markdown, license | Documentation |
 | Python tests | Architecture, lint, types and Python |
 | Generators, generated SSE fixtures, Node manifests | The same plus clients |
-| Library and example code | The same plus PostgreSQL and telemetry |
+| Library and reference service | The same plus PostgreSQL and telemetry |
 | Python dependencies, release manifests | The same plus minimum dependencies and wheels |
 | CI, other shared fixtures, other paths | Full matrix |
 

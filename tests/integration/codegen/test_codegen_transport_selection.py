@@ -226,8 +226,8 @@ def test_python_target_embeds_custom_socket_bindings(tmp_path: Path) -> None:
         _project(
             tmp_path,
             "python",
-            'transports = ["websocket"]\nbindings = ["examples.websockets.socket_protocol.calc_binding:BINDING"]',
-            app="examples.websockets.socket_protocol.calculator:app",
+            'transports = ["websocket"]\nbindings = ["tests.fixtures.socket_apps.socket_protocol.calc_binding:BINDING"]',
+            app="tests.fixtures.socket_apps.socket_protocol.calculator:app",
         )
     )
     generate(config)
@@ -283,7 +283,7 @@ def test_typescript_client_name_cannot_hide_event_exports(
         tmp_path,
         "typescript",
         'transports = ["sse"]',
-        app="examples.sse.agent_runs:app",
+        app="tests.fixtures.sse.agent_runs:app",
     )
     path.write_text(path.read_text().replace("ProjectsClient", name))
     with pytest.raises(ClientNameError, match=name):
@@ -327,7 +327,7 @@ def _project(
     language: str,
     options: str,
     *,
-    app: str = "examples.canonical_errors.app:create_app",
+    app: str = "tests.fixtures.projects.app:create_app",
 ) -> Path:
     config = root / "fastapi-canon.toml"
     package = (

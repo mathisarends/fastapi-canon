@@ -2,7 +2,7 @@
 
 from typing import assert_never, assert_type
 
-from examples.sse.agent_runs.generated_python import Client, RunEventType
+from tests.fixtures.sse.agent_runs.generated_python import Client, RunEventType
 from tests.fixtures.sse.generated_python import Client as FixtureClient, Event
 from tests.fixtures.sse.generated_python.runs import RunFailed, RunUpdate, TokenDelta
 

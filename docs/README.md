@@ -38,5 +38,5 @@ New here? Start with the [quickstart](01-quickstart.md).
 - [Import paths](21-public-api.md)
 - [WebSocket details](websockets)
 - [SSE details](sse)
-- [Runnable examples](../examples/README.md)
+- [Reference service](../reference-service/README.md)
 - [Work on Canon](contributing/development.md)

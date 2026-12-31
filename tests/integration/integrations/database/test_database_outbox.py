@@ -10,15 +10,15 @@ from httpx import ASGITransport, AsyncClient
 from sqlalchemy import URL, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from examples.database.outbox import (
+from fastapi_canon import Application, Feature
+from fastapi_canon.integrations import Database
+from tests.fixtures.database.outbox import (
     ProjectServices,
     metadata,
     next_deletion,
     projects,
 )
-from examples.database.projects import DeleteProject, ProjectDeleted, create_app
-from fastapi_canon import Application, Feature
-from fastapi_canon.integrations import Database
+from tests.fixtures.database.projects import DeleteProject, ProjectDeleted, create_app
 
 
 @pytest.fixture

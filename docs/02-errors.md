@@ -249,8 +249,6 @@ assert problem.code == mapping.code
 assert problem.type == catalog.type_uri_for(mapping)
 ```
 
-Runnable: [`examples/canonical_errors`](../examples/canonical_errors/app.py)
-
 ---
 
 Previous: [1. Quickstart](01-quickstart.md) · [Docs](README.md) · Next: [3. Streaming](03-streaming.md)

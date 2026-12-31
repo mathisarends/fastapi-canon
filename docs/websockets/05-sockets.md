@@ -54,8 +54,6 @@ await socket.send({ value: 41 });
 const response = await socket.receive(); // Pong
 ```
 
-Runnable: [typed socket example](../../examples/websockets/typed_socket/README.md)
-
 ## Typed sockets
 
 The handler owns the loop and sends at any time:
@@ -228,8 +226,7 @@ bindings = ["calc_binding:BINDING"]
 | Python | `AbstractAsyncContextManager[Socket]` | `AbstractAsyncContextManager[session]` |
 | TypeScript | The opened `Socket` | The session or a promise of it |
 
-`context.schemas()` reads the protocol's schemas. Runnable:
-[socket protocol example](../../examples/websockets/socket_protocol/README.md)
+`context.schemas()` reads the protocol's schemas.
 
 ### Configure a TypeScript session
 

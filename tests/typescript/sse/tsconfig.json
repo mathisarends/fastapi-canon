@@ -20,9 +20,8 @@
   },
   "include": [
     "*.ts",
-    "../../../examples/sse/agent_runs/generated/**/*.ts",
-    "../../../examples/sse/agent_runs/consume.ts",
-    "../../../examples/sse/agent_runs/errors.ts",
+    "../../fixtures/sse/agent_runs/generated/**/*.ts",
+    "../../fixtures/sse/agent_runs/errors.ts",
     "../../fixtures/sse/generated/**/*.ts"
   ]
 }
