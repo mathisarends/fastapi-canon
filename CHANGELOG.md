@@ -6,6 +6,10 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Rename any `fastapi_canon.commands` entry point named `rules` and update its
+invocations. To keep CI source-only, run `check structure` and `check errors`
+explicitly when the configuration also defines `[checks.composition]`.
+
 Import built-ins from `fastapi_canon.integrations.<name>`. Use `database`,
 `logging` (including helpers from `fastapi_canon.logging`), `opentelemetry`,
 `mcp`, `webrtc` or `settings`. Move custom integration imports from
@@ -81,6 +85,11 @@ Bearer(scheme_name="DeviceToken", description="Authenticates registered devices.
 ```
 
 ### Added
+
+Use [`fastapi-canon check structure`](docs/25-structure.md) to check conventions
+without importing application code. Choose rules or groups with `select`, exclude
+them with `ignore` and list them with `fastapi-canon rules`. Bare `fastapi-canon check`
+runs the configured check sections.
 
 Set HTTP and job levels independently with [`RequestLogging` and `JobLogging`](docs/16-logging.md#http-and-job-levels).
 Slow 4xx and 5xx responses use the higher of the status and slow levels.

@@ -399,6 +399,8 @@ application = Application("tasks", integrations=[Audit()])
 fastapi-canon serve --app module:app --port 8000
 fastapi-canon worker --app module:worker
 fastapi-canon inspect --app module:app
+fastapi-canon rules
+fastapi-canon check structure src --select ALL
 fastapi-canon check composition --app module:app
 fastapi-canon check errors src
 fastapi-canon explain CAN003
@@ -410,11 +412,11 @@ fastapi-canon skill install
 
 | `serve` option | Effect |
 | --- | --- |
-| `--reload` | Restarts on changes below the project directory |
+| `--reload` | Restarts on project changes |
 | `--ws-ping-interval 5`, `--ws-ping-timeout 5` | Seconds between WebSocket pings and for the pong |
 | `--timeout-graceful-shutdown 35` | Seconds to wait for open connections on shutdown |
 
-Run a command from your own entry point:
+### Custom entry point
 
 ```python
 from fastapi_canon.cli import main

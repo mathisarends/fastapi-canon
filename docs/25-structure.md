@@ -1,0 +1,156 @@
+# 25. Check feature structure
+
+All structure rules start off. Check a single convention without importing the app.
+
+```console
+fastapi-canon rules
+fastapi-canon explain naming/router-name
+fastapi-canon check structure src --select naming/router-name --fail-on warning
+fastapi-canon check structure src --select ALL --ignore layout/empty-layer
+```
+
+```text
+src/app/features/jobs/presentation/router.py:3: naming/router-name [warning] Rename 'job_router' to 'router' and update imports.
+```
+
+## Select rules
+
+```toml
+# fastapi-canon.toml
+[checks.structure]
+select = ["architecture", "layout", "naming"]
+ignore = ["layout/empty-layer"]
+```
+
+Choose individual rules or mix them with groups. `ignore` always wins.
+
+```toml
+[checks.structure]
+select = [
+    "naming/router-name",
+    "naming/feature-name",
+    "layout/router-location",
+]
+```
+
+Use `ALL` to select every rule at its default severity.
+
+```toml
+[checks.structure]
+select = ["ALL"]
+```
+
+## Customize selected rules
+
+Rule settings override group settings. Neither enables a rule. Use `fail-on` to make warnings fail CI.
+
+```toml
+[checks.structure]
+select = ["ALL"]
+ignore = ["naming/feature-name"]
+roots = ["src"]
+features = ["app.features"]
+fail-on = "warning"
+
+[checks.structure.rules]
+architecture = "error"
+naming = "warning"
+"naming/router-name" = { severity = "error", name = "router" }
+"layout/generic-module" = { severity = "note", names = ["utils", "helpers"] }
+
+[checks.structure.layout]
+presentation = "api"
+infrastructure = "infra"
+
+[[checks.structure.per-file-ignores]]
+rules = ["layout/router-location"]
+paths = ["src/app/features/legacy/**"]
+reason = "External callers import the router from legacy.routes."
+```
+
+| Group | Checks |
+| --- | --- |
+| `naming` | Sole module-level router, feature and background group, repeated module names |
+| `layout` | Feature entry point, layers, declaration locations, empty layers and module/package conflicts |
+| `architecture` | Layer imports, framework boundaries, public feature imports and cycles |
+| `routing` | Inline contracts, router choice, result annotations and bare 204 responses |
+| `errors` | Exception and mapping locations, unreferenced mappings and undocumented HTTP exceptions |
+| `injection` | Service construction, service dependencies and forwarding providers |
+| `redundancy` | Repeated gates, mappings and derived HTTP defaults |
+| `composition` | Registration of features, routers, providers, [`Tables(...)`](09-database.md) and background groups |
+
+Use `[tool.fastapi-canon.checks.structure]` in `pyproject.toml`. Paths start at the configuration
+directory. Without `roots`, Canon checks `src/` if present, otherwise the configuration directory.
+In `per-file-ignores`, `*` matches within one path segment and `**` spans directories.
+
+## Grow a feature
+
+Default layout under `features/<name>/`. Only `feature.py` is required. Set `features` to
+choose other parent packages. Each layer name can be changed under `checks.structure.layout`.
+
+```text
+jobs/
+  feature.py
+  domain/             entities.py, repository.py, errors.py
+  application/        service.py, ports.py, errors.py
+  infrastructure/     provider.py, repository.py, models.py
+  presentation/       router.py, schemas.py, mapper.py, gates.py, errors.py, background.py
+```
+
+Keep related services together or replace `service.py` with `services/`.
+
+```python
+# application/services/scheduling.py
+class SchedulingService: ...
+
+
+# application/services/execution.py
+class ExecutionService: ...
+
+
+# application/__init__.py
+from .services.execution import ExecutionService
+from .services.scheduling import SchedulingService
+
+__all__ = ["ExecutionService", "SchedulingService"]
+```
+
+Use `routers/`, `providers/`, `repositories/`, `mappers/` and `backgrounds/` for split modules.
+Plural filenames keep their spelling. Alias routers when composing them.
+
+```python
+# feature.py
+from fastapi_canon import Feature
+
+from .presentation.routers.admin import router as admin
+from .presentation.routers.public import router as public
+
+feature = Feature(name="jobs", routers=[admin, public])
+```
+
+```python
+from app.features.jobs.feature import feature as jobs
+from fastapi_canon import Application
+
+app = Application(features=[jobs])
+```
+
+## Run in CI
+
+```console
+fastapi-canon check structure --config fastapi-canon.toml --format json --require-complete
+fastapi-canon check
+```
+
+| Option | Effect |
+| --- | --- |
+| `--select` | Replace the configured selection. Repeat or separate names with commas. |
+| `--ignore` | Exclude additional groups or rules. Repeat or separate names with commas. |
+| `--config` | Repeat for separate applications. Positional import roots replace configuration. |
+| `--fail-on` | Exit 1 from `error` (default), `warning` or `note`. Unused active per-file ignores also fail. |
+| `--require-complete` | Fail on an empty scan or unresolved registration lists |
+| `--format json` | Reports include `diagnostics`, `incomplete` and `stale`. Invalid inputs exit 2. |
+
+Bare `check` runs explicitly configured sections. Only [composition](23-checks-and-diagnostics.md)
+imports the app. Use it to verify installation and injection. Static checks follow module-level
+declarations and literal registration lists. Factories and runtime mutations can escape detection.

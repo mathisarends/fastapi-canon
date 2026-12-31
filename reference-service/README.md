@@ -5,6 +5,7 @@ The [tasks API](src/app/main.py) uses SQLite and bearer tokens. Run from the rep
 ```console
 uv sync --frozen --all-groups
 cd reference-service
+uv run --frozen --project .. fastapi-canon check structure --require-complete
 uv run --frozen --project .. python -m pytest -q
 uv run --frozen --project .. alembic upgrade head
 uv run --frozen --project .. uvicorn app.main:app --reload

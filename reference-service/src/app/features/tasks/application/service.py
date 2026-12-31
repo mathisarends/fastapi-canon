@@ -3,9 +3,7 @@ from uuid import UUID
 from app.application import CurrentUser
 from app.features.tasks.domain import Task, TaskRepository
 
-
-class TaskNotFound(Exception):
-    pass
+from .errors import TaskNotFound
 
 
 class TaskService:

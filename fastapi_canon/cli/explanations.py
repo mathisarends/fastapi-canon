@@ -4,6 +4,8 @@ import sys
 from collections.abc import Sequence
 from dataclasses import asdict, dataclass
 
+from fastapi_canon.checks.rules import RULES
+
 
 @dataclass(frozen=True, slots=True)
 class _Explanation:
@@ -684,9 +686,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
             "arguments. Application-defined codes use their own CheckIssue hint."
         ),
     )
-    parser.add_argument(
-        "code", help="Diagnostic code or migration ID from the changelog"
-    )
+    parser.add_argument("code", help="Diagnostic code, structure rule or migration ID")
     parser.add_argument(
         "--format",
         choices=("text", "json"),
@@ -695,6 +695,13 @@ def main(arguments: Sequence[str] | None = None) -> int:
     )
     args = parser.parse_args(arguments)
     explanation = _EXPLANATIONS.get(args.code)
+    if rule := RULES.get(args.code):
+        explanation = _Explanation(
+            f"{rule.group.title()} convention. Default severity: {rule.severity}.",
+            rule.example,
+            rule.repair,
+            _DOCS + "25-structure.md",
+        )
     if explanation is None:
         message = (
             f"Unknown built-in diagnostic code {args.code!r}; use fastapi-canon "
