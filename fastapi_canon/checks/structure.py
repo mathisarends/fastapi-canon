@@ -10,6 +10,7 @@ from .inventory import Module, Problem
 from .layout import check_layout, check_packages
 from .options import THRESHOLDS, Threshold
 from .policy import FileIgnore, Policy
+from .presets import check_error_presets
 from .registration import Registrations
 from .rules import RULES
 from .source import SourceIndex
@@ -105,8 +106,7 @@ def _problems(
         yield from registrations.incomplete
     for module in modules:
         items = declarations[module.name]
-        if "settings" in groups:
-            yield from _check_settings(module)
+        yield from _check_module_rules(module, levels)
         if groups.intersection({"layout", "naming", "errors"}):
             yield from check_layout(module, items)
         if groups.intersection(
@@ -115,6 +115,15 @@ def _problems(
             yield from check_handlers(module, items)
         if registrations_enabled:
             yield from registrations.missing(module, items)
+
+
+def _check_module_rules(
+    module: Module, levels: Mapping[str, Threshold]
+) -> Iterator[Problem]:
+    if "errors/prefer-error-preset" in levels:
+        yield from check_error_presets(module)
+    if "settings/prefer-canon-settings" in levels:
+        yield from _check_settings(module)
 
 
 def _check_settings(module: Module) -> Iterator[Problem]:

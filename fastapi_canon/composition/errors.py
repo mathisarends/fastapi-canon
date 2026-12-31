@@ -1,7 +1,6 @@
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Sequence
 
 from fastapi import APIRouter
-from starlette.types import ExceptionHandler
 
 from fastapi_canon.error import ErrorDeclaration
 from fastapi_canon.error.contributions import error_registries
@@ -31,29 +30,6 @@ def declared_errors(
         return normalize_raises(errors, parameter=f"{owner} raises")
     except ErrorConfigurationError as error:
         raise FeatureConfigurationError(str(error)) from error
-
-
-def exception_handler_map(
-    handlers: Mapping[type[Exception], ExceptionHandler] | None, *, owner: str
-) -> Mapping[type[Exception], ExceptionHandler]:
-    raw_handlers: object = handlers
-    if raw_handlers is None:
-        return _HandlerMap({})
-    if not isinstance(raw_handlers, Mapping):
-        raise FeatureConfigurationError(
-            f"{owner} exception_handlers must be a mapping of "
-            "exception classes to handlers"
-        )
-    normalized: dict[type[Exception], ExceptionHandler] = {}
-    for key, handler in raw_handlers.items():
-        exception = _handled_exception(key, owner=owner)
-        if not callable(handler):
-            raise FeatureConfigurationError(
-                f"{owner} exception handler for "
-                f"{exception.__qualname__} must be callable"
-            )
-        normalized[exception] = handler
-    return _HandlerMap(normalized)
 
 
 def feature_error_registry(
@@ -137,33 +113,3 @@ def merge_errors(
         feature_names = ", ".join(repr(feature_name) for feature_name, _ in registries)
         msg = f"error catalogs from features {feature_names} are incompatible: {error}"
         raise FeatureConfigurationError(msg) from error
-
-
-def _handled_exception(exception: object, *, owner: str) -> type[Exception]:
-    if not isinstance(exception, type) or not issubclass(exception, Exception):
-        raise FeatureConfigurationError(
-            f"{owner} exception_handlers keys must be Exception subclasses"
-        )
-    return exception
-
-
-class _HandlerMap(Mapping[type[Exception], ExceptionHandler]):
-    __slots__ = ("_handlers",)
-
-    def __init__(self, handlers: dict[type[Exception], ExceptionHandler]) -> None:
-        self._handlers = dict(handlers)
-
-    def __getitem__(self, key: type[Exception]) -> ExceptionHandler:
-        return self._handlers[key]
-
-    def __iter__(self) -> Iterator[type[Exception]]:
-        return iter(self._handlers)
-
-    def __len__(self) -> int:
-        return len(self._handlers)
-
-    def __hash__(self) -> int:
-        return hash(tuple(self._handlers.items()))
-
-    def __repr__(self) -> str:
-        return repr(self._handlers)

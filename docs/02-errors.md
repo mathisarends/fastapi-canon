@@ -52,12 +52,8 @@ Clients receive [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html) Problem 
 Exception messages stay private. To describe one occurrence, pass a function:
 
 ```python
-from fastapi_canon import Error
-
-NOT_FOUND = Error(
-    error=ProjectMissing,
-    status=404,
-    code="project_missing",
+NOT_FOUND = NotFound(
+    ProjectMissing,
     detail=lambda error: f"Project {error.project_id} does not exist.",
 )
 ```
@@ -109,9 +105,12 @@ from fastapi_canon.error import Unauthenticated
 LOGIN_REQUIRED = Unauthenticated(LoginRequired, headers={"WWW-Authenticate": "Bearer"})
 ```
 
-Use `Error` for full control:
+Use `Error` for custom statuses, `type=` or `openapi_headers=`.
 
 ```python
+from fastapi_canon import Error
+
+
 class RetryFields(BaseModel):
     retry_after: int
 
@@ -192,8 +191,14 @@ Opt out on `ErrorOptions`:
 | `include_http_exceptions` | FastAPI's `HTTPException` response |
 | `include_unhandled_errors` | No handler for `Exception` |
 
-Document an `HTTPException` with `http_statuses=[401, 403]` on a router or operation. For
-your own format, use `Feature(exception_handlers={LegacyFailure: legacy_response})`.
+Document an `HTTPException` with `http_statuses=[401, 403]` on a router or operation.
+
+FastAPI exception handlers do not suppress [CAN002](07-error-checking.md#findings-and-ci).
+
+```python
+app.add_exception_handler(LegacyFailure, legacy_response)
+application.build(app)
+```
 
 ## Built-in errors
 

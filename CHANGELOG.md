@@ -6,6 +6,12 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Remove `exception_handlers=` from `Feature`. Define an [error mapping](docs/02-errors.md)
+such as `BUSY = Unavailable(Busy)` and declare `raises=[BUSY]` on affected routes.
+To preserve a custom response, call `app.add_exception_handler(Busy, busy)`
+before `application.build(app)` instead. Remove references to the `handlers`
+check and `canon.handlers.E001` from CI.
+
 With `ALL` in `check structure`, install `fastapi-canon[settings]` and replace
 `pydantic_settings.BaseSettings` with `fastapi_canon.integrations.settings.Settings`
 as the base for application settings. Keep existing `SettingsConfigDict` options.
@@ -14,6 +20,12 @@ With `errors` or `ALL` in `check structure`, rename presentation mappings such a
 `NOT_FOUND_ERROR` to `NOT_FOUND`. Replace direct imports with `from . import errors`
 and use `raises=[errors.NOT_FOUND]`. Keep the published error code unchanged.
 
+The same selection includes `errors/prefer-error-preset`. Replace matching
+`Error` calls with presets from `fastapi_canon.error`. For example, use
+`NotFound(JobMissing, code="missing_job")` for 404 or `Conflict(JobTaken)`
+for 409. Keep published codes and omit `status=`. Keep `Error` for options
+such as `openapi_headers=` that presets do not support.
+
 When selecting `routing` or `ALL` in `check structure`, bind `mcp = router.mcp`
 and use `@mcp.tool()`, `@mcp.prompt()` and `@mcp.resource(uri)`. Check these
 handlers for missing annotations and repeated gates or errors.
@@ -21,6 +33,13 @@ handlers for missing annotations and repeated gates or errors.
 With `redundancy` or `ALL`, omit `response_class=` when it repeats the default.
 Omit `operation_id=` when it repeats the derived name, including on routers
 without a namespace. Keep IDs that intentionally pin public names.
+
+HTTP access logs now default to `ERROR` for completed 5xx responses. If Canon or
+the server already logs the exception, the access record uses at most `WARNING`,
+even with `server_error="ERROR"`. Remove that setting if you added it for 0.55.
+To alert on unhandled exceptions by level, watch `uvicorn.error` and
+`fastapi_canon.error.handlers`. To keep the previous default, set
+`Logging(requests=RequestLogging(server_error="INFO"))`.
 
 ## 0.55.0 - 2026-12-31
 

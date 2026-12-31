@@ -4,7 +4,8 @@ Declare the failures that clients should handle. Canon answers a failed call wit
 JSON-RPC error that carries the [`Error`](../02-errors.md) as a problem.
 
 ```python
-from fastapi_canon import Error, Inject, Router
+from fastapi_canon import Inject, Router
+from fastapi_canon.error import NotFound
 from pydantic import BaseModel
 
 
@@ -21,9 +22,7 @@ def task_ref(error: TaskNotFound) -> TaskRef:
     return TaskRef(task_id=error.task_id)
 
 
-task_not_found = Error(
-    error=TaskNotFound, status=404, code="task_not_found", extensions=task_ref
-)
+task_not_found = NotFound(TaskNotFound, extensions=task_ref)
 
 tasks = Router(namespace="tasks")
 
