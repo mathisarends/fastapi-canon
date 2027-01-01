@@ -146,7 +146,7 @@ def test_worker_mounts_no_feature_routes_and_keeps_the_error_catalog() -> None:
 
     shared = Feature(name="tasks", routers=[tasks], lifespan=feature_lifespan)
     application = Application(
-        "api",
+        name="api",
         prefix="/api",
         features=[shared],
         websocket=WebSocket("/ws"),

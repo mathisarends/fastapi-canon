@@ -31,7 +31,7 @@ integrations = [
     Database(url=settings.database_url, engine_options={"echo": settings.echo}),
 ]
 application = Application(
-    "referenced", features=[configuration], integrations=integrations
+    name="referenced", features=[configuration], integrations=integrations
 )
 worker = Worker(
     "referenced-worker", features=[configuration], integrations=integrations

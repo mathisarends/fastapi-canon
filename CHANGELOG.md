@@ -6,6 +6,14 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Pass the service identity to `Application` as keywords. Both
+`version=` and `environment=` need a `name=`. `Worker` still takes a name or a `Service`.
+
+| Replace | With |
+| --- | --- |
+| `Application("shop-api")` or `Application(service="shop-api")` | `Application(name="shop-api")` |
+| `Application(Service(name="shop-api", version="2.1"))` | `Application(name="shop-api", version="2.1")` |
+
 When reading `Feature.lifespan`,
 handle a tuple for lists of hooks alongside a single callable or `None`.
 Keep existing async context managers or remove `@asynccontextmanager` and
@@ -44,6 +52,11 @@ before you read fields of a declared problem. Rename generated models that colli
 `routing/pydantic-return-model` accepts subclasses of non-JSON responses such as
 `class CsvResponse(Response)`. Remove `per-file-ignores` entries that only covered
 them, because unused entries fail `check structure`.
+
+`injection/prefer-static-provider` also reports
+factories that pass dependencies by keyword, with generic types or to `module.Class`.
+Replace each reported method with the registration in the message. The rule covers
+Smelt's `dishka/redundant-provider`, so remove that rule and its pack.
 
 `check errors` now follows the gate in
 `Application(requires=...)` for HTTP, SSE and MCP

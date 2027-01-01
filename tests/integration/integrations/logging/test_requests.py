@@ -133,7 +133,7 @@ def test_warning_threshold_keeps_one_error_per_failure(
         level="WARNING", requests=RequestLogging(slow_ms=slow_ms, slow="ERROR")
     )
     app = Application(
-        "api",
+        name="api",
         errors=ErrorOptions(include_unhandled_errors=normalize),
         integrations=[logs],
     ).build(app)
@@ -219,7 +219,7 @@ def test_stream_and_http_report_distinct_outcomes(
 
     app = Application(
         features=[Feature(name="session", routers=[router])],
-        service="stream",
+        name="stream",
         integrations=[Logging()],
     ).build(FastAPI())
     with TestClient(app) as client:
@@ -317,7 +317,7 @@ def test_stream_failure_after_headers_is_aborted(
 
     ErrorRegistry(errors=[], type_base="https://example.test/problems").install(app)
     Application(
-        "stream",
+        name="stream",
         integrations=[config if config is not None else AccessLog()],
     ).build(app)
     with TestClient(app, raise_server_exceptions=False) as client:
