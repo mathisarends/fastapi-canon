@@ -13,7 +13,7 @@ def test_core_runtime_and_cli_help_work_without_optional_tools() -> None:
         class NoOptionalTools(MetaPathFinder):
             def find_spec(self, fullname, path=None, target=None):
                 if any(fullname == name or fullname.startswith(name + ".")
-                       for name in ("jinja2", "jsonschema", "opentelemetry", "sqlalchemy", "fastmcp", "mcp")):
+                       for name in ("jinja2", "jsonschema", "opentelemetry", "sqlalchemy", "fastmcp", "mcp", "structlog")):
                     raise ModuleNotFoundError("Extension deliberately unavailable", name=fullname)
 
         from fastapi import FastAPI

@@ -3,15 +3,17 @@ from __future__ import annotations
 import re
 from collections.abc import Mapping, Sequence
 from dataclasses import fields, is_dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from pydantic import BaseModel, SecretBytes, SecretStr
-from structlog.typing import EventDict, WrappedLogger
 
 from .literals import REDACTED, MaskKnownSecrets, SecretSource, supplied_secrets
 from .names import SecretNames
 from .text import TextMask
+
+if TYPE_CHECKING:
+    from structlog.typing import EventDict, WrappedLogger
 
 _MAX_DEPTH = 32
 _FLAG_TYPES = (bool, float, type(None))

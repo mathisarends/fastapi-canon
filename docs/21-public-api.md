@@ -325,7 +325,8 @@ print(__version__)
 
 | Extra | Adds |
 | --- | --- |
-| none | HTTP, SSE, WebSockets and structlog |
+| none | HTTP, SSE, WebSockets and `AccessLog()` |
+| `logging` | Structured logging with structlog |
 | `codegen` | Client generation |
 | `uploads` | Multipart forms |
 | `server` | Uvicorn for `fastapi-canon serve` and workers with routers |

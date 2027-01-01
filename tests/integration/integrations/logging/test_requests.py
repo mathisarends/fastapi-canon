@@ -471,21 +471,22 @@ async def test_uvicorn_owns_one_propagated_traceback(
     assert vars(records[0])["event"] == "http.request.completed"
 
 
-def test_request_logging_without_optional_telemetry_runtimes() -> None:
+def test_access_log_without_structlog_or_optional_telemetry_runtimes() -> None:
     script = textwrap.dedent("""
         import importlib.abc
         import sys
 
-        class NoTelemetry(importlib.abc.MetaPathFinder):
+        class NoOptionalLogging(importlib.abc.MetaPathFinder):
             def find_spec(self, fullname, path, target=None):
                 blocked = (
+                    'structlog',
                     'opentelemetry.sdk', 'opentelemetry.instrumentation',
                     'opentelemetry.exporter', 'fastapi_canon.integrations.opentelemetry',
                 )
                 if any(fullname == name or fullname.startswith(name + '.') for name in blocked):
                     raise ModuleNotFoundError(fullname)
 
-        sys.meta_path.insert(0, NoTelemetry())
+        sys.meta_path.insert(0, NoOptionalLogging())
         # Recent FastAPI requires the API, but Canon needs none of the optional
         # instrumentation, SDK or exporter packages to log a request.
         from fastapi import FastAPI

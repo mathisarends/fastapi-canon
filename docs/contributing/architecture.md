@@ -33,7 +33,7 @@ scripts/               Development, artifact and release commands
 | HTTP and OpenAPI adapters | Use values and the read-only `ErrorCatalog` |
 | FastAPI internals | Read only in `dependency_graph.py` and `traversal.py` |
 | Routing | Builds on HTTP adapters |
-| Logging | Values, Pydantic, structlog and optional OpenTelemetry only |
+| Logging | Values and Pydantic. Optional structlog and OpenTelemetry. |
 | Settings | Optional. Core imports work without Pydantic Settings. |
 | Dishka internals | Read provider declarations, registries and wrapper metadata only in `integrations/dishka.py` |
 | Composition | Owns installation, Dishka and lifecycle |
@@ -44,7 +44,7 @@ scripts/               Development, artifact and release commands
 | CLI | Adapts commands to the layers above |
 | Analysis | Standard library only, never imports the application |
 
-Core imports and CLI help must work without generator or telemetry packages.
+Core imports and CLI help must work without structlog, generator or telemetry packages.
 
 ## Tests
 

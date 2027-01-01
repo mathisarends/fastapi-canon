@@ -56,6 +56,7 @@ def _main() -> None:
         for extras in (
             "",
             "server",
+            "logging",
             "settings",
             "uploads",
             "otel",
@@ -109,6 +110,7 @@ def _main() -> None:
                 "fastapi-canon",
                 *(["--codegen"] if "codegen" in extras else []),
                 *(["--server"] if "server" in extras else []),
+                *(["--logging"] if "logging" in extras else []),
                 *(["--settings"] if "settings" in extras else []),
                 *(
                     ["--otel"]

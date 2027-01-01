@@ -483,6 +483,7 @@ def verify_published(
         f"fastapi-canon{extras}=={report.version}"
         for extras in (
             "",
+            "[logging]",
             "[settings]",
             "[uploads]",
             "[otel]",
@@ -511,7 +512,9 @@ def verify_published(
             selected = [report.package]
             extras = Requirement(requirement).extras
             selected.extend(
-                f"--{name}" for name in ("codegen", "settings") if name in extras
+                f"--{name}"
+                for name in ("codegen", "logging", "settings")
+                if name in extras
             )
             if extras & {"otel", "otel-otlp", "otel-httpx", "otel-sqlalchemy"}:
                 selected.append("--otel")
