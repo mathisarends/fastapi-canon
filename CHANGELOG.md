@@ -71,6 +71,11 @@ rejected inputs. Add a
 before you read fields of a declared problem. Rename generated models that collide with
 `InputIssue`, `ValidationProblem` or an operation's `CreateField` and `CreateProblem`.
 
+Regenerate clients before you deploy the server. Validation issues
+can now contain `limit` and `exclusive`, which older Python SDKs reject with a
+`ProtocolError`. Review each `PydanticCustomError` without a context: clients now
+receive its text instead of `Invalid value`.
+
 `routing/pydantic-return-model` accepts subclasses of non-JSON responses such as
 `class CsvResponse(Response)`. Remove `per-file-ignores` entries that only covered
 them, because unused entries fail `check structure`.
@@ -107,6 +112,8 @@ handling.
   `Record<IssueCode, string>` to find missing translations while compiling.
 - `.problemFrom()` in TypeScript app SDKs maps validation errors of HTTP, SSE and
   WebSocket calls to typed input fields such as `members.0.firstName`.
+- Validation issues name the missed `limit` and carry the text of your
+  `PydanticCustomError` on every transport.
 - Generate TanStack Query options beside the TypeScript
   SDK with `tanstack-query = true`. `createQueryOptions(api)` returns `queries`,
   `mutations` and `keys` from `@example/api/query`.

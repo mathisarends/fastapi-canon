@@ -1,13 +1,25 @@
 import datetime as dt
 import json
+from decimal import Decimal
 from typing import Annotated, Any, Literal
+from zoneinfo import ZoneInfo
 
 import pytest
 from fastapi import Cookie, FastAPI, Form, Header, Path, Query
 from fastapi.exceptions import RequestValidationError
 from fastapi.testclient import TestClient
-from pydantic import AfterValidator, BaseModel, EmailStr, Field
+from pydantic import (
+    AfterValidator,
+    AwareDatetime,
+    BaseModel,
+    ByteSize,
+    EmailStr,
+    Field,
+    create_model,
+)
+from pydantic_core import PydanticCustomError
 
+from fastapi_canon.error.issues import validation_issues
 from fastapi_canon.error.registry import ErrorRegistry
 
 
@@ -224,6 +236,88 @@ def test_union_tag_matching_a_sibling_key_does_not_redirect_issues() -> None:
                 "method",
                 "account_id",
             ]
+
+
+def _reject(value: str) -> str:
+    raise PydanticCustomError("weekday", "Must be a weekday")
+
+
+def _reject_with_input(value: str) -> str:
+    raise PydanticCustomError("weekday", "No weekday: {day}", {"day": value})
+
+
+def _issue_details(field: Any, value: object) -> dict[str, object]:
+    app = FastAPI()
+    Values = create_model("Values", value=(field, ...))
+
+    @app.post("/values")
+    def save(values: Values) -> None:  # type: ignore[valid-type]  # Each case builds its own model.
+        pytest.fail("invalid inputs should not reach the handler")
+
+    ErrorRegistry(errors=[], type_base="https://example.test/problems").install(app)
+    with TestClient(app) as client:
+        rejected = client.post("/values", json={"value": value})
+    assert rejected.status_code == 422
+    assert "secret" not in rejected.text
+    issue: dict[str, object] = rejected.json()["issues"][0]
+    assert len(rejected.json()["issues"]) == 1
+    assert issue.pop("path") == ["body", "value"]
+    return issue
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        (Annotated[str, AfterValidator(_reject)], "secret", "Must be a weekday"),
+        (Annotated[str, AfterValidator(_reject_with_input)], "secret", "Invalid value"),
+        (AwareDatetime, "2026-01-01T00:00:00", "Input should have timezone info"),
+        (ZoneInfo, "secret", "Invalid value"),
+        (ByteSize, "1secret", "Invalid value"),
+    ],
+)
+def test_only_fixed_texts_reach_the_client(
+    field: Any, value: object, message: str
+) -> None:
+    assert _issue_details(field, value) == {"code": "invalid_value", "message": message}
+
+
+def test_raised_texts_stay_private_when_their_context_was_dropped() -> None:
+    for kind in ("value_error", "assertion_error"):
+        error = {"type": kind, "loc": ("body",), "msg": "Value error, secret"}
+        (issue,) = validation_issues([error])
+        assert issue.message == "Invalid value"
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "expected"),
+    [
+        (Annotated[str, Field(min_length=2)], "a", ("too_short", 2, None)),
+        (Annotated[str, Field(max_length=2)], "abc", ("too_long", 2, None)),
+        (Annotated[list[int], Field(min_length=2)], [1], ("too_short", 2, None)),
+        (Annotated[list[int], Field(max_length=1)], [1, 2], ("too_long", 1, None)),
+        (Annotated[int, Field(ge=1)], 0, ("too_small", 1, None)),
+        (Annotated[int, Field(gt=0)], 0, ("too_small", 0, True)),
+        (Annotated[float, Field(le=1.5)], 2, ("too_large", 1.5, None)),
+        (Annotated[int, Field(lt=3)], 3, ("too_large", 3, True)),
+        (Annotated[Decimal, Field(ge=Decimal("1.50"))], 1, ("too_small", 1.5, None)),
+        (
+            Annotated[dt.date, Field(gt=dt.date(2026, 1, 1))],
+            "2025-01-01",
+            ("too_small", None, None),
+        ),
+        (
+            Annotated[float, Field(lt=float("inf"))],
+            "inf",
+            ("too_large", None, None),
+        ),
+    ],
+)
+def test_issues_name_the_numeric_limit_that_was_missed(
+    field: Any, value: object, expected: tuple[str, float | None, bool | None]
+) -> None:
+    issue = _issue_details(field, value)
+    assert (issue["code"], issue.get("limit"), issue.get("exclusive")) == expected
+    assert None not in issue.values()
 
 
 def test_dates_times_and_email_have_specific_safe_issue_codes() -> None:

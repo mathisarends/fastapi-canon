@@ -4,7 +4,6 @@ import {
   ApiError,
   ProblemError,
   problemFrom as carriedProblem,
-  type IssueCode,
   type Problem,
   type ValidationIssue,
 } from "./transport/problem.ts";
@@ -18,14 +17,12 @@ export interface ProblemByCode {
 type InputSource = "body" | "query" | "path" | "header" | "cookie" | "params";
 type InputFields = { [Source in InputSource]?: string };
 
-interface RejectedInput<Source, Field> {
+interface RejectedInput<Source, Field> extends Omit<ValidationIssue, "path"> {
   readonly source: Source;
   /** The field in SDK spelling, or `null` without a single known field. */
   readonly field: Field | null;
   /** The segments of `field`, or the wire path inside `source` without one. */
   readonly path: readonly (string | number)[];
-  readonly code: IssueCode;
-  readonly message: string;
 }
 
 /** One rejected input. Check `source` and `field` to narrow the field name. */
@@ -140,12 +137,12 @@ function rejectedInputs(operation: string, error: unknown): Problem | null {
 }
 
 function rejectedInput(operation: string, issue: ValidationIssue) {
-  const { code, message } = issue;
-  const [source, ...wirePath] = issue.path;
+  const { path: wire, ...details } = issue;
+  const [source, ...rest] = wire;
   if (!sources.includes(source))
-    return { source: null, field: null, path: issue.path, code, message };
-  const path = wirePath.length ? inputPath(operation, issue.path) : null;
+    return { ...details, source: null, field: null, path: wire };
+  const path = rest.length ? inputPath(operation, wire) : null;
   return path
-    ? { source, field: path.slice(1).join("."), path: path.slice(1), code, message }
-    : { source, field: null, path: wirePath, code, message };
+    ? { ...details, source, field: path.slice(1).join("."), path: path.slice(1) }
+    : { ...details, source, field: null, path: rest };
 }

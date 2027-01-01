@@ -1,7 +1,16 @@
+import math
 from collections.abc import Iterable, Mapping
-from typing import Literal, NamedTuple
+from decimal import Decimal
+from typing import Any, Literal, NamedTuple
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SerializerFunctionWrapHandler,
+    model_serializer,
+)
+from pydantic.json_schema import SkipJsonSchema
 from starlette.datastructures import FormData
 
 type IssueCode = Literal[
@@ -25,12 +34,28 @@ type IssueCode = Literal[
 ]
 
 
+def _without_default(schema: dict[str, Any]) -> None:
+    schema.pop("default", None)
+
+
 class ValidationIssue(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     path: list[str | int]
     message: str
     code: str
+    limit: int | float | SkipJsonSchema[None] = Field(
+        default=None, json_schema_extra=_without_default
+    )
+    exclusive: bool | SkipJsonSchema[None] = Field(
+        default=None, json_schema_extra=_without_default
+    )
+
+    @model_serializer(mode="wrap")
+    def _omit_unset(self, handler: SerializerFunctionWrapHandler):  # type: ignore[no-untyped-def]  # A return annotation would replace the JSON Schema.
+        return {
+            name: value for name, value in handler(self).items() if value is not None
+        }
 
 
 class _IssueDescription(NamedTuple):
@@ -38,6 +63,24 @@ class _IssueDescription(NamedTuple):
     message: str
 
 
+class _Limit(NamedTuple):
+    key: str
+    exclusive: bool | None = None
+
+
+_LIMITS = {
+    "greater_than": _Limit("gt", exclusive=True),
+    "greater_than_equal": _Limit("ge"),
+    "less_than": _Limit("lt", exclusive=True),
+    "less_than_equal": _Limit("le"),
+    "string_too_short": _Limit("min_length"),
+    "bytes_too_short": _Limit("min_length"),
+    "too_short": _Limit("min_length"),
+    "string_too_long": _Limit("max_length"),
+    "bytes_too_long": _Limit("max_length"),
+    "too_long": _Limit("max_length"),
+}
+_RAISED_KINDS = frozenset({"value_error", "assertion_error"})
 _INVALID = _IssueDescription("invalid_value", "Invalid value")
 _EMAIL = _IssueDescription("invalid_email", "Invalid email address")
 _SCHEMA_LABELS = frozenset(
@@ -209,7 +252,12 @@ def validation_issues(
             for position, part in enumerate(location):
                 if location[:position] not in union_prefixes:
                     path.append(part)
-        issues.append(ValidationIssue(path=path, code=code, message=message))
+        limit, exclusive = _missed_limit(error)
+        issues.append(
+            ValidationIssue(
+                path=path, code=code, message=message, limit=limit, exclusive=exclusive
+            )
+        )
     return issues
 
 
@@ -263,4 +311,32 @@ def _description(error: Mapping[str, object]) -> _IssueDescription:
         and message.startswith("value is not a valid email address:")
     ):
         return _EMAIL
-    return _ISSUES.get(kind, _INVALID) if isinstance(kind, str) else _INVALID
+    if not isinstance(kind, str):
+        return _INVALID
+    if kind in _ISSUES:
+        return _ISSUES[kind]
+    may_repeat_input = kind in _RAISED_KINDS or bool(error.get("ctx"))
+    if may_repeat_input or not isinstance(message, str):
+        return _INVALID
+    return _INVALID._replace(message=message)
+
+
+def _missed_limit(
+    error: Mapping[str, object],
+) -> tuple[int | float | None, bool | None]:
+    kind, context = error.get("type"), error.get("ctx")
+    if not isinstance(kind, str) or not isinstance(context, Mapping):
+        return None, None
+    limit = _LIMITS.get(kind)
+    value = None if limit is None else _number(context.get(limit.key))
+    if limit is None or value is None:
+        return None, None
+    return value, limit.exclusive
+
+
+def _number(value: object) -> int | float | None:
+    if isinstance(value, Decimal):
+        value = float(value)
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    return value if isinstance(value, int) else None

@@ -15,116 +15,94 @@ interface Shape {
 const roots = new Map<string, number>([
   [
     "[\"event\",\"nested_events\",\"\"]",
-    44
+    48
   ],
   [
     "[\"event\",\"runs.events\",\"\"]",
-    61
+    65
   ]
 ]);
 const shapes: Readonly<Record<number, Shape>> = {
-  "29": {
+  "33": {
     "fields": [
       [
         "count",
         "count",
-        30,
+        34,
         true
       ],
       [
         "type",
         "type",
-        31,
+        35,
         true
       ]
     ],
     "kind": "object"
   },
-  "30": {
+  "34": {
     "kind": "integer"
   },
-  "31": {
+  "35": {
     "values": [
       "done"
     ],
     "kind": "string"
   },
-  "32": {
+  "36": {
     "fields": [
       [
         "path",
         "path",
-        33,
+        37,
         false
       ],
       [
         "query",
         "query",
-        35,
+        39,
         false
       ],
       [
         "header",
         "header",
+        44,
+        false
+      ]
+    ]
+  },
+  "37": {
+    "fields": [
+      [
+        "item_id",
+        "itemId",
+        38,
+        false
+      ]
+    ]
+  },
+  "38": {
+    "kind": "integer"
+  },
+  "39": {
+    "fields": [
+      [
+        "labels",
+        "labels",
         40,
         false
       ]
     ]
   },
-  "33": {
-    "fields": [
-      [
-        "item_id",
-        "itemId",
-        34,
-        false
-      ]
-    ]
-  },
-  "34": {
-    "kind": "integer"
-  },
-  "35": {
-    "fields": [
-      [
-        "labels",
-        "labels",
-        36,
-        false
-      ]
-    ]
-  },
-  "36": {
-    "one": [
-      37,
-      39
-    ]
-  },
-  "37": {
-    "items": 38,
-    "kind": "array"
-  },
-  "38": {
-    "kind": "string"
-  },
-  "39": {
-    "kind": "null"
-  },
   "40": {
-    "fields": [
-      [
-        "x-trace",
-        "xTrace",
-        41,
-        false
-      ]
+    "one": [
+      41,
+      43
     ]
   },
   "41": {
-    "one": [
-      42,
-      43
-    ]
+    "items": 42,
+    "kind": "array"
   },
   "42": {
     "kind": "string"
@@ -133,9 +111,31 @@ const shapes: Readonly<Record<number, Shape>> = {
     "kind": "null"
   },
   "44": {
+    "fields": [
+      [
+        "x-trace",
+        "xTrace",
+        45,
+        false
+      ]
+    ]
+  },
+  "45": {
     "one": [
-      45,
-      29
+      46,
+      47
+    ]
+  },
+  "46": {
+    "kind": "string"
+  },
+  "47": {
+    "kind": "null"
+  },
+  "48": {
+    "one": [
+      49,
+      33
     ],
     "tag": [
       "type",
@@ -143,146 +143,146 @@ const shapes: Readonly<Record<number, Shape>> = {
       [
         [
           "done",
-          29
+          33
         ],
         [
           "nested",
-          45
+          49
         ]
       ]
     ]
   },
-  "45": {
+  "49": {
     "fields": [
       [
         "children",
         "children",
-        46,
+        50,
         false
       ],
       [
         "external-id",
         "externalId",
-        47,
-        true
-      ],
-      [
-        "metadata",
-        "metadata",
-        48,
-        true
-      ],
-      [
-        "type",
-        "type",
-        57,
-        true
-      ]
-    ],
-    "kind": "object"
-  },
-  "46": {
-    "items": 45,
-    "kind": "array"
-  },
-  "47": {
-    "kind": "string"
-  },
-  "48": {
-    "fields": [
-      [
-        "labels",
-        "labels",
-        49,
-        true
-      ],
-      [
-        "limits",
-        "limits",
         51,
         true
       ],
       [
-        "mode",
-        "mode",
+        "metadata",
+        "metadata",
+        52,
+        true
+      ],
+      [
+        "type",
+        "type",
+        61,
+        true
+      ]
+    ],
+    "kind": "object"
+  },
+  "50": {
+    "items": 49,
+    "kind": "array"
+  },
+  "51": {
+    "kind": "string"
+  },
+  "52": {
+    "fields": [
+      [
+        "labels",
+        "labels",
         53,
+        true
+      ],
+      [
+        "limits",
+        "limits",
+        55,
+        true
+      ],
+      [
+        "mode",
+        "mode",
+        57,
         false
       ],
       [
         "note",
         "note",
-        54,
+        58,
         false
       ]
     ],
     "kind": "object"
   },
-  "49": {
-    "items": 50,
+  "53": {
+    "items": 54,
     "kind": "array"
   },
-  "50": {
+  "54": {
     "kind": "string"
   },
-  "51": {
-    "dictionary": 52,
+  "55": {
+    "dictionary": 56,
     "kind": "object"
   },
-  "52": {
+  "56": {
     "kind": "integer"
   },
-  "53": {
+  "57": {
     "values": [
       "fast",
       "full"
     ],
     "kind": "string"
   },
-  "54": {
+  "58": {
     "one": [
-      55,
-      56
+      59,
+      60
     ]
   },
-  "55": {
+  "59": {
     "kind": "string"
   },
-  "56": {
+  "60": {
     "kind": "null"
   },
-  "57": {
+  "61": {
     "values": [
       "nested"
     ],
     "kind": "string"
   },
-  "58": {
+  "62": {
     "fields": [
       [
         "query",
         "query",
-        59,
+        63,
         false
       ]
     ]
   },
-  "59": {
+  "63": {
     "fields": [
       [
         "fail",
         "fail",
-        60,
+        64,
         false
       ]
     ]
   },
-  "60": {
+  "64": {
     "kind": "boolean"
   },
-  "61": {
+  "65": {
     "one": [
-      62,
-      65
+      66,
+      69
     ],
     "tag": [
       "type",
@@ -290,62 +290,62 @@ const shapes: Readonly<Record<number, Shape>> = {
       [
         [
           "run.failed",
-          65
+          69
         ],
         [
           "token.delta",
-          62
+          66
         ]
       ]
     ]
   },
-  "62": {
+  "66": {
     "fields": [
       [
         "token-text",
         "tokenText",
-        63,
+        67,
         true
       ],
       [
         "type",
         "type",
-        64,
+        68,
         true
       ]
     ],
     "kind": "object"
   },
-  "63": {
+  "67": {
     "kind": "string"
   },
-  "64": {
+  "68": {
     "values": [
       "token.delta"
     ],
     "kind": "string"
   },
-  "65": {
+  "69": {
     "fields": [
       [
         "reason",
         "reason",
-        66,
+        70,
         true
       ],
       [
         "type",
         "type",
-        67,
+        71,
         true
       ]
     ],
     "kind": "object"
   },
-  "66": {
+  "70": {
     "kind": "string"
   },
-  "67": {
+  "71": {
     "values": [
       "run.failed"
     ],
@@ -385,11 +385,11 @@ export function decodeFields<T>(
 const inputs = new Map<string, number>([
   [
     "sse:nested_events",
-    32
+    36
   ],
   [
     "sse:runs.events",
-    58
+    62
   ]
 ]);
 

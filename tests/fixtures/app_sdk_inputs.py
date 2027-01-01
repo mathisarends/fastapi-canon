@@ -5,6 +5,7 @@ from typing import Annotated, Literal
 
 from fastapi import Cookie, FastAPI, Header
 from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic_core import PydanticCustomError
 
 from fastapi_canon import Application, Error, Feature, Router
 
@@ -47,7 +48,7 @@ class NewProject(BaseModel):
     @model_validator(mode="after")
     def _require_owner(self) -> NewProject:
         if self.project_name == "orphan":
-            raise ValueError("Add an owner")
+            raise PydanticCustomError("owner_missing", "Add an owner")
         return self
 
 
@@ -87,7 +88,9 @@ async def events(body: NewProject) -> AsyncIterator[int]:
 
 
 @projects.ws.method()
-async def rename(project: NewProject, revision_number: int) -> int:
+async def rename(
+    project: NewProject, revision_number: Annotated[int, Field(gt=0)]
+) -> int:
     return len(project.members) + revision_number
 
 

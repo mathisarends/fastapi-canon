@@ -255,6 +255,21 @@
                   "title": "Code",
                   "type": "string"
                 },
+                "exclusive": {
+                  "title": "Exclusive",
+                  "type": "boolean"
+                },
+                "limit": {
+                  "anyOf": [
+                    {
+                      "type": "integer"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "title": "Limit"
+                },
                 "message": {
                   "title": "Message",
                   "type": "string"

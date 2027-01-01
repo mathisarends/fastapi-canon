@@ -35,6 +35,10 @@ export interface ValidationIssue {
   readonly path: readonly (string | number)[];
   readonly code: IssueCode;
   readonly message: string;
+  /** The length or number that the input missed. */
+  readonly limit?: number;
+  /** `true` when the limit itself is not allowed. */
+  readonly exclusive?: boolean;
 }
 
 function isIssue(value: unknown): value is ValidationIssue {
@@ -43,6 +47,8 @@ function isIssue(value: unknown): value is ValidationIssue {
   return (
     typeof issue.code === "string" &&
     typeof issue.message === "string" &&
+    ["number", "undefined"].includes(typeof issue.limit) &&
+    ["boolean", "undefined"].includes(typeof issue.exclusive) &&
     Array.isArray(issue.path) &&
     issue.path.every(
       (part) => typeof part === "string" || Number.isInteger(part),

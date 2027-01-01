@@ -15,62 +15,62 @@ interface Shape {
 const roots = new Map<string, number>([
   [
     "[\"event\",\"stream_prompt\",\"\"]",
-    34
+    38
   ],
   [
     "[\"event\",\"stream_run_events\",\"\"]",
-    34
+    38
   ]
 ]);
 const shapes: Readonly<Record<number, Shape>> = {
-  "29": {
+  "33": {
     "fields": [
       [
         "path",
         "path",
-        30,
+        34,
         false
       ],
       [
         "query",
         "query",
-        32,
+        36,
         false
       ]
     ]
   },
-  "30": {
+  "34": {
     "fields": [
       [
         "run_id",
         "runId",
-        31,
+        35,
         false
       ]
     ]
   },
-  "31": {
+  "35": {
     "kind": "string"
   },
-  "32": {
+  "36": {
     "fields": [
       [
         "delay",
         "delay",
-        33,
+        37,
         false
       ]
     ]
   },
-  "33": {
+  "37": {
     "kind": "number"
   },
-  "34": {
+  "38": {
     "one": [
-      35,
-      38,
-      41,
-      44
+      39,
+      42,
+      45,
+      48
     ],
     "tag": [
       "type",
@@ -78,173 +78,173 @@ const shapes: Readonly<Record<number, Shape>> = {
       [
         [
           "run.completed",
-          41
+          45
         ],
         [
           "run.failed",
-          44
+          48
         ],
         [
           "run.started",
-          35
+          39
         ],
         [
           "token.delta",
-          38
+          42
         ]
       ]
     ]
   },
-  "35": {
+  "39": {
     "fields": [
       [
         "run_id",
         "runId",
-        36,
+        40,
         true
       ],
       [
         "type",
         "type",
-        37,
+        41,
         true
       ]
     ],
     "kind": "object"
   },
-  "36": {
+  "40": {
     "kind": "string"
   },
-  "37": {
+  "41": {
     "values": [
       "run.started"
     ],
     "kind": "string"
   },
-  "38": {
+  "42": {
     "fields": [
       [
         "text",
         "text",
-        39,
+        43,
         true
       ],
       [
         "type",
         "type",
-        40,
+        44,
         true
       ]
     ],
     "kind": "object"
   },
-  "39": {
+  "43": {
     "kind": "string"
   },
-  "40": {
+  "44": {
     "values": [
       "token.delta"
     ],
     "kind": "string"
   },
-  "41": {
+  "45": {
     "fields": [
       [
         "run_id",
         "runId",
-        42,
+        46,
         true
       ],
       [
         "type",
         "type",
-        43,
+        47,
         true
       ]
     ],
     "kind": "object"
   },
-  "42": {
+  "46": {
     "kind": "string"
   },
-  "43": {
+  "47": {
     "values": [
       "run.completed"
     ],
     "kind": "string"
   },
-  "44": {
-    "fields": [
-      [
-        "message",
-        "message",
-        45,
-        true
-      ],
-      [
-        "type",
-        "type",
-        46,
-        true
-      ]
-    ],
-    "kind": "object"
-  },
-  "45": {
-    "kind": "string"
-  },
-  "46": {
-    "values": [
-      "run.failed"
-    ],
-    "kind": "string"
-  },
-  "47": {
-    "fields": [
-      [
-        "body",
-        "body",
-        48,
-        false
-      ],
-      [
-        "path",
-        "path",
-        51,
-        false
-      ]
-    ]
-  },
   "48": {
-    "one": [
-      49
-    ]
-  },
-  "49": {
     "fields": [
       [
-        "prompt",
-        "prompt",
+        "message",
+        "message",
+        49,
+        true
+      ],
+      [
+        "type",
+        "type",
         50,
         true
       ]
     ],
     "kind": "object"
   },
+  "49": {
+    "kind": "string"
+  },
   "50": {
+    "values": [
+      "run.failed"
+    ],
     "kind": "string"
   },
   "51": {
     "fields": [
       [
-        "run_id",
-        "runId",
+        "body",
+        "body",
         52,
+        false
+      ],
+      [
+        "path",
+        "path",
+        55,
         false
       ]
     ]
   },
   "52": {
+    "one": [
+      53
+    ]
+  },
+  "53": {
+    "fields": [
+      [
+        "prompt",
+        "prompt",
+        54,
+        true
+      ]
+    ],
+    "kind": "object"
+  },
+  "54": {
+    "kind": "string"
+  },
+  "55": {
+    "fields": [
+      [
+        "run_id",
+        "runId",
+        56,
+        false
+      ]
+    ]
+  },
+  "56": {
     "kind": "string"
   }
 };
@@ -281,11 +281,11 @@ export function decodeFields<T>(
 const inputs = new Map<string, number>([
   [
     "sse:stream_prompt",
-    47
+    51
   ],
   [
     "sse:stream_run_events",
-    29
+    33
   ]
 ]);
 
