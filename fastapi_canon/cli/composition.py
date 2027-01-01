@@ -25,6 +25,8 @@ from fastapi_canon.errors import ConfigurationError
 from .application import application_target, installed_application
 from .composition_checks import check_targets
 
+_UNGATED = {True: "public", False: "none"}
+
 
 def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
     command = "inspect" if inspect else "check composition"
@@ -273,7 +275,7 @@ def _print_composition(result: CompositionInfo) -> None:
         print(f"MCP endpoint {endpoint.path} ({state})")
         for mount in endpoint.mounts:
             print(f"  MCP mount {mount.namespace} ({mount.feature_name})")
-            print(f"    gates: {', '.join(mount.gates) or 'none'}")
+            print(f"    gates: {', '.join(mount.gates) or _UNGATED[mount.public]}")
 
 
 def _print_feature(feature: FeatureInfo) -> None:
@@ -287,13 +289,14 @@ def _print_feature(feature: FeatureInfo) -> None:
             f"  {'|'.join(operation.methods)} {operation.path} "
             f"[{operation.operation_id}]"
         )
-        print(f"    gates: {', '.join(operation.gates) or 'none'}")
+        gates = ", ".join(operation.gates) or _UNGATED[operation.public]
+        print(f"    gates: {gates}")
         for dependency in operation.dependencies:
             print(f"    dependency: {dependency.name} ({dependency.origin})")
         _print_errors(operation.errors)
     for declared in feature.mcp_operations:
         print(f"  MCP {declared.kind} {declared.name}")
-        print(f"    gates: {', '.join(declared.gates) or 'none'}")
+        print(f"    gates: {', '.join(declared.gates) or _UNGATED[declared.public]}")
         _print_errors(declared.errors)
 
 

@@ -20,15 +20,9 @@ def _policy(
 
 
 def test_reads_the_public_operations(tmp_path: Path) -> None:
-    settings = (
-        "require-gates = true\n"
-        'public-operations = ["health.get"]\n'
-        'public-mcp-operations = ["catalog_search"]'
-    )
+    settings = 'require-gates = true\npublic-operations = ["legacy"]'
 
-    assert _policy(tmp_path, settings) == GatePolicy(
-        public_operations=("health.get",), public_mcp_operations=("catalog_search",)
-    )
+    assert _policy(tmp_path, settings) == GatePolicy(public_operations=("legacy",))
     assert _policy(tmp_path, "require-gates = false") is None
 
 
@@ -41,16 +35,16 @@ def test_reads_the_public_operations(tmp_path: Path) -> None:
             "checks.composition.public-operations must be unique nonempty strings",
         ),
         (
-            'require-gates = true\npublic-mcp-operations = ["search", "search"]',
-            "checks.composition.public-mcp-operations must be unique nonempty strings",
+            'require-gates = true\npublic-operations = ["legacy", "legacy"]',
+            "checks.composition.public-operations must be unique nonempty strings",
         ),
         (
             'public-operations = ["health.get"]',
             "checks.composition.public-operations needs require-gates = true",
         ),
         (
-            "require-gates = false\npublic-mcp-operations = []",
-            "checks.composition.public-mcp-operations needs require-gates = true",
+            "require-gates = true\npublic-mcp-operations = []",
+            "unknown settings in checks.composition: public-mcp-operations",
         ),
     ],
 )

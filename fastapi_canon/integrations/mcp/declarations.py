@@ -103,6 +103,7 @@ class Mcp(McpOptions):
                 source.feature,
                 source.namespace or "",
                 source.gate.names if source.gate else (),
+                source.public,
             )
             for source in mounted
         )

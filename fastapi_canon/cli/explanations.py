@@ -262,25 +262,25 @@ _EXPLANATIONS = {
     ),
     "canon.composition.E003": _Explanation(
         (
-            "With require-gates, an installed operation has no gate and is not listed "
-            "as public. Several ungated operations that share one listed name are "
-            "reported too."
+            "With require-gates, an installed operation has neither a gate nor "
+            "requires=public. A route added on the FastAPI app may be listed under "
+            "public-operations instead."
         ),
         (
             "@router.post('/refunds') on Router(prefix='/orders') without requires= "
             "lets anyone create a refund."
         ),
         (
-            "Add requires= to the operation or its router. List an intentionally "
-            "public operation ID under public-operations and an MCP name under "
-            "public-mcp-operations."
+            "Add requires= to the operation or its router. Use requires=public to "
+            "open it. List a route added on the FastAPI app under public-operations."
         ),
         _ACCESS,
     ),
     "canon.composition.E004": _Explanation(
         (
-            "An entry of public-operations or public-mcp-operations names no "
-            "installed operation, or one that is protected."
+            "An entry of public-operations names no open route on the FastAPI app. "
+            "The operation is missing, protected, declares requires=public or "
+            "must declare access in code."
         ),
         "public-operations lists 'auth.login' after the route was renamed.",
         "Remove the entry or correct the name.",

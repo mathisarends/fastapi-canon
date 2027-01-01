@@ -31,6 +31,7 @@ from fastapi_canon.routing import (
     finish_admission,
     gate_names,
     input_validator,
+    is_public,
 )
 from fastapi_canon.traversal import iter_contract_routes
 
@@ -156,6 +157,7 @@ class Session(IntegrationRoute):
                 ErrorInfo(e.code, e.type, e.status, "webrtc", e.title)
                 for e in self.raises
             ),
+            public=is_public(self.dependencies),
         )
 
     def provider_checks(self, feature: str, path: str) -> tuple[str, ...]:

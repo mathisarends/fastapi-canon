@@ -30,8 +30,19 @@ outside Canon gates. Keep `Mcp(auth=...)` for endpoint authentication.
 Replace argument-dependent gates with request-based gates on the mount, or
 declare the operations on `router.mcp`. Disable background tasks on gated mounts.
 
-With `require-gates = true`, list intentionally open mounts as `"mount:namespace"`
-under `public-mcp-operations`. Allow `mounts` on each MCP endpoint in inspect JSON.
+With `require-gates = true`, open operations in code. `requires=public` on an
+operation, a router or an `McpMount` satisfies the check. Remove
+`public-mcp-operations` and keep only routes added on the FastAPI app under
+`public-operations`. `GatePolicy` loses `public_mcp_operations`.
+
+| Replace | With |
+| --- | --- |
+| `public-operations = ["health.live"]` | `Router(namespace="health", requires=public)` |
+| `public-mcp-operations = ["catalog_search"]` | `@router.mcp.tool(requires=public)` |
+| `public-mcp-operations = ["mount:help"]` | `McpMount(..., requires=public)` |
+
+Allow `mounts` on each MCP endpoint and `public` on each operation and mount in
+inspect JSON. `inspect` prints `gates: public` for them.
 
 Configure `Settings` in the class
 body. Class keywords such as `class AppSettings(Settings, env_file=".env")` now raise
@@ -45,8 +56,7 @@ names. Drop the parent's part from each child, so `Router(namespace="tasks.admin
 becomes `Router(namespace="admin")`. To keep a child's names, list it in
 `Feature(routers=[...])` or include it in a router without a namespace. Routes with
 `operation_id=` keep their name. Build a second router to include the same operations
-below another namespace. Re-export contracts, regenerate clients and update names under
-`public-operations` and `public-mcp-operations`.
+below another namespace. Re-export contracts and regenerate clients.
 
 Regenerate TypeScript clients. Use [camelCase](docs/concepts.md#contracts) for
 WebSocket model fields (`sessionId` for `session_id`) and each segment of `operation-names`

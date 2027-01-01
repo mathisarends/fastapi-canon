@@ -36,10 +36,10 @@ def _main() -> None:
             runner.run_all(
                 _ROOT,
                 ("scripts/check_documentation.py",),
-                ("-m", "smelt", "policy", "check", "--active"),
+                ("-m", "smelt", "style", "sync", "--check", "--active"),
                 ("-m", "ruff", "check", "--no-fix", "--no-fix-only"),
                 ("-m", "ruff", "format", "--check"),
-                ("-m", "smelt", "check"),
+                ("-m", "smelt", "check", "--strict-coverage"),
             )
         elif gate == "types":
             _check_types(runner)

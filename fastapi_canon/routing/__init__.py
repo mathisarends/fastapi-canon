@@ -76,6 +76,7 @@ from .steps import (
     GateStep,
     ValueDependency,
     constituent_dependencies,
+    is_public,
     outputs,
 )
 
@@ -129,6 +130,7 @@ __all__ = [
     "injected_resolver_dependency",
     "injected_services",
     "input_validator",
+    "is_public",
     "is_public_marker",
     "is_scope_factory",
     "keyword_decorator",

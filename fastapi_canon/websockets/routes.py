@@ -81,6 +81,7 @@ class RegisteredRoute(IntegrationRoute):
         "operation_errors",
         "operation_gates",
         "operation_owners",
+        "public_operations",
     )
 
     def __init__(
@@ -90,11 +91,13 @@ class RegisteredRoute(IntegrationRoute):
         *,
         operation_errors: Mapping[str, tuple[AnyError, ...]],
         streams: Callable[[], StreamDependencies],
+        public_operations: frozenset[str] = frozenset(),
     ) -> None:
         self._roots = roots
         self._streams = streams
         self.operation_gates = operation_gates
         self.operation_errors = operation_errors
+        self.public_operations = public_operations
         self.operation_owners: Mapping[str, str] = {}
 
     @property
