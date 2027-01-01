@@ -35,8 +35,8 @@ from fastapi_canon.websockets.codegen.typescript import (
     ts_type,
 )
 
-from .layout import BODY_INDENT, Code, call
-from .operations import Argument, SdkOperation, operation_doc
+from .layout import BODY_INDENT, Argument, Code, call
+from .operations import SdkOperation, operation_doc
 from .schema import SchemaTypes
 from .transports import MODELS, Transports, include_runtime
 

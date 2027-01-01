@@ -72,6 +72,9 @@ handling.
   `Record<IssueCode, string>` to find missing translations while compiling.
 - `.problemFrom()` in TypeScript app SDKs maps validation errors of HTTP, SSE and
   WebSocket calls to typed input fields such as `members.0.firstName`.
+- Generate [TanStack Query options](docs/27-tanstack-query.md) beside the TypeScript
+  SDK with `tanstack-query = true`. `createQueryOptions(api)` returns `queries`,
+  `mutations` and `keys` from `@example/api/query`.
 - Set [`reference-roots`](docs/25-structure.md#customize-selected-rules) under
   `[checks.structure]` to resolve models from shared packages without checking them.
 - `Logging` and `Database` read options from
