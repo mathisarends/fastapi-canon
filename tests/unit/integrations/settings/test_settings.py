@@ -1,4 +1,5 @@
-from typing import Self
+from types import new_class
+from typing import ClassVar, Self
 
 import pytest
 from pydantic import BaseModel, SecretBytes, SecretStr, ValidationError
@@ -47,6 +48,30 @@ def test_inherited_settings_register_only_wrapped_environment_values(
         "detail": "[REDACTED]",
         "payload": "[REDACTED]",
     }
+
+
+@pytest.mark.parametrize("base", [Settings, ServiceSettings])
+def test_class_keywords_cannot_set_model_config(base: type[Settings]) -> None:
+    options = {"extra": "ignore", "env_file": ".env"}
+    with pytest.raises(
+        TypeError, match=r"Hue: .*SettingsConfigDict\(env_file=\.\.\., extra=\.\.\.\)"
+    ):
+        new_class("Hue", (base,), options)
+
+
+def test_settings_forward_custom_class_keywords() -> None:
+    class Sectioned(Settings):
+        section: ClassVar[str]
+
+        def __init_subclass__(cls, *, section: str) -> None:
+            super().__init_subclass__()
+            cls.section = section
+
+    class Hue(Sectioned, section="hue"):
+        model_config = SettingsConfigDict(extra="ignore")
+
+    assert Hue.section == "hue"
+    assert Hue.model_config.get("extra") == "ignore"
 
 
 def test_invalid_settings_hide_input_in_validation_messages(
