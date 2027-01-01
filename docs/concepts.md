@@ -44,11 +44,13 @@ Run `fastapi-canon check` to find configuration and declaration errors.
 Static checks can miss code they cannot resolve. Review coverage and use
 `--require-complete` on supported checks.
 
-Startup checks all registered settings. With `for_test(features=[...])` it checks
-only settings that the selected features, middleware, enabled integrations and
-running jobs need, also through providers of other features. Gates replaced with
-`.returning(...)` still need theirs. Settings read with `container.get()` fail on
-first use.
+With `for_test(features=[...])`, startup checks only settings the test needs:
+
+| Checked | Not checked |
+| --- | --- |
+| Settings that selected features need, also through other features' providers | Settings that only other features need |
+| Settings of middleware, enabled integrations and running jobs | Settings of disabled integrations |
+| Settings of gates, even when `.returning(...)` replaces the result | Settings read with `container.get()`, which fail on first use |
 
 ## Upgrading
 
