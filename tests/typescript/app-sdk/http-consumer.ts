@@ -20,7 +20,14 @@ export async function upload(
   await api.wire.body();
   // @ts-expect-error A path argument is required.
   await api.wire.result({});
-  await api.wire.encode({ itemId: "a", xId: "b", pageSize: 1 });
+  const echo = await api.wire.encode({ itemId: "a", xId: "b", pageSize: 1 });
+  const point: string | undefined = echo.coordinates?.pointXY;
+  await api.wire.encode({
+    itemId: "a",
+    xId: "b",
+    proto: "c",
+    _toString: point ?? "",
+  });
   // @ts-expect-error Query parameters sit beside path parameters.
   await api.wire.encode({ itemId: "a", xId: "b", query: { pageSize: 1 } });
   await api.wire.body({

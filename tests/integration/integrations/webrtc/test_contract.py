@@ -331,7 +331,9 @@ def test_generated_ice_servers_configure_a_browser_connection(tmp_path: Path) ->
         async function view() {
             const socket = await client.live.share();
             const session = await socket.receive();
-            return new RTCPeerConnection({ iceServers: session.ice_servers });
+            // @ts-expect-error The wire name is not a TypeScript field.
+            void session.ice_servers;
+            return new RTCPeerConnection({ iceServers: session.iceServers });
         }
         """,
         encoding="utf-8",

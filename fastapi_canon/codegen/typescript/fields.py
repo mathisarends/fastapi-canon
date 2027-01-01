@@ -61,6 +61,11 @@ class _Shape(BaseModel):
     def renames(self) -> bool:
         return any(field.wire != field.name for field in self.fields or ())
 
+    def item_at(self, position: int) -> int:
+        if self.prefix and position < len(self.prefix):
+            return self.prefix[position]
+        return self.items or 0
+
 
 class FieldTable:
     def __init__(self, documents: Mapping[str, Any]) -> None:
@@ -155,13 +160,18 @@ class FieldTable:
 
     def _validate_intersections(self, active: set[int]) -> None:
         edges = [set(shape.all or ()) for shape in self._shapes]
-        for index in sorted(active):
-            if edges[index]:
-                wires: dict[str, None] = {}
-                for part in sorted(_reachable(edges, [index])):
-                    for field in self._shapes[part].fields or ():
-                        wires[field.wire] = None
-                typescript_fields(wires, owner="allOf")
+        pending = [{index} for index in sorted(active) if edges[index]]
+        seen: set[frozenset[int]] = set()
+        while pending:
+            parts = frozenset(_reachable(edges, pending.pop()))
+            if parts in seen:
+                continue
+            seen.add(parts)
+            shapes = [self._shapes[index] for index in sorted(parts)]
+            for children in _intersection_children(shapes):
+                children.discard(0)
+                if len(children) > 1:
+                    pending.append(children)
 
     def _shape(self, schema: object) -> int:  # noqa: C901, PLR0912 -- one branch per schema form
         if not isinstance(schema, dict) or not schema:
@@ -214,6 +224,18 @@ class FieldTable:
         if parts:
             node.all = parts
         return index
+
+
+def _intersection_children(shapes: list[_Shape]) -> Iterable[set[int]]:
+    wires: dict[str, set[int]] = defaultdict(set)
+    for shape in shapes:
+        for field in shape.fields or ():
+            wires[field.wire].add(field.child)
+    typescript_fields(wires, owner="allOf")
+    yield from wires.values()
+    yield {shape.dictionary for shape in shapes if shape.dictionary is not None}
+    for position in range(1 + max(len(shape.prefix or ()) for shape in shapes)):
+        yield {shape.item_at(position) for shape in shapes}
 
 
 def _http(fields: FieldTable, document: dict[str, Any]) -> None:

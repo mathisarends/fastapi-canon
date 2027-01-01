@@ -164,6 +164,15 @@ project.ownerId;
 project.labels["external_id"]; // dictionary keys stay unchanged
 ```
 
+| Wire field | TypeScript field |
+| --- | --- |
+| `avatarURL` | `avatarUrl` |
+| `2fa_enabled` | `_2faEnabled` |
+| `to_string` | `_toString` |
+| `constructor` | `_constructor` |
+| `then` | `_then` |
+| `__proto__` | `proto` |
+
 ## Problems
 
 Operations with declared problems or inputs expose `.problemFrom`. Rethrow unmatched errors.

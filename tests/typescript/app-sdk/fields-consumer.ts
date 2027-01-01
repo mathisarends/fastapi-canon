@@ -7,6 +7,12 @@ export async function example(
 ) {
   const saved = await api.projects.save({ body: projectInfo });
   const reply = await api.projects.memberTools.mirrorInfo(saved);
+  for (const member of reply.memberList) {
+    const url: string = member.avatarUrl;
+    const enabled: boolean = member._2faEnabled;
+    const label: string = member._toString;
+    console.log(url, enabled, label);
+  }
   const größe: number = reply.größe;
   const unit: string = reply.maßEinheit;
   const length: number = reply.längeInCm;

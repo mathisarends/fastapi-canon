@@ -11,6 +11,12 @@ Regenerate TypeScript clients. Use camelCase for WebSocket model fields
 (`projectTools.byId` for `project_tools.by_id`). Update imports from renamed
 namespaces and choose distinct aliases if names now collide. Keep existing wire names.
 
+Prefix TypeScript members matching `Object.prototype` methods with `_`, for
+example [`_toString`](docs/26-typescript-client.md#field-names) for `to_string`.
+Use `pointXY` for `point_x_y` in nullable and combined schemas. Resolve nested
+`allOf` field collisions and use `operation-names` to rename root namespaces
+that shadow `createClient`, `problemFrom` or `isHttpError`.
+
 When reading [`Feature.lifespan`](docs/05-composition.md#feature-lifespans),
 handle a tuple for lists of hooks alongside a single callable or `None`.
 Keep existing async context managers or remove `@asynccontextmanager` and

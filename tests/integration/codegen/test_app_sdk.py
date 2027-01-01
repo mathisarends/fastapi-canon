@@ -483,9 +483,17 @@ def test_downloads_stream_before_the_server_finishes(tmp_path: Path) -> None:
 
 def test_http_sdk_executes_documented_wire_formats(tmp_path: Path) -> None:
     config = _project(tmp_path)
-    (config.parent / "contracts/openapi.json").write_text(
-        json.dumps(_http_contract()), encoding="utf-8"
+    document = _http_contract()
+    document["paths"]["/path/{item_id}"]["get"]["parameters"].extend(
+        {"name": name, "in": "query", "schema": _STRING}
+        for name in ("__proto__", "to_string")
     )
+    document["components"]["schemas"]["Echo"]["properties"]["coordinates"] = {
+        "type": ["object", "null"],
+        "properties": {"point_x_y": _STRING},
+        "required": ["point_x_y"],
+    }
+    (tmp_path / "contracts/openapi.json").write_text(json.dumps(document))
     assert generate(load_config(config), offline=True)[1].status == "updated"
     assert (
         generate(load_config(config), offline=True, check=True)[1].status == "current"
@@ -872,6 +880,7 @@ def test_websocket_model_alias_cannot_overwrite_internal_envelope(
         ("idempotent", "x-canon-idempotent must be a boolean"),
         ("shared-input", "names both a path parameter and a query parameter"),
         ("camel-intersection", r"alias-id.*alias_id"),
+        ("nested-intersection", r"alias-id.*alias_id"),
         ("camel-model", r"screen-name.*screen_name"),
         ("camel-input", r"item_id.*itemId"),
         ("unicode-normalization", "field collision.*größe"),
@@ -917,13 +926,17 @@ def test_invalid_http_contract_leaves_prior_output_intact(  # noqa: C901, PLR091
     elif change == "deepObject":
         params = paths["/path/{item_id}"]["get"]["parameters"]
         next(p for p in params if p["in"] == "query")["style"] = change
-    elif change == "camel-intersection":
-        document["components"]["schemas"]["Echo"] = {
-            "allOf": [
-                {"type": "object", "properties": {"alias-id": _STRING}},
-                {"type": "object", "properties": {"alias_id": _STRING}},
+    elif change in {"camel-intersection", "nested-intersection"}:
+        parts = [
+            {"type": "object", "properties": {name: _STRING}}
+            for name in ("alias-id", "alias_id")
+        ]
+        if change == "nested-intersection":
+            parts = [
+                {"properties": {"members": {"type": "array", "items": part}}}
+                for part in parts
             ]
-        }
+        document["components"]["schemas"]["Echo"] = {"allOf": parts}
     elif change == "camel-model":
         document["components"]["schemas"]["Echo"]["properties"].update(
             {"screen-name": _STRING, "screen_name": _STRING}
@@ -1049,6 +1062,25 @@ def test_an_operation_cannot_replace_a_socket_url_method(
     )
     with pytest.raises(ClientNameError, match=f"collision at {member}"):
         generate(load_config(config))
+
+
+@pytest.mark.parametrize(
+    ("alias", "export"),
+    [
+        ("create_client", "createClient"),
+        ("problem_from", "problemFrom"),
+        ("is_http_error", "isHttpError"),
+    ],
+)
+def test_typescript_alias_cannot_shadow_a_package_export(
+    tmp_path: Path, alias: str, export: str
+) -> None:
+    config = _project(tmp_path)
+    with config.open("a", encoding="utf-8") as file:
+        file.write(f'"http:projects.get" = "{alias}.by_id"\n')
+    with pytest.raises(ClientNameError, match=export):
+        generate(load_config(config))
+    assert not (tmp_path / "sdk").exists()
 
 
 def test_viewer_rejects_duplicate_typescript_parameters(tmp_path: Path) -> None:
