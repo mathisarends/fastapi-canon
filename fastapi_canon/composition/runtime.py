@@ -6,7 +6,7 @@ from functools import partial
 from inspect import getattr_static, iscoroutinefunction
 from typing import TYPE_CHECKING, NamedTuple, Protocol
 
-from dishka import AsyncContainer
+from dishka import AsyncContainer, make_async_container
 from fastapi import FastAPI
 
 from fastapi_canon.diagnostics import CheckIssue, CheckReport, CheckResult
@@ -15,7 +15,7 @@ from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from .assembly import apply_composition
 from .checks import (
     prepare_composition,
-    prepare_standalone_container,
+    prepare_standalone,
     raise_check_errors,
 )
 from .configuration import (
@@ -34,6 +34,7 @@ from .installation import (
 )
 from .process import Process, Stage
 from .reports import check_app
+from .requirements import standalone_settings
 from .scopes import Scoped
 from .settings import configured_logging
 
@@ -120,14 +121,18 @@ async def standalone_container(
     with early_logging(composition):
         finalizers = integration_finalizers(composition)
         try:
-            container = prepare_standalone_container(composition)
+            prepared = prepare_standalone(composition)
+            settings = standalone_settings(composition, prepared)
         except BaseException:
             finalizers()
             raise
+        container = prepared.container or make_async_container()
         activate = (
             logging if logging is not None else partial(logging_context, composition)
         )
-        process = Process(container, finalizers, partial(activate, container))
+        process = Process(
+            container, finalizers, settings, partial(activate, container)
+        )
         async with process.open(stages(container)):
             yield container
 

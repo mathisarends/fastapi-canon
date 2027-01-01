@@ -32,6 +32,7 @@ from .lifespans import FeatureLifespan
 from .middleware import install_middleware, install_request_records
 from .operations import operation_contracts
 from .process import IntegrationFinalizers, LifespanState, Process, Stage
+from .requirements import required_settings
 from .scopes import install_scopes
 from .sockets import drained_sockets, install_websocket_version, serves_websockets
 
@@ -66,6 +67,13 @@ def apply_composition(
     if registry is None:
         raise FeatureConfigurationError("Composed error catalog is unavailable")
     container = prepared.container
+    settings = required_settings(
+        app,
+        composition,
+        prepared,
+        routers=installed_routers,
+        jobs=background.dependencies,
+    )
 
     credential_names = bind_credentials(app, container, prepared.gate_types.references)
     install_websocket_version(app, composition.websocket)
@@ -91,6 +99,7 @@ def apply_composition(
         process=Process(
             container,
             finalizers,
+            settings,
             partial(logging_context, composition, container),
         ),
         before_features=(

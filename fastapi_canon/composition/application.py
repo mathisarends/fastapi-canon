@@ -144,7 +144,9 @@ class Application(CompositionConfig):
             self,
             features=tuple(map(project, self.features)),
             integrations=active,
-            _derivation=replace(self._derivation, declared=declared),
+            _derivation=replace(
+                self._derivation, declared=declared, selected=frozenset(selected)
+            ),
         )
 
     def container(self) -> AbstractAsyncContextManager[AsyncContainer]:

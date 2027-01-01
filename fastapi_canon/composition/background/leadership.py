@@ -44,6 +44,10 @@ class Leadership:
     def __hash__(self) -> int:
         return hash(self.name)
 
+    @property
+    def dependencies(self) -> tuple[Any, ...]:
+        return tuple(dependency for _, dependency in self._dependencies)
+
     def validate(self, container: AsyncContainer | None) -> None:
         for _, dependency in self._dependencies:
             require_dependency(container, dependency, Scope.APP, label=self._label)
