@@ -13,7 +13,6 @@ generate typed Python and TypeScript SDKs, and catch client drift in CI.
 
 [Quickstart](https://github.com/mathisarends/fastapi-canon/blob/main/docs/quickstart.md) ·
 [Concepts](https://github.com/mathisarends/fastapi-canon/blob/main/docs/concepts.md) ·
-[Reference service](https://github.com/mathisarends/fastapi-canon/blob/main/reference-service/README.md) ·
 [Changelog](https://github.com/mathisarends/fastapi-canon/blob/main/CHANGELOG.md)
 
 ```console

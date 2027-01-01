@@ -153,4 +153,4 @@ uv run fastapi-canon generate --check --diff
 uv run fastapi-canon check errors src --fail-on warning --require-complete
 ```
 
-Read [concepts](concepts.md) or explore the [reference service](../reference-service/README.md).
+Read [Canon concepts](concepts.md).
