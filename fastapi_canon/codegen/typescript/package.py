@@ -11,6 +11,11 @@ from fastapi_canon.errors import ConfigurationError
 
 from .layout import WIDTH, literal
 from .modules import import_lines
+from .query import (
+    MODULE as QUERY_MODULE,
+    PEER as QUERY_PEER,
+    PEER_RANGE as QUERY_PEER_RANGE,
+)
 from .transports import Transports
 
 
@@ -68,7 +73,11 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
             "export type",
         ),
         'export { problemFrom } from "./problems.ts";',
-        *import_lines(["ProblemByCode"], "./problems.ts", "export type"),
+        *import_lines(
+            ["InputIssue", "ProblemByCode", "ValidationProblem"],
+            "./problems.ts",
+            "export type",
+        ),
         *import_lines(
             [
                 "ApiError",
@@ -149,7 +158,7 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
 
 
 def package_files(
-    name: object, features: Features, *, bindings: bool
+    name: object, features: Features, *, bindings: bool, query: bool
 ) -> dict[str, str]:
     if (
         not isinstance(name, str)
@@ -166,6 +175,16 @@ def package_files(
         }
     if bindings:
         exports["./bindings/*"] = "./dist/transport/websocket/bindings/*.js"
+    peers: dict[str, Any] = {}
+    if query:
+        exports[f"./{QUERY_MODULE}"] = {
+            "types": f"./dist/{QUERY_MODULE}.d.ts",
+            "import": f"./dist/{QUERY_MODULE}.js",
+        }
+        peers = {
+            "peerDependencies": {QUERY_PEER: QUERY_PEER_RANGE},
+            "peerDependenciesMeta": {QUERY_PEER: {"optional": True}},
+        }
     return {
         "package.json": json_file(
             {
@@ -175,7 +194,11 @@ def package_files(
                 "type": "module",
                 "exports": exports,
                 "scripts": {"build": "tsc -p tsconfig.json"},
-                "devDependencies": {"typescript": "~6.0.3"},
+                **peers,
+                "devDependencies": {
+                    "typescript": "~6.0.3",
+                    **peers.get("peerDependencies", {}),
+                },
             }
         ),
         "tsconfig.json": json_file(

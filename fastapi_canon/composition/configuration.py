@@ -3,8 +3,10 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from contextlib import AbstractContextManager, nullcontext
 from dataclasses import dataclass, field, replace
+from functools import partial
+from itertools import chain
 
-from dishka import Provider
+from dishka import AsyncContainer, Provider
 from fastapi import APIRouter
 from starlette.middleware import Middleware
 
@@ -14,6 +16,7 @@ from fastapi_canon.integrations.base import (
     IntegrationError,
     McpIntegration,
 )
+from fastapi_canon.references import FieldRef
 from fastapi_canon.routing import (
     Gate,
     GateResult,
@@ -24,13 +27,14 @@ from fastapi_canon.routing import (
     public,
 )
 from fastapi_canon.routing.application_gate import ApplicationGate
-from fastapi_canon.service import Service, as_service
+from fastapi_canon.service import Service
 
 from .background import (
     Background,
     BackgroundRun,
     GraceSeconds,
 )
+from .environment import read_setting
 from .feature import (
     ErrorOptions,
     Feature,
@@ -59,6 +63,10 @@ class Derivation:
 
 @dataclass(frozen=True, slots=True, init=False)
 class CompositionConfig:
+    name: str | None
+    version: str | None
+    environment: str | None
+    service: Service | None = field(init=False, repr=False, compare=False)
     features: tuple[Feature, ...]
     errors: ErrorOptions
     router_factory: Callable[[], APIRouter] | None
@@ -67,9 +75,7 @@ class CompositionConfig:
         init=False, repr=False, compare=False
     )
     integrations: tuple[Integration, ...]
-    service: Service | None
     middleware: tuple[Middleware, ...]
-    outer_middleware: tuple[Middleware, ...]
     background: tuple[Background, ...]
     grace_seconds: GraceSeconds
     requires: Requirements
@@ -192,22 +198,55 @@ def without_routes[CompositionT: CompositionConfig](
     )
 
 
-def logging_context(composition: CompositionConfig) -> AbstractContextManager[None]:
-    config = configured_logging(composition.integrations)
+def early_logging(composition: CompositionConfig) -> AbstractContextManager[None]:
+    if referenced_settings(composition):
+        return nullcontext()
+    return logging_context(composition)
+
+
+def logging_context(
+    composition: CompositionConfig, container: AsyncContainer | None = None
+) -> AbstractContextManager[None]:
+    config = configured_logging(integrations_with_settings(composition, container))
     service = composition.service
     if config is None or service is None:
         return nullcontext()
     return config.activate(service)
 
 
+def integrations_with_settings(
+    composition: CompositionConfig, container: AsyncContainer | None
+) -> tuple[Integration, ...]:
+    read = partial(read_setting, container)
+    return tuple(
+        integration.with_settings(read) for integration in composition.integrations
+    )
+
+
+def referenced_settings(composition: CompositionConfig) -> tuple[FieldRef, ...]:
+    return tuple(
+        chain.from_iterable(
+            integration.referenced_settings for integration in composition.integrations
+        )
+    )
+
+
 def composition_service(
-    value: Service | str | None, integrations: Sequence[Integration]
+    integrations: Sequence[Integration],
+    *,
+    name: str | None,
+    version: str | None,
+    environment: str | None,
 ) -> Service | None:
-    if value is not None:
-        return as_service(value)
+    if name is not None:
+        return Service(name=name, version=version, environment=environment)
+    if version is not None or environment is not None:
+        raise FeatureConfigurationError(
+            "Application requires name when version or environment is set"
+        )
     if configured_logging(integrations) is not None:
         raise FeatureConfigurationError(
-            "Application requires service when logging is enabled"
+            "Application requires name when logging is enabled"
         )
     return None
 

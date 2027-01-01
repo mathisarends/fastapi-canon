@@ -3,7 +3,7 @@ import re
 from collections.abc import Iterator, Mapping
 from dataclasses import dataclass, field
 from itertools import chain
-from typing import Any, NamedTuple, Self
+from typing import Any, Literal, NamedTuple, Self
 
 from fastapi_canon.codegen.errors import UnsupportedContractError, located
 from fastapi_canon.codegen.http_contract import (
@@ -21,14 +21,18 @@ from fastapi_canon.codegen.identifiers import (
 )
 from fastapi_canon.errors import CanonError
 
-from .layout import BODY_INDENT, Code, call
+from .layout import BODY_INDENT, Argument, Code, call
 from .schema import SchemaTypes
+
+type QueryKind = Literal["query", "mutation"]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
-class Argument:
-    text: str
-    wrapped: tuple[str, ...] = ()
+class QueryCall:
+    kind: QueryKind
+    fields: tuple[str, ...] = ()
+    required: bool = False
+    models: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -47,6 +51,7 @@ class SdkOperation:
     path_variables: Mapping[str, str] = field(default_factory=dict)
     url: Self | None = None
     download: bool = False
+    query: QueryCall | None = None
 
 
 def operation_doc(*parts: str | None, deprecated: bool = False) -> str:
@@ -72,6 +77,7 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:  # n
     if method == "trace":
         raise UnsupportedContractError("Fetch does not support TRACE")
     result_types, responses = _response_types(types, endpoint.responses)
+    models = types.take_dependencies()
     fields = typescript_fields(
         [*(p.name for p in parameters), *(["body"] if request else [])], owner=source
     )
@@ -121,6 +127,7 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:  # n
         BODY_INDENT,
     )
     result = _http_result(result_types, statement)
+    input_models = types.take_dependencies()
     return SdkOperation(
         path=tuple(map(identifier, member)),
         source="http:" + source,
@@ -128,7 +135,7 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:  # n
         returns=f"Promise<{result.annotation}>",
         body=(result.statement,),
         imports=frozenset(imports),
-        models=types.take_dependencies(),
+        models=models | input_models,
         doc=operation_doc(
             endpoint.summary,
             endpoint.description,
@@ -136,7 +143,35 @@ def _operation(types: SchemaTypes, endpoint: HttpEndpoint) -> SdkOperation:  # n
             deprecated=endpoint.deprecated,
         ),
         download=download,
+        query=_query_call(
+            endpoint,
+            result_types,
+            fields=tuple(inputs),
+            required=required,
+            models=input_models,
+        ),
     )
+
+
+def _query_call(
+    endpoint: HttpEndpoint,
+    results: list[str],
+    *,
+    fields: tuple[str, ...],
+    required: bool,
+    models: frozenset[str],
+) -> QueryCall | None:
+    contents = chain.from_iterable(endpoint.responses.values())
+    if REDIRECTS & endpoint.responses.keys() or any(c.kind != "json" for c in contents):
+        return None
+    kind: QueryKind = "mutation"
+    if endpoint.method == "get":
+        if not results or "void" in results or set(results) == {"null"}:
+            return None
+        kind = "query"
+    elif endpoint.method not in {"post", "put", "patch", "delete"}:
+        return None
+    return QueryCall(kind=kind, fields=fields, required=required, models=models)
 
 
 def _is_download(responses: Mapping[str, tuple[HttpContent, ...]]) -> bool:

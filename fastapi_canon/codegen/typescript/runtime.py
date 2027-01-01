@@ -1,27 +1,26 @@
 from collections.abc import Set
 from importlib.resources import files as resource_files
-from typing import Any
 
 from fastapi_canon.codegen.models import SdkModels
 from fastapi_canon.codegen.templating import template_environment
 
-from .fields import fields_module
+from .fields import FieldTable
 from .problems import problem_files
 
 
 def runtime_files(
     flags: Set[str],
     models: SdkModels,
-    documents: dict[str, Any],
+    fields: FieldTable,
     *,
     problems: bool,
 ) -> dict[str, str]:
     env = template_environment("fastapi_canon.codegen", trim_blocks=True)
     files = {
         "src/context.ts": env.get_template("app-context.ts.j2").render(flags=flags),
-        **problem_files(models, operations=problems),
+        **problem_files(models, operations=problems, inputs=bool(fields.inputs)),
         "src/transport/auth.ts": env.get_template("app-auth.ts.j2").render(flags=flags),
-        "src/transport/fields.ts": fields_module(documents),
+        "src/transport/fields.ts": fields.render(),
     }
     if "http" in flags:
         files["src/transport/http.ts"] = env.get_template("app-http.ts").render()

@@ -1,5 +1,6 @@
 import { Resource } from "../context.ts";
 import type * as Sse from "../transport/sse/index.ts";
+import { withEventsErrors } from "./errors.ts";
 
 export class RunsClient extends Resource {
   /**
@@ -19,7 +20,7 @@ export class RunsClient extends Resource {
    *
    * SSE GET /updates
    */
-  readonly events = (
+  readonly events = withEventsErrors((
     input: Sse.RunsEventsParams = {},
     options?: Sse.RequestOptions,
   ) => {
@@ -27,5 +28,5 @@ export class RunsClient extends Resource {
       ...options,
       signal: Resource.context(this).signal(options?.signal),
     });
-  };
+  });
 }

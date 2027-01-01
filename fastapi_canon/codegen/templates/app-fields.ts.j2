@@ -44,6 +44,58 @@ export function decodeFields<T>(
   return translate(channel, name, value, variant, false);
 }
 
+{% if inputs != "[]" %}
+const inputs = new Map<string, number>({{ inputs }});
+
+export function acceptsInput(operation: string): boolean {
+  return inputs.has(operation);
+}
+
+/** Spell the wire path of an input like the SDK. Returns `null` unless every
+ * union variant that knows the path agrees.
+ */
+export function inputPath(
+  operation: string,
+  wirePath: readonly (string | number)[],
+): (string | number)[] | null {
+  const path: (string | number)[] = [];
+  let nodes = variants([inputs.get(operation) ?? 0]);
+  for (const part of wirePath) {
+    const names = new Set<string | number>();
+    const children: number[] = [];
+    for (const node of nodes) {
+      const field = node.fields?.find(([wire]) => wire === part);
+      const child =
+        typeof part === "number"
+          ? (node.prefix?.[part] ?? node.items)
+          : field
+            ? field[2]
+            : node.dictionary;
+      if (child === undefined) continue;
+      names.add(field ? field[1] : part);
+      children.push(child);
+    }
+    if (names.size !== 1) return null;
+    path.push(...names);
+    nodes = variants(children);
+  }
+  return path;
+}
+
+function variants(indices: number[]): Shape[] {
+  const pending = new Set(indices);
+  const result: Shape[] = [];
+  for (const index of pending) {
+    const node = shapes[index];
+    if (!node) continue;
+    result.push(node);
+    for (const part of [...(node.all ?? []), ...(node.one ?? [])])
+      pending.add(part);
+  }
+  return result;
+}
+
+{% endif %}
 // Compared in order: matching literals only break ties between fitting variants.
 type Rank = [
   missing: number,

@@ -35,7 +35,7 @@ async def test_job_filter_distinguishes_handlers_with_the_same_name(
         overrides={"fastapi_canon.operations.jobs": threshold},
         jobs=JobLogging(exclude_success=[excluded], completed="DEBUG"),
     )
-    app = Application(service="jobs", background=[jobs], integrations=[logs]).build(
+    app = Application(name="jobs", background=[jobs], integrations=[logs]).build(
         FastAPI()
     )
     async with asyncio.timeout(3), app.router.lifespan_context(app):
@@ -87,7 +87,7 @@ async def test_job_exclusions_keep_slow_runs_failures_and_cancellations(
         overrides={"fastapi_canon.operations.jobs": "DEBUG"},
         jobs=replace(options, exclude_success=[poll, broken, listen], slow_ms=0.000001),
     )
-    app = Application(service="jobs", background=[jobs], integrations=[logs]).build(
+    app = Application(name="jobs", background=[jobs], integrations=[logs]).build(
         FastAPI()
     )
     async with asyncio.timeout(3), app.router.lifespan_context(app):
@@ -106,7 +106,7 @@ def test_job_logging_references_must_be_registered() -> None:
         pass
 
     logs = Logging(jobs=JobLogging(exclude_success=[unused]))
-    report = Application(service="jobs", integrations=[logs]).check(FastAPI())
+    report = Application(name="jobs", integrations=[logs]).check(FastAPI())
     assert any(
         issue.code == "canon.logging.E001" and "unused" in issue.message
         for issue in report.issues

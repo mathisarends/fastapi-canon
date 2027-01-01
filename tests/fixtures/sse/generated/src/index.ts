@@ -6,7 +6,11 @@ export type {
   AuthCredentials,
 } from "./transport/auth.ts";
 export { problemFrom } from "./problems.ts";
-export type { ProblemByCode } from "./problems.ts";
+export type {
+  InputIssue,
+  ProblemByCode,
+  ValidationProblem,
+} from "./problems.ts";
 export {
   ApiError,
   ProblemError,
@@ -40,6 +44,7 @@ export type {
   Metadata,
   NestedEvent,
 } from "./events.ts";
+export type { NestedEventsProblem } from "./errors.ts";
 export type {
   Event,
   NestedEventsErrorBody,

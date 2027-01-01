@@ -27,7 +27,7 @@ async def get_project(project_id: str, service: Inject[ProjectService]) -> Proje
 
 
 projects = Feature(name="projects", routers=[router], providers=[ProjectProvider])
-app = Application("shop-api", features=[projects])
+app = Application(name="shop-api", features=[projects])
 ```
 
 ```console
@@ -37,8 +37,8 @@ fastapi-canon serve --app shop.api:app
 `Inject[T]` works in routes, event streams, WebSocket methods and FastAPI dependencies.
 Canon checks the result before the app starts.
 
-Name the service with `Service(name="shop-api", version="2.1")` to set the OpenAPI title
-and version. For another ASGI server or your own instance, call `app.build(FastAPI())`.
+Set the OpenAPI title and version with `name="shop-api"` and `version="2.1"`.
+For another ASGI server or your own instance, call `app.build(FastAPI())`.
 
 ## A shared prefix
 
@@ -77,30 +77,44 @@ application.build(app)
 ## Feature lifespans
 
 ```python
-@asynccontextmanager
-async def worker_lifespan(worker: Inject[ProjectWorker]) -> AsyncGenerator[None]:
-    worker.start()
+from collections.abc import AsyncIterator
+
+
+async def check_search(search: Inject[SearchClient]) -> None:
+    await search.ping()
+
+
+async def register_instance(search: Inject[SearchClient]) -> AsyncIterator[None]:
+    await search.register()
     try:
         yield
     finally:
-        await worker.stop()
+        await search.unregister()
 
 
-projects = Feature(name="projects", providers=[provider], lifespan=worker_lifespan)
+search = Feature(
+    name="search",
+    routers=[router],
+    providers=[SearchProvider],
+    lifespan=[check_search, register_instance],
+)
 ```
 
-Lifespans start in feature order and stop in reverse. They inject APP services only.
-Parameters are optional.
+Pass one async function or a list. Inject only APP services.
+Hooks start in feature and list order. Yield once for cleanup in reverse order.
 For loops and queues, use [background jobs](13-background.md).
 
 ### Fail fast on settings
 
 Install `fastapi-canon[settings]`. Register each `Settings` model with a cached APP provider.
+Set options in `model_config`, not as class keywords.
 
 ```python
 from pydantic import Field, PositiveInt, SecretStr
 from pydantic_settings import SettingsConfigDict
 
+from fastapi_canon import ref
+from fastapi_canon.integrations.database import Database
 from fastapi_canon.integrations.settings import Settings
 
 
@@ -120,15 +134,24 @@ class DatabaseProvider(Provider):
         return DatabaseSettings()
 
 
+settings = ref(DatabaseSettings)
 database = Feature(name="database", providers=[DatabaseProvider])
-application = Application(features=[database])
+application = Application(
+    features=[database],
+    integrations=[
+        Database(url=settings.url, engine_options={"echo": settings.echo}),
+    ],
+)
 ```
+
+`ref()` defers a value until startup, also for
+[`Logging`](16-logging.md#share-configuration-across-packages).
 
 | Action | Settings |
 | --- | --- |
 | `application.check()` | Checks declarations without resolving providers |
-| App, worker or standalone container startup | Resolves settings and their dependencies before lifespans |
-| `settings export` | Prints a dotenv template or creates a new file. Secret and factory defaults stay hidden. |
+| App, worker or standalone container startup | Resolves settings and their dependencies before logging and lifespans |
+| `settings export` | Prints a dotenv template or creates a new file. Secrets, URL passwords and factory defaults stay hidden. |
 | `settings check` | Loads settings without starting jobs or lifespans |
 
 Target an `Application`, `Worker` or synchronous factory. Keep settings construction out of module imports.
@@ -144,9 +167,9 @@ fastapi-canon settings check app:application
 # Required | secret
 DATABASE_URL=
 # Optional | integer
-DATABASE_POOL_SIZE=10
+# DATABASE_POOL_SIZE=10
 # Optional | boolean
-DATABASE_ECHO=false
+# DATABASE_ECHO=false
 ```
 
 ## Middleware
@@ -154,11 +177,15 @@ DATABASE_ECHO=false
 ```python
 application = Application(
     features=[projects],
-    middleware=[Middleware(CORSMiddleware, allow_origins=origins)],
+    middleware=[
+        Middleware(CORSMiddleware, allow_origins=origins),
+        Middleware(GZipMiddleware, minimum_size=1000),
+    ],
 )
 ```
 
-Use `outer_middleware=` to wrap FastAPI's full stack. List the outermost first.
+List the outermost first. The list wraps FastAPI's full stack, including 500 and
+413 problems. `app.add_middleware()` runs inside it.
 
 ## Integrations
 
@@ -174,7 +201,7 @@ projects = Feature(
     integrations=[Tables(ProjectRow), Instrumentation(ProjectRepository)],
 )
 app = Application(
-    "shop-api",
+    name="shop-api",
     features=[projects],
     integrations=[Logging(), Database(url=url), Telemetry()],
 )

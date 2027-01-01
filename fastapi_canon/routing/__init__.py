@@ -67,7 +67,6 @@ from .mcp_routes import (
     McpOperation,
     McpRoutes,
 )
-from .references import ref
 from .resume import Resumable, Resume, resume_parameter, valid_cursor
 from .steps import (
     AlternativeDependency,
@@ -139,7 +138,6 @@ __all__ = [
     "outputs",
     "permission",
     "public",
-    "ref",
     "reject_mixed_access",
     "request_context",
     "resume_parameter",

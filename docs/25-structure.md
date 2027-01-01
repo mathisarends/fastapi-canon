@@ -55,12 +55,12 @@ select = ["ALL"]
 | `errors/mapping-namespace` | `from . import errors` and `raises=[errors.NOT_FOUND]` |
 | `errors/prefer-error-declaration` | `raises=` for business errors, `http_statuses=` for [normalized HTTP exceptions](02-errors.md#keep-fastapis-responses). FastAPI's `responses=` does not count. |
 | `errors/prefer-error-preset` | `NotFound(JobMissing)` for 404, `Conflict(JobTaken, code="duplicate_job")` for 409. See [presets](02-errors.md#define-an-error). |
-| `injection/prefer-static-provider` | `store = provide(Store)` when the factory forwards every constructor dependency, including defaults |
+| `injection/prefer-static-provider` | `jobs = provide(SqlJobs, provides=Jobs)` if it forwards every constructor dependency, including defaults |
 | `settings/prefer-canon-settings` | [`fastapi_canon.integrations.settings.Settings`](16-logging.md#protect-application-events) registers secrets automatically. Keep `SettingsConfigDict`. |
 | `routing/mcp-binding` | `mcp = router.mcp` and `@mcp.tool()` |
 | `routing/missing-parameter-annotation` (error) | Type parameters even with defaults. Avoid `Any`. |
-| `routing/missing-return-annotation` (error) | Annotate results even with `response_model=`. Use `-> None` for empty responses. |
-| `routing/pydantic-return-model` (error) | Return a concrete Pydantic model or list of models for HTTP JSON. Files, streams and empty responses are exempt. |
+| `routing/missing-return-annotation` (error) | Annotate results even with `response_model=`. Use `-> None` with `status_code=204` for empty responses. |
+| `routing/pydantic-return-model` (error) | Return a Pydantic model or list of models for HTTP JSON. Non-JSON `Response` subclasses and 204 are exempt. |
 | `routing/prefer-buffered-body` | [`Annotated[bytes, BinaryBody(...)]`](08-file-transfers.md#raw-bodies) for joined streams with `max_body_size=` |
 | `routing/undocumented-response-header` | [`CanonResponse.binary(..., headers=[...])`](08-file-transfers.md#downloads) for headers you send |
 | `redundancy/response-class` | `@router.get("/")` when `JSONResponse` is the default |
@@ -97,6 +97,7 @@ Rule settings override group settings. Neither enables a rule.
 select = ["ALL"]
 ignore = ["naming/feature-name"]
 roots = ["src"]
+reference-roots = ["../shared/src"]  # resolve types without checking them
 features = ["app.features"]
 fail-on = "warning"
 require-complete = true

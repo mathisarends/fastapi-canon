@@ -3,7 +3,7 @@ from typing import Any, cast, get_type_hints
 import pytest
 from pydantic import SecretBytes, SecretStr
 
-from fastapi_canon import Application
+from fastapi_canon import Application, ref
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.logging import (
     JobLogging,
@@ -12,6 +12,13 @@ from fastapi_canon.integrations.logging import (
     RequestLogging,
     register_secrets,
 )
+
+
+class _Deployment:
+    level = "DEBUG"
+    dependencies = "ERROR"
+    format = "console"
+    stream = "stdout"
 
 
 def test_logging_constructor_annotations_resolve() -> None:
@@ -43,6 +50,10 @@ def test_logging_constructor_annotations_resolve() -> None:
         pytest.param({"requests": True}, id="boolean-requests"),
         pytest.param({"level": "OFF"}, id="disabled-level"),
         pytest.param({"exclusive": "root"}, id="string-exclusive"),
+        pytest.param(
+            {"overrides": {"httpx": ref(_Deployment).level}}, id="referenced-override"
+        ),
+        pytest.param({"exclusive": ref(_Deployment).stream}, id="referenced-flag"),
     ],
 )
 def test_invalid_logging_settings(options: dict[str, Any]) -> None:
@@ -137,7 +148,7 @@ def test_composition_snapshots_mutable_inputs() -> None:
     secrets = [SecretStr("known-value")]
     levels: dict[str, Any] = {"httpx": "INFO"}
     composition = Application(
-        service="test",
+        name="test",
         integrations=[
             Logging(
                 overrides=levels,
@@ -162,3 +173,22 @@ def test_composition_snapshots_mutable_inputs() -> None:
     assert config.redaction.keys == ("pin",)
     assert config.redaction.secrets == (SecretStr("known-value"),)
     assert config.requests.exclude_success == ("/health",)
+
+
+@pytest.mark.parametrize("option", ["level", "dependencies", "format", "stream"])
+def test_referenced_option_is_read_from_its_settings(option: str) -> None:
+    logs = Logging(**{option: getattr(ref(_Deployment), option)})
+    with (
+        pytest.raises(
+            FeatureConfigurationError, match=f"logging.{option} reads _Deployment"
+        ),
+        logs.activate("tasks"),
+    ):
+        pass
+    configured = logs.with_settings(lambda field: getattr(field.model, field.name))
+    assert configured == Logging(**{option: getattr(_Deployment, option)})
+    with pytest.raises(
+        FeatureConfigurationError,
+        match=f"logging.{option} from _Deployment.{option} has an invalid value",
+    ):
+        logs.with_settings(lambda _: "private-value")

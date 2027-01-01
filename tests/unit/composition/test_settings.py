@@ -72,7 +72,7 @@ def test_for_test_inherits_or_replaces_the_whole_list() -> None:
 
 def test_access_logging_cannot_be_installed_twice() -> None:
     with pytest.raises(FeatureConfigurationError, match="Remove AccessLog"):
-        Application("orders", integrations=[Logging(), AccessLog()])
+        Application(name="orders", integrations=[Logging(), AccessLog()])
 
 
 def test_feature_does_not_activate_its_integration() -> None:

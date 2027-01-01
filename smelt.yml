@@ -3,7 +3,6 @@ version: 5
 extends: [.smelt/base.yml]
 extensions:
   - .smelt/rules/*.py
-  - package:smelt-cli/dishka
 project:
   root_packages: [fastapi_canon, app, scripts]
   source_roots: [., reference-service/src]
@@ -74,6 +73,7 @@ architecture:
       - fastapi_canon.diagnostics
       - fastapi_canon.service
       - fastapi_canon.media_types
+      - fastapi_canon.references
       - fastapi_canon.validation
       - fastapi_canon._version
     responses:
@@ -316,7 +316,6 @@ tests:
 rules:
   project/no-examples: on
   project/settings-facade: on
-  dishka/redundant-provider: on
   docs/missing-document-budget: on
   tests/excess-patches: {max: 1}
 ignore:

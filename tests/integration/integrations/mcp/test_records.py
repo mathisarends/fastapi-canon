@@ -35,7 +35,7 @@ async def test_mcp_logs_only_declared_names_and_codes(
         return symbol
 
     app = Application(
-        service="reports",
+        name="reports",
         features=[Feature(name="portfolio", routers=[router])],
         integrations=[Logging(), Mcp(mask_error_details=True)],
     ).build(FastAPI())

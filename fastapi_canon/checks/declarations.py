@@ -15,6 +15,8 @@ class SymbolValue:
     arguments: tuple[str, ...] = ()
     returns: SymbolValue | None = None
     awaits: SymbolValue | None = None
+    item: SymbolValue | None = None
+    subclassed: bool = False
 
 
 class Dependency(NamedTuple):

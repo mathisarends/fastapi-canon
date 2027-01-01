@@ -53,7 +53,7 @@ def test_uvicorn_worker_formats_lifecycle_once_and_hides_raw_paths(
 
 def _serve(config: UvicornConfig, path: Path) -> None:
     logs = Logging(stream="stderr", fields={"schema_version": 1})
-    app = Application(service="api", integrations=[logs]).build(FastAPI())
+    app = Application(name="api", integrations=[logs]).build(FastAPI())
     with path.open("w", encoding="utf-8") as file, redirect_stderr(file):
         uvicorn.Config(app, log_config=config)
         server = logging.getLogger("uvicorn.error")
