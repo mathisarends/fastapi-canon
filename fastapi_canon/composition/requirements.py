@@ -26,7 +26,7 @@ from .checks import Preparation
 from .configuration import CompositionConfig, composition_routers, prepare_routers
 from .environment import settings_keys
 from .feature import feature_lifespans
-from .integration_routes import check_integration_routes
+from .integration_routes import check_integration_routes, gate_types, root_router
 from .middleware import middleware_dependencies
 from .scopes import reachable_keys
 from .settings import find_integration
@@ -35,8 +35,9 @@ from .settings import find_integration
 def standalone_settings(
     composition: CompositionConfig, prepared: Preparation
 ) -> tuple[DependencyKey, ...]:
-    if composition.selected is None or prepared.container is None:
-        return _registered_settings(prepared)
+    registered = _registered_settings(prepared)
+    if composition.selected is None or not registered:
+        return registered
     routers = prepare_routers(
         composition_routers(composition),
         composition.router_factory,
@@ -55,14 +56,17 @@ def required_settings(
 ) -> tuple[DependencyKey, ...]:
     container = prepared.container
     registered = _registered_settings(prepared)
-    if composition.selected is None or container is None:
+    if composition.selected is None or container is None or not registered:
         return registered
+    gates = gate_types(
+        composition, (app.router, *routers), root_router(composition, routers)
+    )
     services = chain(
         jobs,
         _startup_services(composition),
         _route_services(app, routers),
         _mcp_services(composition, routers),
-        (field.model for field in prepared.gate_types.references),
+        (field.model for field in gates.references),
     )
     roots = chain(
         prepared.provided,
@@ -109,7 +113,10 @@ def _mcp_services(
     for group in mcp_groups(routers):
         for operation in group.operations:
             gates.extend(group.dependencies(operation))
-            hints = get_type_hints(operation.function, include_extras=True)
+            try:
+                hints = get_type_hints(operation.function, include_extras=True)
+            except NameError:
+                continue
             for service in map(injected_dependency, hints.values()):
                 if service is not None:
                     yield service
