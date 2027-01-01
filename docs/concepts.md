@@ -51,6 +51,19 @@ TypeScript clients use camelCase. Wire names and dictionary keys stay unchanged.
 Static checks can miss unresolvable code. Review coverage and use
 `--require-complete` on supported checks.
 
+```python
+# Startup prints the error type, never the text or a value.
+raise PydanticCustomError("relay_incomplete", "RELAY_URL needs RELAY_SECRET")
+```
+
+```console
+$ fastapi-canon settings check app:application
+Invalid settings for RelaySettings
+  relay_incomplete
+Invalid settings for DatabaseSettings
+  DATABASE_URL: missing
+```
+
 With `for_test(features=[...])`, startup checks only settings the test needs:
 
 | Checked | Not checked |

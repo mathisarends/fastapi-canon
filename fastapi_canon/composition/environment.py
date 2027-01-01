@@ -78,7 +78,7 @@ def read_setting(container: AsyncContainer | None, field: FieldRef) -> object:
     try:
         settings = container.get_sync(field.model)
     except Exception as error:  # noqa: BLE001 -- provider errors can contain secrets
-        raise _unresolved(field.model, error) from None
+        raise FeatureConfigurationError(_failure(field.model, error)) from None
     try:
         return getattr(settings, field.name)
     except AttributeError:
@@ -88,26 +88,24 @@ def read_setting(container: AsyncContainer | None, field: FieldRef) -> object:
 async def resolve_settings(
     container: AsyncContainer, keys: Iterable[DependencyKey]
 ) -> None:
+    failures: list[str] = []
     for key in keys:
+        model = key.type_hint
         try:
-            settings = await container.get(key.type_hint, component=key.component)
+            settings = await container.get(model, component=key.component)
         except Exception as error:  # noqa: BLE001 -- provider errors can contain secrets
-            raise _unresolved(key.type_hint, error) from None
-        if not isinstance(settings, key.type_hint):
-            raise FeatureConfigurationError(
-                f"Settings provider must return {key.type_hint.__name__}"
-            )
+            failures.append(_failure(model, error))
+            continue
+        if not isinstance(settings, model):
+            failures.append(f"Settings provider must return {model.__name__}")
+    if failures:
+        raise FeatureConfigurationError("\n".join(dict.fromkeys(failures)))
 
 
-def _unresolved(model: type, error: Exception) -> FeatureConfigurationError:
+def _failure(model: type, error: Exception) -> str:
     if isinstance(error, ValidationError) and issubclass(model, BaseModel):
-        details = _invalid_fields(model, error)
-        return FeatureConfigurationError(
-            f"Invalid settings for {model.__name__}{details}"
-        )
-    return FeatureConfigurationError(
-        f"Cannot resolve {model.__name__} ({type(error).__name__})"
-    )
+        return f"Invalid settings for {model.__name__}{_invalid_fields(model, error)}"
+    return f"Cannot resolve {model.__name__} ({type(error).__name__})"
 
 
 def _is_settings(key: DependencyKey) -> bool:
@@ -195,12 +193,19 @@ def conflicting_fields(first: FieldInfo, second: FieldInfo) -> bool:
 
 def _invalid_fields(model: type[BaseModel], error: ValidationError) -> str:
     names: dict[object, str] = {}
-    for variable in environment_fields(model):
-        names[variable.attribute] = variable.name
-        names.update(dict.fromkeys(variable.aliases, variable.name))
-    issues = error.errors(include_url=False, include_context=False, include_input=False)
-    return "".join(
-        f"\n  {names[issue['loc'][0]]}: {issue['type']}"
-        for issue in issues
-        if issue["loc"] and issue["loc"][0] in names
-    )
+    validated: tuple[str, ...] = ()
+    if error.title == (model.model_config.get("title") or model.__name__):
+        for variable in environment_fields(model):
+            names[variable.attribute] = variable.name
+            names.update(dict.fromkeys(variable.aliases, variable.name))
+    else:
+        validated = (error.title,)
+    lines: list[str] = []
+    for issue in error.errors(
+        include_url=False, include_context=False, include_input=False
+    ):
+        key = issue["loc"][0] if issue["loc"] else None
+        path = (*validated, names.get(key, key)) if isinstance(key, str) else validated
+        where = f"{'.'.join(path)}: " if path else ""
+        lines.append(f"\n  {where}{issue['type']}")
+    return "".join(lines)

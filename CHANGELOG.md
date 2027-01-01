@@ -153,6 +153,9 @@ types with Dishka's `AnyOf` and supply the values before startup.
   optional types, and lists the allowed values. URLs with a password stay hidden.
 - `for_test(features=[...])` no longer requires settings that the selected features do
   not use.
+- Startup and `settings check` list every invalid settings class with its variable,
+  unknown key or error type. Name a failed model validator with
+  `PydanticCustomError("relay_incomplete", ...)`.
 
 ## 0.56.0 - 2027-01-01
 

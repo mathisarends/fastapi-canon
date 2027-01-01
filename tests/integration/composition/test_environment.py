@@ -1,9 +1,11 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Self
 
 import pytest
 from dishka import AnyOf, Provider, Scope, provide
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
+from pydantic_core import PydanticCustomError
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 from fastapi_canon import Application, Feature, Worker
@@ -83,6 +85,77 @@ async def test_invalid_override_result_stops_startup() -> None:
     with pytest.raises(FeatureConfigurationError, match="must return QueueSettings"):
         async with running(application.build()):
             pytest.fail("invalid result was accepted")
+
+
+class RelaySettings(Settings):
+    model_config = SettingsConfigDict(env_prefix="CANON_TEST_RELAY_", extra="forbid")
+
+    url: str = "turn:relay.test"
+    secret: str = ""
+
+    @model_validator(mode="after")
+    def _complete(self) -> Self:
+        if not self.secret:
+            raise PydanticCustomError("relay_incomplete", "Set the relay secret")
+        if self.secret == self.url:
+            raise ValueError(f"{self.secret} repeats the URL")
+        return self
+
+
+class PoolSettings(Settings):
+    model_config = SettingsConfigDict(env_prefix="CANON_TEST_POOL_")
+
+    size: int
+
+
+def _pool(queue: QueueSettings) -> PoolSettings:
+    return PoolSettings(size=queue.capacity)
+
+
+async def test_startup_reports_every_invalid_settings_class(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.delenv("CANON_TEST_QUEUE_CAPACITY", raising=False)
+    provider = Provider(scope=Scope.APP)
+    provider.provide(lambda: RelaySettings(), provides=RelaySettings)
+    provider.provide(lambda: QueueSettings(), provides=QueueSettings)
+    provider.provide(_pool)
+    application = Application(features=[Feature(name="queue", providers=[provider])])
+    with pytest.raises(FeatureConfigurationError) as error:
+        async with application.container():
+            pytest.fail("settings did not stop startup")
+    assert str(error.value) == (
+        "Invalid settings for RelaySettings\n  relay_incomplete\n"
+        "Invalid settings for QueueSettings\n  CANON_TEST_QUEUE_CAPACITY: missing\n"
+        "Invalid settings for PoolSettings\n  QueueSettings.capacity: missing"
+    )
+
+
+@pytest.mark.parametrize(
+    ("values", "reason"),
+    [
+        pytest.param(
+            {"url": "private-value", "secret": "private-value"},
+            "value_error",
+            id="validator-text",
+        ),
+        pytest.param(
+            {"secret": "private-value", "sercet": "private-value"},
+            "sercet: extra_forbidden",
+            id="unknown-key",
+        ),
+    ],
+)
+async def test_invalid_settings_name_the_failure_without_values(
+    values: dict[str, str], reason: str
+) -> None:
+    provider = Provider(scope=Scope.APP)
+    provider.provide(lambda: RelaySettings(**values), provides=RelaySettings)
+    application = Application(features=[Feature(name="relay", providers=[provider])])
+    with pytest.raises(FeatureConfigurationError) as error:
+        async with application.container():
+            pytest.fail("settings did not stop startup")
+    assert str(error.value) == f"Invalid settings for RelaySettings\n  {reason}"
 
 
 @pytest.mark.parametrize(

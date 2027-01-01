@@ -12,6 +12,8 @@ from typing import Any
 
 from dishka import AsyncContainer, DependencyKey
 
+from fastapi_canon.errors import FeatureConfigurationError
+
 from .environment import resolve_settings
 
 # smelt: open-mapping -- Starlette lifespan state
@@ -44,12 +46,17 @@ class Process:
     @asynccontextmanager
     async def open(self, stages: Iterable[Stage] = ()) -> AsyncGenerator[LifespanState]:
         async with AsyncExitStack() as stack:
+            unconfigured: FeatureConfigurationError | None = None
             try:
                 stack.enter_context(self.logging())
+            except FeatureConfigurationError as error:
+                unconfigured = error
             finally:
                 stack.push_async_callback(self.finalizers.close, self.container)
             if self.container is not None:
                 await resolve_settings(self.container, self.settings)
+            if unconfigured is not None:
+                raise unconfigured
             merged: dict[str, object] = {}
             for stage in stages:
                 state = await stack.enter_async_context(stage())
