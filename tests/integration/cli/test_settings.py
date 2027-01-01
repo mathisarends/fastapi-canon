@@ -1,3 +1,4 @@
+import re
 from pathlib import Path
 
 import pytest
@@ -21,9 +22,9 @@ def test_export_uses_declarations_only(
     assert template == (
         "# DatabaseSettings\n"
         "# Connection URL\n# Required | secret\nCANON_TEST_DB_URL=\n"
-        "# Optional | integer\nCANON_TEST_DB_POOL_SIZE=10\n"
-        "# Optional | boolean\nCANON_TEST_DB_ECHO=false\n"
-        "# Optional | string\nCANON_TEST_REGION='eu-central-1'\n"
+        "# Optional | integer\n# CANON_TEST_DB_POOL_SIZE=10\n"
+        "# Optional | boolean\n# CANON_TEST_DB_ECHO=false\n"
+        "# Optional | string\n# CANON_TEST_REGION='eu-central-1'\n"
         "# Optional | secret\n# CANON_TEST_DB_TOKEN=\n"
         "# Optional | string\n# CANON_TEST_DB_LABEL=\n"
     )
@@ -65,10 +66,13 @@ def test_template_round_trips_case_sensitive_names_and_aliases(
     assert "PrimaryPort=\n" in template
     assert "LegacyPort" not in template
     assert "# Service title" in template
-    assert "Service_title='Joe\\'s Shop'" in template
+    assert "# Service_title='Joe\\'s Shop'" in template
     path = tmp_path / ".env"
     path.write_text(
-        template.replace("PrimaryPort=", "PrimaryPort=8000"), encoding="utf-8"
+        template.replace("PrimaryPort=", "PrimaryPort=8000").replace(
+            "# Service_title=", "Service_title="
+        ),
+        encoding="utf-8",
     )
     settings = ServiceSettings(_env_file=path)
     assert settings.port == 8000
@@ -84,12 +88,12 @@ def test_export_shows_choices_kinds_and_defaults(
     assert main(["settings", "export", f"{DEFAULTS}:simple"]) == 0
     assert capsys.readouterr().out == (
         "# AppSettings\n"
-        "# Optional | lax, strict\nMODE='lax'\n"
-        "# Optional | string\nREGION='eu'\n"
-        "# Optional | path\nDATA_DIR='data'\n"
-        "# Optional | url\nAPI_URL='https://example.com/'\n"
-        "# Optional | number\nTIMEOUT=10\n"
-        "# Optional | string\nREDIS_URL='redis://localhost:6379/0'\n"
+        "# Optional | lax, strict\n# MODE='lax'\n"
+        "# Optional | string\n# REGION='eu'\n"
+        "# Optional | path\n# DATA_DIR='data'\n"
+        "# Optional | url\n# API_URL='https://example.com/'\n"
+        "# Optional | number\n# TIMEOUT=10\n"
+        "# Optional | string\n# REDIS_URL='redis://localhost:6379/0'\n"
     )
 
 
@@ -98,14 +102,17 @@ def test_exported_defaults_load_as_the_same_values(
 ) -> None:
     assert main(["settings", "export", f"{DEFAULTS}:rich"]) == 0
     template = capsys.readouterr().out
-    assert "# Optional | low, 'very high'\nLEVEL='very high'\n" in template
-    assert "# Optional | integer, auto\nRETRIES='auto'\n" in template
+    assert "# Optional | low, 'very high'\n# LEVEL='very high'\n" in template
+    assert "# Optional | integer, auto\n# RETRIES='auto'\n" in template
     assert "LOGS='var/log'\n" in template
     assert """ORIGINS='["a", "b"]'\n""" in template
     assert """SERVER='{"hostName": "localhost"}'\n""" in template
     assert "private-token" not in template
     path = tmp_path / ".env"
     path.write_text(template, encoding="utf-8", newline="\n")
+    assert not RichSettings(_env_file=path).model_fields_set
+    active = re.sub(r"(?m)^# (?=[A-Z]+=)", "", template)
+    path.write_text(active, encoding="utf-8", newline="\n")
     settings = RichSettings(_env_file=path)
     assert settings.model_fields_set == set(RichSettings.model_fields)
     assert settings == RichSettings()

@@ -156,9 +156,9 @@ fastapi-canon settings check app:application
 # Required | secret
 DATABASE_URL=
 # Optional | integer
-DATABASE_POOL_SIZE=10
+# DATABASE_POOL_SIZE=10
 # Optional | boolean
-DATABASE_ECHO=false
+# DATABASE_ECHO=false
 ```
 
 ## Middleware

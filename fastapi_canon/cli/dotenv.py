@@ -42,7 +42,7 @@ def dotenv_entry(variable: EnvironmentField) -> str:
     description = " ".join((field.description or "").splitlines())
     lines = (description, f"{required} | {kind}", note)
     comments = "".join(f"# {line}\n" for line in lines if line)
-    marker = "" if field.is_required() or default else "# "
+    marker = "" if field.is_required() else "# "
     return f"{comments}{marker}{name}={default}\n"
 
 
