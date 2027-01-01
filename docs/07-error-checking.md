@@ -115,6 +115,22 @@ It follows every call and assumes that:
   the roots or as `--reference-root`.
 - The roots contain every application class.
 
+```python
+from contextlib import aclosing
+
+
+async def total() -> int:
+    result = 0
+    # Catch Missing around the loop, where the generator runs.
+    try:
+        async with aclosing(items()) as events:
+            async for item in events:
+                result += item
+    except Missing:
+        return 0
+    return result
+```
+
 Calls to a Dishka port follow the implementations that providers bind:
 
 ```python

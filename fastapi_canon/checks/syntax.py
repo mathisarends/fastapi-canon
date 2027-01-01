@@ -209,6 +209,36 @@ def attribute_stores(
             yield statement
 
 
+def iterated_bindings(
+    body: list[ast.stmt], *, entered: ast.withitem | None = None
+) -> set[ast.expr]:
+    pending: set[str] = set()
+    iterated: set[ast.expr] = set()
+    for node in reversed(body):
+        if pending:
+            if isinstance(node, ast.Return | ast.Raise | ast.Break | ast.Continue):
+                pending.clear()
+                continue
+            if (
+                isinstance(node, ast.Assign | ast.AnnAssign)
+                and node.value is not None
+                and pending.intersection(assigned_names(node, None))
+            ):
+                iterated.add(node.value)
+            pending.difference_update(
+                item.id for item in ast.walk(node) if isinstance(item, ast.Name)
+            )
+        if isinstance(node, ast.For | ast.AsyncFor) and isinstance(node.iter, ast.Name):
+            pending.add(node.iter.id)
+    if (
+        entered is not None
+        and isinstance(entered.optional_vars, ast.Name)
+        and entered.optional_vars.id in pending
+    ):
+        iterated.add(entered.context_expr)
+    return iterated
+
+
 def assigned_names(statement: ast.stmt, receiver: str | None) -> list[str]:
     targets: list[ast.expr]
     match statement:
