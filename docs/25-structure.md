@@ -56,9 +56,9 @@ select = ["ALL"]
 | `errors/prefer-error-declaration` | `raises=` for business errors, `http_statuses=` for [normalized HTTP exceptions](02-errors.md#keep-fastapis-responses). FastAPI's `responses=` does not count. |
 | `errors/prefer-error-preset` | `NotFound(JobMissing)` for 404 or `Conflict(JobTaken, code="duplicate_job")` for 409. See [all presets](02-errors.md#define-an-error). |
 | `injection/prefer-static-provider` | `store = provide(Store)` when the factory forwards every constructor dependency, including defaults |
-| `settings/prefer-canon-settings` | Inherit from [`fastapi_canon.integrations.settings.Settings`](16-logging.md#protect-application-events) for automatic secret registration. Keep `SettingsConfigDict`. |
+| `settings/prefer-canon-settings` | [`fastapi_canon.integrations.settings.Settings`](16-logging.md#protect-application-events) registers secrets automatically. Keep `SettingsConfigDict`. |
 | `routing/mcp-binding` | `mcp = router.mcp` and `@mcp.tool()` |
-| `routing/missing-parameter-annotation` (error) | Type every parameter, including those with defaults. Avoid `Any`. |
+| `routing/missing-parameter-annotation` (error) | Type parameters even with defaults. Avoid `Any`. |
 | `routing/missing-return-annotation` (error) | Annotate results even with `response_model=`. Use `-> None` for empty responses. |
 | `routing/pydantic-return-model` (error) | Return a concrete Pydantic model or list of models for HTTP JSON. Files, streams and empty responses are exempt. |
 | `redundancy/response-class` | `@router.get("/")` when `JSONResponse` is the default |
