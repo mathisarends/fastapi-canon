@@ -57,7 +57,6 @@ broad exclusions or weaker rules. Every suppression and test skip needs a reason
 ```console
 uv run --frozen smelt policy sync
 uv run --frozen smelt config migrate --write
-uv run --frozen smelt extensions sync
 uv run --frozen smelt skill install --force
 uv run --frozen smelt policy check --active
 ```

@@ -1,5 +1,5 @@
 import json
-from collections.abc import Mapping, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any
 
@@ -12,6 +12,48 @@ BODY_INDENT = 4
 @dataclass(frozen=True, slots=True, kw_only=True)
 class Code:
     text: str
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
+class Argument:
+    text: str
+    wrapped: tuple[str, ...] = ()
+
+
+def arrow(
+    pad: str,
+    head: str,
+    arguments: Sequence[Argument],
+    *,
+    body: Callable[[int], list[str]],
+) -> list[str]:
+    lines = [f"{pad}{head}({', '.join(a.text for a in arguments)}) =>"]
+    if len(lines[0]) > WIDTH:
+        lines = _parameters(pad, head, arguments)
+    inline = body(len(lines[-1]) + 1)
+    if len(inline) == 1:
+        lines[-1] += f" {inline[0]},"
+        return lines
+    block = body(len(pad) + 2)
+    return [*lines, *(f"{pad}  {line}" for line in block[:-1]), f"{pad}  {block[-1]},"]
+
+
+def _parameters(pad: str, head: str, arguments: Sequence[Argument]) -> list[str]:
+    match arguments:
+        case [Argument(wrapped=(opening, *fields, "}"))] if opening.endswith(": {"):
+            return [
+                f"{pad}{head}({opening}",
+                *(pad + field for field in fields),
+                f"{pad}}}) =>",
+            ]
+    lines = [f"{pad}{head}("]
+    for argument in arguments:
+        if argument.wrapped and len(f"{pad}  {argument.text},") > WIDTH:
+            lines += [f"{pad}  {line}" for line in argument.wrapped]
+            lines[-1] += ","
+        else:
+            lines.append(f"{pad}  {argument.text},")
+    return [*lines, f"{pad}) =>"]
 
 
 def call(callee: str, arguments: Sequence[Any], level: int) -> str:

@@ -6,6 +6,14 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Pass the service identity to [`Application`](docs/05-composition.md) as keywords. Both
+`version=` and `environment=` need a `name=`. `Worker` still takes a name or a `Service`.
+
+| Replace | With |
+| --- | --- |
+| `Application("shop-api")` or `Application(service="shop-api")` | `Application(name="shop-api")` |
+| `Application(Service(name="shop-api", version="2.1"))` | `Application(name="shop-api", version="2.1")` |
+
 When reading [`Feature.lifespan`](docs/05-composition.md#feature-lifespans),
 handle a tuple for lists of hooks alongside a single callable or `None`.
 Keep existing async context managers or remove `@asynccontextmanager` and
@@ -56,6 +64,11 @@ before you read fields of a declared problem. Rename generated models that colli
 `class CsvResponse(Response)`. Remove `per-file-ignores` entries that only covered
 them, because unused entries fail `check structure`.
 
+[`injection/prefer-static-provider`](docs/25-structure.md#select-rules) also reports
+factories that pass dependencies by keyword, with generic types or to `module.Class`.
+Replace each reported method with the registration in the message. The rule covers
+Smelt's `dishka/redundant-provider`, so remove that rule and its pack.
+
 `check errors` now follows the gate in
 [`Application(requires=...)`](docs/07-error-checking.md#transports) for HTTP, SSE and MCP
 operations without their own `requires=`. Add each reported exception to the gate, for
@@ -83,6 +96,9 @@ handling.
   `Record<IssueCode, string>` to find missing translations while compiling.
 - `.problemFrom()` in TypeScript app SDKs maps validation errors of HTTP, SSE and
   WebSocket calls to typed input fields such as `members.0.firstName`.
+- Generate [TanStack Query options](docs/27-tanstack-query.md) beside the TypeScript
+  SDK with `tanstack-query = true`. `createQueryOptions(api)` returns `queries`,
+  `mutations` and `keys` from `@example/api/query`.
 - Set [`reference-roots`](docs/25-structure.md#customize-selected-rules) under
   `[checks.structure]` to resolve models from shared packages without checking them.
 - `Logging` and `Database` read options from

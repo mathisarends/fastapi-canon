@@ -306,7 +306,7 @@ _RULES = (
         "injection/prefer-static-provider",
         "@provide\ndef jobs(self, repo: Repo) -> Jobs: return Jobs(repo)",
         "Use jobs = provide(Jobs) when the constructor already declares the "
-        "same dependencies.",
+        "same dependencies. Add provides= to register an interface.",
     ),
     Rule(
         "redundancy/status-code",

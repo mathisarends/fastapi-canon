@@ -30,7 +30,7 @@ async def health() -> None:
 
 
 feature = Feature(name="tasks", routers=[tasks])
-app = Application("tasks", features=[feature]).build()
+app = Application(name="tasks", features=[feature]).build()
 contract = export_contracts(
     app, kinds=("openrpc",), base_url="wss://api.example.com"
 ).openrpc

@@ -5,7 +5,9 @@ Tests derive their own app from the `Application` you serve:
 ```python
 from fastapi_canon import Application
 
-application = Application("shop", features=[orders, health], integrations=[database])
+application = Application(
+    name="shop", features=[orders, health], integrations=[database]
+)
 ```
 
 ## Run the app

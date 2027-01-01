@@ -5,9 +5,8 @@ from fastapi_canon.codegen.identifiers import (
     typescript_identifier as identifier,
 )
 
-from .layout import BODY_INDENT, Code, call
+from .layout import BODY_INDENT, Argument, Code, call
 from .operations import (
-    Argument,
     SdkOperation,
     input_argument,
     input_expression,
