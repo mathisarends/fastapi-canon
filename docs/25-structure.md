@@ -61,6 +61,8 @@ select = ["ALL"]
 | `routing/missing-parameter-annotation` (error) | Type every parameter, including those with defaults. Avoid `Any`. |
 | `routing/missing-return-annotation` (error) | Annotate results even with `response_model=`. Use `-> None` for empty responses. |
 | `routing/pydantic-return-model` (error) | Return a concrete Pydantic model or list of models for HTTP JSON. Files, streams and empty responses are exempt. |
+| `routing/prefer-buffered-body` | [`Annotated[bytes, BinaryBody(...)]`](08-file-transfers.md#raw-bodies) for joined streams with `max_body_size=` |
+| `routing/undocumented-response-header` | [`CanonResponse.binary(..., headers=[...])`](08-file-transfers.md#downloads) for headers you send |
 | `redundancy/response-class` | `@router.get("/")` when `JSONResponse` is the default |
 | `redundancy/operation-id` | `@router.get("/", name="list")` for `jobs.list` on `Router(namespace="jobs")` |
 
@@ -117,7 +119,7 @@ reason = "External callers import the router from legacy.routes."
 | `naming` | Sole module-level router, feature and background group, repeated module names |
 | `layout` | Feature entry point, layers, declaration locations, empty layers and module/package conflicts |
 | `architecture` | Layer imports, framework boundaries, public feature imports and cycles |
-| `routing` | Inline contracts, router choice, [MCP binding](12-mcp.md#a-tool), parameter and return types, Pydantic JSON models and bare 204 responses |
+| `routing` | Inline contracts, router choice, [MCP binding](12-mcp.md#a-tool), handler types, JSON models, 204 responses, joined bodies and headers |
 | `errors` | Exception and mapping locations, mapping names and imports, matching presets, unused mappings and HTTP exceptions without Canon declarations |
 | `injection` | Service construction, service dependencies and forwarding providers |
 | `settings` | Direct subclasses of `pydantic_settings.BaseSettings` |
@@ -125,13 +127,13 @@ reason = "External callers import the router from legacy.routes."
 | `composition` | Registration of features, routers (including `Worker(routers=...)`), providers, [`Tables(...)`](09-database.md) and background groups |
 
 Use `[tool.fastapi-canon.checks.structure]` in `pyproject.toml`. Paths start at the configuration
-directory. Without `roots`, Canon checks `src/` if present, otherwise the configuration directory.
+directory. Without `roots`, Canon checks `src/` or, if missing, that directory.
 In `per-file-ignores`, `*` matches within one path segment and `**` spans directories.
 
 ## Grow a feature
 
 Only `features/<name>/feature.py` is required. Override parent packages with `features`.
-Each must contain a Python module within the source roots. Rename layers under `checks.structure.layout`.
+Each needs a Python module within the source roots. Rename layers under `checks.structure.layout`.
 
 ```text
 jobs/
@@ -249,8 +251,8 @@ repos:
         args: [--require-complete]
 ```
 
-The hook checks all roots on every commit. Its local worker reuses unchanged files
-for up to 30 idle minutes. Set `CI=1` to run once without a worker.
+The hook checks all roots on every commit. Its worker reuses unchanged files
+for up to 30 idle minutes. Set `CI=1` to run without a worker.
 
 ## Run in CI
 
@@ -262,11 +264,11 @@ fastapi-canon check
 | Option | Effect |
 | --- | --- |
 | `--select` | Replace the configured selection. Repeat or separate names with commas. |
-| `--ignore` | Exclude additional groups or rules. Repeat or separate names with commas. |
+| `--ignore` | Exclude more groups or rules in the same format. |
 | `--config` | Repeat for separate applications. Positional import roots replace configuration. |
 | `--fail-on` | Exit 1 from `error` (default), `warning` or `note`. Unused active per-file ignores also fail. |
 | `--require-complete` | Fail on an empty scan or unresolved registration lists. Set `require-complete = true` for bare `check`. |
-| `--format json` | Reports include `diagnostics`, `incomplete` and `stale`. Invalid inputs exit 2. |
+| `--format json` | Includes `diagnostics`, `incomplete` and `stale`. Invalid inputs exit 2. |
 
 Bare `check` runs configured sections. Only [composition](23-checks-and-diagnostics.md)
 imports the app to verify installation and injection. Static checks follow module-level

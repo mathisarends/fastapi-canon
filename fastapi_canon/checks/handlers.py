@@ -2,6 +2,8 @@ import ast
 from collections.abc import Iterator, Sequence
 
 from .annotations import check_annotations
+from .bodies import check_buffered_body
+from .headers import check_response_headers
 from .injection import check_dependencies, check_injection, check_providers
 from .inventory import NATIVE, ROUTERS, Declaration, Module, Problem
 from .responses import check_responses
@@ -205,6 +207,8 @@ def _http(
             handler.lineno,
             "Use response=CanonResponse.empty() and return None.",
         )
+    yield from check_buffered_body(module, handler, decorator, router=router)
+    yield from check_response_headers(module, handler, decorator, router=router)
 
 
 def _derived_id(handler: FunctionNode, decorator: ast.Call, router: ast.Call) -> str:

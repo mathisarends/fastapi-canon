@@ -280,6 +280,19 @@ _RULES = (
         "the bare response.",
     ),
     Rule(
+        "routing/prefer-buffered-body",
+        "data = b''.join([chunk async for chunk in video])",
+        "Annotate a size-limited body as Annotated[bytes, BinaryBody('video/webm')]. "
+        "Keep AsyncIterator[bytes] to process chunks as they arrive.",
+    ),
+    Rule(
+        "routing/undocumented-response-header",
+        "return Response(data, headers={'Content-Disposition': name})",
+        "Declare the header on the response contract, e.g. "
+        "CanonResponse.binary('video/mp4', headers=['Content-Disposition']).",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
         "injection/prefer-inject",
         "service: JobService = Depends(JobService)",
         "Register the service with a provider and use service: Inject[JobService].",
