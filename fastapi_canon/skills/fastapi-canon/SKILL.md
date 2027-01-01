@@ -22,6 +22,5 @@ python -c "import inspect, fastapi_canon as c; f = c.Router.get; print(inspect.s
 
 Follow typed options such as `Unpack[NativeRouteKwargs]` to their definition.
 Look for optional capabilities under `fastapi_canon.integrations`.
-Check the relevant package's `__init__.py` for exports or consult the
-[public API guide](https://github.com/mathisarends/fastapi-canon/blob/main/docs/21-public-api.md).
-Prefer the installed version when they differ.
+Check the installed package's exports and type hints. Use
+`fastapi-canon --help` for commands and `fastapi-canon explain CODE` for diagnostics.

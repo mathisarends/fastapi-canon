@@ -3,7 +3,6 @@ import json
 import logging
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from pathlib import Path
 from typing import Any
 from uuid import UUID
 
@@ -12,6 +11,7 @@ from fastapi import Depends, FastAPI
 
 import fastapi_canon.websockets.sessions as sessions_module
 from fastapi_canon import Application, Error, Feature, Inject, Router, WebSocket, gate
+from fastapi_canon.error import Unavailable
 from fastapi_canon.errors import ErrorConfigurationError
 from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets import (
@@ -1013,33 +1013,46 @@ def test_reservation_release_is_idempotent_and_never_negative():
         pytest.param(shut_down_server, id="shutdown"),
     ],
 )
-async def test_documented_shared_capacity_releases_worker_permits(end):
+async def test_shared_capacity_releases_worker_permits(end):
     async with asyncio.timeout(10):
-        guide = (
-            Path(__file__).parents[3] / "docs/websockets/01-methods-and-namespaces.md"
-        ).read_text(encoding="utf-8")
-        snippet = guide.split("## Capacity across connections", 1)[1].split(
-            "```python", 1
-        )[1]
-        namespace = {}
-        exec(snippet.split("```", 1)[0], namespace)
         queued = asyncio.Event()
 
-        class Capacity(namespace["SharedCapacity"]):
+        class CapacityReached(Exception):
+            pass
+
+        class Capacity(Middleware):
+            def __init__(self):
+                self.active_connections = 0
+                self.active_requests = 0
+                self.permit = asyncio.Semaphore(1)
+
+            async def connection_slot(self):
+                if self.active_connections >= 2:
+                    raise CapacityReached
+                self.active_connections += 1
+                try:
+                    yield
+                finally:
+                    self.active_connections -= 1
+
             @asynccontextmanager
             async def request(self, scope):
                 if scope.request.request_id == 2:
                     queued.set()
-                async with super().request(scope):
-                    yield
+                async with self.permit:
+                    self.active_requests += 1
+                    try:
+                        yield
+                    finally:
+                        self.active_requests -= 1
 
-        capacity = Capacity(connections=2, requests=1)
+        capacity = Capacity()
         started = asyncio.Queue()
         release = asyncio.Event()
         router = Router(
             namespace="shared",
             dependencies=[Depends(capacity.connection_slot)],
-            raises=[namespace["capacity_reached"]],
+            raises=[Unavailable(CapacityReached)],
             websocket=WebSocket("/ws", middleware=[capacity]),
         )
 

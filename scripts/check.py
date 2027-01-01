@@ -90,10 +90,7 @@ def _main() -> None:
 def _pnpm() -> str:
     pnpm = shutil.which("pnpm.cmd") or shutil.which("pnpm")
     if pnpm is None:
-        raise SystemExit(
-            "pnpm is required for TypeScript client checks; "
-            "see docs/contributing/development.md"
-        )
+        raise SystemExit("Install pnpm to run TypeScript client checks.")
     return pnpm
 
 
