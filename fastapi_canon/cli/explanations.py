@@ -18,6 +18,7 @@ class _Explanation:
 _DOCS = "https://github.com/mathisarends/fastapi-canon/blob/main/docs/"
 _CHECKS = _DOCS + "23-checks-and-diagnostics.md#findings-and-coverage"
 _UPGRADE_029 = _DOCS + "24-upgrading.md#older-versions"
+_REQUIRE_GATES = _DOCS + "23-checks-and-diagnostics.md#require-access-gates"
 _EXPLANATIONS = {
     "CAN001": _Explanation(
         (
@@ -255,6 +256,32 @@ _EXPLANATIONS = {
             "no longer need."
         ),
         _DOCS + "23-checks-and-diagnostics.md#find-forgotten-routers-and-features",
+    ),
+    "canon.composition.E003": _Explanation(
+        (
+            "With require-gates, an installed operation has no gate and is not listed "
+            "as public. Several ungated operations that share one listed name are "
+            "reported too."
+        ),
+        (
+            "@router.post('/refunds') on Router(prefix='/orders') without requires= "
+            "lets anyone create a refund."
+        ),
+        (
+            "Add requires= to the operation or its router. List an intentionally "
+            "public operation ID under public-operations and an MCP name under "
+            "public-mcp-operations."
+        ),
+        _REQUIRE_GATES,
+    ),
+    "canon.composition.E004": _Explanation(
+        (
+            "An entry of public-operations or public-mcp-operations names no "
+            "installed operation, or one that is protected."
+        ),
+        "public-operations lists 'auth.login' after the route was renamed.",
+        "Remove the entry or correct the name.",
+        _REQUIRE_GATES,
     ),
     "canon.routing.E001": _Explanation(
         (

@@ -17,6 +17,7 @@ from fastapi_canon.errors import ConfigurationError
 from .options import (
     THRESHOLDS,
     Threshold,
+    boolean,
     check_keys,
     require_complete,
     string_list,
@@ -26,6 +27,8 @@ from .policy import Policy, read_policy
 
 if TYPE_CHECKING:
     from .contracts import Review
+
+_PUBLIC = ("public-operations", "public-mcp-operations")
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -38,11 +41,18 @@ class ErrorCheckConfig:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class GatePolicy:
+    public_operations: tuple[str, ...]
+    public_mcp_operations: tuple[str, ...]
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class CompositionCheckConfig:
     app: str | None
     workers: tuple[str, ...]
     require_complete: bool
     require_installed: tuple[str, ...]
+    gates: GatePolicy | None
     fail_on_warning: bool
 
 
@@ -108,7 +118,14 @@ def _load(path: Path, override: str | None) -> ApplicationConfig:
     composition = checks.get("composition", {})
     check_keys(
         composition,
-        {"app", "require-complete", "require-installed", "fail-on"},
+        {
+            "app",
+            "require-complete",
+            "require-installed",
+            "fail-on",
+            "require-gates",
+            *_PUBLIC,
+        },
         owner="checks.composition",
         path=path,
     )
@@ -124,8 +141,10 @@ def _load(path: Path, override: str | None) -> ApplicationConfig:
         "composition.require-installed",
         path,
     )
+    gates = _gates(composition, path)
     error_check = None if errors is None else _errors(errors, path)
     workers = configured_workers(raw, path=path) if override is None else ()
+    every_target = override is None or (app == configured and not raw.workers)
     composition_check = (
         None
         if app is None and not workers
@@ -134,6 +153,7 @@ def _load(path: Path, override: str | None) -> ApplicationConfig:
             workers=workers,
             require_complete=require_complete(composition, path),
             require_installed=tuple(required) if app == configured else (),
+            gates=gates if every_target else None,
             fail_on_warning=fail_on == "warning",
         )
     )
@@ -144,6 +164,24 @@ def _load(path: Path, override: str | None) -> ApplicationConfig:
         errors=error_check,
         composition=composition_check,
     )
+
+
+def _gates(table: dict[str, object], path: Path) -> GatePolicy | None:
+    required = boolean(table, "require-gates", path)
+    operations, mcp_operations = (
+        tuple(string_list(table.get(key, []), f"composition.{key}", path))
+        for key in _PUBLIC
+    )
+    if required:
+        return GatePolicy(
+            public_operations=operations, public_mcp_operations=mcp_operations
+        )
+    for key in _PUBLIC:
+        if key in table:
+            raise ConfigurationError(
+                f"{path}: checks.composition.{key} needs require-gates = true"
+            )
+    return None
 
 
 def _errors(value: object, path: Path) -> ErrorCheckConfig:
