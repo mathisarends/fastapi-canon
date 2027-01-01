@@ -1,6 +1,6 @@
-- id: fastapi-canon-structure
-  name: Check FastAPI Canon structure
-  entry: fastapi-canon-structure
+- id: fastapi-canon-check
+  name: Check FastAPI Canon structure and errors
+  entry: fastapi-canon-check
   language: rust
   pass_filenames: false
   always_run: true

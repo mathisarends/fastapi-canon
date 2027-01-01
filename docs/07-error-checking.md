@@ -11,7 +11,8 @@ service.py:24: CAN001 [app.router.complete_task] app.service.TaskNotFound: app.e
   app.router.complete_task -> app.service.TaskService.complete
 ```
 
-The checker reads source and never imports your app. Pass the import root.
+The checker never imports your app. Pass the import root or install the
+[commit hook](25-structure.md#run-at-commit-time).
 
 ## Findings and CI
 

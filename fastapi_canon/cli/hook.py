@@ -6,15 +6,16 @@ import os
 import secrets
 import socket
 import sys
+import sysconfig
 import threading
 from collections.abc import Iterator
 from contextlib import chdir, redirect_stderr, redirect_stdout, suppress
 from pathlib import Path
 from time import monotonic
 
-from fastapi_canon.checks.scan import retain_syntax
+from fastapi_canon.checks.scan import read_files_once, retain_syntax
 
-from .structure import main
+from .main import main
 
 _IDLE_SECONDS = 30 * 60
 _CHECK_SECONDS = 60
@@ -88,15 +89,18 @@ def _identity() -> dict[Path, bytes]:
     sources: dict[Path, bytes] = {}
     for folder in (package, package / "cli", package / "checks"):
         sources.update((path, path.read_bytes()) for path in folder.glob("*.py"))
+    for scheme in ("purelib", "platlib"):
+        installed = Path(sysconfig.get_path(scheme))
+        sources[installed] = str(installed.stat().st_mtime_ns).encode()
     return sources
 
 
 def _check(root: Path, arguments: list[str], proof: str) -> bytes:
     out, err = io.StringIO(), io.StringIO()
-    with chdir(root), redirect_stdout(out), redirect_stderr(err):
+    with chdir(root), redirect_stdout(out), redirect_stderr(err), read_files_once():
         importlib.invalidate_caches()
         try:
-            status = main(arguments)
+            status = main(["check", "--static", *arguments])
         except SystemExit as exit_info:
             status = int(exit_info.code or 0)
     report = {

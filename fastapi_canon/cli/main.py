@@ -110,6 +110,32 @@ def _run_contract_command(command: str, remaining: Sequence[str]) -> int:
     return _check_main(remaining)
 
 
+def _configured(path: Path, *, static: bool) -> int:
+    try:
+        sections = read_configuration(path).checks
+        if not isinstance(sections, dict) or not sections:
+            raise ConfigurationError(f"{path}: configure one or more [checks] sections")
+        commands: tuple[str, ...] = ("structure", "errors", "composition")
+        if unknown := sections.keys() - set(commands):
+            raise ConfigurationError(f"{path}: unknown checks: {sorted(unknown)}")
+        if static:
+            commands = ("structure", "errors")
+            if sections.keys().isdisjoint(commands):
+                raise ConfigurationError(
+                    f"{path}: configure [checks.structure] or [checks.errors]"
+                )
+    except (OSError, ValueError) as error:
+        print(f"fastapi-canon check: {error}", file=sys.stderr)
+        return 2
+    status = 0
+    for kind in commands:
+        if kind in sections:
+            status = max(status, _check_main([kind, "--config", str(path)]))
+            if status == 2:
+                break
+    return status
+
+
 def _check_main(argv: Sequence[str]) -> int:
     parser = argparse.ArgumentParser(
         prog="fastapi-canon check",
@@ -119,7 +145,17 @@ def _check_main(argv: Sequence[str]) -> int:
             "explicit [checks] sections of the project configuration."
         ),
     )
-    parser.add_argument("--config", type=Path, help="Run the configured check sections")
+    parser.add_argument(
+        "--config",
+        action="append",
+        type=Path,
+        help="Run the configured check sections of a project file. Repeatable.",
+    )
+    parser.add_argument(
+        "--static",
+        action="store_true",
+        help="Run only the sections that never import application code",
+    )
     commands = parser.add_subparsers(dest="kind")
     commands.add_parser(
         "structure", help="Check opt-in source conventions", add_help=False
@@ -132,9 +168,12 @@ def _check_main(argv: Sequence[str]) -> int:
     if args.kind is None:
         if remaining:
             parser.error(f"unexpected arguments: {' '.join(remaining)}")
-        return _configured(args.config or config_path())
+        paths = args.config or [config_path()]
+        return max(_configured(path, static=args.static) for path in paths)
     if args.config is not None:
         parser.error("Pass --config after the check name to run a single check.")
+    if args.static:
+        parser.error("--static selects configured sections. Omit the check name.")
     if args.kind == "structure":
         from .structure import main as structure_main  # noqa: PLC0415 -- load only the requested command
 
@@ -146,26 +185,6 @@ def _check_main(argv: Sequence[str]) -> int:
     from fastapi_canon.checks.cli import main as check_main  # noqa: PLC0415 -- load only the requested command
 
     return check_main(remaining)
-
-
-def _configured(path: Path) -> int:
-    try:
-        sections = read_configuration(path).checks
-        if not isinstance(sections, dict) or not sections:
-            raise ConfigurationError(f"{path}: configure one or more [checks] sections")
-        commands = ("structure", "errors", "composition")
-        if unknown := sections.keys() - set(commands):
-            raise ConfigurationError(f"{path}: unknown checks: {sorted(unknown)}")
-    except (OSError, ValueError) as error:
-        print(f"fastapi-canon check: {error}", file=sys.stderr)
-        return 2
-    status = 0
-    for kind in commands:
-        if kind in sections:
-            status = max(status, _check_main([kind, "--config", str(path)]))
-            if status == 2:
-                break
-    return status
 
 
 def _skill_main(argv: Sequence[str]) -> int:

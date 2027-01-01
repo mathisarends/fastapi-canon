@@ -18,6 +18,8 @@ from .analysis import (
     UnknownValue,
 )
 from .declarations import Dependency, SymbolValue
+from .memory import Memory
+from .scan import retained_result
 from .source import (
     ERROR_CATEGORIES,
     ERROR_DECLARATIONS,
@@ -1341,7 +1343,19 @@ def analyze_error_contracts(
     *,
     reviewed: Sequence[Review] = (),
 ) -> ContractReport:
-    return CheckContracts(SourceIndex.read(roots, references), reviewed=reviewed)()
+    source = SourceIndex.read(roots, references)
+    memory = retained_result(
+        ("errors", *roots, None, *references),
+        (source.packages, tuple(reviewed)),
+        Memory,
+    )
+    check = CheckContracts(source, reviewed=reviewed)
+    if memory is None:
+        return check()
+    recall = source.recall_from(memory)
+    report = check()
+    recall.commit()
+    return report
 
 
 class _CauseLocation(NamedTuple):

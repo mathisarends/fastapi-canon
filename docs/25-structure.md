@@ -241,8 +241,8 @@ app = Application(features=[jobs])
 
 ## Run at commit time
 
-Install Canon in the project's `.venv` and select rules in `[checks.structure]`.
-Pre-commit builds the hook with Rust. Use the same revision for both.
+Install Canon in the project's `.venv`. Pre-commit builds the hook with Rust.
+Use the same revision for both.
 
 ```yaml
 # .pre-commit-config.yaml
@@ -250,12 +250,12 @@ repos:
   - repo: https://github.com/mathisarends/fastapi-canon
     rev: <pinned-revision>
     hooks:
-      - id: fastapi-canon-structure
-        args: [--require-complete]
+      - id: fastapi-canon-check
 ```
 
-The hook rechecks modules affected by a change. Its worker stops after 30 idle
-minutes. Set `CI=1` to run without a worker.
+The hook runs `check --static`, the configured `structure` and
+[`errors`](07-error-checking.md) checks, on code affected by a change. Its worker
+stops after 30 idle minutes. Set `CI=1` to run without it.
 
 ## Run in CI
 

@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import NamedTuple, cast
 
 from .syntax import (
+    FunctionNode,
     assigned_names,
     imported_statements,
     is_dotted,
@@ -27,6 +28,7 @@ class ParsedModule:
         self.text = text
         self.tree = ast.parse(text, filename=str(path))
         self.tree.body = list(imported_statements(self.tree.body))
+        self._assignments: dict[FunctionNode, list[ast.Assign | ast.AnnAssign]] = {}
 
     def contains(self, *tokens: str) -> bool:
         return not self.text.isascii() or any(token in self.text for token in tokens)
@@ -46,6 +48,25 @@ class ParsedModule:
                 )
             break
         return frozenset()
+
+    def assignments(self, function: FunctionNode) -> list[ast.Assign | ast.AnnAssign]:
+        if function not in self._assignments:
+            self._assignments[function] = [
+                node
+                for node in ast.walk(function)
+                if isinstance(node, ast.Assign | ast.AnnAssign)
+            ]
+        return self._assignments[function]
+
+    @cached_property
+    def calls_and_functions(
+        self,
+    ) -> list[tuple[ast.Call | FunctionNode, ast.AST | None]]:
+        return [
+            (node, owner)
+            for node, owner in walk_scopes(self.tree)
+            if isinstance(node, ast.Call | ast.FunctionDef | ast.AsyncFunctionDef)
+        ]
 
     @cached_property
     def facts(self) -> Facts:
@@ -82,6 +103,7 @@ class _Retained(NamedTuple):
 
 
 _retained: ContextVar[_Retained | None] = ContextVar("retained", default=None)
+_read: ContextVar[dict[Path, ParsedModule] | None] = ContextVar("read", default=None)
 
 
 @contextmanager
@@ -93,7 +115,25 @@ def retain_syntax() -> Iterator[None]:
         _retained.reset(token)
 
 
+@contextmanager
+def read_files_once() -> Iterator[None]:
+    token = _read.set({})
+    try:
+        yield
+    finally:
+        _read.reset(token)
+
+
 def parse_module(path: Path) -> ParsedModule:
+    read = _read.get()
+    if read is None:
+        return _parse(path)
+    if path not in read:
+        read[path] = _parse(path)
+    return read[path]
+
+
+def _parse(path: Path) -> ParsedModule:
     text = path.read_text("utf-8-sig")
     retained = _retained.get()
     if retained is None:
@@ -109,10 +149,12 @@ def parse_module(path: Path) -> ParsedModule:
     return parsed
 
 
-def retained_result[T](key: Hashable, context: object, create: Callable[[], T]) -> T:
+def retained_result[T](
+    key: Hashable, context: object, create: Callable[[], T]
+) -> T | None:
     retained = _retained.get()
     if retained is None:
-        return create()
+        return None
     result = retained.results.get(key)
     if result is None or result.context != context:
         result = retained.results[key] = _Result(context, create())

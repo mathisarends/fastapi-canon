@@ -46,6 +46,45 @@ def test_check_help_lists_its_subcommands(capsys: pytest.CaptureFixture[str]) ->
     assert "errors" in output and "composition" in output
 
 
+def test_static_check_runs_structure_and_errors_without_importing_the_application(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = tmp_path / "fastapi-canon.toml"
+    config.write_text(
+        '[checks.structure]\nselect = ["naming"]\n'
+        '[checks.errors]\nroots = ["."]\n'
+        '[checks.composition]\napp = "api:app"\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "api.py").write_text("raise RuntimeError()", encoding="utf-8")
+    assert canon_cli.main(["check", "--static", "--config", str(config)]) == 0
+    output = capsys.readouterr().out
+    assert "Checked 1 modules" in output and "Analyzed 0 operations" in output
+
+
+def test_static_check_needs_a_static_section(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = tmp_path / "fastapi-canon.toml"
+    config.write_text('[checks.composition]\napp = "api:app"\n', encoding="utf-8")
+    assert canon_cli.main(["check", "--static", "--config", str(config)]) == 2
+    assert "configure [checks.structure] or [checks.errors]" in capsys.readouterr().err
+
+
+def test_check_covers_every_configuration(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    arguments = ["check"]
+    for name, select in (("first", "naming"), ("second", "unknown")):
+        config = tmp_path / name / "fastapi-canon.toml"
+        config.parent.mkdir()
+        config.write_text(f'[checks.structure]\nselect = ["{select}"]\n', "utf-8")
+        arguments += ["--config", str(config)]
+    assert canon_cli.main(arguments) == 2
+    output = capsys.readouterr()
+    assert "Checked 0 modules" in output.out and "unknown" in output.err
+
+
 def test_module_entry_point_checks_errors_without_importing_application(
     tmp_path: Path,
 ) -> None:

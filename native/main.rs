@@ -61,7 +61,7 @@ fn session(python: &Path, args: &[OsString]) -> io::Result<PathBuf> {
     let dir = cache
         .filter(|p| p.is_absolute())
         .ok_or_else(|| io::Error::other("no user cache directory"))?
-        .join("fastapi-canon/structure-v1");
+        .join("fastapi-canon/check-v1");
     let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
     {
@@ -172,7 +172,7 @@ fn run() -> io::Result<i32> {
         return Ok(report.status);
     }
     let status = Command::new(python)
-        .args(["-I", "-m", "fastapi_canon", "check", "structure"])
+        .args(["-I", "-m", "fastapi_canon", "check", "--static"])
         .args(args)
         .status()?;
     Ok(status.code().unwrap_or(2))
@@ -180,7 +180,7 @@ fn run() -> io::Result<i32> {
 
 fn main() {
     process::exit(run().unwrap_or_else(|error| {
-        eprintln!("fastapi-canon-structure: {error}");
+        eprintln!("fastapi-canon-check: {error}");
         2
     }));
 }

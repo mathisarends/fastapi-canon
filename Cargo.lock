@@ -63,7 +63,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "fastapi-canon-structure"
+name = "fastapi-canon-check"
 version = "0.1.0"
 dependencies = [
  "serde",

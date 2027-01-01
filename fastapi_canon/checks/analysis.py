@@ -8,6 +8,7 @@ from typing import NamedTuple
 
 from .called import ArgumentUse, argument_use
 from .declarations import SymbolValue
+from .memory import Input, ProjectFact, Result, Topic
 from .source import (
     CONTEXT_MANAGERS,
     LIBRARY_VALUE,
@@ -130,6 +131,7 @@ class ContractAnalyzer:
         self._pending: list[set[str]] = []
         self._declarations: dict[int, dict[str, ast.expr]] = {}
         self._closures: dict[str, SymbolEnvironment] = {}
+        self._captured: list[dict[str, SymbolEnvironment]] = []
         self._jumps: list[list[SymbolEnvironment]] = []
         self._provider_flow: ExceptionFlow | None = None
 
@@ -169,20 +171,31 @@ class ContractAnalyzer:
             dependency_transport,
             callables,
         )
-        if summary_key in self._summaries:
-            escapes, unknowns, modules = self._summaries[summary_key]
-            self.source.record_usage(modules)
-            return ExceptionFlow(list(escapes), list(unknowns))
+        summary = self._summaries.get(summary_key) or self._recalled(summary_key)
+        if summary is not None:
+            self.source.record_usage(summary.inputs)
+            if self._captured:
+                self._captured[-1].update(summary.closures)
+            return ExceptionFlow(list(summary.escapes), list(summary.unknowns))
         with self.source.track_usage():
+            self.source.use(function)
+            self._captured.append({})
             flow, pending = self._fixed_point(function, stack, summary_key)
+            closures = self._captured.pop()
+            if self._captured:
+                self._captured[-1].update(closures)
             if self._pending:
                 self._pending[-1].update(pending)
             if not pending:
-                self._summaries[summary_key] = _Summary(
+                captured = {ProjectFact(Topic.CLOSURE, name) for name in closures}
+                summary = _Summary(
                     tuple(flow.escapes),
                     tuple(flow.unknowns),
-                    frozenset(self.source.touched),
+                    self.source.inputs - captured,
+                    closures,
                 )
+                self._summaries[summary_key] = summary
+                self._store(summary_key, summary)
             return flow
 
     def construct(
@@ -365,7 +378,7 @@ class ContractAnalyzer:
                 UnknownValue("unresolved decorator", function.name, decorator.lineno)
             )
         env = {
-            **self._closures.get(function.name, {}),
+            **self._closure(function),
             **self.source.environment(
                 function,
                 key.receiver,
@@ -607,7 +620,7 @@ class ContractAnalyzer:
         local = self.source.local_definition(node)
         env[node.name] = SymbolValue(local.name if local else "")
         if local is not None:
-            self._closures[local.name] = env.copy()
+            self._capture(local.name, env.copy())
         return flow
 
     def _raise(
@@ -1249,7 +1262,7 @@ class ContractAnalyzer:
     def _accepting(self, node: ast.Call, name: str) -> list[str]:
         result = []
         for candidate in self.source.candidates(name):
-            definition = self.source.definition(candidate)
+            definition = self.source.candidate_signature(candidate)
             if definition is None:
                 owner = candidate.rpartition(".")[0]
                 field = self.source.fields(owner).get(name)
@@ -2249,7 +2262,9 @@ class ContractAnalyzer:
                     statement is definition.node
                     for statement in nested_statements(site.node.body)
                 ):
-                    self._closures.setdefault(definition.name, env)
+                    self._capture(
+                        definition.name, self._closures.get(definition.name, env)
+                    )
                 flow.extend(
                     self._call(
                         definition,
@@ -2279,7 +2294,7 @@ class ContractAnalyzer:
         ):
             return {}
         env = {
-            **self._closures.get(site.name, {}),
+            **self._closure(site),
             **self.source.environment(site),
         }
         defined: dict[str, list[SourceDefinition]] = {}
@@ -2372,6 +2387,34 @@ class ContractAnalyzer:
                 child.ctx, ast.Store
             ):
                 env[self.source.key(child)] = SymbolValue()
+
+    def _recalled(self, key: _SummaryKey) -> _Summary | None:
+        result = self.source.recalled(key)
+        if result is None:
+            return None
+        assert isinstance(result.value, _Summary)
+        self._summaries[key] = result.value
+        self._closures.update(result.value.closures)
+        return result.value
+
+    def _store(self, key: _SummaryKey, summary: _Summary) -> None:
+        complete = not any(
+            isinstance(item, ProjectFact) and item.topic == Topic.CLOSURE
+            for item in summary.inputs
+        )
+        if complete:
+            self.source.remember(key, Result(summary.inputs, summary))
+
+    def _closure(self, function: SourceDefinition) -> SymbolEnvironment:
+        if function.enclosing is not None or function.name in self._closures:
+            fact = ProjectFact(Topic.CLOSURE, function.name)
+            self.source.record_usage({fact})
+        return self._closures.get(function.name, {})
+
+    def _capture(self, name: str, env: SymbolEnvironment) -> None:
+        self._closures[name] = env
+        if self._captured:
+            self._captured[-1][name] = env
 
 
 WEBSOCKET_METHOD = "method"
@@ -2499,4 +2542,5 @@ class _SummaryKey(NamedTuple):
 class _Summary(NamedTuple):
     escapes: tuple[_Escape, ...]
     unknowns: tuple[UnknownValue, ...]
-    modules: frozenset[str]
+    inputs: frozenset[Input]
+    closures: Mapping[str, SymbolEnvironment]
