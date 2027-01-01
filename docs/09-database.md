@@ -26,7 +26,7 @@ app = Application(features=[orders], integrations=[database])
 | `engine_context=` | attach engine listeners for the engine's lifetime |
 
 Canon opens the engine on demand and disposes it at shutdown. It never
-creates tables. Run [Alembic](../reference-service/src/app/migrations/env.py) before starting workers.
+creates tables. [Migrate them](#create-tables-with-alembic) before starting workers.
 
 If another app installs only some features, declare all table owners:
 
@@ -47,6 +47,29 @@ app = "app.main:create_app"
 
 ```console
 fastapi-canon db tables
+```
+
+### Create tables with Alembic
+
+```console
+uv add alembic
+uv run alembic init --template async migrations
+```
+
+In `migrations/env.py`, replace `target_metadata = None`:
+
+```python
+from app.models import Base  # import every module that defines tables
+from app.settings import settings
+
+# Use an async driver: postgresql+asyncpg:// or sqlite+aiosqlite://
+config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
+target_metadata = Base.metadata
+```
+
+```console
+uv run alembic revision --autogenerate -m "create orders"
+uv run alembic upgrade head
 ```
 
 ## One transaction per request

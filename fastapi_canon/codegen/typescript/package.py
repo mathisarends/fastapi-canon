@@ -3,8 +3,8 @@ from typing import Any
 
 from fastapi_canon.codegen.errors import ClientNameError
 from fastapi_canon.codegen.features import Features, directory
-from fastapi_canon.codegen.identifiers import typescript_identifier as identifier
 from fastapi_canon.codegen.models import VIEWER_TYPES, SdkModels, websocket_types
+from fastapi_canon.codegen.openapi import enum_members
 from fastapi_canon.codegen.problems import websocket_errors
 from fastapi_canon.codegen.writer import json_file
 from fastapi_canon.errors import ConfigurationError
@@ -80,6 +80,7 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
                 "ProblemError",
                 "ProtocolError",
                 "TransportError",
+                "IssueCode",
                 "type Problem",
                 "type ValidationIssue",
             ],
@@ -123,7 +124,7 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
             "./transport/webrtc.ts",
             "export",
         )
-    codes: dict[str, str] = {}
+    codes: set[str] = set()
     for kind in ("openapi", "openrpc"):
         schemas = documents.get(kind, {}).get("components", {}).get("schemas", {})
         for schema in schemas.values():
@@ -138,21 +139,17 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
             if not isinstance(code, dict) or not isinstance(uri, dict):
                 continue
             code = code.get("const")
-            if not isinstance(code, str) or not isinstance(uri.get("const"), str):
-                continue
-            name = identifier(code)
-            if codes.setdefault(name, code) != code:
-                raise ClientNameError(f"Problem codes collide at {name}")
+            if isinstance(code, str) and isinstance(uri.get("const"), str):
+                codes.add(code)
     for session in documents.get("webrtc", {}).get("sessions", ()):
-        for error in session.get("errors", ()):
-            code = error["code"]
-            name = identifier(code)
-            if codes.setdefault(name, code) != code:
-                raise ClientNameError(f"Problem codes collide at {name}")
-    declaration = "export const problemCodes = "
+        codes.update(error["code"] for error in session.get("errors", ()))
+    declaration = "export const ProblemCode = "
     room = WIDTH - len(declaration + " as const;")
-    codes = dict(sorted(codes.items()))
-    lines.append(declaration + literal(codes, 0, room) + " as const;")
+    members = {member.name: member.value for member in enum_members(codes)}
+    lines += [
+        declaration + literal(members, 0, room) + " as const;",
+        "export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode];",
+    ]
     return "\n".join(lines) + "\n"
 
 

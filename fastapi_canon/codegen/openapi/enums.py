@@ -43,7 +43,7 @@ def enum_declarations(  # noqa: C901, PLR0912 -- one branch per schema form
                 for member in type_.members
                 if isinstance(member, LiteralType) and isinstance(member.value, str)
             }
-            declarations[name] = StringEnum(members=_members(string_values))
+            declarations[name] = StringEnum(members=enum_members(string_values))
         elif type_.discriminator:
             candidate = _discriminator_candidate(
                 name, type_, type_.discriminator, declarations=declarations
@@ -65,7 +65,7 @@ def enum_declarations(  # noqa: C901, PLR0912 -- one branch per schema form
                     aliases.add(other_name)
                     changed = True
         canonical = min(aliases)
-        enum = StringEnum(members=_members(values))
+        enum = StringEnum(members=enum_members(values))
         for alias in sorted(aliases):
             if alias in declarations and declarations[alias] != enum:
                 raise ContractError(f"Enum type name collision: {alias}")
@@ -100,7 +100,7 @@ def enum_declarations(  # noqa: C901, PLR0912 -- one branch per schema form
             }
             if len(values) > 1 and len(values) == len(literals):
                 enum_name = name + schema_name(field.name)
-                enum = StringEnum(members=_members(values))
+                enum = StringEnum(members=enum_members(values))
                 if enum_name in declarations and declarations[enum_name] != enum:
                     raise ContractError(f"Enum type name collision: {enum_name}")
                 declarations[enum_name] = enum
@@ -184,7 +184,7 @@ def _discriminator_models(
     return tuple(result)
 
 
-def _members(values: set[str]) -> tuple[EnumMember, ...]:
+def enum_members(values: set[str]) -> tuple[EnumMember, ...]:
     names: dict[str, str] = {}
     taken = {""}
     collisions: dict[str, str] = {}

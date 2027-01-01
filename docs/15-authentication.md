@@ -263,7 +263,6 @@ For [WebSocket reconnects](websockets/08-clients.md#reconnect), check the error 
 - [Close a WebSocket when the login expires](websockets/03-connections-and-lifecycle.md#authentication-and-credential-expiry)
 - [Test as a signed-in user](14-testing.md#replace-a-gates-result)
 - [Require a gate on every operation](23-checks-and-diagnostics.md#require-access-gates)
-- [Bearer tokens in the reference service](../reference-service/src/app/authentication/presentation/gates.py)
 
 ---
 
