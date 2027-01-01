@@ -29,7 +29,7 @@ def release_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "pyproject.toml",
         "uv.lock",
         "reference-service/pyproject.toml",
-        "docs/03-streaming.md",
+        "docs/quickstart.md",
         "fastapi_canon/_version.py",
         "fastapi_canon/__init__.py",
     ]
@@ -72,7 +72,7 @@ def release_repo(release_template: Path, tmp_path: Path) -> Path:
 
 
 def test_release_rejects_stale_installation_docs(release_repo: Path) -> None:
-    path = release_repo / "docs/03-streaming.md"
+    path = release_repo / "docs/quickstart.md"
     path.write_text("uv add fastapi-streams==0.0.1", encoding="utf-8")
     with pytest.raises(SystemExit, match="install fastapi-canon extras"):
         release.validate_release("fastapi-canon", _RELEASE_VERSION, root=release_repo)

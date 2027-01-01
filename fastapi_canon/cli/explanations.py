@@ -15,10 +15,13 @@ class _Explanation:
     guide: str
 
 
-_DOCS = "https://github.com/mathisarends/fastapi-canon/blob/main/docs/"
-_CHECKS = _DOCS + "23-checks-and-diagnostics.md#findings-and-coverage"
-_UPGRADE_029 = _DOCS + "24-upgrading.md#older-versions"
-_REQUIRE_GATES = _DOCS + "23-checks-and-diagnostics.md#require-access-gates"
+_CONCEPTS = "https://github.com/mathisarends/fastapi-canon/blob/main/docs/concepts.md"
+_CHECKS = _CONCEPTS + "#checks"
+_UPGRADING = _CONCEPTS + "#upgrading"
+_ACCESS = _CONCEPTS + "#access"
+_COMPOSITION = _CONCEPTS + "#composition"
+_LIFETIMES = _CONCEPTS + "#lifetimes"
+_ERRORS = _CONCEPTS + "#errors"
 _EXPLANATIONS = {
     "CAN001": _Explanation(
         (
@@ -34,7 +37,7 @@ _EXPLANATIONS = {
             "callers should handle it. Handle or translate internal failures where "
             "the application can distinguish them from public errors."
         ),
-        _DOCS + "07-error-checking.md",
+        _ERRORS,
     ),
     "CAN002": _Explanation(
         (
@@ -50,7 +53,7 @@ _EXPLANATIONS = {
             "add raises=[missing] to the gate, router or operation that owns the "
             "failure."
         ),
-        _DOCS + "07-error-checking.md",
+        _ERRORS,
     ),
     "CAN003": _Explanation(
         (
@@ -68,7 +71,7 @@ _EXPLANATIONS = {
             "dispatch such as getattr(obj, name)(). Fix the top root causes in the "
             "report first."
         ),
-        _DOCS + "07-error-checking.md#analysis-boundaries",
+        _CHECKS,
     ),
     "CAN004": _Explanation(
         (
@@ -85,7 +88,7 @@ _EXPLANATIONS = {
             "reference root. Errors of gates, Router, Feature and Dishka providers "
             "are never reported."
         ),
-        _DOCS + "07-error-checking.md#findings-and-ci",
+        _CHECKS,
     ),
     "CANON-029-WEBSOCKET-WIRE-FIELDS": _Explanation(
         "WebSocket request fields need distinct flat validation names.",
@@ -95,7 +98,7 @@ _EXPLANATIONS = {
             "field name. Path parameters need a flat name matching the route "
             "placeholder. Regenerate WebSocket clients."
         ),
-        _UPGRADE_029,
+        _UPGRADING,
     ),
     "CANON-029-PROBLEM-URI-DIAGNOSTICS": _Explanation(
         (
@@ -110,7 +113,7 @@ _EXPLANATIONS = {
             "Remove the stale allowance. If its file becomes empty, remove that file "
             "and its allow-diagnostics setting."
         ),
-        _UPGRADE_029,
+        _UPGRADING,
     ),
     "CANON-029-FASTAPI-0165": _Explanation(
         "Canon 0.29 requires FastAPI >=0.165.",
@@ -120,7 +123,7 @@ _EXPLANATIONS = {
             "use of form defaults, JSON null bodies and extra fields in parameter "
             "models."
         ),
-        _UPGRADE_029,
+        _UPGRADING,
     ),
     "CANON-029-NATIVE-SSE-ROUTES": _Explanation(
         "Declare typed HTTP event streams on router.sse.",
@@ -129,7 +132,7 @@ _EXPLANATIONS = {
             "Use @router.sse.post('/events') for POST or @router.sse.get('/events') "
             "for GET. Pass route options directly to the decorator."
         ),
-        _UPGRADE_029,
+        _UPGRADING,
     ),
     "CANON-029-WEBSOCKET-SIGNATURE-PARAMS": _Explanation(
         (
@@ -141,17 +144,17 @@ _EXPLANATIONS = {
             "Use named handler parameters or one positional-or-keyword Pydantic model "
             "for the entire params object. Regenerate WebSocket clients."
         ),
-        _UPGRADE_029,
+        _UPGRADING,
     ),
     "CANON-029-WEBSOCKET-MODEL-REMOVED": _Explanation(
         "RpcModel was removed. Pydantic fields and aliases define the wire names.",
         "class Rename(RpcModel): ...",
         (
-            "Inherit from BaseModel. Apply the alias and validation settings in the "
-            "upgrade guide to retain camel-case wire names and rejection of extra "
-            "fields."
+            "Inherit from BaseModel. Use ConfigDict(alias_generator=to_camel, "
+            "extra='forbid') with to_camel from pydantic.alias_generators to "
+            "retain camel-case wire names and reject extra fields."
         ),
-        _UPGRADE_029,
+        _UPGRADING,
     ),
     "CANON-029-WEBSOCKET-CHANNEL-ROUTING": _Explanation(
         "APIRouter.channel() and RpcChannel.socket() were removed.",
@@ -162,7 +165,7 @@ _EXPLANATIONS = {
             "for its own URL. Declare sockets with @router.socket(path) and use "
             "Annotated[T, Path()] in place of path_model=."
         ),
-        _UPGRADE_029,
+        _UPGRADING,
     ),
     "CANON-029-WEBSOCKET-PATH-DECLARATIONS": _Explanation(
         (
@@ -174,7 +177,7 @@ _EXPLANATIONS = {
             "Align each handler's Path() type, alias and constraints with the shared "
             "URL placeholder."
         ),
-        _UPGRADE_029,
+        _UPGRADING,
     ),
     "CANON-029-WEBSOCKET-CHANNEL-NAMESPACE": _Explanation(
         "Declare WebSocket operations on a router with a namespace.",
@@ -183,7 +186,7 @@ _EXPLANATIONS = {
             "Use tasks = Router(namespace='tasks') and declare operations with "
             "@tasks.ws.method()."
         ),
-        _UPGRADE_029,
+        _UPGRADING,
     ),
     "CANON-029-BODY-LIMIT-PROBLEMS": _Explanation(
         (
@@ -192,7 +195,7 @@ _EXPLANATIONS = {
         ),
         "A client parses the plain-text 413 response to an oversized Content-Length.",
         "Read the 413 response as application/problem+json.",
-        _UPGRADE_029,
+        _UPGRADING,
     ),
     "CANON-029-WEBSOCKETS-FACADE": _Explanation(
         "Several imports moved out of the WebSocket facade.",
@@ -202,7 +205,7 @@ _EXPLANATIONS = {
             "@router.ws.method(), @router.ws.stream(), @router.socket(path) or "
             "@router.stream(path)."
         ),
-        _UPGRADE_029,
+        _UPGRADING,
     ),
     "CANON-029-COMPLETE-ERROR-CHECK": _Explanation(
         "The source checker follows more exception paths in Canon 0.29.",
@@ -212,7 +215,7 @@ _EXPLANATIONS = {
             "traces. Declare public failures, handle internal failures and use the "
             "reported root causes to resolve remaining CAN003 findings."
         ),
-        _UPGRADE_029,
+        _UPGRADING,
     ),
     "CANON-030-SKILL-NAME": _Explanation(
         "The bundled agent skill is now named fastapi-canon.",
@@ -224,7 +227,7 @@ _EXPLANATIONS = {
             "Run uv run fastapi-canon skill install, then remove the old "
             "build-canon-backend skill directories."
         ),
-        _DOCS + "24-upgrading.md#older-versions",
+        _UPGRADING,
     ),
     "canon.composition.E001": _Explanation(
         (
@@ -255,7 +258,7 @@ _EXPLANATIONS = {
             "installed router. Add a Feature to Application. Delete declarations you "
             "no longer need."
         ),
-        _DOCS + "23-checks-and-diagnostics.md#find-forgotten-routers-and-features",
+        _CHECKS,
     ),
     "canon.composition.E003": _Explanation(
         (
@@ -272,7 +275,7 @@ _EXPLANATIONS = {
             "public operation ID under public-operations and an MCP name under "
             "public-mcp-operations."
         ),
-        _REQUIRE_GATES,
+        _ACCESS,
     ),
     "canon.composition.E004": _Explanation(
         (
@@ -281,7 +284,7 @@ _EXPLANATIONS = {
         ),
         "public-operations lists 'auth.login' after the route was renamed.",
         "Remove the entry or correct the name.",
-        _REQUIRE_GATES,
+        _ACCESS,
     ),
     "canon.routing.E001": _Explanation(
         (
@@ -354,7 +357,7 @@ _EXPLANATIONS = {
             "Application(integrations=[Mcp(path='/mcp')]), or remove the part "
             "from the feature."
         ),
-        _DOCS + "05-composition.md#integrations",
+        _COMPOSITION,
     ),
     "canon.integrations.E002": _Explanation(
         (
@@ -366,7 +369,7 @@ _EXPLANATIONS = {
             "Install the integration's extra and correct the options, routes or "
             "services named by the finding before startup."
         ),
-        _DOCS + "05-composition.md#integrations",
+        _COMPOSITION,
     ),
     "canon.database.E001": _Explanation(
         "The declared tables cannot form a consistent database schema.",
@@ -376,7 +379,7 @@ _EXPLANATIONS = {
             "convention. For partial applications, list all table owners in "
             "Database(schema_features=...)."
         ),
-        _DOCS + "09-database.md#configuration-and-ownership",
+        _LIFETIMES,
     ),
     "canon.mcp.E001": _Explanation(
         (
@@ -423,7 +426,7 @@ _EXPLANATIONS = {
             "expose tasks_admin_count."
         ),
         "Set a distinct operation name, Router(namespace=) or McpMount(namespace=).",
-        _DOCS + "12-mcp.md#a-tool",
+        _COMPOSITION,
     ),
     "canon.mcp.W001": _Explanation(
         (
@@ -439,7 +442,7 @@ _EXPLANATIONS = {
             "Set McpMount(requires=...), use Application(requires=...), or pass "
             "Mcp(auth=...) or Mcp(auth_factory=...)."
         ),
-        _DOCS + "12-mcp.md#authentication",
+        _ACCESS,
     ),
     "canon.database.W001": _Explanation(
         (
@@ -455,7 +458,7 @@ _EXPLANATIONS = {
             "Use services: Inject[Scoped[T]] and enter a fresh scope with "
             "`async with services.open() as service:` for each unit of work."
         ),
-        _DOCS + "websockets/02-message-streams.md#database-work-in-a-stream",
+        _LIFETIMES,
     ),
     "canon.errors.E001": _Explanation(
         "Feature or policy error catalogs contain incompatible definitions.",
@@ -483,7 +486,7 @@ _EXPLANATIONS = {
             "Raise and map an exception class your application owns, such as class "
             "InvalidInput(Exception)."
         ),
-        _DOCS + "02-errors.md#define-an-error",
+        _ERRORS,
     ),
     "canon.providers.E001": _Explanation(
         (
@@ -516,7 +519,7 @@ _EXPLANATIONS = {
             "APP, SESSION or REQUEST scope. Native @router.websocket routes accept APP "
             "and SESSION."
         ),
-        _DOCS + "23-checks-and-diagnostics.md#websocket-method-dependency-checks",
+        _CHECKS,
     ),
     "canon.providers.E003": _Explanation(
         (
@@ -531,7 +534,7 @@ _EXPLANATIONS = {
             "Bind HTTP services through REQUEST scope. In an SSE body inject APP "
             "services or use Inject[Scoped[T]] with .open() for short operations."
         ),
-        _DOCS + "23-checks-and-diagnostics.md#http-and-sse-endpoint-dependency-checks",
+        _CHECKS,
     ),
     "canon.providers.E004": _Explanation(
         (
@@ -547,7 +550,7 @@ _EXPLANATIONS = {
             "Inject[Scoped[T]] with .open(). Gates and ICE providers also "
             "accept REQUEST scope."
         ),
-        _DOCS + "23-checks-and-diagnostics.md#webrtc-dependency-checks",
+        _CHECKS,
     ),
     "canon.providers.E005": _Explanation(
         (
@@ -562,7 +565,7 @@ _EXPLANATIONS = {
             "Register the service at APP scope or use Inject[Scoped[T]] and "
             "call .open() inside the lifespan. In a Worker, accept only services."
         ),
-        _DOCS + "05-composition.md#feature-lifespans",
+        _LIFETIMES,
     ),
     "canon.providers.E006": _Explanation(
         (
@@ -579,7 +582,7 @@ _EXPLANATIONS = {
             "integration binding with Application.override(...), declare it in "
             "providers()."
         ),
-        _DOCS + "05-composition.md#testing",
+        _LIFETIMES,
     ),
     "canon.providers.E007": _Explanation(
         (
@@ -594,7 +597,7 @@ _EXPLANATIONS = {
             "Register the service at APP scope or use Inject[Scoped[T]] with "
             ".open(). Do not pass an injected parameter to Middleware(...)."
         ),
-        _DOCS + "05-composition.md#middleware",
+        _COMPOSITION,
     ),
     "canon.providers.E008": _Explanation(
         (
@@ -609,7 +612,7 @@ _EXPLANATIONS = {
             "Register the service in Feature(providers=[...]) at APP, SESSION or "
             "REQUEST scope or supply it with a gate in requires=."
         ),
-        _DOCS + "12-mcp.md#a-tool",
+        _COMPOSITION,
     ),
     "canon.description.E001": _Explanation(
         (
@@ -655,7 +658,7 @@ _EXPLANATIONS = {
             "Declare response=CanonResponse.binary('application/pdf') or use "
             "CanonResponse.empty(status=200) for an intentionally bodyless response."
         ),
-        _DOCS + "08-file-transfers.md#downloads",
+        _CONCEPTS + "#contracts",
     ),
     "canon.logging.E001": _Explanation(
         (
@@ -664,7 +667,7 @@ _EXPLANATIONS = {
         ),
         "A function is mounted under two prefixes and passed to RequestLogging.",
         "Pass a handler installed once or use a full route template.",
-        _DOCS + "16-logging.md#structured-logging",
+        _COMPOSITION,
     ),
     "canon.logging.W001": _Explanation(
         (
@@ -679,7 +682,7 @@ _EXPLANATIONS = {
             "Use the full route template, including the Application prefix, as shown "
             "in the OpenAPI or OpenRPC document."
         ),
-        _DOCS + "16-logging.md#structured-logging",
+        _COMPOSITION,
     ),
 }
 
@@ -711,7 +714,7 @@ def main(arguments: Sequence[str] | None = None) -> int:
             f"{rule.group.title()} convention. Default severity: {rule.severity}.",
             rule.example,
             rule.repair,
-            _DOCS + "25-structure.md",
+            _CHECKS,
         )
     if explanation is None:
         message = (
