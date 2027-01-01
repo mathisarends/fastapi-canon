@@ -119,6 +119,14 @@ types with Dishka's `AnyOf` and supply the values before startup.
 
 ### Added
 
+- `settings export` keeps one dotenv template for your API and workers up to date. Run it
+  without arguments to replace the configured file. In CI, `--check` exits 1 on drift and
+  `--diff` shows it. Targets default to `app` and `workers`.
+
+  ```toml
+  [settings]
+  output = ".env.example"
+  ```
 - TypeScript app SDKs export `ProblemCode` and `IssueCode` as values and types. Use
   `Record<IssueCode, string>` to find missing translations while compiling.
 - `.problemFrom()` in TypeScript app SDKs maps validation errors of HTTP, SSE and

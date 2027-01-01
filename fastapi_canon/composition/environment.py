@@ -39,7 +39,7 @@ def validate_settings(container: AsyncContainer) -> None:
     for key in settings_keys(container):
         for variable in environment_fields(key.type_hint):
             previous = declared.setdefault(variable.name, variable.field)
-            if _conflict(previous, variable.field):
+            if conflicting_fields(previous, variable.field):
                 raise FeatureConfigurationError(
                     f"Conflicting settings declarations for {variable.name}"
                 )
@@ -176,7 +176,7 @@ def _aliases(field: FieldInfo) -> tuple[str, ...]:
             return ()
 
 
-def _conflict(first: FieldInfo, second: FieldInfo) -> bool:
+def conflicting_fields(first: FieldInfo, second: FieldInfo) -> bool:
     if first is second:
         return False
     if (
