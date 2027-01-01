@@ -54,7 +54,7 @@ select = ["ALL"]
 | --- | --- |
 | `errors/mapping-namespace` | `from . import errors` and `raises=[errors.NOT_FOUND]` |
 | `errors/prefer-error-declaration` | `raises=` for business errors, `http_statuses=` for [normalized HTTP exceptions](02-errors.md#keep-fastapis-responses). FastAPI's `responses=` does not count. |
-| `errors/prefer-error-preset` | `NotFound(JobMissing)` for 404 or `Conflict(JobTaken, code="duplicate_job")` for 409. See [all presets](02-errors.md#define-an-error). |
+| `errors/prefer-error-preset` | `NotFound(JobMissing)` for 404, `Conflict(JobTaken, code="duplicate_job")` for 409. See [presets](02-errors.md#define-an-error). |
 | `injection/prefer-static-provider` | `store = provide(Store)` when the factory forwards every constructor dependency, including defaults |
 | `settings/prefer-canon-settings` | [`fastapi_canon.integrations.settings.Settings`](16-logging.md#protect-application-events) registers secrets automatically. Keep `SettingsConfigDict`. |
 | `routing/mcp-binding` | `mcp = router.mcp` and `@mcp.tool()` |
@@ -67,6 +67,7 @@ select = ["ALL"]
 | `redundancy/operation-id` | `@router.get("/", name="list")` for `jobs.list` on `Router(namespace="jobs")` |
 | `redundancy/shared-raises` | `Router(raises=[errors.UNAVAILABLE])` when every operation declares it |
 | `redundancy/path-prefix` | `Router(prefix="/jobs")`, `@router.get("")` and `@router.get("/{job_id}")` |
+| `redundancy/transport-raises`, `redundancy/raises-group` | `raises=_CREATE_ERRORS` on each transport or handler |
 
 ```python
 # presentation/schemas.py
@@ -123,7 +124,7 @@ reason = "External callers import the router from legacy.routes."
 | `architecture` | Layer imports, framework boundaries, public feature imports and cycles |
 | `routing` | Inline contracts, router choice, [MCP binding](12-mcp.md#a-tool), handler types, JSON models, 204 responses, joined bodies and headers |
 | `errors` | Exception and mapping locations, mapping names and imports, matching presets, unused mappings and HTTP exceptions without Canon declarations |
-| `injection` | Service construction, service dependencies and forwarding providers |
+| `injection` | Service construction, dependencies and forwarding providers |
 | `settings` | Direct subclasses of `pydantic_settings.BaseSettings` |
 | `redundancy` | Repeated gates, mappings, paths, response classes, operation IDs and other HTTP defaults |
 | `composition` | Registration of features, routers (including `Worker(routers=...)`), providers, [`Tables(...)`](09-database.md) and background groups |
@@ -273,5 +274,5 @@ fastapi-canon check
 | `--format json` | Includes `diagnostics`, `incomplete` and `stale`. Invalid inputs exit 2. |
 
 Bare `check` runs configured sections. Only [composition](23-checks-and-diagnostics.md)
-imports the app to verify installation and injection. Static checks follow module-level
-declarations and literal registration lists. Factories and runtime mutations can escape detection.
+imports the app. Static checks follow module-level declarations and literal registration
+lists. Factories and runtime mutations can escape detection.

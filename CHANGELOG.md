@@ -77,6 +77,10 @@ with the same segments, move those to `Router(prefix="/jobs")` and keep `""` or
 Repeated gates and errors are now also found in named tuples and lists, such as
 `raises=COMMON` or `raises=[*COMMON]`. Drop entries that the router already declares.
 
+`redundancy` and `ALL` also find two or more errors written out again on another
+transport of one handler or on three handlers of one router. Bind them to a tuple like
+`_CREATE_ERRORS = (errors.INVALID, errors.MISSING)` and use `raises=_CREATE_ERRORS`.
+
 HTTP access logs now default to `ERROR` for completed 5xx responses. If Canon or
 the server already logs the exception, the access record uses at most `WARNING`,
 even with `server_error="ERROR"`. Remove that setting if you added it for 0.55.
