@@ -53,18 +53,20 @@ select = ["ALL"]
 | Rule | Write |
 | --- | --- |
 | `errors/mapping-namespace` | `from . import errors` and `raises=[errors.NOT_FOUND]` |
-| `errors/prefer-error-declaration` | Use `raises=` for business errors or `http_statuses=` for [normalized HTTP exceptions](02-errors.md#keep-fastapis-responses). FastAPI's `responses=` does not satisfy this rule. |
+| `errors/prefer-error-declaration` | `raises=` for business errors, `http_statuses=` for [normalized HTTP exceptions](02-errors.md#keep-fastapis-responses). FastAPI's `responses=` does not count. |
 | `errors/prefer-error-preset` | `NotFound(JobMissing)` for 404 or `Conflict(JobTaken, code="duplicate_job")` for 409. See [all presets](02-errors.md#define-an-error). |
-| `injection/prefer-static-provider` | Use `store = provide(Store)` only when the factory forwards every constructor dependency, including parameters with defaults. |
-| `settings/prefer-canon-settings` | Inherit from [`fastapi_canon.integrations.settings.Settings`](16-logging.md#protect-application-events) for automatic secret registration. Keep `SettingsConfigDict`. |
+| `injection/prefer-static-provider` | `store = provide(Store)` when the factory forwards every constructor dependency, including defaults |
+| `settings/prefer-canon-settings` | [`fastapi_canon.integrations.settings.Settings`](16-logging.md#protect-application-events) registers secrets automatically. Keep `SettingsConfigDict`. |
 | `routing/mcp-binding` | `mcp = router.mcp` and `@mcp.tool()` |
-| `routing/missing-parameter-annotation` (error) | Type every parameter, including those with defaults. Avoid `Any`. |
+| `routing/missing-parameter-annotation` (error) | Type parameters even with defaults. Avoid `Any`. |
 | `routing/missing-return-annotation` (error) | Annotate results even with `response_model=`. Use `-> None` for empty responses. |
 | `routing/pydantic-return-model` (error) | Return a concrete Pydantic model or list of models for HTTP JSON. Files, streams and empty responses are exempt. |
 | `routing/prefer-buffered-body` | [`Annotated[bytes, BinaryBody(...)]`](08-file-transfers.md#raw-bodies) for joined streams with `max_body_size=` |
 | `routing/undocumented-response-header` | [`CanonResponse.binary(..., headers=[...])`](08-file-transfers.md#downloads) for headers you send |
 | `redundancy/response-class` | `@router.get("/")` when `JSONResponse` is the default |
 | `redundancy/operation-id` | `@router.get("/", name="list")` for `jobs.list` on `Router(namespace="jobs")` |
+| `redundancy/shared-raises` | `Router(raises=[errors.UNAVAILABLE])` when every operation declares it |
+| `redundancy/path-prefix` | `Router(prefix="/jobs")`, `@router.get("")` and `@router.get("/{job_id}")` |
 
 ```python
 # presentation/schemas.py
@@ -123,7 +125,7 @@ reason = "External callers import the router from legacy.routes."
 | `errors` | Exception and mapping locations, mapping names and imports, matching presets, unused mappings and HTTP exceptions without Canon declarations |
 | `injection` | Service construction, service dependencies and forwarding providers |
 | `settings` | Direct subclasses of `pydantic_settings.BaseSettings` |
-| `redundancy` | Repeated gates, mappings, response classes, operation IDs and other HTTP defaults |
+| `redundancy` | Repeated gates, mappings, paths, response classes, operation IDs and other HTTP defaults |
 | `composition` | Registration of features, routers (including `Worker(routers=...)`), providers, [`Tables(...)`](09-database.md) and background groups |
 
 Use `[tool.fastapi-canon.checks.structure]` in `pyproject.toml`. Paths start at the configuration

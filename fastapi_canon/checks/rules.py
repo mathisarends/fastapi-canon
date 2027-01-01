@@ -339,6 +339,17 @@ _RULES = (
         "Keep the shared mapping on the router.",
     ),
     Rule(
+        "redundancy/shared-raises",
+        "raises=[errors.UNAVAILABLE] on every operation of a router",
+        "Declare Router(raises=[errors.UNAVAILABLE]) and drop the mapping from "
+        "each operation.",
+    ),
+    Rule(
+        "redundancy/path-prefix",
+        "@router.get('/jobs'), @router.post('/jobs') and @router.get('/jobs/{id}')",
+        "Declare Router(prefix='/jobs') and keep '', '' and '/{id}' on the operations.",
+    ),
+    Rule(
         "composition/unregistered-router",
         "router = Router() outside every routers= and include=",
         "Register the router on its feature or include it from a parent router.",

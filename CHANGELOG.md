@@ -69,6 +69,14 @@ With `redundancy` or `ALL`, omit `response_class=` when it repeats the default.
 Omit `operation_id=` when it repeats the derived name, including on routers
 without a namespace. Keep IDs that intentionally pin public names.
 
+The same selection finds errors that every operation of a router declares. Move
+them to `Router(raises=[errors.UNAVAILABLE])`. When at least three paths all start
+with the same segments, move those to `Router(prefix="/jobs")` and keep `""` or
+`"/{job_id}"` on the operations. Both moves preserve the exported contracts.
+
+Repeated gates and errors are now also found in named tuples and lists, such as
+`raises=COMMON` or `raises=[*COMMON]`. Drop entries that the router already declares.
+
 HTTP access logs now default to `ERROR` for completed 5xx responses. If Canon or
 the server already logs the exception, the access record uses at most `WARNING`,
 even with `server_error="ERROR"`. Remove that setting if you added it for 0.55.

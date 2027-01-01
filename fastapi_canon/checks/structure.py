@@ -11,6 +11,7 @@ from .layout import check_layout, check_packages
 from .options import THRESHOLDS, Threshold
 from .policy import FileIgnore, Policy
 from .presets import check_error_presets
+from .redundancy import check_routers
 from .registration import Registrations
 from .rules import RULES
 from .source import SourceIndex
@@ -99,6 +100,8 @@ def _problems(
         yield from check_imports(modules)
     if "errors/mapping-namespace" in levels:
         yield from check_mapping_namespaces(modules, declarations)
+    if "redundancy" in groups:
+        yield from check_routers(modules, declarations)
     registrations = Registrations(levels)
     registrations_enabled = "composition" in groups or "errors/unused-error" in levels
     if registrations_enabled:
