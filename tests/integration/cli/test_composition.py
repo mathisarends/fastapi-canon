@@ -982,7 +982,8 @@ def _inspect_mcp_app(tmp_path: Path, output: str) -> str:
         dedent("""
         from fastapi import FastAPI
         from fastapi_canon import Application, Error, Feature, Router, gate
-        from fastapi_canon.integrations.mcp import Mcp
+        from fastmcp import FastMCP
+        from fastapi_canon.integrations.mcp import Mcp, McpMount
 
         class RoomMissing(Exception): ...
 
@@ -998,8 +999,10 @@ def _inspect_mcp_app(tmp_path: Path, output: str) -> str:
         async def play(room: str) -> str:
             return room
 
+        mount = McpMount(server=FastMCP("Files"), namespace="files", requires=owner)
         app = Application(
-            features=[Feature(name="rooms", routers=[rooms])], integrations=[Mcp()]
+            features=[Feature(name="rooms", routers=[rooms], integrations=[mount])],
+            integrations=[Mcp()],
         ).build(FastAPI())
         """),
         encoding="utf-8",
@@ -1033,6 +1036,8 @@ def test_cli_inspect_prints_mcp_operations_and_the_endpoint(tmp_path: Path) -> N
         "    error: room_missing 404 (operation)",
         "    error: forbidden 403 (operation.requires)",
         "MCP endpoint /mcp (no authentication)",
+        "  MCP mount files (rooms)",
+        "    gates: owner",
     ]
 
 
@@ -1049,7 +1054,12 @@ def test_cli_inspect_exports_mcp_operations_as_json(tmp_path: Path) -> None:
         "room_missing",
         "forbidden",
     ]
-    assert document["mcp_endpoints"] == [{"path": "/mcp", "authenticated": False}]
+    [endpoint] = document["mcp_endpoints"]
+    assert endpoint == {
+        "path": "/mcp",
+        "authenticated": False,
+        "mounts": [{"feature_name": "rooms", "namespace": "files", "gates": ["owner"]}],
+    }
 
 
 def _check_json(directory: Path, target: str) -> subprocess.CompletedProcess[str]:

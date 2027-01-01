@@ -31,7 +31,7 @@ _CHECK = "composition.gates"
 _REPAIRS: dict[_Setting, str] = {
     "public-operations": "Add requires= to the operation or its router",
     "public-mcp-operations": (
-        "Add requires= to the operation or its router, pass Mcp(auth=...)"
+        "Add requires= to the operation, router or mount, pass Mcp(auth=...)"
     ),
 }
 
@@ -55,6 +55,15 @@ def served_operations(app: FastAPI, *, root: Path) -> Iterator[ServedOperation]:
     locations = dict(_locations(app, root))
     endpoints = description.mcp_endpoints
     authenticated = bool(endpoints) and all(item.authenticated for item in endpoints)
+    for endpoint in endpoints:
+        for mount in endpoint.mounts:
+            yield ServedOperation(
+                name=f"mount:{mount.namespace}",
+                label=f"MCP mount {mount.namespace!r}",
+                feature=mount.feature_name,
+                protected=endpoint.authenticated or bool(mount.gates),
+                setting="public-mcp-operations",
+            )
     for feature in description.features:
         for operation in (*feature.operations, *feature.websocket_operations):
             name = operation.operation_id or ""

@@ -143,8 +143,7 @@ class PortfolioVerifier(TokenVerifier):
 options = Mcp(auth_factory=PortfolioVerifier)
 ```
 
-Include the mount path in the OAuth `base_url`, such as `https://example.org/api/mcp`. Mounted
-servers bypass every gate, so protect their endpoint (`canon.mcp.W001`).
+Include the mount path in the OAuth `base_url`, such as `https://example.org/api/mcp`.
 
 ## Errors
 
@@ -187,8 +186,16 @@ portfolio_feature = Feature(
 )
 ```
 
-Clients discover `skill://portfolio/portfolio-review/SKILL.md`. `McpMount` mounts any `FastMCP`
-server this way, without gates, `raises=` or `Inject[T]`.
+Clients discover `skill://portfolio/portfolio-review/SKILL.md`.
+
+| Mount declaration | Gate on calls, reads and prompts |
+| --- | --- |
+| `McpMount(server=skills, namespace="portfolio")` | Inherits `Application(requires=...)`. Router gates never apply. |
+| `McpMount(..., requires=signed_in & admin)` | Replaces the application default |
+| `McpMount(..., requires=public)` | Skips Canon gates. Endpoint authentication still applies. |
+
+Mount gates accept request metadata and `Inject[T]`. Use `router.mcp` for argument checks,
+handler injection or `raises=`.
 
 ## Ask the user
 

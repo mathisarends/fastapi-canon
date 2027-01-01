@@ -40,6 +40,16 @@ async def operation_scope(
         yield
 
 
+def operation_request(operation: str) -> Request:
+    connection = _CONNECTION.get(None)
+    if connection is None:
+        raise ContainerUnavailableError(
+            f"{operation or 'The MCP operation'} has gates, which need "
+            "the HTTP request of the call"
+        )
+    return connection
+
+
 def inject_handler(  # noqa: C901 -- nested call wrapper for each handler kind
     function: Callable[..., Any],
     *,
@@ -92,18 +102,12 @@ def inject_handler(  # noqa: C901 -- nested call wrapper for each handler kind
 
     @wraps(function)
     async def injected(**arguments: Any) -> Any:
-        connection = _CONNECTION.get(None)
         values: GateValues | None = None
         if admission is not None:
-            if connection is None:
-                raise ContainerUnavailableError(
-                    f"{operation or 'The MCP operation'} has gates, which need "
-                    "the HTTP request of the call"
-                )
-            values = await admission(connection, arguments)
+            values = await admission(operation_request(operation), arguments)
             for parameter in extra:
                 arguments.pop(parameter.name, None)
-        elif connection is not None:
+        elif (connection := _CONNECTION.get(None)) is not None:
             values = gate_scope(connection)
         active = _ACTIVE.get(None)
         if active is not None or all(

@@ -18,6 +18,7 @@ from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.base import McpTracing
 
 from .component_validation import ComponentValidation
+from .components import GuardedMount
 from .configuration import MOUNTED_ENDPOINT_PATH
 from .dependencies import application_container, operation_scope
 from .records import record_operation
@@ -81,7 +82,10 @@ def install_mcp(
     discovery: Sequence[Route],
 ) -> Lifespan[FastAPI]:
     for source in sources:
-        server.mount(source.server, namespace=source.namespace)
+        child = source.server
+        if source.gate is not None:
+            child = GuardedMount(child, source.gate)
+        server.mount(child, namespace=source.namespace)
     mcp_app = server.http_app(
         path=MOUNTED_ENDPOINT_PATH, stateless_http=options.stateless_http
     )

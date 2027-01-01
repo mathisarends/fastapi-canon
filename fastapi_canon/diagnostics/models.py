@@ -70,9 +70,23 @@ class FeatureInfo:
 
 
 @dataclass(frozen=True, slots=True)
+class McpMountInfo:
+    feature_name: str
+    namespace: str
+    gates: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        _freeze_sequences(self, "gates")
+
+
+@dataclass(frozen=True, slots=True)
 class McpEndpointInfo:
     path: str
     authenticated: bool
+    mounts: tuple[McpMountInfo, ...] = ()
+
+    def __post_init__(self) -> None:
+        _freeze_sequences(self, "mounts")
 
 
 @dataclass(frozen=True, slots=True)

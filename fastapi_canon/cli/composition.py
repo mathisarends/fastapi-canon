@@ -271,6 +271,9 @@ def _print_composition(result: CompositionInfo) -> None:
     for endpoint in result.mcp_endpoints:
         state = "authenticated" if endpoint.authenticated else "no authentication"
         print(f"MCP endpoint {endpoint.path} ({state})")
+        for mount in endpoint.mounts:
+            print(f"  MCP mount {mount.namespace} ({mount.feature_name})")
+            print(f"    gates: {', '.join(mount.gates) or 'none'}")
 
 
 def _print_feature(feature: FeatureInfo) -> None:
