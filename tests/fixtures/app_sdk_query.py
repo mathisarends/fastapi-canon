@@ -68,7 +68,7 @@ async def list_projects(
     return [Project(id=1, name=tenant or "first", archived=bool(archived))][:limit]
 
 
-@projects.get("/current")
+@projects.get("/current", deprecated=True)
 async def current() -> Project | None:
     return None
 
@@ -98,7 +98,7 @@ async def rename(project_id: int, body: Rename) -> Project:
 async def remove(project_id: int) -> None: ...
 
 
-@projects.post("/search")
+@projects.post("/search", deprecated=True)
 async def search(body: Search) -> list[Project]:
     return [Project(id=1, name=body.text)]
 

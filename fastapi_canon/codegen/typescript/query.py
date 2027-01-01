@@ -1,9 +1,11 @@
 import json
+import re
 from collections.abc import Sequence
 from functools import partial
 
 from fastapi_canon.codegen.errors import ClientNameError
 from fastapi_canon.codegen.features import FeaturePath, Features, directory
+from fastapi_canon.codegen.schema_emitter import typescript_doc
 from fastapi_canon.codegen.templating import template_environment
 
 from .layout import WIDTH, Argument, arrow, call
@@ -43,15 +45,14 @@ def _module(
 ) -> list[str]:
     entries = _Entries(path)
     for member, value in sorted(node.items()):
+        if isinstance(value, dict):
+            nested = (*path, member)
+            exported = _module(nested, value, files, features=features, client=client)
+            entries.child(member, exported)
+    for member, value in sorted(node.items()):
         match value:
-            case SdkOperation(query=QueryCall() as shape):
-                entries.operation(member, shape)
-            case dict():
-                nested = (*path, member)
-                exported = _module(
-                    nested, value, files, features=features, client=client
-                )
-                entries.child(member, exported)
+            case SdkOperation(query=QueryCall() as shape, doc=doc):
+                entries.operation(member, shape, doc)
     present = entries.present
     if path and not present:
         return present
@@ -77,14 +78,16 @@ class _Entries:
     def present(self) -> list[str]:
         return [kind for kind in _KINDS if self._blocks[kind]]
 
-    def operation(self, member: str, shape: QueryCall) -> None:
+    def operation(self, member: str, shape: QueryCall, doc: str) -> None:
         self.kinds.add(shape.kind)
         self.models.update(shape.models)
         if shape.kind == "mutation":
+            self._document("mutations", doc)
             self._blocks["mutations"] += _mutation(member, shape)
             return
         self.keyed.add(member)
         self._blocks["keys"] += _key(self.path, member, shape)
+        self._document("queries", doc)
         self._blocks["queries"] += _query(_export(self.path, "keys"), member, shape)
 
     def child(self, member: str, exported: Sequence[str]) -> None:
@@ -111,6 +114,12 @@ class _Entries:
                 declaration += f"(api: {owner}) => ({{"
                 lines += ["", declaration, *self._blocks[kind], "});"]
         return lines
+
+    def _document(self, kind: str, doc: str) -> None:
+        block = self._blocks[kind]
+        if block:
+            block.append("")
+        block += typescript_doc(doc, "  ").splitlines()
 
     def _keys(self) -> list[str]:
         if not self.path:
@@ -167,14 +176,10 @@ def _key(path: FeaturePath, member: str, shape: QueryCall) -> list[str]:
     if not shape.fields:
         body = partial(_call, "key", [literal])
         return arrow("  ", f"{member}: ", [], body=body)
-    opening, closing = ("Partial<{", "}>") if shape.required else ("{", "}")
+    fields = [re.sub(r"\??:", "?:", field, count=1) for field in shape.fields]
     narrowed = Argument(
-        text=f"filter?: {opening} {'; '.join(shape.fields)} {closing}",
-        wrapped=(
-            f"filter?: {opening}",
-            *(f"  {field};" for field in shape.fields),
-            closing,
-        ),
+        text=f"filter?: {{ {'; '.join(fields)} }}",
+        wrapped=("filter?: {", *(f"  {field};" for field in fields), "}"),
     )
     body = partial(_call, "key", [literal, "filter"])
     return arrow("  ", f"{member}: ", [narrowed], body=body)

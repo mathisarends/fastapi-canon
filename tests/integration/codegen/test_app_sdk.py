@@ -616,6 +616,8 @@ async def test_query_options_share_inputs_signals_and_errors_with_the_sdk(
     tmp_path: Path,
 ) -> None:
     generate(load_config(_query_project(tmp_path)))
+    options = (tmp_path / "sdk/src/projects/query.ts").read_text("utf-8")
+    assert options.count("@deprecated") == 2
     _link_dependencies(tmp_path / "sdk")
     _build(tmp_path, "query-consumer.ts")
     async with asyncio.timeout(30), serve(catalog) as base:
