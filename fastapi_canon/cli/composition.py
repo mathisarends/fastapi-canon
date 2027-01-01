@@ -110,7 +110,7 @@ def main(arguments: Sequence[str], *, inspect: bool = False) -> int:
             "the project workers. Repeat for separate projects. --app overrides a "
             "single config.",
         )
-    parser.set_defaults(require_installed=(), workers=())
+    parser.set_defaults(require_installed=(), gates=None, workers=())
     args = parser.parse_args(arguments)
     if inspect:
         try:
@@ -137,20 +137,21 @@ def _check_configured(args: argparse.Namespace) -> int:
                 )
     except (OSError, ValueError) as error:
         return _fail(args.format, str(error))
-    if len(applications) == 1:
-        (application,) = applications
-        settings = application.composition
-        assert settings is not None
-        args.app = settings.app
-        args.workers = settings.workers
-        args.require_complete = args.require_complete or settings.require_complete
-        args.require_installed = settings.require_installed
-        if settings.fail_on_warning:
-            args.fail_on = "warning"
-        return _run(
-            args, inspect=False, root=application.path.parent, name=application.name
-        )
-    return _check_separately(args, applications)
+    if len(applications) != 1:
+        return _check_separately(args, applications)
+    (application,) = applications
+    settings = application.composition
+    assert settings is not None
+    args.app = settings.app
+    args.workers = settings.workers
+    args.require_complete = args.require_complete or settings.require_complete
+    args.require_installed = settings.require_installed
+    args.gates = settings.gates
+    if settings.fail_on_warning:
+        args.fail_on = "warning"
+    return _run(
+        args, inspect=False, root=application.path.parent, name=application.name
+    )
 
 
 def _check_separately(
@@ -313,7 +314,11 @@ def _analyze(
         with installed_application(args.app, root=root) as app:
             return inspect_app(app)
     return check_targets(
-        args.app, args.workers, require_installed=args.require_installed, root=root
+        args.app,
+        args.workers,
+        require_installed=args.require_installed,
+        gates=args.gates,
+        root=root,
     )
 
 

@@ -31,9 +31,13 @@ def string_list(value: object, key: str, path: Path) -> list[str]:
 
 
 def require_complete(table: dict[str, object], path: Path) -> bool:
-    value = table.get("require-complete", False)
+    return boolean(table, "require-complete", path)
+
+
+def boolean(table: dict[str, object], key: str, path: Path) -> bool:
+    value = table.get(key, False)
     if type(value) is not bool:
-        raise ConfigurationError(f"{path}: require-complete must be a boolean")
+        raise ConfigurationError(f"{path}: {key} must be a boolean")
     return value
 
 

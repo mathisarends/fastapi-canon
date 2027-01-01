@@ -3,6 +3,7 @@ from typing import TYPE_CHECKING
 
 from .configuration import (
     ApplicationConfig,
+    GatePolicy,
     load_applications,
     load_database_target,
 )
@@ -33,6 +34,7 @@ __all__ = [
     "CheckContracts",
     "Component",
     "ContractReport",
+    "GatePolicy",
     "SourceIndex",
     "analyze_error_contracts",
     "load_applications",

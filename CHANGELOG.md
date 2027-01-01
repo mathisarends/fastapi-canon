@@ -68,6 +68,12 @@ To alert on unhandled exceptions by level, watch `uvicorn.error` and
 `fastapi_canon.error.handlers`. To keep the previous default, set
 `Logging(requests=RequestLogging(server_error="INFO"))`.
 
+### Added
+
+- Fail `check composition` when an operation has no gate with
+  [`require-gates = true`](docs/23-checks-and-diagnostics.md#require-access-gates).
+  List intentional exceptions under `public-operations` and `public-mcp-operations`.
+
 ## 0.55.0 - 2026-12-31
 
 ### Breaking changes
@@ -716,7 +722,7 @@ To expose a health endpoint, register its router with `Worker(name, routers=[pro
 ### Breaking changes
 
 Remove `checks=` from `Feature(...)` and drop imports of `FeatureCheck` and
-`CheckContext`. Move project rules into [tests with `inspect_app(app)`](docs/23-checks-and-diagnostics.md#test-which-operations-are-public)
+`CheckContext`. Move project rules into [tests with `inspect_app(app)`](docs/23-checks-and-diagnostics.md#test-which-gate-protects-a-path)
 and run them in CI. Build and composition checks no longer run those rules.
 Remove report filters for `checks.feature` entries and `canon.checks.E001`.
 
@@ -769,7 +775,7 @@ running after its listeners return. Use `composition.run(UseCase)` for work that
 
 - `inspect_app()` and `fastapi-canon inspect` list HTTP and WebSocket routes added on the
   app under a feature named `<application>`. Protect these routes or add their operation IDs
-  to your [public operations test](docs/23-checks-and-diagnostics.md#test-which-operations-are-public).
+  to your [public operations](docs/23-checks-and-diagnostics.md#require-access-gates).
   Filter out this name where you expect declared features only.
 - `Composition.build()` rejects `@router.socket`, `@router.stream`, native WebSocket routes
   and WebSocket connection gates that inject a service without a binding
@@ -1025,7 +1031,7 @@ Update [public imports](docs/21-public-api.md).
   (including incomplete coverage with `--require-complete`) and 2 for invalid input.
   `check composition --app` reads local `fail-on` and `require-complete`.
 - For `inspect_app()` and `inspect --format json`, use schema version 3. Drop
-  `--websockets` and include `mcp_operations` in [public operation checks](docs/23-checks-and-diagnostics.md#test-which-operations-are-public).
+  `--websockets` and include `mcp_operations` in [public operation checks](docs/23-checks-and-diagnostics.md#require-access-gates).
 
 | Previous inspection field or type | Replacement |
 | --- | --- |

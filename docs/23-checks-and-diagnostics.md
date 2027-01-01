@@ -89,6 +89,30 @@ Covers module-level `Router(...)` and `Feature(...)`, including imports re-expor
 within the application package. Features of a configured worker count, their routers do
 not. `--app` with another target skips this check.
 
+## Require access gates
+
+```toml
+[checks.composition]
+require-gates = true
+public-operations = ["health.get", "auth.login"]
+public-mcp-operations = ["catalog_search"]
+```
+
+```text
+canon.composition.E003: Operation 'orders.refund' (POST /orders/{order_id}/refund) has no gate
+  Features: orders
+  app/features/orders/router.py:12
+  Hint: Add requires= to the operation or its router, or list 'orders.refund' under public-operations.
+composition.gates: failed
+```
+
+Covers every transport, routes added on the app and the routers of configured workers.
+Listed operations that have a gate or no longer exist also fail. `Mcp(auth=...)` protects
+all MCP operations. `--app` skips this check unless it selects the only configured target.
+
+FastAPI's own `/docs`, `/redoc` and `/openapi.json`, `add_route()`, mounted apps and
+`McpMount` servers are not operations.
+
 ## Findings and coverage
 
 Each `CheckIssue` has a `code`, `severity`, `message` and `hint`. Each `CheckResult` in
@@ -191,28 +215,12 @@ for connection in inspect_app(app).websockets:  # WebSocketInfo
     assert not connection.methods_added_late  # declare these before the Feature
 ```
 
-## Test which operations are public
-
-Fail when someone adds an operation without a gate, in a feature or on the app:
+### Test which gate protects a path
 
 ```python
-def test_only_these_operations_are_public() -> None:
-    features = inspect_app(app).features
-    public = {
-        operation.operation_id
-        for feature in features
-        for operation in (*feature.operations, *feature.websocket_operations)
-        if not operation.gates
-    }
-    public_mcp = {
-        operation.name
-        for feature in features
-        for operation in feature.mcp_operations
-        if not operation.gates
-    }
-    assert public == {"health.get", "auth.login"}
-    assert public_mcp == {"catalog_search"}
+def test_admin_operations_require_an_admin() -> None:
+    operations = inspect_app(app).operations
+    admin = [item for item in operations if item.path.startswith("/admin/")]
+    assert admin
+    assert all("admin" in item.gates for item in admin)
 ```
-
-FastAPI's own `/docs`, `/redoc` and `/openapi.json`, `add_route()` and mounted apps are not
-operations.

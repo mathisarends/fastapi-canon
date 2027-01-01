@@ -8,6 +8,7 @@ Run the relevant `fastapi-canon` commands with the project's import root and tar
 | Are public errors declared? | `check errors src --fail-on warning --require-complete` parses source without importing the app |
 | Do providers resolve, are contracts valid? | `check composition`, or `--app backend.app:app` for one process |
 | Did I forget to install a router or feature? | Set `require-installed = ["backend.features"]` under `[checks.composition]`, then run `check composition` |
+| Is an operation public by accident? | Set `require-gates = true` there and list exceptions under `public-operations` and `public-mcp-operations` |
 
 Use `explain <code>` for findings. Exercise routes inside
 `with TestClient(application.build()) as client:`. Select features with
