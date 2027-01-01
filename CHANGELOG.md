@@ -6,7 +6,7 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
-Pass the service identity to [`Application`](docs/05-composition.md) as keywords. Both
+Pass the service identity to `Application` as keywords. Both
 `version=` and `environment=` need a `name=`. `Worker` still takes a name or a `Service`.
 
 | Replace | With |
@@ -14,17 +14,17 @@ Pass the service identity to [`Application`](docs/05-composition.md) as keywords
 | `Application("shop-api")` or `Application(service="shop-api")` | `Application(name="shop-api")` |
 | `Application(Service(name="shop-api", version="2.1"))` | `Application(name="shop-api", version="2.1")` |
 
-When reading [`Feature.lifespan`](docs/05-composition.md#feature-lifespans),
+When reading `Feature.lifespan`,
 handle a tuple for lists of hooks alongside a single callable or `None`.
 Keep existing async context managers or remove `@asynccontextmanager` and
 omit `yield` for startup-only functions.
 
 Install `fastapi-canon[logging]` for `Logging()`, `log_context`, `UvicornConfig`
 and `uvicorn_config`. If you relied on Canon to install `structlog` for your
-own code, declare it directly. [HTTP access logs](docs/16-logging.md#request-logging)
+own code, declare it directly. HTTP access logs
 with `AccessLog()` still work with the base installation.
 
-[`McpMount`](docs/12-mcp.md#ship-a-skill-with-your-tools) inherits
+`McpMount` inherits
 `Application(requires=...)`. Set `McpMount(requires=public, ...)` to keep a mount
 outside Canon gates. Keep `Mcp(auth=...)` for endpoint authentication.
 Replace argument-dependent gates with request-based gates on the mount, or
@@ -33,29 +33,29 @@ declare the operations on `router.mcp`. Disable background tasks on gated mounts
 With `require-gates = true`, list intentionally open mounts as `"mount:namespace"`
 under `public-mcp-operations`. Allow `mounts` on each MCP endpoint in inspect JSON.
 
-Configure [`Settings`](docs/05-composition.md#fail-fast-on-settings) in the class
+Configure `Settings` in the class
 body. Class keywords such as `class AppSettings(Settings, env_file=".env")` now raise
 `TypeError`. Write `model_config = SettingsConfigDict(env_file=".env")` instead.
 
-Regenerate TypeScript clients. Use camelCase for WebSocket model fields
-(`sessionId` for `session_id`) and each segment of [operation names](docs/06-codegen.md#names)
+Regenerate TypeScript clients. Use [camelCase](docs/concepts.md#contracts) for
+WebSocket model fields (`sessionId` for `session_id`) and each segment of `operation-names`
 (`projectTools.byId` for `project_tools.by_id`). Update imports from renamed
 namespaces and choose distinct aliases if names now collide. Keep existing wire names.
 
 Prefix TypeScript members matching `Object.prototype` methods with `_`, for
-example [`_toString`](docs/26-typescript-client.md#field-names) for `to_string`.
+example `_toString` for `to_string`.
 Use `pointXY` for `point_x_y` in nullable and combined schemas. Resolve nested
 `allOf` field collisions and use `operation-names` to rename root namespaces
 that shadow `createClient`, `problemFrom` or `isHttpError`.
 
 Regenerate TypeScript app SDKs and replace `problemCodes.projectMissing` with
-[`ProblemCode.PROJECT_MISSING`](docs/26-typescript-client.md#problems). Rename
+`ProblemCode.PROJECT_MISSING`. Rename
 generated models called `ProblemCode` or `IssueCode` with `model-names`. The `code` of a
 `ValidationIssue` is now an `IssueCode`, so remove comparisons with codes Canon never
 reports.
 
 In TypeScript app SDKs, `api.projects.create.problemFrom(error)` now also returns
-[rejected inputs](docs/26-typescript-client.md#show-validation-errors-in-a-form). Add a
+rejected inputs. Add a
 `ProblemCode.VALIDATION_ERROR` case to exhaustive switches, and check `problem.code`
 before you read fields of a declared problem. Rename generated models that collide with
 `InputIssue`, `ValidationProblem` or an operation's `CreateField` and `CreateProblem`.
@@ -64,27 +64,27 @@ before you read fields of a declared problem. Rename generated models that colli
 `class CsvResponse(Response)`. Remove `per-file-ignores` entries that only covered
 them, because unused entries fail `check structure`.
 
-[`injection/prefer-static-provider`](docs/25-structure.md#select-rules) also reports
+`injection/prefer-static-provider` also reports
 factories that pass dependencies by keyword, with generic types or to `module.Class`.
 Replace each reported method with the registration in the message. The rule covers
 Smelt's `dishka/redundant-provider`, so remove that rule and its pack.
 
 `check errors` now follows the gate in
-[`Application(requires=...)`](docs/07-error-checking.md#transports) for HTTP, SSE and MCP
+`Application(requires=...)` for HTTP, SSE and MCP
 operations without their own `requires=`. Add each reported exception to the gate, for
 example `@gate(raises=[errors.LOGIN_UNAVAILABLE])`.
 
 `check errors` now reports `CAN003` for callbacks and registry entries it used to skip, and
 may find new `CAN001` and `CAN002` behind `model_validate()` and `dict[str, type[Driver]]`.
-With `require-complete`, follow the [repairs](docs/07-error-checking.md#analysis-boundaries):
+With `require-complete`, follow the repairs:
 annotate receivers and class registries, and call functions from a registry directly.
 
-`settings export` now comments out [optional variables](docs/05-composition.md#fail-fast-on-settings).
+`settings export` now comments out optional variables.
 Export your template again. If you copy it to `.env`, uncomment the variables you want to
 set. Delete copied defaults from existing `.env` files to follow the defaults in code.
 
 Move `outer_middleware=[...]` entries to the front of
-[`middleware=`](docs/05-composition.md#middleware) and remove the argument.
+`middleware=` and remove the argument.
 `middleware=` now wraps FastAPI's full stack: its entries also see 500 and app-wide
 413 responses, and `app.add_middleware()` runs inside them. Use
 `app.add_middleware()` for a middleware that must stay inside FastAPI's error
@@ -96,13 +96,13 @@ handling.
   `Record<IssueCode, string>` to find missing translations while compiling.
 - `.problemFrom()` in TypeScript app SDKs maps validation errors of HTTP, SSE and
   WebSocket calls to typed input fields such as `members.0.firstName`.
-- Generate [TanStack Query options](docs/27-tanstack-query.md) beside the TypeScript
+- Generate TanStack Query options beside the TypeScript
   SDK with `tanstack-query = true`. `createQueryOptions(api)` returns `queries`,
   `mutations` and `keys` from `@example/api/query`.
-- Set [`reference-roots`](docs/25-structure.md#customize-selected-rules) under
+- Set `reference-roots` under
   `[checks.structure]` to resolve models from shared packages without checking them.
 - `Logging` and `Database` read options from
-  [`ref(Settings).field`](docs/05-composition.md#fail-fast-on-settings) at startup, so
+  `ref(Settings).field` at startup, so
   `settings export` and `check()` need no values. `Database(url=...)` accepts `SecretStr`.
 
 ### Fixed
@@ -118,7 +118,7 @@ handling.
 
 ### Breaking changes
 
-Register [Canon settings](docs/05-composition.md#fail-fast-on-settings) with
+Register [Canon settings](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.56.0/docs/05-composition.md#fail-fast-on-settings) with
 cached `Scope.APP` providers. Applications, workers and standalone containers
 now resolve them before lifespans, even when no route uses them. Supply required
 values before startup and remove lifespans used only to load settings.
@@ -131,7 +131,7 @@ concrete type instead of `Any`. Write `-> None` for empty responses, including 2
 
 The `routing/pydantic-return-model` rule defaults to an error. For HTTP JSON
 handlers, return and annotate a
-[Pydantic model or a list of models](docs/25-structure.md#select-rules)
+[Pydantic model or a list of models](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.56.0/docs/25-structure.md#select-rules)
 such as `Job` or `list[Job]`, even with
 `response_model=`. For a missing resource, declare a 404 and raise the mapped
 exception instead of returning `None`.
@@ -140,13 +140,13 @@ With `architecture` or `ALL` in `check structure`, replace cross-feature imports
 such as `from app.features.jobs import Job` with `from app.features.jobs.domain import Job`.
 Re-export shared names in `domain`, `application` or `presentation` package initializers
 and list them in a literal `__all__` list or tuple. Follow the
-[layer rules](docs/25-structure.md#grow-a-feature) for re-exports too.
+[layer rules](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.56.0/docs/25-structure.md#grow-a-feature) for re-exports too.
 
 With `layout` or `ALL`, empty each feature's root `__init__.py`. Move implementation
 out of nested initializers, leaving only imports and `__all__`.
 `layout/package-initializer` now defaults to an error.
 
-Remove `exception_handlers=` from `Feature`. Define an [error mapping](docs/02-errors.md)
+Remove `exception_handlers=` from `Feature`. Define an [error mapping](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.56.0/docs/02-errors.md)
 such as `BUSY = Unavailable(Busy)` and declare `raises=[BUSY]` on affected routes.
 To preserve a custom response, call `app.add_exception_handler(Busy, busy)`
 before `application.build(app)` instead. Remove references to the `handlers`
@@ -213,7 +213,7 @@ To alert on unhandled exceptions by level, watch `uvicorn.error` and
 
 Replace the pre-commit hook ID `fastapi-canon-structure` with `fastapi-canon-check`.
 It also runs the `[checks.errors]` section. Remove `args` and set options such as
-`require-complete = true` in the [configuration](docs/25-structure.md#run-at-commit-time).
+`require-complete = true` in the [configuration](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.56.0/docs/25-structure.md#run-at-commit-time).
 Only `--config` is still accepted.
 
 Replace `Depends` in the parameters of `@router.ws.method()`, `@router.ws.stream()` and
@@ -231,15 +231,15 @@ application or on a router of the same feature. Pass `Mcp(auth=...)` if you run
 
 ### Added
 
-- Check raised errors [at commit time](docs/25-structure.md#run-at-commit-time). The
+- Check raised errors [at commit time](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.56.0/docs/25-structure.md#run-at-commit-time). The
   hook analyzes only functions affected by a change.
 - Run all configured checks that never import the application with
   `fastapi-canon check --static`. Repeat `check --config` for several projects.
 - Fail `check composition` when an operation has no gate with
-  [`require-gates = true`](docs/23-checks-and-diagnostics.md#require-access-gates).
+  [`require-gates = true`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.56.0/docs/23-checks-and-diagnostics.md#require-access-gates).
   List intentional exceptions under `public-operations` and `public-mcp-operations`.
 - Protect every operation without `requires=` with
-  [`Application(requires=signed_in)`](docs/15-authentication.md#protect-every-operation-by-default).
+  [`Application(requires=signed_in)`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.56.0/docs/15-authentication.md#protect-every-operation-by-default).
   Open one with `requires=public`.
 - Warn on stderr when `fastapi-canon.toml` is used by default while `pyproject.toml`
   also has `[tool.fastapi-canon]`. Keep the settings in one file.
@@ -342,17 +342,17 @@ Bearer(scheme_name="DeviceToken", description="Authenticates registered devices.
 
 ### Added
 
-Use [`fastapi-canon check structure`](docs/25-structure.md) to check conventions
+Use [`fastapi-canon check structure`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.55.0/docs/25-structure.md) to check conventions
 without importing application code. Choose rules or groups with `select`, exclude
 them with `ignore` and list them with `fastapi-canon rules`. Bare `fastapi-canon check`
 runs the configured check sections. The composition rules recognize probe routers
 registered through `Worker(routers=...)`.
 
-Run the [structure checks at commit time](docs/25-structure.md#run-at-commit-time)
+Run the [structure checks at commit time](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.55.0/docs/25-structure.md#run-at-commit-time)
 with the `fastapi-canon-structure` pre-commit hook. The Rust launcher reuses a
 local Python worker to avoid parsing unchanged files on each commit.
 
-Set HTTP and job levels independently with [`RequestLogging` and `JobLogging`](docs/16-logging.md#http-and-job-levels).
+Set HTTP and job levels independently with [`RequestLogging` and `JobLogging`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.55.0/docs/16-logging.md#http-and-job-levels).
 Slow 4xx and 5xx responses use the higher of the status and slow levels.
 Failed and cancelled jobs keep their own levels regardless of duration.
 
@@ -361,7 +361,7 @@ Failed and cancelled jobs keep their own levels regardless of duration.
 ### Breaking changes
 
 Update runtime and code generation dependencies together. Keep the extras your app uses.
-Follow the [upgrade guide](docs/24-upgrading.md) and regenerate clients after migrating.
+Follow the [upgrade guide](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.54.0/docs/24-upgrading.md) and regenerate clients after migrating.
 
 `Composition` is now `Application`, and each `Worker` is its own application.
 Move every entry of `workers=[...]` to its own module and give it the features it uses:
@@ -505,28 +505,28 @@ regenerate clients and handle `project_missing`.
 
 ### Added
 
-- Serve an [`Application`](docs/05-composition.md#features) directly with
+- Serve an [`Application`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.54.0/docs/05-composition.md#features) directly with
   `fastapi-canon serve --app shop.api:app`. Its `Service` sets the OpenAPI title and version.
-- Test a [worker](docs/13-background.md#check-and-test-every-process) with
+- Test a [worker](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.54.0/docs/13-background.md#check-and-test-every-process) with
   `running(worker)`. A failed listener raises its exception.
-- Elect a leader for single [background groups](docs/13-background.md#run-one-leader)
+- Elect a leader for single [background groups](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.54.0/docs/13-background.md#run-one-leader)
   with `Background(leadership=lock)`, also in an `Application`.
-- Read [cookies and API keys](docs/15-authentication.md#read-a-cookie-or-api-key)
+- Read [cookies and API keys](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.54.0/docs/15-authentication.md#read-a-cookie-or-api-key)
   with `CookieAuth` and `ApiKeyHeader`. Use `ref(Settings).field` for their names.
-- Read binary downloads as they arrive with [`.stream()`](docs/08-file-transfers.md#read-a-download-while-it-arrives)
+- Read binary downloads as they arrive with [`.stream()`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.54.0/docs/08-file-transfers.md#read-a-download-while-it-arrives)
   on TypeScript operations. Regenerate clients with `fastapi-canon generate`.
 - Renew queue claims while a consumer runs with
-  [`lease=Lease(renew_run, ttl_seconds=30)`](docs/13-background.md#renew-a-claim).
-- Combine [access gates](docs/15-authentication.md#bind-an-action) with
+  [`lease=Lease(renew_run, ttl_seconds=30)`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.54.0/docs/13-background.md#renew-a-claim).
+- Combine [access gates](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.54.0/docs/15-authentication.md#bind-an-action) with
   `&` and `|`. Bind an action with `@permission` and read bearer credentials
   with `Annotated[str, Bearer()]`.
-- Declare [request inputs](docs/15-authentication.md#read-request-inputs)
+- Declare [request inputs](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.54.0/docs/15-authentication.md#read-request-inputs)
   on gates for HTTP, SSE, WebSockets and MCP.
-- [Group exceptions](docs/02-errors.md#group-related-failures) in a single
+- [Group exceptions](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.54.0/docs/02-errors.md#group-related-failures) in a single
   error category. Expose typed problem fields with `data=` or `extensions=`.
-- Set response headers on [HTTP error categories](docs/02-errors.md#add-fields)
+- Set response headers on [HTTP error categories](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.54.0/docs/02-errors.md#add-fields)
   with `headers=`.
-- Find [uninstalled routers and features](docs/23-checks-and-diagnostics.md#find-forgotten-routers-and-features)
+- Find [uninstalled routers and features](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.54.0/docs/23-checks-and-diagnostics.md#find-forgotten-routers-and-features)
   with `require-installed = ["app.features"]` under `[checks.composition]`.
 
 ### Fixed
@@ -549,7 +549,7 @@ regenerate clients and handle `project_missing`.
   modules in the application package.
 - `Inject[T]` in gates and `Depends` functions follows `cache=False` on the
   Dishka provider.
-- [WebRTC sessions](docs/11-webrtc.md) reject invalid inputs before they issue
+- [WebRTC sessions](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.54.0/docs/11-webrtc.md) reject invalid inputs before they issue
   ICE credentials.
 
 ## 0.53.0 - 2026-12-30
@@ -612,17 +612,17 @@ With MCP spans enabled, filter MCP server spans by `canon.operation.kind` and
 
 ### Added
 
-- Declare [event streams](docs/03-streaming.md) on `router.sse`. Yield
+- Declare [event streams](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.53.0/docs/03-streaming.md) on `router.sse`. Yield
   `Event[T]` to pass event names and IDs to Python and TypeScript clients.
 - Run a [standalone composition](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.53.0/docs/13-background.md#run-a-standalone-composition)
   with `fastapi-canon run --composition shop.scheduler:scheduler`. Workers
   can read typed settings and finish current work with `Inject[Shutdown]`.
-- Choose [operation spans](docs/10-observability.md#automatic-spans) for
+- Choose [operation spans](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.53.0/docs/10-observability.md#automatic-spans) for
   FastAPI, jobs and MCP independently. Stream spans record how the stream
   ended. Export traces, metrics and logs over OTLP/HTTP.
-- Filter [successful requests, connections and jobs](docs/16-logging.md)
+- Filter [successful requests, connections and jobs](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.53.0/docs/16-logging.md)
   by handler. Set `slow_ms` to keep slow successes visible.
-- Map exceptions with [HTTP error categories](docs/02-errors.md#define-an-error)
+- Map exceptions with [HTTP error categories](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.53.0/docs/02-errors.md#define-an-error)
   such as `NotFound(ProjectMissing)` and `Conflict(NameTaken)`.
 
 ### Fixed
@@ -642,12 +642,12 @@ With MCP spans enabled, filter MCP server spans by `canon.operation.kind` and
 
 ### Breaking changes
 
-A [gate list](docs/15-authentication.md#sign-in-and-check-access) now runs as written.
+A [gate list](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.52.0/docs/15-authentication.md#sign-in-and-check-access) now runs as written.
 `requires=[open_session, signed_in]` raises `ConfigurationError` when `open_session`
 already requires `signed_in`. Write `requires=[signed_in, open_session]` or
 `requires=open_session`.
 
-Read [structured logs](docs/16-logging.md) from stderr. Set
+Read [structured logs](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.52.0/docs/16-logging.md) from stderr. Set
 `Logging(stream="stdout")` to keep stdout. Accept `schema_version=1` on JSON
 records or set your own version in `Logging(fields=...)`.
 
@@ -665,7 +665,7 @@ as `CAN004`.
 
 ### Added
 
-- Share one [logging configuration](docs/16-logging.md#share-configuration-across-packages)
+- Share one [logging configuration](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.52.0/docs/16-logging.md#share-configuration-across-packages)
   across API services, workers and Python packages. Use `log_context` to isolate
   each job's fields and correlate logs with the active trace.
 
@@ -699,7 +699,7 @@ Startup no longer checks revisions or missing tables and columns. Review
 autogenerated drops explicitly or enforce a policy in `env.py`. Canon's
 `--allow-drop-table` and `--allow-drop-column` safeguards are gone.
 
-Keep `Inject[T]` to use the current scope. For a [separate scope](docs/09-database.md#short-scopes-for-workers-and-streams),
+Keep `Inject[T]` to use the current scope. For a [separate scope](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.51.0/docs/09-database.md#short-scopes-for-workers-and-streams),
 import `Scoped` from `fastapi_canon` and replace `Inject[ServiceScope[T]]` with
 `Inject[Scoped[T]]`. Change `async with services()` to `async with services.open()`.
 Replace direct calls such as `await save(order)` on an injected `Scoped[Save]` with
@@ -711,7 +711,7 @@ async def process(order: Order, saves: Inject[Scoped[Save]]) -> None:
         await save(order)
 ```
 
-Remove `McpScope` imports. In [MCP handlers](docs/12-mcp.md#request-scopes),
+Remove `McpScope` imports. In [MCP handlers](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.51.0/docs/12-mcp.md#request-scopes),
 use the same two injection forms. Outside handlers, replace `McpScope(container)()`
 and `await scoped.get(T)` with `async with Scoped(container, T).open() as service:`.
 Pass the APP container and rename the `use_case=` constructor argument to `service=`.
@@ -722,7 +722,7 @@ calls such as `api.projects.get(...)`. Import feature types and errors from
 TypeScript. Replace `ProjectsApi` with `ProjectsClient`, `ProjectsGetErrors`
 with `GetErrors` and `ProjectsGetProblem` with `GetProblem`. Import shared
 types from the nearest common package. Replace imports from `api`, `models`
-and transport internals with the [public imports](docs/06-codegen.md#one-python-package).
+and transport internals with the [public imports](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.51.0/docs/06-codegen.md#one-python-package).
 Reinstall the `codegen` extra to include the Python formatter.
 Set `package` to the full Python import path and `output` to its import root.
 For operations without declared errors, remove imports of empty `*Errors`
@@ -739,7 +739,7 @@ Replace any other scheme before opening a session.
 
 ### Breaking changes
 
-For [WebRTC](docs/11-webrtc.md), handle both 1000 and 1001 as clean relay
+For [WebRTC](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.50.0/docs/11-webrtc.md), handle both 1000 and 1001 as clean relay
 closures and keep their reasons. After acceptance, check for the declared error
 code in the close reason instead of treating every peer exception as
 `1011 peer_failure`. End `events()` only on release and signal engine failures
@@ -800,7 +800,7 @@ expect code 1 or 2.
 
 - `fastapi-canon serve --reload` restarts on source changes. `--ws-ping-interval`,
   `--ws-ping-timeout` and `--timeout-graceful-shutdown` set Uvicorn's timeouts.
-- [`fastapi_canon.cli.main([...])`](docs/21-public-api.md#commands-and-generated-artifacts)
+- [`fastapi_canon.cli.main([...])`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.50.0/docs/21-public-api.md#commands-and-generated-artifacts)
   runs a command from your own entry point.
 
 ### Fixed
@@ -824,7 +824,7 @@ errors to `raises=`, including all escaping union members. For unresolved return
 `fastapi-canon check errors src --require-complete` again.
 
 Regenerate both SDKs with `fastapi-canon generate`. For HTTP, SSE and WebSockets,
-replace sign-out checks on status 401 with [`error.renewal == "rejected"`](docs/15-authentication.md#credential-renewal)
+replace sign-out checks on status 401 with [`error.renewal == "rejected"`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.49.0/docs/15-authentication.md#credential-renewal)
 in Python or `error.renewal === "rejected"` in TypeScript. A callback returning
 false declines one request. A successful renewal can leave an unreplayed write's 401 intact.
 
@@ -843,7 +843,7 @@ Re-export OpenAPI and OpenRPC together and regenerate clients with
 Reuse one `NewType` per ID across HTTP and WebSocket. Rename distinct IDs that share
 a name and resolve model collisions with `model-names`.
 
-TypeScript now requires [typed IDs](docs/26-typescript-client.md#typed-ids) in
+TypeScript now requires [typed IDs](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.49.0/docs/26-typescript-client.md#typed-ids) in
 dataclass fields (including generic results such as `Page[Task]`), WebSocket calls,
 streams and typed socket messages. Pass IDs from results directly or replace raw
 values with `TaskId.parse(value)`. JSON values stay unchanged.
@@ -878,7 +878,7 @@ To expose a health endpoint, register its router with `Worker(name, routers=[pro
   with `routers=`.
 - `fastapi-canon serve` serves the application with Uvicorn and logs through the
   composition's `Logging`. Install the `server` extra for it and for workers with routers.
-- [`Worker(leadership=...)`](docs/13-background.md#run-one-leader) runs a worker's groups
+- [`Worker(leadership=...)`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.49.0/docs/13-background.md#run-one-leader) runs a worker's groups
   only while your lock is held.
 - `Worker(grace_seconds=...)` accepts a callable that reads the value from settings.
 - `check composition` and `check_app(app)` report one `workers.NAME` entry per worker.
@@ -901,7 +901,7 @@ To expose a health endpoint, register its router with `Worker(name, routers=[pro
 ### Breaking changes
 
 Remove `checks=` from `Feature(...)` and drop imports of `FeatureCheck` and
-`CheckContext`. Move project rules into [tests with `inspect_app(app)`](docs/23-checks-and-diagnostics.md#test-which-gate-protects-a-path)
+`CheckContext`. Move project rules into [tests with `inspect_app(app)`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.56.0/docs/23-checks-and-diagnostics.md#test-which-gate-protects-a-path)
 and run them in CI. Build and composition checks no longer run those rules.
 Remove report filters for `checks.feature` entries and `canon.checks.E001`.
 
@@ -920,7 +920,7 @@ to pick up `x-canon-brand`, including in aliases such as `type TaskIds = list[Ta
 JSON values stay unchanged.
 
 In the TypeScript SDK, pass IDs from results directly. Replace raw IDs with
-[`TaskId.parse(value)`](docs/26-typescript-client.md#typed-ids) or the corresponding
+[`TaskId.parse(value)`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.48.0/docs/26-typescript-client.md#typed-ids) or the corresponding
 exported parser. Use ASCII names starting with an uppercase letter. Rename
 conflicting declarations or use `model-names` for conflicting models.
 
@@ -954,7 +954,7 @@ running after its listeners return. Use `composition.run(UseCase)` for work that
 
 - `inspect_app()` and `fastapi-canon inspect` list HTTP and WebSocket routes added on the
   app under a feature named `<application>`. Protect these routes or add their operation IDs
-  to your [public operations](docs/23-checks-and-diagnostics.md#require-access-gates).
+  to your [public operations](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.56.0/docs/23-checks-and-diagnostics.md#require-access-gates).
   Filter out this name where you expect declared features only.
 - `Composition.build()` rejects `@router.socket`, `@router.stream`, native WebSocket routes
   and WebSocket connection gates that inject a service without a binding
@@ -1033,9 +1033,9 @@ Python SDK models take the contract's defaults. Regenerate Python SDKs with
 - `Annotated[bytes, BinaryBody("image/jpeg")]` delivers the whole body. Set `max_body_size=`
   on the route or its router.
 - `timeoutMs` on the TypeScript client and on each HTTP call, reported as
-  [`HttpTimeoutError`](docs/26-typescript-client.md#timeouts).
+  [`HttpTimeoutError`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.48.0/docs/26-typescript-client.md#timeouts).
 - `unknown-fields = "keep"` on a Python target keeps undeclared fields in
-  [generated models](docs/06-codegen.md#configure).
+  [generated models](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.48.0/docs/06-codegen.md#configure).
 
 ### Fixed
 
@@ -1086,7 +1086,7 @@ streams on `router.ws`. Use sequences for `include=` and `raises=`.
 | `Composition(features=features, overrides=[FakeProvider])` | `Composition(features=features).override(FakeProvider)`. Call `override(*sources)` only when `sources` is nonempty. |
 | `@authenticated(error=...)` | `@authenticated(denied=...)`. Keep `Error(error=...)`. |
 | `WebSocket(path, connection="dedicated")` | `WebSocket(path, session=True)` |
-| `@webrtc(path)` and `Feature(webrtc=[video])` | [`@router.webrtc(path)`](docs/11-webrtc.md) on an async generator yielding one peer. Include its router before composition. Remove duplicate prefixes, gates, errors and sessions. |
+| `@webrtc(path)` and `Feature(webrtc=[video])` | [`@router.webrtc(path)`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/11-webrtc.md) on an async generator yielding one peer. Include its router before composition. Remove duplicate prefixes, gates, errors and sessions. |
 | WebRTC group from `Feature.name` | Set `Router(namespace=...)`. Read session `name` from `webrtc.json`. |
 | Binary `content_type` and `input_content_type` on `router.stream` and Python endpoints | `media_type` and `input_media_type`. Replace `contentType` and `inputContentType` with `mediaType` and `inputMediaType` in `x-canon-binary-streams` and TypeScript. |
 
@@ -1107,7 +1107,7 @@ streams on `router.ws`. Use sequences for `include=` and `raises=`.
 #### MCP permissions and endpoints
 
 - Replace operation `auth=` with `requires=` on tools, resources and prompts.
-  Gates check calls. All operations stay listed. Keep [`Mcp(auth=...)`](docs/12-mcp.md#authentication)
+  Gates check calls. All operations stay listed. Keep [`Mcp(auth=...)`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/12-mcp.md#authentication)
   for endpoint authentication.
 - Include the composition prefix once in client URLs and the public OAuth
   `base_url` or remote `resource_base_url`, e.g. `https://example.org/api/mcp`.
@@ -1122,7 +1122,7 @@ streams on `router.ws`. Use sequences for `include=` and `raises=`.
 
 #### Configuration and imports
 
-Update [public imports](docs/21-public-api.md).
+Update [public imports](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/21-public-api.md).
 
 | Import these names | From |
 | --- | --- |
@@ -1141,7 +1141,7 @@ Update [public imports](docs/21-public-api.md).
   `Instrumentation` or `McpMount`.
 - Import `Error` and `export_contracts` from `fastapi_canon`. Replace `ErrorRegistry`
   with `Feature(raises=[...])` and `Composition(errors=ErrorOptions(...))`.
-  Read `fastapi_canon.error.installed_catalog(app)` or [`context.errors`](docs/21-public-api.md#custom-integrations)
+  Read `fastapi_canon.error.installed_catalog(app)` or [`context.errors`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/21-public-api.md#custom-integrations)
   in `Integration.providers(context)`. Replace `contracts.OPENAPI` and `route_exporters` with
   `export_contracts(app).openapi` and `export_contracts(app).documents`.
 - Read `Error.error` in place of `Error.exception`. In `ErrorOptions` rename
@@ -1158,7 +1158,7 @@ Update [public imports](docs/21-public-api.md).
 #### Error codes and validation
 
 - Export contracts again. Check inherited `raises=` on WebSocket operations and move
-  local errors to their decorators. Update [codes](docs/02-errors.md#built-in-errors)
+  local errors to their decorators. Update [codes](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/02-errors.md#built-in-errors)
   and problem URIs. Replace `internal_server_error` with `internal_error` and both
   `request_validation_error` and `invalid_params` with `validation_error`.
   Rename conflicting codes. JSON-RPC keeps `-32603` and `-32602`.
@@ -1176,10 +1176,10 @@ Update [public imports](docs/21-public-api.md).
 
 #### Logging and telemetry
 
-- Replace `activate_logging(logs, service=service)` with [`logs.activate(service)`](docs/16-logging.md#workers-and-commands)
+- Replace `activate_logging(logs, service=service)` with [`logs.activate(service)`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/16-logging.md#workers-and-commands)
   in context managers. Pass a name or a `Service`. Replace `MaskSecrets` with `Redaction(...).processor()`
   after `format_exc_info` and before rendering.
-- Query `operation` and `outcome` in [access logs](docs/16-logging.md#request-logging).
+- Query `operation` and `outcome` in [access logs](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/16-logging.md#request-logging).
   WebSocket `method` is `WEBSOCKET`. Only HTTP carries `status`. Rename custom
   `operation`, `outcome`, `job_id` and `job_name` fields, including `include_extra`.
 - Import `SdkProviders` from `fastapi_canon.integrations.opentelemetry`.
@@ -1195,22 +1195,22 @@ Update [public imports](docs/21-public-api.md).
 
 | Replace | With |
 | --- | --- |
-| Positional targets and `inspect --factory` | `inspect --app module:app` or `check composition --composition module:composition`. [`--app` overrides `app`](docs/22-contracts.md#application-target-rules), which takes precedence over `codegen.app`. |
+| Positional targets and `inspect --factory` | `inspect --app module:app` or `check composition --composition module:composition`. [`--app` overrides `app`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/22-contracts.md#application-target-rules), which takes precedence over `codegen.app`. |
 | `[database] target` | `app` for an app or synchronous factory, `database` for a `Database`. Use `db --app` or `db --database`. Select one config for `db`, `inspect` and `contracts export`. |
 | `python -m fastapi_canon.checks` | `fastapi-canon check errors` or `python -m fastapi_canon check errors` |
 | `--strict` or `[checks.errors] strict = true` | `--fail-on warning` or `fail-on = "warning"`. Drop `strict = false` for the default `error` threshold. |
 
 - Run `fastapi-canon check errors src --fail-on warning --require-complete`.
-  Declare errors for [handlers registered by call](docs/07-error-checking.md#transports),
+  Declare errors for [handlers registered by call](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/07-error-checking.md#transports),
   including `add_api_route`. Move nested registrations to module scope to clear
   `CAN003`, including helpers taking `McpRoutes`, `WebSocketRoutes` or untyped
   `router`, `router.mcp` and `router.ws` parameters.
-- Both [checks](docs/23-checks-and-diagnostics.md#cli-and-json) use `schema_version`
+- Both [checks](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/23-checks-and-diagnostics.md#cli-and-json) use `schema_version`
   and `applications[].report` even for one app. Handle exit 1 for policy failures
   (including incomplete coverage with `--require-complete`) and 2 for invalid input.
   `check composition --app` reads local `fail-on` and `require-complete`.
 - For `inspect_app()` and `inspect --format json`, use schema version 3. Drop
-  `--websockets` and include `mcp_operations` in [public operation checks](docs/23-checks-and-diagnostics.md#require-access-gates).
+  `--websockets` and include `mcp_operations` in [public operation checks](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.56.0/docs/23-checks-and-diagnostics.md#require-access-gates).
 
 | Previous inspection field or type | Replacement |
 | --- | --- |
@@ -1233,7 +1233,7 @@ streams and gates. After a graph failure, expect dependent checks to be `skipped
 
 #### SDK targets and files
 
-1. Use [`app-sdk`](docs/06-codegen.md#configure) by default. Replace `generator = "websockets"`
+1. Use [`app-sdk`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/06-codegen.md#configure) by default. Replace `generator = "websockets"`
    or `"sse"` with `transports = ["websocket"]` or `["sse"]`. Omit `transports` for
    all supported transports. WebRTC requires TypeScript. Set `client-name` for the
    Python class or TypeScript interface (`"Client"` keeps the SSE class name).
@@ -1291,7 +1291,7 @@ streams and gates. After a graph failure, expect dependent checks to be `skipped
 - Use exported Python `StrEnum` members for string enums in HTTP models even without SSE.
   Pass `ProjectStatus.READY` and read `status.value` for the wire string.
   Handle invalid SSE arguments at the method call.
-- Regenerate Python SDKs to [send several files](docs/08-file-transfers.md#uploads) and
+- Regenerate Python SDKs to [send several files](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/08-file-transfers.md#uploads) and
   omit `None` in multipart forms. Fix the `body` fields type checkers now report and
   annotate stored bodies with the generated form, e.g. `FilesUploadForm`.
 - Declare each success status and its media types in OpenAPI. Regenerated TypeScript
@@ -1374,7 +1374,7 @@ streams and gates. After a graph failure, expect dependent checks to be `skipped
 
 #### Client errors
 
-Import [SDK errors](docs/06-codegen.md#errors-in-clients) from the package root.
+Import [SDK errors](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/06-codegen.md#errors-in-clients) from the package root.
 
 | Replace | With |
 | --- | --- |
@@ -1405,10 +1405,10 @@ Import [SDK errors](docs/06-codegen.md#errors-in-clients) from the package root.
   another provider. Use `async with services() as service:` to share one
   request scope across calls. Explicit scope providers still take precedence.
 - Install `fastapi-canon[settings]` and inherit from
-  [`fastapi_canon.integrations.Settings`](docs/16-logging.md#protect-application-events)
+  [`fastapi_canon.integrations.Settings`](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/16-logging.md#protect-application-events)
   to register `SecretStr` and `SecretBytes` values automatically. Validation
   messages hide inputs by default.
-- [Register settings secrets](docs/16-logging.md#protect-application-events)
+- [Register settings secrets](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/16-logging.md#protect-application-events)
   with `register_secrets(settings)` or pass an existing source to
   `Redaction(secret_source=loaded_secrets)`. Running loggers pick up new values.
 - `McpRoutes` in `fastapi_canon.integrations.mcp` annotates `router.mcp`.
@@ -1425,7 +1425,7 @@ Import [SDK errors](docs/06-codegen.md#errors-in-clients) from the package root.
 - Regenerate SDKs that declare `http_statuses=`. Any number of statuses generates, and
   undeclared ones raise `ProblemError` instead of `ProtocolError`.
 - Sockets, binary streams and router-owned connections without `version=` use the
-  [contract version](docs/websockets/01-methods-and-namespaces.md#contract-version)
+  [contract version](https://github.com/mathisarends/fastapi-canon/blob/fastapi-canon-v0.47.0/docs/websockets/01-methods-and-namespaces.md#contract-version)
   of `Composition(websocket=WebSocket(version=2))`. Regenerate clients whose version changes.
 - Parallel calls on one WebSocket connection share their SESSION services.
 

@@ -1,0 +1,206 @@
+{
+  "fastapi_canon": [
+    "ApiKeyHeader",
+    "Application",
+    "Background",
+    "Bearer",
+    "BinaryBody",
+    "CanonResponse",
+    "CookieAuth",
+    "Error",
+    "ErrorOptions",
+    "Event",
+    "Feature",
+    "Gate",
+    "Inject",
+    "Lease",
+    "Lost",
+    "ResponseHeaders",
+    "Router",
+    "Scoped",
+    "Service",
+    "Shutdown",
+    "WebSocket",
+    "Worker",
+    "__version__",
+    "authenticated",
+    "check_app",
+    "export_contracts",
+    "gate",
+    "inspect_app",
+    "permission",
+    "public",
+    "ref"
+  ],
+  "fastapi_canon.cli": [
+    "main"
+  ],
+  "fastapi_canon.codegen": [
+    "Generator",
+    "Rendering",
+    "TargetConfig"
+  ],
+  "fastapi_canon.contracts": [
+    "ContractSelection",
+    "Contracts"
+  ],
+  "fastapi_canon.diagnostics": [
+    "CheckIssue",
+    "CheckReport",
+    "CheckResult",
+    "CompositionInfo",
+    "DependencyInfo",
+    "ErrorInfo",
+    "FeatureInfo",
+    "McpEndpointInfo",
+    "McpKind",
+    "McpMountInfo",
+    "McpOperationInfo",
+    "OperationInfo",
+    "OperationLookupError",
+    "WebSocketInfo",
+    "qualified_name"
+  ],
+  "fastapi_canon.error": [
+    "AnyError",
+    "Conflict",
+    "ErrorCatalog",
+    "ErrorDeclaration",
+    "Forbidden",
+    "InvalidArgument",
+    "NotFound",
+    "Problem",
+    "RateLimited",
+    "Unauthenticated",
+    "Unavailable",
+    "installed_catalog"
+  ],
+  "fastapi_canon.errors": [
+    "CanonError",
+    "CanonStateError",
+    "ConfigurationError",
+    "ContainerUnavailableError",
+    "ErrorConfigurationError",
+    "FeatureConfigurationError",
+    "MissingDependencyError",
+    "ResponseConfigurationError"
+  ],
+  "fastapi_canon.integrations.base": [
+    "ContractExporter",
+    "Installer",
+    "Integration",
+    "IntegrationContext",
+    "IntegrationError",
+    "IntegrationPart",
+    "IntegrationRoute",
+    "ProviderContext",
+    "RouteContext",
+    "attach_route"
+  ],
+  "fastapi_canon.integrations.database": [
+    "AcquireTransactionLock",
+    "Database",
+    "DatabaseStateError",
+    "SchemaCleanupError",
+    "Tables"
+  ],
+  "fastapi_canon.integrations.logging": [
+    "AccessLog",
+    "JobLogging",
+    "Logging",
+    "Redaction",
+    "RequestLogging",
+    "UvicornConfig",
+    "log_context",
+    "register_secrets",
+    "uvicorn_config"
+  ],
+  "fastapi_canon.integrations.mcp": [
+    "DeclaredMcpError",
+    "Mcp",
+    "McpMount",
+    "McpRoutes"
+  ],
+  "fastapi_canon.integrations.opentelemetry": [
+    "Instrumentation",
+    "OperationSpans",
+    "ResourceInstrumentation",
+    "SdkFactory",
+    "SdkProviders",
+    "Telemetry",
+    "console",
+    "otlp",
+    "service_resource"
+  ],
+  "fastapi_canon.integrations.opentelemetry.httpx": [
+    "HttpxClients",
+    "instrument_httpx"
+  ],
+  "fastapi_canon.integrations.opentelemetry.sqlalchemy": [
+    "SqlAlchemyEngines",
+    "instrument_sqlalchemy"
+  ],
+  "fastapi_canon.integrations.settings": [
+    "Settings"
+  ],
+  "fastapi_canon.integrations.webrtc": [
+    "Answer",
+    "ConnectionState",
+    "Duplex",
+    "IceCandidate",
+    "IceComplete",
+    "IceServer",
+    "Offer",
+    "Peer",
+    "PeerEvent",
+    "Receive",
+    "Send",
+    "SignalingPeer",
+    "WebRTC",
+    "signaling_peer"
+  ],
+  "fastapi_canon.testing": [
+    "InMemorySocketFactory",
+    "Services",
+    "SocketFaults",
+    "WebSocketTestClient",
+    "running"
+  ],
+  "fastapi_canon.websockets": [
+    "BinaryInput",
+    "BinaryOutput",
+    "BinarySocket",
+    "Connection",
+    "ConnectionClose",
+    "ConnectionOutcome",
+    "ConnectionScope",
+    "Disconnect",
+    "Drain",
+    "InputEnded",
+    "Limits",
+    "Middleware",
+    "RequestOutcome",
+    "RequestScope",
+    "Socket",
+    "SocketMessage",
+    "SocketProtocol",
+    "StreamOutcome",
+    "StreamScope",
+    "TextSocket",
+    "WebSocketRoutes"
+  ],
+  "fastapi_canon.websockets.codegen.bindings": [
+    "BindingContext",
+    "ProtocolBinding",
+    "SocketBinding"
+  ],
+  "fastapi_canon.websockets.testing": [
+    "CallFailed",
+    "HandshakeRejected",
+    "InMemoryClientSocket",
+    "InMemorySocket",
+    "MessageStream",
+    "SocketClosed",
+    "StreamCompleted"
+  ]
+}
