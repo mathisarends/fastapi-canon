@@ -400,6 +400,8 @@ fastapi-canon serve --app module:app --port 8000
 fastapi-canon worker --app module:worker
 fastapi-canon inspect --app module:app
 fastapi-canon rules
+fastapi-canon check
+fastapi-canon check --static
 fastapi-canon check structure src --select ALL
 fastapi-canon check composition --app module:app
 fastapi-canon check errors src

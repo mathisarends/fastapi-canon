@@ -8,7 +8,9 @@ fn committed_inputs_are_checked_again_in_the_same_worker() {
     let root = project.path();
     let config = root.join("fastapi-canon.toml");
     let source = root.join("api.py");
-    let settings = "[checks.structure]\nselect = ['naming']\nfail-on = 'warning'\n";
+    let settings = "[checks.structure]\nselect = ['naming']\nfail-on = 'warning'\n\
+                    [checks.errors]\nroots = ['.']\nfail-on = 'warning'\n\
+                    [checks.composition]\napp = 'missing:app'\n";
     fs::write(&config, settings).unwrap();
     fs::write(
         &source,
@@ -16,7 +18,7 @@ fn committed_inputs_are_checked_again_in_the_same_worker() {
     )
     .unwrap();
 
-    let mut hook = Command::new(env!("CARGO_BIN_EXE_fastapi-canon-structure"));
+    let mut hook = Command::new(env!("CARGO_BIN_EXE_fastapi-canon-check"));
     hook.current_dir(root)
         .env_remove("CI")
         .env("GIT_AUTHOR_DATE", "@1800000000 +0000")
@@ -32,7 +34,7 @@ fn committed_inputs_are_checked_again_in_the_same_worker() {
     #[cfg(not(windows))]
     let first = hook.output().unwrap();
     assert!(first.status.success(), "{first:?}");
-    let sessions = cache.path().join("fastapi-canon/structure-v1");
+    let sessions = cache.path().join("fastapi-canon/check-v1");
     let path = fs::read_dir(&sessions)
         .unwrap()
         .next()
@@ -64,6 +66,23 @@ fn committed_inputs_are_checked_again_in_the_same_worker() {
     fs::write(&config, settings.replace("warning", "error")).unwrap();
     assert!(hook.output().unwrap().status.success());
 
+    fs::write(&config, settings).unwrap();
+    let service = root.join("service.py");
+    let raising = "class Missing(Exception): pass\ndef find() -> None: raise Missing()";
+    fs::write(&service, raising).unwrap();
+    fs::write(
+        &source,
+        "from fastapi_canon import Router\nfrom service import find\n\
+         router = Router()\n@router.get('/')\ndef show() -> None: find()",
+    )
+    .unwrap();
+    let missing = hook.output().unwrap();
+    assert_eq!(missing.status.code(), Some(1), "{missing:?}");
+    assert!(String::from_utf8_lossy(&missing.stdout).contains("CAN002"));
+    fs::write(&service, raising.replace("raise Missing()", "pass")).unwrap();
+    assert!(hook.output().unwrap().status.success());
+    fs::remove_file(&service).unwrap();
+
     fs::write(&source, "invalid syntax!").unwrap();
     let invalid = hook.output().unwrap();
     assert_eq!(invalid.status.code(), Some(2), "{invalid:?}");
@@ -80,8 +99,8 @@ fn committed_inputs_are_checked_again_in_the_same_worker() {
     let direct = hook.env("CI", "1").output().unwrap();
     assert_eq!(direct.status.code(), empty.status.code());
     assert_eq!(
-        String::from_utf8_lossy(&direct.stdout).trim(),
-        String::from_utf8_lossy(&empty.stdout).trim()
+        String::from_utf8_lossy(&direct.stdout).replace("\r\n", "\n"),
+        String::from_utf8_lossy(&empty.stdout)
     );
 }
 

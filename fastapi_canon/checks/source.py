@@ -2,13 +2,14 @@ import ast
 import builtins
 import importlib.util
 import sys
-from collections.abc import Callable, Iterator, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence, Set
 from contextlib import contextmanager
 from dataclasses import dataclass, field
+from functools import partial
 from itertools import product
 from pathlib import Path
 from types import MappingProxyType
-from typing import NamedTuple, Self
+from typing import NamedTuple, Self, cast
 
 from fastapi_canon.errors import ConfigurationError
 
@@ -21,6 +22,15 @@ from .declarations import (
     SymbolValue,
 )
 from .libraries import inherits, overlaps_source
+from .memory import (
+    Input,
+    Memory,
+    ProjectFact,
+    Recall,
+    RecordedNames,
+    Result,
+    Topic,
+)
 from .scan import ParsedModule, parse_module
 from .syntax import (
     FunctionNode,
@@ -44,7 +54,6 @@ from .syntax import (
     subscript_items,
     union_members,
     walk_executed,
-    walk_scopes,
 )
 
 type SymbolEnvironment = dict[str, SymbolValue]
@@ -470,6 +479,21 @@ class _Constructions:
     replaced: set[str] = field(default_factory=set)
     injected: set[str] = field(default_factory=set)
 
+    def include(self, other: Self) -> None:
+        for name, sites in other.calls.items():
+            self.calls.setdefault(name, []).extend(sites)
+        self.escaped.update(other.escaped)
+        self.replaced.update(other.replaced)
+        self.injected.update(other.injected)
+
+    def about(self, name: str) -> object:
+        return (
+            self.calls.get(name),
+            name in self.escaped,
+            name in self.replaced,
+            name in self.injected,
+        )
+
 
 class SourceIndex:
     def __init__(self) -> None:
@@ -478,7 +502,7 @@ class SourceIndex:
         self._bindings: dict[str, tuple[str, ast.expr] | str] = {}
         self._uncertain: dict[str, list[tuple[str, int]]] = {}
         self._nested: list[SourceDefinition] = []
-        self._touched: set[str] = set()
+        self._touched: set[Input] = set()
         self._unresolved_mounts: list[_MountSite] = []
         self._router_parents: dict[ast.expr, list[_RouterInclude]] = {}
         self._feature_routers: set[ast.expr] = set()
@@ -491,18 +515,21 @@ class SourceIndex:
         self._externals: dict[str, bool] = {}
         self._members: dict[str, list[str]] | None = None
         self._keys: dict[ast.expr, str] = {}
-        self._mros: dict[str, tuple[tuple[str, ...] | None, frozenset[str]]] = {}
+        self._mros: dict[str, tuple[tuple[str, ...] | None, frozenset[Input]]] = {}
         self._hierarchy: ClassHierarchy | None = None
-        self._implementers: dict[str, tuple[list[str], frozenset[str]]] = {}
+        self._implementers: dict[str, tuple[list[str], frozenset[Input]]] = {}
         self._trees: dict[str, ast.Module] = {}
         self._syntax: dict[str, ParsedModule] = {}
         self._mounts_indexed = False
+        self._structure = False
+        self._recall: Recall | None = None
+        self._named: dict[str, tuple[ProjectFact, ...]] = {}
         self._provided_values: dict[str, list[ValueSource] | None] | None = None
         self._provider_aliases: dict[str, list[ProviderAlias]] = {}
         self._alias_parameters: dict[str, list[str]] = {}
         self._constructions: _Constructions | None = None
         self._ports: dict[str, list[ProviderBinding]] | None = None
-        self._fields: dict[str, tuple[dict[str, SymbolValue], frozenset[str]]] = {}
+        self._fields: dict[str, tuple[dict[str, SymbolValue], frozenset[Input]]] = {}
         self._building: set[str] = set()
         self._local_definitions: dict[int, SourceDefinition] | None = None
         self._packages: frozenset[str] | None = None
@@ -527,7 +554,7 @@ class SourceIndex:
         return tuple(self._nested)
 
     def _index_mounts(self) -> None:
-        if not self._syntax:
+        if not self._structure:
             return
         self._touched.update(self._syntax)
         if not self._mounts_indexed:
@@ -615,7 +642,66 @@ class SourceIndex:
 
     @property
     def touched(self) -> frozenset[str]:
+        return frozenset(
+            item
+            for item in self._touched
+            if isinstance(item, str) and item in self._paths
+        )
+
+    @property
+    def inputs(self) -> frozenset[Input]:
         return frozenset(self._touched)
+
+    @property
+    def packages(self) -> frozenset[str]:
+        if self._packages is None:
+            self._packages = frozenset(
+                module.partition(".")[0] for module in self._paths
+            )
+        return self._packages
+
+    def fingerprint(self, item: Input) -> object:
+        if isinstance(item, ProjectFact):
+            with self._untracked():
+                return self._fact(item)
+        known = item in self._paths
+        while item and item not in self._syntax:
+            item = item.rpartition(".")[0]
+        return known, self._syntax.get(item)
+
+    def _fact(self, fact: ProjectFact) -> object:
+        answers: dict[Topic, Callable[[str], object]] = {
+            Topic.CONSTRUCTIONS: self._construction_sites,
+            Topic.DEFINITION: self.definition,
+            Topic.IMPLEMENTATIONS: lambda name: self._port_bindings().get(name),
+            Topic.IMPLEMENTERS: self._implemented_by,
+            Topic.MEMBERS: lambda name: self._member_owners().get(name),
+            Topic.MODULE: self._paths.__contains__,
+            Topic.PROVIDED: self._provided_by,
+            Topic.REPLACED: self._construction_sites,
+            Topic.SIGNATURE: self._signature,
+            Topic.SOURCE: self.fingerprint,
+            Topic.SUBCLASSES: self._subclassed,
+        }
+        return answers[fact.topic](fact.name)
+
+    def _construction_sites(self, name: str) -> object:
+        return self._construction_index().about(name)
+
+    def _provided_by(self, name: str) -> object:
+        provided = self._provided_index()
+        return provided.get(name), self._provider_aliases.get(name)
+
+    def _implemented_by(self, name: str) -> object:
+        self.implementers(name)
+        return self._implementers[name]
+
+    def _subclassed(self, name: str) -> object:
+        hierarchy = self._class_hierarchy()
+        return hierarchy.subclasses.get(name), hierarchy.unresolved
+
+    def _touched_names(self) -> frozenset[str]:
+        return frozenset(item for item in self._touched if isinstance(item, str))
 
     def reset_usage(self, modules: set[str]) -> None:
         self._touched = set(modules)
@@ -624,13 +710,62 @@ class SourceIndex:
         if port not in self._implementers:
             with self.track_usage():
                 found = self._find_implementers(port)
-                self._implementers[port] = found, frozenset(self._touched)
+                self._implementers[port] = found, self._touched_names()
         names, modules = self._implementers[port]
         self.record_usage(modules)
+        self._touched.add(ProjectFact(Topic.IMPLEMENTERS, port))
         return list(names)
 
-    def record_usage(self, modules: frozenset[str]) -> None:
-        self._touched.update(modules)
+    def recall_from(self, memory: Memory) -> Recall:
+        self._recall = recall = Recall(memory, self.fingerprint)
+        self._definitions = RecordedNames(self._definitions, self._record_name)
+        self._bindings = RecordedNames(self._bindings, self._record_name)
+        self._alias_parameters = RecordedNames(
+            self._alias_parameters, self._record_name
+        )
+        return recall
+
+    def recalled(self, key: Hashable) -> Result | None:
+        return self._recall.get(key) if self._recall is not None else None
+
+    def remember(self, key: Hashable, result: Result) -> None:
+        if self._recall is not None:
+            self._recall.store(key, result)
+
+    def use(self, definition: SourceDefinition) -> None:
+        self._touched.add(ProjectFact(Topic.SOURCE, definition.module))
+
+    def _record_name(self, name: str) -> None:
+        if name not in self._named:
+            self._named[name] = self._located(name)
+        self._touched.update(self._named[name])
+
+    def _located(self, name: str) -> tuple[ProjectFact, ...]:
+        if name.partition(".")[0] not in self.packages:
+            return ()
+        module = name
+        while module and module not in self._syntax:
+            module = module.rpartition(".")[0]
+        facts = [ProjectFact(Topic.SOURCE, module)] if module else []
+        path = self._paths.get(module)
+        if path is None or path.name == "__init__.py":
+            facts.append(ProjectFact(Topic.DEFINITION, name))
+        return tuple(facts)
+
+    def reuse[T](self, key: Hashable, module: str, compute: Callable[[], T]) -> T:
+        if self._recall is None:
+            return compute()
+        result = self._recall.get(key)
+        if result is None:
+            with self.track_usage():
+                self._touched.add(module)
+                result = Result(value=compute(), inputs=self.inputs)
+            self._recall.store(key, result)
+        self.record_usage(result.inputs)
+        return cast("T", result.value)
+
+    def record_usage(self, inputs: Set[Input]) -> None:
+        self._touched.update(inputs)
 
     def local_definition(self, node: ast.AST) -> SourceDefinition | None:
         if self._local_definitions is None:
@@ -697,6 +832,7 @@ class SourceIndex:
         cls, roots: Sequence[Path], references: Sequence[Path], *, structure: bool
     ) -> Self:
         source = cls()
+        source._structure = structure
         calls: list[_MountCall] = []
         for root, reference in [
             *((item, False) for item in roots),
@@ -740,19 +876,14 @@ class SourceIndex:
                     source._paths[module] = path
                     if reference:
                         source._references.add(module)
-                    parsed = (
-                        parse_module(path)
-                        if structure
-                        else ParsedModule(path, path.read_text("utf-8-sig"))
-                    )
+                    parsed = parse_module(path)
                     source._trees[module] = parsed.tree
                     names: set[str] = set()
                     source._index(
                         module, parsed.tree.body, package=package, names=names
                     )
-                    if structure:
-                        source._syntax[module] = parsed
-                    else:
+                    source._syntax[module] = parsed
+                    if not structure:
                         calls.extend(source._contract_calls(module, names))
         for module, call, direct, _ in calls:
             source._index_mount(call, module, unconditional=direct)
@@ -772,7 +903,7 @@ class SourceIndex:
             if isinstance(stmt, ast.Expr | ast.Assign | ast.AnnAssign)
         }
         applied: set[ast.AST] = set()
-        for node, owner in walk_scopes(tree):
+        for node, owner in self._syntax[module].calls_and_functions:
             if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
                 applied.update(node.decorator_list)
             match node:
@@ -1234,9 +1365,7 @@ class SourceIndex:
                     )
 
     def _canonical(self, name: str, seen: frozenset[str] = frozenset()) -> str:
-        module = name.rpartition(".")[0]
-        if module in self._paths:
-            self._touched.add(module)
+        self._touched.add(name.rpartition(".")[0])
         if name in seen:
             return name
         binding = self._bindings.get(name)
@@ -1343,11 +1472,7 @@ class SourceIndex:
         return bool(names) and inherits(names, bases)
 
     def unlocated(self, name: str) -> bool:
-        if self._packages is None:
-            self._packages = frozenset(
-                module.partition(".")[0] for module in self._paths
-            )
-        return name.partition(".")[0] not in self._packages and not self.external(name)
+        return name.partition(".")[0] not in self.packages and not self.external(name)
 
     def framework_exception(self, name: str) -> bool:
         return name in _FRAMEWORK_EXCEPTIONS
@@ -1628,8 +1753,7 @@ class SourceIndex:
         )
         parameter = self._stored_parameter(classes, constructor, name)
         if parameter is None or (
-            constructor is None
-            and not self._construction_index().replaced.isdisjoint({name, "**"})
+            constructor is None and any(map(self._replaced, (name, "**")))
         ):
             return None
         argument, position, default, module = parameter
@@ -1640,6 +1764,10 @@ class SourceIndex:
             position=position,
             default=(default, module),
         )
+
+    def _replaced(self, name: str) -> bool:
+        self._touched.add(ProjectFact(Topic.REPLACED, name))
+        return name in self._construction_index().replaced
 
     def parameter_sources(
         self, constructor: SourceDefinition, name: str
@@ -1751,6 +1879,9 @@ class SourceIndex:
         )
 
     def implementations(self, port: str) -> tuple[str | None, ...]:
+        return self._bound(self._port_bindings(), port, frozenset())
+
+    def _port_bindings(self) -> dict[str, list[ProviderBinding]]:
         if self._ports is None:
             self._ports = {}
             with self._untracked():
@@ -1761,7 +1892,7 @@ class SourceIndex:
                         and self._provider(definition.name)
                     ):
                         self._bind(definition.module, definition.node)
-        return self._bound(self._ports, port, frozenset())
+        return self._ports
 
     def injected_argument(
         self, constructor: SourceDefinition | None, argument: str
@@ -1787,9 +1918,7 @@ class SourceIndex:
         port = self._port_key(parameter.annotation, constructor.module)
         return self.provided(port) if port else None
 
-    def provided(
-        self, port: str, seen: frozenset[str] = frozenset()
-    ) -> list[ValueSource] | None:
+    def _provided_index(self) -> dict[str, list[ValueSource] | None]:
         if self._provided_values is None:
             self._provided_values = {}
             with self._untracked():
@@ -1800,16 +1929,23 @@ class SourceIndex:
                         and self._provider(definition.name)
                     ):
                         self._index_provided(definition)
+        return self._provided_values
+
+    def provided(
+        self, port: str, seen: frozenset[str] = frozenset()
+    ) -> list[ValueSource] | None:
+        index = self._provided_index()
+        self._touched.add(ProjectFact(Topic.PROVIDED, port))
         aliases = self._provider_aliases.get(port, [])
-        values = self._provided_values.get(port, [] if aliases else None)
+        values = index.get(port, [] if aliases else None)
         if values is None:
             return None
         values = list(values)
         seen = seen | {port}
         for source, module, library in aliases:
-            self._touched.add(module)
+            self._touched.update((module, ProjectFact(Topic.PROVIDED, source)))
             followed: list[ValueSource] | None = None
-            if source in self._provided_values or source in self._provider_aliases:
+            if source in index or source in self._provider_aliases:
                 followed = None if source in seen else self.provided(source, seen)
             elif library is not None:
                 followed = [ValueSource(None, module, library)]
@@ -2065,6 +2201,7 @@ class SourceIndex:
 
     def subclasses(self, owner: str) -> list[str]:
         hierarchy = self._class_hierarchy()
+        self._touched.add(ProjectFact(Topic.SUBCLASSES, owner))
         names = hierarchy.subclasses.get(owner, [])
         for name in (*names, *hierarchy.unresolved):
             self.mro(name)
@@ -2215,6 +2352,7 @@ class SourceIndex:
         return sources
 
     def _constructions_of(self, owner: str) -> list[_ConstructionSite] | None:
+        self._touched.add(ProjectFact(Topic.CONSTRUCTIONS, owner))
         index = self._construction_index()
         if owner in index.escaped:
             return None
@@ -2226,16 +2364,36 @@ class SourceIndex:
                 self._constructions = self._index_constructions()
         return self._constructions
 
-    def _index_constructions(self) -> _Constructions:  # noqa: C901 -- visits every definition kind
+    def _index_constructions(self) -> _Constructions:
         index = _Constructions({}, set())
-        scopes = [
-            _ScopeBody(None, module, tree.body) for module, tree in self._trees.items()
-        ]
-        scopes.extend(
-            _ScopeBody(definition, definition.module, definition.node.body)
-            for definition in [*self._definitions.values(), *self._nested]
-            if isinstance(definition.node, ast.FunctionDef | ast.AsyncFunctionDef)
-        )
+        for module, parsed in self._syntax.items():
+            scope = _ScopeBody(None, module, parsed.tree.body)
+            index.include(
+                self.reuse(
+                    ("constructions", module),
+                    module,
+                    partial(self._constructed_in, [scope]),
+                )
+            )
+        for definitions in (self._definitions.values(), self._nested):
+            functions: dict[str, list[SourceDefinition]] = {}
+            for item in definitions:
+                if isinstance(item.node, ast.FunctionDef | ast.AsyncFunctionDef):
+                    functions.setdefault(item.module, []).append(item)
+            for module, items in functions.items():
+                names = tuple(item.name for item in items)
+                scopes = [_ScopeBody(item, module, item.node.body) for item in items]
+                index.include(
+                    self.reuse(
+                        ("constructions", module, names),
+                        module,
+                        partial(self._constructed_in, scopes),
+                    )
+                )
+        return index
+
+    def _constructed_in(self, scopes: Sequence[_ScopeBody]) -> _Constructions:  # noqa: C901 -- visits every definition kind
+        index = _Constructions({}, set())
         for site, module, body in scopes:
             nodes: list[ast.AST] = []
             for statement in body:
@@ -2685,6 +2843,11 @@ class SourceIndex:
         if value.name in {"typing.Self", "typing_extensions.Self"}:
             return SymbolValue(receiver, instance=True)
         return value
+
+    def candidate_signature(self, name: str) -> SourceDefinition | None:
+        self._touched.add(ProjectFact(Topic.SIGNATURE, name))
+        with self._untracked():
+            return self.definition(name)
 
     def definition(self, name: str) -> SourceDefinition | None:
         found = self._definitions.get(name)
@@ -3182,7 +3345,17 @@ class SourceIndex:
     def members(self) -> frozenset[str]:
         return frozenset(self._member_owners())
 
+    def _signature(self, name: str) -> object:
+        definition = self.definition(name)
+        if definition is None or not isinstance(
+            definition.node, ast.FunctionDef | ast.AsyncFunctionDef
+        ):
+            return definition
+        node = definition.node
+        return tuple(ast.dump(item) for item in (node.args, *node.decorator_list))
+
     def candidates(self, name: str) -> tuple[str, ...]:
+        self._touched.add(ProjectFact(Topic.MEMBERS, name))
         return tuple(sorted(self._member_owners().get(name, ())))
 
     def _member_owners(self) -> dict[str, list[str]]:
@@ -3195,7 +3368,12 @@ class SourceIndex:
                             definition.name
                         )
                     elif isinstance(definition.node, ast.ClassDef):
-                        for attribute in self._callable_attributes(definition):
+                        attributes = self.reuse(
+                            ("attributes", definition.name),
+                            definition.module,
+                            partial(self._callable_attributes, definition),
+                        )
+                        for attribute in attributes:
                             members.setdefault(attribute, []).append(
                                 f"{definition.name}.{attribute}"
                             )
@@ -3207,6 +3385,7 @@ class SourceIndex:
     def _callable_attributes(self, definition: SourceDefinition) -> list[str]:
         node = definition.node
         assert isinstance(node, ast.ClassDef)
+        syntax = self._syntax[definition.module]
         result: list[str] = []
         statements: list[tuple[ast.stmt, str | None]] = [
             (statement, None) for statement in node.body
@@ -3217,9 +3396,7 @@ class SourceIndex:
             ):
                 instance = [*member.args.posonlyargs, *member.args.args][0].arg
                 statements.extend(
-                    (statement, instance)
-                    for statement in ast.walk(member)
-                    if isinstance(statement, ast.Assign | ast.AnnAssign)
+                    (statement, instance) for statement in syntax.assignments(member)
                 )
         for statement, receiver in statements:
             fields: dict[str, SymbolValue] = {}
@@ -3287,6 +3464,7 @@ class SourceIndex:
         seen: frozenset[str],
     ) -> tuple[str | None, ...]:
         seen = seen | {port}
+        self._touched.add(ProjectFact(Topic.IMPLEMENTATIONS, port))
         result: dict[str | None, None] = {}
         for implementation, module, aliased in ports.get(port, []):
             self._touched.add(module)
@@ -3440,6 +3618,7 @@ class SourceIndex:
 
     def external(self, name: str) -> bool:
         package = name.partition(".")[0]
+        self._touched.add(ProjectFact(Topic.MODULE, package))
         if package not in self._externals:
             self._externals[package] = self._locate(package)
         return self._externals[package]

@@ -91,8 +91,17 @@ To alert on unhandled exceptions by level, watch `uvicorn.error` and
 `fastapi_canon.error.handlers`. To keep the previous default, set
 `Logging(requests=RequestLogging(server_error="INFO"))`.
 
+Replace the pre-commit hook ID `fastapi-canon-structure` with `fastapi-canon-check`.
+It also runs the `[checks.errors]` section. Remove `args` and set options such as
+`require-complete = true` in the [configuration](docs/25-structure.md#run-at-commit-time).
+Only `--config` is still accepted.
+
 ### Added
 
+- Check raised errors [at commit time](docs/25-structure.md#run-at-commit-time). The
+  hook analyzes only functions affected by a change.
+- Run all configured checks that never import the application with
+  `fastapi-canon check --static`. Repeat `check --config` for several projects.
 - Fail `check composition` when an operation has no gate with
   [`require-gates = true`](docs/23-checks-and-diagnostics.md#require-access-gates).
   List intentional exceptions under `public-operations` and `public-mcp-operations`.
@@ -101,8 +110,8 @@ To alert on unhandled exceptions by level, watch `uvicorn.error` and
 
 - `check errors` no longer marks operations as incomplete because of dynamic
   declarations in unrelated modules. Large projects finish in about half the time.
-- The `fastapi-canon-structure` pre-commit hook rechecks only modules affected by a
-  change. A first check of more than ten seconds no longer starts over.
+- The pre-commit hook rechecks only modules affected by a change. A first check of
+  more than ten seconds no longer starts over.
 
 ## 0.55.0 - 2026-12-31
 

@@ -1,12 +1,12 @@
 [package]
-name = "fastapi-canon-structure"
+name = "fastapi-canon-check"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 publish = false
 
 [[bin]]
-name = "fastapi-canon-structure"
+name = "fastapi-canon-check"
 path = "native/main.rs"
 
 [[test]]
