@@ -156,13 +156,12 @@ banned-module-level-imports = [
 "fastapi_canon/integrations/opentelemetry/{httpx_tracing,native}.py" = ["TID253"]
 # These scripts first check or measure an environment, then import the package.
 "scripts/smoke/**" = ["PLC0415"]
-"scripts/{benchmark_server,check_telemetry,smoke_installed}.py" = ["PLC0415"]
-"scripts/sse/benchmark_runtime.py" = ["PLC0415"]
+"scripts/{check_telemetry,smoke_installed}.py" = ["PLC0415"]
 
 [tool.mypy]
 python_version = "3.12"
 strict = true
-files = ["fastapi_canon", "tests/unit", "tests/integration/error", "tests/contract/error", "tests/integration/test_fastapi_canon_opentelemetry.py", "tests/integration/composition/test_feature_telemetry.py", "tests/integration/composition/test_feature_telemetry_resources.py", "tests/integration/test_fastapi_canon_optional_streams.py", "tests/integration/integrations", "tests/integration/test_canonical_errors.py", "tests/integration/sse/test_streams.py", "tests/integration/scripts", "tests/fixtures/projects", "scripts/check.py", "scripts/benchmark_tests.py"]
+files = ["fastapi_canon", "tests/unit", "tests/integration/error", "tests/contract/error", "tests/integration/test_fastapi_canon_opentelemetry.py", "tests/integration/composition/test_feature_telemetry.py", "tests/integration/composition/test_feature_telemetry_resources.py", "tests/integration/test_fastapi_canon_optional_streams.py", "tests/integration/integrations", "tests/integration/test_canonical_errors.py", "tests/integration/sse/test_streams.py", "tests/fixtures/projects", "scripts/check.py"]
 # SSE retains a focused type check in scripts/check.py; WebSockets uses root strict mypy.
 exclude = ["fastapi_canon/sse/", "tests/(unit|integration)/(sse|websockets)/", "tests/unit/test_release.py", "tests/fixtures/projects/(dist|generated)/"]
 pretty = true
