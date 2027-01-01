@@ -74,6 +74,7 @@ architecture:
       - fastapi_canon.diagnostics
       - fastapi_canon.service
       - fastapi_canon.media_types
+      - fastapi_canon.references
       - fastapi_canon.validation
       - fastapi_canon._version
     responses:

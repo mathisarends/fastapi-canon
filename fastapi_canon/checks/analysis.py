@@ -24,6 +24,7 @@ from .syntax import (
     executed_nodes,
     exit_suppression,
     exits,
+    extended_names,
     has_two_arguments,
     is_dotted,
     is_generator,
@@ -33,8 +34,11 @@ from .syntax import (
     nested_statements,
     own_nodes,
     pattern_names,
+    possible_values,
     returns_receiver,
     stores,
+    subscript_items,
+    union_members,
 )
 
 _PLAIN_DECORATORS = frozenset(
@@ -131,6 +135,7 @@ class ContractAnalyzer:
         self._partial: dict[str, tuple[_Escape, ...]] = {}
         self._pending: list[set[str]] = []
         self._declarations: dict[int, dict[str, ast.expr]] = {}
+        self._extended: dict[int, Set[str]] = {}
         self._closures: dict[str, SymbolEnvironment] = {}
         self._captured: list[dict[str, SymbolEnvironment]] = []
         self._jumps: list[list[SymbolEnvironment]] = []
@@ -676,6 +681,8 @@ class ContractAnalyzer:
         self, expression: ast.expr, function: SourceDefinition, env: SymbolEnvironment
     ) -> list[str | None]:
         value = self.source.infer(expression, function.module, env)
+        if value.subclassed and self.source.subclasses(value.name):
+            return [None]
         broad = self.source.broad_exception(value, expression, function.module, env=env)
         if not broad and (value.name or not value.instance):
             if value.name and self.source.exception(value.name):
@@ -852,6 +859,8 @@ class ContractAnalyzer:
                     if annotated.returns is not None
                     else annotated
                 )
+            elif target.id in self._extended_names(function):
+                value = replace(value, arguments=())
         env[self.source.key(target)] = value
 
     def _declared(self, function: SourceDefinition) -> dict[str, ast.expr]:
@@ -868,6 +877,12 @@ class ContractAnalyzer:
                 else {}
             )
         return self._declarations[id(node)]
+
+    def _extended_names(self, function: SourceDefinition) -> Set[str]:
+        node = function.node
+        if id(node) not in self._extended:
+            self._extended[id(node)] = extended_names(node)
+        return self._extended[id(node)]
 
     def _match(
         self,
@@ -1018,14 +1033,14 @@ class ContractAnalyzer:
         target = self.source.infer(node.func, function.module, env)
         name = target.name or self.source.resolve(node.func, function.module, env)
         definition = self.source.definition(name or "")
-        if definition and isinstance(node.func, ast.Attribute | ast.Call):
-            receiver_expression = (
-                node.func.value if isinstance(node.func, ast.Attribute) else node.func
-            )
-            flow.extend(
-                self.expression(receiver_expression, function, env, stack=stack)
-            )
+        if definition and isinstance(
+            node.func, ast.Attribute | ast.Call | ast.Subscript
+        ):
+            flow.extend(self.expression(node.func, function, env, stack=stack))
         if name and name.startswith("builtins.") and self.source.exception(name):
+            return flow
+        if definition and self.source.getter(definition):
+            flow.add_unknown(_unresolved("call", node.func, function))
             return flow
         if definition and isinstance(definition.node, ast.ClassDef):
             if target.instance:
@@ -1041,7 +1056,12 @@ class ContractAnalyzer:
                 )
             else:
                 flow.extend(
-                    self._construct(definition, function, stack, line=node.lineno)
+                    self._constructed(
+                        replace(target, name=definition.name),
+                        function,
+                        stack=stack,
+                        line=node.lineno,
+                    )
                 )
         elif definition and definition.owner and self.source.abstract(definition):
             flow.extend(
@@ -1137,8 +1157,8 @@ class ContractAnalyzer:
         flow = ExceptionFlow()
         func = node.func
         match func:
-            case ast.Attribute():
-                flow.extend(self.expression(func.value, function, env, stack=stack))
+            case ast.Attribute() | ast.Subscript():
+                flow.extend(self.expression(func, function, env, stack=stack))
             case ast.Call() if (
                 self.source.resolve(func.func, function.module, env)
                 == "builtins.getattr"
@@ -1147,7 +1167,7 @@ class ContractAnalyzer:
                     flow.extend(self.expression(argument, function, env, stack=stack))
             case ast.Call():
                 flow.extend(self.expression(func, function, env, stack=stack))
-        library = self.source.origin(func, function.module, env) is not None
+        library = self.source.library_callable(func, function.module, env)
         if not library and isinstance(func, ast.Attribute):
             imported = self.source.resolve(func.value, function.module, env)
             unlocated = imported is not None and self.source.unlocated(imported)
@@ -1167,7 +1187,7 @@ class ContractAnalyzer:
             )
             return flow
         if not library:
-            flow.add_unknown(_unresolved_call(node, function))
+            flow.add_unknown(_unresolved("call", node.func, function))
             return flow
         flow.extend(self._callbacks(node, function, env, stack=stack))
         return flow
@@ -1218,10 +1238,38 @@ class ContractAnalyzer:
                 iterated=iterated,
             )
             if held is None:
-                return ExceptionFlow(unknowns=[_unresolved_call(node, function)])
+                return ExceptionFlow(
+                    unknowns=[_unresolved("call", node.func, function)]
+                )
             return held
+        return self._inherited_call(
+            node,
+            func,
+            owner,
+            function=function,
+            env=env,
+            stack=stack,
+            awaited=awaited,
+            iterated=iterated,
+        )
+
+    def _inherited_call(
+        self,
+        node: ast.Call,
+        func: ast.Attribute,
+        owner: str,
+        *,
+        function: SourceDefinition,
+        env: SymbolEnvironment,
+        stack: tuple[str, ...],
+        awaited: bool,
+        iterated: bool,
+    ) -> ExceptionFlow:
+        overrides = self._overrides(owner, func.attr)
+        if not overrides and self._unresolved_member(owner, func.attr):
+            return ExceptionFlow(unknowns=[_unresolved("call", node.func, function)])
         flow = ExceptionFlow()
-        for candidate, receiver_type in self._overrides(owner, func.attr):
+        for candidate, receiver_type in overrides:
             flow.extend(
                 self._call(
                     candidate,
@@ -1381,16 +1429,6 @@ class ContractAnalyzer:
                 )
             )
         return flow
-
-    def _receiver_class(
-        self, node: ast.expr, function: SourceDefinition, env: SymbolEnvironment
-    ) -> str | None:
-        value = self.source.infer(node, function.module, env)
-        for name in (value.name, self.source.resolve(node, function.module, env)):
-            definition = self.source.definition(name or "")
-            if definition is not None and isinstance(definition.node, ast.ClassDef):
-                return definition.name
-        return None
 
     def _property(
         self,
@@ -1915,6 +1953,44 @@ class ContractAnalyzer:
             return None
         return result.name
 
+    def _constructed(
+        self,
+        value: SymbolValue,
+        function: SourceDefinition,
+        *,
+        stack: tuple[str, ...],
+        line: int,
+    ) -> ExceptionFlow:
+        definition = self.source.definition(value.name)
+        assert definition is not None
+        flow = self._construct(definition, function, stack, line=line)
+        if not value.subclassed:
+            return flow
+        implementers = self.source.implementers(definition.name)
+        for name in implementers:
+            subclass = self.source.definitions[name]
+            flow.extend(self._construct(subclass, function, stack, line=line))
+        if not implementers and any(
+            self.source.abstract(member) for member in self._members(definition)
+        ):
+            flow.add_unknown(
+                UnknownValue(
+                    f"abstract class without scanned implementation: {definition.name}",
+                    function.name,
+                    line,
+                )
+            )
+        return flow
+
+    def _members(self, definition: SourceDefinition) -> list[SourceDefinition]:
+        assert isinstance(definition.node, ast.ClassDef)
+        names = [
+            f"{definition.name}.{member.name}"
+            for member in definition.node.body
+            if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef)
+        ]
+        return [self.source.definitions[name] for name in names]
+
     def _construct(
         self,
         definition: SourceDefinition,
@@ -2032,6 +2108,10 @@ class ContractAnalyzer:
         accepted: Sequence[SymbolValue] = (),
     ) -> ExceptionFlow:
         if isinstance(argument, ast.Starred):
+            if use is ArgumentUse.CALLED:
+                return ExceptionFlow(
+                    unknowns=[_unresolved("callback", argument, function)]
+                )
             argument = argument.value
         if isinstance(argument, ast.Lambda):
             lambda_env = dict(env)
@@ -2046,36 +2126,51 @@ class ContractAnalyzer:
             for item, value in zip(positional, accepted, strict=False):
                 lambda_env[item.arg] = value
             return self.expression(argument.body, function, lambda_env, stack=stack)
-        if not isinstance(argument, ast.Name | ast.Attribute | ast.Call):
-            return ExceptionFlow()
+        alternatives = possible_values(argument)
+        if use is ArgumentUse.CALLED:
+            alternatives = alternatives or self._type_members(argument, function, env)
+        if alternatives:
+            flow = ExceptionFlow()
+            for choice in alternatives:
+                flow.extend(self._callback(choice, function, env, stack=stack, use=use))
+            return flow
         inferred = self.source.infer(argument, function.module, env)
         name = inferred.name or self.source.resolve(argument, function.module, env)
         definition = self.source.definition(name or "")
-        if definition is None:
-            return ExceptionFlow()
-        if isinstance(definition.node, ast.ClassDef):
-            if inferred.instance:
-                method = self.source.method(definition.name, "__call__")
-                if method is not None and not self.source.abstract(method):
-                    return self._traced(
-                        function, self.function(method, stack, receiver=definition.name)
-                    )
-                return (
-                    ExceptionFlow(
-                        unknowns=[
-                            UnknownValue(
-                                "unresolved application callback",
-                                function.name,
-                                argument.lineno,
-                            )
-                        ]
-                    )
-                    if method is not None
-                    else ExceptionFlow()
-                )
-            return self._class_argument(
-                definition, function, stack, use=use, line=argument.lineno
+        if definition is None or self.source.getter(definition):
+            return self._unknown_callback(argument, function, env, use=use)
+        value = replace(inferred, name=definition.name)
+        line = argument.lineno
+        if not isinstance(definition.node, ast.ClassDef):
+            return self._function_callback(
+                definition, value.receiver, function, stack=stack, line=line
             )
+        if value.instance:
+            return self._instance_callback(value, function, stack=stack, line=line)
+        return self._class_argument(value, function, stack=stack, use=use, line=line)
+
+    def _type_members(
+        self, node: ast.expr, function: SourceDefinition, env: SymbolEnvironment
+    ) -> list[ast.expr]:
+        members = union_members(node)
+        if len(members) > 1:
+            return members
+        if not isinstance(node, ast.Subscript):
+            return []
+        generic = self.source.infer(node.value, function.module, env)
+        if generic.instance or not generic.name:
+            return []
+        return [node.value, *subscript_items(node)]
+
+    def _function_callback(
+        self,
+        definition: SourceDefinition,
+        receiver: str | None,
+        function: SourceDefinition,
+        *,
+        stack: tuple[str, ...],
+        line: int,
+    ) -> ExceptionFlow:
         if definition.owner and self.source.abstract(definition):
             implementations = self._implementations(definition)
             if not implementations and not self._library_port(definition):
@@ -2085,7 +2180,7 @@ class ContractAnalyzer:
                             "abstract method without scanned implementation: "
                             f"{definition.name}",
                             function.name,
-                            argument.lineno,
+                            line,
                         )
                     ]
                 )
@@ -2109,28 +2204,100 @@ class ContractAnalyzer:
                 definition,
                 stack,
                 iterated=is_generator(definition.node),
-                receiver=inferred.receiver,
+                receiver=receiver,
             ),
+        )
+
+    def _instance_callback(
+        self,
+        value: SymbolValue,
+        function: SourceDefinition,
+        *,
+        stack: tuple[str, ...],
+        line: int,
+    ) -> ExceptionFlow:
+        method = self.source.method(value.name, "__call__")
+        if method is None:
+            return ExceptionFlow()
+        if self.source.abstract(method):
+            return ExceptionFlow(
+                unknowns=[
+                    UnknownValue("unresolved application callback", function.name, line)
+                ]
+            )
+        return self._traced(function, self.function(method, stack, receiver=value.name))
+
+    def _unknown_callback(
+        self,
+        argument: ast.expr,
+        function: SourceDefinition,
+        env: SymbolEnvironment,
+        *,
+        use: ArgumentUse,
+    ) -> ExceptionFlow:
+        callback = isinstance(
+            argument, ast.Name | ast.Attribute | ast.Call | ast.Subscript
+        )
+        if (
+            use is not ArgumentUse.CALLED
+            or not callback
+            or self.source.library_callable(argument, function.module, env)
+        ):
+            return ExceptionFlow()
+        if isinstance(argument, ast.Attribute):
+            owner = self._receiver_class(argument.value, function, env)
+            if owner is None:
+                candidates = self.source.candidates(argument.attr)
+                if not candidates:
+                    return ExceptionFlow()
+                message = _unknown_receiver(
+                    f"callback {ast.unparse(argument)}", argument.value, candidates
+                )
+                return ExceptionFlow(
+                    unknowns=[UnknownValue(message, function.name, argument.lineno)]
+                )
+            if not self._unresolved_member(owner, argument.attr):
+                return ExceptionFlow()
+        return ExceptionFlow(unknowns=[_unresolved("callback", argument, function)])
+
+    def _receiver_class(
+        self, node: ast.expr, function: SourceDefinition, env: SymbolEnvironment
+    ) -> str | None:
+        value = self.source.infer(node, function.module, env)
+        for name in (value.name, self.source.resolve(node, function.module, env)):
+            definition = self.source.definition(name or "")
+            if definition is not None and isinstance(definition.node, ast.ClassDef):
+                return definition.name
+        return None
+
+    def _unresolved_member(self, owner: str, name: str) -> bool:
+        if self.source.method(owner, name) is not None:
+            return True
+        lineage = self.source.lineage(owner)
+        if lineage is None:
+            return True
+        return not (lineage[1] or hasattr(type, name)) and bool(
+            self.source.candidates(name)
         )
 
     def _class_argument(
         self,
-        definition: SourceDefinition,
+        value: SymbolValue,
         function: SourceDefinition,
-        stack: tuple[str, ...],
         *,
+        stack: tuple[str, ...],
         use: ArgumentUse,
         line: int,
     ) -> ExceptionFlow:
         if use is ArgumentUse.KEPT:
             return ExceptionFlow()
-        constructed = self._construct(definition, function, stack, line=line)
+        constructed = self._constructed(value, function, stack=stack, line=line)
         if use is ArgumentUse.CALLED or not self._reportable(constructed):
             return constructed
         return ExceptionFlow(
             unknowns=[
                 UnknownValue(
-                    f"unknown whether the call constructs {definition.name}",
+                    f"unknown whether the call constructs {value.name}",
                     function.name,
                     line,
                 )
@@ -2292,9 +2459,15 @@ class ContractAnalyzer:
                     continue
             value = self._callable(expression, module, env)
             definition = self.source.definition(value.name if value else "")
-            if definition is not None and isinstance(definition.node, ast.ClassDef):
+            if (
+                value is not None
+                and definition is not None
+                and isinstance(definition.node, ast.ClassDef)
+            ):
                 flow.extend(
-                    self._construct(definition, function, stack, line=expression.lineno)
+                    self._constructed(
+                        value, function, stack=stack, line=expression.lineno
+                    )
                 )
             elif value is not None and definition is not None:
                 if site is not None and any(
@@ -2314,7 +2487,7 @@ class ContractAnalyzer:
                         receiver=value.receiver,
                     )
                 )
-            elif self.source.origin(expression, module, env) is None:
+            elif not self.source.library_callable(expression, module, env):
                 return None
         return flow
 
@@ -2388,7 +2561,7 @@ class ContractAnalyzer:
             library = (
                 not value.instance
                 and definition is None
-                and self.source.origin(node, module, env)
+                and self.source.library_callable(node, module, env)
             )
             return SymbolValue(LIBRARY_VALUE, instance=True) if library else None
         return value
@@ -2484,9 +2657,11 @@ def _declared_callable(value: SymbolValue, declared: SymbolValue | None) -> Symb
     return replace(value, returns=declared.returns)
 
 
-def _unresolved_call(node: ast.Call, function: SourceDefinition) -> UnknownValue:
+def _unresolved(
+    kind: str, target: ast.expr, function: SourceDefinition
+) -> UnknownValue:
     return UnknownValue(
-        f"unresolved call: {ast.unparse(node.func)}", function.name, node.lineno
+        f"unresolved {kind}: {ast.unparse(target)}", function.name, target.lineno
     )
 
 

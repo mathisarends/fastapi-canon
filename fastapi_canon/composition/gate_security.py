@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from pydantic import JsonValue
 
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.references import FieldRef
 from fastapi_canon.routing import (
     AlternativeDependency,
     AuthenticationDependency,
@@ -15,7 +16,6 @@ from fastapi_canon.routing import (
     constituent_dependencies,
 )
 from fastapi_canon.routing.credentials import CredentialInput
-from fastapi_canon.routing.references import FieldRef
 from fastapi_canon.traversal import iter_contract_routes
 
 type Choices = tuple[frozenset[str], ...]

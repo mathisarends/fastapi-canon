@@ -27,6 +27,7 @@ from fastapi_canon.integrations.base import (
     RouteContext,
     attached_route,
 )
+from fastapi_canon.references import FieldRef
 from fastapi_canon.routing import (
     AuthenticationDependency,
     constituent_dependencies,
@@ -36,7 +37,6 @@ from fastapi_canon.routing import (
     reject_mixed_access,
     supplied_types,
 )
-from fastapi_canon.routing.references import FieldRef
 from fastapi_canon.traversal import iter_contract_routes
 
 from .bindings import Availability, uses_external_container, websocket_injections

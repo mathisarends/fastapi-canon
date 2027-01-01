@@ -1,13 +1,18 @@
-from collections.abc import Iterator, Mapping
+from collections.abc import Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from inspect import getattr_static
 
-from dishka import AsyncContainer, DependencyKey, Scope
+from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 from pydantic import AliasChoices, AliasPath, BaseModel, ValidationError
 from pydantic.fields import FieldInfo
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.dishka import local_keys, registered_bindings
+from fastapi_canon.integrations.dishka import (
+    dependency_binding,
+    local_keys,
+    registered_bindings,
+)
+from fastapi_canon.references import FieldRef
 
 
 @dataclass(frozen=True, slots=True)
@@ -34,23 +39,67 @@ def validate_settings(container: AsyncContainer) -> None:
                 )
 
 
+def validate_references(
+    container: AsyncContainer | None, references: Iterable[FieldRef]
+) -> None:
+    for field in references:
+        root = DependencyKey(field.model, DEFAULT_COMPONENT)
+        pending = [root]
+        seen: set[DependencyKey] = set()
+        while pending:
+            key = pending.pop()
+            if key in seen:
+                continue
+            seen.add(key)
+            binding = dependency_binding(container, key, Scope.APP)
+            if binding is None or binding.scope is not Scope.APP:
+                raise FeatureConfigurationError(
+                    f"{field.label} requires an APP provider"
+                )
+            if (
+                key == root and not binding.cached
+            ) or binding.requires_async_or_cleanup:
+                raise FeatureConfigurationError(
+                    f"{field.label} requires a cached synchronous APP provider "
+                    "without managed resources"
+                )
+            pending.extend(binding.dependencies)
+
+
+def read_setting(container: AsyncContainer | None, field: FieldRef) -> object:
+    if container is None:
+        raise FeatureConfigurationError(f"{field.label} requires an APP provider")
+    try:
+        settings = container.get_sync(field.model)
+    except Exception as error:  # noqa: BLE001 -- provider errors can contain secrets
+        raise _unresolved(field.model, error) from None
+    try:
+        return getattr(settings, field.name)
+    except AttributeError:
+        raise FeatureConfigurationError(f"{field.label} is missing") from None
+
+
 async def resolve_settings(container: AsyncContainer) -> None:
     for key in tuple(settings_keys(container)):
         try:
             settings = await container.get(key.type_hint, component=key.component)
-        except ValidationError as error:
-            details = _invalid_fields(key.type_hint, error)
-            raise FeatureConfigurationError(
-                f"Invalid settings for {key.type_hint.__name__}{details}"
-            ) from None
         except Exception as error:  # noqa: BLE001 -- provider errors can contain secrets
-            raise FeatureConfigurationError(
-                f"Cannot resolve {key.type_hint.__name__} ({type(error).__name__})"
-            ) from None
+            raise _unresolved(key.type_hint, error) from None
         if not isinstance(settings, key.type_hint):
             raise FeatureConfigurationError(
                 f"Settings provider must return {key.type_hint.__name__}"
             )
+
+
+def _unresolved(model: type, error: Exception) -> FeatureConfigurationError:
+    if isinstance(error, ValidationError) and issubclass(model, BaseModel):
+        details = _invalid_fields(model, error)
+        return FeatureConfigurationError(
+            f"Invalid settings for {model.__name__}{details}"
+        )
+    return FeatureConfigurationError(
+        f"Cannot resolve {model.__name__} ({type(error).__name__})"
+    )
 
 
 def _is_settings(key: DependencyKey) -> bool:
