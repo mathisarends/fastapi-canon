@@ -54,19 +54,18 @@ select = ["ALL"]
 | --- | --- |
 | `errors/mapping-namespace` | `from . import errors` and `raises=[errors.NOT_FOUND]` |
 | `errors/prefer-error-declaration` | `raises=` for business errors, `http_statuses=` for [normalized HTTP exceptions](02-errors.md#keep-fastapis-responses). FastAPI's `responses=` does not count. |
-| `errors/prefer-error-preset` | `NotFound(JobMissing)` for 404 or `Conflict(JobTaken, code="duplicate_job")` for 409. See [all presets](02-errors.md#define-an-error). |
+| `errors/prefer-error-preset` | `NotFound(JobMissing)` for 404, `Conflict(JobTaken, code="duplicate_job")` for 409. See [presets](02-errors.md#define-an-error). |
 | `injection/prefer-static-provider` | `store = provide(Store)` when the factory forwards every constructor dependency, including defaults |
 | `settings/prefer-canon-settings` | [`fastapi_canon.integrations.settings.Settings`](16-logging.md#protect-application-events) registers secrets automatically. Keep `SettingsConfigDict`. |
 | `routing/mcp-binding` | `mcp = router.mcp` and `@mcp.tool()` |
 | `routing/missing-parameter-annotation` (error) | Type parameters even with defaults. Avoid `Any`. |
 | `routing/missing-return-annotation` (error) | Annotate results even with `response_model=`. Use `-> None` for empty responses. |
-| `routing/pydantic-return-model` (error) | Return a Pydantic model or list of models for HTTP JSON. Files, streams and empty responses are exempt. |
+| `routing/pydantic-return-model` (error) | Return a concrete Pydantic model or list of models for HTTP JSON. Files, streams and empty responses are exempt. |
 | `redundancy/response-class` | `@router.get("/")` when `JSONResponse` is the default |
 | `redundancy/operation-id` | `@router.get("/", name="list")` for `jobs.list` on `Router(namespace="jobs")` |
 | `redundancy/shared-raises` | `Router(raises=[errors.UNAVAILABLE])` when every operation declares it |
 | `redundancy/path-prefix` | `Router(prefix="/jobs")`, `@router.get("")` and `@router.get("/{job_id}")` |
-| `redundancy/transport-raises` | `raises=_CREATE_ERRORS` on `@router.post` and `@mcp.tool` |
-| `redundancy/raises-group` | `raises=_JOB_ERRORS` on three handlers with the same errors |
+| `redundancy/transport-raises`, `redundancy/raises-group` | `raises=_CREATE_ERRORS` on each transport or handler |
 
 ```python
 # presentation/schemas.py
@@ -123,7 +122,7 @@ reason = "External callers import the router from legacy.routes."
 | `architecture` | Layer imports, framework boundaries, public feature imports and cycles |
 | `routing` | Inline contracts, router choice, [MCP binding](12-mcp.md#a-tool), parameter and return types, Pydantic JSON models and bare 204 responses |
 | `errors` | Exception and mapping locations, mapping names and imports, matching presets, unused mappings and HTTP exceptions without Canon declarations |
-| `injection` | Service construction, service dependencies and forwarding providers |
+| `injection` | Service construction, dependencies and forwarding providers |
 | `settings` | Direct subclasses of `pydantic_settings.BaseSettings` |
 | `redundancy` | Repeated gates, mappings, paths, response classes, operation IDs and other HTTP defaults |
 | `composition` | Registration of features, routers (including `Worker(routers=...)`), providers, [`Tables(...)`](09-database.md) and background groups |
@@ -253,8 +252,8 @@ repos:
         args: [--require-complete]
 ```
 
-The hook checks all roots. Its local worker reuses unchanged files
-for up to 30 idle minutes. Set `CI=1` to run once without a worker.
+The hook checks all roots on every commit. Its worker reuses unchanged files
+for up to 30 idle minutes. Set `CI=1` to run without a worker.
 
 ## Run in CI
 
@@ -266,12 +265,12 @@ fastapi-canon check
 | Option | Effect |
 | --- | --- |
 | `--select` | Replace the configured selection. Repeat or separate names with commas. |
-| `--ignore` | Exclude groups or rules the same way. |
+| `--ignore` | Exclude more groups or rules in the same format. |
 | `--config` | Repeat for separate applications. Positional import roots replace configuration. |
 | `--fail-on` | Exit 1 from `error` (default), `warning` or `note`. Unused active per-file ignores also fail. |
 | `--require-complete` | Fail on an empty scan or unresolved registration lists. Set `require-complete = true` for bare `check`. |
 | `--format json` | Reports include `diagnostics`, `incomplete` and `stale`. Invalid inputs exit 2. |
 
 Bare `check` runs configured sections. Only [composition](23-checks-and-diagnostics.md)
-imports the app to verify installation and injection. Static checks follow module-level
-declarations and literal registration lists. Factories and runtime mutations can escape detection.
+imports the app. Static checks follow module-level declarations and literal registration
+lists. Factories and runtime mutations can escape detection.
