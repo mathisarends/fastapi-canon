@@ -74,6 +74,9 @@ handling.
   WebSocket calls to typed input fields such as `members.0.firstName`.
 - Set [`reference-roots`](docs/25-structure.md#customize-selected-rules) under
   `[checks.structure]` to resolve models from shared packages without checking them.
+- `Logging` and `Database` read options from
+  [`ref(Settings).field`](docs/05-composition.md#fail-fast-on-settings) at startup, so
+  `settings export` and `check()` need no values. `Database(url=...)` accepts `SecretStr`.
 
 ### Fixed
 

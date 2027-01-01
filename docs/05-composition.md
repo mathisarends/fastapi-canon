@@ -113,6 +113,8 @@ Set options in `model_config`, not as class keywords.
 from pydantic import Field, PositiveInt, SecretStr
 from pydantic_settings import SettingsConfigDict
 
+from fastapi_canon import ref
+from fastapi_canon.integrations.database import Database
 from fastapi_canon.integrations.settings import Settings
 
 
@@ -132,14 +134,23 @@ class DatabaseProvider(Provider):
         return DatabaseSettings()
 
 
+settings = ref(DatabaseSettings)
 database = Feature(name="database", providers=[DatabaseProvider])
-application = Application(features=[database])
+application = Application(
+    features=[database],
+    integrations=[
+        Database(url=settings.url, engine_options={"echo": settings.echo}),
+    ],
+)
 ```
+
+`ref()` defers a value until startup, also for
+[`Logging`](16-logging.md#share-configuration-across-packages).
 
 | Action | Settings |
 | --- | --- |
 | `application.check()` | Checks declarations without resolving providers |
-| App, worker or standalone container startup | Resolves settings and their dependencies before lifespans |
+| App, worker or standalone container startup | Resolves settings and their dependencies before logging and lifespans |
 | `settings export` | Prints a dotenv template or creates a new file. Secrets, URL passwords and factory defaults stay hidden. |
 | `settings check` | Loads settings without starting jobs or lifespans |
 
