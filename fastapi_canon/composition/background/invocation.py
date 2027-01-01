@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from inspect import isasyncgenfunction, iscoroutinefunction
@@ -35,6 +35,10 @@ class Setting:
 
     def bound(self, label: str) -> Setting:
         return Setting(self.field, f"{label} from {self.field.label}")
+
+    @property
+    def dependencies(self) -> tuple[type, ...]:
+        return (self.field.model,)
 
     def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
         require_dependency(container, self.field.model, scope, label=self.label)
@@ -82,6 +86,10 @@ class Invocation:
     @property
     def cooperative(self) -> bool:
         return bool(self._signals)
+
+    @property
+    def dependencies(self) -> tuple[Any, ...]:
+        return tuple(dependency for _, dependency in self._dependencies)
 
     def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
         for _, dependency in self._dependencies:
@@ -133,6 +141,10 @@ class SharedEvent:
         self.name = event.__qualname__
         self._label = f"Background wakeup {self.name}"
         self._event = event
+
+    @property
+    def dependencies(self) -> tuple[type, ...]:
+        return (self._event,)
 
     def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
         require_dependency(container, self._event, scope, label=self._label)
@@ -198,6 +210,12 @@ async def resolved_option[T: (int, float)](
 
 def bind_option[T](option: T, label: str) -> T | Setting:
     return option.bound(label) if isinstance(option, Setting) else option
+
+
+def option_dependencies(*options: object) -> Iterator[Any]:
+    for option in options:
+        if isinstance(option, Invocation | SharedEvent | Setting):
+            yield from option.dependencies
 
 
 def call_kind(target: Callable[..., Any]) -> Literal["sync", "async", "generator"]:

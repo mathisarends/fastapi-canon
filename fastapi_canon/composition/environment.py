@@ -79,8 +79,10 @@ def read_setting(container: AsyncContainer | None, field: FieldRef) -> object:
         raise FeatureConfigurationError(f"{field.label} is missing") from None
 
 
-async def resolve_settings(container: AsyncContainer) -> None:
-    for key in tuple(settings_keys(container)):
+async def resolve_settings(
+    container: AsyncContainer, keys: Iterable[DependencyKey]
+) -> None:
+    for key in keys:
         try:
             settings = await container.get(key.type_hint, component=key.component)
         except Exception as error:  # noqa: BLE001 -- provider errors can contain secrets

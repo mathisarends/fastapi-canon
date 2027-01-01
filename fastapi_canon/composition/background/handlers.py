@@ -10,10 +10,12 @@ from collections.abc import (
     Coroutine,
     Hashable,
     Iterable,
+    Iterator,
 )
 from contextlib import AsyncExitStack, asynccontextmanager, nullcontext, suppress
 from dataclasses import dataclass
 from functools import partial
+from itertools import chain
 from typing import Any, Concatenate
 
 from dishka import AsyncContainer, Scope
@@ -37,6 +39,7 @@ from .invocation import (
     call_kind,
     declared_option,
     nonnegative_grace,
+    option_dependencies,
     optional_invocation,
     positive_concurrency,
     positive_delay,
@@ -201,6 +204,10 @@ class BackgroundRun:
         if not isinstance(self.grace_seconds, Invocation | Setting):
             nonnegative_grace(self.grace_seconds)
 
+    @property
+    def dependencies(self) -> tuple[Any, ...]:
+        return tuple(BackgroundPlan(self).dependencies) if self.groups else ()
+
     def validate(self, container: AsyncContainer | None) -> None:
         plan = BackgroundPlan(self)
         plan.validate(container)
@@ -227,6 +234,15 @@ class BackgroundPlan:
                 job.validate(container)
         if isinstance(self._grace_seconds, Invocation | Setting):
             self._grace_seconds.validate(container, Scope.APP)
+
+    @property
+    def dependencies(self) -> Iterator[Any]:
+        for leadership, declared in self._jobs.items():
+            if leadership is not None:
+                yield from leadership.dependencies
+            for job in declared:
+                yield from job.dependencies
+        yield from option_dependencies(self._grace_seconds)
 
     @property
     def failure(self) -> Exception | None:
@@ -321,6 +337,11 @@ class _EventHandlers:
         self.target = None
         self._handlers = {event: tuple(calls) for event, calls in handlers.items()}
 
+    @property
+    def dependencies(self) -> tuple[Any, ...]:
+        calls = chain.from_iterable(self._handlers.values())
+        return tuple(option_dependencies(*calls))
+
     def validate(self, container: AsyncContainer | None, scope: Scope) -> None:
         for calls in self._handlers.values():
             for call in calls:
@@ -360,6 +381,15 @@ class _Declaration:
         object.__setattr__(
             self, "concurrency", bind_option(self.concurrency, f"{owner} concurrency")
         )
+
+    @property
+    def dependencies(self) -> Iterator[Any]:
+        yield from self.handler.dependencies
+        yield from option_dependencies(
+            self.source, self.wakeup, self.delay_seconds, self.concurrency
+        )
+        if self.lease is not None:
+            yield from self.lease.dependencies
 
     def validate(self, container: AsyncContainer | None) -> None:
         scope = Scope.APP if self.delay_seconds is None else Scope.REQUEST

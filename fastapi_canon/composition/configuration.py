@@ -59,6 +59,7 @@ class Derivation:
     overrides: tuple[OverrideSource, ...] = ()
     declared: CompositionConfig | None = field(default=None, repr=False, compare=False)
     worker: bool = False
+    selected: frozenset[str] | None = None
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -88,6 +89,10 @@ class CompositionConfig:
     @property
     def declared(self) -> CompositionConfig | None:
         return self._derivation.declared
+
+    @property
+    def selected(self) -> frozenset[str] | None:
+        return self._derivation.selected
 
     @property
     def is_worker(self) -> bool:
