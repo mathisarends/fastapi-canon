@@ -10,6 +10,7 @@ from starlette.middleware import Middleware
 
 from fastapi_canon.diagnostics import CheckReport
 from fastapi_canon.integrations.base import Integration
+from fastapi_canon.routing import Requirements
 from fastapi_canon.service import Service
 
 from .background import (
@@ -22,6 +23,7 @@ from .configuration import (
     CompositionConfig,
     Derivation,
     OverrideSource,
+    application_gate,
     composition_service,
     declared_background,
     error_options,
@@ -32,6 +34,7 @@ from .feature import (
     ErrorOptions,
     Feature,
     declared_features,
+    protected_features,
     shared_connection,
 )
 from .inputs import WebSocket
@@ -69,15 +72,18 @@ class Application(CompositionConfig):
         integrations: Sequence[Integration] = (),
         background: Sequence[Background] = (),
         grace_seconds: Option[float] = DEFAULT_GRACE_SECONDS,
+        requires: Requirements = (),
         _derivation: Derivation = _NOT_DERIVED,
     ) -> None:
         enabled = declared_integrations(integrations)
         object.__setattr__(self, "integrations", enabled)
         object.__setattr__(self, "service", composition_service(service, enabled))
-        installed = declared_features(features)
+        gate = application_gate(requires)
+        object.__setattr__(self, "requires", gate.requires)
+        installed = protected_features(declared_features(features), gate)
         object.__setattr__(self, "features", installed)
         object.__setattr__(self, "websocket", websocket)
-        shared = shared_connection(installed, websocket)
+        shared = shared_connection(installed, websocket, gate.steps)
         object.__setattr__(self, "shared_websocket", shared)
         object.__setattr__(self, "errors", error_options(errors))
         object.__setattr__(

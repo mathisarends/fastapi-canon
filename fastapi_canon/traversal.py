@@ -1,6 +1,8 @@
 from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import replace
 from typing import Any
 
+from fastapi import APIRouter
 from fastapi.routing import (
     APIRoute,
     _effective_route_context_var,  # noqa: PLC2701 -- FastAPI exposes the effective dependency graph to route hooks through this context.
@@ -37,6 +39,16 @@ def iter_contract_mounts(
         original = getattr(route, "original_route", route)
         if isinstance(original, Mount):
             yield route.path, original.app
+
+
+def included_router(route: object) -> APIRouter | None:
+    child = getattr(route, "original_router", None)
+    return child if isinstance(child, APIRouter) else None
+
+
+def reincluded(route: Any, router: APIRouter) -> Any:
+    context = replace(route.include_context, included_router=router)
+    return type(route)(original_router=router, include_context=context)
 
 
 def route_node(route: object) -> DependencyNode | None:

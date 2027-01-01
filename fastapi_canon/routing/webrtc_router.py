@@ -28,6 +28,13 @@ class WebRTCRouter(WebSocketRouter):
         super().__init__(websocket=websocket, **kwargs)
         self._sessions: list[Session] = []
 
+    def default_session_gate(self, protect: Callable[[Session], Session]) -> bool:
+        declared = self._sessions
+        self._sessions = [protect(session) for session in declared]
+        return any(
+            new is not old for new, old in zip(self._sessions, declared, strict=True)
+        )
+
     def webrtc[Handler: Callable[..., AsyncIterator[Peer]]](
         self,
         path: str,

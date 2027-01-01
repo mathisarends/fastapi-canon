@@ -5,8 +5,9 @@ from fastapi import APIRouter, FastAPI
 
 from fastapi_canon.diagnostics import CheckReport, CompositionInfo
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.routing.application_gate import declared_router
 
-from .feature import Feature
+from .feature import Feature, declared_feature
 from .installation import INSTALLATION_STATE_KEY, Installation, installed_description
 from .installed import check_installation
 from .introspection import describe_application
@@ -26,7 +27,8 @@ def inspect_app(app: FastAPI) -> CompositionInfo:
 def installed_components(app: FastAPI) -> tuple[Feature | APIRouter, ...]:
     features = _installation(app).features
     contributed = chain.from_iterable(feature.routers for feature in features)
-    return (*features, *nested_routers((app.router, *contributed)))
+    routers = nested_routers((app.router, *contributed))
+    return (*map(declared_feature, features), *map(declared_router, routers))
 
 
 def nested_routers(routers: Iterable[APIRouter]) -> Iterator[APIRouter]:

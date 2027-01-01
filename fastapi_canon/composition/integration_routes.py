@@ -33,6 +33,7 @@ from fastapi_canon.routing import (
     mcp_groups,
     mcp_namespaces,
     outputs,
+    reject_mixed_access,
     supplied_types,
 )
 from fastapi_canon.routing.references import FieldRef
@@ -245,6 +246,7 @@ def _gate_bindings(
     dependencies: Sequence[Depends], *, operation: str, references: dict[FieldRef, None]
 ) -> frozenset[type]:
     supplied_types(dependencies, operation=operation)
+    reject_mixed_access(dependencies, operation=operation)
     steps = constituent_dependencies(dependencies)
     for step in steps:
         if isinstance(step, AuthenticationDependency) and step.credential is not None:
