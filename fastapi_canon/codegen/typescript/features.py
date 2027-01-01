@@ -26,6 +26,13 @@ def feature_files(
     transports: Transports,
     fields: FieldTable,
 ) -> dict[str, str]:
+    exports = {"createClient", "problemFrom"}
+    if transports.flags.intersection({"http", "sse"}):
+        exports.add("isHttpError")
+    if duplicate := features.children[()] & exports:
+        raise ClientNameError(
+            f"Namespace {min(duplicate)!r} shadows an SDK export; set operation-names"
+        )
     blocks = types.definitions(features)
     modules: dict[Module, dict[str, Declaration]] = defaultdict(dict)
     for name, block in blocks.items():

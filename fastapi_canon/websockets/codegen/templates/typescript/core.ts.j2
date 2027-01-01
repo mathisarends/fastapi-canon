@@ -49,8 +49,8 @@ export function resolveEndpointUrl(
   const suffix = String(search);
   const origin = `${template}/`.indexOf("/", template.indexOf("//") + 2);
   const fill = (token: string, name: string, offset: number) => {
-    const variable = variables?.[name];
-    const given = values[name] ?? connected[name];
+    const variable = ownValue(variables, name);
+    const given = ownValue(values, name) ?? ownValue(connected, name);
     if (given === undefined) {
       if (variable === undefined || variable.default === token)
         throw new TypeError(`Missing URL variable ${name}`);
@@ -69,6 +69,15 @@ export function resolveEndpointUrl(
   const url = template.replace(/\{([^{}]+)\}/g, fill);
   if (!suffix) return url;
   return `${url}${url.includes("?") ? "&" : "?"}${suffix}`;
+}
+
+function ownValue<T>(
+  values: Readonly<Record<string, T>> | undefined,
+  name: string,
+): T | undefined {
+  return values && Object.prototype.hasOwnProperty.call(values, name)
+    ? values[name]
+    : undefined;
 }
 
 const streamOpened = Symbol("stream opened");

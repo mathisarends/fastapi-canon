@@ -1,6 +1,7 @@
 from dataclasses import dataclass, replace
 
 from fastapi_canon.codegen.errors import ClientNameError
+from fastapi_canon.codegen.identifiers import typescript_identifier
 from fastapi_canon.codegen.operations import SdkOperations
 
 from .operations import SdkOperation
@@ -18,7 +19,9 @@ def namespace(operations: list[SdkOperation], names: SdkOperations) -> Namespace
     tree: Namespace = {}
     for operation in operations:
         source = operation.source
-        path, problem_name = names.resolve(source, operation.path, operation.session)
+        path, problem_name = names.resolve(
+            source, operation.path, operation.session, map_alias=_alias_path
+        )
         _validate_path(path, source)
         if problem_name:
             operation = replace(operation, problem_type=problem_name + "Problem")
@@ -59,6 +62,11 @@ def namespace(operations: list[SdkOperation], names: SdkOperations) -> Namespace
             "Client namespace file names collide on a case-insensitive filesystem"
         )
     return tree
+
+
+def _alias_path(path: tuple[str, ...], source: str) -> tuple[str, ...]:
+    _validate_path(path, source)
+    return tuple(map(typescript_identifier, path))
 
 
 def _validate_path(path: tuple[str, ...], source: str) -> None:

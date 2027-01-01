@@ -35,8 +35,10 @@ work continues after a disconnect.
 ## Contracts
 
 Canon exports OpenAPI and OpenRPC from the same declarations that serve
-requests. Regenerate clients after contract changes. Use `generate --check --diff`
-in CI to detect stale output.
+requests. Regenerate clients after contract changes. Check for drift in CI
+with `generate --check --diff`.
+
+TypeScript clients use camelCase. Wire names and dictionary keys stay unchanged.
 
 ## Checks
 
