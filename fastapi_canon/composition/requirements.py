@@ -84,11 +84,10 @@ def _registered_settings(prepared: Preparation) -> tuple[DependencyKey, ...]:
 
 
 def _startup_services(composition: CompositionConfig) -> Iterator[Any]:
-    middleware = (*composition.outer_middleware, *composition.middleware)
     hooks = feature_lifespans(composition.features)
     injected = (
         *(hook.injection.dependencies for hook in hooks),
-        *map(middleware_dependencies, middleware),
+        *map(middleware_dependencies, composition.middleware),
     )
     for _, service in chain.from_iterable(injected):
         yield service
