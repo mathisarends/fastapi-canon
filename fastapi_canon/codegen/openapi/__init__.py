@@ -10,7 +10,7 @@ from .document import (
     resolve_ref,
     validate_contract,
 )
-from .enums import enum_declarations
+from .enums import enum_declarations, enum_members
 from .python import PYTHON_HEADER, STRING_FORMATS, PythonModels
 from .types import (
     Array,
@@ -53,6 +53,7 @@ __all__ = [
     "Type",
     "Union",
     "enum_declarations",
+    "enum_members",
     "export_schema",
     "http_problem_schemas",
     "is_event_stream",

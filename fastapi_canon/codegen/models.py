@@ -47,6 +47,7 @@ _RESERVED = frozenset(
         "HttpTimeoutError",
         "Problem",
         "ProblemByCode",
+        "ProblemCode",
         "ProblemError",
         "ProtocolError",
         "TransportError",
@@ -59,9 +60,9 @@ _RESERVED = frozenset(
         "EventStreamParseError",
         "WebRtcError",
         "ValidationIssue",
+        "IssueCode",
         "createClient",
         "problemFrom",
-        "problemCodes",
     }
 )
 _DEFAULT_NAMES = {"Problem": "HttpProblem"}

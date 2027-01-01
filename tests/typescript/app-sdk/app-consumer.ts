@@ -1,7 +1,7 @@
 import {
   ApiError,
   createClient,
-  problemCodes,
+  ProblemCode,
   problemFrom,
   WebSocketConnectError,
   WebSocketRemoteError,
@@ -42,7 +42,7 @@ export async function useApplication(
   api.projects.events({ projectId: 1, xStreamTag: "test" }, { timeoutMs: 1 });
   const params: CancelPayload = { projectId: project.id };
   await api.projects.cancel(params, { signal });
-  const code: "project_missing" = problemCodes.projectMissing;
+  const code: "project_missing" = ProblemCode.PROJECT_MISSING;
   const http: ProjectMissingProblem | null = api.projects.get.problemFrom(null);
   const ws: ProjectMissingProblemEmbedded | null = api.projects.cancel.problemFrom(null);
   const stream: ProjectMissingProblem | ProjectMissingProblemEmbedded | null =

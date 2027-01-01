@@ -1,4 +1,9 @@
-import type { Client } from "@example/api";
+import {
+  IssueCode,
+  ProblemCode,
+  type Client,
+  type ValidationIssue,
+} from "@example/api";
 import type { DeleteProblem, GetProblem } from "@example/api/tasks";
 
 export function handle(api: Client, error: unknown) {
@@ -15,11 +20,30 @@ export function handle(api: Client, error: unknown) {
   }
   if (!problem) throw error;
   switch (problem.code) {
-    case "task_missing":
+    case ProblemCode.TASK_MISSING:
       return problem.taskId satisfies number;
-    case "login_required":
+    case ProblemCode.LOGIN_REQUIRED:
       return problem.status satisfies 401;
+    // @ts-expect-error The get operation does not declare task_locked.
+    case ProblemCode.TASK_LOCKED:
+      return;
     default:
       return problem satisfies never;
   }
+}
+
+export const messages: Record<ProblemCode, string> = {
+  internal_error: "Try again later",
+  login_required: "Log in",
+  task_locked: "Someone else is editing this task",
+  task_missing: "Choose another task",
+  validation_error: "Check your input",
+};
+// @ts-expect-error Every code needs a message.
+export const incomplete: Record<ProblemCode, string> = { task_locked: "Locked" };
+
+export function hint(issue: ValidationIssue): string {
+  // @ts-expect-error Canon never reports this code.
+  if (issue.code === "too_shrt") return "";
+  return issue.code === IssueCode.TOO_SHORT ? "Too short" : issue.message;
 }
