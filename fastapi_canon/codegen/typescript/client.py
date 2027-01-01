@@ -6,6 +6,7 @@ from fastapi_canon.codegen.features import Features, SdkInputs
 
 from .contracts import render_transports
 from .features import feature_files
+from .fields import FieldTable
 from .namespace import namespace
 from .namespaces import namespaces
 from .package import index_module, package_files
@@ -25,6 +26,8 @@ def typescript_files(
     streams = inputs.streams
     models.validate_typescript_client(target.client_name)
     types = SchemaTypes(documents["openapi"], models)
+    fields = FieldTable(documents)
+    names.inputs = frozenset(fields.inputs)
     transports = render_transports(
         documents,
         types,
@@ -35,20 +38,17 @@ def typescript_files(
     if "http" in target.sdk_transports:
         transports.flags.add("http")
     tree = namespace(transports.operations, names)
-    problems = {
-        name + "Problem": names.problems[source]
-        for name, source in sorted(names.problem_names.items())
-    }
+    problems = tuple(name + "Problem" for name in sorted(names.problem_names))
     features = Features(documents, models, names)
     for name, source in transports.stream_sources.items():
         features.use(name, features.operations[source][:-1])
-    slices = feature_files(features, types, names, transports=transports)
+    slices = feature_files(features, types, names, transports=transports, fields=fields)
     root = slices.pop("src/index.ts")
     return {
         **transports.files,
         **package_files(target.package_name, features, bindings=bool(target.bindings)),
         **namespaces(tree, features, client_name=target.client_name),
-        **runtime_files(transports.flags, models, documents, problems=bool(problems)),
+        **runtime_files(transports.flags, models, fields, problems=bool(problems)),
         **slices,
         "src/index.ts": index_module(
             documents,
@@ -56,7 +56,7 @@ def typescript_files(
             models=models,
             brands=set(types.brands),
             client_name=target.client_name,
-            problems=tuple(problems),
+            problems=problems,
         )
         + root,
     }

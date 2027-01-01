@@ -4,6 +4,7 @@
     "package.json",
     "src/client.ts",
     "src/context.ts",
+    "src/errors.ts",
     "src/events.ts",
     "src/index.ts",
     "src/models.ts",

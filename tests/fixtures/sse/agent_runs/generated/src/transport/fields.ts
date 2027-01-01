@@ -15,41 +15,27 @@ interface Shape {
 const roots = new Map<string, number>([
   [
     "[\"event\",\"stream_prompt\",\"\"]",
-    29
+    34
   ],
   [
     "[\"event\",\"stream_run_events\",\"\"]",
-    29
+    34
   ]
 ]);
 const shapes: Readonly<Record<number, Shape>> = {
   "29": {
-    "one": [
-      30,
-      33,
-      36,
-      39
-    ],
-    "tag": [
-      "type",
-      "type",
+    "fields": [
       [
-        [
-          "run.completed",
-          36
-        ],
-        [
-          "run.failed",
-          39
-        ],
-        [
-          "run.started",
-          30
-        ],
-        [
-          "token.delta",
-          33
-        ]
+        "path",
+        "path",
+        30,
+        false
+      ],
+      [
+        "query",
+        "query",
+        32,
+        false
       ]
     ]
   },
@@ -59,102 +45,206 @@ const shapes: Readonly<Record<number, Shape>> = {
         "run_id",
         "runId",
         31,
-        true
-      ],
-      [
-        "type",
-        "type",
-        32,
-        true
+        false
       ]
-    ],
-    "kind": "object"
+    ]
   },
   "31": {
     "kind": "string"
   },
   "32": {
+    "fields": [
+      [
+        "delay",
+        "delay",
+        33,
+        false
+      ]
+    ]
+  },
+  "33": {
+    "kind": "number"
+  },
+  "34": {
+    "one": [
+      35,
+      38,
+      41,
+      44
+    ],
+    "tag": [
+      "type",
+      "type",
+      [
+        [
+          "run.completed",
+          41
+        ],
+        [
+          "run.failed",
+          44
+        ],
+        [
+          "run.started",
+          35
+        ],
+        [
+          "token.delta",
+          38
+        ]
+      ]
+    ]
+  },
+  "35": {
+    "fields": [
+      [
+        "run_id",
+        "runId",
+        36,
+        true
+      ],
+      [
+        "type",
+        "type",
+        37,
+        true
+      ]
+    ],
+    "kind": "object"
+  },
+  "36": {
+    "kind": "string"
+  },
+  "37": {
     "values": [
       "run.started"
     ],
     "kind": "string"
   },
-  "33": {
+  "38": {
     "fields": [
       [
         "text",
         "text",
-        34,
+        39,
         true
       ],
       [
         "type",
         "type",
-        35,
+        40,
         true
       ]
     ],
     "kind": "object"
   },
-  "34": {
+  "39": {
     "kind": "string"
   },
-  "35": {
+  "40": {
     "values": [
       "token.delta"
     ],
     "kind": "string"
   },
-  "36": {
+  "41": {
     "fields": [
       [
         "run_id",
         "runId",
-        37,
+        42,
         true
       ],
       [
         "type",
         "type",
-        38,
+        43,
         true
       ]
     ],
     "kind": "object"
   },
-  "37": {
+  "42": {
     "kind": "string"
   },
-  "38": {
+  "43": {
     "values": [
       "run.completed"
     ],
     "kind": "string"
   },
-  "39": {
+  "44": {
     "fields": [
       [
         "message",
         "message",
-        40,
+        45,
         true
       ],
       [
         "type",
         "type",
-        41,
+        46,
         true
       ]
     ],
     "kind": "object"
   },
-  "40": {
+  "45": {
     "kind": "string"
   },
-  "41": {
+  "46": {
     "values": [
       "run.failed"
     ],
+    "kind": "string"
+  },
+  "47": {
+    "fields": [
+      [
+        "body",
+        "body",
+        48,
+        false
+      ],
+      [
+        "path",
+        "path",
+        51,
+        false
+      ]
+    ]
+  },
+  "48": {
+    "one": [
+      49
+    ]
+  },
+  "49": {
+    "fields": [
+      [
+        "prompt",
+        "prompt",
+        50,
+        true
+      ]
+    ],
+    "kind": "object"
+  },
+  "50": {
+    "kind": "string"
+  },
+  "51": {
+    "fields": [
+      [
+        "run_id",
+        "runId",
+        52,
+        false
+      ]
+    ]
+  },
+  "52": {
     "kind": "string"
   }
 };
@@ -186,6 +276,65 @@ export function decodeFields<T>(
   variant = "",
 ): T {
   return translate(channel, name, value, variant, false);
+}
+
+const inputs = new Map<string, number>([
+  [
+    "sse:stream_prompt",
+    47
+  ],
+  [
+    "sse:stream_run_events",
+    29
+  ]
+]);
+
+export function acceptsInput(operation: string): boolean {
+  return inputs.has(operation);
+}
+
+/** Spell the wire path of an input like the SDK. Returns `null` unless every
+ * union variant that knows the path agrees.
+ */
+export function inputPath(
+  operation: string,
+  wirePath: readonly (string | number)[],
+): (string | number)[] | null {
+  const path: (string | number)[] = [];
+  let nodes = variants([inputs.get(operation) ?? 0]);
+  for (const part of wirePath) {
+    const names = new Set<string | number>();
+    const children: number[] = [];
+    for (const node of nodes) {
+      const field = node.fields?.find(([wire]) => wire === part);
+      const child =
+        typeof part === "number"
+          ? (node.prefix?.[part] ?? node.items)
+          : field
+            ? field[2]
+            : node.dictionary;
+      if (child === undefined) continue;
+      names.add(field ? field[1] : part);
+      children.push(child);
+    }
+    if (names.size !== 1) return null;
+    path.push(...names);
+    nodes = variants(children);
+  }
+  return path;
+}
+
+function variants(indices: number[]): Shape[] {
+  const pending = new Set(indices);
+  const result: Shape[] = [];
+  for (const index of pending) {
+    const node = shapes[index];
+    if (!node) continue;
+    result.push(node);
+    for (const part of [...(node.all ?? []), ...(node.one ?? [])])
+      pending.add(part);
+  }
+  return result;
 }
 
 // Compared in order: matching literals only break ties between fitting variants.

@@ -61,6 +61,8 @@ _RESERVED = frozenset(
         "WebRtcError",
         "ValidationIssue",
         "IssueCode",
+        "InputIssue",
+        "ValidationProblem",
         "createClient",
         "problemFrom",
     }

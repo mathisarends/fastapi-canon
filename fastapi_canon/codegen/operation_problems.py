@@ -30,6 +30,16 @@ def operation_problems(
     return result
 
 
+def rejects_inputs(document: Document, operation: Document) -> bool:
+    response = resolve_ref(document, operation.get("responses", {}).get("422", {}))
+    for media, entry in response.get("content", {}).items():
+        for _, schema in http_problem_schemas(document, media, entry.get("schema", {})):
+            properties = resolve_ref(document, schema).get("properties", {})
+            if properties.get("code", {}).get("const") == "validation_error":
+                return True
+    return False
+
+
 def _http_variants(
     document: Document, operation: Document, *, stream: bool
 ) -> Iterator[str]:

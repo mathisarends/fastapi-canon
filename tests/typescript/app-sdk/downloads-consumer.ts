@@ -15,7 +15,7 @@ export async function save(
   await recordings.download.stream();
   // @ts-expect-error Only binary results stream.
   void recordings.title.stream;
-  const code: "recording_missing" | undefined =
+  const code: "recording_missing" | "validation_error" | undefined =
     recordings.download.problemFrom(undefined)?.code;
   void code;
   return await recordings.download({ recordingId: "one" }, { signal });

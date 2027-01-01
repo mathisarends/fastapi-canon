@@ -26,6 +26,7 @@ from tests.fixtures.app_sdk_bindings import app as rooms
 from tests.fixtures.app_sdk_empty import app as jobs, received
 from tests.fixtures.app_sdk_fields import app as projects
 from tests.fixtures.app_sdk_ids import app as tasks
+from tests.fixtures.app_sdk_inputs import app as input_app
 from tests.fixtures.app_sdk_problems import app as problem_app
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets, mixed
@@ -166,6 +167,24 @@ async def test_typescript_operation_problems_from_saved_contracts(
     async with asyncio.timeout(30), serve(problem_app) as base:
         runtime = await asyncio.to_thread(
             _node, tmp_path, "problems.mjs", base.replace("ws://", "http://")
+        )
+        assert runtime.returncode == 0, runtime.stderr
+
+
+async def test_typescript_problems_locate_rejected_inputs(tmp_path: Path) -> None:
+    config = _project(tmp_path)
+    config.write_text(
+        config.read_text(encoding="utf-8").replace(
+            "tests.fixtures.projects.app:create_app",
+            "tests.fixtures.app_sdk_inputs:app",
+        ),
+        encoding="utf-8",
+    )
+    generate(load_config(config))
+    _build(tmp_path, "inputs-consumer.ts")
+    async with asyncio.timeout(30), serve(input_app) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "inputs.mjs", base.replace("ws://", "http://")
         )
         assert runtime.returncode == 0, runtime.stderr
 
