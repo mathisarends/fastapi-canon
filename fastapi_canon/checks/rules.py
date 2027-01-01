@@ -266,7 +266,7 @@ _RULES = (
         "@router.get('/')\nasync def get() -> dict[str, str]: ...",
         "Annotate JSON results with a Pydantic model or a list of models, "
         "e.g. Job or list[Job].",
-        severity=Threshold.WARNING,
+        severity=Threshold.ERROR,
     ),
     Rule(
         "routing/prefer-requires",

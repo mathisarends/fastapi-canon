@@ -8,7 +8,8 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 With `routing` or `ALL` in `check structure`, annotate all Canon handler parameters.
 Replace untyped parameters and direct `Any` annotations with concrete types.
-For HTTP JSON handlers, return and annotate a [Pydantic model or a list of
+The `routing/pydantic-return-model` rule defaults to an error. For HTTP JSON
+handlers, return and annotate a [Pydantic model or a list of
 models](docs/25-structure.md#select-rules) such as `Job` or `list[Job]`, even with
 `response_model=`. For a missing resource, declare a 404 and raise the mapped
 exception instead of returning `None`.

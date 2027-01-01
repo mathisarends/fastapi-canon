@@ -351,7 +351,8 @@ def test_json_returns_require_a_pydantic_model(tmp_path: Path) -> None:
     )
     assert [item.line for item in report.diagnostics] == [8, 10, 12, 14, 16, 18, 20]
     assert report.diagnostics[-1].code == "routing/missing-return-annotation"
-    assert all(item.severity == "warning" for item in report.diagnostics)
+    assert report.diagnostics[-1].severity == "warning"
+    assert all(item.severity == "error" for item in report.diagnostics[:-1])
 
 
 @pytest.mark.parametrize(

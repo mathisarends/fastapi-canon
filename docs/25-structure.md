@@ -6,7 +6,7 @@ Structure checks are opt-in and never import the app.
 fastapi-canon rules
 fastapi-canon explain naming/router-name
 fastapi-canon check structure src --select naming/router-name --fail-on warning
-fastapi-canon check structure src --select routing --fail-on warning
+fastapi-canon check structure src --select routing
 fastapi-canon check structure src --select errors/prefer-error-preset --fail-on note
 fastapi-canon check structure src --select ALL --ignore layout/empty-layer
 ```
@@ -60,7 +60,7 @@ select = ["ALL"]
 | `routing/mcp-binding` | `mcp = router.mcp` and `@mcp.tool()` |
 | `routing/missing-parameter-annotation` | Type every parameter, including those with defaults. Avoid `Any`. |
 | `routing/missing-return-annotation` | Annotate results even with `response_model=`. Use `-> None` for empty responses. |
-| `routing/pydantic-return-model` | Return a concrete Pydantic model or a list of models for HTTP JSON. Files, streams and empty responses are exempt. |
+| `routing/pydantic-return-model` (error) | Return a concrete Pydantic model or list of models for HTTP JSON. Files, streams and empty responses are exempt. |
 | `redundancy/response-class` | `@router.get("/")` when `JSONResponse` is the default |
 | `redundancy/operation-id` | `@router.get("/", name="list")` for `jobs.list` on `Router(namespace="jobs")` |
 
