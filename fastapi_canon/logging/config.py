@@ -3,14 +3,15 @@ from __future__ import annotations
 import logging
 import re
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from math import isfinite
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Literal, get_args
+from typing import TYPE_CHECKING, Any, Literal, Self, get_args
 
 from pydantic import SecretBytes, SecretStr
 
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.references import FieldRef, ReadSetting, field_references
 from fastapi_canon.validation import is_positive_number
 
 from .exclusions import Handler, Reference, job_handlers, references
@@ -25,6 +26,7 @@ type _LoggerLevel = _Level | Literal["OFF"]
 type _Field = str | int | float | bool
 
 _LEVELS = get_args(_Level.__value__)
+_REFERABLE = ("level", "dependencies", "format", "stream")
 _LEVEL_NUMBERS = logging.getLevelNamesMapping()
 
 _RESERVED = frozenset(
@@ -161,6 +163,35 @@ class LoggingConfig:
         )
         object.__setattr__(self, "fields", _static_fields(self.fields))
 
+    @property
+    def referenced_settings(self) -> tuple[FieldRef, ...]:
+        return field_references(getattr(self, name) for name in _REFERABLE)
+
+    def with_settings(self, read: ReadSetting) -> Self:
+        config = self
+        for name in _REFERABLE:
+            option: object = getattr(self, name)
+            if not isinstance(option, FieldRef):
+                continue
+            value: Any = read(option)
+            try:
+                config = replace(config, **{name: value})
+            except FeatureConfigurationError:
+                raise FeatureConfigurationError(
+                    f"logging.{name} from {option.label} has an invalid value"
+                ) from None
+        return config
+
+
+def require_settings(config: LoggingConfig) -> None:
+    for name in _REFERABLE:
+        option: object = getattr(config, name)
+        if isinstance(option, FieldRef):
+            raise FeatureConfigurationError(
+                f"logging.{name} reads {option.label}. Pass this Logging to an "
+                "Application or Worker, which loads the settings first."
+            )
+
 
 def level_number(level: str) -> int:
     if level == "OFF":
@@ -193,10 +224,10 @@ def _validate_sections(redaction: object, requests: object, jobs: object) -> Non
         raise FeatureConfigurationError("logging.requests must be RequestLogging")
 
 
-def _validate_output(output: str, stream: str, *, exclusive: object) -> None:
-    if stream not in ("stdout", "stderr"):
+def _validate_output(output: object, stream: object, *, exclusive: object) -> None:
+    if not isinstance(stream, FieldRef) and stream not in ("stdout", "stderr"):
         raise FeatureConfigurationError("logging.stream must be stdout or stderr")
-    if output not in ("json", "console"):
+    if not isinstance(output, FieldRef) and output not in ("json", "console"):
         raise FeatureConfigurationError("logging.format must be json or console")
     if not isinstance(exclusive, bool):
         raise FeatureConfigurationError("logging.exclusive must be a bool")
@@ -206,7 +237,13 @@ def _levels(config: LoggingConfig) -> Mapping[str, _LoggerLevel]:
     if not isinstance(config.overrides, Mapping):
         raise FeatureConfigurationError("logging.overrides expects logger names")
     _names(tuple(config.overrides), "logging.overrides")
-    _validate_levels(level=config.level, dependencies=config.dependencies)
+    _validate_levels(
+        **{
+            name: level
+            for name in ("level", "dependencies")
+            if not isinstance(level := getattr(config, name), FieldRef)
+        }
+    )
     for override in config.overrides.values():
         if override not in (*_LEVELS, "OFF"):
             raise FeatureConfigurationError(f"Invalid logging level: {override!r}")

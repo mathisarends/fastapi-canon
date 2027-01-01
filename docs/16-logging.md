@@ -56,6 +56,7 @@ def connected(attempt: int) -> None:
 | Option on `Logging` | Effect |
 | --- | --- |
 | `level="DEBUG"` | Minimum for structlog and Canon. Default `INFO`. |
+| `level=ref(AppSettings).log_level` | Read `level`, `dependencies`, `format` or `stream` from [settings](05-composition.md#fail-fast-on-settings) |
 | `format="console"` | Compact output without `schema_version`. Trim event names. |
 | `dependencies="WARNING"` | Minimum for other loggers |
 | `overrides={"httpx": "INFO"}` | Minimum for a logger and descendants, or `"OFF"` |

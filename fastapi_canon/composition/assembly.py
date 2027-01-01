@@ -93,7 +93,7 @@ def apply_composition(
         process=Process(
             container,
             finalizers,
-            partial(logging_context, composition),
+            partial(logging_context, composition, container),
         ),
         before_features=(
             original_lifespan,
