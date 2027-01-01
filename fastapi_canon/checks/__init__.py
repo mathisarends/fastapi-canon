@@ -6,6 +6,7 @@ from .configuration import (
     GatePolicy,
     load_applications,
     load_database_target,
+    load_settings_export,
 )
 from .source import SourceIndex
 
@@ -39,5 +40,6 @@ __all__ = [
     "analyze_error_contracts",
     "load_applications",
     "load_database_target",
+    "load_settings_export",
     "read_components",
 ]

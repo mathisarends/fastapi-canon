@@ -17,6 +17,7 @@ class ProjectConfig:
     codegen: object
     checks: object
     database: object
+    settings: object
 
 
 def config_path() -> Path:
@@ -52,6 +53,7 @@ def read_configuration(path: Path) -> ProjectConfig:
         codegen=raw.get("codegen", {}),
         checks=raw.get("checks", {}),
         database=raw.get("database", {}),
+        settings=raw.get("settings", {}),
     )
 
 
@@ -70,9 +72,14 @@ def _has_canon_table(project: Path) -> bool:
 
 
 def configured_workers(config: ProjectConfig, *, path: Path) -> tuple[str, ...]:
-    workers = config.workers
-    if not isinstance(workers, list) or not all(
-        isinstance(item, str) and item.strip() for item in workers
+    return target_list(
+        config.workers, path=path, rule="workers must be an array of module:worker"
+    )
+
+
+def target_list(value: object, *, path: Path, rule: str) -> tuple[str, ...]:
+    if not isinstance(value, list) or not all(
+        isinstance(item, str) and item.strip() for item in value
     ):
-        raise ConfigurationError(f"{path}: workers must be an array of module:worker")
-    return tuple(workers)
+        raise ConfigurationError(f"{path}: {rule}")
+    return tuple(value)
