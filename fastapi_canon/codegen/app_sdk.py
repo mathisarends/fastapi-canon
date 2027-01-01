@@ -39,7 +39,7 @@ class AppSdkGenerator:
         }
     )
     settings: Mapping[str, frozenset[str]] = {
-        "typescript": _common | {"package-name"},
+        "typescript": _common | {"package-name", "tanstack-query"},
         "python": _common | {"package", "python-http-client", "unknown-fields"},
     }
 
@@ -55,6 +55,10 @@ class AppSdkGenerator:
             raise ConfigurationError(
                 f"Target {target.name} does not accept unknown_fields for "
                 f"{target.language} app-sdk clients"
+            )
+        if target.tanstack_query and "http" not in target.sdk_transports:
+            raise ConfigurationError(
+                f"Target {target.name} tanstack-query needs the http transport"
             )
         names = SdkOperations(target.operation_names)
         documents = require_discriminator_tags(

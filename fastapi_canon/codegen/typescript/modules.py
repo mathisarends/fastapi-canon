@@ -13,6 +13,7 @@ _CLIENT_TYPES = frozenset(
         "HttpOptions",
         "Parameters",
         "Promise",
+        "QueryHttpOptions",
         "Record",
         "Resource",
         "Response",
