@@ -4,9 +4,11 @@ import pytest
 
 from fastapi_canon.cli import main
 from tests.fixtures.settings_app import ServiceSettings
+from tests.fixtures.settings_defaults import RichSettings
 
 APP = "tests.fixtures.settings_app:application"
 WORKER = "tests.fixtures.settings_app:worker"
+DEFAULTS = "tests.fixtures.settings_defaults"
 
 
 def test_export_uses_declarations_only(
@@ -74,3 +76,57 @@ def test_template_round_trips_case_sensitive_names_and_aliases(
     monkeypatch.setenv("PrimaryPort", "invalid-number")
     assert main(["settings", "check", target]) == 1
     assert "PrimaryPort: int_parsing" in capsys.readouterr().err
+
+
+def test_export_shows_choices_kinds_and_defaults(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["settings", "export", f"{DEFAULTS}:simple"]) == 0
+    assert capsys.readouterr().out == (
+        "# AppSettings\n"
+        "# Optional | lax, strict\nMODE='lax'\n"
+        "# Optional | string\nREGION='eu'\n"
+        "# Optional | path\nDATA_DIR='data'\n"
+        "# Optional | url\nAPI_URL='https://example.com/'\n"
+        "# Optional | number\nTIMEOUT=10\n"
+        "# Optional | string\nREDIS_URL='redis://localhost:6379/0'\n"
+    )
+
+
+def test_exported_defaults_load_as_the_same_values(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["settings", "export", f"{DEFAULTS}:rich"]) == 0
+    template = capsys.readouterr().out
+    assert "# Optional | low, 'very high'\nLEVEL='very high'\n" in template
+    assert "# Optional | integer, auto\nRETRIES='auto'\n" in template
+    assert "LOGS='var/log'\n" in template
+    assert """ORIGINS='["a", "b"]'\n""" in template
+    assert """SERVER='{"hostName": "localhost"}'\n""" in template
+    assert "private-token" not in template
+    path = tmp_path / ".env"
+    path.write_text(template, encoding="utf-8", newline="\n")
+    settings = RichSettings(_env_file=path)
+    assert settings.model_fields_set == set(RichSettings.model_fields)
+    assert settings == RichSettings()
+
+
+def test_export_hides_private_and_unwritable_defaults(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["settings", "export", f"{DEFAULTS}:hidden"]) == 0
+    password = "# Default hidden: contains a password, use SecretStr\n"
+    assert capsys.readouterr().out == (
+        "# HiddenSettings\n"
+        f"# Optional | url\n{password}# DATABASE=\n"
+        f"# Optional | json\n{password}# REPLICAS=\n"
+        f"# Optional | string\n{password}# LEGACY=\n"
+        "# Optional | string\n# SALT=\n"
+        "# Optional | string\n"
+        '# Default, which dotenv would expand: "${HOME}/data"\n# TEMPLATE=\n'
+        "# Optional | json\n# SERVER=\n"
+        "# Optional | secret\n# TOKEN=\n"
+        "# Optional | path\n# INTERNAL=\n"
+        "# Optional | path\n# GENERATED=\n"
+        "# Optional | integer\n# MISSING=\n"
+    )

@@ -66,6 +66,11 @@ example `@gate(raises=[errors.LOGIN_UNAVAILABLE])`.
 - `check errors` accepts `requires=public`, so applications with public routes can pass
   `--require-complete`.
 
+### Fixed
+
+- `settings export` shows the defaults of enums, literals, paths, URLs, collections and
+  optional types, and lists the allowed values. URLs with a password stay hidden.
+
 ## 0.56.0 - 2027-01-01
 
 ### Breaking changes
