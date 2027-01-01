@@ -35,6 +35,7 @@ class OperationInfo:
     errors: tuple[ErrorInfo, ...] = ()
     include_in_schema: bool = True
     gates: tuple[str, ...] = ()
+    public: bool = False
 
     def __post_init__(self) -> None:
         _freeze_sequences(self, "methods", "dependencies", "errors", "gates")
@@ -47,6 +48,7 @@ class McpOperationInfo:
     name: str
     gates: tuple[str, ...] = ()
     errors: tuple[ErrorInfo, ...] = ()
+    public: bool = False
 
     def __post_init__(self) -> None:
         _freeze_sequences(self, "gates", "errors")
@@ -74,6 +76,7 @@ class McpMountInfo:
     feature_name: str
     namespace: str
     gates: tuple[str, ...] = ()
+    public: bool = False
 
     def __post_init__(self) -> None:
         _freeze_sequences(self, "gates")

@@ -4,6 +4,7 @@ from typing import TYPE_CHECKING
 from ._version import __version__
 
 if TYPE_CHECKING:
+    # smelt: ignore[architecture/forbidden-layer-dependency] -- the facade re-exports it
     from .composition import (
         Application,
         Background,
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
         check_app,
         inspect_app,
     )
+
+    # smelt: ignore[architecture/forbidden-layer-dependency] -- the facade re-exports it
     from .contracts.export import export_contracts
     from .error.error import Error
     from .references import ref

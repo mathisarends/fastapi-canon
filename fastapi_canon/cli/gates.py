@@ -6,12 +6,13 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from itertools import chain
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, NamedTuple
+from typing import TYPE_CHECKING, NamedTuple
 
 from fastapi import FastAPI
 
 from fastapi_canon.composition import inspect_app
 from fastapi_canon.composition.operations import (
+    APPLICATION,
     declared_endpoint,
     http_routes,
     websocket_routes,
@@ -25,16 +26,10 @@ from fastapi_canon.targets import relative_location
 if TYPE_CHECKING:
     from fastapi_canon.checks import GatePolicy
 
-type _Setting = Literal["public-operations", "public-mcp-operations"]
-type _Entry = tuple[_Setting, str]
-
 _CHECK = "composition.gates"
-_REPAIRS: dict[_Setting, str] = {
-    "public-operations": "Add requires= to the operation or its router",
-    "public-mcp-operations": (
-        "Add requires= to the operation, router or mount, pass Mcp(auth=...)"
-    ),
-}
+_SETTING = "public-operations"
+_ROUTER = "Add requires= to the operation or its router"
+_MCP = "Add requires= to the operation, router or mount, or pass Mcp(auth=...)"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -43,12 +38,14 @@ class ServedOperation:
     label: str
     feature: str
     protected: bool
-    setting: _Setting = "public-operations"
+    public: bool = False
+    listable: bool = False
+    repair: str = _ROUTER
     locations: tuple[str, ...] = ()
 
     @property
-    def entry(self) -> _Entry:
-        return self.setting, self.name
+    def undeclared(self) -> bool:
+        return not (self.protected or self.public)
 
 
 def served_operations(app: FastAPI, *, root: Path) -> Iterator[ServedOperation]:
@@ -63,7 +60,8 @@ def served_operations(app: FastAPI, *, root: Path) -> Iterator[ServedOperation]:
                 label=f"MCP mount {mount.namespace!r}",
                 feature=mount.feature_name,
                 protected=endpoint.authenticated or bool(mount.gates),
-                setting="public-mcp-operations",
+                public=mount.public,
+                repair=_MCP,
             )
     for feature in description.features:
         for operation in (*feature.operations, *feature.websocket_operations):
@@ -74,6 +72,8 @@ def served_operations(app: FastAPI, *, root: Path) -> Iterator[ServedOperation]:
                 label=f"Operation {name!r} ({methods} {operation.path})",
                 feature=feature.name,
                 protected=bool(operation.gates),
+                public=operation.public,
+                listable=feature.name == APPLICATION,
                 locations=locations.get(_Route(name, operation.path), ()),
             )
         for declared in feature.mcp_operations:
@@ -82,19 +82,17 @@ def served_operations(app: FastAPI, *, root: Path) -> Iterator[ServedOperation]:
                 label=f"MCP {declared.kind} {declared.name!r}",
                 feature=feature.name,
                 protected=authenticated or bool(declared.gates),
-                setting="public-mcp-operations",
+                public=declared.public,
+                repair=_MCP,
             )
 
 
 def check_gates(
     processes: Sequence[Sequence[ServedOperation]], policy: GatePolicy
 ) -> CheckReport:
-    listed: tuple[_Entry, ...] = (
-        *(("public-operations", name) for name in policy.public_operations),
-        *(("public-mcp-operations", name) for name in policy.public_mcp_operations),
-    )
+    listed = policy.public_operations
     issues = (
-        *chain.from_iterable(_unprotected(served, listed) for served in processes),
+        *chain.from_iterable(_undeclared(served, listed) for served in processes),
         *_stale(tuple(chain.from_iterable(processes)), listed),
     )
     return CheckReport(issues, (CheckResult(_CHECK, "failed" if issues else "passed"),))
@@ -106,19 +104,19 @@ def skipped_gates(report: CheckReport) -> CheckReport:
     return CheckReport((), (CheckResult(_CHECK, "skipped", reason),))
 
 
-def _unprotected(
-    served: Sequence[ServedOperation], listed: Sequence[_Entry]
+def _undeclared(
+    served: Sequence[ServedOperation], listed: Sequence[str]
 ) -> Iterator[CheckIssue]:
-    unprotected = [item for item in served if not item.protected]
-    matches = Counter(item.entry for item in unprotected)
-    for item in unprotected:
-        if item.entry not in listed:
+    undeclared = [item for item in served if item.undeclared]
+    matches = Counter(item.name for item in undeclared if item.listable)
+    for item in undeclared:
+        if not item.listable:
+            hint = f"{item.repair}. Use requires=public to open it."
+        elif item.name not in listed:
+            hint = f"{item.repair}, or list {item.name!r} under {_SETTING}."
+        elif matches[item.name] > 1:
             hint = (
-                f"{_REPAIRS[item.setting]}, or list {item.name!r} under {item.setting}."
-            )
-        elif matches[item.entry] > 1:
-            hint = (
-                f"{item.name!r} under {item.setting} matches {matches[item.entry]} "
+                f"{item.name!r} under {_SETTING} matches {matches[item.name]} "
                 "operations without a gate. Name them differently or add requires=."
             )
         else:
@@ -133,26 +131,30 @@ def _unprotected(
 
 
 def _stale(
-    served: Sequence[ServedOperation], listed: Sequence[_Entry]
+    served: Sequence[ServedOperation], listed: Sequence[str]
 ) -> Iterator[CheckIssue]:
-    public = {item.entry for item in served if not item.protected}
-    protected = {item.entry: item for item in served if item.protected}
-    for entry in listed:
-        if entry in public:
+    for name in listed:
+        named = [item for item in served if item.name == name]
+        if any(item.undeclared and item.listable for item in named):
             continue
-        setting, name = entry
-        item = protected.get(entry)
-        if item is None:
+        if not named:
             yield CheckIssue(
                 "canon.composition.E004",
-                f"{setting} lists {name!r}, which is not installed",
-                f"Correct {name!r} or remove it from {setting}.",
+                f"{_SETTING} lists {name!r}, which is not installed",
+                f"Correct {name!r} or remove it from {_SETTING}.",
             )
             continue
+        item = next((item for item in named if item.listable), named[0])
+        if item.protected:
+            reason = "is protected"
+        elif item.public:
+            reason = "declares requires=public"
+        else:
+            reason = "must declare access in code"
         yield CheckIssue(
             "canon.composition.E004",
-            f"{setting} lists {name!r}, but {item.label} is protected",
-            f"Remove {name!r} from {setting}.",
+            f"{_SETTING} lists {name!r}, but {item.label} {reason}",
+            f"Remove {name!r} from {_SETTING}.",
             feature_names=(item.feature,),
             locations=item.locations,
         )

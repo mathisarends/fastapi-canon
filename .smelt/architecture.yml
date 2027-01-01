@@ -1,0 +1,42 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.43.0/docs/schema/smelt.schema.json
+version: 6
+
+architecture:
+  layer_root: fastapi_canon
+  # Packages that are not listed belong to runtime, so a new one cannot import the layers above unnoticed.
+  layers:
+    runtime: []
+    composition: [runtime]
+    tools: [runtime, composition]
+  layer_modules:
+    runtime: [fastapi_canon]
+    composition: [fastapi_canon.composition, fastapi_canon.contracts, fastapi_canon.targets, fastapi_canon.testing]
+    tools: [fastapi_canon.checks, fastapi_canon.cli, fastapi_canon.codegen, fastapi_canon.sse.codegen,
+      fastapi_canon.websockets.codegen]
+  composition_root: [fastapi_canon.__main__, app, scripts]
+  third_party:
+    runtime: any
+    composition: any
+    tools: any
+    # Undocumented internals, each read in one module so that an upgrade breaks in one place.
+    fastapi_canon.dependency_graph: [fastapi.dependencies]
+    fastapi_canon.integrations.dishka: [dishka.dependency_source, dishka.entities, dishka.exception_base, dishka.registry]
+  # The test environment installs every extra, so an import that needs one goes unnoticed there.
+  optional_imports:
+    default_entries: [fastapi_canon.cli, fastapi_canon.contracts.export, fastapi_canon.sse.events,
+      fastapi_canon.targets, fastapi_canon.testing, fastapi_canon.websockets, fastapi_canon.websockets.runtime,
+      fastapi_canon.integrations.logging.requests, fastapi_canon.integrations.mcp,
+      fastapi_canon.integrations.opentelemetry, fastapi_canon.integrations.webrtc]
+    extras:
+      codegen: {imports: [jinja2, jsonschema, ruff]}
+      database: {imports: [sqlalchemy]}
+      logging: {imports: [structlog]}
+      mcp: {imports: [fastmcp, mcp, key_value], add_entries: [fastapi_canon.integrations.database.database]}
+      otel: {imports: [opentelemetry], add_entries: [fastapi_canon.integrations.database.database]}
+      server: {imports: [uvicorn]}
+      settings: {imports: [pydantic_settings]}
+  import_graph: {cycles: [modules]}
+
+rules:
+  architecture/import-cycle: on
+  meta/unused-allowance: on

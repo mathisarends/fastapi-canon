@@ -10,7 +10,7 @@ from fastapi_canon.errors import ConfigurationError
 from .gates import access_steps
 from .http import HttpRouter
 from .mcp_routes import McpOperation
-from .steps import GateStep
+from .steps import PUBLIC, GateStep
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -33,6 +33,9 @@ class McpGroup:
 
     def dependencies(self, operation: McpOperation) -> tuple[Depends, ...]:
         return tuple(step.dependency for step in self.steps(operation))
+
+    def public(self, operation: McpOperation) -> bool:
+        return PUBLIC in (*self.gates, *operation.gates)
 
 
 def declares_mcp(routers: Iterable[APIRouter]) -> bool:
