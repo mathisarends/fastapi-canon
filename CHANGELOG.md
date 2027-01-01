@@ -50,6 +50,10 @@ them, because unused entries fail `check structure`.
 operations without their own `requires=`. Add each reported exception to the gate, for
 example `@gate(raises=[errors.LOGIN_UNAVAILABLE])`.
 
+`settings export` now comments out [optional variables](docs/05-composition.md#fail-fast-on-settings).
+Export your template again. If you copy it to `.env`, uncomment the variables you want to
+set. Delete copied defaults from existing `.env` files to follow the defaults in code.
+
 ### Added
 
 - TypeScript app SDKs export `ProblemCode` and `IssueCode` as values and types. Use
@@ -68,6 +72,8 @@ example `@gate(raises=[errors.LOGIN_UNAVAILABLE])`.
   for a Pydantic model, and suggests `status_code=204` for handlers that return `None`.
 - `check errors` accepts `requires=public`, so applications with public routes can pass
   `--require-complete`.
+- `settings export` shows the defaults of enums, literals, paths, URLs, collections and
+  optional types, and lists the allowed values. URLs with a password stay hidden.
 
 ## 0.56.0 - 2027-01-01
 

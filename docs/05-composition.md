@@ -140,7 +140,7 @@ application = Application(features=[database])
 | --- | --- |
 | `application.check()` | Checks declarations without resolving providers |
 | App, worker or standalone container startup | Resolves settings and their dependencies before lifespans |
-| `settings export` | Prints a dotenv template or creates a new file. Secret and factory defaults stay hidden. |
+| `settings export` | Prints a dotenv template or creates a new file. Secrets, URL passwords and factory defaults stay hidden. |
 | `settings check` | Loads settings without starting jobs or lifespans |
 
 Target an `Application`, `Worker` or synchronous factory. Keep settings construction out of module imports.
@@ -156,9 +156,9 @@ fastapi-canon settings check app:application
 # Required | secret
 DATABASE_URL=
 # Optional | integer
-DATABASE_POOL_SIZE=10
+# DATABASE_POOL_SIZE=10
 # Optional | boolean
-DATABASE_ECHO=false
+# DATABASE_ECHO=false
 ```
 
 ## Middleware
