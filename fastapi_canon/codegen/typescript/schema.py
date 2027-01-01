@@ -110,7 +110,22 @@ class SchemaTypes:
             return {"anyOf": [node, {"type": "null"}]}
         if "x-canon-brand" in node:
             return self.model(self.brand(node), local=local)
-        if "properties" in node:
+        if "prefixItems" in node:
+            node.setdefault("minItems", 0)
+        if "additionalProperties" in node:
+            node.setdefault("type", "object")
+        constraints = [
+            key
+            for key in ("$ref", "const", "enum", "anyOf", "oneOf", "allOf")
+            if key in node
+        ]
+        if constraints:
+            nested = "properties" in node or "items" in node
+            typed = "type" in node and constraints[0] not in {"const", "enum"}
+            if len(constraints) > 1 or nested or typed:
+                parts: list[JsonValue] = [{key: node.pop(key)} for key in constraints]
+                return {"allOf": [*parts, node]}
+        if "properties" in node and not isinstance(node.get("type"), list):
             hidden = "writeOnly" if use == "output" else "readOnly"
             names = typescript_fields(
                 node["properties"], owner=node.get("title", "object")
@@ -124,22 +139,6 @@ class SchemaTypes:
             }
             if node.get("additionalProperties") is True and node["properties"]:
                 node["additionalProperties"] = {}
-        if "prefixItems" in node:
-            node.setdefault("minItems", 0)
-        if "additionalProperties" in node:
-            node.setdefault("type", "object")
-        constraints = [
-            key
-            for key in ("$ref", "const", "enum", "anyOf", "oneOf", "allOf")
-            if key in node
-        ]
-        if not constraints:
-            return node
-        nested = "properties" in node or "items" in node
-        typed = "type" in node and constraints[0] not in {"const", "enum"}
-        if len(constraints) > 1 or nested or typed:
-            parts: list[JsonValue] = [{key: node.pop(key)} for key in constraints]
-            return {"allOf": [*parts, node]}
         return node
 
     def brand(self, node: dict[str, Any]) -> str:

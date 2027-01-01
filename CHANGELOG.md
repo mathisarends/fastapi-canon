@@ -48,6 +48,17 @@ becomes `Router(namespace="admin")`. To keep a child's names, list it in
 below another namespace. Re-export contracts, regenerate clients and update names under
 `public-operations` and `public-mcp-operations`.
 
+Regenerate TypeScript clients. Use [camelCase](docs/concepts.md#contracts) for
+WebSocket model fields (`sessionId` for `session_id`) and each segment of `operation-names`
+(`projectTools.byId` for `project_tools.by_id`). Update imports from renamed
+namespaces and choose distinct aliases if names now collide. Keep existing wire names.
+
+Prefix TypeScript members matching `Object.prototype` methods with `_`, for
+example `_toString` for `to_string`.
+Use `pointXY` for `point_x_y` in nullable and combined schemas. Resolve nested
+`allOf` field collisions and use `operation-names` to rename root namespaces
+that shadow `createClient`, `problemFrom` or `isHttpError`.
+
 Regenerate TypeScript app SDKs and replace `problemCodes.projectMissing` with
 `ProblemCode.PROJECT_MISSING`. Rename
 generated models called `ProblemCode` or `IssueCode` with `model-names`. The `code` of a

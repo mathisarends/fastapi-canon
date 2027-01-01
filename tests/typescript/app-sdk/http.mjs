@@ -109,6 +109,7 @@ const server = createServer(async (req, res) => {
     "application/json; charset=utf-8",
     JSON.stringify({
       url: req.url,
+      coordinates: { point_x_y: "1,2" },
       id: req.headers["x-id"],
       accept: req.headers.accept,
       base: req.headers["x-app"],
@@ -163,6 +164,15 @@ try {
   assert.equal(echo.id, "a,b");
   assert.equal(echo.accept, "application/json");
   assert.equal(echo.base, "local");
+  assert.deepEqual(echo.coordinates, { pointXY: "1,2" });
+  const reserved = await api.wire.encode({
+    ...input,
+    proto: "p",
+    _toString: "s",
+  });
+  const query = new URL(reserved.url, baseUrl).searchParams;
+  assert.equal(query.get("__proto__"), "p");
+  assert.equal(query.get("to_string"), "s");
   assert.equal((await api.wire.shared()).base, "shared");
   await assert.rejects(
     api.wire.encode({ ...input, itemId: ".." }),

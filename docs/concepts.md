@@ -7,7 +7,10 @@ construct their services. Register features and integrations on an `Application`
 Canon checks the dependency graph before serving requests. Use `Inject[T]` to
 ask for a service by type.
 
-Included routers extend their parent's prefix and namespace.
+```python
+members = Router(namespace="members")
+projects = Router(namespace="projects", include=[members])  # projects.members.*
+```
 
 ## Access
 
@@ -37,8 +40,10 @@ work continues after a disconnect.
 ## Contracts
 
 Canon exports OpenAPI and OpenRPC from the same declarations that serve
-requests. Regenerate clients after contract changes. Use `generate --check --diff`
-in CI to detect stale output.
+requests. Regenerate clients after contract changes. Check for drift in CI
+with `generate --check --diff`.
+
+TypeScript clients use camelCase. Wire names and dictionary keys stay unchanged.
 
 ## Checks
 

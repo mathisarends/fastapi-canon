@@ -1,4 +1,3 @@
-import json
 import re
 from collections.abc import Iterable
 from itertools import chain
@@ -25,10 +24,6 @@ def route_key(route: RouteDecl | MessageStreamDecl) -> str:
 
 def api_file(node: NamespaceViewNode) -> str:
     return f"namespaces/{typescript_identifier(node.path[0])}.ts"
-
-
-def property_key(value: str) -> str:
-    return value if VALID_IDENTIFIER.fullmatch(value) else json.dumps(value)
 
 
 def api_class_name(path: tuple[str, ...]) -> str:

@@ -9,6 +9,9 @@ from fastapi_canon import Application, Error, Feature, Router
 class Member(BaseModel):
     member_id: int
     screen_name: str = Field(alias="screen-name")
+    avatar_url: str = Field(alias="avatarURL")
+    two_factor: bool = Field(alias="2fa_enabled")
+    label: str = Field(alias="to_string")
 
 
 class ProjectInfo(BaseModel):
