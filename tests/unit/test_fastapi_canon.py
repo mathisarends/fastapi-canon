@@ -25,6 +25,8 @@ APPLICATION_NAMES = {
     "Lease",
     "Lost",
     "ResponseHeaders",
+    "Resumable",
+    "Resume",
     "Router",
     "Scoped",
     "Service",

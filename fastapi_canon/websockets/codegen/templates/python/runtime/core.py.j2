@@ -232,7 +232,9 @@ class _AttemptFailure(Exception):
 
 
 def _valid_cursor(value: object) -> bool:
-    return isinstance(value, str) and bool(value) and all("!" <= c <= "~" for c in value)
+    return (
+        isinstance(value, str) and bool(value) and all("!" <= c <= "~" for c in value)
+    )
 
 
 class _StreamAck(BaseModel):
@@ -729,7 +731,9 @@ class WebSocketClientCore:
                         connection=route.connection,
                         result_adapter=TypeAdapter(_StreamAck),
                     ),
-                    payload if cursor is None else {**(payload or {}), "x-canon-after": cursor},
+                    payload
+                    if cursor is None
+                    else {**(payload or {}), "x-canon-after": cursor},
                     1,
                     str(uuid4()),
                     transport,
@@ -807,11 +811,17 @@ class WebSocketClientCore:
                     if "payload" not in values:
                         raise WebSocketTransportError("Stream message has no payload")
                     try:
-                        decoded = route.payload_adapter.validate_python(values["payload"])
+                        decoded = route.payload_adapter.validate_python(
+                            values["payload"]
+                        )
                         if resume is not False:
                             position = values.get("cursor")
-                            if not isinstance(position, str) or not _valid_cursor(position):
-                                raise WebSocketTransportError("Missing or invalid stream cursor")
+                            if not isinstance(position, str) or not _valid_cursor(
+                                position
+                            ):
+                                raise WebSocketTransportError(
+                                    "Missing or invalid stream cursor"
+                                )
                             cursor = position
                         yield decoded
                     except ValidationError as error:
