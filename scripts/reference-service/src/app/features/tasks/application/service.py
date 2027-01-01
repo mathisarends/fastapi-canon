@@ -1,7 +1,7 @@
 from uuid import UUID
 
-from app.application import CurrentUser
 from app.features.tasks.domain import Task, TaskRepository
+from app.platform.authentication.application import CurrentUser
 
 from .errors import TaskNotFound
 

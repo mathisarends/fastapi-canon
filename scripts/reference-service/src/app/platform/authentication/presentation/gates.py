@@ -3,8 +3,11 @@ from typing import Annotated
 from fastapi import Depends
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 
-from app.application import CurrentUser
-from app.authentication.application import AuthenticationFailed, TokenVerifier
+from app.platform.authentication.application import (
+    AuthenticationFailed,
+    CurrentUser,
+    TokenVerifier,
+)
 from fastapi_canon import Inject, authenticated
 
 from . import errors

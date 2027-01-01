@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Self
 from uuid import UUID
 
-from app.domain import Aggregate
+from app.platform.kernel.domain import Aggregate
 
 
 class Task(Aggregate):

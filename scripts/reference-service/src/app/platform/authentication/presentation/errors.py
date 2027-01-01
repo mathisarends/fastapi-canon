@@ -1,4 +1,4 @@
-from app.authentication.application import AuthenticationFailed
+from app.platform.authentication.application import AuthenticationFailed
 from fastapi_canon import Error
 
 AUTHENTICATION_REQUIRED = Error(

@@ -4,7 +4,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlmodel import col, select
 
 from app.features.tasks.domain import Task, TaskRepository
-from app.infrastructure.database import SqlRepository
+from app.platform.database.infrastructure import SqlRepository
 
 from .models import TaskModel
 

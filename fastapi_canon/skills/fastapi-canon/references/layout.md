@@ -7,8 +7,8 @@ them by responsibility under `application/services/`. Export services from
 `fastapi-canon explain naming/router-name` for rule guidance.
 
 Put technical code that several features build on into a slice under `platform/`
-beside `features/`, with the same layers and its own `feature.py`. Health probes
-belong there too.
+beside `features/`, with the same layers. Add `feature.py` when the slice registers
+providers or routers. Health probes belong there too.
 
 ```text
 app/
@@ -21,7 +21,14 @@ from app.platform.streams.application import Streams  # any use case
 from app.platform.database.infrastructure import EntityRow  # infrastructure only
 ```
 
-Never import a feature from a platform slice.
+Never import a feature from a platform slice. Keep only the composition root
+outside `features/` and `platform/`.
+
+- Declare the values that routes and use cases read in a plain model under
+  `application`. Bind the `Settings` subclass from `infrastructure` with
+  `-> AnyOf[EnvironmentSettings, Environment]` and inject `Environment`.
+- Import shared error mappings in the feature's `presentation/errors.py`, as in
+  `from app.platform.web.presentation import CONFLICT`, and use `errors.CONFLICT`.
 
 Keep business rules and services in plain Python. Bind their dependencies
 in a Dishka provider. `Application` builds one container for the app. Serve it with

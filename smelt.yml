@@ -50,9 +50,8 @@ architecture:
     cli: [generation]
     contracts: [composition]
     reference-domain: []
-    reference-application: []
-    authentication-application: [reference-application]
-    tasks-application: [reference-application, reference-domain]
+    authentication-application: []
+    tasks-application: [authentication-application, reference-domain]
     reference-settings: [settings]
     reference-infrastructure: [authentication-application, tasks-application, reference-settings]
     reference-presentation: [facade, authentication-application, tasks-application]
@@ -116,16 +115,18 @@ architecture:
       - fastapi_canon.codegen
       - fastapi_canon.sse.codegen
       - fastapi_canon.websockets.codegen
-    reference-domain: [app.domain, app.features.tasks.domain]
-    reference-application: [app.application]
-    authentication-application: [app.authentication.application]
+    reference-domain: [app.platform.kernel.domain, app.features.tasks.domain]
+    authentication-application: [app.platform.authentication.application]
     tasks-application: [app.features.tasks.application]
-    reference-settings: [app.settings, app.authentication.infrastructure.settings]
+    reference-settings: [app.settings, app.platform.authentication.infrastructure.settings]
     reference-infrastructure: [
-      app.infrastructure, app.authentication.infrastructure,
+      app.platform.database.infrastructure, app.platform.authentication.infrastructure,
       app.features.tasks.infrastructure,
     ]
-    reference-presentation: [app.presentation, app.authentication.presentation, app.features.tasks.presentation]
+    reference-presentation: [
+      app.platform.web.presentation, app.platform.health.presentation,
+      app.platform.authentication.presentation, app.features.tasks.presentation,
+    ]
     reference-composition:
       - app
   third_party:
@@ -280,8 +281,8 @@ overrides:
     match: app
     style:
       bases:
-        pydantic.BaseModel: app.presentation.schema.Schema
-        sqlmodel.SQLModel: app.infrastructure.database.models.DatabaseModel
+        pydantic.BaseModel: app.platform.web.presentation.schemas.Schema
+        sqlmodel.SQLModel: app.platform.database.infrastructure.models.DatabaseModel
   generation-values:
     match: fastapi_canon.codegen
     style:

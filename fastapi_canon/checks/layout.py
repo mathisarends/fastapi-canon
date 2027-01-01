@@ -2,7 +2,7 @@ import ast
 from collections.abc import Iterator, Sequence
 from pathlib import Path
 
-from .inventory import Declaration, Module, Problem
+from .inventory import Declaration, Module, Problem, in_platform
 from .policy import Policy
 from .syntax import is_docstring
 
@@ -50,7 +50,8 @@ def check_packages(modules: Sequence[Module], policy: Policy) -> Iterator[Proble
             declarations.extend(
                 item for item in module.declarations if item.kind == "feature"
             )
-        if len(declarations) != 1:
+        shared = in_platform(feature, policy) and not declarations
+        if len(declarations) != 1 and not shared:
             yield Problem(
                 "layout/feature-declaration",
                 folder / "feature.py",

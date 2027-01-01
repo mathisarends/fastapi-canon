@@ -2,7 +2,7 @@ from uuid import UUID
 
 from sqlmodel import Field
 
-from app.infrastructure.database import DatabaseModel
+from app.platform.database.infrastructure import DatabaseModel
 
 
 class TaskModel(DatabaseModel, table=True):

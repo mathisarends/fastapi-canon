@@ -3,7 +3,7 @@ from uuid import UUID
 
 from pydantic import Field
 
-from app.presentation import Schema
+from app.platform.web.presentation import Schema
 
 
 class CreateTaskRequest(Schema):
