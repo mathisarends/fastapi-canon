@@ -74,8 +74,11 @@ def main(arguments: Sequence[str]) -> int:
 async def _run(composition: CompositionConfig, *, check: bool) -> str:
     if check:
         async with standalone_container(composition) as container:
-            count = len(tuple(settings_keys(container)))
-            return f"Validated {count} settings bindings.\n"
+            names = [key.type_hint.__name__ for key in settings_keys(container)]
+            if not names:
+                return "Validated 0 settings bindings.\n"
+            listed = "".join(f"  {name}\n" for name in names)
+            return f"Validated {len(names)} settings bindings:\n{listed}"
     finalizers = integration_finalizers(composition)
     prepared = None
     try:
