@@ -1,4 +1,5 @@
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
+from itertools import chain
 from typing import NamedTuple
 
 from dishka import DependencyKey, Scope
@@ -86,19 +87,15 @@ def check_errors(
 
 
 def check_authentication(context: IntegrationContext, path: str) -> None:
-    root = context.root_router
-    gates = gate_names(root.dependencies) if root is not None else ()
-    if gates:
+    for owner, gates, features in _bypassed_gates(context):
         context.report(
             CheckIssue(
                 "canon.mcp.W001",
-                f"The root router requires {', '.join(gates)}, but the MCP endpoint "
+                f"{owner} requires {', '.join(gates)}, but the MCP endpoint "
                 f"at {path} has no authentication",
                 "Pass Mcp(auth=...) or Mcp(auth_factory=...).",
                 severity="warning",
-                feature_names=tuple(
-                    dict.fromkeys(feature for feature, _ in context.parts)
-                ),
+                feature_names=features,
                 locations=(f"MCP {path}",),
             )
         )
@@ -123,6 +120,33 @@ class _Owner(NamedTuple):
 class _Namespace(NamedTuple):
     feature: str
     name: str
+
+
+class _BypassedGates(NamedTuple):
+    owner: str
+    gates: tuple[str, ...]
+    features: tuple[str, ...]
+
+
+def _bypassed_gates(context: IntegrationContext) -> Iterator[_BypassedGates]:
+    mounting = tuple(dict.fromkeys(feature for feature, _ in context.parts))
+    root = context.root_router
+    shared = gate_names(root.dependencies) if root is not None else ()
+    if shared:
+        yield _BypassedGates("The root router", shared, mounting)
+    elif context.application_gates:
+        yield _BypassedGates("The application", context.application_gates, mounting)
+    else:
+        for feature in mounting:
+            routers = (
+                router for name, router in context.feature_routers if name == feature
+            )
+            gates = gate_names(
+                chain.from_iterable(router.dependencies for router in routers)
+            )
+            if gates:
+                owner = f"A router of feature {feature!r}"
+                yield _BypassedGates(owner, gates, (feature,))
 
 
 def _check_namespace(

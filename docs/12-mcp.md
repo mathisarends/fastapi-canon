@@ -144,7 +144,7 @@ options = Mcp(auth_factory=PortfolioVerifier)
 ```
 
 Include the mount path in the OAuth `base_url`, such as `https://example.org/api/mcp`. Mounted
-servers bypass router gates, so protect their endpoint (`canon.mcp.W001`).
+servers bypass every gate, so protect their endpoint (`canon.mcp.W001`).
 
 ## Errors
 
