@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { createClient, problemFrom } from "@example/api";
 
 const baseUrl = process.argv[2];
-const member = { memberId: 5, screenName: "Jane" };
+const member = {
+  memberId: 5,
+  screenName: "Jane",
+  avatarUrl: "/jane.png",
+  _2faEnabled: false,
+  _toString: "Jane #5",
+};
 const input = {
   projectId: 42,
   größe: 24,
@@ -34,11 +40,14 @@ for (const body of bodies) {
   assert.deepEqual(body.by_name.external_key, {
     member_id: 5,
     "screen-name": "Jane",
+    avatarURL: "/jane.png",
+    "2fa_enabled": false,
+    to_string: "Jane #5",
   });
   assert.equal(body.extra_labels.member_id, "keep me");
 }
 assert.equal(bodies.length, 2);
-assert.deepEqual(await api.projects.mirror(input), expected);
+assert.deepEqual(await api.projects.memberTools.mirrorInfo(input), expected);
 await using changes = await api.projects.changes(input);
 assert.deepEqual((await changes.next()).value, expected);
 assert.equal(
@@ -54,7 +63,7 @@ const gone = { ...input, projectId: 0 };
 for (const call of [
   () => api.projects.save({ body: gone }),
   () => Array.fromAsync(api.projects.events({ body: gone })),
-  () => api.projects.mirror(gone),
+  () => api.projects.memberTools.mirrorInfo(gone),
 ]) {
   await assert.rejects(call, (error) => {
     const problem = problemFrom(error, "project_gone");

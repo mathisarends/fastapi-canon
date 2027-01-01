@@ -32,8 +32,6 @@ An SSE client distinguishes completion (`canon.complete`), failure (`canon.probl
 and a lost connection without either event. The application decides whether
 work continues after a disconnect.
 
-Resume SSE GET and WebSocket streams from stored entries:
-
 ```python
 from fastapi_canon import Inject, Resumable, Resume
 
@@ -43,6 +41,7 @@ async def log(
     run_id: str, resume: Inject[Resume], runs: Inject[Runs]
 ) -> AsyncIterator[Resumable[RunEvent]]:
     # Replay entries after the cursor, then follow live ones without a gap.
+    # WebSocket streams on router.ws.stream work the same way.
     async for entry in runs.follow(run_id, after=resume.after):
         yield Resumable(entry.event, cursor=entry.position)
 
@@ -55,8 +54,10 @@ async for entry in client.runs.log(run_id="demo", resume=True):
 ## Contracts
 
 Canon exports OpenAPI and OpenRPC from the same declarations that serve
-requests. Regenerate clients after contract changes. Use `generate --check --diff`
-in CI to detect stale output.
+requests. Regenerate clients after contract changes. Check for drift in CI
+with `generate --check --diff`.
+
+TypeScript clients use camelCase. Wire names and dictionary keys stay unchanged.
 
 ## Checks
 

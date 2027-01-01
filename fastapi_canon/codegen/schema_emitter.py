@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 import json
 import re
 from collections.abc import Callable, Mapping, Sequence
@@ -27,6 +28,8 @@ def schema_description(schema: Any) -> str | None:
 
 
 def property_name(name: str) -> str:
+    if name == "__proto__":
+        return '["__proto__"]'
     return name if _IDENTIFIER.fullmatch(name) else json.dumps(name)
 
 
@@ -48,7 +51,7 @@ class SchemaEmitter:
         names: Mapping[str, str],
         prefix: str = "",
         *,
-        error: type[ValueError] = ValueError,
+        error: builtins.type[ValueError] = ValueError,
         reference: Callable[[str], str] | None = None,
         project: Callable[[dict[str, Any]], dict[str, Any] | str] | None = None,
         binary: bool = False,

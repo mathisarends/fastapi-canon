@@ -109,6 +109,10 @@ def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
     ]
     for route in (*deployed["methods"], *deployed["x-canon-streams"]):
         route["servers"] = [{"name": "primary"}]
+    primary: dict[str, Any] = deployed["servers"][0]
+    primary["url"] += "/{constructor}/{__proto__}"
+    primary["variables"]["constructor"] = {"default": "first"}
+    primary["variables"]["__proto__"] = {"default": "second"}
     write_typescript_runtime(deployed, tmp_path / "sdk", TypeScriptClientOptions())
     render_python_runtime(deployed, PythonClientOptions(package="client"))
     (tmp_path / "package.json").write_text('{"type":"commonjs"}', encoding="utf-8")
@@ -146,6 +150,7 @@ def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
         "  resolved: Object.fromEntries(\n"
         '    resolveEndpoints({project_id: "42"}).map(e => [e.connection, e.url])),\n'
         '  keyword: endpoints.delete({projectId: "7"}).url,\n'
+        '  reserved: endpoints.primary({_constructor: "a", proto: "b"}).url,\n'
         "  publicName: connections.projectSession.name,\n"
         '  helperName: endpoints.projectSession({projectId: "42"}).connection,\n'
         "}));\n",
@@ -161,13 +166,14 @@ def test_typescript_resolves_wire_connection_names_and_preserves_public_helpers(
     assert result.returncode == 0, result.stdout + result.stderr
     assert json.loads(result.stdout) == {
         "resolved": {
-            "primary": "wss://example.test/ws/42/primary",
+            "primary": "wss://example.test/ws/42/primary/first/second",
             "project_session": "wss://example.test/ws/42/project_session",
             "task-session": "wss://example.test/ws/42/task-session",
             "delete": "wss://example.test/ws/42/delete",
             "websocket_projects_project_id_session": "wss://example.test/ws/42/websocket_projects_project_id_session",
         },
         "keyword": "wss://example.test/ws/7/delete",
+        "reserved": "wss://example.test/ws/42/primary/a/b",
         "publicName": "project_session",
         "helperName": "project_session",
     }

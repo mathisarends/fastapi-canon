@@ -6,7 +6,7 @@ from textwrap import dedent
 from typing import Annotated, Literal
 
 import pytest
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from fastapi_canon import Error, Inject, Resumable, Resume, Router
 from fastapi_canon.websockets.codegen import TypeScriptClientOptions
@@ -14,14 +14,13 @@ from fastapi_canon.websockets.definition import ServiceDefinition
 from tests.fixtures.contracts import contract_of
 from tests.fixtures.websocket_calls import group_of
 from tests.fixtures.websocket_runtime import write_typescript_runtime
-from tests.fixtures.websockets import CamelModel
 
 
-class SessionParams(CamelModel):
+class SessionParams(BaseModel):
     session_id: str
 
 
-class SessionEvent(CamelModel):
+class SessionEvent(BaseModel):
     value: str
 
 
@@ -86,7 +85,7 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
             const transport = {
               async request(method: string, params?: object): Promise<unknown> {
                 if (method === "session.events.open") {
-                  if (JSON.stringify(params) !== '{"sessionId":"abc"}')
+                  if (JSON.stringify(params) !== '{"session_id":"abc"}')
                     throw new Error("wrong params");
                   setTimeout(() => notify?.({
                     method: "session.events",
@@ -135,7 +134,7 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
                             type: "urn:fastapi-canon:problem/session_missing",
                             title: "Session missing",
                             code: "session_missing",
-                            sessionId: "abc",
+                            session_id: "abc",
                           },
                         },
                       },
@@ -339,11 +338,11 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
     assert behavior.returncode == 0, behavior.stdout + behavior.stderr
 
 
-class Snapshot(CamelModel):
+class Snapshot(BaseModel):
     type: Literal["snapshot"] = "snapshot"
 
 
-class LampChanged(CamelModel):
+class LampChanged(BaseModel):
     type: Literal["lamp.changed"] = "lamp.changed"
     lamp_id: str
 
@@ -387,7 +386,7 @@ def test_generated_typescript_streams_keep_the_name_of_a_union(tmp_path: Path) -
                   method: "home.watch",
                   params: {
                     streamId: "1",
-                    payload: { type: "lamp.changed", lampId: "desk" },
+                    payload: { type: "lamp.changed", lamp_id: "desk" },
                   },
                 }), 0);
                 return { streamId: "1" };

@@ -3,6 +3,7 @@ from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 
 from fastapi_canon.codegen import schema_name, typescript_identifier
+from fastapi_canon.codegen.schema_emitter import property_name
 from fastapi_canon.websockets.codegen.ir import (
     BinaryStreamDecl,
     EnumLiteralType,
@@ -20,7 +21,6 @@ from fastapi_canon.websockets.codegen.ir import (
     call_inputs,
 )
 
-from .naming import property_key
 from .syntax import TS_WIDTH
 
 
@@ -164,7 +164,7 @@ def bound_socket(socket: SocketDecl) -> str:
     assert socket.client_message is not None
     incoming = ts_type(socket.server_message, _socket_model)
     outgoing = ts_type(socket.client_message, _socket_model)
-    prefix = f"  {property_key(socket.name)}: Socket<"
+    prefix = f"  {property_name(socket.name)}: Socket<"
     inline = f"{prefix}{incoming}, {outgoing}>;"
     if len(inline) <= TS_WIDTH:
         return inline
@@ -231,7 +231,7 @@ def _socket_endpoint(
         args = "".join(f"{indent}  {arg},\n" for arg in head)
         return f"{indent}{function}(\n{args}{indent}),"
     fields = [
-        f"{property_key(variable.name)}: {input_value(variable.name)},"
+        f"{property_name(variable.name)}: {input_value(variable.name)},"
         for variable in stream.call_variables
     ]
     hugged = f"{indent}{function}({', '.join(head)}, {{"
@@ -257,7 +257,7 @@ def _queried_endpoint(
             continue
         lines.append(f"{indent}  {{")
         lines.extend(
-            f"{indent}    {property_key(name)}: {input_value(name)}," for name in names
+            f"{indent}    {property_name(name)}: {input_value(name)}," for name in names
         )
         lines.append(f"{indent}  }},")
     return "\n".join((*lines, f"{indent}),"))
