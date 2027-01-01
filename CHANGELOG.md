@@ -39,6 +39,9 @@ reported exceptions and add missing declarations to `raises=`.
 If you override `SourceIndex.environment`, accept and forward the optional
 `type_arguments` keyword.
 
+Rerun `fastapi-canon check errors`. More operations are now analyzed completely: add
+missing errors to `raises=`, remove unused ones and delete stale reviewed entries.
+
 With `ALL` in `check structure`, install `fastapi-canon[settings]` and replace
 `pydantic_settings.BaseSettings` with `fastapi_canon.integrations.settings.Settings`
 as the base for application settings. Keep existing `SettingsConfigDict` options.
@@ -93,6 +96,11 @@ To alert on unhandled exceptions by level, watch `uvicorn.error` and
 - Fail `check composition` when an operation has no gate with
   [`require-gates = true`](docs/23-checks-and-diagnostics.md#require-access-gates).
   List intentional exceptions under `public-operations` and `public-mcp-operations`.
+
+### Fixed
+
+- `check errors` no longer marks operations as incomplete because of dynamic
+  declarations in unrelated modules. Large projects finish in about half the time.
 
 ## 0.55.0 - 2026-12-31
 

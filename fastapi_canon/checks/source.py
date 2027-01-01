@@ -14,6 +14,7 @@ from fastapi_canon.errors import ConfigurationError
 
 from .declarations import (
     CallableSignature,
+    ClassHierarchy,
     GenericAlias,
     ProviderAlias,
     ProviderBinding,
@@ -491,6 +492,8 @@ class SourceIndex:
         self._members: dict[str, list[str]] | None = None
         self._keys: dict[ast.expr, str] = {}
         self._mros: dict[str, tuple[tuple[str, ...] | None, frozenset[str]]] = {}
+        self._hierarchy: ClassHierarchy | None = None
+        self._implementers: dict[str, tuple[list[str], frozenset[str]]] = {}
         self._trees: dict[str, ast.Module] = {}
         self._syntax: dict[str, ParsedModule] = {}
         self._mounts_indexed = False
@@ -613,6 +616,15 @@ class SourceIndex:
     def reset_usage(self, modules: set[str]) -> None:
         self._touched = set(modules)
 
+    def implementers(self, port: str) -> list[str]:
+        if port not in self._implementers:
+            with self.track_usage():
+                found = self._find_implementers(port)
+                self._implementers[port] = found, frozenset(self._touched)
+        names, modules = self._implementers[port]
+        self.record_usage(modules)
+        return list(names)
+
     def record_usage(self, modules: frozenset[str]) -> None:
         self._touched.update(modules)
 
@@ -657,6 +669,15 @@ class SourceIndex:
             yield
         finally:
             previous.update(self._touched)
+            self._touched = previous
+
+    @contextmanager
+    def _untracked(self) -> Iterator[None]:
+        previous = self._touched
+        self._touched = set()
+        try:
+            yield
+        finally:
             self._touched = previous
 
     @classmethod
@@ -1725,9 +1746,8 @@ class SourceIndex:
 
     def implementations(self, port: str) -> tuple[str | None, ...]:
         if self._ports is None:
-            previous = self._touched
             self._ports = {}
-            try:
+            with self._untracked():
                 for definition in list(self._definitions.values()):
                     if (
                         isinstance(definition.node, ast.ClassDef)
@@ -1735,8 +1755,6 @@ class SourceIndex:
                         and self._provider(definition.name)
                     ):
                         self._bind(definition.module, definition.node)
-            finally:
-                self._touched = previous
         return self._bound(self._ports, port, frozenset())
 
     def injected_argument(
@@ -1767,10 +1785,8 @@ class SourceIndex:
         self, port: str, seen: frozenset[str] = frozenset()
     ) -> list[ValueSource] | None:
         if self._provided_values is None:
-            previous = self._touched
-            self._touched = set()
             self._provided_values = {}
-            try:
+            with self._untracked():
                 for definition in list(self._definitions.values()):
                     if (
                         isinstance(definition.node, ast.ClassDef)
@@ -1778,8 +1794,6 @@ class SourceIndex:
                         and self._provider(definition.name)
                     ):
                         self._index_provided(definition)
-            finally:
-                self._touched = previous
         aliases = self._provider_aliases.get(port, [])
         values = self._provided_values.get(port, [] if aliases else None)
         if values is None:
@@ -1978,7 +1992,7 @@ class SourceIndex:
             node = node.value
         return self.resolve(node, module)
 
-    def implementers(self, port: str) -> list[str]:
+    def _find_implementers(self, port: str) -> list[str]:
         result = self.subclasses(port)
         definition = self._definitions.get(port)
         if definition is None or not isinstance(definition.node, ast.ClassDef):
@@ -1999,11 +2013,11 @@ class SourceIndex:
         ]
         if not required:
             return result
-        for name, candidate in self._definitions.items():
-            if name == port or name in result:
+        known = {port, *result}
+        for name in self._class_hierarchy().classes:
+            if name in known:
                 continue
-            if not isinstance(candidate.node, ast.ClassDef):
-                continue
+            candidate = self._definitions[name]
             with self.track_usage():
                 if all(
                     self._implements_member(candidate, member) for member in required
@@ -2044,16 +2058,22 @@ class SourceIndex:
         )
 
     def subclasses(self, owner: str) -> list[str]:
-        return [
-            name
-            for name, definition in self._definitions.items()
-            if name != owner and self._derives(definition, owner)
-        ]
+        hierarchy = self._class_hierarchy()
+        names = hierarchy.subclasses.get(owner, [])
+        for name in (*names, *hierarchy.unresolved):
+            self.mro(name)
+        return list(names)
 
-    def _derives(self, definition: SourceDefinition, owner: str) -> bool:
-        return isinstance(definition.node, ast.ClassDef) and owner in (
-            self.mro(definition.name) or ()
-        )
+    def _class_hierarchy(self) -> ClassHierarchy:
+        if self._hierarchy is None:
+            with self._untracked():
+                orders = {
+                    name: self.mro(name)
+                    for name, definition in self._definitions.items()
+                    if isinstance(definition.node, ast.ClassDef)
+                }
+                self._hierarchy = ClassHierarchy.of(orders)
+        return self._hierarchy
 
     def http_connection(
         self, definition: SourceDefinition, node: ast.Call, argument: ast.expr
@@ -2196,12 +2216,8 @@ class SourceIndex:
 
     def _construction_index(self) -> _Constructions:
         if self._constructions is None:
-            previous = self._touched
-            self._touched = set()
-            try:
+            with self._untracked():
                 self._constructions = self._index_constructions()
-            finally:
-                self._touched = previous
         return self._constructions
 
     def _index_constructions(self) -> _Constructions:  # noqa: C901 -- visits every definition kind
@@ -3165,9 +3181,8 @@ class SourceIndex:
 
     def _member_owners(self) -> dict[str, list[str]]:
         if self._members is None:
-            previous = self._touched
             members: dict[str, list[str]] = {}
-            try:
+            with self._untracked():
                 for definition in list(self._definitions.values()):
                     if definition.owner:
                         members.setdefault(definition.node.name, []).append(
@@ -3178,8 +3193,6 @@ class SourceIndex:
                             members.setdefault(attribute, []).append(
                                 f"{definition.name}.{attribute}"
                             )
-            finally:
-                self._touched = previous
             self._members = {
                 name: list(dict.fromkeys(owners)) for name, owners in members.items()
             }
