@@ -6,13 +6,37 @@ import pytest
 from fastapi_canon.checks.policy import Policy
 from fastapi_canon.checks.structure import Finding, analyze_structure
 
+_STREAMS = {
+    "platform/streams/application/ports.py": "class Streams: pass",
+    "platform/streams/application/__init__.py": """
+        from .ports import Streams
+        __all__ = ["Streams"]
+    """,
+    "platform/streams/infrastructure/redis.py": """
+        from ..application import Streams
+        class RedisStreams(Streams): pass
+    """,
+    "platform/streams/infrastructure/__init__.py": """
+        from .redis import RedisStreams
+        __all__ = ["RedisStreams"]
+    """,
+}
+
 
 def _check(root: Path, files: dict[str, str], *rules: str) -> tuple[Finding, ...]:
+    return _check_app(
+        root, {f"features/{name}": body for name, body in files.items()}, *rules
+    )
+
+
+def _check_app(
+    root: Path, files: dict[str, str], *rules: str, platform: tuple[str, ...] = ()
+) -> tuple[Finding, ...]:
     for name, body in files.items():
-        path = root / "app/features" / name
+        path = root / "app" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(dedent(body), encoding="utf-8")
-    policy = Policy((root,))
+    policy = Policy((root,), platform=platform)
     return analyze_structure(
         policy, policy.enabled(rules or ("architecture",)), root
     ).diagnostics
@@ -165,5 +189,107 @@ def test_public_presentation_mappings_can_be_shared(tmp_path: Path) -> None:
         },
         "architecture",
         "errors/mapping-namespace",
+    )
+    assert issues == ()
+
+
+def test_features_depend_on_ports_of_platform_slices(tmp_path: Path) -> None:
+    adapter = "from app.platform.streams.infrastructure.redis import RedisStreams"
+    issues = _check_app(
+        tmp_path,
+        {
+            **_STREAMS,
+            "features/decks/application/add_track.py": """
+                from app.platform.streams.application import Streams
+            """,
+            "features/decks/application/shortcut.py": adapter,
+        },
+    )
+    assert [(issue.path, issue.code) for issue in issues] == [
+        ("app/features/decks/application/shortcut.py", code)
+        for code in ("architecture/cross-feature-import", "architecture/layer-import")
+    ]
+
+
+def test_infrastructure_shares_exports_of_platform_infrastructure(
+    tmp_path: Path,
+) -> None:
+    shared = "from app.platform.streams.infrastructure import RedisStreams"
+    files = {**_STREAMS, "features/decks/infrastructure/events.py": shared}
+    assert _check_app(tmp_path, files) == ()
+    files["features/decks/application/add_track.py"] = shared
+    (issue,) = _check_app(tmp_path, files)
+    assert issue.path == "app/features/decks/application/add_track.py"
+    assert issue.code == "architecture/layer-import"
+
+
+def test_platform_slices_stay_independent_of_features(tmp_path: Path) -> None:
+    (issue,) = _check_app(
+        tmp_path,
+        {
+            "features/decks/domain/entities.py": "class Deck: pass",
+            "features/decks/domain/__init__.py": """
+                from .entities import Deck
+                __all__ = ["Deck"]
+            """,
+            "platform/streams/infrastructure/redis.py": """
+                from app.features.decks.domain import Deck
+            """,
+        },
+    )
+    assert issue.path == "app/platform/streams/infrastructure/redis.py"
+    assert issue.code == "architecture/platform-import"
+    assert issue.severity == "error"
+
+
+@pytest.mark.parametrize(
+    "package", ["integrations.platform.aws", "features.decks.infrastructure.platform"]
+)
+def test_only_platform_beside_features_holds_slices(
+    tmp_path: Path, package: str
+) -> None:
+    issues = _check_app(
+        tmp_path,
+        {
+            f"{package.replace('.', '/')}/client.py": "class Client: pass",
+            "features/decks/infrastructure/store.py": f"""
+                from app.{package}.client import Client
+            """,
+        },
+        "architecture",
+        "layout/feature-root",
+        "layout/feature-layers",
+    )
+    assert issues == ()
+
+
+def test_configured_packages_hold_platform_slices(tmp_path: Path) -> None:
+    issues = _check_app(
+        tmp_path,
+        {
+            "shared/streams/infrastructure/redis.py": "class RedisStreams: pass",
+            "features/decks/application/add_track.py": """
+                from app.shared.streams.infrastructure.redis import RedisStreams
+            """,
+        },
+        platform=("app.shared",),
+    )
+    assert {issue.code for issue in issues} == {
+        "architecture/cross-feature-import",
+        "architecture/layer-import",
+    }
+
+
+def test_platform_slices_import_libraries_with_feature_packages(
+    tmp_path: Path,
+) -> None:
+    issues = _check_app(
+        tmp_path,
+        {
+            "features/decks/domain/entities.py": "class Deck: pass",
+            "platform/streams/infrastructure/hub.py": """
+                from datasets.features.features import Value
+            """,
+        },
     )
     assert issues == ()

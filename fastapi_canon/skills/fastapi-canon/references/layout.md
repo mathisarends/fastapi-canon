@@ -6,6 +6,23 @@ them by responsibility under `application/services/`. Export services from
 `application/__init__.py`. Run `fastapi-canon check structure` and
 `fastapi-canon explain naming/router-name` for rule guidance.
 
+Put technical code that several features build on into a slice under `platform/`
+beside `features/`, with the same layers and its own `feature.py`. Health probes
+belong there too.
+
+```text
+app/
+  features/decks/     what users call
+  platform/streams/   feature.py, application/ports.py, infrastructure/redis.py
+```
+
+```python
+from app.platform.streams.application import Streams  # any use case
+from app.platform.database.infrastructure import EntityRow  # infrastructure only
+```
+
+Never import a feature from a platform slice.
+
 Keep business rules and services in plain Python. Bind their dependencies
 in a Dishka provider. `Application` builds one container for the app. Serve it with
 `fastapi-canon serve --app module:app`.

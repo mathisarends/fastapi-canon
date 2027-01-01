@@ -216,7 +216,15 @@ _RULES = (
         "architecture/cross-feature-import",
         "from app.features.users.infrastructure.repository import SqlUsers",
         "Import a name listed in __all__ from the other feature's domain, "
-        "application or presentation package. Keep infrastructure private.",
+        "application or presentation package. Keep infrastructure private. "
+        "Slices under platform/ also share names from infrastructure.",
+        severity=Threshold.ERROR,
+    ),
+    Rule(
+        "architecture/platform-import",
+        "platform/storage imports app.features.sessions.domain",
+        "Keep slices under platform/ independent of features. Move the code "
+        "into the feature or let the feature implement a port of the slice.",
         severity=Threshold.ERROR,
     ),
     Rule(
