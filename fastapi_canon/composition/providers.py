@@ -27,6 +27,7 @@ from fastapi_canon.integrations.base import (
 from fastapi_canon.routing import GateResult
 
 from .configuration import CompositionConfig, provider_overrides
+from .environment import validate_settings
 from .integration_routes import GateTypes
 from .scopes import gate_value_provider, scoped_factories, scoped_providers
 from .settings import find_integration
@@ -103,9 +104,10 @@ def prepare_container(
     if gates.supplied:
         session = session_gate_types(gates, providers, owners)
         providers = (*providers, gate_value_provider(gates.supplied, session=session))
-    return PreparedContainer(
-        make_container(providers), uninstrumented_ports(composition, materialized)
-    )
+    container = make_container(providers)
+    if container is not None:
+        validate_settings(container)
+    return PreparedContainer(container, uninstrumented_ports(composition, materialized))
 
 
 def uninstrumented_ports(

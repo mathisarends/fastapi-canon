@@ -1,0 +1,132 @@
+from collections.abc import Iterator, Mapping
+from dataclasses import dataclass
+from inspect import getattr_static
+
+from dishka import AsyncContainer, DependencyKey, Scope
+from dishka.registry import Registry
+from pydantic import AliasChoices, AliasPath, BaseModel, ValidationError
+from pydantic.fields import FieldInfo
+
+from fastapi_canon.errors import FeatureConfigurationError
+
+
+@dataclass(frozen=True, slots=True)
+class EnvironmentField:
+    attribute: str
+    name: str
+    field: FieldInfo
+    aliases: tuple[str, ...]
+
+
+def validate_settings(container: AsyncContainer) -> None:
+    root = container
+    while root.parent_container is not None:
+        root = root.parent_container
+    registry: Registry | None = root.registry
+    while registry is not None:
+        for key, factory in registry.factories.items():
+            if _is_settings(key) and (
+                factory.scope is not Scope.APP or not factory.cache
+            ):
+                raise FeatureConfigurationError(
+                    f"{key.type_hint.__name__} requires a cached APP provider"
+                )
+        registry = registry.child_registry
+    declared: dict[str, FieldInfo] = {}
+    for key in settings_keys(container):
+        for variable in environment_fields(key.type_hint):
+            previous = declared.setdefault(variable.name, variable.field)
+            if _conflict(previous, variable.field):
+                raise FeatureConfigurationError(
+                    f"Conflicting settings declarations for {variable.name}"
+                )
+
+
+async def resolve_settings(container: AsyncContainer) -> None:
+    for key in tuple(settings_keys(container)):
+        try:
+            settings = await container.get(key.type_hint, component=key.component)
+        except ValidationError as error:
+            details = _invalid_fields(key.type_hint, error)
+            raise FeatureConfigurationError(
+                f"Invalid settings for {key.type_hint.__name__}{details}"
+            ) from None
+        except Exception as error:  # noqa: BLE001 -- provider errors can contain secrets
+            raise FeatureConfigurationError(
+                f"Cannot resolve {key.type_hint.__name__} ({type(error).__name__})"
+            ) from None
+        if not isinstance(settings, key.type_hint):
+            raise FeatureConfigurationError(
+                f"Settings provider must return {key.type_hint.__name__}"
+            )
+
+
+def _is_settings(key: DependencyKey) -> bool:
+    model = key.type_hint
+    return (
+        key.depth == 0
+        and isinstance(model, type)
+        and issubclass(model, BaseModel)
+        and getattr_static(model, "__canon_settings__", None) is True
+    )
+
+
+def settings_keys(container: AsyncContainer) -> Iterator[DependencyKey]:
+    return filter(_is_settings, container.registry.factories)
+
+
+def environment_fields(model: type[BaseModel]) -> Iterator[EnvironmentField]:
+    config: Mapping[str, object] = model.model_config
+    target = config.get("env_prefix_target", "variable")
+    prefix = str(config.get("env_prefix", ""))
+    for name, field in model.model_fields.items():
+        aliases = _aliases(field) if config.get("validate_by_alias", True) else ()
+        if aliases:
+            variable = (prefix if target in ("alias", "all") else "") + aliases[0]
+        else:
+            variable = (prefix if target in ("variable", "all") else "") + name
+        if not config.get("case_sensitive"):
+            variable = variable.upper()
+        yield EnvironmentField(name, variable, field, aliases)
+
+
+def _aliases(field: FieldInfo) -> tuple[str, ...]:
+    match field.validation_alias:
+        case AliasChoices() as choices:
+            return tuple(str(path[0]) for path in choices.convert_to_aliases())
+        case AliasPath() as alias:
+            return (str(alias.path[0]),)
+        case str() as name:
+            return (name,)
+        case None:
+            return ()
+
+
+def _conflict(first: FieldInfo, second: FieldInfo) -> bool:
+    if first is second:
+        return False
+    if (
+        first.annotation != second.annotation
+        or first.is_required() != second.is_required()
+    ):
+        return True
+    if first.default_factory is not second.default_factory:
+        return True
+    if type(first.default) is not type(second.default):
+        return True
+    return (
+        isinstance(first.default, (str, int, float)) and first.default != second.default
+    )
+
+
+def _invalid_fields(model: type[BaseModel], error: ValidationError) -> str:
+    names: dict[object, str] = {}
+    for variable in environment_fields(model):
+        names[variable.attribute] = variable.name
+        names.update(dict.fromkeys(variable.aliases, variable.name))
+    issues = error.errors(include_url=False, include_context=False, include_input=False)
+    return "".join(
+        f"\n  {names[issue['loc'][0]]}: {issue['type']}"
+        for issue in issues
+        if issue["loc"] and issue["loc"][0] in names
+    )

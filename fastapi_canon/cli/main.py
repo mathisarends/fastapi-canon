@@ -32,6 +32,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         ("explain", "Explain a built-in source, composition or generation diagnostic"),
         ("generate", "Export contracts and generate clients for selected targets"),
         ("serve", "Serve the application with Uvicorn and its Canon logging"),
+        ("settings", "Export a dotenv template or validate registered settings"),
         ("skill", "Install the bundled fastapi-canon agent skill in your project"),
         ("worker", "Run the background work of a Worker"),
     )
@@ -73,6 +74,10 @@ def _describe(load: Callable[[], object]) -> str:
 
 
 def _run_command(command: str, remaining: Sequence[str]) -> int:
+    if command == "settings":
+        from .settings import main as settings_main  # noqa: PLC0415 -- load only the requested command
+
+        return settings_main(remaining)
     if command == "rules":
         from .structure import rules  # noqa: PLC0415 -- load only the requested command
 

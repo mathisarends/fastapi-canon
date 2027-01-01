@@ -12,6 +12,8 @@ from typing import Any
 
 from dishka import AsyncContainer
 
+from .environment import resolve_settings
+
 # smelt: open-mapping -- Starlette lifespan state
 type LifespanState = Mapping[str, Any]
 type Stage = Callable[[], AbstractAsyncContextManager[LifespanState | None]]
@@ -45,6 +47,8 @@ class Process:
                 stack.enter_context(self.logging())
             finally:
                 stack.push_async_callback(self.finalizers.close, self.container)
+            if self.container is not None:
+                await resolve_settings(self.container)
             merged: dict[str, object] = {}
             for stage in stages:
                 state = await stack.enter_async_context(stage())
