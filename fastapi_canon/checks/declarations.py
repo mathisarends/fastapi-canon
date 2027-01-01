@@ -1,9 +1,9 @@
 from __future__ import annotations
 
 import ast
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from typing import NamedTuple
+from typing import NamedTuple, Self
 
 
 @dataclass(frozen=True, slots=True)
@@ -46,3 +46,21 @@ class CallableSignature(NamedTuple):
     returned: ast.expr
     bindings: Mapping[str, str] | None
     seen: frozenset[int]
+
+
+class ClassHierarchy(NamedTuple):
+    classes: tuple[str, ...]
+    subclasses: Mapping[str, Sequence[str]]
+    unresolved: tuple[str, ...]
+
+    @classmethod
+    def of(cls, orders: Mapping[str, Sequence[str] | None]) -> Self:
+        subclasses: dict[str, list[str]] = {}
+        unresolved = []
+        for name, order in orders.items():
+            if order is None:
+                unresolved.append(name)
+                continue
+            for base in order[1:]:
+                subclasses.setdefault(base, []).append(name)
+        return cls(tuple(orders), subclasses, tuple(unresolved))

@@ -1,4 +1,5 @@
 import pkgutil
+import sys
 from collections.abc import Iterable, Sequence
 from functools import cache
 from pathlib import Path
@@ -19,11 +20,13 @@ def overlaps_source(location: Path, root: Path) -> bool:
 
 
 def inherits(names: Iterable[str], bases: Sequence[str]) -> bool:
-    roots = tuple(filter(None, map(_library_class, bases)))
-    return any(
-        item is not None and issubclass(item, roots)
-        for item in map(_library_class, names)
-    )
+    names = tuple(names)
+    if not set(names).isdisjoint(bases):
+        return True
+    classes = tuple(filter(None, map(_library_class, names)))
+    imported = (base for base in bases if base.partition(".")[0] in sys.modules)
+    roots = tuple(filter(None, map(_library_class, imported)))
+    return any(issubclass(item, roots) for item in classes)
 
 
 @cache

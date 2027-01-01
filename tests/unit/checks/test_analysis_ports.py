@@ -540,3 +540,16 @@ class AppProvider(Provider):
 """)
 
     assert [item["code"] for item in diagnostics(report)] == ["CAN003"]
+
+
+def test_dynamic_declarations_in_unrelated_modules_keep_operations_complete(
+    analyze: Callable[..., dict[str, Any]], tmp_path: Path
+) -> None:
+    (tmp_path / "jobs.py").write_text(
+        "class JobFailed(Exception): ...\n\n\ndef run() -> None: ...\n\n\nrun.__name__ = 'job'\n",
+        encoding="utf-8",
+    )
+
+    report = analyze(SQL_REPOSITORY, "raises=[missing]")
+
+    assert diagnostics(report) == []
