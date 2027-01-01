@@ -1,18 +1,15 @@
 import ast
-from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import replace
+from collections.abc import Iterator, Sequence
 
-from .inventory import Declaration, Module, Problem
+from .inventory import Module, Problem
 from .operations import Operation, RouterOperations, references, router_operations
 from .raises_groups import RouterRaises, check_raises_groups
 from .syntax import HTTP_ROUTE_METHODS, keyword_value
 
 
-def check_routers(
-    modules: Sequence[Module], declarations: Mapping[str, Sequence[Declaration]]
-) -> Iterator[Problem]:
+def check_routers(modules: Sequence[Module]) -> Iterator[Problem]:
     declared: list[RouterRaises] = []
-    for routes in router_operations(modules, declarations):
+    for routes in router_operations(modules):
         shared = _shared_raises(routes)
         declared.append(
             RouterRaises(routes, shared | (_inherited_raises(routes) - {""}))
@@ -66,7 +63,7 @@ def _inherited_raises(routes: RouterOperations) -> frozenset[str]:
     module, router = routes.module, routes.router
     names = set(references(module, router, "raises"))
     for scope, parent in module.source.router_ancestors(router)[0]:
-        names.update(references(replace(module, name=scope), parent, "raises"))
+        names.update(references(module.at(scope), parent, "raises"))
     return frozenset(names)
 
 

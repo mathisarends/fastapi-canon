@@ -17,6 +17,7 @@ from fastapi_canon.checks.scan import retain_syntax
 from .structure import main
 
 _IDLE_SECONDS = 30 * 60
+_CHECK_SECONDS = 60
 
 
 def _serve(path: Path, root: Path, arguments: list[str]) -> None:
@@ -35,7 +36,7 @@ def _serve(path: Path, root: Path, arguments: list[str]) -> None:
                         request.readline(66), token.encode() + b"\n"
                     ):
                         continue
-                watchdog = threading.Timer(10, os._exit, args=(2,))
+                watchdog = threading.Timer(_CHECK_SECONDS, os._exit, args=(2,))
                 watchdog.start()
                 try:
                     if _identity() != identity:
@@ -54,24 +55,23 @@ def _serve(path: Path, root: Path, arguments: list[str]) -> None:
 def _connections(
     server: socket.socket, path: Path, endpoint: str
 ) -> Iterator[socket.socket]:
-    started = monotonic()
-    deadline = started + _IDLE_SECONDS
+    deadline = monotonic() + _IDLE_SECONDS
     gc.disable()
+    collected = False
     while (remaining := deadline - monotonic()) > 0:
-        server.settimeout(min(remaining, 60 if gc.isenabled() else 0.25))
+        server.settimeout(min(remaining, 60 if collected else 0.25))
         try:
             stream, _ = server.accept()
         except TimeoutError:
-            if not gc.isenabled():
-                gc.enable()
+            if not collected:
                 gc.collect()
+                collected = True
             if not path.is_file() or path.read_bytes() != endpoint.encode():
                 return
             continue
         with stream:
             yield stream
-        if not gc.isenabled() and monotonic() - started > 10:
-            gc.enable()
+        collected = False
         deadline = monotonic() + _IDLE_SECONDS
 
 

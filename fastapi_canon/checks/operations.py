@@ -1,10 +1,10 @@
 import ast
 from collections import Counter
-from collections.abc import Iterator, Mapping, Sequence
-from dataclasses import dataclass, replace
+from collections.abc import Iterator, Sequence
+from dataclasses import dataclass
 from typing import NamedTuple
 
-from .inventory import ROUTERS, Declaration, Module
+from .inventory import ROUTERS, Module, loaded_names
 from .registration import expanded
 from .syntax import HTTP_ROUTE_METHODS, FunctionNode, is_dotted, keyword_value
 
@@ -23,6 +23,16 @@ class RouterBinding(NamedTuple):
     owner_scope: str
     method: str
     receiver: ast.expr
+
+    @property
+    def sse(self) -> bool:
+        return isinstance(self.receiver, ast.Attribute) and self.receiver.attr == "sse"
+
+
+class BoundOperation(NamedTuple):
+    handler: FunctionNode | None
+    call: ast.Call
+    binding: RouterBinding
 
 
 class Operation(NamedTuple):
@@ -46,28 +56,20 @@ class RouterOperations:
     complete: bool
 
 
-def router_operations(
-    modules: Sequence[Module], declarations: Mapping[str, Sequence[Declaration]]
-) -> Iterator[RouterOperations]:
+def router_operations(modules: Sequence[Module]) -> Iterator[RouterOperations]:
     routers: list[_DeclaredRouter] = []
     for module in modules:
-        routers.extend(_routers(module, declarations[module.name]))
+        routers.extend(_routers(module))
     if not routers:
         return
     operations: dict[ast.Call, list[Operation]] = {}
     unknown: set[str] = set()
     for module in modules:
-        known = set(_listed_routers(module))
-        for call, handler in declared_operations(module.body):
-            if binding := bound_router(module, call):
-                operations.setdefault(binding.router, []).append(
-                    Operation(module, handler, call, binding)
-                )
-                known.update(ast.walk(call.func))
-        for node in module.source.syntax(module.name).facts.loads:
-            if node not in known:
-                name = module.resolve(node)
-                unknown.update((name, name.rpartition(".")[0]))
+        for item in module.reuse(bound_operations):
+            operations.setdefault(item.binding.router, []).append(
+                Operation(module, *item)
+            )
+        unknown.update(module.reuse(_unlisted_names))
     bindings = Counter(router.name for router in routers)
     for name, module, router in routers:
         yield RouterOperations(
@@ -80,7 +82,13 @@ def router_operations(
         )
 
 
-def declared_operations(
+def bound_operations(module: Module) -> Iterator[BoundOperation]:
+    for call, handler in _declared_operations(module.body):
+        if binding := _bound_router(module, call):
+            yield BoundOperation(handler, call, binding)
+
+
+def _declared_operations(
     body: Sequence[ast.stmt],
 ) -> Iterator[tuple[ast.Call, FunctionNode | None]]:
     for statement in body:
@@ -102,7 +110,7 @@ def declared_operations(
                     yield factory, None
 
 
-def bound_router(module: Module, call: ast.Call) -> RouterBinding | None:
+def _bound_router(module: Module, call: ast.Call) -> RouterBinding | None:
     if not isinstance(call.func, ast.Attribute) or call.func.attr not in _METHODS:
         return None
     method, receiver = call.func.attr, call.func.value
@@ -130,22 +138,30 @@ def references(module: Module, call: ast.Call, key: str) -> Iterator[str]:
         return
     scope, sequence = module.source.value(value, module.name)
     if isinstance(sequence, ast.List | ast.Tuple):
-        for owner, item in expanded(replace(module, name=scope), sequence.elts):
+        for owner, item in expanded(module.at(scope), sequence.elts):
             yield owner.resolve(item)
     else:
         yield module.resolve(value) if key == "requires" else ""
 
 
-def _routers(
-    module: Module, declarations: Sequence[Declaration]
-) -> Iterator[_DeclaredRouter]:
-    for item in declarations:
+def _routers(module: Module) -> Iterator[_DeclaredRouter]:
+    for item in module.declarations:
         if (
             item.kind == "router"
             and isinstance(item.node, ast.Call)
             and module.resolve(item.node.func) in ROUTERS
         ):
             yield _DeclaredRouter(f"{module.name}.{item.name}", module, item.node)
+
+
+def _unlisted_names(module: Module) -> Iterator[str]:
+    known = set(_listed_routers(module))
+    for item in module.reuse(bound_operations):
+        known.update(ast.walk(item.call.func))
+    loads = module.source.syntax(module.name).facts.loads
+    for node, name in zip(loads, module.reuse(loaded_names), strict=True):
+        if node not in known:
+            yield from (name, name.rpartition(".")[0])
 
 
 def _listed_routers(module: Module) -> Iterator[ast.AST]:

@@ -3,6 +3,7 @@ from collections.abc import Iterator
 
 from .annotations import annotation
 from .inventory import PYDANTIC_MODELS, Module, Problem
+from .operations import RouterBinding
 from .syntax import FunctionNode, is_generator, keyword_value
 
 _JSON = "starlette.responses.JSONResponse"
@@ -27,32 +28,14 @@ _RAW_RESPONSES = {
 }
 
 
-def check_responses(
+def check_return_model(
     module: Module,
     handler: FunctionNode,
     decorator: ast.Call,
     *,
-    router: ast.Call,
-    scope: str,
-    sse: bool,
+    binding: RouterBinding,
 ) -> Iterator[Problem]:
-    if not sse:
-        yield from _return_model(module, handler, decorator, router=router, scope=scope)
-    if not any(kw.arg is None for kw in decorator.keywords):
-        yield from _response_class(
-            module, handler, decorator, router=router, scope=scope, sse=sse
-        )
-
-
-def _return_model(
-    module: Module,
-    handler: FunctionNode,
-    decorator: ast.Call,
-    *,
-    router: ast.Call,
-    scope: str,
-) -> Iterator[Problem]:
-    if handler.returns is None or is_generator(handler):
+    if binding.sse or handler.returns is None or is_generator(handler):
         return
     result = annotation(module, handler.returns)
     if _canonical(result.name) in _RAW_RESPONSES:
@@ -64,7 +47,7 @@ def _return_model(
     bases = module.source.mro(result.name) or ()
     if not _MODELS.isdisjoint(bases[1:]):
         return
-    if _non_json(module, decorator, router=router, scope=scope):
+    if _non_json(module, decorator, router=binding.router, scope=binding.scope):
         return
     yield module.problem(
         "routing/pydantic-return-model",
@@ -91,26 +74,27 @@ def _non_json(
     return False
 
 
-def _response_class(
+def check_response_class(
     module: Module,
     handler: FunctionNode,
     decorator: ast.Call,
     *,
-    router: ast.Call,
-    scope: str,
-    sse: bool,
+    binding: RouterBinding,
 ) -> Iterator[Problem]:
+    if any(kw.arg is None for kw in decorator.keywords):
+        return
     explicit = keyword_value(decorator, "response_class")
     if explicit is None or not (name := module.resolve(explicit)):
         return
+    router = binding.router
     response = keyword_value(decorator, "response")
     expected: str | None
-    if sse:
+    if binding.sse:
         expected = "fastapi.sse.EventSourceResponse"
     elif response is not None:
         expected = _contract_class(module, response)
     elif default := keyword_value(router, "default_response_class"):
-        expected = module.source.resolve(default, scope)
+        expected = module.source.resolve(default, binding.scope)
     elif (
         any(kw.arg is None for kw in router.keywords)
         or module.source.has_router_parent(router)

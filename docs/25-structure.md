@@ -254,8 +254,8 @@ repos:
         args: [--require-complete]
 ```
 
-The hook checks all roots on every commit. Its worker reuses unchanged files
-for up to 30 idle minutes. Set `CI=1` to run without a worker.
+The hook rechecks modules affected by a change. Its worker stops after 30 idle
+minutes. Set `CI=1` to run without a worker.
 
 ## Run in CI
 

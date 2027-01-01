@@ -1,5 +1,5 @@
 import ast
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Iterator, Sequence
 from pathlib import Path
 
 from .inventory import Declaration, Module, Problem
@@ -33,11 +33,7 @@ _LOCATIONS = {
 }
 
 
-def check_packages(
-    modules: Sequence[Module],
-    policy: Policy,
-    indexed: Mapping[str, Sequence[Declaration]],
-) -> Iterator[Problem]:
+def check_packages(modules: Sequence[Module], policy: Policy) -> Iterator[Problem]:
     groups: dict[str, list[Module]] = {}
     for module in modules:
         if module.feature:
@@ -52,7 +48,7 @@ def check_packages(
         declarations: list[Declaration] = []
         for module in members:
             declarations.extend(
-                item for item in indexed[module.name] if item.kind == "feature"
+                item for item in module.declarations if item.kind == "feature"
             )
         if len(declarations) != 1:
             yield Problem(
@@ -102,17 +98,15 @@ def _only_cache(folder: Path) -> bool:
     return cache.is_dir() and all(entry == cache for entry in folder.iterdir())
 
 
-def check_layout(
-    module: Module, declarations: Sequence[Declaration]
-) -> Iterator[Problem]:
+def check_layout(module: Module) -> Iterator[Problem]:
     if module.path.stem in module.policy.generic:
         yield module.problem(
             "layout/generic-module", 1, f"Give {module.path.name} a specific name."
         )
-    yield from _bindings(module, declarations)
+    yield from _bindings(module)
     if not module.feature:
         return
-    routers = [item for item in declarations if item.kind == "router"]
+    routers = [item for item in module.declarations if item.kind == "router"]
     if len(routers) > 1:
         yield module.problem(
             "layout/multiple-routers",
@@ -120,7 +114,7 @@ def check_layout(
             "Give each router its own module under routers/.",
         )
     yield from _file(module)
-    for item in declarations:
+    for item in module.declarations:
         if item.kind == "feature":
             if module.local != ("feature",) or module.path.name != "feature.py":
                 yield module.problem(
@@ -181,9 +175,9 @@ def _export(node: ast.stmt) -> bool:
     return False
 
 
-def _bindings(module: Module, declarations: Sequence[Declaration]) -> Iterator[Problem]:
+def _bindings(module: Module) -> Iterator[Problem]:
     for kind in ("feature", "router", "background"):
-        items = [item for item in declarations if item.kind == kind]
+        items = [item for item in module.declarations if item.kind == kind]
         if len(items) != 1:
             continue
         item = items[0]

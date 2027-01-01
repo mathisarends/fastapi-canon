@@ -1,11 +1,14 @@
+from collections.abc import Iterator
 from pathlib import Path
 from textwrap import dedent
 
 import pytest
 
+from fastapi_canon.checks.inventory import Module, ModuleResults
 from fastapi_canon.checks.policy import Policy
 from fastapi_canon.checks.rules import RULES
 from fastapi_canon.checks.scan import retain_syntax
+from fastapi_canon.checks.source import SourceIndex
 from fastapi_canon.checks.structure import Report, analyze_structure
 
 _FEATURE = "from fastapi_canon import Feature\nfeature = Feature(name='jobs')\n"
@@ -1103,6 +1106,76 @@ def test_retained_syntax_rechecks_reexports_and_removed_registrations(
         assert finding.path.endswith("presentation/router.py")
         replaced = {"presentation/api.py": "from other_library import Router as R"}
         assert _scan(tmp_path, replaced, rule).diagnostics == ()
+
+
+def test_module_results_are_reused_until_a_module_they_read_changes(
+    tmp_path: Path,
+) -> None:
+    computed: list[str] = []
+
+    def exported(module: Module) -> Iterator[str]:
+        computed.append(module.name)
+        for node in module.source.syntax(module.name).facts.loads:
+            yield module.resolve(node)
+
+    def run(**files: str) -> dict[str, tuple[str, ...]]:
+        computed.clear()
+        for name, body in files.items():
+            (tmp_path / f"{name}.py").write_text(body, encoding="utf-8")
+        source = SourceIndex.for_structure((tmp_path,))
+        return {
+            name: Module(name, source, Policy((tmp_path,)), results).reuse(exported)
+            for name in source.paths
+        }
+
+    results = ModuleResults()
+    with retain_syntax():
+        names = run(
+            models="from base import Row", api="from models import Row\nRow", other="1"
+        )
+        assert names["api"] == ("base.Row",)
+        assert computed == ["api", "models", "other"]
+        assert run(other="2") == names
+        assert computed == ["other"]
+        assert run(models="class Row: pass")["api"] == ("models.Row",)
+        assert computed == ["api", "models"]
+
+
+def test_retained_results_follow_the_configuration(tmp_path: Path) -> None:
+    files = {"feature.py": _FEATURE}
+    with retain_syntax():
+        assert _scan(tmp_path, files, "naming").diagnostics == ()
+        policy = Policy((tmp_path,), names={"naming/feature-name": "jobs"})
+        levels = policy.enabled(("naming",))
+        (finding,) = analyze_structure(policy, levels, tmp_path).diagnostics
+        assert finding.code == "naming/feature-name"
+        assert _scan(tmp_path, files, "naming").diagnostics == ()
+
+
+def test_retained_results_follow_mounts_in_other_modules(tmp_path: Path) -> None:
+    files = {
+        "presentation/router.py": """
+            from fastapi.responses import JSONResponse
+            from fastapi_canon import Router
+            router = Router()
+            @router.get("/", response_class=JSONResponse)
+            def list_jobs() -> dict[str, str]: return {}
+        """,
+        "presentation/parent.py": """
+            from fastapi_canon import Router
+            from .router import router
+            parent = Router()
+        """,
+    }
+    rule = "redundancy/response-class"
+    with retain_syntax():
+        (finding,) = _scan(tmp_path, files, rule).diagnostics
+        assert finding.code == rule
+        mounted = files["presentation/parent.py"].replace(
+            "Router()", "Router(include=[router])"
+        )
+        report = _scan(tmp_path, {"presentation/parent.py": mounted}, rule)
+        assert report.diagnostics == ()
 
 
 def test_router_ancestors_respect_direct_and_nested_mounts(tmp_path: Path) -> None:

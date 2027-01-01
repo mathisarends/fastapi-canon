@@ -1,7 +1,7 @@
 import ast
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 
-from .inventory import GATES, Declaration, Module, Problem
+from .inventory import GATES, Module, Problem
 from .source import SourceIndex
 from .syntax import (
     FunctionNode,
@@ -44,10 +44,8 @@ def _service(module: Module, node: ast.expr) -> bool:
     )
 
 
-def check_providers(
-    module: Module, declarations: Sequence[Declaration]
-) -> Iterator[Problem]:
-    for item in declarations:
+def check_providers(module: Module) -> Iterator[Problem]:
+    for item in module.declarations:
         if item.kind == "provider" and isinstance(item.node, ast.ClassDef):
             yield from _providers(module, item.node)
 
