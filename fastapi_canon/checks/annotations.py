@@ -11,6 +11,7 @@ class Annotation(NamedTuple):
     scope: str
     arguments: tuple[ast.expr, ...] = ()
     metadata: tuple[tuple[str, ast.expr], ...] = ()
+    node: ast.expr | None = None
 
 
 def check_annotations(module: Module, handler: FunctionNode) -> Iterator[Problem]:
@@ -48,7 +49,8 @@ def annotation(
             break
         scope, value = module.source.value(parsed, scope)
         if not isinstance(value, ast.Subscript):
-            return Annotation(module.source.resolve(value, scope) or "", scope)
+            name = module.source.resolve(value, scope)
+            return Annotation(name or "", scope, node=value)
         name = module.source.resolve(value.value, scope)
         items = subscript_items(value)
         if name not in {"typing.Annotated", "typing_extensions.Annotated"}:

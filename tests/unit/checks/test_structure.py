@@ -371,7 +371,6 @@ def test_json_returns_require_a_pydantic_model(tmp_path: Path) -> None:
         "list[FileResponse]",
         "Optional[Job]",
         "tuple[Job, ...]",
-        "None",
     ],
 )
 def test_json_returns_reject_non_model_shapes(tmp_path: Path, result: str) -> None:
@@ -393,6 +392,95 @@ def test_json_returns_reject_non_model_shapes(tmp_path: Path, result: str) -> No
     )
     (finding,) = report.diagnostics
     assert "list[Job]" in finding.message
+
+
+@pytest.mark.parametrize("result", ["None", "'None'", "Nothing"])
+def test_empty_json_results_need_a_204_status(tmp_path: Path, result: str) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": f"""
+            from fastapi_canon import Router
+            router = Router()
+            type Nothing = None
+            @router.post("/")
+            def retry() -> {result}: ...
+            """,
+        },
+        "routing/pydantic-return-model",
+    )
+    (finding,) = report.diagnostics
+    assert "Set status_code=204" in finding.message
+
+
+@pytest.mark.parametrize(
+    ("result", "unresolved"),
+    [
+        ("Shared", "shared.Job"),
+        ("list[Shared]", "shared.Job"),
+        ("Local", "shared.Base"),
+        ("Starred", "Starred"),
+        ("Installed", "mcp.types.Tool"),
+    ],
+)
+def test_unresolved_json_results_ask_for_a_reference_root(
+    tmp_path: Path, result: str, unresolved: str
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": f"""
+            from fastapi_canon import Router
+            from mcp.types import Tool as Installed
+            from shared import *
+            from shared import Base, Job as Shared
+            router = Router()
+            class Local(Base): ...
+            @router.get("/")
+            def read() -> {result}: ...
+            """,
+        },
+        "routing/pydantic-return-model",
+    )
+    (finding,) = report.diagnostics
+    assert f"Cannot resolve {unresolved} " in finding.message
+    assert "reference-roots" in finding.message
+
+
+def test_response_subclasses_are_exempt_unless_they_send_json(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "responses.py": """
+            from fastapi import Response
+            from fastapi.responses import JSONResponse, StreamingResponse
+            class CsvResponse(Response): ...
+            class ExportResponse(CsvResponse): ...
+            class ZipResponse(StreamingResponse): ...
+            class ProblemResponse(JSONResponse): ...
+            """,
+            "routes.py": """\
+            from fastapi_canon import Router
+            from .responses import CsvResponse, ExportResponse, ProblemResponse, ZipResponse
+            router = Router()
+            text = Router(default_response_class=CsvResponse)
+            @router.get("/csv")
+            def csv() -> CsvResponse: ...
+            @router.get("/export")
+            def export() -> ExportResponse: ...
+            @router.get("/zip")
+            def archive() -> ZipResponse: ...
+            @router.get("/class", response_class=CsvResponse)
+            def explicit() -> str: ...
+            @text.get("/")
+            def default() -> str: ...
+            @router.get("/problem")
+            def problem() -> ProblemResponse: ...
+            """,
+        },
+        "routing/pydantic-return-model",
+    )
+    assert [item.line for item in report.diagnostics] == [16]
 
 
 def test_json_returns_follow_imports_aliases_and_model_bases(tmp_path: Path) -> None:

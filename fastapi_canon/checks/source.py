@@ -559,7 +559,9 @@ class SourceIndex:
         self._touched.update(self._syntax)
         if not self._mounts_indexed:
             for module, parsed in self._syntax.items():
-                if parsed.contains("include", "routers", "router_factory"):
+                if not self.referenced(module) and parsed.contains(
+                    "include", "routers", "router_factory"
+                ):
                     for call, direct in parsed.facts.mounts:
                         self._index_mount(call, module, unconditional=direct)
             self._mounts_indexed = True
@@ -824,8 +826,10 @@ class SourceIndex:
         return cls._read(roots, references, structure=False)
 
     @classmethod
-    def for_structure(cls, roots: Sequence[Path]) -> Self:
-        return cls._read(roots, (), structure=True)
+    def for_structure(
+        cls, roots: Sequence[Path], references: Sequence[Path] = ()
+    ) -> Self:
+        return cls._read(roots, references, structure=True)
 
     @classmethod
     def _read(  # noqa: C901, PLR0912 -- visits every definition kind
