@@ -321,9 +321,6 @@ ignore:
       - tests/integration/test_canonical_errors.py
       - scripts/reference-service/tests/**
     reason: These tests exercise complete applications across multiple library modules.
-  - rule: tests/misplaced-test
-    paths: [tests/integration/scripts/test_benchmark_tests.py]
-    reason: The benchmark script is a maintainer tool outside the package.
   - rule: layout/module-name-convention
     paths: [fastapi_canon/_version.py]
     reason: The version literal is the documented input to release.toml and the release tooling.
