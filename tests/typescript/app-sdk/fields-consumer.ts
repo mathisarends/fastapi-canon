@@ -6,7 +6,7 @@ export async function example(
   projectInfo: ProjectInfo,
 ) {
   const saved = await api.projects.save({ body: projectInfo });
-  const reply = await api.projects.mirror(saved);
+  const reply = await api.projects.memberTools.mirrorInfo(saved);
   const größe: number = reply.größe;
   const unit: string = reply.maßEinheit;
   const length: number = reply.längeInCm;
@@ -14,7 +14,7 @@ export async function example(
   // @ts-expect-error The public model only exposes camelCase.
   void reply.project_id;
   // @ts-expect-error The WebSocket argument also uses camelCase.
-  await api.projects.mirror({ ...saved, project_id: 1 });
+  await api.projects.memberTools.mirrorInfo({ ...saved, project_id: 1 });
   for await (const event of api.projects.events({ body: reply })) {
     const member: string | undefined = event.byName["external_key"]?.screenName;
     console.log(member);

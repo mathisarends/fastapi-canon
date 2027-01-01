@@ -38,7 +38,7 @@ for (const body of bodies) {
   assert.equal(body.extra_labels.member_id, "keep me");
 }
 assert.equal(bodies.length, 2);
-assert.deepEqual(await api.projects.mirror(input), expected);
+assert.deepEqual(await api.projects.memberTools.mirrorInfo(input), expected);
 await using changes = await api.projects.changes(input);
 assert.deepEqual((await changes.next()).value, expected);
 assert.equal(
@@ -54,7 +54,7 @@ const gone = { ...input, projectId: 0 };
 for (const call of [
   () => api.projects.save({ body: gone }),
   () => Array.fromAsync(api.projects.events({ body: gone })),
-  () => api.projects.mirror(gone),
+  () => api.projects.memberTools.mirrorInfo(gone),
 ]) {
   await assert.rejects(call, (error) => {
     const problem = problemFrom(error, "project_gone");

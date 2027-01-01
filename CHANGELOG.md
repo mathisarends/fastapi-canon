@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Regenerate TypeScript clients. Use camelCase for WebSocket model fields
+(`sessionId` for `session_id`) and each segment of [operation names](docs/06-codegen.md#names)
+(`projectTools.byId` for `project_tools.by_id`). Update imports from renamed
+namespaces and choose distinct aliases if names now collide. Keep existing wire names.
+
 When reading [`Feature.lifespan`](docs/05-composition.md#feature-lifespans),
 handle a tuple for lists of hooks alongside a single callable or `None`.
 Keep existing async context managers or remove `@asynccontextmanager` and

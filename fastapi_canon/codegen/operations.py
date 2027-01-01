@@ -1,4 +1,4 @@
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -111,7 +111,12 @@ class SdkOperations:
         return result
 
     def resolve(
-        self, source: str, path: tuple[str, ...], session: tuple[str, ...] | None
+        self,
+        source: str,
+        path: tuple[str, ...],
+        session: tuple[str, ...] | None,
+        *,
+        map_alias: Callable[[tuple[str, ...], str], tuple[str, ...]] | None = None,
     ) -> ResolvedOperation:
         if source in self.entries:
             raise UnsupportedContractError(f"Duplicate operation ID: {source}")
@@ -120,6 +125,8 @@ class SdkOperations:
             if not isinstance(alias, str):
                 raise ConfigurationError(f"Invalid client name for {source}: {alias!r}")
             path = tuple(alias.split("."))
+            if map_alias is not None:
+                path = map_alias(path, source)
         member = ".".join(path)
         entry: dict[str, str] = {}
         if session:

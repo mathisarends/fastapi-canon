@@ -112,8 +112,20 @@ try {
 }
 ```
 
-[TypeScript](26-typescript-client.md) uses camelCase for parameters and fields
-(`body: { paymentKind: "bank", bankId: 42 }`). Tags, dictionary keys and wire names stay unchanged.
+Use Pydantic's `BaseModel` directly. [TypeScript](26-typescript-client.md) uses camelCase
+for parameters and declared fields. Wire names, tags and dictionary keys stay unchanged.
+
+```python
+from pydantic import BaseModel
+
+
+class Payment(BaseModel):
+    bank_id: int
+```
+
+```ts
+const payment: Payment = { bankId: 42 }; // JSON: {"bank_id":42}
+```
 
 ## HTTP retries
 
@@ -177,12 +189,13 @@ const url = api.browser.rfbUrl({ browserId: 4 });
 
 ## Names
 
-`projects.get_by_id` becomes `api.projects.get_by_id()` and `api.projects.getById()`.
+`projects.get_by_id` becomes `api.projects.get_by_id()` in Python and `api.projects.getById()`
+in TypeScript. TypeScript also converts each segment of `operation-names` to camelCase.
 Shared types live in the nearest common package.
 
 ```toml
 [codegen.targets.web.operation-names]
-"http:projects.get" = "projects.byId"
+"http:projects.get" = "projects.by_id"  # api.projects.byId()
 
 # Avoid a collision with namespace "task".
 [codegen.targets.python.model-names]

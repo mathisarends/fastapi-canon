@@ -197,10 +197,16 @@ async def test_typescript_converts_only_declared_fields_across_transports(
         config.read_text(encoding="utf-8").replace(
             "tests.fixtures.projects.app:create_app",
             "tests.fixtures.app_sdk_fields:app",
-        ),
+        )
+        + '"websocket:projects.mirror" = "projects.member_tools.mirror_info"\n',
         encoding="utf-8",
     )
     generate(load_config(config))
+    manifest = json.loads((tmp_path / "sdk/.canon-app-sdk.json").read_bytes())
+    assert (
+        manifest["operations"]["websocket:projects.mirror"]["client"]
+        == "projects.memberTools.mirrorInfo"
+    )
     _build(tmp_path, "fields-consumer.ts")
     async with asyncio.timeout(30), serve(projects) as base:
         runtime = await asyncio.to_thread(
@@ -1022,11 +1028,15 @@ def _project(root: Path, options: str = "") -> Path:
 
 
 @pytest.mark.parametrize(
-    ("language", "member"),
-    [("python", "sessions.chat_url"), ("typescript", "sessions.chatUrl")],
+    ("language", "alias", "member"),
+    [
+        ("python", "sessions.chat_url", "sessions.chat_url"),
+        ("typescript", "sessions.chatUrl", "sessions.chatUrl"),
+        ("typescript", "sessions.chat_url", "sessions.chatUrl"),
+    ],
 )
 def test_an_operation_cannot_replace_a_socket_url_method(
-    tmp_path: Path, language: str, member: str
+    tmp_path: Path, language: str, alias: str, member: str
 ) -> None:
     (tmp_path / "contracts").mkdir()
     config = tmp_path / "fastapi-canon.toml"
@@ -1034,7 +1044,7 @@ def test_an_operation_cannot_replace_a_socket_url_method(
         '[codegen]\nversion=2\napp="tests.fixtures.app_sdk_sockets:mixed"\n'
         f'[codegen.targets.sdk]\ngenerator="app-sdk"\nlanguage="{language}"\n'
         'output="sdk"\n[codegen.targets.sdk.operation-names]\n'
-        f'"websocket:screen.snapshots" = "{member}"\n',
+        f'"websocket:screen.snapshots" = "{alias}"\n',
         encoding="utf-8",
     )
     with pytest.raises(ClientNameError, match=f"collision at {member}"):
