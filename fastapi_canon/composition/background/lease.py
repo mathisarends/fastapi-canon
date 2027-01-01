@@ -17,6 +17,7 @@ from .invocation import (
     Setting,
     bind_option,
     declared_option,
+    option_dependencies,
     positive_ttl,
     resolved_option,
 )
@@ -43,6 +44,10 @@ class DeclaredLease:
         self._renew = Invocation(lease.renew, positional=True, role="lease")
         ttl_seconds = declared_option(lease.ttl_seconds, positive_ttl)
         self._ttl_seconds = bind_option(ttl_seconds, f"{owner} ttl_seconds")
+
+    @property
+    def dependencies(self) -> tuple[Any, ...]:
+        return tuple(option_dependencies(self._renew, self._ttl_seconds))
 
     def validate(self, container: AsyncContainer | None) -> None:
         self._renew.validate(container, Scope.REQUEST)

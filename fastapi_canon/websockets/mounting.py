@@ -1,6 +1,6 @@
 import re
 from dataclasses import replace
-from typing import Any
+from typing import Any, NamedTuple
 
 from pydantic import BaseModel, create_model
 from pydantic.fields import FieldInfo
@@ -9,11 +9,18 @@ from starlette.types import Scope
 
 from fastapi_canon.error import AnyError
 from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.routing import inherited_namespace
 from fastapi_canon.traversal import matched_route
 
 from .definition import ServiceDefinition
-from .endpoints import AnyEndpoint, MethodEndpoint, mounted_errors
-from .groups import endpoint_path_variables
+from .endpoints import (
+    AnyEndpoint,
+    MethodEndpoint,
+    SocketEndpoint,
+    StreamEndpoint,
+    mounted_errors,
+)
+from .groups import endpoint_path_variables, join_wire_name
 from .path_params import WebSocketPathParams, path_input_names
 from .protocol import ServiceProtocol
 
@@ -25,8 +32,21 @@ def endpoint_name_for_path(path: str) -> str:
 
 
 def mounted_endpoint(
-    endpoint: AnyEndpoint, path: str, errors: tuple[AnyError, ...]
+    endpoint: AnyEndpoint,
+    path: str,
+    errors: tuple[AnyError, ...],
+    *,
+    namespace: str = "",
 ) -> AnyEndpoint:
+    match endpoint:
+        case StreamEndpoint(stream=stream) if namespace:
+            name = join_wire_name(namespace, stream.name)
+            endpoint = replace(endpoint, stream=replace(stream, name=name))
+        case SocketEndpoint(socket=socket) if namespace:
+            name = join_wire_name(namespace, socket.name)
+            endpoint = replace(endpoint, socket=replace(socket, name=name))
+        case _:
+            pass
     if isinstance(endpoint, MethodEndpoint) and endpoint.path != path:
         _, template, _ = compile_path(path)
         variables = endpoint_path_variables(template)
@@ -47,20 +67,33 @@ def mounted_endpoint(
     return replace(endpoint, path=path, raises=errors)
 
 
+class _Mount(NamedTuple):
+    path: str
+    errors: tuple[AnyError, ...]
+    namespace: str
+
+
 class LocateEndpoint:
     def __init__(self, endpoint: AnyEndpoint) -> None:
         self._declared = endpoint
-        self._mounted: dict[tuple[str, tuple[AnyError, ...]], AnyEndpoint] = {}
+        self._mounted: dict[_Mount, AnyEndpoint] = {}
 
     def __call__(self, scope: Scope) -> AnyEndpoint:
         route = matched_route(scope)
         template = getattr(route, "path_format", None) or self._declared.path
         errors = mounted_errors(self._declared, getattr(route, "dependencies", ()))
-        if template == self._declared.path and errors == self._declared.raises:
+        namespace = inherited_namespace(getattr(route, "endpoint", None))
+        if (
+            template == self._declared.path
+            and errors == self._declared.raises
+            and not namespace
+        ):
             return self._declared
-        key = (template, errors)
+        key = _Mount(template, errors, namespace)
         if key not in self._mounted:
-            self._mounted[key] = mounted_endpoint(self._declared, template, errors)
+            self._mounted[key] = mounted_endpoint(
+                self._declared, template, errors, namespace=namespace
+            )
         return self._mounted[key]
 
 

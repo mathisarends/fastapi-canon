@@ -82,7 +82,12 @@ def webrtc_sessions(
         inherited = raises
         if isinstance(router, WebRTCRouter):
             for session in router._sessions:
-                yield session.inherit(prefix, dependencies, raises)
+                yield session.inherit(
+                    prefix,
+                    dependencies,
+                    raises,
+                    namespace=router.inherited_namespace,
+                )
             inherited = (*raises, *router.raises)
         for route in router.routes:
             child = getattr(route, "original_router", None)

@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from functools import cached_property, partial
 from itertools import chain
 
-from dishka import AsyncContainer, make_async_container
+from dishka import AsyncContainer, DependencyKey, make_async_container
 from fastapi import APIRouter, FastAPI
 from starlette.datastructures import State
 
@@ -46,9 +46,11 @@ from .configuration import (
     background_run,
     composition_routers,
     owned_routers,
+    referenced_settings,
     require_enabled_integrations,
 )
-from .credentials import validate_credentials
+from .environment import validate_references
+from .feature import feature_lifespans
 from .gate_security import validate_gate_security
 from .integration_routes import (
     GateTypes,
@@ -95,6 +97,7 @@ class Preparation:
     installers: tuple[Installer, ...]
     schema: ValidatedSchema | None
     gate_types: GateTypes
+    provided: tuple[DependencyKey, ...]
 
 
 def prepare_composition(
@@ -107,12 +110,16 @@ def prepare_composition(
 
 
 def prepare_standalone_container(composition: CompositionConfig) -> AsyncContainer:
+    return prepare_standalone(composition).container or make_async_container()
+
+
+def prepare_standalone(composition: CompositionConfig) -> Preparation:
     check = _CheckComposition(None, composition)
     prepared = check.process() if composition.is_worker else check.provider_graph()
     if prepared.missing_dependency is not None:
         raise prepared.missing_dependency
     raise_check_errors(prepared.report)
-    return prepared.container or make_async_container()
+    return prepared
 
 
 def check_process(composition: CompositionConfig) -> CheckReport:
@@ -178,6 +185,7 @@ class _CheckComposition:
         self.installers: list[Installer] = []
         self.schema: ValidatedSchema | None = None
         self._gate_types = GateTypes()
+        self._provided: tuple[DependencyKey, ...] = ()
         self._uninstrumented_ports: Mapping[str, tuple[str, ...]] | None = None
         self._log = CheckLog(self.issues, self.checks)
 
@@ -388,6 +396,7 @@ class _CheckComposition:
             tuple(self.installers),
             self.schema,
             self._gate_types,
+            self._provided,
         )
 
     def _record_failure(
@@ -469,10 +478,12 @@ class _CheckComposition:
             routers=routers,
         )
         container = prepared.container
+        self._provided = prepared.selected
         self._uninstrumented_ports = prepared.uninstrumented_ports
         self._validate_jobs(container)
+        validate_references(container, referenced_settings(self.composition))
         if self._app is not None:
-            validate_credentials(container, self._gate_types.references)
+            validate_references(container, self._gate_types.references)
         if (
             container is not None
             and self._app is not None
@@ -647,13 +658,8 @@ class _CheckComposition:
         return Availability(self.container, self._gate_types.supplied)
 
     def _lifespan_dependencies(self) -> None:
-        lifespans = tuple(
-            (feature.name, feature.lifespan)
-            for feature in self.composition.features
-            if feature.lifespan is not None
-        )
         check_lifespan_dependencies(
-            lifespans,
+            feature_lifespans(self.composition.features),
             self.container,
             external=self._uses_external_container(),
             log=self._log,
@@ -661,12 +667,12 @@ class _CheckComposition:
 
     def _process_lifespans(self) -> None:
         check_process_lifespans(
-            self.composition.features, self.container, log=self._log
+            feature_lifespans(self.composition.features), self.container, log=self._log
         )
 
     def _middleware_dependencies(self) -> None:
         check_middleware_dependencies(
-            (*self.composition.outer_middleware, *self.composition.middleware),
+            self.composition.middleware,
             self.container,
             external=self._uses_external_container(),
             log=self._log,

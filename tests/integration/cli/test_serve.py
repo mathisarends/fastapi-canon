@@ -40,7 +40,7 @@ _MODULE = dedent(
 
 
     composition = Application(
-        service="shop-api",
+        name="shop-api",
         integrations=[Logging(stream="stderr")],
         features=[Feature(name="health", routers=[router])],
     )

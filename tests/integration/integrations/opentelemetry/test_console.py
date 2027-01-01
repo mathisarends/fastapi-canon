@@ -20,7 +20,9 @@ async def test_console_prints_spans_under_the_service_name(
 
     service = Service(name="orders", version="2.1", environment="test")
     app = Application(
-        service=service,
+        name=service.name,
+        version=service.version,
+        environment=service.environment,
         features=[Feature(name="orders", routers=[router])],
         integrations=[Telemetry(sdk=console())],
     ).build(FastAPI())
@@ -47,6 +49,6 @@ async def test_console_prints_spans_under_the_service_name(
     assert attributes["service.instance.id"] == service.instance_id
 
 
-def test_console_requires_a_service() -> None:
-    with pytest.raises(FeatureConfigurationError, match="service"):
+def test_console_requires_a_name() -> None:
+    with pytest.raises(FeatureConfigurationError, match="pass name="):
         Application(integrations=[Telemetry(sdk=console())]).build(FastAPI())

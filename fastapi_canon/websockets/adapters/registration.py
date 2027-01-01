@@ -16,6 +16,7 @@ from fastapi_canon.routing import (
     HttpRouter,
     Requirements,
     admission_requirements,
+    declare_namespace,
     normalize_raises,
 )
 from fastapi_canon.websocket_kwargs import MountKwargs
@@ -88,7 +89,7 @@ def mount_endpoint(
     endpoint: AnyEndpoint,
     mount: RouterMount,
     *,
-    source_groups: tuple[OperationGroup, ...] = (),
+    source_groups: tuple[tuple[OperationGroup, str], ...] = (),
 ) -> RegistryContributions:
     mounted_errors(endpoint, mount.dependencies)
     endpoint.service.freeze()
@@ -101,6 +102,8 @@ def mount_endpoint(
         handler.__dict__[DEFAULT_ENDPOINT_NAME_ATTRIBUTE] = True
     if source_groups:
         handler.__dict__[SOURCE_GROUP_ATTRIBUTE] = source_groups
+    if not isinstance(endpoint, MethodEndpoint):
+        declare_namespace(handler, router)
     attach_dependency_roots(handler, endpoint)
     attach_error_registries(handler, registries)
     router.add_api_websocket_route(

@@ -9,6 +9,7 @@ from fastapi_canon.codegen import (
     schema_name,
     typescript_identifier,
 )
+from fastapi_canon.codegen.schema_emitter import property_name
 from fastapi_canon.websockets.codegen.bindings import SocketBinding
 from fastapi_canon.websockets.codegen.ir import (
     BinaryStreamDecl,
@@ -38,7 +39,6 @@ from .naming import (
     api_class_name,
     api_file,
     input_models,
-    property_key,
     referenced_models,
     route_key,
     route_models,
@@ -519,7 +519,7 @@ class _Renderer:
             optional_field=lambda field: (
                 not field.required and not is_discriminator(field.name, field.type)
             ),
-            property=property_key,
+            property=property_name,
             socket_handle_endpoint=socket_handle_endpoint,
             schema_array=schema_array,
             socket_handle_signature=self._socket_handle_signature,

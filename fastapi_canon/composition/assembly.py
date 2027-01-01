@@ -19,6 +19,7 @@ from .configuration import (
     logging_context,
 )
 from .credentials import bind_credentials
+from .feature import feature_lifespans
 from .gate_security import install_gate_security
 from .installation import (
     INSTALLATION_STATE_KEY,
@@ -31,6 +32,7 @@ from .lifespans import FeatureLifespan
 from .middleware import install_middleware, install_request_records
 from .operations import operation_contracts
 from .process import IntegrationFinalizers, LifespanState, Process, Stage
+from .requirements import required_settings
 from .scopes import install_scopes
 from .sockets import drained_sockets, install_websocket_version, serves_websockets
 
@@ -60,16 +62,18 @@ def apply_composition(
     raise_check_errors(prepared.report)
     if prepared.description is None:
         raise FeatureConfigurationError("Application description is unavailable")
-    lifespans = tuple(
-        FeatureLifespan.declared(feature.name, feature.lifespan)
-        for feature in composition.features
-        if feature.lifespan is not None
-    )
     installed_routers = prepared.routers
     registry = prepared.registry
     if registry is None:
         raise FeatureConfigurationError("Composed error catalog is unavailable")
     container = prepared.container
+    settings = required_settings(
+        app,
+        composition,
+        prepared,
+        routers=installed_routers,
+        jobs=background.dependencies,
+    )
 
     credential_names = bind_credentials(app, container, prepared.gate_types.references)
     install_websocket_version(app, composition.websocket)
@@ -90,21 +94,20 @@ def apply_composition(
     integrations(app, container, prepared.installers, before_routes=False)
     if prepared.installers:
         contract_routes += integration_contract_routes(app, composition)
-    middleware_startup = install_middleware(
-        app, composition.middleware, outer=composition.outer_middleware
-    )
+    middleware_startup = install_middleware(app, composition.middleware)
     app.router.lifespan_context = _ApplicationLifespan(
         process=Process(
             container,
             finalizers,
-            partial(logging_context, composition),
+            settings,
+            partial(logging_context, composition, container),
         ),
         before_features=(
             original_lifespan,
             *middleware_startup,
             *integrations.before_features,
         ),
-        features=lifespans,
+        features=feature_lifespans(composition.features),
         after_features=(
             *integrations.after_features,
             *(router.lifespan_context for router in installed_routers),

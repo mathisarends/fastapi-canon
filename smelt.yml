@@ -3,7 +3,6 @@ version: 5
 extends: [.smelt/base.yml]
 extensions:
   - .smelt/rules/*.py
-  - package:smelt-cli/dishka
 project:
   root_packages: [fastapi_canon, app, scripts]
   source_roots: [., reference-service/src]
@@ -74,6 +73,7 @@ architecture:
       - fastapi_canon.diagnostics
       - fastapi_canon.service
       - fastapi_canon.media_types
+      - fastapi_canon.references
       - fastapi_canon.validation
       - fastapi_canon._version
     responses:
@@ -288,26 +288,23 @@ overrides:
       dataclass_options: [frozen, slots, kw_only]
 docs:
   allow:
-    extend:
-      - VISION.md
-      - docs/README.md
-      - docs/??-*.md
-      - docs/sse/??-*.md
-      - docs/websockets/??-*.md
-      - docs/contributing/api-design.md
-      - docs/contributing/architecture.md
-      - docs/contributing/development.md
-      - docs/contributing/guardrails.md
-      - docs/contributing/releases.md
-      - fastapi_canon/codegen/openapi/schemas/README.md
-      - reference-service/README.md
-      - tests/fixtures/sse/README.md
+    - README.md
+    - AGENTS.md
+    - CHANGELOG.md
+    - VISION.md
+    - docs/quickstart.md
+    - docs/concepts.md
+    - .agents/skills/**/SKILL.md
+    - fastapi_canon/skills/**/*.md
+    - fastapi_canon/codegen/openapi/schemas/README.md
+    - reference-service/README.md
+    - tests/fixtures/sse/README.md
   markdown: [README.md, VISION.md, AGENTS.md, "docs/**/*.md", "reference-service/README.md", "fastapi_canon/**/*.md"]
   prose_budgets:
     reference-service/README.md: 300
     VISION.md: 400
-    docs/README.md: 150
-    "docs/**/*.md": 600
+    docs/quickstart.md: 300
+    docs/concepts.md: 600
     "fastapi_canon/**/*.md": 250
 tests:
   layout: mirror
@@ -316,7 +313,6 @@ tests:
 rules:
   project/no-examples: on
   project/settings-facade: on
-  dishka/redundant-provider: on
   docs/missing-document-budget: on
   tests/excess-patches: {max: 1}
 ignore:

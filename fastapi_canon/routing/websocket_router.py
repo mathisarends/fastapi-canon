@@ -35,7 +35,7 @@ class WebSocketRouter(HttpRouter):
         owned = _declared_websocket(websocket, kwargs.get("namespace"))
         super().__init__(**kwargs)
         self._sockets = WebSocketBindings(
-            self.namespace, owned, self._included_error_registries
+            self.declared_namespace, owned, self._included_error_registries
         )
         self._websocket_routes: WebSocketRoutes | None = None
 

@@ -27,6 +27,7 @@ async def get(project_id: int, service: Inject[ProjectService]) -> Project:
 Omit these options when the defaults fit.
 
 - `operation_id` comes from the namespace and `name=` or the function name (`projects.get`).
+  An included router adds its namespace to the parent's (`projects.members.get`).
   Pin it to preserve a published ID across a rename.
 - `response_model` follows the JSON return type (`Project`). Override it
   only for a different public schema. SSE rejects `response_model`.

@@ -307,3 +307,16 @@ def test_hidden_routes_still_validate_canon_declarations() -> None:
             response=CanonResponse.json(status=201),
             status_code=200,
         )
+
+
+def test_a_router_takes_its_namespace_from_one_parent() -> None:
+    members = HttpRouter(namespace="members")
+    first = HttpRouter(namespace="projects")
+    first.include_router(members)
+    first.include_router(members, prefix="/archive")
+
+    with pytest.raises(
+        ConfigurationError, match="namespace='projects' and namespace=None"
+    ):
+        HttpRouter().include_router(members)
+    assert members.namespace == "projects.members"

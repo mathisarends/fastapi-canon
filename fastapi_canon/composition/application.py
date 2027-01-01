@@ -11,7 +11,6 @@ from starlette.middleware import Middleware
 from fastapi_canon.diagnostics import CheckReport
 from fastapi_canon.integrations.base import Integration
 from fastapi_canon.routing import Requirements
-from fastapi_canon.service import Service
 
 from .background import (
     DEFAULT_GRACE_SECONDS,
@@ -60,12 +59,13 @@ class Application(CompositionConfig):
     # smelt: ignore[complexity/excess-constructor-parameters] -- keep application options explicit
     def __init__(
         self,
-        service: str | Service | None = None,
         *,
+        name: str | None = None,
+        version: str | None = None,
+        environment: str | None = None,
         features: Sequence[Feature] = (),
         errors: ErrorOptions | None = None,
         middleware: Sequence[Middleware] = (),
-        outer_middleware: Sequence[Middleware] = (),
         prefix: str = "",
         router_factory: Callable[[], APIRouter] | None = None,
         websocket: WebSocket | None = None,
@@ -77,7 +77,13 @@ class Application(CompositionConfig):
     ) -> None:
         enabled = declared_integrations(integrations)
         object.__setattr__(self, "integrations", enabled)
-        object.__setattr__(self, "service", composition_service(service, enabled))
+        service = composition_service(
+            enabled, name=name, version=version, environment=environment
+        )
+        object.__setattr__(self, "name", name)
+        object.__setattr__(self, "version", version)
+        object.__setattr__(self, "environment", environment)
+        object.__setattr__(self, "service", service)
         gate = application_gate(requires)
         object.__setattr__(self, "requires", gate.requires)
         installed = protected_features(declared_features(features), gate)
@@ -96,11 +102,6 @@ class Application(CompositionConfig):
         object.__setattr__(self, "grace_seconds", declared_grace(grace_seconds))
         object.__setattr__(
             self, "middleware", unique_instances(middleware, Middleware, "middleware")
-        )
-        object.__setattr__(
-            self,
-            "outer_middleware",
-            unique_instances(outer_middleware, Middleware, "outer_middleware"),
         )
 
     def build(
@@ -143,7 +144,9 @@ class Application(CompositionConfig):
             self,
             features=tuple(map(project, self.features)),
             integrations=active,
-            _derivation=replace(self._derivation, declared=declared),
+            _derivation=replace(
+                self._derivation, declared=declared, selected=frozenset(selected)
+            ),
         )
 
     def container(self) -> AbstractAsyncContextManager[AsyncContainer]:

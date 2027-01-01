@@ -1,5 +1,6 @@
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
 import pytest
 from dishka import Provider, Scope, provide
@@ -49,19 +50,66 @@ def test_lifespan_receives_injected_app_services_and_the_application() -> None:
     assert worker.events == ["start", "stop"]
 
 
+async def test_lifespan_list_shares_services_and_unwinds_in_reverse() -> None:
+    async def check(worker: Inject[Worker]) -> None:
+        worker.events.append("check")
+
+    async def register(worker: Inject[Worker]) -> AsyncIterator[dict[str, Worker]]:
+        worker.events.append("register")
+        try:
+            yield {"worker": worker}
+        finally:
+            worker.events.append("unregister")
+
+    feature = Feature(
+        name="workers",
+        providers=[WorkerProvider],
+        lifespan=[check, worker_lifespan, register],
+    )
+    app = Application(features=[feature]).build(FastAPI())
+
+    async with app.router.lifespan_context(app) as state:
+        worker = app.state.worker
+        assert state == {"worker": worker}
+        assert worker.events == ["check", "start", "register"]
+    assert worker.events == ["check", "start", "register", "unregister", "stop"]
+
+
+def test_single_startup_function_receives_the_application() -> None:
+    async def ready(app: FastAPI) -> None:
+        app.state.ready = True
+
+    app = Application(features=[Feature(name="api", lifespan=ready)]).build(FastAPI())
+    with TestClient(app):
+        assert app.state.ready is True
+
+
+def test_lifespan_rejects_non_callable_list_items() -> None:
+    hooks: list[Any] = [worker_lifespan, None]
+    with pytest.raises(FeatureConfigurationError, match=r"workers.*lifespan\[1\]"):
+        Feature(name="workers", lifespan=hooks)
+
+
 def test_lifespan_service_without_app_scope_binding_fails_preflight() -> None:
+    async def ready() -> None:
+        pytest.fail("Checks must not start lifespans")
+
     composition = Application(
         features=(
             Feature(
                 name="workers",
                 providers=[RequestWorkerProvider],
-                lifespan=worker_lifespan,
+                lifespan=[ready, worker_lifespan],
             ),
         )
     )
 
     report = composition.check(FastAPI())
 
+    assert any(
+        check.name == "providers.lifespan:workers[1]" and check.status == "failed"
+        for check in report.checks
+    )
     issue = next(
         issue for issue in report.issues if issue.code == "canon.providers.E005"
     )

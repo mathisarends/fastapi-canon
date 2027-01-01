@@ -96,9 +96,7 @@ class ArgumentUse(Enum):
 
 
 def argument_use(name: str, position: int | str | None) -> ArgumentUse:
-    if isinstance(position, str) and (
-        position in _KEYWORDS or position.endswith(_KEYWORD_SUFFIXES)
-    ):
+    if isinstance(position, str) and position.endswith(_KEYWORD_SUFFIXES):
         return ArgumentUse.CALLED
     called = _ARGUMENTS.get(name) or _ARGUMENTS.get(name.rpartition(".")[2])
     if called is not None and position in called:
@@ -106,4 +104,4 @@ def argument_use(name: str, position: int | str | None) -> ArgumentUse:
     known = name.partition(".")[0] in _KNOWN_PACKAGES
     if known and not name.startswith(_UNTYPED_RECEIVER):
         return ArgumentUse.KEPT
-    return ArgumentUse.UNKNOWN
+    return ArgumentUse.CALLED if position in _KEYWORDS else ArgumentUse.UNKNOWN

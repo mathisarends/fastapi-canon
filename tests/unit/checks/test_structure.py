@@ -371,7 +371,6 @@ def test_json_returns_require_a_pydantic_model(tmp_path: Path) -> None:
         "list[FileResponse]",
         "Optional[Job]",
         "tuple[Job, ...]",
-        "None",
     ],
 )
 def test_json_returns_reject_non_model_shapes(tmp_path: Path, result: str) -> None:
@@ -393,6 +392,95 @@ def test_json_returns_reject_non_model_shapes(tmp_path: Path, result: str) -> No
     )
     (finding,) = report.diagnostics
     assert "list[Job]" in finding.message
+
+
+@pytest.mark.parametrize("result", ["None", "'None'", "Nothing"])
+def test_empty_json_results_need_a_204_status(tmp_path: Path, result: str) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": f"""
+            from fastapi_canon import Router
+            router = Router()
+            type Nothing = None
+            @router.post("/")
+            def retry() -> {result}: ...
+            """,
+        },
+        "routing/pydantic-return-model",
+    )
+    (finding,) = report.diagnostics
+    assert "Set status_code=204" in finding.message
+
+
+@pytest.mark.parametrize(
+    ("result", "unresolved"),
+    [
+        ("Shared", "shared.Job"),
+        ("list[Shared]", "shared.Job"),
+        ("Local", "shared.Base"),
+        ("Starred", "Starred"),
+        ("Installed", "mcp.types.Tool"),
+    ],
+)
+def test_unresolved_json_results_ask_for_a_reference_root(
+    tmp_path: Path, result: str, unresolved: str
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": f"""
+            from fastapi_canon import Router
+            from mcp.types import Tool as Installed
+            from shared import *
+            from shared import Base, Job as Shared
+            router = Router()
+            class Local(Base): ...
+            @router.get("/")
+            def read() -> {result}: ...
+            """,
+        },
+        "routing/pydantic-return-model",
+    )
+    (finding,) = report.diagnostics
+    assert f"Cannot resolve {unresolved} " in finding.message
+    assert "reference-roots" in finding.message
+
+
+def test_response_subclasses_are_exempt_unless_they_send_json(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "responses.py": """
+            from fastapi import Response
+            from fastapi.responses import JSONResponse, StreamingResponse
+            class CsvResponse(Response): ...
+            class ExportResponse(CsvResponse): ...
+            class ZipResponse(StreamingResponse): ...
+            class ProblemResponse(JSONResponse): ...
+            """,
+            "routes.py": """\
+            from fastapi_canon import Router
+            from .responses import CsvResponse, ExportResponse, ProblemResponse, ZipResponse
+            router = Router()
+            text = Router(default_response_class=CsvResponse)
+            @router.get("/csv")
+            def csv() -> CsvResponse: ...
+            @router.get("/export")
+            def export() -> ExportResponse: ...
+            @router.get("/zip")
+            def archive() -> ZipResponse: ...
+            @router.get("/class", response_class=CsvResponse)
+            def explicit() -> str: ...
+            @text.get("/")
+            def default() -> str: ...
+            @router.get("/problem")
+            def problem() -> ProblemResponse: ...
+            """,
+        },
+        "routing/pydantic-return-model",
+    )
+    assert [item.line for item in report.diagnostics] == [16]
 
 
 def test_json_returns_follow_imports_aliases_and_model_bases(tmp_path: Path) -> None:
@@ -605,6 +693,54 @@ def test_operation_id_follows_name_and_namespace_but_not_summary(
         "redundancy/operation-id",
     )
     assert [item.line for item in report.diagnostics] == [6, 7, 8]
+
+
+def test_operation_id_follows_the_namespaces_of_including_routers(
+    tmp_path: Path,
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": """\
+            from fastapi import FastAPI
+            from fastapi_canon import Router
+            members = Router(namespace="members")
+            settings = Router()
+            guests = Router(namespace="guests")
+            projects = Router(namespace="projects", include=[members, settings])
+            api = Router(namespace="v1", include=[projects])
+            dynamic = Router(namespace=namespace, include=[guests])
+            FastAPI().include_router(api)
+            @members.get("/a", operation_id="v1.projects.members.read")
+            @members.get("/b", operation_id="members.read")
+            @settings.get("/c", operation_id="v1.projects.read")
+            @api.get("/d", operation_id="v1.read")
+            @guests.get("/e", operation_id="guests.read")
+            def read() -> int: ...
+            """,
+        },
+        "redundancy/operation-id",
+    )
+    assert [item.line for item in report.diagnostics] == [10, 12, 13]
+
+
+def test_operation_id_is_kept_while_a_named_router_includes_unknown_routers(
+    tmp_path: Path,
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": """\
+            from fastapi_canon import Router
+            jobs = Router(namespace="jobs")
+            parent = Router(namespace="admin", include=children())
+            @jobs.get("/", operation_id="jobs.read")
+            def read() -> int: ...
+            """,
+        },
+        "redundancy/operation-id",
+    )
+    assert report.diagnostics == ()
 
 
 def test_canon_handlers_distinguish_derived_and_explicit_contracts(
@@ -1422,4 +1558,120 @@ def test_static_provider_follows_imported_constructor_and_dependency_aliases(
     )
     (finding,) = report.diagnostics
     assert finding.code == "injection/prefer-static-provider"
-    assert "registering jobs" in finding.message
+    assert finding.message == "Replace the method with jobs = provide(Jobs)."
+
+
+_FORWARDED = {
+    "domain/ports.py": """
+        class Session: pass
+        class Jobs: pass
+    """,
+    "infrastructure/repository.py": """
+        from ..domain.ports import Jobs, Session
+
+        class SqlJobs(Jobs):
+            def __init__(self, sessions: list[Session], *, limit: int) -> None: pass
+    """,
+}
+
+
+@pytest.mark.parametrize(
+    ("decorator", "call", "registration"),
+    [
+        (
+            "@provide",
+            "SqlJobs(sessions, limit=limit)",
+            "provide(SqlJobs, provides=Jobs)",
+        ),
+        (
+            "@provide(scope=Scope.APP, cache=False)",
+            "SqlJobs(limit=limit, sessions=sessions)",
+            "provide(SqlJobs, scope=Scope.APP, cache=False, provides=Jobs)",
+        ),
+        (
+            "@provide(provides=Jobs)",
+            "repository.SqlJobs(sessions, limit=limit)",
+            "provide(repository.SqlJobs, provides=Jobs)",
+        ),
+    ],
+)
+def test_static_provider_suggests_the_registration(
+    tmp_path: Path, decorator: str, call: str, registration: str
+) -> None:
+    report = _scan(
+        tmp_path,
+        _FORWARDED
+        | {
+            "infrastructure/provider.py": f"""
+            from dishka import Provider, Scope, provide
+            from . import repository
+            from .repository import SqlJobs
+            from ..domain.ports import Jobs, Session as Db
+
+            class JobProvider(Provider):
+                {decorator}
+                def jobs(self, sessions: list[Db], limit: int) -> Jobs:
+                    return {call}
+            """
+        },
+        "injection/prefer-static-provider",
+    )
+    (finding,) = report.diagnostics
+    assert finding.message == f"Replace the method with jobs = {registration}."
+
+
+@pytest.mark.parametrize(
+    ("signature", "statement"),
+    [
+        ("sessions: list[int], limit: int", "return SqlJobs(sessions, limit=limit)"),
+        ("sessions: list[Session]", "return SqlJobs(sessions, limit=10)"),
+        (
+            "sessions: list[Session], limit: int",
+            "return SqlJobs(sessions, limit=limit + 1)",
+        ),
+        (
+            "sessions: list[Session], limit: int = 5",
+            "return SqlJobs(sessions, limit=limit)",
+        ),
+        (
+            "sessions: list[Session], limit: int, seed: int",
+            "return SqlJobs(sessions, limit=limit)",
+        ),
+        (
+            "sessions: list[Session], limit: int",
+            "yield SqlJobs(sessions, limit=limit)",
+        ),
+        ("limit: int", "return Cached(limit)"),
+        ("limit: int", "return Wrapped(limit)"),
+    ],
+)
+def test_static_provider_keeps_factories_that_add_behavior(
+    tmp_path: Path, signature: str, statement: str
+) -> None:
+    report = _scan(
+        tmp_path,
+        _FORWARDED
+        | {
+            "infrastructure/provider.py": f"""
+            from dishka import Provider, provide
+            from external import wrap
+            from .repository import SqlJobs
+            from ..domain.ports import Jobs, Session
+
+            class Cached(Jobs):
+                def __new__(cls, limit: int): return super().__new__(cls)
+                def __init__(self, limit: int) -> None: pass
+
+            @wrap
+            class Wrapped(Jobs):
+                def __init__(self, limit: int) -> None: pass
+
+            class JobProvider(Provider):
+                @provide
+                def jobs(self, {signature}) -> Jobs:
+                    {statement}
+            """
+        },
+        "injection/prefer-static-provider",
+    )
+    assert report.diagnostics == ()

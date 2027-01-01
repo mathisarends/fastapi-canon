@@ -1,7 +1,13 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Iterator, Sequence
-from contextlib import AbstractContextManager, asynccontextmanager
+from contextlib import (
+    AbstractContextManager,
+    ExitStack,
+    asynccontextmanager,
+    contextmanager,
+    nullcontext,
+)
 from copy import copy
 from functools import partial
 
@@ -24,11 +30,11 @@ from .configuration import (
     CompositionConfig,
     OverrideSource,
     background_run,
+    early_logging,
     logging_context,
     without_routes,
 )
-from .feature import Feature
-from .lifespans import FeatureLifespan
+from .feature import Feature, feature_lifespans
 from .process import Stage
 from .reports import nested_routers
 from .runtime import build_app, new_app, standalone_container
@@ -51,7 +57,9 @@ class Worker:
         probes = sequence_items(routers, owner, kind="APIRouter")
         self.routers = unique_instances(probes, APIRouter, owner)
         self._application = Application(
-            self._service,
+            name=self._service.name,
+            version=self._service.version,
+            environment=self._service.environment,
             features=features,
             background=background,
             grace_seconds=grace_seconds,
@@ -96,17 +104,27 @@ class WorkerProcess:
         self._plan = BackgroundPlan(
             background_run(self._composition), exits_on_failure=True
         )
+        self._logging: ExitStack | None = None
 
     @property
     def failure(self) -> Exception | None:
         return self._plan.failure
 
-    def logging(self) -> AbstractContextManager[None]:
-        return logging_context(self._composition)
+    @contextmanager
+    def logging(self) -> Iterator[None]:
+        with ExitStack() as logging:
+            logging.enter_context(early_logging(self._composition))
+            self._logging = logging
+            try:
+                yield
+            finally:
+                self._logging = None
 
     @asynccontextmanager
     async def open(self) -> AsyncGenerator[AsyncContainer]:
-        async with standalone_container(self._composition, self._stages) as container:
+        async with standalone_container(
+            self._composition, self._stages, self._loaded_logging
+        ) as container:
             yield container
 
     def _stages(self, container: AsyncContainer) -> Iterator[Stage]:
@@ -115,11 +133,18 @@ class WorkerProcess:
         )
         if telemetry is not None and telemetry.worker_service is not None:
             yield partial(_resolved, container, telemetry.worker_service)
-        for feature in self._composition.features:
-            if feature.lifespan is not None:
-                lifespan = FeatureLifespan.declared(feature.name, feature.lifespan)
-                yield partial(lifespan.open, container)
+        for lifespan in feature_lifespans(self._composition.features):
+            yield partial(lifespan.open, container)
         yield partial(self._plan.open, container)
+
+    def _loaded_logging(
+        self, container: AsyncContainer
+    ) -> AbstractContextManager[None]:
+        context = logging_context(self._composition, container)
+        if self._logging is None:
+            return context
+        self._logging.enter_context(context)
+        return nullcontext()
 
 
 @asynccontextmanager

@@ -160,6 +160,25 @@ def background_dependency_available(
     return True
 
 
+def reachable_keys(
+    container: AsyncContainer, roots: Iterable[DependencyKey]
+) -> frozenset[DependencyKey]:
+    pending = list(roots)
+    seen: set[DependencyKey] = set()
+    while pending:
+        key = pending.pop()
+        if key in seen:
+            continue
+        seen.add(key)
+        binding = dependency_binding(container, key, Scope.STEP)
+        if binding is None:
+            continue
+        if isinstance(binding.source, _ScopedFactory):
+            pending.append(binding.source.target)
+        pending.extend(binding.requirements)
+    return frozenset(seen)
+
+
 def install_scopes(app: FastAPI, container: AsyncContainer) -> None:
     app.state.dishka_container = container
     app.state.canon_gate_branch = _gate_branch

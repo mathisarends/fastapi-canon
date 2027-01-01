@@ -49,6 +49,7 @@ class TargetConfig:
     allow_diagnostics: Path | None = None
     include_operations: tuple[str, ...] | None = None
     bindings: tuple[str, ...] = ()
+    tanstack_query: bool = False
     # smelt: ignore[typing/untyped-dict-field] -- keys each generator declares
     options: Mapping[str, Any] = field(default_factory=dict)
 

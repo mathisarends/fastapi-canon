@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import inspect
 import sys
-from collections.abc import AsyncGenerator, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import (
     AbstractAsyncContextManager,
     asynccontextmanager,
@@ -26,7 +26,12 @@ from fastapi_canon.routing import injected_dependency
 
 from .process import LifespanState
 
-type DeclaredLifespan = Callable[..., AbstractAsyncContextManager[LifespanState | None]]
+type DeclaredLifespan = Callable[
+    ...,
+    Awaitable[None]
+    | AsyncIterator[LifespanState | None]
+    | AbstractAsyncContextManager[LifespanState | None],
+]
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,13 +43,20 @@ class ParameterInjection:
 @dataclass(frozen=True, slots=True)
 class FeatureLifespan:
     feature: str
-    lifespan: DeclaredLifespan
+    target: DeclaredLifespan
     injection: ParameterInjection
+    check_name: str
 
     @classmethod
-    def declared(cls, feature: str, lifespan: DeclaredLifespan) -> Self:
-        injection = lifespan_injection(lifespan, feature_name=feature)
-        return cls(feature, lifespan, injection)
+    def declared(
+        cls, feature: str, lifespan: DeclaredLifespan, index: int | None
+    ) -> Self:
+        suffix = "" if index is None else f"[{index}]"
+        owner = f"feature {feature!r} lifespan{suffix}"
+        injection = callable_injection(lifespan, owner=owner)
+        return cls(
+            feature, lifespan, injection, f"providers.lifespan:{feature}{suffix}"
+        )
 
     @asynccontextmanager
     async def open(
@@ -63,12 +75,22 @@ class FeatureLifespan:
                 arguments[parameter.name] = app
         elif app is not None and not arguments and self._accepts(app):
             positional = (app,)
-        async with self.lifespan(*positional, **arguments) as state:
+        result = self.target(*positional, **arguments)
+        if isinstance(result, Awaitable):
+            await result
+            yield None
+            return
+        manager = (
+            asynccontextmanager(lambda: result)()
+            if isinstance(result, AsyncIterator)
+            else result
+        )
+        async with manager as state:
             yield state
 
     def _accepts(self, app: object) -> bool:
         try:
-            read_signature(self.lifespan).bind(app)
+            read_signature(self.target).bind(app)
         except TypeError:
             return False
         return True
@@ -81,12 +103,6 @@ class FeatureLifespan:
                 "dishka.integrations.fastapi.setup_dishka(container, app)."
             )
         return container
-
-
-def lifespan_injection(
-    lifespan: DeclaredLifespan, *, feature_name: str
-) -> ParameterInjection:
-    return callable_injection(lifespan, owner=f"feature {feature_name!r} lifespan")
 
 
 def callable_injection(

@@ -173,6 +173,31 @@ def test_router_errors_reach_operations_below_a_router_connection() -> None:
     assert problem["code"] == "locked"
 
 
+def test_a_router_without_a_namespace_joins_the_session_of_its_parent() -> None:
+    shortcuts = Router()
+    terminal = Router(
+        namespace="terminal",
+        websocket=WebSocket("/terminal", session=True),
+        include=[shortcuts],
+    )
+
+    @shortcuts.ws.method()
+    async def clear() -> str:
+        return "cleared"
+
+    app = Application(features=[Feature(name="terminal", routers=[terminal])]).build(
+        FastAPI()
+    )
+
+    openrpc = export_contracts(app).openrpc
+    assert openrpc is not None
+    assert [
+        (method["name"], method["x-canon-session"]) for method in openrpc["methods"]
+    ] == [("terminal.clear", "terminal")]
+    with TestClient(app).websocket_connect("/terminal") as socket:
+        assert _call(socket, "terminal.clear")["result"] == "cleared"
+
+
 def test_operations_below_a_plain_router_are_served() -> None:
     tasks, _ = _routers()
     parent = APIRouter(prefix="/nested")

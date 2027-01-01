@@ -327,7 +327,9 @@ async def test_factory_taking_the_service_shares_its_identity_with_logs(
             provider.shutdown()
 
     app = Application(
-        service=Service(name="orders", version="1.4.0", environment="prod"),
+        name="orders",
+        version="1.4.0",
+        environment="prod",
         features=[orders()],
         integrations=[Logging(), Telemetry(sdk=sdk)],
     ).build(FastAPI())
@@ -348,7 +350,7 @@ def test_factory_taking_the_service_requires_one_on_the_composition() -> None:
     def sdk(service: Service) -> Iterator[SdkProviders]:
         yield SdkProviders()
 
-    with pytest.raises(FeatureConfigurationError, match="pass service= to Application"):
+    with pytest.raises(FeatureConfigurationError, match="pass name= to Application"):
         Application(integrations=[Telemetry(sdk=sdk)]).build(FastAPI())
 
 
@@ -440,7 +442,7 @@ async def test_sdk_factory_receives_the_service_it_declares(
 ) -> None:
     spy = ServiceSpy()
     telemetry = Telemetry(sdk=select(spy))
-    app = Application(service=_ORDERS, integrations=[telemetry]).build(FastAPI())
+    app = Application(name="orders", integrations=[telemetry]).build(FastAPI())
 
     async with app.router.lifespan_context(app):
         assert spy.received == [received]
@@ -454,7 +456,7 @@ def test_sdk_factory_may_import_its_annotations_for_type_checking_only() -> None
     def sdk(service: typing_only.Service) -> Iterator[typing_only.Service]:
         yield service
 
-    with pytest.raises(FeatureConfigurationError, match="pass service= to Application"):
+    with pytest.raises(FeatureConfigurationError, match="pass name= to Application"):
         Application(integrations=[Telemetry(sdk=cast(Any, sdk))]).build(FastAPI())
 
 

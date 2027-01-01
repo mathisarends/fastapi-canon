@@ -1,28 +1,22 @@
 import argparse
 import asyncio
-import re
 import sys
 from collections.abc import Iterator, Sequence
 from contextlib import redirect_stdout
 from pathlib import Path
-from typing import get_args
 
 from dishka import AsyncContainer
-from pydantic import Secret, SecretBytes, SecretStr
-from pydantic.fields import FieldInfo
 
 from fastapi_canon.composition import Application, Worker
 from fastapi_canon.composition.checks import prepare_standalone_container
 from fastapi_canon.composition.configuration import CompositionConfig
-from fastapi_canon.composition.environment import (
-    EnvironmentField,
-    environment_fields,
-    settings_keys,
-)
+from fastapi_canon.composition.environment import environment_fields, settings_keys
 from fastapi_canon.composition.installation import integration_finalizers
 from fastapi_canon.composition.runtime import standalone_container
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.targets import application_path, resolve_target
+
+from .dotenv import dotenv_entry
 
 
 def main(arguments: Sequence[str]) -> int:
@@ -104,43 +98,4 @@ def _template(container: AsyncContainer) -> Iterator[str]:
                 yield f"# {key.type_hint.__name__}\n"
                 header = False
             seen.add(variable.name)
-            yield _entry(variable)
-
-
-def _entry(variable: EnvironmentField) -> str:
-    name, field = variable.name, variable.field
-    if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_]*", name):
-        raise ConfigurationError(f"Invalid dotenv variable name {name!r}")
-    description = " ".join((field.description or "").splitlines())
-    comment = f"# {description}\n" if description else ""
-    kind = _kind(field.annotation)
-    required = "Required" if field.is_required() else "Optional"
-    default = _default(field) if field.repr and kind != "secret" else None
-    marker = "" if field.is_required() or default is not None else "# "
-    return f"{comment}# {required} | {kind}\n{marker}{name}={default or ''}\n"
-
-
-def _kind(annotation: object) -> str:
-    if isinstance(annotation, type) and issubclass(
-        annotation, (SecretStr, SecretBytes, Secret)
-    ):
-        return "secret"
-    if any(_kind(arg) == "secret" for arg in get_args(annotation)):
-        return "secret"
-    names = {int: "integer", float: "number", bool: "boolean", str: "string"}
-    return names.get(annotation, "value") if isinstance(annotation, type) else "value"
-
-
-def _default(field: FieldInfo) -> str | None:
-    value = field.default
-    if type(value) is not field.annotation:
-        return None
-    match value:
-        case bool():
-            return str(value).lower()
-        case int() | float():
-            return str(value)
-        case str() if "\n" not in value and "\r" not in value and "$" not in value:
-            return "'" + value.replace("\\", "\\\\").replace("'", "\\'") + "'"
-        case _:
-            return None
+            yield dotenv_entry(variable)

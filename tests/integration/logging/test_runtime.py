@@ -43,7 +43,12 @@ def test_worker_and_app_share_one_service_and_restore_after_failure(
 ) -> None:
     service = Service(name="api", version="1.2", environment="test")
     logs = Logging(stream="stderr", fields={"schema_version": 3})
-    app = Application(service=service, integrations=[logs]).build(FastAPI())
+    app = Application(
+        name=service.name,
+        version=service.version,
+        environment=service.environment,
+        integrations=[logs],
+    ).build(FastAPI())
     assert inspect_app(app).service == service
     with pytest.raises(RuntimeError, match="stopped"), logs.activate(service):
         logger.info("before", service="other", schema_version=4)
@@ -130,9 +135,7 @@ def test_secrets_are_masked_in_application_fields_and_exceptions(
     config = Logging(
         format=fmt, redaction=Redaction(secrets=[SecretStr("sample-known/value")])
     )
-    with TestClient(
-        Application(service="demo", integrations=[config]).build(FastAPI())
-    ):
+    with TestClient(Application(name="demo", integrations=[config]).build(FastAPI())):
         try:
             raise RuntimeError(
                 "Bearer sample-exception from postgresql://u:sample-password@db/x "
@@ -194,7 +197,7 @@ async def test_concurrent_events_and_access_records_share_request_and_trace(
     with SpanCapture() as capture:
         tracer = capture.provider.get_tracer(__name__)
         composition = Application(
-            service="playlists",
+            name="playlists",
             integrations=[
                 Logging(),
                 Telemetry(
@@ -275,7 +278,7 @@ def test_websocket_logging_and_telemetry_follow_the_application(
 
         app = Application(
             features=[Feature(name="tasks", routers=[tasks])],
-            service="tasks",
+            name="tasks",
             integrations=[Logging(), telemetry],
         ).build(FastAPI())
         with (
@@ -355,12 +358,14 @@ def test_websocket_routes_carry_the_composition_prefix(
         app = Application(
             prefix="/api/v1",
             features=[Feature(name="media", routers=[router])],
-            service="media",
+            name="media",
             integrations=[Logging()],
         ).build(FastAPI())
         with TestClient(app) as client:
             with client.websocket_connect("/api/v1/media/ws/acme") as socket:
-                socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "tasks.ping"})
+                socket.send_json(
+                    {"jsonrpc": "2.0", "id": 1, "method": "media.tasks.ping"}
+                )
                 assert socket.receive_json()["result"] == "pong"
             with client.websocket_connect("/api/v1/media/frames") as socket:
                 assert socket.receive_bytes() == b"frame"
@@ -447,7 +452,7 @@ def test_console_filters_dependencies_and_honors_named_overrides(
         overrides={"storage": "INFO", "uvicorn.access": "INFO"},
     )
     with TestClient(
-        Application(service="demo", integrations=[config]).build(app)
+        Application(name="demo", integrations=[config]).build(app)
     ) as client:
         response = client.get("/items/17")
     lines = capsys.readouterr().err.splitlines()
@@ -474,7 +479,7 @@ def test_exclude_only_success_and_keep_failure_problem_code(
         requests=RequestLogging(exclude_success=["/health"]),
     )
     composition = Application(
-        service="demo",
+        name="demo",
         integrations=[config],
     )
     with TestClient(composition.build(app), raise_server_exceptions=False) as client:
@@ -512,7 +517,7 @@ def test_access_levels_follow_status_and_keep_the_more_severe_error(
         slow_ms=slow_ms,
     )
     logs = Logging(overrides={"fastapi_canon.access": "DEBUG"}, requests=requests)
-    with TestClient(Application("api", integrations=[logs]).build(app)) as client:
+    with TestClient(Application(name="api", integrations=[logs]).build(app)) as client:
         for status in (204, 302, 404, 503):
             assert client.get(f"/status/{status}").status_code == status
     records = [json.loads(line) for line in capsys.readouterr().err.splitlines()]
@@ -534,7 +539,7 @@ def test_slow_requests_are_logged_even_for_excluded_routes(
     requests = RequestLogging(exclude_success=[readiness], slow_ms=1)
     config = Logging(requests=requests)
     with TestClient(
-        Application(service="demo", integrations=[config]).build(app)
+        Application(name="demo", integrations=[config]).build(app)
     ) as client:
         assert client.get("/readiness").status_code == status
     record = json.loads(capsys.readouterr().err)
@@ -555,7 +560,7 @@ def test_logging_lifetime_is_shared_and_reversible(
     )
     composition = Application(
         features=[Feature(name="demo")],
-        service="demo",
+        name="demo",
         integrations=[Logging(overrides={"example.client": "DEBUG"})],
     )
     app = composition.build(FastAPI())
@@ -571,7 +576,7 @@ def test_logging_lifetime_is_shared_and_reversible(
                 return finalized.set
 
         other = Application(
-            service="other",
+            name="other",
             integrations=[Logging(), Cleanup()],
         )
         assert other.check(app).has_errors
@@ -621,12 +626,12 @@ def test_prebuilt_apps_use_their_own_logging_during_sequential_lifespans(
 ) -> None:
     root = logging.getLogger()
     original = tuple(root.handlers), structlog.get_config()
-    console = Application(
-        service="demo", integrations=[Logging(format="console")]
-    ).build(FastAPI())
-    production = Application(
-        service="demo", integrations=[Logging(format="json")]
-    ).build(FastAPI())
+    console = Application(name="demo", integrations=[Logging(format="console")]).build(
+        FastAPI()
+    )
+    production = Application(name="demo", integrations=[Logging(format="json")]).build(
+        FastAPI()
+    )
     assert (tuple(root.handlers), structlog.get_config()) == original
 
     with TestClient(console):
@@ -654,7 +659,7 @@ def test_failed_startup_restores_logging(capsys: pytest.CaptureFixture[str]) -> 
     original = tuple(root.handlers), structlog.get_config()
     app = FastAPI(lifespan=startup)
     app.state.unavailable = True
-    Application(service="demo", integrations=[Logging()]).build(app)
+    Application(name="demo", integrations=[Logging()]).build(app)
     with pytest.raises(RuntimeError, match="unavailable"), TestClient(app):
         pytest.fail("Startup must fail")
     assert json.loads(capsys.readouterr().err)["event"] == "starting"
@@ -667,14 +672,14 @@ def test_failed_build_restores_logging() -> None:
     with TestClient(app) as client:
         assert client.get("/").status_code == 404
         with pytest.raises(FeatureConfigurationError, match="before the app starts"):
-            Application(service="late", integrations=[Logging()]).build(app)
+            Application(name="late", integrations=[Logging()]).build(app)
     assert structlog.get_config() == previous
 
 
 async def test_standalone_container_logs_exceptions_in_one_json_record(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    composition = Application(service="jobs", integrations=[Logging()])
+    composition = Application(name="jobs", integrations=[Logging()])
     async with asyncio.timeout(5), composition.container():
         try:
             raise RuntimeError("job failed")
@@ -697,7 +702,7 @@ async def test_requests_neither_inherit_nor_leak_context(
         logger.info("job.read")
         bind_contextvars(job=job)
 
-    Application(service="demo", integrations=[Logging()]).build(app)
+    Application(name="demo", integrations=[Logging()]).build(app)
     transport = httpx.ASGITransport(app)
     async with (
         app.router.lifespan_context(app),
@@ -727,7 +732,7 @@ async def test_websockets_do_not_inherit_context(
 
     app = Application(
         features=[Feature(name="tasks", routers=[tasks])],
-        service="tasks",
+        name="tasks",
         integrations=[Logging()],
     ).build(FastAPI())
     with (
@@ -803,9 +808,7 @@ def test_exclude_success_matches_the_path_without_a_route_template(
     app.mount("/ops", PlainTextResponse("ok"))
     requests = RequestLogging(exclude_success=["/ops/healthz", "/absent"])
     logs = Logging(requests=requests)
-    with TestClient(
-        Application(service="demo", integrations=[logs]).build(app)
-    ) as client:
+    with TestClient(Application(name="demo", integrations=[logs]).build(app)) as client:
         statuses = [
             client.get(path).status_code
             for path in ("/ops/healthz", "/ops/status", "/absent")
@@ -857,7 +860,7 @@ def test_endpoint_reference_selects_one_method_with_nested_prefixes(
     parent.include_router(child)
     config = Logging(requests=RequestLogging(exclude_success=[probe]))
     app = Application(
-        service="demo",
+        name="demo",
         prefix="/v1",
         integrations=[config],
         features=[Feature(name="operations", routers=[parent])],
@@ -910,7 +913,7 @@ def test_connection_reference_keeps_individual_requests(
         return "ok"
 
     app = Application(
-        service="demo",
+        name="demo",
         prefix="/v1",
         features=[Feature(name="tasks", routers=[tasks])],
         integrations=[Logging(requests=RequestLogging(exclude_success=[endpoint]))],
@@ -937,7 +940,7 @@ def test_log_references_must_match_one_operation(count: int) -> None:
     for number in range(count):
         router.get(f"/{number}", operation_id=f"check_{number}")(probe)
     composition = Application(
-        service="demo",
+        name="demo",
         features=[Feature(name="health", routers=[router])],
         integrations=[Logging(requests=RequestLogging(exclude_success=[probe]))],
     )

@@ -1,5 +1,6 @@
 import asyncio
 import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -22,12 +23,14 @@ from fastapi_canon.codegen import (
 from fastapi_canon.codegen.cli import main
 from fastapi_canon.codegen.config import load_config
 from fastapi_canon.codegen.generate import generate
+from fastapi_canon.errors import ConfigurationError
 from tests.fixtures.app_sdk_bindings import app as rooms
 from tests.fixtures.app_sdk_empty import app as jobs, received
 from tests.fixtures.app_sdk_fields import app as projects
 from tests.fixtures.app_sdk_ids import app as tasks
 from tests.fixtures.app_sdk_inputs import app as input_app
 from tests.fixtures.app_sdk_problems import app as problem_app
+from tests.fixtures.app_sdk_query import app as catalog
 from tests.fixtures.app_sdk_sessions import app as sessions
 from tests.fixtures.app_sdk_sockets import app as sockets, mixed
 from tests.fixtures.app_sdk_variables import app as variables
@@ -197,10 +200,16 @@ async def test_typescript_converts_only_declared_fields_across_transports(
         config.read_text(encoding="utf-8").replace(
             "tests.fixtures.projects.app:create_app",
             "tests.fixtures.app_sdk_fields:app",
-        ),
+        )
+        + '"websocket:projects.mirror" = "projects.member_tools.mirror_info"\n',
         encoding="utf-8",
     )
     generate(load_config(config))
+    manifest = json.loads((tmp_path / "sdk/.canon-app-sdk.json").read_bytes())
+    assert (
+        manifest["operations"]["websocket:projects.mirror"]["client"]
+        == "projects.memberTools.mirrorInfo"
+    )
     _build(tmp_path, "fields-consumer.ts")
     async with asyncio.timeout(30), serve(projects) as base:
         runtime = await asyncio.to_thread(
@@ -477,9 +486,17 @@ def test_downloads_stream_before_the_server_finishes(tmp_path: Path) -> None:
 
 def test_http_sdk_executes_documented_wire_formats(tmp_path: Path) -> None:
     config = _project(tmp_path)
-    (config.parent / "contracts/openapi.json").write_text(
-        json.dumps(_http_contract()), encoding="utf-8"
+    document = _http_contract()
+    document["paths"]["/path/{item_id}"]["get"]["parameters"].extend(
+        {"name": name, "in": "query", "schema": _STRING}
+        for name in ("__proto__", "to_string")
     )
+    document["components"]["schemas"]["Echo"]["properties"]["coordinates"] = {
+        "type": ["object", "null"],
+        "properties": {"point_x_y": _STRING},
+        "required": ["point_x_y"],
+    }
+    (tmp_path / "contracts/openapi.json").write_text(json.dumps(document))
     assert generate(load_config(config), offline=True)[1].status == "updated"
     assert (
         generate(load_config(config), offline=True, check=True)[1].status == "current"
@@ -625,6 +642,98 @@ async def test_null_results_are_void_on_every_transport(tmp_path: Path) -> None:
         )
     assert runtime.returncode == 0, runtime.stderr
     assert received == ["start", "bytes", "resume", "cancel", "stop"]
+
+
+@pytest.mark.asyncio
+async def test_query_options_share_inputs_signals_and_errors_with_the_sdk(
+    tmp_path: Path,
+) -> None:
+    generate(load_config(_query_project(tmp_path)))
+    options = (tmp_path / "sdk/src/projects/query.ts").read_text("utf-8")
+    assert options.count("@deprecated") == 2
+    _link_dependencies(tmp_path / "sdk")
+    _build(tmp_path, "query-consumer.ts")
+    async with asyncio.timeout(30), serve(catalog) as base:
+        runtime = await asyncio.to_thread(
+            _node, tmp_path, "query.mjs", base.replace("ws://", "http://")
+        )
+    assert runtime.returncode == 0, runtime.stderr
+
+
+def test_sdk_needs_no_query_library_by_default(tmp_path: Path) -> None:
+    config = _query_project(
+        tmp_path, options="", names='"http:status" = "query.status"'
+    )
+    generate(load_config(config))
+    manifest = json.loads((tmp_path / "sdk/.canon-app-sdk.json").read_bytes())
+    package = json.loads((tmp_path / "sdk/package.json").read_bytes())
+    assert "src/query/client.ts" in manifest["files"]
+    assert "src/transport/query.ts" not in manifest["files"]
+    assert "peerDependencies" not in package
+    _build(tmp_path)
+
+
+@pytest.mark.parametrize(
+    ("names", "message"),
+    [
+        pytest.param(
+            '"http:status" = "query.status"',
+            "Namespace query collides",
+            id="module",
+        ),
+        pytest.param(
+            '"http:projects.get" = "projects.all"',
+            "projects.all collides",
+            id="namespace-key",
+        ),
+        pytest.param(
+            '"http:projects.members.list_members" = "projects.all.members"',
+            "projects.all collides",
+            id="nested-namespace-key",
+        ),
+    ],
+)
+def test_query_options_reserve_their_module_and_namespace_keys(
+    tmp_path: Path, names: str, message: str
+) -> None:
+    config = _query_project(tmp_path, names=names)
+    with pytest.raises(ClientNameError, match=message):
+        generate(load_config(config))
+
+
+@pytest.mark.parametrize(
+    ("options", "message"),
+    [
+        pytest.param(
+            'tanstack-query = "react"', "must be a boolean", id="not-a-boolean"
+        ),
+        pytest.param(
+            'tanstack-query = true\ntransports = ["sse"]',
+            "needs the http transport",
+            id="without-http",
+        ),
+        pytest.param(
+            'tanstack-query = true\nlanguage = "python"',
+            "does not accept .*tanstack-query",
+            id="python",
+        ),
+    ],
+)
+def test_query_options_need_a_typescript_http_target(
+    tmp_path: Path, options: str, message: str
+) -> None:
+    with pytest.raises(ConfigurationError, match=message):
+        generate(load_config(_query_project(tmp_path, options=options)))
+
+
+def _query_project(
+    root: Path, *, options: str = "tanstack-query = true", names: str = ""
+) -> Path:
+    config = _project(root, options)
+    source = "tests.fixtures.projects.app:create_app"
+    text = config.read_text("utf-8").replace(source, "tests.fixtures.app_sdk_query:app")
+    config.write_text(text + names + "\n", encoding="utf-8")
+    return config
 
 
 @pytest.mark.asyncio
@@ -866,6 +975,7 @@ def test_websocket_model_alias_cannot_overwrite_internal_envelope(
         ("idempotent", "x-canon-idempotent must be a boolean"),
         ("shared-input", "names both a path parameter and a query parameter"),
         ("camel-intersection", r"alias-id.*alias_id"),
+        ("nested-intersection", r"alias-id.*alias_id"),
         ("camel-model", r"screen-name.*screen_name"),
         ("camel-input", r"item_id.*itemId"),
         ("unicode-normalization", "field collision.*größe"),
@@ -911,13 +1021,17 @@ def test_invalid_http_contract_leaves_prior_output_intact(  # noqa: C901, PLR091
     elif change == "deepObject":
         params = paths["/path/{item_id}"]["get"]["parameters"]
         next(p for p in params if p["in"] == "query")["style"] = change
-    elif change == "camel-intersection":
-        document["components"]["schemas"]["Echo"] = {
-            "allOf": [
-                {"type": "object", "properties": {"alias-id": _STRING}},
-                {"type": "object", "properties": {"alias_id": _STRING}},
+    elif change in {"camel-intersection", "nested-intersection"}:
+        parts = [
+            {"type": "object", "properties": {name: _STRING}}
+            for name in ("alias-id", "alias_id")
+        ]
+        if change == "nested-intersection":
+            parts = [
+                {"properties": {"members": {"type": "array", "items": part}}}
+                for part in parts
             ]
-        }
+        document["components"]["schemas"]["Echo"] = {"allOf": parts}
     elif change == "camel-model":
         document["components"]["schemas"]["Echo"]["properties"].update(
             {"screen-name": _STRING, "screen_name": _STRING}
@@ -1022,11 +1136,15 @@ def _project(root: Path, options: str = "") -> Path:
 
 
 @pytest.mark.parametrize(
-    ("language", "member"),
-    [("python", "sessions.chat_url"), ("typescript", "sessions.chatUrl")],
+    ("language", "alias", "member"),
+    [
+        ("python", "sessions.chat_url", "sessions.chat_url"),
+        ("typescript", "sessions.chatUrl", "sessions.chatUrl"),
+        ("typescript", "sessions.chat_url", "sessions.chatUrl"),
+    ],
 )
 def test_an_operation_cannot_replace_a_socket_url_method(
-    tmp_path: Path, language: str, member: str
+    tmp_path: Path, language: str, alias: str, member: str
 ) -> None:
     (tmp_path / "contracts").mkdir()
     config = tmp_path / "fastapi-canon.toml"
@@ -1034,11 +1152,30 @@ def test_an_operation_cannot_replace_a_socket_url_method(
         '[codegen]\nversion=2\napp="tests.fixtures.app_sdk_sockets:mixed"\n'
         f'[codegen.targets.sdk]\ngenerator="app-sdk"\nlanguage="{language}"\n'
         'output="sdk"\n[codegen.targets.sdk.operation-names]\n'
-        f'"websocket:screen.snapshots" = "{member}"\n',
+        f'"websocket:screen.snapshots" = "{alias}"\n',
         encoding="utf-8",
     )
     with pytest.raises(ClientNameError, match=f"collision at {member}"):
         generate(load_config(config))
+
+
+@pytest.mark.parametrize(
+    ("alias", "export"),
+    [
+        ("create_client", "createClient"),
+        ("problem_from", "problemFrom"),
+        ("is_http_error", "isHttpError"),
+    ],
+)
+def test_typescript_alias_cannot_shadow_a_package_export(
+    tmp_path: Path, alias: str, export: str
+) -> None:
+    config = _project(tmp_path)
+    with config.open("a", encoding="utf-8") as file:
+        file.write(f'"http:projects.get" = "{alias}.by_id"\n')
+    with pytest.raises(ClientNameError, match=export):
+        generate(load_config(config))
+    assert not (tmp_path / "sdk").exists()
 
 
 def test_viewer_rejects_duplicate_typescript_parameters(tmp_path: Path) -> None:
@@ -1126,6 +1263,22 @@ def _build(root: Path, usage: str | None = None) -> None:
         cwd=project,
         check=True,
         timeout=40,
+    )
+
+
+def _link_dependencies(project: Path) -> None:
+    modules = _ROOT / "node_modules"
+    if not (modules / "@tanstack/query-core").is_dir():
+        pytest.skip("Install the pinned TypeScript dependencies to compile the SDK")
+    link = project / "node_modules"
+    if os.name != "nt":
+        link.symlink_to(modules, target_is_directory=True)
+        return
+    subprocess.run(
+        ["cmd", "/c", "mklink", "/J", str(link), str(modules)],
+        check=True,
+        capture_output=True,
+        timeout=20,
     )
 
 

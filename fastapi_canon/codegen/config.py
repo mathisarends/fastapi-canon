@@ -36,7 +36,7 @@ def load_config(path: Path) -> Configuration:  # noqa: C901 -- validates each se
     if raw.get("version") != 2:
         raise ConfigurationError(
             "Use codegen version = 2; version 1 domain SDK generation was "
-            "removed. See docs/06-codegen.md for migration."
+            "removed. Configure an app SDK under [codegen.targets.<name>]."
         )
     app = configured_app(document)
     if app is not None and (not isinstance(app, str) or not app.strip()):
@@ -134,9 +134,6 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:  # noqa: C901
             f"Target {name} does not accept {', '.join(sorted(unknown))} for "
             f"{language} {generator} clients"
         )
-    strict = value.get("strict", False)
-    if type(strict) is not bool:
-        raise ConfigurationError(f"Target {name} strict must be a boolean")
     app_settings = value if generator == "app-sdk" else {}
     transports = _transports(name, language, app_settings)
     include_operations = _selection(name, value, "include-operations", label="IDs")
@@ -199,11 +196,12 @@ def _target(root: Path, name: str, value: object) -> TargetConfig:  # noqa: C901
         client_name=client,
         http_client=cast(HttpClient, http),
         unknown_fields=cast(UnknownFields, unknown_fields),
-        strict=strict,
+        strict=_flag(name, value, "strict"),
         diagnostics=diagnostics,
         allow_diagnostics=allow_diagnostics,
         include_operations=include_operations,
         bindings=tuple(bindings),
+        tanstack_query=_flag(name, app_settings, "tanstack-query"),
         options=MappingProxyType(generator_options),
     )
 
@@ -217,6 +215,7 @@ _SDK_KEYS = frozenset(
         "operation-names",
         "model-names",
         "unknown-fields",
+        "tanstack-query",
     }
 )
 _COMMON_KEYS = frozenset(
@@ -262,6 +261,13 @@ def _transports(
             if option in settings:
                 raise ConfigurationError(f"Target {name} {option} needs http or sse")
     return cast(tuple[SdkTransport, ...], values)
+
+
+def _flag(name: str, settings: Mapping[str, object], key: str) -> bool:
+    value = settings.get(key, False)
+    if type(value) is not bool:
+        raise ConfigurationError(f"Target {name} {key} must be a boolean")
+    return value
 
 
 def _selection(

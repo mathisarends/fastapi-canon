@@ -4,6 +4,20 @@ from unicodedata import normalize
 
 from .errors import ClientNameError
 
+_RESERVED_TYPESCRIPT_MEMBERS = frozenset(
+    {
+        "constructor",
+        "hasOwnProperty",
+        "isPrototypeOf",
+        "propertyIsEnumerable",
+        "prototype",
+        "then",
+        "toLocaleString",
+        "toString",
+        "valueOf",
+    }
+)
+
 
 def operation_path(operation_id: str) -> tuple[str, ...]:
     parts = tuple(operation_id.split("."))
@@ -38,7 +52,7 @@ def typescript_identifier(value: str) -> str:
     name = _camel_case(value)
     if not name:
         raise ClientNameError(f"Cannot derive a TypeScript identifier from {value!r}")
-    if name[0].isdigit() or name in {"constructor", "prototype", "then"}:
+    if name[0].isdigit() or name in _RESERVED_TYPESCRIPT_MEMBERS:
         return "_" + name
     return name
 

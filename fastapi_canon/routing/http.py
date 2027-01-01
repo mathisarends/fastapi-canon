@@ -26,6 +26,7 @@ from fastapi_canon.errors import (
     ResponseConfigurationError,
 )
 from fastapi_canon.response import CanonResponse
+from fastapi_canon.traversal import included_router
 
 from .declarations import answers_null, declared_operation_name, normalize_raises
 from .gates import (
@@ -45,6 +46,9 @@ if TYPE_CHECKING:
     type RouteDependency = params.Depends | TypeForm[Any]
 else:
     RouteDependency = getattr(params, "Dependency", params.Depends)
+
+
+_NAMESPACE_ATTRIBUTE = "__canon_namespace__"
 
 
 class FormLimits(TypedDict, total=False):
@@ -146,6 +150,16 @@ def route_provenance(value: object) -> RouteProvenance | None:
     return value.provenance if isinstance(value, _RouteMetadata) else None
 
 
+def declare_namespace(endpoint: Callable[..., Any], router: APIRouter) -> None:
+    if isinstance(router, HttpRouter):
+        endpoint.__dict__[_NAMESPACE_ATTRIBUTE] = router
+
+
+def inherited_namespace(endpoint: object) -> str:
+    router = getattr(endpoint, _NAMESPACE_ATTRIBUTE, None)
+    return (router.inherited_namespace or "") if router is not None else ""
+
+
 class HttpRouter(APIRouter):
     def __init__(
         self,
@@ -157,7 +171,8 @@ class HttpRouter(APIRouter):
         **kwargs: Unpack[FastAPIRouterKwargs[RouteDependency]],
     ) -> None:
         _validate_namespace(namespace)
-        self.namespace = namespace
+        self._namespace = namespace
+        self._namespace_parent: HttpRouter | None = None
         gates = gate_requirements(requires, path=kwargs.get("prefix", ""))
         self.gate_dependencies = enforced(gates.dependencies)
         self.gate_steps = gate_steps(requires)
@@ -188,6 +203,22 @@ class HttpRouter(APIRouter):
             ]
 
     @property
+    def namespace(self) -> str | None:
+        names = [
+            name for name in (self.inherited_namespace, self.declared_namespace) if name
+        ]
+        return ".".join(names) or None
+
+    @property
+    def declared_namespace(self) -> str | None:
+        return self._namespace
+
+    @property
+    def inherited_namespace(self) -> str | None:
+        parent = self._namespace_parent
+        return None if parent is None else parent.namespace
+
+    @property
     def mcp(self) -> McpRoutes:
         return self._mcp_routes
 
@@ -209,6 +240,7 @@ class HttpRouter(APIRouter):
     def include_router(
         self, router: APIRouter, **kwargs: Unpack[IncludeRouterKwargs]
     ) -> None:
+        self._name(router)
         super().include_router(
             router, **cast(_IncludeRouterKwargs[params.Depends], kwargs)
         )
@@ -540,6 +572,20 @@ class HttpRouter(APIRouter):
 
     def _qualified(self, name: str) -> str:
         return f"{self.namespace}.{name}" if self.namespace is not None else name
+
+    def _name(self, router: APIRouter) -> None:
+        if not isinstance(router, HttpRouter):
+            for child in filter(None, map(included_router, router.routes)):
+                self._name(child)
+            return
+        named = router._namespace_parent
+        if named is not None and named.namespace != self.namespace:
+            raise ConfigurationError(
+                "A router takes its namespace from one parent, but its parents "
+                f"declare namespace={named.namespace!r} and "
+                f"namespace={self.namespace!r}. Build one router for each parent."
+            )
+        router._namespace_parent = self
 
     def _register_errors(self, errors: Sequence[AnyError]) -> None:
         registry = self.error_registry

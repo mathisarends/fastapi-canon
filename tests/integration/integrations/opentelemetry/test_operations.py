@@ -90,7 +90,7 @@ async def test_job_spans_cover_cleanup_skip_empty_polls_and_correlate_logs(
 
     with SpanCapture() as capture:
         app = Application(
-            service="jobs",
+            name="jobs",
             background=[jobs],
             integrations=[Logging(), _options(capture)],
         ).build(FastAPI())
@@ -212,7 +212,7 @@ async def test_mcp_operations_follow_http_and_only_report_declared_names(
 
     with SpanCapture() as capture:
         app = Application(
-            service="store",
+            name="store",
             features=[Feature(name="store", routers=[router])],
             integrations=[Logging(), _options(capture), Mcp(mask_error_details=True)],
         ).build(FastAPI())
