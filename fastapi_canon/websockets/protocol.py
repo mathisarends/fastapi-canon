@@ -93,6 +93,7 @@ class MethodDefinition:
     session: str | None = None
     gates: tuple[CallGate, ...] = ()
     gate_fields: tuple[str, ...] = ()
+    public: bool = False
 
     def __post_init__(self) -> None:
         if type(self.idempotent) is not bool:
@@ -122,6 +123,7 @@ class SubscriptionDefinition:
     session: str | None = None
     gates: tuple[CallGate, ...] = ()
     gate_fields: tuple[str, ...] = ()
+    public: bool = False
 
 
 @dataclass(frozen=True, slots=True)
@@ -247,6 +249,7 @@ def method_definition(
     params_name: str | None = None,
     gates: tuple[GateStep, ...] = (),
     connection_variables: tuple[str, ...] = (),
+    public: bool = False,
 ) -> MethodDefinition:
     request_name = request_name or f"{pascal_case(handler_name)}Request"
     params_name = params_name if params_name is not None else name
@@ -288,6 +291,7 @@ def method_definition(
             connection_variables=connection_variables,
         ),
         gate_fields=tuple(param.name for param in extra),
+        public=public,
     )
 
 
@@ -299,6 +303,7 @@ def subscription_definition(
     raises: tuple[AnyError, ...] = (),
     gates: tuple[GateStep, ...] = (),
     connection_variables: tuple[str, ...] = (),
+    public: bool = False,
 ) -> SubscriptionDefinition:
     if not inspect.isasyncgenfunction(function):
         raise ProtocolDefinitionError(
@@ -337,6 +342,7 @@ def subscription_definition(
             connection_variables=connection_variables,
         ),
         gate_fields=tuple(param.name for param in extra),
+        public=public,
     )
 
 

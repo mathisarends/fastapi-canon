@@ -32,11 +32,13 @@ def attach_dependency_roots(handler: Callable[..., Any], endpoint: AnyEndpoint) 
         if isinstance(endpoint, MethodEndpoint)
         else {route_name(endpoint): endpoint.raises}
     )
+    operations = _operations(endpoint) if isinstance(endpoint, MethodEndpoint) else ()
     route = RegisteredRoute(
         lambda: _dependency_roots(endpoint),
         _operation_gates(endpoint) if isinstance(endpoint, MethodEndpoint) else {},
         streams=lambda: _stream_dependencies(endpoint),
         operation_errors=operation_errors,
+        public_operations=frozenset(op.name for op in operations if op.public),
     )
     attach_route(handler, route)
 

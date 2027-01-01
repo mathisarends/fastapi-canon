@@ -7,7 +7,7 @@ from textwrap import dedent
 from typing import Any, cast
 
 import pytest
-from fastapi import FastAPI, WebSocket
+from fastapi import FastAPI, WebSocket as FastAPIWebSocket
 from fastapi.testclient import TestClient
 from fastmcp import FastMCP
 from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
@@ -17,6 +17,7 @@ from fastapi_canon import (
     Error,
     Feature,
     Router,
+    WebSocket,
     authenticated,
     inspect_app,
     public,
@@ -26,6 +27,7 @@ from fastapi_canon.cli.gates import check_gates, served_operations
 from fastapi_canon.diagnostics import CheckIssue, CheckReport
 from fastapi_canon.integrations.mcp import Mcp, McpMount
 from fastapi_canon.integrations.webrtc import Peer, WebRTC
+from fastapi_canon.routing import Requirements
 
 _ROOT = Path(__file__).resolve().parents[3]
 
@@ -43,38 +45,40 @@ async def signed_in() -> User:
     return User()
 
 
-def every_transport(namespace: str) -> Router:
-    router = Router(namespace=namespace, prefix=f"/{namespace}")
+def every_transport(
+    namespace: str, *, router: Requirements = (), operation: Requirements = ()
+) -> Router:
+    declared = Router(namespace=namespace, prefix=f"/{namespace}", requires=router)
 
-    @router.get("/http")
+    @declared.get("/http", requires=operation)
     async def http() -> str:
         return "ok"
 
-    @router.sse.get("/sse")
+    @declared.sse.get("/sse", requires=operation)
     async def sse() -> AsyncIterator[int]:
         yield 1
 
-    @router.ws.method()
+    @declared.ws.method(requires=operation)
     async def method() -> str:
         return "ok"
 
-    @router.ws.stream()
+    @declared.ws.stream(requires=operation)
     async def updates() -> AsyncIterator[int]:
         yield 1
 
-    @router.socket("/socket")
+    @declared.socket("/socket", requires=operation)
     async def socket(message: str) -> str:
         return message
 
-    @router.stream("/stream")
+    @declared.stream("/stream", requires=operation)
     async def stream() -> AsyncIterator[bytes]:
         yield b"ok"
 
-    @router.webrtc("/webrtc")
+    @declared.webrtc("/webrtc", requires=operation)
     async def webrtc() -> AsyncIterator[Peer]:
         yield cast(Peer, None)
 
-    return router
+    return declared
 
 
 def served_paths(namespace: str) -> dict[str, str]:
@@ -89,10 +93,8 @@ def served_paths(namespace: str) -> dict[str, str]:
     }
 
 
-def check(
-    app: FastAPI, operations: tuple[str, ...] = (), mcp: tuple[str, ...] = ()
-) -> CheckReport:
-    policy = GatePolicy(public_operations=operations, public_mcp_operations=mcp)
+def check(app: FastAPI, operations: tuple[str, ...] = ()) -> CheckReport:
+    policy = GatePolicy(public_operations=operations)
     return check_gates([tuple(served_operations(app, root=_ROOT))], policy)
 
 
@@ -137,14 +139,61 @@ def test_reports_open_operations_on_every_transport() -> None:
     }
     assert set(codes(report)) == {"canon.composition.E003"}
     assert {issue.feature_names for issue in report.issues} == {("rooms",)}
-    assert check(app, tuple(served_paths("rooms"))).issues == ()
+    assert {issue.hint for issue in report.issues} == {
+        "Add requires= to the operation or its router. Use requires=public to open it."
+    }
+
+
+@pytest.mark.parametrize("declared", ["router", "parent", "operation"])
+@pytest.mark.parametrize("application", [(), signed_in], ids=["open", "gated"])
+def test_requires_public_opens_operations_on_every_transport(
+    declared: str, application: Requirements
+) -> None:
+    rooms = every_transport(
+        "rooms",
+        router=public if declared == "router" else (),
+        operation=public if declared == "operation" else (),
+    )
+    parent = Router(requires=public if declared == "parent" else (), include=[rooms])
+    app = Application(
+        features=[Feature(name="rooms", routers=[parent])],
+        integrations=[WebRTC()],
+        requires=application,
+    ).build()
+
+    [feature] = inspect_app(app).features
+    operations = (*feature.operations, *feature.websocket_operations)
+
+    assert {item.operation_id: item.public for item in operations} == dict.fromkeys(
+        served_paths("rooms"), True
+    )
+    assert {item.gates for item in operations} == {()}
+    assert check(app).issues == ()
+
+
+def test_a_public_method_keeps_the_gate_of_its_connection() -> None:
+    chat = Router(namespace="chat", websocket=WebSocket("/ws"))
+
+    @chat.ws.method(requires=public)
+    async def read() -> str:
+        return "ok"
+
+    app = Application(
+        features=[Feature(name="chat", routers=[chat])], requires=signed_in
+    ).build()
+
+    [feature] = inspect_app(app).features
+    [operation] = feature.websocket_operations
+
+    assert (operation.gates, operation.public) == (("signed_in",), False)
+    assert check(app).issues == ()
 
 
 def test_reports_operations_added_on_the_app_with_their_source() -> None:
     async def legacy() -> str:
         return "ok"
 
-    async def raw(socket: WebSocket) -> None:
+    async def raw(socket: FastAPIWebSocket) -> None:
         await socket.close()
 
     app = Application(features=[Feature(name="rooms")]).build()
@@ -174,45 +223,61 @@ def test_reports_operations_added_on_the_app_with_their_source() -> None:
             locations=source(raw),
         ),
     )
+    assert check(app, ("legacy", "raw")).issues == ()
 
 
-def test_reports_stale_public_operations() -> None:
+def test_reports_entries_that_name_no_open_route_on_the_app() -> None:
     router = Router(namespace="auth")
-    router.get("/login", operation_id="auth.login")(list)
+    router.get("/login", operation_id="auth.login", requires=public)(list)
     router.get("/me", operation_id="auth.me", requires=signed_in)(list)
+    router.get("/reset", operation_id="auth.reset")(list)
     app = Application(features=[Feature(name="auth", routers=[router])]).build()
 
-    report = check(app, ("auth.login", "auth.me", "auth.logout"))
+    report = check(app, ("auth.login", "auth.me", "auth.reset", "auth.logout"))
 
-    assert codes(report) == ["canon.composition.E004"] * 2
-    assert [issue.message for issue in report.issues] == [
-        "public-operations lists 'auth.me', but Operation 'auth.me' (GET /me) "
-        "is protected",
-        "public-operations lists 'auth.logout', which is not installed",
+    assert [(issue.code, issue.message) for issue in report.issues] == [
+        ("canon.composition.E003", "Operation 'auth.reset' (GET /reset) has no gate"),
+        (
+            "canon.composition.E004",
+            "public-operations lists 'auth.login', but Operation 'auth.login' "
+            "(GET /login) declares requires=public",
+        ),
+        (
+            "canon.composition.E004",
+            "public-operations lists 'auth.me', but Operation 'auth.me' (GET /me) "
+            "is protected",
+        ),
+        (
+            "canon.composition.E004",
+            "public-operations lists 'auth.reset', but Operation 'auth.reset' "
+            "(GET /reset) must declare access in code",
+        ),
+        (
+            "canon.composition.E004",
+            "public-operations lists 'auth.logout', which is not installed",
+        ),
     ]
 
 
 def test_one_entry_cannot_open_two_operations() -> None:
-    router = Router(namespace="chat")
-    router.get("/chat", operation_id="chat.read")(list)
+    async def raw(socket: FastAPIWebSocket) -> None:
+        await socket.close()
 
-    @router.ws.method()
-    async def read() -> str:
-        return "ok"
+    app = Application(features=[Feature(name="chat")]).build()
+    app.get("/chat", operation_id="raw")(list)
+    app.add_api_websocket_route("/raw", raw)
 
-    app = Application(features=[Feature(name="chat", routers=[router])]).build()
-
-    report = check(app, ("chat.read",))
+    report = check(app, ("raw",))
 
     assert codes(report) == ["canon.composition.E003"] * 2
     assert "matches 2 operations" in report.issues[0].hint
 
 
-def catalog(**options: Any) -> FastAPI:
+def catalog(*, tool: Requirements = (), **options: Any) -> FastAPI:
     router = Router(namespace="catalog")
     router.get("/search", operation_id="catalog_search", requires=signed_in)(list)
 
-    @router.mcp.tool()
+    @router.mcp.tool(requires=tool)
     async def search() -> str:
         return "ok"
 
@@ -226,23 +291,21 @@ def catalog(**options: Any) -> FastAPI:
     ).build()
 
 
-def test_mcp_operations_need_their_own_entry() -> None:
-    app = catalog()
+def test_mcp_operations_declare_public_in_code() -> None:
+    [issue] = check(catalog()).issues
+    listed = check(catalog(), ("catalog_search",))
 
-    open_tool = check(app)
-    wrong_list = check(app, operations=("catalog_search",))
-
-    [issue] = open_tool.issues
     assert issue.message == "MCP tool 'catalog_search' has no gate"
-    assert "list 'catalog_search' under public-mcp-operations" in issue.hint
-    assert codes(wrong_list) == ["canon.composition.E003", "canon.composition.E004"]
-    assert check(app, mcp=("catalog_search",)).issues == ()
-    assert codes(check(app, mcp=("catalog_search", "catalog_order"))) == [
-        "canon.composition.E004"
-    ]
+    assert issue.hint == (
+        "Add requires= to the operation, router or mount, or pass Mcp(auth=...). "
+        "Use requires=public to open it."
+    )
+    assert codes(listed) == ["canon.composition.E003", "canon.composition.E004"]
+    assert check(catalog(tool=public)).issues == ()
 
 
-def test_mount_policy_uses_effective_gates_and_namespace() -> None:
+@pytest.mark.parametrize("application", [(), signed_in], ids=["open", "gated"])
+def test_mounts_declare_public_in_code(application: Requirements) -> None:
     feature = Feature(
         name="catalog",
         integrations=[
@@ -251,12 +314,12 @@ def test_mount_policy_uses_effective_gates_and_namespace() -> None:
         ],
     )
     app = Application(
-        features=[feature], integrations=[Mcp()], requires=signed_in
+        features=[feature], integrations=[Mcp()], requires=application
     ).build(FastAPI())
 
-    [issue] = check(app).issues
-    assert issue.message == "MCP mount 'help' has no gate"
-    assert check(app, mcp=("mount:help",)).issues == ()
+    messages = [issue.message for issue in check(app).issues]
+
+    assert messages == ([] if application else ["MCP mount 'private' has no gate"])
 
 
 def test_an_authenticated_endpoint_protects_mcp_operations() -> None:
@@ -267,11 +330,10 @@ def test_an_authenticated_endpoint_protects_mcp_operations() -> None:
 
     assert anonymous.status_code == 401
     assert check(app).issues == ()
-    assert codes(check(app, mcp=("catalog_search",))) == ["canon.composition.E004"]
 
 
 _MAIN = """
-from fastapi_canon import Application, Feature, Router
+from fastapi_canon import Application, Feature, Router, public
 
 health = Router(namespace="health")
 
@@ -284,6 +346,7 @@ async def get() -> str:
 app = Application(features=[Feature(name="health", routers=[health])])
 other = Application()
 """
+_OPEN = _MAIN.replace('namespace="health"', 'namespace="health", requires=public')
 _CONFIG = """
 app = "main:app"
 
@@ -292,8 +355,10 @@ require-gates = true
 """
 
 
-def _check(root: Path, config: str, *options: str) -> tuple[int, dict[str, Any]]:
-    (root / "main.py").write_text(_MAIN, encoding="utf-8")
+def _check(
+    root: Path, config: str, *options: str, main: str = _MAIN
+) -> tuple[int, dict[str, Any]]:
+    (root / "main.py").write_text(main, encoding="utf-8")
     (root / "fastapi-canon.toml").write_text(dedent(config), encoding="utf-8")
     result = subprocess.run(
         [
@@ -321,7 +386,9 @@ def _gates(report: dict[str, Any]) -> dict[str, Any] | None:
     return checks.get("composition.gates")
 
 
-def test_the_command_fails_until_the_operation_is_listed(tmp_path: Path) -> None:
+def test_the_command_fails_until_the_operation_declares_access(
+    tmp_path: Path,
+) -> None:
     status, report = _check(tmp_path, _CONFIG)
 
     assert status == 1
@@ -336,9 +403,7 @@ def test_the_command_fails_until_the_operation_is_listed(tmp_path: Path) -> None
         "reason": None,
     }
 
-    status, report = _check(
-        tmp_path, _CONFIG + 'public-operations = ["health.get"]', "--require-complete"
-    )
+    status, report = _check(tmp_path, _CONFIG, "--require-complete", main=_OPEN)
 
     assert (status, report["issues"]) == (0, [])
     passed = _gates(report)
@@ -366,10 +431,7 @@ def test_the_command_runs_the_check_only_for_the_configured_target(
     "config",
     [
         pytest.param(
-            'workers = ["jobs:worker", "jobs:idle"]'
-            + _CONFIG
-            + 'public-operations = ["health.get"]',
-            id="next-to-the-app",
+            'workers = ["jobs:worker", "jobs:idle"]' + _CONFIG, id="next-to-the-app"
         ),
         pytest.param(_CONFIG.replace("main:app", "jobs:worker"), id="as-the-app"),
     ],
@@ -397,7 +459,7 @@ def test_the_command_covers_the_routers_of_a_worker(
         encoding="utf-8",
     )
 
-    status, report = _check(tmp_path, config)
+    status, report = _check(tmp_path, config, main=_OPEN)
 
     assert status == 1
     [issue] = report["issues"]
