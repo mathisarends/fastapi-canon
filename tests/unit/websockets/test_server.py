@@ -5,13 +5,14 @@ from contextlib import asynccontextmanager
 from typing import Any
 
 import pytest
-from pydantic import BaseModel
+from pydantic import BaseModel, ByteSize, TypeAdapter, ValidationError
 
 from fastapi_canon import Error, Inject, Router
 from fastapi_canon.websockets import Limits, Middleware
 from fastapi_canon.websockets.envelopes import CallFailure, CallSuccess
 from fastapi_canon.websockets.errors import (
     CallErrorCode,
+    InvalidParamsError,
     RequestTimeoutError,
 )
 from fastapi_canon.websockets.server import WebSocketServer
@@ -316,6 +317,18 @@ async def test_invalid_params_become_a_failure(handler: GreetingState) -> None:
         {"code": "required", "path": ["params", "name"], "message": "Field required"}
     ]
     assert "params.name" in response.error.message
+
+
+def test_invalid_params_hide_texts_filled_with_the_input() -> None:
+    with pytest.raises(ValidationError) as invalid:
+        TypeAdapter(ByteSize).validate_python("1secret")
+    error = InvalidParamsError(invalid.value, params={})
+
+    assert error.details is not None
+    assert error.details.model_dump(mode="json")["issues"] == [
+        {"path": ["params"], "code": "invalid_value", "message": "Invalid value"}
+    ]
+    assert "secret" not in error.message
 
 
 async def test_a_malformed_envelope_becomes_an_invalid_request(

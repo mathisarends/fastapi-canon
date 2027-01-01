@@ -6,6 +6,8 @@ from typing import Any, Literal
 from pydantic import (
     BaseModel,
     ConfigDict,
+    StrictBool,
+    StrictFloat,
     StrictInt,
     StrictStr,
     TypeAdapter,
@@ -28,6 +30,8 @@ class ValidationIssue(BaseModel):
     path: list[StrictStr | StrictInt]
     code: StrictStr
     message: StrictStr
+    limit: StrictInt | StrictFloat | None = None
+    exclusive: StrictBool | None = None
 
 
 _ISSUES: TypeAdapter[list[ValidationIssue]] = TypeAdapter(list[ValidationIssue])

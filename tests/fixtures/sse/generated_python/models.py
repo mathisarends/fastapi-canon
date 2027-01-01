@@ -71,8 +71,17 @@ class RequestValidationProblem(BaseModel):
 class RequestValidationProblemIssuesItem(BaseModel):
     model_config = ConfigDict(populate_by_name=True, extra="forbid")
     code: str
+    exclusive: bool | None = None
+    limit: (int | float) | None = None
     message: str
     path: list[(str | int)]
+
+    @field_validator("exclusive", "limit", mode="before")
+    @classmethod
+    def _reject_explicit_null(cls, value: object) -> object:
+        if value is None:
+            raise ValueError("Field may be omitted but cannot be null")
+        return value
 
 
 InternalServerProblem.model_rebuild()

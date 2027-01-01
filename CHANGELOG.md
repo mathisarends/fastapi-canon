@@ -36,12 +36,19 @@ In TypeScript app SDKs, `api.projects.create.problemFrom(error)` now also return
 before you read fields of a declared problem. Rename generated models that collide with
 `InputIssue`, `ValidationProblem` or an operation's `CreateField` and `CreateProblem`.
 
+Regenerate clients before you deploy the server. [Validation issues](docs/02-errors.md#built-in-errors)
+can now contain `limit` and `exclusive`, which older Python SDKs reject with a
+`ProtocolError`. Review each `PydanticCustomError` without a context: clients now
+receive its text instead of `Invalid value`.
+
 ### Added
 
 - TypeScript app SDKs export `ProblemCode` and `IssueCode` as values and types. Use
   `Record<IssueCode, string>` to find missing translations while compiling.
 - `.problemFrom()` in TypeScript app SDKs maps validation errors of HTTP, SSE and
   WebSocket calls to typed input fields such as `members.0.firstName`.
+- Validation issues name the missed `limit` and carry the text of your
+  [`PydanticCustomError`](docs/02-errors.md#describe-invalid-input) on every transport.
 
 ## 0.56.0 - 2027-01-01
 

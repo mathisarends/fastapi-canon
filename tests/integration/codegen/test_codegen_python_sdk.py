@@ -298,6 +298,8 @@ async def test_http_package_executes_typed_requests_and_releases_downloads(
             assert failure.value.status == 422
             assert failure.value.code == "validation_error"
             assert failure.value.issues[0].path == ["query", "page"]
+            assert failure.value.issues[0].limit == 1
+            assert failure.value.issues[0].exclusive is None
             assert failure.value.message == failure.value.problem.title
             problem = failure.value.problem
             assert (problem.status, problem.code) == (422, "validation_error")

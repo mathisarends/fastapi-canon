@@ -213,14 +213,15 @@ switch (problem?.code) {
 import { IssueCode, ProblemCode, type InputIssue } from "@example/projects";
 import type { CreateField } from "@example/projects/projects";
 
-const hints: Partial<Record<IssueCode, string>> = { [IssueCode.TOO_SHORT]: "Too short" };
+const describe = ({ code, limit, message }: InputIssue) =>
+  code === IssueCode.TOO_SHORT ? `Use at least ${limit} characters` : message;
 const problem = api.projects.create.problemFrom(error);
 switch (problem?.code) {
   case ProblemCode.PROJECT_NAME_TAKEN:
     return showFieldError("name", "This name is taken");
   case ProblemCode.VALIDATION_ERROR:
     for (const issue of problem.issues) {
-      const text = hints[issue.code] ?? issue.message;
+      const text = describe(issue);
       if (issue.source === "body" && issue.field !== null) {
         showFieldError(issue.field, text); // "members.0.firstName"
       } else {
@@ -238,6 +239,8 @@ switch (problem?.code) {
 | `source` | `body`, `query`, `path`, `header`, `cookie`, `params` (WebSocket) or `null` |
 | `field` | `null` for model validators, unknown fields and ambiguous unions |
 | `path` | `["members", 0, "firstName"]`. Keeps wire names when `field` is `null`. |
+| `message` | Canon's text, or [your own](02-errors.md#describe-invalid-input) |
+| `limit`, `exclusive` | The [missed limit](02-errors.md#built-in-errors), if it is a length or number |
 
 `error.issues` and the exported `problemFrom(error)` keep the
 [wire paths](02-errors.md#built-in-errors).

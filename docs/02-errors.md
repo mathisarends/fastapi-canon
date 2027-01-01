@@ -208,8 +208,13 @@ application.build(app)
 | `internal_error` | The server could not complete the operation. Check the server logs. |
 
 ```json
-{"path": ["body", "people", 0, "age"], "code": "invalid_integer", "message": "Expected an integer"}
+{"path": ["body", "people", 0, "age"], "code": "too_small", "message": "Value too small", "limit": 0, "exclusive": true}
 ```
+
+| Member | Sent for |
+| --- | --- |
+| `limit` | A missed minimum or maximum length or number |
+| `exclusive` | `gt` and `lt`, where the limit itself is not allowed |
 
 `path` starts with `body`, `query`, `header`, `path`, `cookie`, `params` (JSON-RPC) or
 `arguments` (MCP). Union tags are left out: a bad `account_id` in a tagged `bank` variant is
@@ -221,6 +226,27 @@ application.build(app)
 | WebSocket | `error.data.details.issues` |
 | MCP | The JSON error message |
 | TypeScript SDK | [Typed input fields](26-typescript-client.md#show-validation-errors-in-a-form) |
+
+## Describe invalid input
+
+```python
+from pydantic_core import PydanticCustomError
+
+
+def weekday(day: date) -> date:
+    if day.weekday() > 4:
+        raise PydanticCustomError("weekday", "Choose a weekday")  # issue message
+    return day
+
+
+class Booking(BaseModel):
+    day: Annotated[date, AfterValidator(weekday)]
+```
+
+| Raised in a validator | `message` in the issue |
+| --- | --- |
+| `PydanticCustomError` with its own type and no context | Your text. Leave the input out. |
+| `PydanticCustomError` with a context, `ValueError` | `Invalid value`, because the text can repeat the input |
 
 ## A readiness 503
 

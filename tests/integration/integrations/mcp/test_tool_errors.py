@@ -8,7 +8,7 @@ from fastmcp.exceptions import McpError, PromptError, ResourceError, ToolError
 from fastmcp.server.middleware import Middleware, MiddlewareContext
 from fastmcp_tasks import TasksExtension
 from mcp.types import TextContent
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ByteSize, Field
 
 from fastapi_canon import Error, Inject, Router
 from fastapi_canon.errors import ErrorConfigurationError
@@ -244,6 +244,31 @@ async def test_invalid_arguments_are_not_a_declared_error() -> None:
         }
     ]
     assert "many" not in text
+
+
+async def test_rejected_arguments_name_the_limit_and_hide_filled_in_texts() -> None:
+    router = Router(namespace="portfolio")
+
+    @router.mcp.tool()
+    async def add(quantity: Annotated[int, Field(gt=0)], size: ByteSize) -> int:
+        return quantity + size
+
+    _, text = await call(masked(router), quantity=0, size="1secret")
+
+    assert json.loads(text)["issues"] == [
+        {
+            "path": ["arguments", "quantity"],
+            "code": "too_small",
+            "message": "Value too small",
+            "limit": 0,
+            "exclusive": True,
+        },
+        {
+            "path": ["arguments", "size"],
+            "code": "invalid_value",
+            "message": "Invalid value",
+        },
+    ]
 
 
 async def test_undeclared_failure_on_a_tool_without_gates_has_a_safe_code() -> None:

@@ -44,7 +44,9 @@ export function handle(api: Client, error: unknown) {
 }
 
 export function describe(issue: InputIssue): string {
-  return `${issue.source}: ${issue.field ?? issue.path.join("/")}`;
+  issue.limit satisfies number | undefined;
+  const bound = issue.exclusive ? "more than" : "at least";
+  return `${issue.source}: ${issue.field ?? issue.path.join("/")} ${bound}`;
 }
 
 export function wirePath(error: unknown) {

@@ -23,6 +23,8 @@ export type RequestValidationProblem = {
   instance?: string;
   issues: ({
     code: string;
+    exclusive?: boolean;
+    limit?: number;
     message: string;
     path: (string | number)[];
   })[];

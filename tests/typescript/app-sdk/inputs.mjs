@@ -59,6 +59,8 @@ for (const [call, operation] of [
   const short = issues.find(({ field }) => field === "members.1.firstName");
   assert.equal(short.code, IssueCode.TOO_SHORT);
   assert.equal(short.message, "Value too short");
+  assert.equal(short.limit, 2);
+  assert.equal("exclusive" in short, false);
   const wire = ["body", "members", 1, "first_name"];
   const sent = (issue) => assert.deepEqual(issue.path, wire);
   sent(error.issues.find(({ path }) => path[1] === "members"));
@@ -83,6 +85,8 @@ const model = await rejected(
   create,
 );
 assert.deepEqual(model.issues.map(located), [["body", null, []]]);
+assert.equal(model.issues[0].message, "Add an owner");
+assert.equal("limit" in model.issues[0], false);
 
 const ambiguous = await rejected(
   () => create({ body: { ...body, location: { street_name: "x" } } }),
@@ -121,6 +125,17 @@ assert.deepEqual(params.issues.map(located).sort(), [
   ["params", "project.projectName", ["project", "projectName"]],
   ["params", "revisionNumber", ["revisionNumber"]],
 ]);
+const revision = await rejected(
+  () => rename({ project: body, revisionNumber: 0 }),
+  rename,
+);
+assert.equal(revision.issues[0].limit, 0);
+assert.equal(revision.issues[0].exclusive, true);
+const unowned = await rejected(
+  () => rename({ project: { projectName: "orphan" }, revisionNumber: 1 }),
+  rename,
+);
+assert.equal(unowned.issues[0].message, "Add an owner");
 const stream = await rejected(async () => {
   await using opened = await changes({ projectId: "x" });
   await opened.next();
