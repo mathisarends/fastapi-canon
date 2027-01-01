@@ -20,6 +20,10 @@ declare the operations on `router.mcp`. Disable background tasks on gated mounts
 With `require-gates = true`, list intentionally open mounts as `"mount:namespace"`
 under `public-mcp-operations`. Allow `mounts` on each MCP endpoint in inspect JSON.
 
+Configure [`Settings`](docs/05-composition.md#fail-fast-on-settings) in the class
+body. Class keywords such as `class AppSettings(Settings, env_file=".env")` now raise
+`TypeError`. Write `model_config = SettingsConfigDict(env_file=".env")` instead.
+
 Regenerate TypeScript app SDKs and replace `problemCodes.projectMissing` with
 [`ProblemCode.PROJECT_MISSING`](docs/26-typescript-client.md#problems). Rename
 generated models called `ProblemCode` or `IssueCode` with `model-names`. The `code` of a
