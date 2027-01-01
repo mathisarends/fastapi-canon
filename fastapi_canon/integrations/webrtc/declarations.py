@@ -126,6 +126,8 @@ class Session(IntegrationRoute):
         prefix: str,
         dependencies: Sequence[RouteDependency],
         raises: Sequence[AnyError],
+        *,
+        namespace: str | None = None,
     ) -> Self:
         errors = tuple(dict.fromkeys((*raises, *self.raises)))
         admission = admission_requirements(
@@ -133,6 +135,7 @@ class Session(IntegrationRoute):
         )
         return replace(
             self,
+            name=f"{namespace}.{self.name}" if namespace else self.name,
             path=prefix + self.path,
             dependencies=(
                 *admission.dependencies,
@@ -188,7 +191,7 @@ def declare_session(
             "A WebRTC session must yield one Peer from an async generator"
         )
     local = factory.__name__ if name is None else name
-    operation = session_name(router.namespace, local)
+    operation = session_name(router.declared_namespace, local)
     path = router.prefix + path
     gates = admission_requirements(
         requires, path=path, inherited=router.raises, raises=raises

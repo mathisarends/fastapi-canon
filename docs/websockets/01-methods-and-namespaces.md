@@ -75,10 +75,11 @@ feature = Feature(name="tasks", routers=[tasks, admin])
 
 ### Nested namespaces
 
-A child carries the full name and inherits gates and errors:
+A child adds its name to the parent's and inherits gates and errors. Clients
+call `tasks.admin.count`:
 
 ```python
-admin = Router(namespace="tasks.admin")
+admin = Router(namespace="admin")
 
 
 @admin.ws.method()

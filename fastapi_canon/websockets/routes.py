@@ -1,5 +1,5 @@
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
-from itertools import chain
+from itertools import chain, starmap
 from typing import Any
 
 from dishka import DependencyKey, Scope
@@ -32,7 +32,7 @@ from .endpoints import (
     StreamEndpoint,
     mounted_errors,
 )
-from .groups import OperationGroup
+from .groups import OperationGroup, join_wire_name
 from .schema import export_websocket_contract
 
 type DependencyRoots = Iterable[tuple[str, Sequence[Any]]]
@@ -236,7 +236,7 @@ def inspect_websockets(routes: Sequence[BaseRoute]) -> tuple[WebSocketInfo, ...]
                 methods = sorted(method.name for method in protocol.methods)
                 streams = sorted(item.name for item in protocol.subscriptions)
                 sources = getattr(handler, SOURCE_GROUP_ATTRIBUTE, ())
-                declared = set(chain.from_iterable(map(_method_names, sources)))
+                declared = set(chain.from_iterable(starmap(_method_names, sources)))
                 late = sorted(declared.difference(methods))
                 websockets.append(
                     WebSocketInfo(
@@ -257,8 +257,8 @@ def validate_close_reasons(routes: Sequence[BaseRoute]) -> None:
             mounted_errors(endpoint, getattr(route, "dependencies", ()))
 
 
-def _method_names(namespace: OperationGroup) -> Iterable[str]:
-    for route in namespace.routes:
-        yield route.name
-    for child in namespace.children:
-        yield from _method_names(child)
+def _method_names(group: OperationGroup, namespace: str) -> Iterable[str]:
+    for route in group.routes:
+        yield join_wire_name(namespace, route.name)
+    for child in group.children:
+        yield from _method_names(child, namespace)

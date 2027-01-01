@@ -40,6 +40,8 @@ from .http import (
     HttpRouter,
     NativeAPIRouteKwargs,
     RouteDependency,
+    declare_namespace,
+    inherited_namespace,
     route_provenance,
 )
 from .injection import (
@@ -111,6 +113,7 @@ __all__ = [
     "bind_gate_values",
     "choose",
     "constituent_dependencies",
+    "declare_namespace",
     "declares_access",
     "declares_mcp",
     "enforced",
@@ -122,6 +125,7 @@ __all__ = [
     "gate_scope",
     "gate_steps",
     "handshake_declares",
+    "inherited_namespace",
     "injected_dependency",
     "injected_resolver_dependency",
     "injected_services",

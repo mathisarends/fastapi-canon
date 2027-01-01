@@ -6,14 +6,14 @@ from fastapi import FastAPI, Path
 from fastapi_canon import Application, Feature, Inject, Router, WebSocket
 from fastapi_canon.websockets import Socket
 
-members = Router(namespace="projects.members")
+members = Router(namespace="members")
 tasks = Router(namespace="tasks")
 status = Router(namespace="status")
-projects = Router(
-    namespace="projects",
+projects = Router(namespace="projects", include=[members])
+session = Router(
     prefix="/projects",
     websocket=WebSocket("/{project_id}/session"),
-    include=[members, tasks],
+    include=[projects, tasks],
 )
 
 
@@ -57,6 +57,6 @@ async def ready() -> str:
     return "ready"
 
 
-app = Application(
-    features=[Feature(name="projects", routers=[projects, status])]
-).build(FastAPI())
+app = Application(features=[Feature(name="projects", routers=[session, status])]).build(
+    FastAPI()
+)

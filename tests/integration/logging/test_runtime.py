@@ -360,7 +360,9 @@ def test_websocket_routes_carry_the_composition_prefix(
         ).build(FastAPI())
         with TestClient(app) as client:
             with client.websocket_connect("/api/v1/media/ws/acme") as socket:
-                socket.send_json({"jsonrpc": "2.0", "id": 1, "method": "tasks.ping"})
+                socket.send_json(
+                    {"jsonrpc": "2.0", "id": 1, "method": "media.tasks.ping"}
+                )
                 assert socket.receive_json()["result"] == "pong"
             with client.websocket_connect("/api/v1/media/frames") as socket:
                 assert socket.receive_bytes() == b"frame"

@@ -33,6 +33,7 @@ from fastapi_canon.routing import (
     gate_errors,
     gate_names,
     handshake_declares,
+    inherited_namespace,
     injected_resolver_dependency,
     is_public_marker,
     route_provenance,
@@ -187,8 +188,10 @@ def describe_operation(
 
 
 def describe_socket(owner: str, path: str, route: Any) -> Iterator[OperationInfo]:
-    declared = attached_route(getattr(route, "endpoint", None))
+    endpoint = getattr(route, "endpoint", None)
+    declared = attached_route(endpoint)
     names: tuple[str, ...] = getattr(declared, "operations", tuple)() or (route.name,)
+    namespace = inherited_namespace(endpoint)
     own = getattr(declared, "operation_gates", {})
     errors = getattr(declared, "operation_errors", {})
     dependencies = getattr(route, "dependencies", ())
@@ -196,7 +199,7 @@ def describe_socket(owner: str, path: str, route: Any) -> Iterator[OperationInfo
     for name in names:
         yield OperationInfo(
             features_by_operation.get(name, owner),
-            name,
+            f"{namespace}.{name}" if namespace else name,
             path,
             ("WEBSOCKET",),
             gates=gate_names((*dependencies, *own.get(name, ()))),

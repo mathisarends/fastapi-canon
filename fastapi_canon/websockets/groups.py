@@ -318,8 +318,11 @@ class OperationGroup:
         gates: tuple[GateStep, ...] = (),
         connection_variables: tuple[str, ...] = (),
         default: tuple[GateStep, ...] = (),
+        namespace: str = "",
     ) -> OperationGroup:
-        snapshot = OperationGroup(self.name, raises=raises, session=self.session)
+        snapshot = OperationGroup(
+            join_wire_name(namespace, self.name), raises=raises, session=self.session
+        )
         snapshot._raises = snapshot.merge_raises(self.raises)
 
         def access(
@@ -334,10 +337,14 @@ class OperationGroup:
 
         snapshot._routes = []
         for route in self.routes:
-            steps, errors = access(route.name, route.gates, route.raises)
+            name = join_wire_name(namespace, route.name)
+            steps, errors = access(name, route.gates, route.raises)
             snapshot._routes.append(
                 replace(
                     route,
+                    name=name,
+                    params_name=route.params_name
+                    and join_wire_name(namespace, route.params_name),
                     raises=errors,
                     gates=steps,
                     connection_variables=connection_variables,
@@ -346,10 +353,11 @@ class OperationGroup:
         snapshot._streams = []
         for stream in self.streams:
             own = [item.step for item in stream.gates]
-            steps, errors = access(stream.name, own, stream.raises)
+            name = join_wire_name(namespace, stream.name)
+            steps, errors = access(name, own, stream.raises)
             snapshot._streams.append(
                 subscription_definition(
-                    name=stream.name,
+                    name=name,
                     function=stream.function,
                     summary=stream.summary,
                     raises=errors,
@@ -359,10 +367,13 @@ class OperationGroup:
             )
         snapshot._binary_streams = list(self._binary_streams)
         snapshot._sockets = list(self.sockets)
-        snapshot._names = set(self._names)
+        snapshot._names = {join_wire_name(namespace, name) for name in self._names}
         snapshot._children = [
             child.snapshot(
-                raises=raises, gates=gates, connection_variables=connection_variables
+                raises=raises,
+                gates=gates,
+                connection_variables=connection_variables,
+                namespace=namespace,
             )
             for child in self.children
         ]
@@ -414,10 +425,12 @@ def combine_snapshots(
 
 def adopt_snapshots(session: OperationGroup, members: Sequence[OperationGroup]) -> None:
     for member in members:
-        if not member.name.startswith(f"{session.name}."):
+        if member.name != session.name and not member.name.startswith(
+            f"{session.name}."
+        ):
             raise ProtocolDefinitionError(
                 f"WebSocket namespace {member.name!r} joins the session connection "
-                f"of {session.name!r}; name it {session.name}.<name>"
+                f"of {session.name!r}; include its router in the session router"
             )
         session._children.append(member)
 

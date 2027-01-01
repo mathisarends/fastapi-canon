@@ -8,9 +8,7 @@ from typing import Any
 from fastapi import FastAPI
 
 from fastapi_canon.error import AnyError, installed_catalog
-from fastapi_canon.routing import (
-    AdmissionDependency,
-)
+from fastapi_canon.routing import AdmissionDependency, inherited_namespace
 from fastapi_canon.traversal import iter_contract_routes, route_node
 from fastapi_canon.websockets.contract import (
     WebSocketContract,
@@ -82,8 +80,12 @@ def application_websocket_contract(  # noqa: C901, PLR0912, PLR0915 -- adds each
         default_name = getattr(handler, DEFAULT_ENDPOINT_NAME_ATTRIBUTE, False)
         dependencies = getattr(route, "dependencies", ())
         errors_for_mount = mounted_errors(endpoint, dependencies)
+        inherited = inherited_namespace(handler)
         mounted.append(
-            (mounted_endpoint(endpoint, path, errors_for_mount), default_name)
+            (
+                mounted_endpoint(endpoint, path, errors_for_mount, namespace=inherited),
+                default_name,
+            )
         )
         errors: list[AnyError] = []
         for dependency in dependencies:

@@ -32,7 +32,7 @@ router.get("/")(list_memories)
 memory = Feature(name="memory", routers=[router])
 ```
 
-Children inherit prefix, tags, gates and errors. Register only the parent.
+Children inherit prefix, namespace, tags, gates and errors. Register only the parent.
 
 ## Include a FastAPI router
 
@@ -96,6 +96,20 @@ summary derived from `name=`.
 | `@projects.socket("/chat", name="talk")` | `projects.talk` |
 | `@projects.stream("/preview", name="frames")` | `projects.frames` |
 | `@mcp.tool()` on `get` | `projects_get` |
+
+An included router adds its namespace to the parent's:
+
+```python
+members = Router(namespace="members")
+settings = Router()
+projects = Router(namespace="projects", include=[members, settings])
+```
+
+| Operation on | Public name |
+| --- | --- |
+| `members` | `projects.members.get` |
+| `settings` | `projects.get` |
+| `members` with `operation_id="team.get"` | `team.get` |
 
 ## Protect WebSocket operations
 

@@ -571,8 +571,8 @@ def test_operations_list_their_effective_gates_on_every_transport() -> None:
         "projects.list_projects": ("signed_in", "admin"),
         "projects.events": ("signed_in",),
         "projects.messages": ("signed_in",),
-        "chat.write": ("signed_in", "admin"),
-        "chat.updates": ("signed_in",),
+        "projects.chat.write": ("signed_in", "admin"),
+        "projects.chat.updates": ("signed_in",),
     }
     assert [op.methods for op in projects.websocket_operations] == [("WEBSOCKET",)] * 3
     assert public_operations == {"health.get"}

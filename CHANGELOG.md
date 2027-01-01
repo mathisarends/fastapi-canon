@@ -24,6 +24,17 @@ Configure [`Settings`](docs/05-composition.md#fail-fast-on-settings) in the clas
 body. Class keywords such as `class AppSettings(Settings, env_file=".env")` now raise
 `TypeError`. Write `model_config = SettingsConfigDict(env_file=".env")` instead.
 
+An included router [adds its namespace to the parent's](docs/20-routers.md#operation-names),
+as it does with the prefix. Below `Router(namespace="tasks", include=[admin])`,
+`Router(namespace="admin")` publishes `tasks.admin.*` and a router without a
+namespace publishes `tasks.*`. This applies to HTTP, SSE, WebSocket, WebRTC and MCP
+names. Drop the parent's part from each child, so `Router(namespace="tasks.admin")`
+becomes `Router(namespace="admin")`. To keep a child's names, list it in
+`Feature(routers=[...])` or include it in a router without a namespace. Routes with
+`operation_id=` keep their name. Build a second router to include the same operations
+below another namespace. Re-export contracts, regenerate clients and update names under
+`public-operations` and `public-mcp-operations`.
+
 Regenerate TypeScript app SDKs and replace `problemCodes.projectMissing` with
 [`ProblemCode.PROJECT_MISSING`](docs/26-typescript-client.md#problems). Rename
 generated models called `ProblemCode` or `IssueCode` with `model-names`. The `code` of a

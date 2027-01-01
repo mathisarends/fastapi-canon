@@ -265,6 +265,7 @@ _API_ROUTERS = frozenset(
         "fastapi_canon.routing.api_router.Router",
     }
 )
+_APPLICATIONS = frozenset({"fastapi.FastAPI", "fastapi.applications.FastAPI"})
 _COMPOSITIONS = frozenset(
     {
         "fastapi_canon.Application",
@@ -504,6 +505,7 @@ class SourceIndex:
         self._nested: list[SourceDefinition] = []
         self._touched: set[Input] = set()
         self._unresolved_mounts: list[_MountSite] = []
+        self._unresolved_namespaces = False
         self._router_parents: dict[ast.expr, list[_RouterInclude]] = {}
         self._feature_routers: set[ast.expr] = set()
         self._shared_sockets: tuple[SharedSocket, ...] | None = None
@@ -567,6 +569,36 @@ class SourceIndex:
     def has_router_parent(self, router: ast.Call) -> bool:
         self._index_mounts()
         return router in self._router_parents
+
+    def inherited_namespace(self, router: ast.Call) -> str | None:
+        self._index_mounts()
+        names: list[str] = []
+        child: ast.expr = router
+        while parents := self._router_parents.get(child):
+            mount = parents[0]
+            parent = mount.parent
+            if (
+                len(parents) > 1
+                or child in self._feature_routers
+                or not isinstance(parent, ast.Call)
+            ):
+                return None
+            if not mount.unconditional:
+                target = self.resolve(parent.func, mount.parent_module)
+                return ".".join(reversed(names)) if target in _APPLICATIONS else None
+            match keyword_value(parent, "namespace"):
+                case None | ast.Constant(value=None):
+                    pass
+                case ast.Constant(value=str() as name):
+                    names.append(name)
+                case _:
+                    return None
+            if any(keyword.arg is None for keyword in parent.keywords):
+                return None
+            child = parent
+        if child is router and self._unresolved_namespaces:
+            return None
+        return ".".join(reversed(names))
 
     def router_ancestors(
         self, router: ast.Call
@@ -975,6 +1007,9 @@ class SourceIndex:
             return
 
         extends = self._extends_included_routes(parent, scope, set())
+        named = isinstance(parent, ast.Call) and any(
+            keyword.arg in {None, "namespace"} for keyword in parent.keywords
+        )
         unresolved = False
         for child in children:
             if child is None or unconditional is None:
@@ -997,6 +1032,8 @@ class SourceIndex:
             )
         if extends and unresolved:
             self._unresolved_mounts.append(site)
+        if named and unresolved:
+            self._unresolved_namespaces = True
 
     def _index_registration(
         self, call: ast.Call, module: str, owner: ast.AST | None

@@ -10,7 +10,7 @@ class Chunk(BaseModel):
     data: str
 
 
-tabs = Router(namespace="terminal.tabs")
+tabs = Router(namespace="tabs")
 terminal = Router(
     namespace="terminal",
     websocket=WebSocket("/terminal", session=True),
