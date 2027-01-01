@@ -261,7 +261,7 @@ architecture:
       match: app
       public_symbols:
         - names: [telemetry_demo.create_tasks_app, telemetry_demo.create_notifier_app]
-          reason: Application factories that the README starts with uvicorn by import string.
+          reason: Application factories that the cross-service trace test connects.
         - names: [migrations.versions.create_tasks.upgrade, migrations.versions.create_tasks.downgrade]
           reason: Alembic loads revision modules by path and calls their upgrade and downgrade steps.
     tooling-scripts:

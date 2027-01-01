@@ -1,18 +1,12 @@
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
-
 import httpx2
 import pytest
-from fastapi import FastAPI
 from fastapi.testclient import TestClient
-from starlette.types import Lifespan
 from telemetry import SpanCapture
 
 from fastapi_canon.integrations.database import Database
 from fastapi_canon.integrations.opentelemetry import SdkProviders, Telemetry
 
 pytest.importorskip("opentelemetry.instrumentation.httpx")
-pytest.importorskip("opentelemetry.exporter.otlp.proto.http.trace_exporter")
 
 from opentelemetry.trace import SpanKind
 
@@ -21,23 +15,10 @@ import app.telemetry_demo as demo
 
 def test_cross_service_trace() -> None:
     with SpanCapture() as tasks, SpanCapture() as notifier:
-
-        @asynccontextmanager
-        async def lifespan(app: FastAPI) -> AsyncIterator[None]:
-            yield
-
-        def telemetry(name: str) -> tuple[Telemetry, Lifespan[FastAPI]]:
-            capture = tasks if name == "tasks" else notifier
-            return Telemetry(
-                sdk=SdkProviders(tracer_provider=capture.provider),
-                logs=False,
-                metrics=False,
-            ), lifespan
-
-        notifier_app = demo.create_notifier_app(telemetry=telemetry)
+        notifier_app = demo.create_notifier_app(telemetry=_telemetry(notifier))
         app = demo.create_tasks_app(
             database=Database.for_test(),
-            telemetry=telemetry,
+            telemetry=_telemetry(tasks),
             notifier_client=lambda: httpx2.AsyncClient(
                 base_url="http://notifier",
                 transport=httpx2.ASGITransport(app=notifier_app),
@@ -83,3 +64,11 @@ def test_cross_service_trace() -> None:
                 == outgoing.context.trace_id
                 == gateway.context.trace_id
             )
+
+
+def _telemetry(capture: SpanCapture) -> Telemetry:
+    return Telemetry(
+        sdk=SdkProviders(tracer_provider=capture.provider),
+        logs=False,
+        metrics=False,
+    )

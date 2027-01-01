@@ -1,5 +1,4 @@
 from fastapi import FastAPI
-from starlette.types import Lifespan
 
 from fastapi_canon import Application, ErrorOptions
 from fastapi_canon.integrations.database import Database
@@ -27,9 +26,8 @@ def create_app(
     plan: Application = composition,
     *,
     title: str = "FastAPI Canon reference service",
-    lifespan: Lifespan[FastAPI] | None = None,
 ) -> FastAPI:
-    app = FastAPI(title=title, lifespan=lifespan)
+    app = FastAPI(title=title)
     app.include_router(health.router)
     return plan.build(app)
 

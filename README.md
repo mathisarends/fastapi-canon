@@ -12,8 +12,7 @@ WebSockets and Server-Sent Events (SSE). Share services and access rules across 
 generate typed Python and TypeScript SDKs, and catch client drift in CI.
 
 [Quickstart](https://github.com/mathisarends/fastapi-canon/blob/main/docs/01-quickstart.md) ·
-[Documentation](https://github.com/mathisarends/fastapi-canon/blob/main/docs/README.md) ·
-[Reference service](https://github.com/mathisarends/fastapi-canon/blob/main/reference-service/README.md)
+[Documentation](https://github.com/mathisarends/fastapi-canon/blob/main/docs/README.md)
 
 ```console
 uv add "fastapi-canon[server]~=0.56.0"
