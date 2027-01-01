@@ -48,8 +48,8 @@ await api.files.upload(
 Oversized bodies return a 413 problem, too many files a 400. The contract includes
 the 413 on routes with a request body or their own `max_body_size=`.
 
-For an app-wide limit with a cross-origin frontend, declare CORS in
-`outer_middleware` so early 413 responses include CORS headers.
+With an app-wide limit, early 413 responses include the CORS headers of
+[`middleware=`](05-composition.md#middleware).
 
 ```python
 from fastapi import FastAPI
@@ -60,7 +60,7 @@ from fastapi_canon import Application, Feature
 
 app = Application(
     features=[Feature(name="files", routers=[router])],
-    outer_middleware=[
+    middleware=[
         Middleware(
             CORSMiddleware,
             allow_origins=["https://app.example.com"],

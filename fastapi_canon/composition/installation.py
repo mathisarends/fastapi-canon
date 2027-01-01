@@ -64,7 +64,6 @@ class Installation:
     worker: bool
     override_ids: tuple[int, ...]
     middleware_ids: tuple[int, ...]
-    outer_middleware_ids: tuple[int, ...]
     container: AsyncContainer | None = field(compare=False)
     finalizers: IntegrationFinalizers = field(compare=False)
     description: CompositionInfo | None = field(default=None, compare=False)
@@ -185,7 +184,6 @@ def requested_installation(
         router_factory_id=router_factory_id,
         override_ids=tuple(id(source) for source in composition.overrides),
         middleware_ids=tuple(id(entry) for entry in composition.middleware),
-        outer_middleware_ids=tuple(id(entry) for entry in composition.outer_middleware),
         container=None,
         finalizers=finalizers,
         composition=composition,
