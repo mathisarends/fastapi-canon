@@ -52,13 +52,14 @@ def analyze_structure(
 ) -> Report:
     if not levels:
         return Report(0, (), (), ())
-    source = SourceIndex.for_structure(policy.roots)
-    policy.validate_features(source.paths)
+    source = SourceIndex.for_structure(policy.roots, policy.references)
+    names = [name for name in source.paths if not source.referenced(name)]
+    policy.validate_features(names)
     context = dict(source.paths), policy
     results = retained_result(("structure", policy.roots), context, ModuleResults)
     if results is None:
         results = ModuleResults()
-    modules = [Module(name, source, policy, results) for name in source.paths]
+    modules = [Module(name, source, policy, results) for name in names]
     active = {
         item for item in policy.per_file_ignores if not item.rules.isdisjoint(levels)
     }
