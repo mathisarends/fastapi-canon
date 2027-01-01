@@ -113,6 +113,8 @@ Only `--config` is still accepted.
 
 ### Fixed
 
+- `check errors` respects handlers around loops over local generators and
+  generators wrapped in `contextlib.aclosing()` or `contextlib.closing()`.
 - `check errors` no longer marks operations as incomplete because of dynamic
   declarations in unrelated modules. Large projects finish in about half the time.
 - The pre-commit hook rechecks only modules affected by a change. A first check of

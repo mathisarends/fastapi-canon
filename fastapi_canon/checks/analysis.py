@@ -28,6 +28,7 @@ from .syntax import (
     is_dotted,
     is_generator,
     is_super_call,
+    iterated_bindings,
     matched_class,
     nested_statements,
     own_nodes,
@@ -256,7 +257,7 @@ class ContractAnalyzer:
         reraised_name: str | None = None,
     ) -> ExceptionFlow:
         flow = ExceptionFlow()
-        scope = _Scope(stack, reraised, reraised_name)
+        scope = _Scope(stack, reraised, reraised_name, iterated_bindings(body))
         for node in body:
             if isinstance(node, ast.Raise):
                 flow.extend(self._raise(node, function, env, scope=scope))
@@ -447,7 +448,7 @@ class ContractAnalyzer:
                 )
                 return flow
             case ast.Assign() | ast.AnnAssign():
-                return self._assignment(node, function, env, stack=stack)
+                return self._assignment(node, function, env, scope=scope)
             case ast.Expr():
                 return self.expression(node.value, function, env, stack=stack)
             case ast.Match():
@@ -781,11 +782,20 @@ class ContractAnalyzer:
         function: SourceDefinition,
         env: SymbolEnvironment,
         *,
-        stack: tuple[str, ...],
+        scope: _Scope,
     ) -> ExceptionFlow:
+        stack = scope.stack
         flow = ExceptionFlow()
         if node.value is not None:
-            flow.extend(self.expression(node.value, function, env, stack=stack))
+            flow.extend(
+                self.expression(
+                    node.value,
+                    function,
+                    env,
+                    stack=stack,
+                    iterated=node.value in scope.iterated,
+                )
+            )
         targets = node.targets if isinstance(node, ast.Assign) else [node.target]
         for target in targets:
             flow.extend(self._target(target, function, env, stack=stack))
@@ -1594,6 +1604,24 @@ class ContractAnalyzer:
             )
         item = node.items[index]
         expression = item.context_expr
+        wrapped = self._closing_argument(expression, function, env)
+        if wrapped is not None and expression in iterated_bindings(
+            node.body, entered=item
+        ):
+            flow = self.expression(
+                wrapped, function, env, stack=scope.stack, iterated=True
+            )
+            local = env.copy()
+            assert isinstance(item.optional_vars, ast.Name)
+            local[item.optional_vars.id] = self.source.infer(
+                wrapped, function.module, env
+            )
+            flow.extend(
+                self._context_manager(
+                    node, function, local, scope=scope, index=index + 1
+                )
+            )
+            return flow
         flow = self.expression(expression, function, env, stack=scope.stack)
         local = env.copy()
         if item.optional_vars is not None:
@@ -1678,6 +1706,17 @@ class ContractAnalyzer:
                 )
             )
         return flow
+
+    def _closing_argument(
+        self, node: ast.expr, function: SourceDefinition, env: SymbolEnvironment
+    ) -> ast.expr | None:
+        match node:
+            case ast.Call(func=func, args=[argument], keywords=[]) if (
+                self.source.resolve(func, function.module, env)
+                in {"contextlib.aclosing", "contextlib.closing"}
+            ):
+                return argument
+        return None
 
     def _unknown_manager(
         self,
@@ -2519,6 +2558,7 @@ class _Scope(NamedTuple):
     stack: tuple[str, ...]
     reraised: tuple[_Escape, ...] | None
     reraised_name: str | None
+    iterated: set[ast.expr]
 
 
 type _Callables = tuple[tuple[str, SymbolValue], ...]

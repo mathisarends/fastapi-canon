@@ -1,7 +1,7 @@
 import json
 from collections.abc import Callable
 from pathlib import Path
-from textwrap import dedent
+from textwrap import dedent, indent
 from typing import Any
 
 import pytest
@@ -198,6 +198,106 @@ def endpoint(callbacks: list, item_ids: list[int]):
     (operation,) = report["operations"]
     assert status == 1 and not operation["complete"]
     assert {d["code"] for d in operation["diagnostics"]} == {"CAN003"}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        pytest.param(
+            "events = items()\nasync for item in events:\n    total += item",
+            id="local",
+        ),
+        pytest.param(
+            "async with aclosing(items()) as events:\n"
+            "    async for item in events:\n"
+            "        total += item",
+            id="aclosing",
+        ),
+    ],
+)
+@pytest.mark.parametrize("mapping", ["none", "registered"])
+def test_handler_catches_stored_generator_errors_during_iteration(
+    analyze: Callable[..., tuple[int, dict[str, Any]]], body: str, mapping: str
+) -> None:
+    status, report = analyze(
+        f"""
+from contextlib import aclosing
+async def items() -> AsyncIterator[int]:
+    raise Missing()
+    yield 1
+@router.get('/')
+async def endpoint():
+    total = 0
+    try:
+{indent(body, "        ")}
+    except Missing:
+        return 0
+    return total
+""",
+        mapping=mapping,
+    )
+    (operation,) = report["operations"]
+    assert status == 0 and operation["complete"]
+    assert operation["diagnostics"] == []
+
+
+def test_closing_preserves_deferred_errors_inside_the_generator(
+    analyze: Callable[..., tuple[int, dict[str, Any]]],
+) -> None:
+    status, report = analyze("""
+import contextlib
+async def later():
+    raise Missing()
+def items():
+    yield later()
+    raise IterationFailure()
+@router.get('/')
+def endpoint():
+    try:
+        with contextlib.closing(items()) as events:
+            for item in events:
+                pass
+    except (IterationFailure, Missing):
+        return 0
+""")
+    (operation,) = report["operations"]
+    (gap,) = operation["diagnostics"]
+    assert status == 1 and operation["complete"]
+    assert gap["trace"] == ["api.endpoint", "api.items", "api.later"]
+
+
+@pytest.mark.parametrize(
+    "setup",
+    [
+        pytest.param("events = items()", id="created"),
+        pytest.param(
+            "pending = items()\nevents = pending\npending = other\n"
+            "async for item in pending:\n    pass",
+            id="rebound",
+        ),
+    ],
+)
+def test_handler_around_generator_creation_does_not_catch_later_iteration(
+    analyze: Callable[..., tuple[int, dict[str, Any]]], setup: str
+) -> None:
+    status, report = analyze(f"""
+async def items() -> AsyncIterator[int]:
+    yield 1
+    raise Missing()
+@router.get('/')
+async def endpoint(other: AsyncIterator[int]):
+    try:
+{indent(setup, "        ")}
+    except Missing:
+        return 0
+    async for item in events:
+        pass
+""")
+    (operation,) = report["operations"]
+    (gap,) = operation["diagnostics"]
+    assert status == 1 and operation["complete"]
+    assert gap["code"] == "CAN002"
+    assert gap["trace"] == ["api.endpoint", "api.items"]
 
 
 def test_stored_generator_expression_escapes_bypass_creating_handlers(
