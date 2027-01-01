@@ -99,7 +99,10 @@ def test_local_guide_and_migration_links_resolve() -> None:
     broken = []
     main = "https://github.com/mathisarends/fastapi-canon/blob/main/"
     for path in [
+        _ROOT / "AGENTS.md",
         _ROOT / "CHANGELOG.md",
+        _ROOT / "reference-service/README.md",
+        _ROOT / "fastapi_canon/skills/fastapi-canon/SKILL.md",
         _ROOT / "README.md",
         *(_ROOT / "docs").rglob("*.md"),
     ]:
