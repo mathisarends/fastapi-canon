@@ -256,7 +256,8 @@ def test_only_platform_beside_features_holds_slices(
                 from app.{package}.client import Client
             """,
         },
-        "architecture",
+        "architecture/cross-feature-import",
+        "architecture/platform-import",
         "layout/feature-root",
         "layout/feature-layers",
     )
@@ -293,3 +294,99 @@ def test_platform_slices_import_libraries_with_feature_packages(
         },
     )
     assert issues == ()
+
+
+@pytest.mark.parametrize(
+    ("importer", "statement", "owner"),
+    [
+        (
+            "features/decks/application/export.py",
+            "from app.env import EnvSettings",
+            "app.env",
+        ),
+        (
+            "features/decks/domain/entities.py",
+            "from app.shared.ddd import Entity",
+            "app.shared.ddd",
+        ),
+        ("features/decks/feature.py", "import app.env", "app.env"),
+        (
+            "platform/streams/infrastructure/redis.py",
+            "from app.shared import ddd",
+            "app.shared.ddd",
+        ),
+        (
+            "features/decks/presentation/schemas.py",
+            "from app.presentation.schema import Schema",
+            "app.presentation.schema",
+        ),
+    ],
+)
+def test_slices_import_application_code_only_from_slices(
+    tmp_path: Path, importer: str, statement: str, owner: str
+) -> None:
+    (issue,) = _check_app(
+        tmp_path,
+        {
+            "env.py": "class EnvSettings: pass",
+            "shared/ddd.py": "class Entity: pass",
+            "presentation/schema.py": "class Schema: pass",
+            "features/decks/__init__.py": "",
+            importer: statement,
+        },
+    )
+    assert issue.path == f"app/{importer}"
+    assert issue.code == "architecture/unsliced-import"
+    assert issue.message == f"{owner} belongs to no slice."
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "from pydantic import BaseModel",
+        "from contracts.ids import DeckId",
+        "from app.missing import Gone",
+        "from app import features",
+        "from app.platform.streams.application import Streams",
+    ],
+)
+def test_libraries_and_slices_are_not_unsliced(tmp_path: Path, statement: str) -> None:
+    (tmp_path / "contracts").mkdir()
+    (tmp_path / "contracts/ids.py").write_text("class DeckId: pass", encoding="utf-8")
+    issues = _check_app(
+        tmp_path,
+        {**_STREAMS, "features/decks/application/export.py": statement},
+    )
+    assert issues == ()
+
+
+def test_importing_the_composition_root_keeps_its_own_rule(tmp_path: Path) -> None:
+    (issue,) = _check_app(
+        tmp_path,
+        {
+            "main.py": "app = object()",
+            "features/decks/application/export.py": "from app.main import app",
+        },
+    )
+    assert issue.code == "architecture/composition-import"
+
+
+@pytest.mark.parametrize(
+    ("slice_root", "expected"),
+    [("platform", []), ("features", ["layout/feature-declaration"])],
+)
+def test_only_platform_slices_may_omit_the_feature(
+    tmp_path: Path, slice_root: str, expected: list[str]
+) -> None:
+    issues = _check_app(
+        tmp_path,
+        {
+            "features/decks/feature.py": """
+                from fastapi_canon import Feature
+                feature = Feature(name="decks")
+            """,
+            f"{slice_root}/kernel/domain/entities.py": "class Entity: pass",
+        },
+        "layout/feature-declaration",
+    )
+    assert [issue.code for issue in issues] == expected

@@ -74,12 +74,6 @@ def _targets(module: Module, node: ast.Import | ast.ImportFrom) -> Iterator[_Imp
             yield _Import(target, origin, alias.name)
 
 
-def _owner(name: str, modules: Collection[str]) -> str:
-    while name and name not in modules:
-        name = name.rpartition(".")[0]
-    return name
-
-
 def _violations(module: Module, item: _Import, *, line: int) -> Iterator[Problem]:
     policy = module.policy
     feature = feature_of(item.target, policy)
@@ -94,6 +88,11 @@ def _violations(module: Module, item: _Import, *, line: int) -> Iterator[Problem
             message = _private_import(module, item, feature)
             if message:
                 yield module.problem("architecture/cross-feature-import", line, message)
+    owner = _unsliced(module, item)
+    if owner:
+        yield module.problem(
+            "architecture/unsliced-import", line, f"{owner} belongs to no slice."
+        )
     if not module.layer:
         return
     for name in dict.fromkeys((item.target, item.resolved)):
@@ -103,6 +102,33 @@ def _violations(module: Module, item: _Import, *, line: int) -> Iterator[Problem
                 "architecture/" + violation, line, f"{module.layer} imports {name}."
             )
             return
+
+
+def _unsliced(module: Module, item: _Import) -> str:
+    policy = module.policy
+    root = module.feature.rpartition(".")[0]
+    application = root.rpartition(".")[0]
+    if not application:
+        return ""
+    roots = (root, *policy.features, *policy.platform)
+    for name in dict.fromkeys((item.target, item.resolved)):
+        if not name.startswith(application + ".") or feature_of(name, policy):
+            continue
+        owner = _owner(name, module.source.paths)
+        local = owner.removeprefix(application + ".")
+        if (
+            local != owner
+            and local.partition(".")[0] != "main"
+            and not any(f"{slices}.".startswith(f"{owner}.") for slices in roots)
+        ):
+            return owner
+    return ""
+
+
+def _owner(name: str, modules: Collection[str]) -> str:
+    while name and name not in modules:
+        name = name.rpartition(".")[0]
+    return name
 
 
 def _same_application(module: Module, feature: str) -> bool:

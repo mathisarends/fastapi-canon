@@ -123,8 +123,8 @@ Move `outer_middleware=[...]` entries to the front of
 handling.
 
 `check structure` treats each package in `platform/` beside `features/` as a slice
-for shared technical code. Give it the layers of a feature and a `feature.py`, and
-register its `Feature` on the `Application`.
+for shared technical code. Give it the layers of a feature. A slice that registers
+providers or routers also needs a `feature.py` with its `Feature` on the `Application`.
 
 ```text
 app/
@@ -140,6 +140,39 @@ app/
 List shared names in `__all__`. Move code that imports a feature out of
 `platform/`, reported as `architecture/platform-import`. Rename a `platform/` folder
 that holds something else.
+
+`architecture/unsliced-import` reports a feature or platform slice that imports
+application code outside `features/` and `platform/`, such as `app/shared` or
+`app/env.py`. Move the code into the feature that uses it, or into a platform slice
+when several slices share it. Only the composition root stays outside.
+
+```python
+# app/platform/environment/application/environment.py
+class Environment(BaseModel):
+    production: bool = False
+
+
+# app/platform/environment/infrastructure/settings.py
+class EnvironmentSettings(Settings, Environment):
+    pass
+
+
+# app/platform/environment/infrastructure/provider.py
+class EnvironmentProvider(Provider):
+    @provide(scope=Scope.APP)
+    def environment(self) -> AnyOf[EnvironmentSettings, Environment]:
+        return EnvironmentSettings()
+
+
+# app/features/decks/presentation/errors.py
+from app.platform.web.presentation import CONFLICT
+```
+
+| Code outside slices | Replace with |
+| --- | --- |
+| Settings that several slices read | Inject `Environment` from `application` |
+| A settings base class | Export it from `infrastructure` of a platform slice |
+| Shared error mappings | Import each one in the feature's `presentation/errors.py` |
 
 Canon now rejects bound settings that would skip startup validation.
 Change the base of each bound `pydantic_settings.BaseSettings` class to

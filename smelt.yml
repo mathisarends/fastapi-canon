@@ -56,8 +56,8 @@ overrides:
     rules:
       modeling/prefer-project-base-class:
         bases:
-          pydantic.BaseModel: app.presentation.schema.Schema
-          sqlmodel.SQLModel: app.infrastructure.database.models.DatabaseModel
+          pydantic.BaseModel: app.platform.web.presentation.schemas.Schema
+          sqlmodel.SQLModel: app.platform.database.infrastructure.models.DatabaseModel
   - match: fastapi_canon.codegen
     rules:
       modeling/missing-dataclass-option: {required: [frozen, slots, kw_only]}

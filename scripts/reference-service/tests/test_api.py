@@ -8,9 +8,9 @@ import pytest
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 
-from app.application import CurrentUser
 from app.features.tasks.application import TaskService
 from app.main import composition, create_app
+from app.platform.authentication.application import CurrentUser
 from fastapi_canon.integrations.database import Database
 from fastapi_canon.testing import Services, running
 
@@ -51,7 +51,9 @@ def test_checked_in_migrations_match_the_task_model(
 def application(monkeypatch: pytest.MonkeyPatch) -> FastAPI:
     monkeypatch.setenv("AUTHENTICATION_LOCAL_USER_ID", str(UUID(int=1)))
     return create_app(
-        composition.for_test(features=["tasks"], integrations=[Database.for_test()])
+        composition.for_test(
+            features=["health", "tasks"], integrations=[Database.for_test()]
+        )
     )
 
 
@@ -74,7 +76,7 @@ async def client(
 
 
 async def test_task_http_flow(client: AsyncClient) -> None:
-    health = await client.get("/health")
+    health = await client.get("/api/v1/health")
     assert health.json() == {"status": "ok"}
 
     created = await client.post("/api/v1/tasks", json={"title": "Ship the canon"})

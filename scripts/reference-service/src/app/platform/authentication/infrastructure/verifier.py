@@ -1,7 +1,10 @@
 from hmac import compare_digest
 
-from app.application import CurrentUser
-from app.authentication.application import AuthenticationFailed, TokenVerifier
+from app.platform.authentication.application import (
+    AuthenticationFailed,
+    CurrentUser,
+    TokenVerifier,
+)
 
 from .settings import AuthenticationSettings
 

@@ -14,7 +14,7 @@ pytest.importorskip("opentelemetry.sdk")
 def test_endpoint_trace_contracts_and_payload_privacy() -> None:
     with SpanCapture() as capture:
         selected = composition.for_test(
-            features=["tasks"],
+            features=["health", "tasks"],
             integrations=[
                 Database.for_test(),
                 Telemetry(
@@ -24,9 +24,9 @@ def test_endpoint_trace_contracts_and_payload_privacy() -> None:
         )
         with TestClient(create_app(selected)) as client:
             client.headers["Authorization"] = "Bearer local-development-token"
-            assert client.get("/health").status_code == 200
+            assert client.get("/api/v1/health").status_code == 200
             capture.assert_tree(
-                "GET /health",
+                "GET /api/v1/health",
                 ["fastapi.dependencies", "fastapi.endpoint", "fastapi.serialization"],
             )
             capture.clear()

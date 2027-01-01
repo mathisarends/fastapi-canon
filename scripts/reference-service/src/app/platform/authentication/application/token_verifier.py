@@ -1,6 +1,6 @@
 from abc import ABC, abstractmethod
 
-from app.application import CurrentUser
+from .current_user import CurrentUser
 
 
 class TokenVerifier(ABC):

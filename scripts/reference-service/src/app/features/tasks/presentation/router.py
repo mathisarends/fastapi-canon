@@ -3,8 +3,8 @@ from uuid import UUID
 
 from fastapi import Query, status
 
-from app.authentication.presentation import signed_in
 from app.features.tasks.application import TaskService
+from app.platform.authentication.presentation import signed_in
 from fastapi_canon import Inject, Router
 
 from . import errors

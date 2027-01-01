@@ -228,6 +228,14 @@ _RULES = (
         severity=Threshold.ERROR,
     ),
     Rule(
+        "architecture/unsliced-import",
+        "a feature imports app.shared.storage or app.env",
+        "Move the code into the feature that uses it, or into a slice under "
+        "platform/ when several slices share it. Keep only the composition "
+        "root outside features/ and platform/.",
+        severity=Threshold.ERROR,
+    ),
+    Rule(
         "architecture/layer-cycle",
         "service imports ports, which imports service",
         "Break the import cycle by extracting a contract.",
