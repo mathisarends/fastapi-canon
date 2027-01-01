@@ -66,7 +66,7 @@ async def test_environment_exports_http_signals_on_shutdown_without_global_chang
         return "ok"
 
     app = Application(
-        service="store-api",
+        name="store-api",
         features=[Feature(name="orders", routers=[router])],
         integrations=[Telemetry()],
     ).build(FastAPI())
@@ -94,7 +94,7 @@ async def test_explicit_endpoint_overrides_environment_and_respects_enabled_sign
     monkeypatch.setenv("OTEL_LOGS_EXPORTER", "none")
     options = Telemetry(sdk=otlp(endpoint=base + "/"), metrics=False, logs=True)
     async with Application(
-        service="queue", integrations=[options]
+        name="queue", integrations=[options]
     ).container() as container:
         sdk = (await container.get(Telemetry)).sdk
         assert isinstance(sdk, SdkProviders)
@@ -195,7 +195,7 @@ async def test_otlp_checks_the_effective_url_when_the_sdk_opens(
     options = Telemetry(sdk=otlp(), metrics=False)
     monkeypatch.setenv(key, "http://collector:4318/v1/traces?token=secret")
     async with Application(
-        service="test", integrations=[options]
+        name="test", integrations=[options]
     ).container() as container:
         with pytest.raises(FeatureConfigurationError, match=key):
             await container.get(Telemetry)

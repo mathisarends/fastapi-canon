@@ -148,7 +148,7 @@ def test_composition_snapshots_mutable_inputs() -> None:
     secrets = [SecretStr("known-value")]
     levels: dict[str, Any] = {"httpx": "INFO"}
     composition = Application(
-        service="test",
+        name="test",
         integrations=[
             Logging(
                 overrides=levels,

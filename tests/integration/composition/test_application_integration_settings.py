@@ -54,7 +54,7 @@ async def test_application_reads_referenced_settings_once_before_logging(
         return loaded[-1]
 
     application = Application(
-        "shop",
+        name="shop",
         features=[_configuration(load)],
         integrations=[
             Logging(level=settings.log_level, format=settings.log_format),
@@ -159,7 +159,7 @@ async def test_invalid_referenced_value_stops_startup(
         return DeploymentSettings(log_level="not a level")
 
     application = Application(
-        "shop", features=[_configuration(load)], integrations=[integration]
+        name="shop", features=[_configuration(load)], integrations=[integration]
     )
     assert not application.check().has_errors
     with pytest.raises(FeatureConfigurationError, match=message):
@@ -197,7 +197,9 @@ async def _load_later() -> DeploymentSettings:
 def test_check_rejects_unavailable_referenced_settings(
     integration: Integration, features: list[Feature], message: str
 ) -> None:
-    application = Application("shop", features=features, integrations=[integration])
+    application = Application(
+        name="shop", features=features, integrations=[integration]
+    )
     [issue] = application.check().issues
     assert issue.code == "canon.providers.E001"
     assert message in issue.message

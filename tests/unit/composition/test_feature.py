@@ -2,7 +2,7 @@ import asyncio
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from dataclasses import FrozenInstanceError, replace
-from typing import Any, cast
+from typing import Any
 
 import pytest
 from dishka import FromDishka, Provider, Scope, provide
@@ -116,12 +116,6 @@ def test_composition_copies_feature_list() -> None:
     features.append(Feature(name="later"))
 
     assert composition.features == (first,)
-
-
-def test_composition_rejects_positional_features() -> None:
-    constructor = cast(Callable[..., Application], Application)
-    with pytest.raises(FeatureConfigurationError, match="service"):
-        constructor(Feature(name="catalog"))
 
 
 def test_composition_includes_routers_in_declaration_order() -> None:

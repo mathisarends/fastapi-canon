@@ -85,7 +85,7 @@ async def test_refused_renewal_cancels_the_item_and_claims_the_next(
         finished.set()
 
     app = Application(
-        service="reports", background=[background], integrations=[Logging()]
+        name="reports", background=[background], integrations=[Logging()]
     ).build(FastAPI())
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await finished.wait()

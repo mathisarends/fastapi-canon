@@ -39,7 +39,7 @@ async def refresh() -> None:
 
 worker = Worker("runner", background=[jobs], grace_seconds=settings.poll)
 application = Application(
-    "api", background=[jobs, Background()], grace_seconds=settings.poll
+    name="api", background=[jobs, Background()], grace_seconds=settings.poll
 )
 """
 

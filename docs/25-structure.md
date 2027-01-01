@@ -55,7 +55,7 @@ select = ["ALL"]
 | `errors/mapping-namespace` | `from . import errors` and `raises=[errors.NOT_FOUND]` |
 | `errors/prefer-error-declaration` | `raises=` for business errors, `http_statuses=` for [normalized HTTP exceptions](02-errors.md#keep-fastapis-responses). FastAPI's `responses=` does not count. |
 | `errors/prefer-error-preset` | `NotFound(JobMissing)` for 404, `Conflict(JobTaken, code="duplicate_job")` for 409. See [presets](02-errors.md#define-an-error). |
-| `injection/prefer-static-provider` | `store = provide(Store)` when the factory forwards every constructor dependency, including defaults |
+| `injection/prefer-static-provider` | `jobs = provide(SqlJobs, provides=Jobs)` if it forwards every constructor dependency, including defaults |
 | `settings/prefer-canon-settings` | [`fastapi_canon.integrations.settings.Settings`](16-logging.md#protect-application-events) registers secrets automatically. Keep `SettingsConfigDict`. |
 | `routing/mcp-binding` | `mcp = router.mcp` and `@mcp.tool()` |
 | `routing/missing-parameter-annotation` (error) | Type parameters even with defaults. Avoid `Any`. |

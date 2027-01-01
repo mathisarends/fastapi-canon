@@ -1,13 +1,14 @@
 from collections.abc import Callable
 from inspect import Parameter, signature
-from typing import assert_type
+from typing import Any, assert_type
 
 import pytest
 from dishka import Provider, Scope
 from dishka.exceptions import NoFactoryError
 from fastapi import FastAPI
 
-from fastapi_canon import Application, Feature, Service, WebSocket, Worker
+from fastapi_canon import Application, Feature, WebSocket, Worker
+from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.base import Integration, IntegrationPart
 
 
@@ -104,25 +105,38 @@ async def test_run_requires_a_registered_use_case() -> None:
 
 
 @pytest.mark.parametrize(
-    ("service", "expected"),
+    ("options", "expected"),
     [
-        pytest.param(None, ("FastAPI", "0.1.0"), id="unnamed"),
-        pytest.param("shop", ("shop", "0.1.0"), id="named"),
+        pytest.param({}, ("FastAPI", "0.1.0"), id="unnamed"),
+        pytest.param({"name": "shop"}, ("shop", "0.1.0"), id="named"),
         pytest.param(
-            Service(name="shop", version="2.1"), ("shop", "2.1"), id="versioned"
+            {"name": "shop", "version": "2.1"}, ("shop", "2.1"), id="versioned"
         ),
     ],
 )
-def test_build_names_the_app_it_creates_after_the_service(
-    service: Service | str | None, expected: tuple[str, str]
+def test_build_describes_the_app_it_creates(
+    options: dict[str, Any], expected: tuple[str, str]
 ) -> None:
-    app = Application(service).build()
+    app = Application(**options).build()
     assert (app.title, app.version) == expected
+
+
+def test_application_rejects_a_positional_name() -> None:
+    create: Any = Application
+    with pytest.raises(TypeError, match="positional argument"):
+        create("shop")
+
+
+@pytest.mark.parametrize("field", ["version", "environment"])
+def test_application_metadata_requires_a_name(field: str) -> None:
+    options: dict[str, Any] = {field: "test"}
+    with pytest.raises(FeatureConfigurationError, match="requires name"):
+        Application(**options)
 
 
 def test_build_keeps_the_metadata_of_an_app_it_receives() -> None:
     app = FastAPI(title="Storefront", version="7")
-    assert Application("shop").build(app) is app
+    assert Application(name="shop").build(app) is app
     assert (app.title, app.version) == ("Storefront", "7")
 
 

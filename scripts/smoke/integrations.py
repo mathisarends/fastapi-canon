@@ -36,7 +36,7 @@ def _logging_check(selected: set[str]) -> None:
     from fastapi_canon.integrations import logging
 
     if "--logging" in selected:
-        app = Application("smoke", integrations=[logging.Logging()]).build()
+        app = Application(name="smoke", integrations=[logging.Logging()]).build()
         with TestClient(app) as client:
             assert client.get("/absent").headers["X-Request-ID"]
     elif selected == {"fastapi-canon"}:

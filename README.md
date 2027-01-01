@@ -67,7 +67,7 @@ class RenderProvider(Provider):
 
 
 jobs = Feature(name="jobs", routers=[router], providers=[RenderProvider])
-app = Application("renders", features=[jobs])
+app = Application(name="renders", features=[jobs])
 ```
 
 ```console

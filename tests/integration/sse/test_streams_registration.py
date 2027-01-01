@@ -230,7 +230,7 @@ async def test_disconnect_records_one_aborted_stream(
         await asyncio.Event().wait()
 
     application = Application(
-        service="stream",
+        name="stream",
         features=[Feature(name="session", routers=[router])],
         integrations=[Logging()],
     ).build(FastAPI())

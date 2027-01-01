@@ -1510,4 +1510,120 @@ def test_static_provider_follows_imported_constructor_and_dependency_aliases(
     )
     (finding,) = report.diagnostics
     assert finding.code == "injection/prefer-static-provider"
-    assert "registering jobs" in finding.message
+    assert finding.message == "Replace the method with jobs = provide(Jobs)."
+
+
+_FORWARDED = {
+    "domain/ports.py": """
+        class Session: pass
+        class Jobs: pass
+    """,
+    "infrastructure/repository.py": """
+        from ..domain.ports import Jobs, Session
+
+        class SqlJobs(Jobs):
+            def __init__(self, sessions: list[Session], *, limit: int) -> None: pass
+    """,
+}
+
+
+@pytest.mark.parametrize(
+    ("decorator", "call", "registration"),
+    [
+        (
+            "@provide",
+            "SqlJobs(sessions, limit=limit)",
+            "provide(SqlJobs, provides=Jobs)",
+        ),
+        (
+            "@provide(scope=Scope.APP, cache=False)",
+            "SqlJobs(limit=limit, sessions=sessions)",
+            "provide(SqlJobs, scope=Scope.APP, cache=False, provides=Jobs)",
+        ),
+        (
+            "@provide(provides=Jobs)",
+            "repository.SqlJobs(sessions, limit=limit)",
+            "provide(repository.SqlJobs, provides=Jobs)",
+        ),
+    ],
+)
+def test_static_provider_suggests_the_registration(
+    tmp_path: Path, decorator: str, call: str, registration: str
+) -> None:
+    report = _scan(
+        tmp_path,
+        _FORWARDED
+        | {
+            "infrastructure/provider.py": f"""
+            from dishka import Provider, Scope, provide
+            from . import repository
+            from .repository import SqlJobs
+            from ..domain.ports import Jobs, Session as Db
+
+            class JobProvider(Provider):
+                {decorator}
+                def jobs(self, sessions: list[Db], limit: int) -> Jobs:
+                    return {call}
+            """
+        },
+        "injection/prefer-static-provider",
+    )
+    (finding,) = report.diagnostics
+    assert finding.message == f"Replace the method with jobs = {registration}."
+
+
+@pytest.mark.parametrize(
+    ("signature", "statement"),
+    [
+        ("sessions: list[int], limit: int", "return SqlJobs(sessions, limit=limit)"),
+        ("sessions: list[Session]", "return SqlJobs(sessions, limit=10)"),
+        (
+            "sessions: list[Session], limit: int",
+            "return SqlJobs(sessions, limit=limit + 1)",
+        ),
+        (
+            "sessions: list[Session], limit: int = 5",
+            "return SqlJobs(sessions, limit=limit)",
+        ),
+        (
+            "sessions: list[Session], limit: int, seed: int",
+            "return SqlJobs(sessions, limit=limit)",
+        ),
+        (
+            "sessions: list[Session], limit: int",
+            "yield SqlJobs(sessions, limit=limit)",
+        ),
+        ("limit: int", "return Cached(limit)"),
+        ("limit: int", "return Wrapped(limit)"),
+    ],
+)
+def test_static_provider_keeps_factories_that_add_behavior(
+    tmp_path: Path, signature: str, statement: str
+) -> None:
+    report = _scan(
+        tmp_path,
+        _FORWARDED
+        | {
+            "infrastructure/provider.py": f"""
+            from dishka import Provider, provide
+            from external import wrap
+            from .repository import SqlJobs
+            from ..domain.ports import Jobs, Session
+
+            class Cached(Jobs):
+                def __new__(cls, limit: int): return super().__new__(cls)
+                def __init__(self, limit: int) -> None: pass
+
+            @wrap
+            class Wrapped(Jobs):
+                def __init__(self, limit: int) -> None: pass
+
+            class JobProvider(Provider):
+                @provide
+                def jobs(self, {signature}) -> Jobs:
+                    {statement}
+            """
+        },
+        "injection/prefer-static-provider",
+    )
+    assert report.diagnostics == ()
