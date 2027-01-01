@@ -8,8 +8,8 @@ from fastapi_canon.codegen.schema_emitter import SharedModels
 from fastapi_canon.codegen.streams import SdkStreams
 from fastapi_canon.sse.codegen import generate_typescript, input_name
 
-from .layout import BODY_INDENT, Code, call
-from .operations import Argument, SdkOperation, operation_doc
+from .layout import BODY_INDENT, Argument, Code, call
+from .operations import SdkOperation, operation_doc
 
 MODELS = "../contracts.ts"
 SIGNAL = "Resource.context(this).signal(options?.signal)"
