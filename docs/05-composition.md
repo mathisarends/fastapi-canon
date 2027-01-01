@@ -95,23 +95,58 @@ For loops and queues, use [background jobs](13-background.md).
 
 ### Fail fast on settings
 
-Inject settings into a lifespan, so a missing value stops startup:
+Install `fastapi-canon[settings]`. Register each `Settings` model with a cached APP provider.
 
 ```python
-class SettingsProvider(Provider):
+from pydantic import Field, PositiveInt, SecretStr
+from pydantic_settings import SettingsConfigDict
+
+from fastapi_canon.integrations.settings import Settings
+
+
+class DatabaseSettings(Settings):
+    model_config = SettingsConfigDict(
+        env_prefix="DATABASE_", env_file=".env", extra="ignore"
+    )
+
+    url: SecretStr = Field(description="Connection URL")
+    pool_size: PositiveInt = 10
+    echo: bool = False
+
+
+class DatabaseProvider(Provider):
     @provide(scope=Scope.APP)
-    def settings(self) -> Settings:
-        return Settings()
+    def settings(self) -> DatabaseSettings:
+        return DatabaseSettings()
 
 
-@asynccontextmanager
-async def require_settings(settings: Inject[Settings]) -> AsyncGenerator[None]:
-    yield
+database = Feature(name="database", providers=[DatabaseProvider])
+application = Application(features=[database])
+```
 
+| Action | Settings |
+| --- | --- |
+| `application.check()` | Checks declarations without resolving providers |
+| App, worker or standalone container startup | Resolves settings and their dependencies before lifespans |
+| `settings export` | Prints a dotenv template or creates a new file. Secret and factory defaults stay hidden. |
+| `settings check` | Loads settings without starting jobs or lifespans |
 
-settings = Feature(
-    name="settings", providers=[SettingsProvider], lifespan=require_settings
-)
+Target an `Application`, `Worker` or synchronous factory. Keep settings construction out of module imports.
+
+```console
+fastapi-canon settings export app:application --output .env.example
+fastapi-canon settings check app:application
+```
+
+```dotenv
+# DatabaseSettings
+# Connection URL
+# Required | secret
+DATABASE_URL=
+# Optional | integer
+DATABASE_POOL_SIZE=10
+# Optional | boolean
+DATABASE_ECHO=false
 ```
 
 ## Middleware

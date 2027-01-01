@@ -1,0 +1,116 @@
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
+import pytest
+from dishka import Provider, Scope
+from pydantic import Field
+from pydantic_settings import SettingsConfigDict
+
+from fastapi_canon import Application, Feature, Worker
+from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integrations.settings import Settings
+from fastapi_canon.testing import running
+
+
+class QueueSettings(Settings):
+    model_config = SettingsConfigDict(env_prefix="CANON_TEST_QUEUE_")
+    capacity: int
+
+
+@pytest.mark.parametrize("worker", [False, True])
+async def test_settings_resolve_once_before_feature_startup(worker: bool) -> None:
+    events: list[str] = []
+
+    async def load() -> QueueSettings:
+        events.append("settings")
+        return QueueSettings(capacity=5)
+
+    @asynccontextmanager
+    async def lifespan() -> AsyncIterator[None]:
+        events.append("start")
+        yield
+
+    provider = Provider(scope=Scope.APP)
+    provider.provide(load)
+    feature = Feature(name="queue", providers=[provider], lifespan=lifespan)
+    application = Application(features=[feature])
+    assert not application.check().has_errors
+    target = Worker("jobs", features=[feature]) if worker else application.build()
+    assert events == []
+    async with running(target) as services:
+        assert events == ["settings", "start"]
+        assert (await services.get(QueueSettings)).capacity == 5
+    assert events == ["settings", "start"]
+
+
+async def test_failed_startup_closes_settings_dependencies_and_hides_secrets() -> None:
+    events: list[str] = []
+
+    async def connection() -> AsyncIterator[str]:
+        try:
+            yield "private-value"
+        finally:
+            events.append("closed")
+
+    def load(secret: str) -> QueueSettings:
+        raise RuntimeError(secret)
+
+    provider = Provider(scope=Scope.APP, component="queue")
+    provider.provide(connection)
+    provider.provide(load)
+    application = Application(features=[Feature(name="queue", providers=[provider])])
+    with pytest.raises(FeatureConfigurationError, match="QueueSettings") as error:
+        async with application.container():
+            pytest.fail("settings did not stop startup")
+    assert "private-value" not in str(error.value)
+    assert events == ["closed"]
+
+
+async def test_override_supplies_settings_before_startup() -> None:
+    original = Provider(scope=Scope.APP)
+    original.provide(lambda: pytest.fail("overridden"), provides=QueueSettings)
+    override = Provider(scope=Scope.APP)
+    override.provide(lambda: QueueSettings(capacity=4), provides=QueueSettings)
+    application = Application(features=[Feature(name="queue", providers=[original])])
+    async with application.override(override).container() as container:
+        assert (await container.get(QueueSettings)).capacity == 4
+
+
+async def test_invalid_override_result_stops_startup() -> None:
+    provider = Provider(scope=Scope.APP)
+    provider.provide(lambda: None, provides=QueueSettings)
+    application = Application(features=[Feature(name="queue", providers=[provider])])
+    with pytest.raises(FeatureConfigurationError, match="must return QueueSettings"):
+        async with running(application.build()):
+            pytest.fail("invalid result was accepted")
+
+
+@pytest.mark.parametrize(
+    ("scope", "cache"),
+    [
+        pytest.param(Scope.APP, False, id="uncached"),
+        pytest.param(Scope.REQUEST, True, id="request"),
+    ],
+)
+def test_settings_require_cached_app_provider(scope: Scope, cache: bool) -> None:
+    provider = Provider(scope=scope)
+    provider.provide(
+        lambda: QueueSettings(capacity=1), provides=QueueSettings, cache=cache
+    )
+    application = Application(features=[Feature(name="queue", providers=[provider])])
+    assert any("cached APP" in issue.message for issue in application.check().issues)
+
+
+class OtherSettings(Settings):
+    name: str = Field(validation_alias="CANON_TEST_QUEUE_CAPACITY")
+
+
+def test_conflicting_declarations_fail_without_resolving_providers() -> None:
+    provider = Provider(scope=Scope.APP)
+    provider.provide(lambda: pytest.fail("resolved"), provides=QueueSettings)
+    provider.provide(lambda: pytest.fail("resolved"), provides=OtherSettings)
+    application = Application(features=[Feature(name="queue", providers=[provider])])
+    with pytest.raises(
+        FeatureConfigurationError, match=r"Conflicting.*CANON_TEST_QUEUE_CAPACITY"
+    ):
+        application.build()

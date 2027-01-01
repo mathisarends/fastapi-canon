@@ -6,6 +6,13 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Register [Canon settings](docs/05-composition.md#fail-fast-on-settings) with
+cached `Scope.APP` providers. Applications, workers and standalone containers
+now resolve them before lifespans, even when no route uses them. Supply required
+values before startup and remove lifespans used only to load settings.
+Use distinct environment names for conflicting fields. Move request-specific
+values to a separate model.
+
 With `routing` or `ALL` in `check structure`, missing parameter and return
 annotations on Canon handlers now default to errors. Give every parameter a
 concrete type instead of `Any`. Write `-> None` for empty responses, including 204.

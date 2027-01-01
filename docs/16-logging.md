@@ -120,10 +120,13 @@ With `fastapi-canon[settings]`, creating `Settings` masks its secrets in subsequ
 
 ```python
 from pydantic import SecretStr
+from pydantic_settings import SettingsConfigDict
 from fastapi_canon.integrations.settings import Settings
 
 
-class BrokerSettings(Settings, env_prefix="BROKER_"):
+class BrokerSettings(Settings):
+    model_config = SettingsConfigDict(env_prefix="BROKER_")
+
     api_key: SecretStr
 
 

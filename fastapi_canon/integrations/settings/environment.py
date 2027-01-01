@@ -1,4 +1,4 @@
-from typing import Self
+from typing import ClassVar, Self
 
 from pydantic import model_validator
 
@@ -16,6 +16,7 @@ except ModuleNotFoundError as error:
 
 
 class Settings(BaseSettings):
+    __canon_settings__: ClassVar[bool] = True
     model_config = SettingsConfigDict(hide_input_in_errors=True)
 
     @model_validator(mode="after")
