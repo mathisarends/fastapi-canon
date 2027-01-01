@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from functools import partial
 from inspect import unwrap
-from typing import TYPE_CHECKING, Any, NamedTuple
+from typing import Any, NamedTuple
 
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 from dishka.integrations.base import is_dishka_injected
@@ -30,13 +30,10 @@ from fastapi_canon.routing import (
 from fastapi_canon.routing.injected_route import InjectedRoute, endpoint_dependencies
 from fastapi_canon.traversal import route_node
 
-from .lifespans import DeclaredLifespan, lifespan_injection, read_signature
+from .lifespans import FeatureLifespan, read_signature
 from .middleware import middleware_dependencies
 from .operations import APPLICATION, HttpRoute, http_routes
 from .scopes import background_dependency_available
-
-if TYPE_CHECKING:
-    from .feature import Feature
 
 ENDPOINT_DEPENDENCIES = "providers.http"
 
@@ -114,17 +111,17 @@ def check_installed_dependencies(
 
 
 def check_lifespan_dependencies(
-    lifespans: Sequence[tuple[str, DeclaredLifespan]],
+    lifespans: Sequence[FeatureLifespan],
     container: AsyncContainer | None,
     *,
     external: bool,
     log: CheckLog,
 ) -> None:
-    for feature_name, lifespan in lifespans:
-        injection = lifespan_injection(lifespan, feature_name=feature_name)
+    for lifespan in lifespans:
+        injection = lifespan.injection
         if not injection.dependencies:
             continue
-        name = f"providers.lifespan:{feature_name}"
+        name = lifespan.check_name
         if external:
             log.record(CheckResult(name, "skipped", EXTERNAL_CONTAINER))
             continue
@@ -138,42 +135,43 @@ def check_lifespan_dependencies(
             )
         ]
         for dependency in missing:
-            log.report(_unbound_lifespan(feature_name, lifespan, dependency))
+            log.report(_unbound_lifespan(lifespan, dependency))
         log.record(CheckResult(name, "failed" if missing else "passed"))
 
 
 def check_process_lifespans(
-    features: Sequence[Feature], container: AsyncContainer | None, *, log: CheckLog
+    lifespans: Sequence[FeatureLifespan],
+    container: AsyncContainer | None,
+    *,
+    log: CheckLog,
 ) -> None:
-    for feature in features:
-        if feature.lifespan is None:
-            continue
-        injection = lifespan_injection(feature.lifespan, feature_name=feature.name)
+    for lifespan in lifespans:
+        injection = lifespan.injection
         issues = [
-            _unbound_lifespan(feature.name, feature.lifespan, dependency)
+            _unbound_lifespan(lifespan, dependency)
             for _, dependency in injection.dependencies
             if not background_dependency_available(
                 container, DependencyKey(dependency, DEFAULT_COMPONENT), Scope.APP
             )
         ]
         try:
-            read_signature(feature.lifespan).bind(**dict(injection.dependencies))
+            read_signature(lifespan.target).bind(**dict(injection.dependencies))
         except TypeError as error:
             issues.append(
                 CheckIssue(
                     "canon.providers.E005",
                     (
-                        f"Feature {feature.name!r} lifespan takes a FastAPI "
+                        f"Feature {lifespan.feature!r} lifespan takes a FastAPI "
                         f"application, which a Worker does not provide: {error}"
                     ),
                     "Accept only Inject[...] services, or no parameters.",
-                    feature_names=(feature.name,),
-                    locations=(qualified_name(feature.lifespan),),
+                    feature_names=(lifespan.feature,),
+                    locations=(qualified_name(lifespan.target),),
                 )
             )
         for issue in issues:
             log.report(issue)
-        name = f"providers.lifespan:{feature.name}"
+        name = lifespan.check_name
         log.record(CheckResult(name, "failed" if issues else "passed"))
 
 
@@ -246,22 +244,20 @@ def nested_injections(root: DependencyNode | None) -> tuple[DependencyKey, ...]:
     return tuple(dict.fromkeys(keys))
 
 
-def _unbound_lifespan(
-    feature: str, lifespan: DeclaredLifespan, dependency: object
-) -> CheckIssue:
+def _unbound_lifespan(lifespan: FeatureLifespan, dependency: object) -> CheckIssue:
     qualified = qualified_name(dependency)
     return CheckIssue(
         "canon.providers.E005",
         (
-            f"Feature {feature!r} lifespan injects {qualified} "
+            f"Feature {lifespan.feature!r} lifespan injects {qualified} "
             "without an APP-scope binding"
         ),
         (
             "Register this service at APP scope or use Inject[Scoped[T]] "
             "and open a short REQUEST scope with .open()."
         ),
-        feature_names=(feature,),
-        locations=(qualified_name(lifespan), qualified),
+        feature_names=(lifespan.feature,),
+        locations=(qualified_name(lifespan.target), qualified),
     )
 
 
