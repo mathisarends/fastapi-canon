@@ -63,7 +63,9 @@ def test_check_reads_dotenv_and_reports_field_without_input(
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").write_text("CANON_TEST_DB_URL=private-url\n", encoding="utf-8")
     assert main(["settings", "check", WORKER]) == 0
-    assert "Validated 1" in capsys.readouterr().out
+    assert capsys.readouterr().out == (
+        "Validated 1 settings bindings:\n  DatabaseSettings\n"
+    )
     monkeypatch.setenv("CANON_TEST_DB_POOL_SIZE", "private-invalid")
     assert main(["settings", "check", APP]) == 1
     output = capsys.readouterr()

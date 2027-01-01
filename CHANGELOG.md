@@ -106,6 +106,17 @@ Move `outer_middleware=[...]` entries to the front of
 `app.add_middleware()` for a middleware that must stay inside FastAPI's error
 handling.
 
+Canon now rejects bound settings that would skip startup validation.
+Change the base of each bound `pydantic_settings.BaseSettings` class to
+`fastapi_canon.integrations.settings.Settings`. For a class you cannot edit, bind
+`class VendorEnvironment(Settings, VendorSettings)` in the same way as below.
+Where a provider returns a `Settings` class under its base class, declare both
+types with Dishka's `AnyOf` and supply the values before startup.
+
+| Replace | With |
+| --- | --- |
+| `def settings(self) -> LeaseSettings` | `def settings(self) -> AnyOf[EnvironmentLeaseSettings, LeaseSettings]` |
+
 ### Added
 
 - `settings export` keeps one dotenv template for your API and workers up to date. Run it
@@ -130,6 +141,7 @@ handling.
 - `Logging` and `Database` read options from
   `ref(Settings).field` at startup, so
   `settings export` and `check()` need no values. `Database(url=...)` accepts `SecretStr`.
+- `settings check` lists the settings classes it validated.
 
 ### Fixed
 

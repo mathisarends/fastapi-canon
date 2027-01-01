@@ -35,8 +35,10 @@ def main(arguments: Sequence[str]) -> int:
         if args.action == "check":
             with redirect_stdout(sys.stderr), application_path(Path.cwd()):
                 composition = _composition(args.target, root=Path.cwd())
-                count = asyncio.run(_validate(composition))
-            print(f"Validated {count} settings bindings.")
+                names = asyncio.run(_validate(composition))
+            print(f"Validated {len(names)} settings bindings{':' if names else '.'}")
+            for name in names:
+                print(f"  {name}")
             return 0
         return _export(args)
     except FeatureConfigurationError as error:
@@ -155,9 +157,9 @@ def _composition(reference: str, *, root: Path) -> CompositionConfig:
             raise ConfigurationError(f"{reference} is not an Application or Worker")
 
 
-async def _validate(composition: CompositionConfig) -> int:
+async def _validate(composition: CompositionConfig) -> list[str]:
     async with standalone_container(composition) as container:
-        return len(tuple(settings_keys(container)))
+        return [key.type_hint.__name__ for key in settings_keys(container)]
 
 
 async def _models(composition: CompositionConfig) -> list[type[BaseModel]]:
