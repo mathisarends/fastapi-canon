@@ -20,16 +20,24 @@ declare the operations on `router.mcp`. Disable background tasks on gated mounts
 With `require-gates = true`, list intentionally open mounts as `"mount:namespace"`
 under `public-mcp-operations`. Allow `mounts` on each MCP endpoint in inspect JSON.
 
+Regenerate TypeScript app SDKs and replace `problemCodes.projectMissing` with
+[`ProblemCode.PROJECT_MISSING`](docs/26-typescript-client.md#problems). Rename
+generated models called `ProblemCode` or `IssueCode` with `model-names`. The `code` of a
+`ValidationIssue` is now an `IssueCode`, so remove comparisons with codes Canon never
+reports.
+
 Regenerate Python and TypeScript clients. WebSocket `reconnect` alone no longer
 reopens message streams. Pass `on_reopen` or `onReopen` to refresh a snapshot
 after a restart. Leave both recovery options off for streams that start work.
 
 ### Added
 
-Declare [replayable SSE GET streams](docs/03-streaming.md#resume-a-recorded-log)
-and [WebSocket subscriptions](docs/websockets/02-message-streams.md#resume-a-recorded-log)
-with `Inject[Resume]` and `Resumable[T]`. Pass `resume=True` or `{ resume: true }`
-to continue iteration after a disconnect.
+- TypeScript app SDKs export `ProblemCode` and `IssueCode` as values and types. Use
+  `Record<IssueCode, string>` to find missing translations while compiling.
+- Declare [replayable SSE GET streams](docs/03-streaming.md#resume-a-recorded-log)
+  and [WebSocket subscriptions](docs/websockets/02-message-streams.md#resume-a-recorded-log)
+  with `Inject[Resume]` and `Resumable[T]`. Pass `resume=True` or `{ resume: true }`
+  to continue iteration after a disconnect.
 
 ## 0.56.0 - 2027-01-01
 

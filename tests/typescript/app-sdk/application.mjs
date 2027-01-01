@@ -12,7 +12,7 @@ import {
   TransportError,
   ProblemError,
   ProtocolError,
-  problemCodes,
+  ProblemCode,
   problemFrom,
   WebSocketError,
 } from "@example/api";
@@ -179,10 +179,10 @@ try {
       const problem = problemFrom(error);
       assert.deepEqual(operation.problemFrom(error), problem);
       assert.ok(error instanceof ApiError);
-      assert.equal(error.code, problemCodes.projectMissing);
+      assert.equal(error.code, ProblemCode.PROJECT_MISSING);
       assert.equal(error.status, status);
       if (error.numericCode !== undefined) assert.ok(error instanceof WebSocketProjectMissingError);
-      assert.equal(problem?.code, problemCodes.projectMissing);
+      assert.equal(problem?.code, ProblemCode.PROJECT_MISSING);
       assert.equal(problem.detail, "Choose another project.");
       assert.equal(problem.replacement, null);
       assert.equal(problem.status, status);

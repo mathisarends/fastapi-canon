@@ -12,6 +12,7 @@ export {
   ProblemError,
   ProtocolError,
   TransportError,
+  IssueCode,
   type Problem,
   type ValidationIssue,
 } from "./transport/problem.ts";
@@ -24,10 +25,11 @@ export {
   EventStreamError,
   EventStreamParseError,
 } from "./transport/http-errors.ts";
-export const problemCodes = {
-  internalError: "internal_error",
-  validationError: "validation_error",
+export const ProblemCode = {
+  INTERNAL_ERROR: "internal_error",
+  VALIDATION_ERROR: "validation_error",
 } as const;
+export type ProblemCode = (typeof ProblemCode)[keyof typeof ProblemCode];
 export type {
   CanonInternalServerErrorEmbedded,
   InternalServerProblem,

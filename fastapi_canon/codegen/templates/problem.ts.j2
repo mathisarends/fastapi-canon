@@ -10,9 +10,16 @@ export interface Problem {
   [key: string]: unknown;
 }
 
+export const IssueCode = {
+{% for member in issue_codes %}
+  {{ member.name }}: {{ member.value | tojson }},
+{% endfor %}
+} as const;
+export type IssueCode = (typeof IssueCode)[keyof typeof IssueCode];
+
 export interface ValidationIssue {
   readonly path: readonly (string | number)[];
-  readonly code: string;
+  readonly code: IssueCode;
   readonly message: string;
 }
 

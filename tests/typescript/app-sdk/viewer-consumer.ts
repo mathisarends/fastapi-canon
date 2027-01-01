@@ -2,7 +2,7 @@ import { CameraId } from "@example/api/cameras";
 import {
 
   createClient,
-  problemCodes,
+  ProblemCode,
   type ViewerSession,
   type WebRtcSession,
   type ViewerVideoStats,
@@ -64,7 +64,7 @@ async function watch(video: HTMLVideoElement, signal: AbortSignal) {
 
 // @ts-expect-error Path arguments are required.
 void api.sessions.video();
-const unavailable: "video_unavailable" = problemCodes.videoUnavailable;
+const unavailable: "video_unavailable" = ProblemCode.VIDEO_UNAVAILABLE;
 // @ts-expect-error A raw number is not a CameraId.
 void api.cameras.watch({ cameraId: 42, quality: "hd" });
 // @ts-expect-error Quality is required.

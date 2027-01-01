@@ -1,11 +1,12 @@
-from typing import NamedTuple
+from typing import NamedTuple, get_args
 
 from fastapi_canon.codegen.errors import UnsupportedContractError
 from fastapi_canon.codegen.identifiers import typescript_identifier
 from fastapi_canon.codegen.models import SdkModels
-from fastapi_canon.codegen.openapi import problem_uri
+from fastapi_canon.codegen.openapi import enum_members, problem_uri
 from fastapi_canon.codegen.schema_emitter import property_name
 from fastapi_canon.codegen.templating import template_environment
+from fastapi_canon.error.issues import IssueCode
 
 
 class ProblemVariant(NamedTuple):
@@ -41,7 +42,8 @@ def problem_files(models: SdkModels, *, operations: bool) -> dict[str, str]:
             problems=problems, variants=variants.values(), operations=operations
         ),
         "src/transport/problem.ts": env.get_template("problem.ts.j2").render(
-            http_problems=http
+            http_problems=http,
+            issue_codes=enum_members(set(get_args(IssueCode.__value__))),
         ),
     }
 

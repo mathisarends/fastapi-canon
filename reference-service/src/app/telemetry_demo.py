@@ -1,87 +1,22 @@
 import logging
-import os
 from abc import ABC, abstractmethod
-from collections.abc import AsyncGenerator, AsyncIterator, Callable
-from contextlib import asynccontextmanager
+from collections.abc import AsyncIterator, Callable
 from dataclasses import replace
 
 import httpx2
 from dishka import Provider, Scope, provide
 from fastapi import FastAPI
-from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter  # noqa: PLC2701 -- the log SDK is public only here
-from opentelemetry.exporter.otlp.proto.http.trace_exporter import OTLPSpanExporter
-from opentelemetry.sdk._logs import LoggerProvider  # noqa: PLC2701 -- the log SDK is public only here
-from opentelemetry.sdk._logs.export import BatchLogRecordProcessor  # noqa: PLC2701 -- the log SDK is public only here
-from opentelemetry.sdk.resources import Resource
-from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.export import BatchSpanProcessor
-from opentelemetry.sdk.trace.sampling import ParentBased, TraceIdRatioBased
-from starlette.types import Lifespan
 
 from fastapi_canon import Application, Feature, Inject, Router
 from fastapi_canon.integrations.database import Database
 from fastapi_canon.integrations.logging import AccessLog
-from fastapi_canon.integrations.opentelemetry import (
-    Instrumentation,
-    SdkProviders,
-    Telemetry,
-)
+from fastapi_canon.integrations.opentelemetry import Instrumentation, Telemetry
 
-from .main import composition, create_app, database as default_database
-from .telemetry_logging import export_python_logs
+from .main import composition, create_app
 
 logger = logging.getLogger(__name__)
 
-type TelemetryFactory = Callable[[str], tuple[Telemetry, Lifespan[FastAPI]]]
 type NotifierClientFactory = Callable[[], httpx2.AsyncClient]
-
-
-def _telemetry(name: str) -> tuple[Telemetry, Lifespan[FastAPI]]:
-    resource = Resource.create({"service.name": name})
-    provider = TracerProvider(
-        resource=resource,
-        sampler=ParentBased(TraceIdRatioBased(1.0)),
-    )
-    logs = LoggerProvider(resource=resource)
-    logs.add_log_record_processor(
-        BatchLogRecordProcessor(
-            OTLPLogExporter(
-                endpoint=os.getenv(
-                    "OTEL_EXPORTER_OTLP_LOGS_ENDPOINT",
-                    "http://localhost:4318/v1/logs",
-                )
-            )
-        )
-    )
-    provider.add_span_processor(
-        BatchSpanProcessor(
-            OTLPSpanExporter(
-                endpoint=os.getenv(
-                    "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT",
-                    "http://localhost:4318/v1/traces",
-                ),
-            )
-        )
-    )
-
-    @asynccontextmanager
-    async def lifespan(_app: FastAPI) -> AsyncGenerator[None, None]:
-        with export_python_logs(logs):
-            try:
-                yield
-            finally:
-                provider.shutdown()
-                logs.shutdown()
-
-    return (
-        Telemetry(
-            sdk=SdkProviders(tracer_provider=provider),
-            metrics=False,
-            logs=False,
-            exclude=lambda scope: scope["path"] in {"/health", "/ready"},
-        ),
-        lifespan,
-    )
 
 
 class NotificationGateway(ABC):
@@ -99,43 +34,26 @@ class HttpNotificationGateway(NotificationGateway):
         response.raise_for_status()
 
 
-def _notifier_client() -> httpx2.AsyncClient:
-    return httpx2.AsyncClient(
-        base_url=os.getenv("NOTIFIER_URL", "http://localhost:8001")
-    )
-
-
 def create_tasks_app(
     *,
-    database: Database | None = None,
-    telemetry: TelemetryFactory = _telemetry,
-    notifier_client: NotifierClientFactory = _notifier_client,
+    database: Database,
+    telemetry: Telemetry,
+    notifier_client: NotifierClientFactory,
 ) -> FastAPI:
-    options, lifecycle = telemetry("tasks")
     plan = replace(
         composition,
         features=(*composition.features, _notification_feature(notifier_client)),
-        integrations=(
-            database if database is not None else default_database,
-            options,
-            AccessLog(),
-        ),
+        integrations=(database, telemetry, AccessLog()),
     )
-    return create_app(plan, title="Canon telemetry: tasks", lifespan=lifecycle)
+    return create_app(plan, title="Canon telemetry: tasks")
 
 
-def create_notifier_app(
-    *,
-    telemetry: TelemetryFactory = _telemetry,
-) -> FastAPI:
-    options, lifecycle = telemetry("notifier")
+def create_notifier_app(*, telemetry: Telemetry) -> FastAPI:
     notifier = Application(
         features=(Feature(name="notifications", routers=(_notifier_router(),)),),
-        integrations=[options, AccessLog()],
+        integrations=[telemetry, AccessLog()],
     )
-    return notifier.build(
-        FastAPI(title="Canon telemetry: notifier", lifespan=lifecycle)
-    )
+    return notifier.build(FastAPI(title="Canon telemetry: notifier"))
 
 
 def _notifier_router() -> Router:
