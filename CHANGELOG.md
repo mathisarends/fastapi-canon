@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+When reading [`Feature.lifespan`](docs/05-composition.md#feature-lifespans),
+handle a tuple for lists of hooks alongside a single callable or `None`.
+Keep existing async context managers or remove `@asynccontextmanager` and
+omit `yield` for startup-only functions.
+
 Install `fastapi-canon[logging]` for `Logging()`, `log_context`, `UvicornConfig`
 and `uvicorn_config`. If you relied on Canon to install `structlog` for your
 own code, declare it directly. [HTTP access logs](docs/16-logging.md#request-logging)
@@ -41,10 +46,57 @@ generated models called `ProblemCode` or `IssueCode` with `model-names`. The `co
 `ValidationIssue` is now an `IssueCode`, so remove comparisons with codes Canon never
 reports.
 
+In TypeScript app SDKs, `api.projects.create.problemFrom(error)` now also returns
+[rejected inputs](docs/26-typescript-client.md#show-validation-errors-in-a-form). Add a
+`ProblemCode.VALIDATION_ERROR` case to exhaustive switches, and check `problem.code`
+before you read fields of a declared problem. Rename generated models that collide with
+`InputIssue`, `ValidationProblem` or an operation's `CreateField` and `CreateProblem`.
+
+`routing/pydantic-return-model` accepts subclasses of non-JSON responses such as
+`class CsvResponse(Response)`. Remove `per-file-ignores` entries that only covered
+them, because unused entries fail `check structure`.
+
+`check errors` now follows the gate in
+[`Application(requires=...)`](docs/07-error-checking.md#transports) for HTTP, SSE and MCP
+operations without their own `requires=`. Add each reported exception to the gate, for
+example `@gate(raises=[errors.LOGIN_UNAVAILABLE])`.
+
+`check errors` now reports `CAN003` for callbacks and registry entries it used to skip, and
+may find new `CAN001` and `CAN002` behind `model_validate()` and `dict[str, type[Driver]]`.
+With `require-complete`, follow the [repairs](docs/07-error-checking.md#analysis-boundaries):
+annotate receivers and class registries, and call functions from a registry directly.
+
+`settings export` now comments out [optional variables](docs/05-composition.md#fail-fast-on-settings).
+Export your template again. If you copy it to `.env`, uncomment the variables you want to
+set. Delete copied defaults from existing `.env` files to follow the defaults in code.
+
+Move `outer_middleware=[...]` entries to the front of
+[`middleware=`](docs/05-composition.md#middleware) and remove the argument.
+`middleware=` now wraps FastAPI's full stack: its entries also see 500 and app-wide
+413 responses, and `app.add_middleware()` runs inside them. Use
+`app.add_middleware()` for a middleware that must stay inside FastAPI's error
+handling.
+
 ### Added
 
 - TypeScript app SDKs export `ProblemCode` and `IssueCode` as values and types. Use
   `Record<IssueCode, string>` to find missing translations while compiling.
+- `.problemFrom()` in TypeScript app SDKs maps validation errors of HTTP, SSE and
+  WebSocket calls to typed input fields such as `members.0.firstName`.
+- Set [`reference-roots`](docs/25-structure.md#customize-selected-rules) under
+  `[checks.structure]` to resolve models from shared packages without checking them.
+- `Logging` and `Database` read options from
+  [`ref(Settings).field`](docs/05-composition.md#fail-fast-on-settings) at startup, so
+  `settings export` and `check()` need no values. `Database(url=...)` accepts `SecretStr`.
+
+### Fixed
+
+- `routing/pydantic-return-model` names the type it cannot resolve instead of asking
+  for a Pydantic model, and suggests `status_code=204` for handlers that return `None`.
+- `check errors` accepts `requires=public`, so applications with public routes can pass
+  `--require-complete`.
+- `settings export` shows the defaults of enums, literals, paths, URLs, collections and
+  optional types, and lists the allowed values. URLs with a password stay hidden.
 
 ## 0.56.0 - 2027-01-01
 

@@ -24,6 +24,8 @@ export function handle(api: Client, error: unknown) {
       return problem.taskId satisfies number;
     case ProblemCode.LOGIN_REQUIRED:
       return problem.status satisfies 401;
+    case ProblemCode.VALIDATION_ERROR:
+      return problem.issues[0]?.field satisfies "taskId" | null | undefined;
     // @ts-expect-error The get operation does not declare task_locked.
     case ProblemCode.TASK_LOCKED:
       return;

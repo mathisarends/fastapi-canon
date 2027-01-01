@@ -220,6 +220,7 @@ application.build(app)
 | HTTP, SSE | The 422 problem |
 | WebSocket | `error.data.details.issues` |
 | MCP | The JSON error message |
+| TypeScript SDK | [Typed input fields](26-typescript-client.md#show-validation-errors-in-a-form) |
 
 ## A readiness 503
 

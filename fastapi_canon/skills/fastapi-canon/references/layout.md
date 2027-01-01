@@ -19,5 +19,8 @@ app = Application(features=[projects], prefix="/api")
   so the error checker can follow calls.
 - Declare `raises=` and `integrations=[Instrumentation(ProjectService)]` on `Feature`.
   Set `background=` and `integrations=[Logging(), Telemetry()]` on `Application`.
+- Pass settings to integrations with `ref(AppSettings)`, as in
+  `Logging(level=settings.log_level)` and `Database(url=settings.database_url)`.
+  Never construct settings in the module or factory.
 - Import `Logging` from `fastapi_canon.integrations.logging` and `Telemetry` and
   `Instrumentation` from `fastapi_canon.integrations.opentelemetry`.

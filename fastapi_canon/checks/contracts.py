@@ -72,6 +72,7 @@ _HANDLER_OWNERS = {
     "resource": _MCP_ROUTES,
     "prompt": _MCP_ROUTES,
 }
+_APPLICATION_GATED = frozenset({"http", "sse", "mcp"})
 _GAPS = frozenset({"CAN001", "CAN002"})
 _DEPENDENCIES = {
     "fastapi.Depends",
@@ -195,6 +196,17 @@ def _unsettled(review: Review, incomplete: set[str]) -> bool:
     if review.operation is None:
         return bool(incomplete)
     return review.operation in incomplete
+
+
+def _common_errors(declared: Sequence[Mapping[str, str]]) -> dict[str, str]:
+    if not declared:
+        return {}
+    first, *others = declared
+    return {
+        exception: error
+        for exception, error in first.items()
+        if all(exception in errors for errors in others)
+    }
 
 
 def _declared(node: ast.Call, name: str) -> ast.expr | None:
@@ -643,10 +655,10 @@ class CheckContracts:
 
     def _shared_errors(self, operation: _CheckOperation) -> dict[str, str]:
         declared: list[dict[str, str]] = []
-        for shared in self.source.shared_sockets:
+        for shared in self.source.compositions:
             touched = self.source.touched
-            self._expanded(shared.composition, operation)
-            value = _declared(shared.composition, "websocket")
+            self._expanded(shared.call, operation)
+            value = _declared(shared.call, "websocket")
             socket = self._socket(value, shared.module, operation)
             errors: dict[str, str] = {}
             for scope, layer in socket:
@@ -656,14 +668,7 @@ class CheckContracts:
             else:
                 self.source.reset_usage(set(touched))
             declared.append(errors)
-        if not declared:
-            return {}
-        first, *others = declared
-        return {
-            exception: error
-            for exception, error in first.items()
-            if all(exception in errors for errors in others)
-        }
+        return _common_errors(declared)
 
     def _socket(
         self, node: ast.expr | None, module: str, operation: _CheckOperation
@@ -726,7 +731,9 @@ class CheckContracts:
         declarations = list(admission)
         if decorator is not None:
             declarations.append((module, decorator))
-        gated: dict[str, str] = {}
+        defaults = self._default_gates(operation, declarations, routers=admission)
+        default_errors = [errors for _, errors in defaults]
+        gated = _common_errors(default_errors)
         for scope, layer in declarations:
             requirement = keyword_value(layer, "requires")
             if requirement is not None:
@@ -761,6 +768,17 @@ class CheckContracts:
                 declared=known,
                 reported=reported if contracts_known else None,
             )
+        for default_flow, errors in defaults:
+            known = {**admitted, **errors}
+            self._compare(
+                operation,
+                default_flow,
+                {**catalog, **known},
+                declared=known,
+                reported=reported if contracts_known else None,
+            )
+            gate_flow.extend(default_flow)
+            accepted.update(errors)
         flow.extend(gate_flow)
         for scope in sorted(self.source.touched):
             for message, line in dict.fromkeys(self.source.uncertainties(scope)):
@@ -797,6 +815,39 @@ class CheckContracts:
                     operation.line,
                 )
             )
+
+    def _default_gates(
+        self,
+        operation: _CheckOperation,
+        declarations: Sequence[tuple[str, ast.Call]],
+        *,
+        routers: Sequence[tuple[str, ast.Call]],
+    ) -> list[tuple[ExceptionFlow, dict[str, str]]]:
+        if operation.transport not in _APPLICATION_GATED or any(
+            self._declares_gate(call, scope) for scope, call in declarations
+        ):
+            return []
+        gates: list[tuple[ExceptionFlow, dict[str, str]]] = []
+        _, router = routers[-1]
+        for composition in self.source.compositions_of(router):
+            flow = ExceptionFlow()
+            errors: dict[str, str] = {}
+            requirement = keyword_value(composition.call, "requires")
+            if requirement is None:
+                self._expanded(composition.call, operation)
+            else:
+                flow = self._gates(
+                    requirement, composition.module, operation, declared=errors
+                )
+            gates.append((flow, errors))
+        return gates
+
+    def _declares_gate(self, call: ast.Call, module: str) -> bool:
+        requirement = _declared(call, "requires")
+        if requirement is None:
+            return False
+        _, value = self.source.value(requirement, module)
+        return not isinstance(value, ast.List | ast.Tuple) or bool(value.elts)
 
     def _unraised(
         self, declared: Mapping[str, str], flow: ExceptionFlow
@@ -896,6 +947,8 @@ class CheckContracts:
                 flow.extend(
                     self._gates(element, owner, operation, declared=declared, seen=seen)
                 )
+            return flow
+        if self.source.resolve(value, scope) == "fastapi_canon.public":
             return flow
         predicate = self._gate_predicate(value, scope)
         gate = self._gate_decorator(predicate) if predicate is not None else None

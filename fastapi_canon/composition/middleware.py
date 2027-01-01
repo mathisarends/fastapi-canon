@@ -1,13 +1,21 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Awaitable, Callable
 from contextlib import asynccontextmanager
-from typing import TYPE_CHECKING, Any
+from inspect import isawaitable
+from typing import TYPE_CHECKING, Any, cast
 
 from fastapi import FastAPI
+from fastapi.exception_handlers import http_exception_handler
+from starlette.datastructures import Headers
+from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
-from starlette.types import ASGIApp, Lifespan, Receive, Scope, Send
+from starlette.middleware.body_limit import MAX_BODY_SIZE_SCOPE_KEY
+from starlette.middleware.errors import ServerErrorMiddleware
+from starlette.requests import Request
+from starlette.responses import Response
+from starlette.types import ASGIApp, Lifespan, Message, Receive, Scope, Send
 
 from fastapi_canon.diagnostics import qualified_name
 from fastapi_canon.errors import FeatureConfigurationError
@@ -21,6 +29,10 @@ from .settings import configured_logging, find_integration
 
 if TYPE_CHECKING:
     from .configuration import CompositionConfig
+
+type _HttpExceptionHandler = Callable[
+    [Request, Exception], Response | Awaitable[Response]
+]
 
 
 def middleware_dependencies(declared: Middleware) -> tuple[tuple[str, Any], ...]:
@@ -40,22 +52,14 @@ def middleware_dependencies(declared: Middleware) -> tuple[tuple[str, Any], ...]
 
 
 def install_middleware(
-    app: FastAPI,
-    declared: tuple[Middleware, ...],
-    *,
-    outer: tuple[Middleware, ...],
+    app: FastAPI, declared: tuple[Middleware, ...]
 ) -> tuple[Lifespan[FastAPI], ...]:
     startup = _StartupFailure()
     bound = tuple(_bind(app, entry, startup) for entry in declared)
-    bound_outer = tuple(_bind(app, entry, startup) for entry in outer)
-    app.user_middleware[:0] = bound
-    if bound_outer:
-        _wrap_middleware_stack(app, bound_outer)
+    if bound:
+        _wrap_middleware_stack(app, bound)
     injected = any(
-        entry is not original
-        for entry, original in zip(
-            (*bound, *bound_outer), (*declared, *outer), strict=True
-        )
+        entry is not original for entry, original in zip(bound, declared, strict=True)
     )
     return (startup,) if injected else ()
 
@@ -73,13 +77,19 @@ def install_request_records(app: FastAPI, composition: CompositionConfig) -> Non
 def _wrap_middleware_stack(app: FastAPI, declared: tuple[Middleware, ...]) -> None:
     build = app.build_middleware_stack
 
-    def build_with_outer_middleware() -> ASGIApp:
+    def build_with_declared_middleware() -> ASGIApp:
         stack = build()
         for entry in reversed(declared):
             stack = entry.cls(stack, *entry.args, **entry.kwargs)
-        return stack
+        if app.max_body_size is not None:
+            stack = _MiddlewareBodyLimit(
+                stack, app.max_body_size, _http_exception_handler(app)
+            )
+        return ServerErrorMiddleware(
+            stack, handler=_unhandled_error_handler(app), debug=app.debug
+        )
 
-    app.build_middleware_stack = build_with_outer_middleware  # type: ignore[method-assign]  # keeps later add_middleware() calls working
+    app.build_middleware_stack = build_with_declared_middleware  # type: ignore[method-assign]  # keeps later add_middleware() calls working
 
 
 def _bind(app: FastAPI, declared: Middleware, startup: _StartupFailure) -> Middleware:
@@ -93,6 +103,89 @@ def _bind(app: FastAPI, declared: Middleware, startup: _StartupFailure) -> Middl
         dependencies=dependencies,
         startup=startup,
     )
+
+
+def _unhandled_error_handler(app: FastAPI) -> Callable[..., Any] | None:
+    selected = None
+    for key, handler in app.exception_handlers.items():
+        if key in (500, Exception):
+            selected = handler
+    return selected
+
+
+def _http_exception_handler(app: FastAPI) -> _HttpExceptionHandler:
+    handler = app.exception_handlers.get(HTTPException, http_exception_handler)
+    return cast(_HttpExceptionHandler, handler)
+
+
+class _BodyTooLarge(Exception):
+    pass
+
+
+def _only_body_too_large(error: Exception) -> bool:
+    if isinstance(error, ExceptionGroup):
+        return error.split(_BodyTooLarge)[1] is None
+    return isinstance(error, _BodyTooLarge)
+
+
+class _MiddlewareBodyLimit:
+    def __init__(
+        self, app: ASGIApp, limit: int, handler: _HttpExceptionHandler
+    ) -> None:
+        self._app = app
+        self._limit = limit
+        self._handler = handler
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self._app(scope, receive, send)
+            return
+        body = _LimitedBody(scope, receive, send, self._limit)
+        try:
+            await self._app(scope, body.receive, body.send)
+        except Exception as error:
+            if body.response_started or not _only_body_too_large(error):
+                raise
+            response = self._handler(
+                Request(scope), HTTPException(413, "Content Too Large")
+            )
+            if isawaitable(response):
+                response = await response
+            await response(scope, receive, send)
+
+
+class _LimitedBody:
+    def __init__(self, scope: Scope, receive: Receive, send: Send, limit: int) -> None:
+        self.response_started = False
+        self._scope = scope
+        self._receive = receive
+        self._send = send
+        self._limit = limit
+        self._received = 0
+        self._announced = _content_length(scope)
+
+    async def receive(self) -> Message:
+        enforced = MAX_BODY_SIZE_SCOPE_KEY not in self._scope
+        if enforced and self._announced > self._limit:
+            raise _BodyTooLarge
+        message = await self._receive()
+        if message["type"] == "http.request":
+            self._received += len(message.get("body", b""))
+            if enforced and self._received > self._limit:
+                raise _BodyTooLarge
+        return message
+
+    async def send(self, message: Message) -> None:
+        if message["type"] == "http.response.start":
+            self.response_started = True
+        await self._send(message)
+
+
+def _content_length(scope: Scope) -> int:
+    try:
+        return int(Headers(scope=scope).get("content-length", "0"))
+    except ValueError:
+        return 0
 
 
 class _StartupFailure:

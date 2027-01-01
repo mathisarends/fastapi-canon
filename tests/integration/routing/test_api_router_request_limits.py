@@ -275,3 +275,75 @@ async def test_chunked_body_read_in_middleware_returns_a_problem() -> None:
     assert response.status_code == 413
     assert response.headers["content-type"] == "application/problem+json"
     assert response.json()["code"] == "http_413"
+
+
+async def test_announced_body_read_in_middleware_returns_a_problem() -> None:
+    async def read_body(
+        request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        await request.body()
+        return await call_next(request)
+
+    app = Application(
+        features=[], middleware=[Middleware(BaseHTTPMiddleware, dispatch=read_body)]
+    ).build(FastAPI(max_body_size=4))
+    async with (
+        asyncio.timeout(5),
+        AsyncClient(transport=ASGITransport(app), base_url="http://test") as client,
+    ):
+        response = await client.post("/", content=b"12345")
+    assert response.status_code == 413
+    assert response.headers["content-type"] == "application/problem+json"
+    assert response.json()["code"] == "http_413"
+
+
+async def test_route_limit_replaces_the_application_limit_behind_middleware() -> None:
+    async def forward(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        return await call_next(request)
+
+    files = Router()
+
+    @files.put("/files", max_body_size=16)
+    async def upload(
+        chunks: Annotated[AsyncIterator[bytes], BinaryBody("application/octet-stream")],
+    ) -> int:
+        return sum([len(chunk) async for chunk in chunks])
+
+    app = Application(
+        features=[Feature(name="files", routers=[files])],
+        middleware=[Middleware(BaseHTTPMiddleware, dispatch=forward)],
+    ).build(FastAPI(max_body_size=4))
+    async with (
+        asyncio.timeout(5),
+        AsyncClient(transport=ASGITransport(app), base_url="http://test") as client,
+    ):
+        announced = await client.put("/files", content=b"12345678")
+        chunked = await client.put("/files", content=_chunks(b"1234", b"5678"))
+    assert announced.json() == 8
+    assert chunked.json() == 8
+
+
+async def test_body_read_below_another_middleware_returns_a_problem() -> None:
+    async def forward(request: Request, call_next: RequestResponseEndpoint) -> Response:
+        return await call_next(request)
+
+    async def read_body(
+        request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        await request.body()
+        return await call_next(request)
+
+    app = Application(
+        features=[],
+        middleware=[
+            Middleware(BaseHTTPMiddleware, dispatch=forward),
+            Middleware(BaseHTTPMiddleware, dispatch=read_body),
+        ],
+    ).build(FastAPI(max_body_size=4))
+    async with (
+        asyncio.timeout(5),
+        AsyncClient(transport=ASGITransport(app), base_url="http://test") as client,
+    ):
+        response = await client.post("/", content=_chunks(b"12", b"345"))
+    assert response.status_code == 413
+    assert response.json()["code"] == "http_413"

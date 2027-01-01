@@ -11,8 +11,7 @@ from starlette.requests import HTTPConnection
 
 from fastapi_canon.error import AnyError
 from fastapi_canon.errors import ConfigurationError
-
-from .references import FieldRef
+from fastapi_canon.references import FieldRef
 
 bearer_scheme = HTTPBearer(auto_error=False)
 

@@ -1,4 +1,4 @@
-from fastapi_canon.logging.config import level_number
+from fastapi_canon.logging.config import level_number, require_settings
 from fastapi_canon.logging.formatting import formatter_factory
 from fastapi_canon.logging.runtime import OutputHandler
 from fastapi_canon.service import Service, as_service
@@ -11,6 +11,7 @@ class UvicornConfig(dict[str, object]):
 
 
 def uvicorn_config(config: Logging, *, service: str | Service) -> UvicornConfig:
+    require_settings(config)
     level = config.overrides.get("uvicorn", config.level)
     return UvicornConfig(
         version=1,

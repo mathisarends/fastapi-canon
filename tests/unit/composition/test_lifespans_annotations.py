@@ -17,6 +17,13 @@ if TYPE_CHECKING:
     from starlette.applications import Starlette as TypeOnlyApplication
 
 
+async def start(worker: Inject[Worker]) -> None:
+    received.append(worker)
+
+
+workers = Feature(name="workers", lifespan=[start])
+
+
 class Worker:
     pass
 
@@ -61,6 +68,15 @@ def test_type_only_return_annotation_still_reports_a_missing_binding() -> None:
 
     with pytest.raises(FeatureConfigurationError, match=r"canon\.providers\.E005"):
         composition.build(FastAPI())
+
+
+def test_startup_resolves_services_defined_after_the_feature() -> None:
+    received.clear()
+    services = Feature(name="services", providers=[WorkerProvider])
+    app = Application(features=[workers, services]).build(FastAPI())
+
+    with TestClient(app):
+        assert [type(value) for value in received] == [Worker]
 
 
 def test_unresolved_application_annotation_keeps_the_plain_contract() -> None:

@@ -6,11 +6,13 @@ import {
   WebSocketConnectError,
   WebSocketRemoteError,
   type Problem,
+  type ValidationProblem,
 } from "@example/api";
 import type {
   HttpProblem,
   ProjectMissingProblem,
   ProjectMissingProblemEmbedded,
+  CancelField,
   CancelPayload,
   Project,
   EventPayload,
@@ -43,10 +45,17 @@ export async function useApplication(
   const params: CancelPayload = { projectId: project.id };
   await api.projects.cancel(params, { signal });
   const code: "project_missing" = ProblemCode.PROJECT_MISSING;
-  const http: ProjectMissingProblem | null = api.projects.get.problemFrom(null);
-  const ws: ProjectMissingProblemEmbedded | null = api.projects.cancel.problemFrom(null);
-  const stream: ProjectMissingProblem | ProjectMissingProblemEmbedded | null =
-    api.projects.events.problemFrom(null);
+  const http: ProjectMissingProblem | ValidationProblem | null =
+    api.projects.get.problemFrom(null);
+  const ws:
+    | ProjectMissingProblemEmbedded
+    | ValidationProblem<{ params: CancelField }>
+    | null = api.projects.cancel.problemFrom(null);
+  const stream:
+    | ProjectMissingProblem
+    | ProjectMissingProblemEmbedded
+    | ValidationProblem
+    | null = api.projects.events.problemFrom(null);
   // @ts-expect-error The server expects a numeric project ID.
   api.projects.get({ projectId: "one" });
   // @ts-expect-error Wire names are not TypeScript options.

@@ -19,6 +19,7 @@ from .rules import GROUPS, RULES
 LAYERS = ("domain", "application", "infrastructure", "presentation")
 _FIELDS = {
     "roots",
+    "reference-roots",
     "features",
     "select",
     "ignore",
@@ -46,6 +47,7 @@ class FileIgnore:
 @dataclass(frozen=True, slots=True)
 class Policy:
     roots: tuple[Path, ...]
+    references: tuple[Path, ...] = ()
     features: tuple[str, ...] = ()
     select: frozenset[str] = frozenset()
     ignore: frozenset[str] = frozenset()
@@ -91,6 +93,9 @@ def _policy(value: object, path: Path) -> Policy:
     assert isinstance(value, dict)
     default_root = "src" if (path.parent / "src").is_dir() else "."
     roots = _items(value.get("roots", [default_root]), "roots", path)
+    references = string_list(
+        value.get("reference-roots", []), "structure.reference-roots", path
+    )
     features = _packages(value.get("features", []), path)
     rules = value.get("rules", {})
     if not isinstance(rules, dict):
@@ -113,6 +118,7 @@ def _policy(value: object, path: Path) -> Policy:
         levels[code] = Threshold(setting)
     return Policy(
         roots=tuple((path.parent / root).resolve() for root in roots),
+        references=tuple((path.parent / root).resolve() for root in references),
         features=features,
         select=_expand(string_list(value.get("select", []), "structure.select", path)),
         ignore=_expand(string_list(value.get("ignore", []), "structure.ignore", path)),

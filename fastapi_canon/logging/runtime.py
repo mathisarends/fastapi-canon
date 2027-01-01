@@ -11,7 +11,7 @@ from structlog.stdlib import ProcessorFormatter
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.service import Service, as_service
 
-from .config import LoggingConfig, level_number
+from .config import LoggingConfig, level_number, require_settings
 from .context import log_context
 from .formatting import APPLICATION_LOGGER, formatter_factory
 from .jobs import correlated_jobs
@@ -25,6 +25,7 @@ _cleanup = ExitStack()
 @contextmanager
 def activated(config: LoggingConfig, service: str | Service) -> Iterator[None]:
     global _active, _owners
+    require_settings(config)
     service = as_service(service)
     with _lock:
         if _active is None:

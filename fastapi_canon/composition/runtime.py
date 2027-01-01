@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator, Callable, Iterable
-from contextlib import asynccontextmanager
+from contextlib import AbstractContextManager, asynccontextmanager
+from functools import partial
 from inspect import getattr_static, iscoroutinefunction
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from dishka import AsyncContainer
 from fastapi import FastAPI
@@ -20,6 +21,8 @@ from .checks import (
 from .configuration import (
     CompositionConfig,
     background_run,
+    early_logging,
+    integrations_with_settings,
     logging_context,
 )
 from .installation import (
@@ -39,6 +42,10 @@ if TYPE_CHECKING:
     from fastapi_canon.service import Service
 
 
+class StartupError(FeatureConfigurationError):
+    pass
+
+
 class UseCase[**Parameters, ResultT](Protocol):
     """A service that Application.run can resolve and call once."""
 
@@ -49,8 +56,13 @@ class UseCase[**Parameters, ResultT](Protocol):
 
 
 def server_logging(app: FastAPI) -> UvicornConfig | None:
-    composition = _installed_composition(app)
-    logging = configured_logging(composition.integrations)
+    installed = _installation(app)
+    composition = installed.composition
+    try:
+        integrations = integrations_with_settings(composition, installed.container)
+    except FeatureConfigurationError as error:
+        raise StartupError(str(error)) from None
+    logging = configured_logging(integrations)
     if logging is None or composition.service is None:
         return None
     from fastapi_canon.integrations.logging import uvicorn_config  # noqa: PLC0415 -- load logging parts only when used
@@ -103,15 +115,20 @@ async def run_use_case[**Parameters, ResultT](
 async def standalone_container(
     composition: CompositionConfig,
     stages: Callable[[AsyncContainer], Iterable[Stage]] = lambda _: (),
+    logging: Callable[[AsyncContainer], AbstractContextManager[None]] | None = None,
 ) -> AsyncGenerator[AsyncContainer, None]:
-    with logging_context(composition):
+    with early_logging(composition):
         finalizers = integration_finalizers(composition)
         try:
             container = prepare_standalone_container(composition)
         except BaseException:
             finalizers()
             raise
-        async with Process(container, finalizers).open(stages(container)):
+        activate = (
+            logging if logging is not None else partial(logging_context, composition)
+        )
+        process = Process(container, finalizers, partial(activate, container))
+        async with process.open(stages(container)):
             yield container
 
 
@@ -137,10 +154,15 @@ def check_composition(app: FastAPI, composition: CompositionConfig) -> CheckRepo
     return check_app(app)
 
 
-def _installed_composition(app: FastAPI) -> CompositionConfig:
+def _installation(app: FastAPI) -> _Installed:
     installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
     if not isinstance(installed, Installation) or installed.composition is None:
         raise FeatureConfigurationError(
             "Build an Application into the app before running it"
         )
-    return installed.composition
+    return _Installed(installed.composition, installed.container)
+
+
+class _Installed(NamedTuple):
+    composition: CompositionConfig
+    container: AsyncContainer | None

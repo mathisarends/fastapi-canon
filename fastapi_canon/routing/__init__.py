@@ -69,7 +69,6 @@ from .mcp_routes import (
     McpOperation,
     McpRoutes,
 )
-from .references import ref
 from .steps import (
     AlternativeDependency,
     AuthenticationDependency,
@@ -140,7 +139,6 @@ __all__ = [
     "outputs",
     "permission",
     "public",
-    "ref",
     "reject_mixed_access",
     "request_context",
     "route_provenance",

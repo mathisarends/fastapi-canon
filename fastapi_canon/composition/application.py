@@ -65,7 +65,6 @@ class Application(CompositionConfig):
         features: Sequence[Feature] = (),
         errors: ErrorOptions | None = None,
         middleware: Sequence[Middleware] = (),
-        outer_middleware: Sequence[Middleware] = (),
         prefix: str = "",
         router_factory: Callable[[], APIRouter] | None = None,
         websocket: WebSocket | None = None,
@@ -96,11 +95,6 @@ class Application(CompositionConfig):
         object.__setattr__(self, "grace_seconds", declared_grace(grace_seconds))
         object.__setattr__(
             self, "middleware", unique_instances(middleware, Middleware, "middleware")
-        )
-        object.__setattr__(
-            self,
-            "outer_middleware",
-            unique_instances(outer_middleware, Middleware, "outer_middleware"),
         )
 
     def build(

@@ -4,7 +4,7 @@ import importlib.util
 import sys
 from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence, Set
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from functools import partial
 from itertools import product
 from pathlib import Path
@@ -37,6 +37,7 @@ from .syntax import (
     assigned_names,
     attribute_stores,
     bound_value,
+    extended_names,
     has_parameters,
     has_two_arguments,
     is_docstring,
@@ -178,6 +179,18 @@ _MAPPINGS = frozenset(
     }
 )
 _TUPLES = frozenset({"builtins.tuple", "typing.Tuple"})
+_CONTAINERS = _ITERABLES | _MAPPINGS | _TUPLES
+_CLASS_TYPES = frozenset({"builtins.type", "typing.Type"})
+_ITEM_READS = frozenset({"get", "pop", "popleft", "setdefault"})
+_MODEL_FACTORIES = frozenset(
+    {
+        "model_construct",
+        "model_copy",
+        "model_validate",
+        "model_validate_json",
+        "model_validate_strings",
+    }
+)
 _GENERICS = frozenset({"typing.Generic", "typing_extensions.Generic"})
 _CALLABLES = frozenset({"typing.Callable", "collections.abc.Callable"})
 _TYPE_PARAMETERS = frozenset(
@@ -270,6 +283,12 @@ _COMPOSITIONS = frozenset(
     {
         "fastapi_canon.Application",
         "fastapi_canon.composition.application.Application",
+    }
+)
+_FEATURES = frozenset(
+    {
+        "fastapi_canon.Feature",
+        "fastapi_canon.composition.feature.Feature",
     }
 )
 _INHERITED_OPTIONS = frozenset(
@@ -408,10 +427,11 @@ class _MountCall(NamedTuple):
     owner: ast.AST | None
 
 
-class SharedSocket(NamedTuple):
+class Composition(NamedTuple):
     module: str
-    composition: ast.Call
-    declaration: ast.expr | None
+    call: ast.Call
+    routers: frozenset[ast.expr]
+    resolved: bool
 
 
 class RouteOwner(NamedTuple):
@@ -508,7 +528,8 @@ class SourceIndex:
         self._unresolved_namespaces = False
         self._router_parents: dict[ast.expr, list[_RouterInclude]] = {}
         self._feature_routers: set[ast.expr] = set()
-        self._shared_sockets: tuple[SharedSocket, ...] | None = None
+        self._partial_parents: set[ast.expr] = set()
+        self._compositions: tuple[Composition, ...] | None = None
         self._error_declarations: list[tuple[str, ast.expr]] = []
         self._call_registrations: list[CallRegistration] = []
         self._helper_calls: dict[ast.AST, list[tuple[str, ast.Call]]] = {}
@@ -529,6 +550,8 @@ class SourceIndex:
         self._provided_values: dict[str, list[ValueSource] | None] | None = None
         self._provider_aliases: dict[str, list[ProviderAlias]] = {}
         self._alias_parameters: dict[str, list[str]] = {}
+        self._annotations: dict[str, ast.expr] = {}
+        self._extended: dict[str, Set[str]] = {}
         self._constructions: _Constructions | None = None
         self._ports: dict[str, list[ProviderBinding]] | None = None
         self._fields: dict[str, tuple[dict[str, SymbolValue], frozenset[Input]]] = {}
@@ -561,7 +584,9 @@ class SourceIndex:
         self._touched.update(self._syntax)
         if not self._mounts_indexed:
             for module, parsed in self._syntax.items():
-                if parsed.contains("include", "routers", "router_factory"):
+                if not self.referenced(module) and parsed.contains(
+                    "include", "routers", "router_factory"
+                ):
                     for call, direct in parsed.facts.mounts:
                         self._index_mount(call, module, unconditional=direct)
             self._mounts_indexed = True
@@ -630,25 +655,102 @@ class SourceIndex:
         return layers, unresolved
 
     @property
-    def shared_sockets(self) -> tuple[SharedSocket, ...]:
-        if self._shared_sockets is None:
-            touched = set(self._touched)
-            found: list[SharedSocket] = []
-            for module, tree in self._trees.items():
-                if module not in self._references:
-                    found.extend(self._compositions(module, tree))
-            self._shared_sockets = tuple(found)
-            self._touched = touched
-        return self._shared_sockets
+    def compositions(self) -> tuple[Composition, ...]:
+        if self._compositions is None:
+            found: list[Composition] = []
+            with self._untracked():
+                for module, tree in self._trees.items():
+                    if module not in self._references:
+                        found.extend(self._composed_in(module, tree))
+            self._compositions = tuple(found)
+        return self._compositions
 
-    def _compositions(self, module: str, tree: ast.Module) -> Iterator[SharedSocket]:
+    def compositions_of(self, router: ast.Call) -> tuple[Composition, ...]:
+        lineage = self._lineage(router)
+        if any(lineage & item.routers for item in self.compositions):
+            return tuple(
+                item
+                for item in self.compositions
+                if lineage & item.routers or not item.resolved
+            )
+        return self.compositions
+
+    def _composed_in(self, module: str, tree: ast.Module) -> Iterator[Composition]:
         for node in ast.walk(tree):
             if (
                 isinstance(node, ast.Call)
                 and is_dotted(node.func)
                 and self.resolve(node.func, module) in _COMPOSITIONS
             ):
-                yield SharedSocket(module, node, keyword_value(node, "websocket"))
+                yield self._composition(node, module)
+
+    def _composition(self, call: ast.Call, module: str) -> Composition:
+        routers: set[ast.expr] = set()
+        with self._untracked():
+            features = self._listed(call, "features", module)
+            resolved = None not in features
+            for scope, feature in filter(None, features):
+                if (
+                    not isinstance(feature, ast.Call)
+                    or self.resolve(feature.func, scope) not in _FEATURES
+                ):
+                    resolved = False
+                    continue
+                for item in self._listed(feature, "routers", scope):
+                    if (
+                        item is not None
+                        and isinstance(item[1], ast.Call)
+                        and self.resolve(item[1].func, item[0]) in _API_ROUTERS
+                    ):
+                        routers.add(item[1])
+                    else:
+                        resolved = False
+            resolved = resolved and not any(map(self.uncertainties, self.touched))
+        partial = any(
+            routers & self._lineage(parent) for parent in self._partial_parents
+        )
+        return Composition(module, call, frozenset(routers), resolved and not partial)
+
+    def _listed(
+        self, call: ast.Call, option: str, module: str
+    ) -> list[tuple[str, ast.expr] | None]:
+        listed: list[tuple[str, ast.expr] | None] = [
+            None for item in call.keywords if item.arg is None
+        ]
+        value = keyword_value(call, option)
+        pending = [] if value is None else [(module, value)]
+        visited: set[ast.expr] = set()
+        while pending:
+            scope, node = pending.pop()
+            scope, node = self.value(node, scope)
+            if node in visited:
+                listed.append(None)
+                continue
+            visited.add(node)
+            match node:
+                case ast.List() | ast.Tuple():
+                    for element in node.elts:
+                        if isinstance(element, ast.Starred):
+                            pending.append((scope, element.value))
+                        else:
+                            listed.append(self.value(element, scope))
+                case ast.BinOp(op=ast.Add()):
+                    pending.extend([(scope, node.left), (scope, node.right)])
+                case _:
+                    listed.append(None)
+        return listed
+
+    def _lineage(self, router: ast.expr) -> set[ast.expr]:
+        lineage: set[ast.expr] = set()
+        pending = [router]
+        while pending:
+            child = pending.pop()
+            if child not in lineage:
+                lineage.add(child)
+                pending.extend(
+                    mount.parent for mount in self._router_parents.get(child, ())
+                )
+        return lineage
 
     def socket_declaration(
         self, node: ast.expr, module: str
@@ -856,8 +958,10 @@ class SourceIndex:
         return cls._read(roots, references, structure=False)
 
     @classmethod
-    def for_structure(cls, roots: Sequence[Path]) -> Self:
-        return cls._read(roots, (), structure=True)
+    def for_structure(
+        cls, roots: Sequence[Path], references: Sequence[Path] = ()
+    ) -> Self:
+        return cls._read(roots, references, structure=True)
 
     @classmethod
     def _read(  # noqa: C901, PLR0912 -- visits every definition kind
@@ -993,10 +1097,7 @@ class SourceIndex:
                     self._unresolved_mounts.append(
                         _MountSite(module, call.lineno, "router_factory=")
                     )
-            elif target in {
-                "fastapi_canon.Feature",
-                "fastapi_canon.composition.feature.Feature",
-            }:
+            elif target in _FEATURES:
                 routers = keyword_value(call, "routers")
                 if routers is not None:
                     scope, sequence = self.value(routers, module)
@@ -1030,6 +1131,8 @@ class SourceIndex:
             self._router_parents.setdefault(declaration, []).append(
                 _RouterInclude(site, scope, parent, extends, known)
             )
+        if unresolved:
+            self._partial_parents.add(parent)
         if extends and unresolved:
             self._unresolved_mounts.append(site)
         if named and unresolved:
@@ -1343,6 +1446,9 @@ class SourceIndex:
                             module,
                             node.value,
                         )
+                        self._annotations[f"{module}.{node.target.id}"] = (
+                            node.annotation
+                        )
                 case ast.TypeAlias() if isinstance(node.name, ast.Name):
                     alias_name = f"{module}.{node.name.id}"
                     self._bindings[alias_name] = module, node.value
@@ -1443,6 +1549,25 @@ class SourceIndex:
             name in self._definitions and any(self._opaque(item) for item in order)
         )
 
+    def library_callable(
+        self, node: ast.expr, module: str, env: SymbolEnvironment
+    ) -> bool:
+        value = self.infer(node, module, env)
+        stated = value.instance or isinstance(node, ast.Call)
+        if stated and value.name and self.library(value.name):
+            return True
+        origin = self.origin(node, module, env)
+        if self.key(node) not in env:
+            _, node = self.value(node, module)
+        if origin is None:
+            return False
+        returned_by_builtin = (
+            isinstance(node, ast.Call | ast.Subscript)
+            and origin.startswith("builtins.")
+            and not origin.startswith(f"{LIBRARY_VALUE}.")
+        )
+        return not returned_by_builtin
+
     def origin(  # noqa: C901, PLR0911, PLR0912 -- one branch per syntax form
         self,
         node: ast.expr,
@@ -1477,9 +1602,16 @@ class SourceIndex:
             case ast.Await():
                 return self.origin(node.value, module, env, seen=seen)
             case ast.Call():
-                return self.origin(node.func, module, env, seen=seen)
+                called = self.origin(node.func, module, env, seen=seen)
+                owner, _, method = (called or "").rpartition(".")
+                if owner in _CONTAINERS and method in _ITEM_READS:
+                    return self._library_item(node, module, env, seen=seen)
+                return called
             case ast.Subscript():
-                return self.origin(node.value, module, env, seen=seen)
+                container = self.origin(node.value, module, env, seen=seen)
+                if container in _CONTAINERS and not isinstance(node.slice, ast.Slice):
+                    return self._library_item(node, module, env, seen=seen)
+                return container
             case ast.Attribute():
                 receiver = self.origin(node.value, module, env, seen=seen)
                 if receiver is None or (
@@ -1489,6 +1621,17 @@ class SourceIndex:
                     return None
                 return f"{receiver}.{node.attr}"
         return None
+
+    def _library_item(
+        self,
+        node: ast.expr,
+        module: str,
+        env: SymbolEnvironment | None,
+        *,
+        seen: frozenset[str],
+    ) -> str | None:
+        item = self.infer(node, module, env or {}, seen=seen)
+        return item.name if item.instance and self.library(item.name) else None
 
     def _class_field(self, name: str) -> SymbolValue | None:
         owner, _, attribute = name.rpartition(".")
@@ -2616,7 +2759,7 @@ class SourceIndex:
         seen: frozenset[str],
     ) -> str | None:
         parent = self.resolve(value, module, env, seen=seen)
-        if parent is None and isinstance(value, ast.Call | ast.Await):
+        if parent is None and isinstance(value, ast.Call | ast.Await | ast.Subscript):
             parent = self.infer(value, module, env).name
         getter = self._definitions.get(parent or "")
         if getter is not None and self.getter(getter):
@@ -2661,9 +2804,25 @@ class SourceIndex:
                     instance=True,
                     element=self._shared(node.elts, module, env, seen=seen),
                 )
-            case ast.Tuple() | ast.Dict():
+            case ast.Tuple():
+                return SymbolValue("builtins.tuple", instance=True)
+            case ast.Dict() if None in node.keys:
+                return SymbolValue("builtins.dict", instance=True)
+            case ast.Dict():
+                item = self._shared(node.values, module, env, seen=seen)
+                if (
+                    not item
+                    and node.values
+                    and all(
+                        self.origin(value, module, env, seen=seen)
+                        for value in node.values
+                    )
+                ):
+                    item = LIBRARY_VALUE
                 return SymbolValue(
-                    f"builtins.{type(node).__name__.lower()}", instance=True
+                    "builtins.dict",
+                    instance=True,
+                    arguments=("", item) if item else (),
                 )
             case ast.ListComp() | ast.SetComp():
                 targets: set[str] = set()
@@ -2724,6 +2883,10 @@ class SourceIndex:
         target = self.infer(node.func, module, env, seen=seen)
         if target.returns is not None and not self._states_result(target.name):
             return target.returns
+        if target.name == "functools.partial":
+            return SymbolValue(target.name, instance=True)
+        if target.name == "builtins.type" and len(node.args) == 1:
+            return self._class_of(self.infer(node.args[0], module, env, seen=seen))
         copies = target.name in _COPIES and not target.instance
         if copies and len(node.args) == 1 and not isinstance(node.args[0], ast.Starred):
             copied = self.infer(node.args[0], module, env, seen=seen)
@@ -2731,6 +2894,9 @@ class SourceIndex:
         view = self._mapping_view(node, module, env, seen=seen)
         if view is not None:
             return view
+        stored = self._read_item(node, module, env, seen=seen)
+        if stored is not None:
+            return stored
         if target.name in _SCOPED_OPEN and not awaited:
             return SymbolValue(
                 ASYNC_CONTEXT_MANAGER,
@@ -2741,7 +2907,9 @@ class SourceIndex:
         definition = self.definition(target.name)
         if definition and isinstance(definition.node, ast.ClassDef):
             if not target.instance:
-                return SymbolValue(definition.name, instance=True)
+                return SymbolValue(
+                    definition.name, instance=True, subclassed=target.subclassed
+                )
             receiver_type = definition.name
             definition = self.method(definition.name, "__call__")
         if definition and isinstance(
@@ -2765,7 +2933,52 @@ class SourceIndex:
             return result
         if not target.instance and self._library_class(target.name):
             return SymbolValue(target.name, instance=True)
-        return SymbolValue()
+        return self._model(node.func, module, env, seen=seen)
+
+    def _model(
+        self,
+        node: ast.expr,
+        module: str,
+        env: SymbolEnvironment,
+        *,
+        seen: frozenset[str],
+    ) -> SymbolValue:
+        if not isinstance(node, ast.Attribute) or node.attr not in _MODEL_FACTORIES:
+            return SymbolValue()
+        model = self.infer(node.value, module, env, seen=seen)
+        lineage = self.lineage(model.name) if model.name else None
+        if lineage is None or not lineage[1]:
+            return SymbolValue()
+        return SymbolValue(model.name, instance=True, arguments=model.arguments)
+
+    def _read_item(
+        self,
+        node: ast.Call,
+        module: str,
+        env: SymbolEnvironment,
+        *,
+        seen: frozenset[str],
+    ) -> SymbolValue | None:
+        if (
+            not isinstance(node.func, ast.Attribute)
+            or node.func.attr not in _ITEM_READS
+        ):
+            return None
+        value = self.infer(node.func.value, module, env, seen=seen)
+        if not value.instance or value.name not in _CONTAINERS:
+            return None
+        item = self._stored(value)
+        for default in node.args[1:]:
+            if isinstance(default, ast.Constant) and default.value is None:
+                continue
+            other = self.infer(default, module, env, seen=seen)
+            if (other.name, other.instance) == (item.name, item.instance):
+                continue
+            library = item.instance and self.library(item.name)
+            if not library or not self.origin(default, module, env, seen=seen):
+                return SymbolValue()
+            item = SymbolValue(LIBRARY_VALUE, instance=True)
+        return item
 
     def _mapping_view(
         self,
@@ -2828,16 +3041,40 @@ class SourceIndex:
             if isinstance(binding, tuple):
                 if local in seen:
                     return SymbolValue()
-                return self.infer(binding[1], binding[0], {}, seen=seen | {local})
+                return self._bound_value(local, binding, seen)
         name = self.resolve(node, module, env)
         if not name or name in seen:
             return SymbolValue()
         binding = self._bindings.get(name)
         if isinstance(binding, tuple):
-            return self.infer(binding[1], binding[0], {}, seen=seen | {name})
+            return self._bound_value(name, binding, seen)
         if isinstance(node, ast.Attribute):
             return self._infer_attribute(node, name, module, env=env, seen=seen)
         return SymbolValue(name)
+
+    def _bound_value(
+        self, name: str, binding: tuple[str, ast.expr], seen: frozenset[str]
+    ) -> SymbolValue:
+        module, node = binding
+        annotation = self._annotations.get(name)
+        if annotation is not None:
+            declared = self.typed(annotation, module)
+            if declared.name in _CONTAINERS and (
+                declared.item or any(declared.arguments)
+            ):
+                return declared
+        value = self.infer(node, module, {}, seen=seen | {name})
+        if isinstance(node, ast.Dict) and (
+            module not in self._trees
+            or name.rpartition(".")[2] in self._extended_names(module)
+        ):
+            return replace(value, arguments=())
+        return value
+
+    def _extended_names(self, module: str) -> Set[str]:
+        if module not in self._extended:
+            self._extended[module] = extended_names(self._trees[module])
+        return self._extended[module]
 
     def _infer_attribute(
         self,
@@ -2849,6 +3086,8 @@ class SourceIndex:
         seen: frozenset[str],
     ) -> SymbolValue:
         receiver = self.infer(node.value, module, env, seen=seen)
+        if node.attr == "__class__":
+            return self._class_of(receiver)
         getter = self._definitions.get(name)
         if getter is not None and self.getter(getter):
             assert isinstance(getter.node, ast.FunctionDef)
@@ -2866,6 +3105,12 @@ class SourceIndex:
         return SymbolValue(
             name, receiver=receiver.name or None, arguments=receiver.arguments
         )
+
+    def _class_of(self, value: SymbolValue) -> SymbolValue:
+        known = value.name in self._definitions or self.library(value.name)
+        if not value.instance or not known:
+            return SymbolValue()
+        return SymbolValue(value.name, arguments=value.arguments, subclassed=True)
 
     def _returned(
         self,
@@ -2953,12 +3198,44 @@ class SourceIndex:
         if not name:
             returns = self._callable_result(node, module, seen, bindings=bindings)
             return SymbolValue(returns=returns)
+        item = (
+            self._stored_class(node, module, bindings) if name in _CONTAINERS else None
+        )
         return SymbolValue(
             name,
             instance=True,
             element=self.element(node, module, bindings=bindings),
             arguments=self._type_arguments(node, module, bindings=bindings),
+            item=item,
         )
+
+    def _stored_class(
+        self, node: ast.expr, module: str, bindings: Mapping[str, str] | None
+    ) -> SymbolValue | None:
+        outer = self._innermost(node, module, frozenset(), bindings=bindings)
+        if outer is None or not isinstance(outer.value, ast.Subscript):
+            return None
+        container = self.resolve(outer.value.value, outer.module)
+        items = subscript_items(outer.value)
+        if container in _MAPPINGS:
+            items = items[1:]
+        elif container in _TUPLES and not is_homogeneous(items):
+            return None
+        if not items:
+            return None
+        inner = self._innermost(
+            items[0], outer.module, frozenset(), bindings=outer.parameters
+        )
+        if (
+            inner is None
+            or not isinstance(inner.value, ast.Subscript)
+            or self.resolve(inner.value.value, inner.module) not in _CLASS_TYPES
+        ):
+            return None
+        name = self.annotation(
+            subscript_items(inner.value)[0], inner.module, bindings=inner.parameters
+        )
+        return SymbolValue(name, subclassed=True) if name else None
 
     def _states_result(self, name: str) -> bool:
         definition = self._definitions.get(name)
@@ -3002,6 +3279,30 @@ class SourceIndex:
         *,
         bindings: Mapping[str, str] | None = None,
     ) -> CallableSignature | None:
+        innermost = self._innermost(node, module, seen, bindings=bindings)
+        if innermost is None:
+            return None
+        module, node, parameters = innermost
+        if not isinstance(node, ast.Subscript) or (
+            self.resolve(node.value, module) not in _CALLABLES
+        ):
+            return None
+        items = subscript_items(node)
+        if len(items) != 2:
+            return None
+        return CallableSignature(
+            module, items[0], items[1], parameters, seen | {id(node)}
+        )
+
+    def _innermost(
+        self,
+        node: ast.expr,
+        module: str,
+        seen: frozenset[int],
+        *,
+        bindings: Mapping[str, str] | None,
+    ) -> GenericAlias | None:
+        parameters = bindings
         step: GenericAlias | None = GenericAlias(module, node, bindings)
         while step is not None:
             module, node, parameters = step
@@ -3015,14 +3316,7 @@ class SourceIndex:
                 return None
             seen = seen | {id(node)}
             step = self._unwrapped(node, module, parameters, seen=seen)
-        if not isinstance(node, ast.Subscript) or (
-            self.resolve(node.value, module) not in _CALLABLES
-        ):
-            return None
-        items = subscript_items(node)
-        if len(items) != 2:
-            return None
-        return CallableSignature(module, items[0], items[1], parameters, seen)
+        return GenericAlias(module, node, parameters)
 
     def _unwrapped(
         self,
@@ -3337,9 +3631,7 @@ class SourceIndex:
             return SymbolValue()
         if isinstance(index, ast.Slice):
             return value if value.name in _ITERABLES | _TUPLES else SymbolValue()
-        if value.name in _MAPPINGS:
-            item = value.arguments[1] if len(value.arguments) == 2 else ""
-        elif value.name in _TUPLES and "..." not in value.arguments:
+        if value.name in _TUPLES and not value.item and "..." not in value.arguments:
             position = index.value if isinstance(index, ast.Constant) else None
             item = (
                 value.arguments[position]
@@ -3348,9 +3640,17 @@ class SourceIndex:
                 and -len(value.arguments) <= position < len(value.arguments)
                 else ""
             )
-        else:
-            item = value.element if value.name in _ITERABLES | _TUPLES else ""
-        return SymbolValue(item, instance=True) if item else SymbolValue()
+            return _instance_value(item)
+        return self._stored(value)
+
+    def _stored(self, container: SymbolValue) -> SymbolValue:
+        if container.item is not None:
+            return container.item
+        if container.name in _MAPPINGS:
+            arguments = container.arguments
+            return _instance_value(arguments[1] if len(arguments) == 2 else "")
+        known = container.name in _ITERABLES | _TUPLES
+        return _instance_value(container.element if known else "")
 
     def _library_value(
         self,

@@ -46,9 +46,11 @@ from .configuration import (
     background_run,
     composition_routers,
     owned_routers,
+    referenced_settings,
     require_enabled_integrations,
 )
-from .credentials import validate_credentials
+from .environment import validate_references
+from .feature import feature_lifespans
 from .gate_security import validate_gate_security
 from .integration_routes import (
     GateTypes,
@@ -471,8 +473,9 @@ class _CheckComposition:
         container = prepared.container
         self._uninstrumented_ports = prepared.uninstrumented_ports
         self._validate_jobs(container)
+        validate_references(container, referenced_settings(self.composition))
         if self._app is not None:
-            validate_credentials(container, self._gate_types.references)
+            validate_references(container, self._gate_types.references)
         if (
             container is not None
             and self._app is not None
@@ -647,13 +650,8 @@ class _CheckComposition:
         return Availability(self.container, self._gate_types.supplied)
 
     def _lifespan_dependencies(self) -> None:
-        lifespans = tuple(
-            (feature.name, feature.lifespan)
-            for feature in self.composition.features
-            if feature.lifespan is not None
-        )
         check_lifespan_dependencies(
-            lifespans,
+            feature_lifespans(self.composition.features),
             self.container,
             external=self._uses_external_container(),
             log=self._log,
@@ -661,12 +659,12 @@ class _CheckComposition:
 
     def _process_lifespans(self) -> None:
         check_process_lifespans(
-            self.composition.features, self.container, log=self._log
+            feature_lifespans(self.composition.features), self.container, log=self._log
         )
 
     def _middleware_dependencies(self) -> None:
         check_middleware_dependencies(
-            (*self.composition.outer_middleware, *self.composition.middleware),
+            self.composition.middleware,
             self.container,
             external=self._uses_external_container(),
             log=self._log,
