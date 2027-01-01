@@ -209,6 +209,32 @@ def test_configured_applications_keep_their_bindings_and_report_together(
     assert alpha["diagnostics"] == []
 
 
+def test_configured_external_packages_resolve_without_being_installed(
+    repository: Path,
+) -> None:
+    source = repository / "alpha" / "src" / "alpha_app.py"
+    source.write_text(
+        source.read_text(encoding="utf-8")
+        + dedent("""
+        import absent_media
+
+        @router.post('/stop')
+        async def stop() -> None:
+            absent_media.Pipeline().stop()
+        """),
+        encoding="utf-8",
+    )
+    config = repository / "alpha" / "fastapi-canon.toml"
+    arguments = ["check", "errors", "--config", str(config)]
+
+    assert canon_cli.main(arguments) == 1
+    config.write_text(
+        config.read_text(encoding="utf-8") + 'external = ["absent_media"]\n',
+        encoding="utf-8",
+    )
+    assert canon_cli.main(arguments) == 0
+
+
 @pytest.mark.parametrize(("threshold", "status"), [("error", 0), ("warning", 1)])
 def test_default_config_and_command_line_use_the_same_threshold(
     repository: Path,
@@ -321,6 +347,8 @@ def test_reference_root_resolves_definitions_from_the_command_line(
         ([], "strict = true", "unknown settings in checks.errors: strict"),
         ([], 'roots = ["absent"]', "is not a directory"),
         ([], 'reference-roots = ["src"]', "duplicate module 'alpha_app'"),
+        ([], 'external = ["gi.repository"]', "must name top-level packages"),
+        ([], 'external = ["alpha_app"]', "external packages are in the source roots"),
         (["--config", "beta/fastapi-canon.toml"], "", "duplicate application name"),
     ],
 )

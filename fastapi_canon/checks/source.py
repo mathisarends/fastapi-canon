@@ -52,8 +52,11 @@ from .syntax import (
     reference_positions,
     scope_nodes,
     skips_constructor,
+    stored_name,
+    stored_value,
     subscript_items,
     union_members,
+    unpacked_names,
     walk_executed,
 )
 
@@ -181,6 +184,7 @@ _MAPPINGS = frozenset(
 _TUPLES = frozenset({"builtins.tuple", "typing.Tuple"})
 _CONTAINERS = _ITERABLES | _MAPPINGS | _TUPLES
 _CLASS_TYPES = frozenset({"builtins.type", "typing.Type"})
+_CONTEXT_VARIABLE = "contextvars.ContextVar"
 _ITEM_READS = frozenset({"get", "pop", "popleft", "setdefault"})
 _MODEL_FACTORIES = frozenset(
     {
@@ -283,6 +287,12 @@ _COMPOSITIONS = frozenset(
     {
         "fastapi_canon.Application",
         "fastapi_canon.composition.application.Application",
+    }
+)
+_WORKERS = frozenset(
+    {
+        "fastapi_canon.Worker",
+        "fastapi_canon.composition.worker.Worker",
     }
 )
 _FEATURES = frozenset(
@@ -464,17 +474,14 @@ class _StoredParameter(NamedTuple):
         cls,
         constructor: SourceDefinition,
         stores: Sequence[tuple[SourceDefinition, ast.stmt]],
+        name: str,
     ) -> Self | None:
         assert isinstance(constructor.node, ast.FunctionDef)
         arguments = constructor.node.args
-        positional = [*arguments.posonlyargs, *arguments.args][1:]
-        if (
-            len(stores) != 1
-            or stores[0][0] != constructor
-            or not isinstance(stores[0][1], ast.Assign | ast.AnnAssign)
-        ):
+        receiver, *positional = [*arguments.posonlyargs, *arguments.args]
+        if len(stores) != 1 or stores[0][0] != constructor:
             return None
-        value = stores[0][1].value
+        value = stored_value(stores[0][1], receiver.arg, name)
         parameters = {item.arg: item for item in [*positional, *arguments.kwonlyargs]}
         if not isinstance(value, ast.Name) or value.id not in parameters:
             return None
@@ -536,6 +543,7 @@ class SourceIndex:
         self._roots: list[Path] = []
         self._references: set[str] = set()
         self._externals: dict[str, bool] = {}
+        self._declared_externals: frozenset[str] = frozenset()
         self._members: dict[str, list[str]] | None = None
         self._keys: dict[ast.expr, str] = {}
         self._mros: dict[str, tuple[tuple[str, ...] | None, frozenset[Input]]] = {}
@@ -664,6 +672,22 @@ class SourceIndex:
                         found.extend(self._composed_in(module, tree))
             self._compositions = tuple(found)
         return self._compositions
+
+    def declares_worker(self) -> bool:
+        with self._untracked():
+            return any(
+                self._constructs_worker(module)
+                for module in self._syntax
+                if module not in self._references
+            )
+
+    def _constructs_worker(self, module: str) -> bool:
+        return any(
+            isinstance(node, ast.Call)
+            and is_dotted(node.func)
+            and self.resolve(node.func, module) in _WORKERS
+            for node, _ in self._syntax[module].calls_and_functions
+        )
 
     def compositions_of(self, router: ast.Call) -> tuple[Composition, ...]:
         lineage = self._lineage(router)
@@ -954,8 +978,21 @@ class SourceIndex:
             self._touched = previous
 
     @classmethod
-    def read(cls, roots: list[Path], references: Sequence[Path] = ()) -> Self:
-        return cls._read(roots, references, structure=False)
+    def read(
+        cls,
+        roots: list[Path],
+        references: Sequence[Path] = (),
+        *,
+        external: Sequence[str] = (),
+    ) -> Self:
+        source = cls._read(roots, references, structure=False)
+        scanned = sorted(source.packages.intersection(external))
+        if scanned:
+            raise ConfigurationError(
+                f"external packages are in the source roots: {', '.join(scanned)}"
+            )
+        source._declared_externals = frozenset(external)
+        return source
 
     @classmethod
     def for_structure(
@@ -1804,7 +1841,7 @@ class SourceIndex:
     ) -> SymbolEnvironment:
         assert isinstance(function.node, ast.FunctionDef | ast.AsyncFunctionDef)
         env: SymbolEnvironment = {}
-        bindings = self._type_bindings(function, type_arguments)
+        bindings = self._type_bindings(function, type_arguments, receiver)
         arguments = function.node.args
         for arg in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]:
             env[arg.arg] = SymbolValue()
@@ -1858,9 +1895,15 @@ class SourceIndex:
                 definition = self._definitions[name]
                 if not isinstance(definition.node, ast.ClassDef):
                     continue
+                bindings = self._inherited_bindings(name, owner)
                 for statement in definition.node.body:
                     self._field(
-                        statement, definition.module, {}, receiver=None, result=result
+                        statement,
+                        definition.module,
+                        {},
+                        receiver=None,
+                        result=result,
+                        bindings=bindings,
                     )
                 constructor = self._definitions.get(f"{name}.__init__")
                 if constructor is None or not isinstance(
@@ -1880,7 +1923,7 @@ class SourceIndex:
                 }
                 for arg in parameters[1:]:
                     if arg.annotation:
-                        value = self.typed(arg.annotation, constructor.module)
+                        value = self.typed(arg.annotation, constructor.module, bindings)
                         if value.name or value.returns:
                             constructor_env[arg.arg] = value
                 assigned: dict[str, SymbolValue] = {}
@@ -1893,6 +1936,7 @@ class SourceIndex:
                         constructor_env,
                         receiver=receiver,
                         result=single,
+                        bindings=bindings,
                     )
                     for attribute, value in single.items():
                         if assigned.get(attribute, value) != value:
@@ -2660,7 +2704,7 @@ class SourceIndex:
                     (method, store) for store in attribute_stores(member, name)
                 )
         if constructor is not None:
-            return _StoredParameter.assigned_in(constructor, stores)
+            return _StoredParameter.assigned_in(constructor, stores, name)
         if stores:
             return None
         fields: list[_DeclaredField] = []
@@ -2965,10 +3009,20 @@ class SourceIndex:
         ):
             return None
         value = self.infer(node.func.value, module, env, seen=seen)
-        if not value.instance or value.name not in _CONTAINERS:
+        if not value.instance:
             return None
-        item = self._stored(value)
-        for default in node.args[1:]:
+        defaults = node.args[1:]
+        if value.name in _CONTAINERS:
+            item = self._stored(value)
+        elif (
+            value.name == _CONTEXT_VARIABLE
+            and node.func.attr == "get"
+            and len(value.arguments) == 1
+        ):
+            item, defaults = _instance_value(value.arguments[0]), node.args
+        else:
+            return None
+        for default in defaults:
             if isinstance(default, ast.Constant) and default.value is None:
                 continue
             other = self.infer(default, module, env, seen=seen)
@@ -3057,6 +3111,7 @@ class SourceIndex:
     ) -> SymbolValue:
         module, node = binding
         annotation = self._annotations.get(name)
+        declared = SymbolValue()
         if annotation is not None:
             declared = self.typed(annotation, module)
             if declared.name in _CONTAINERS and (
@@ -3064,6 +3119,8 @@ class SourceIndex:
             ):
                 return declared
         value = self.infer(node, module, {}, seen=seen | {name})
+        if value.instance and value.name == declared.name and not value.arguments:
+            value = replace(value, arguments=declared.arguments)
         if isinstance(node, ast.Dict) and (
             module not in self._trees
             or name.rpartition(".")[2] in self._extended_names(module)
@@ -3120,7 +3177,7 @@ class SourceIndex:
         *,
         receiver: str,
     ) -> SymbolValue:
-        bindings = self._type_bindings(function, arguments)
+        bindings = self._type_bindings(function, arguments, receiver or None)
         value = self.typed(annotation, function.module, bindings)
         if value.name in {"typing.Self", "typing_extensions.Self"}:
             return SymbolValue(receiver, instance=True)
@@ -3196,6 +3253,9 @@ class SourceIndex:
     ) -> SymbolValue:
         name = self.annotation(node, module, bindings=bindings)
         if not name:
+            described = self._described_class(node, module, bindings)
+            if described is not None:
+                return described
             returns = self._callable_result(node, module, seen, bindings=bindings)
             return SymbolValue(returns=returns)
         item = (
@@ -3223,9 +3283,12 @@ class SourceIndex:
             return None
         if not items:
             return None
-        inner = self._innermost(
-            items[0], outer.module, frozenset(), bindings=outer.parameters
-        )
+        return self._described_class(items[0], outer.module, outer.parameters)
+
+    def _described_class(
+        self, node: ast.expr, module: str, bindings: Mapping[str, str] | None
+    ) -> SymbolValue | None:
+        inner = self._innermost(node, module, frozenset(), bindings=bindings)
         if (
             inner is None
             or not isinstance(inner.value, ast.Subscript)
@@ -3401,33 +3464,61 @@ class SourceIndex:
         )
 
     def _type_bindings(
-        self, method: SourceDefinition, arguments: tuple[str, ...]
+        self,
+        method: SourceDefinition,
+        arguments: tuple[str, ...],
+        receiver: str | None = None,
     ) -> dict[str, str]:
-        if not arguments or method.owner is None:
+        if method.owner is None:
             return {}
-        owner = self._definitions.get(method.owner)
-        if owner is None or not isinstance(owner.node, ast.ClassDef):
+        instance = method.owner if receiver is None else receiver
+        return self._inherited_bindings(method.owner, instance, arguments)
+
+    def _inherited_bindings(
+        self, owner: str, receiver: str, arguments: tuple[str, ...] = ()
+    ) -> dict[str, str]:
+        definition = self._definitions.get(receiver)
+        if definition is None or not isinstance(definition.node, ast.ClassDef):
             return {}
+        parameters = self._type_parameters(definition.node, definition.module)
+        bindings = (
+            dict(zip(parameters, arguments, strict=True))
+            if len(parameters) == len(arguments)
+            else {}
+        )
+        if receiver == owner:
+            return bindings
+        for base in definition.node.bases:
+            items = subscript_items(base) if isinstance(base, ast.Subscript) else []
+            parent = base.value if isinstance(base, ast.Subscript) else base
+            name = self.resolve(parent, definition.module)
+            if name is None or owner not in (self.mro(name) or ()):
+                continue
+            supplied = tuple(
+                self._type_argument(item, definition.module, bindings=bindings)
+                for item in items
+            )
+            return self._inherited_bindings(owner, name, supplied)
+        return {}
+
+    def _type_parameters(self, node: ast.ClassDef, module: str) -> list[str]:
         parameters = [
             parameter.name
-            for parameter in owner.node.type_params
+            for parameter in node.type_params
             if isinstance(parameter, ast.TypeVar | ast.ParamSpec | ast.TypeVarTuple)
         ]
-        for base in owner.node.bases:
+        for base in node.bases:
             if (
                 not parameters
                 and isinstance(base, ast.Subscript)
-                and self.resolve(base.value, owner.module) in _GENERICS | _PROTOCOLS
+                and self.resolve(base.value, module) in _GENERICS | _PROTOCOLS
             ):
-                items = (
-                    base.slice.elts
-                    if isinstance(base.slice, ast.Tuple)
-                    else [base.slice]
-                )
-                parameters = [item.id for item in items if isinstance(item, ast.Name)]
-        if len(parameters) != len(arguments):
-            return {}
-        return dict(zip(parameters, arguments, strict=True))
+                parameters = [
+                    item.id
+                    for item in subscript_items(base)
+                    if isinstance(item, ast.Name)
+                ]
+        return parameters
 
     def _type_arguments(  # noqa: PLR0911 -- one branch per syntax form
         self,
@@ -3740,7 +3831,8 @@ class SourceIndex:
             self._field(
                 statement, definition.module, {}, receiver=receiver, result=fields
             )
-            for name in assigned_names(statement, receiver):
+            names = assigned_names(statement, receiver)
+            for name in (*names, *unpacked_names(statement, receiver)):
                 known = fields.get(name)
                 if known is None or not (known.instance and self.library(known.name)):
                     result.append(name)
@@ -3968,22 +4060,34 @@ class SourceIndex:
         *,
         receiver: str | None,
         result: dict[str, SymbolValue],
+        bindings: Mapping[str, str] | None = None,
     ) -> None:
-        names = assigned_names(statement, receiver)
-        if not names or not isinstance(statement, ast.Assign | ast.AnnAssign):
+        if not isinstance(statement, ast.Assign | ast.AnnAssign):
             return
+        names = assigned_names(statement, receiver)
         value = SymbolValue()
         if isinstance(statement, ast.AnnAssign):
-            value = self.typed(statement.annotation, module)
-        if not value.name and not value.returns and statement.value is not None:
+            value = self.typed(statement.annotation, module, bindings)
+        stated = bool(value.name or value.returns)
+        if names and not stated and statement.value is not None:
             value = self.infer(statement.value, module, env)
         if value.name or value.returns:
             result.update(dict.fromkeys(names, value))
+        if not isinstance(statement, ast.Assign):
+            return
+        for target in statement.targets:
+            if not isinstance(target, ast.Tuple | ast.List):
+                continue
+            values = self.unpack(target, statement.value, module, env=env) or ()
+            for element, unpacked in zip(target.elts, values, strict=False):
+                name = stored_name(element, receiver)
+                if name is not None and (unpacked.name or unpacked.returns):
+                    result[name] = unpacked
 
     def _locate(self, package: str) -> bool:
         if not package.isidentifier() or package in self._paths:
             return False
-        if package in sys.builtin_module_names:
+        if package in sys.builtin_module_names or package in self._declared_externals:
             return True
         try:
             spec = importlib.util.find_spec(package)

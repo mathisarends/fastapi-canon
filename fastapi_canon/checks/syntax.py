@@ -1,6 +1,6 @@
 import ast
 from collections import deque
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterable, Iterator, Sequence
 
 type FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
 HTTP_ROUTE_METHODS = frozenset(
@@ -203,9 +203,10 @@ def attribute_stores(
     if not receiver:
         return
     for statement in ast.walk(method):
-        if isinstance(
-            statement, ast.Assign | ast.AnnAssign | ast.AugAssign
-        ) and name in assigned_names(statement, receiver[0].arg):
+        if isinstance(statement, ast.Assign | ast.AnnAssign | ast.AugAssign) and (
+            name in assigned_names(statement, receiver[0].arg)
+            or name in unpacked_names(statement, receiver[0].arg)
+        ):
             yield statement
 
 
@@ -239,6 +240,43 @@ def iterated_bindings(
     return iterated
 
 
+def stored_value(statement: ast.stmt, receiver: str, name: str) -> ast.expr | None:
+    if not isinstance(statement, ast.Assign | ast.AnnAssign):
+        return None
+    if name in assigned_names(statement, receiver):
+        return statement.value
+    values = statement.value
+    if not isinstance(statement, ast.Assign) or not isinstance(
+        values, ast.Tuple | ast.List
+    ):
+        return None
+    paired: list[ast.expr] = []
+    for target in statement.targets:
+        if not isinstance(target, ast.Tuple | ast.List) or (
+            len(target.elts) != len(values.elts)
+            or any(
+                isinstance(item, ast.Starred) for item in (*target.elts, *values.elts)
+            )
+        ):
+            continue
+        paired.extend(
+            value
+            for element, value in zip(target.elts, values.elts, strict=True)
+            if stored_name(element, receiver) == name
+        )
+    return paired[0] if len(paired) == 1 else None
+
+
+def unpacked_names(statement: ast.stmt, receiver: str | None) -> list[str]:
+    if not isinstance(statement, ast.Assign):
+        return []
+    names: list[str] = []
+    for target in statement.targets:
+        if isinstance(target, ast.Tuple | ast.List):
+            names.extend(_stored_names(_unpacked_targets(target), receiver))
+    return names
+
+
 def assigned_names(statement: ast.stmt, receiver: str | None) -> list[str]:
     targets: list[ast.expr]
     match statement:
@@ -248,16 +286,32 @@ def assigned_names(statement: ast.stmt, receiver: str | None) -> list[str]:
             targets = statement.targets
         case _:
             return []
-    names: list[str] = []
-    for target in targets:
-        match target:
-            case ast.Name(id=name) if receiver is None:
-                names.append(name)
-            case ast.Attribute(value=ast.Name(id=owner), attr=name) if (
-                owner == receiver
-            ):
-                names.append(name)
-    return names
+    return _stored_names(targets, receiver)
+
+
+def _stored_names(targets: Iterable[ast.expr], receiver: str | None) -> list[str]:
+    names = [stored_name(target, receiver) for target in targets]
+    return [name for name in names if name is not None]
+
+
+def stored_name(target: ast.expr, receiver: str | None) -> str | None:
+    match target:
+        case ast.Name(id=name) if receiver is None:
+            return name
+        case ast.Attribute(value=ast.Name(id=owner), attr=name) if owner == receiver:
+            return name
+    return None
+
+
+def _unpacked_targets(target: ast.expr) -> Iterator[ast.expr]:
+    match target:
+        case ast.Tuple(elts=elements) | ast.List(elts=elements):
+            for element in elements:
+                yield from _unpacked_targets(element)
+        case ast.Starred(value=value):
+            yield from _unpacked_targets(value)
+        case _:
+            yield target
 
 
 def parsed_annotation(node: ast.expr) -> ast.expr | None:

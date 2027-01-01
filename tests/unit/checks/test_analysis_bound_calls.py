@@ -362,25 +362,6 @@ class Child(User):
     ]
 
 
-def test_unknown_class_dispatch_stays_incomplete(
-    scan: Callable[[str], tuple[int, dict[str, Any]]],
-) -> None:
-    status, report = scan(
-        PRELUDE
-        + FACTORY
-        + """
-@router.get("/user")
-def endpoint(factory: type[User]) -> None:
-    factory("example")
-"""
-    )
-
-    assert status == 1
-    assert report["incomplete_operations"] == 1
-    assert report["contract_gaps"] == 0
-    assert report["operations"][0]["diagnostics"][0]["code"] == "CAN003"
-
-
 @pytest.mark.parametrize(
     "expression",
     [

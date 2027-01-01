@@ -95,6 +95,12 @@ may find new `CAN001` and `CAN002` behind `model_validate()` and `dict[str, type
 With `require-complete`, follow the repairs:
 annotate receivers and class registries, and call functions from a registry directly.
 
+`check errors` now follows overrides in subclasses when the receiver is typed as the
+base class, and resolves fields assigned as a tuple, `ContextVar[T].get()`, `type[T]`
+annotations and type parameters that a subclass supplies, as in
+`class DiskCache(Cache[Disk])`. Declare newly reported failures in `raises=` and remove
+reviews that are now stale.
+
 `settings export` now comments out optional variables.
 Export your template again. If you copy it to `.env`, uncomment the variables you want to
 set. Delete copied defaults from existing `.env` files to follow the defaults in code.
@@ -141,6 +147,8 @@ types with Dishka's `AnyOf` and supply the values before startup.
 - `Logging` and `Database` read options from
   `ref(Settings).field` at startup, so
   `settings export` and `check()` need no values. `Database(url=...)` accepts `SecretStr`.
+- Set `external = ["gi"]` under `[checks.errors]`, or pass `--external gi`, for packages
+  that are missing where `check errors` runs. Their calls resolve as library calls.
 - `settings check` lists the settings classes it validated.
 
 ### Fixed
@@ -149,6 +157,8 @@ types with Dishka's `AnyOf` and supply the values before startup.
   for a Pydantic model, and suggests `status_code=204` for handlers that return `None`.
 - `check errors` accepts `requires=public`, so applications with public routes can pass
   `--require-complete`.
+- `check errors --require-complete` passes for import roots that declare a `Worker` and
+  no operations.
 - `settings export` shows the defaults of enums, literals, paths, URLs, collections and
   optional types, and lists the allowed values. URLs with a password stay hidden.
 - `for_test(features=[...])` no longer requires settings that the selected features do
