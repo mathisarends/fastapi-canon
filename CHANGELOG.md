@@ -53,6 +53,11 @@ before you read fields of a declared problem. Rename generated models that colli
 `class CsvResponse(Response)`. Remove `per-file-ignores` entries that only covered
 them, because unused entries fail `check structure`.
 
+[`injection/prefer-static-provider`](docs/25-structure.md#select-rules) also reports
+factories that pass dependencies by keyword, with generic types or to `module.Class`.
+Replace each reported method with the registration in the message. The rule covers
+Smelt's `dishka/redundant-provider`, so remove that rule and its pack.
+
 `check errors` now follows the gate in
 [`Application(requires=...)`](docs/07-error-checking.md#transports) for HTTP, SSE and MCP
 operations without their own `requires=`. Add each reported exception to the gate, for
