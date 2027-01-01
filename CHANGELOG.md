@@ -2,7 +2,7 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
-## Unreleased
+## 0.56.0 - 2027-01-01
 
 ### Breaking changes
 
@@ -11,8 +11,9 @@ annotations on Canon handlers now default to errors. Give every parameter a
 concrete type instead of `Any`. Write `-> None` for empty responses, including 204.
 
 The `routing/pydantic-return-model` rule defaults to an error. For HTTP JSON
-handlers, return and annotate a [Pydantic model or a list of
-models](docs/25-structure.md#select-rules) such as `Job` or `list[Job]`, even with
+handlers, return and annotate a
+[Pydantic model or a list of models](docs/25-structure.md#select-rules)
+such as `Job` or `list[Job]`, even with
 `response_model=`. For a missing resource, declare a 404 and raise the mapped
 exception instead of returning `None`.
 

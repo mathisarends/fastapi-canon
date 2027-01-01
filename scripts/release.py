@@ -15,6 +15,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 import zipfile
+from collections.abc import Callable
 from dataclasses import dataclass
 from email.parser import BytesParser
 from pathlib import Path
@@ -31,6 +32,7 @@ _VERSION = re.compile(rf"{_NUMBER}\.{_NUMBER}\.{_NUMBER}(?:(?:a|b|rc){_NUMBER})?
 _REPORT = Path("dist/release-report/release.json")
 _CONFIG = "release.toml"
 _INDEX_POLL_INTERVAL_SECONDS = 5
+_INDEX_ATTEMPTS = 25
 
 
 @dataclass(frozen=True, slots=True)
@@ -39,6 +41,21 @@ class Package:
     directory: str
     module: str
     tag_prefix: str
+
+    def check_version(self, root: Path, expected: str) -> None:
+        path = root / self.directory / self.module / "_version.py"
+        tree = ast.parse(path.read_text("utf-8"))
+        versions = [
+            ast.literal_eval(node.value)
+            for node in tree.body
+            if isinstance(node, ast.Assign)
+            and any(
+                isinstance(target, ast.Name) and target.id == "__version__"
+                for target in node.targets
+            )
+        ]
+        if versions != [expected]:
+            raise SystemExit(f"{path.name} __version__ does not match project.version")
 
 
 class ReleaseChecks(BaseModel):
@@ -244,6 +261,7 @@ class _ReleaseRun:
     version: str
     manifest: Path
     directory: Path
+    wait: Callable[[int], None] = time.sleep
 
     def validate(self, *, publish: bool, github: bool) -> ReleaseReport:
         report = validate_release(
@@ -279,7 +297,7 @@ class _ReleaseRun:
             hub.publish(report, self.directory, self.manifest)
         else:
             self._await_publication(report)
-            verify_published(report)
+            verify_published(report, wait=self.wait)
         return report
 
     def _load(self) -> ReleaseReport:
@@ -312,11 +330,11 @@ class _ReleaseRun:
                 handle.write(f"state={state}\n")
 
     def _await_publication(self, report: ReleaseReport) -> None:
-        for attempt in range(12):
+        for attempt in range(_INDEX_ATTEMPTS):
+            if attempt:
+                self.wait(_INDEX_POLL_INTERVAL_SECONDS)
             if publication_state(report) == "complete":
                 return
-            if attempt < 11:
-                time.sleep(_INDEX_POLL_INTERVAL_SECONDS)
         raise SystemExit("PyPI does not yet expose all expected artifact hashes")
 
 
@@ -355,7 +373,7 @@ def validate_release(
         locked = [p["version"] for p in lock["package"] if p["name"] == key]
         if locked != [expected]:
             raise SystemExit(f"uv.lock does not match {key}; run uv lock")
-        _check_constant(root / item.directory / item.module / "_version.py", expected)
+        item.check_version(root, expected)
     root_dependencies = _toml(root / "pyproject.toml")["dependency-groups"]["dev"]
     for key in projects:
         _check_pin(root_dependencies, key, projects[key]["version"])
@@ -455,9 +473,14 @@ def artifact_hashes(
     }
 
 
-def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
+def verify_published(
+    report: ReleaseReport,
+    root: Path = ROOT,
+    *,
+    wait: Callable[[int], None] = time.sleep,
+) -> None:
     combinations = [
-        (f"fastapi-canon{extras}=={report.version}",)
+        f"fastapi-canon{extras}=={report.version}"
         for extras in (
             "",
             "[settings]",
@@ -476,27 +499,17 @@ def verify_published(report: ReleaseReport, root: Path = ROOT) -> None:
             "[codegen,otel,mcp,uploads]",
         )
     ]
-    for requirements in combinations:
+    for requirement in combinations:
         with tempfile.TemporaryDirectory(prefix="canon-pypi-") as temporary:
             environment = Path(temporary) / "venv"
             _run(["uv", "venv", "--python", sys.executable, str(environment)])
             python = environment / (
                 "Scripts/python.exe" if os.name == "nt" else "bin/python"
             )
-            _run(
-                [
-                    "uv",
-                    "pip",
-                    "install",
-                    "--python",
-                    str(python),
-                    *requirements,
-                    "httpx>=0.28",
-                ]
-            )
+            _install_published(report, python, requirement, wait=wait)
             _run(["uv", "pip", "check", "--python", str(python)])
             selected = [report.package]
-            extras = Requirement(requirements[0]).extras
+            extras = Requirement(requirement).extras
             selected.extend(
                 f"--{name}" for name in ("codegen", "settings") if name in extras
             )
@@ -590,21 +603,6 @@ def _selection(name: str, version: str, root: Path) -> Package:
     return packages(root)[name]
 
 
-def _check_constant(path: Path, expected: str) -> None:
-    tree = ast.parse(path.read_text("utf-8"))
-    versions = [
-        ast.literal_eval(node.value)
-        for node in tree.body
-        if isinstance(node, ast.Assign)
-        and any(
-            isinstance(target, ast.Name) and target.id == "__version__"
-            for target in node.targets
-        )
-    ]
-    if versions != [expected]:
-        raise SystemExit(f"{path.name} __version__ does not match project.version")
-
-
 def _check_pin(dependencies: list[str], name: str, version: str) -> None:
     found = [
         Requirement(value) for value in dependencies if Requirement(value).name == name
@@ -625,6 +623,42 @@ def _check_artifact_metadata(content: bytes, name: str, version: str) -> None:
             for value in metadata.get_all("Requires-Dist", [])
         ):
             raise SystemExit("Extensions must not depend on Canon or each other")
+
+
+def _install_published(
+    report: ReleaseReport,
+    python: Path,
+    requirement: str,
+    *,
+    wait: Callable[[int], None],
+) -> None:
+    command = [
+        "uv",
+        "pip",
+        "install",
+        "--python",
+        str(python),
+        requirement,
+        "httpx>=0.28",
+    ]
+    missing = f"there is no version of {report.package}=={report.version}"
+    for attempt in range(_INDEX_ATTEMPTS):
+        if attempt:
+            wait(_INDEX_POLL_INTERVAL_SECONDS)
+        result = subprocess.run(
+            command, cwd=ROOT, stderr=subprocess.PIPE, text=True, check=False
+        )
+        if (
+            result.returncode == 0
+            or attempt == _INDEX_ATTEMPTS - 1
+            or missing not in result.stderr
+        ):
+            print(result.stderr, file=sys.stderr, end="")
+            result.check_returncode()
+            return
+        print(f"Waiting for {requirement} on PyPI (attempt {attempt + 1})", flush=True)
+        if attempt == 0:
+            command = [*command, "--refresh-package", report.package]
 
 
 def _pypi(name: str, version: str) -> dict[str, str] | None:

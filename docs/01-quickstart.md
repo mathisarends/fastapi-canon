@@ -4,7 +4,7 @@ Build a small Projects API with one HTTP route, one event stream and one WebSock
 method that share an error. Then generate typed clients for it.
 
 ```console
-uv add "fastapi-canon[server]~=0.55.0"
+uv add "fastapi-canon[server]~=0.56.0"
 uv add --dev "fastapi-canon[codegen]"
 ```
 
