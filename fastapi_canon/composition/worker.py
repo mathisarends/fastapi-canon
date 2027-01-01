@@ -50,7 +50,9 @@ class Worker:
         probes = sequence_items(routers, owner, kind="APIRouter")
         self.routers = unique_instances(probes, APIRouter, owner)
         self._application = Application(
-            self._service,
+            name=self._service.name,
+            version=self._service.version,
+            environment=self._service.environment,
             features=features,
             background=background,
             grace_seconds=grace_seconds,

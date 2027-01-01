@@ -73,7 +73,7 @@ def test_api_worker_and_command_share_redaction_without_sharing_context(
         logging.getLogger("gateway").warning("retry %s", "provider_private")
         polled.set()
 
-    with TestClient(Application("api", integrations=[logs]).build(app)) as client:
+    with TestClient(Application(name="api", integrations=[logs]).build(app)) as client:
         response = client.get("/orders")
     with TestClient(Worker("worker", background=[jobs], integrations=[logs]).build()):
         assert polled.wait(timeout=3)
@@ -153,7 +153,12 @@ def test_packages_share_the_request_and_keep_their_logger_names(
         return order_id
 
     with TestClient(
-        Application(service=service, integrations=[logs]).build(app)
+        Application(
+            name=service.name,
+            version=service.version,
+            environment=service.environment,
+            integrations=[logs],
+        ).build(app)
     ) as client:
         response = client.get("/orders/123?query=private")
     assert gateway.getEffectiveLevel() == previous
@@ -213,7 +218,7 @@ def test_websocket_middleware_and_routes_share_one_id_per_connection(
     app.add_middleware(ObserveConnections)
     app.add_api_websocket_route("/chat", chat)
     Application(
-        service="api",
+        name="api",
         features=[Feature(name="orders", routers=[router])],
         integrations=[Logging()],
     ).build(app)
@@ -252,7 +257,7 @@ def test_disabled_access_records_keep_request_and_connection_context(
         return 0
 
     app = Application(
-        service="api",
+        name="api",
         features=[Feature(name="orders", routers=[router])],
         integrations=[Logging(requests=RequestLogging(enabled=False))],
     ).build(FastAPI())

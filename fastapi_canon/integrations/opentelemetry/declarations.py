@@ -410,7 +410,7 @@ def _opener(
         return sdk
     if service is None:
         raise FeatureConfigurationError(
-            "this Telemetry sdk takes the Service; pass service= to Application"
+            "this Telemetry sdk takes the Service; pass name= to Application"
         )
     return partial(sdk, service)
 

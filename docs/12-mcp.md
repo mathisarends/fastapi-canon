@@ -40,7 +40,7 @@ portfolio_feature = Feature(
     providers=[PortfolioProvider],
 )
 
-app = Application("maximus", features=[portfolio_feature], integrations=[Mcp()])
+app = Application(name="maximus", features=[portfolio_feature], integrations=[Mcp()])
 ```
 
 Agents call `portfolio_get_portfolio` at `/mcp`.

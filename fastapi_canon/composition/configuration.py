@@ -24,7 +24,7 @@ from fastapi_canon.routing import (
     public,
 )
 from fastapi_canon.routing.application_gate import ApplicationGate
-from fastapi_canon.service import Service, as_service
+from fastapi_canon.service import Service
 
 from .background import (
     Background,
@@ -59,6 +59,10 @@ class Derivation:
 
 @dataclass(frozen=True, slots=True, init=False)
 class CompositionConfig:
+    name: str | None
+    version: str | None
+    environment: str | None
+    service: Service | None = field(init=False, repr=False, compare=False)
     features: tuple[Feature, ...]
     errors: ErrorOptions
     router_factory: Callable[[], APIRouter] | None
@@ -67,7 +71,6 @@ class CompositionConfig:
         init=False, repr=False, compare=False
     )
     integrations: tuple[Integration, ...]
-    service: Service | None
     middleware: tuple[Middleware, ...]
     background: tuple[Background, ...]
     grace_seconds: GraceSeconds
@@ -200,13 +203,21 @@ def logging_context(composition: CompositionConfig) -> AbstractContextManager[No
 
 
 def composition_service(
-    value: Service | str | None, integrations: Sequence[Integration]
+    integrations: Sequence[Integration],
+    *,
+    name: str | None,
+    version: str | None,
+    environment: str | None,
 ) -> Service | None:
-    if value is not None:
-        return as_service(value)
+    if name is not None:
+        return Service(name=name, version=version, environment=environment)
+    if version is not None or environment is not None:
+        raise FeatureConfigurationError(
+            "Application requires name when version or environment is set"
+        )
     if configured_logging(integrations) is not None:
         raise FeatureConfigurationError(
-            "Application requires service when logging is enabled"
+            "Application requires name when logging is enabled"
         )
     return None
 

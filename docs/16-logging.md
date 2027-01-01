@@ -14,7 +14,7 @@ from fastapi_canon import Application
 from fastapi_canon.integrations.logging import Logging
 
 logger = structlog.get_logger(__name__)
-app = Application("tasks", integrations=[Logging()]).build()
+app = Application(name="tasks", integrations=[Logging()]).build()
 
 
 @app.get("/tasks")
@@ -110,13 +110,21 @@ Logger thresholds still apply. The example hides successful `DEBUG` jobs at the 
 from fastapi_canon import Application, Service, Worker
 from observability import logs
 
-service = Service(name="tasks", version="1.4.2", environment="production")
-app = Application(service, integrations=[logs]).build()
-worker = Worker("tasks-worker", background=[jobs], integrations=[logs])
+app = Application(
+    name="tasks",
+    version="1.4.2",
+    environment="production",
+    integrations=[logs],
+).build()
+worker = Worker(
+    Service(name="tasks-worker", version="1.4.2", environment="production"),
+    background=[jobs],
+    integrations=[logs],
+)
 ```
 
-Concurrent apps share one `Service` and `Logging` per process.
-Omit `logging` when testing distinct services together.
+Concurrent apps in one process need the same name, version, environment and `Logging`.
+Omit `Logging` when testing distinct services together.
 
 ## Protect application events
 

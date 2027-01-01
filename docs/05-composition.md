@@ -27,7 +27,7 @@ async def get_project(project_id: str, service: Inject[ProjectService]) -> Proje
 
 
 projects = Feature(name="projects", routers=[router], providers=[ProjectProvider])
-app = Application("shop-api", features=[projects])
+app = Application(name="shop-api", features=[projects])
 ```
 
 ```console
@@ -37,8 +37,8 @@ fastapi-canon serve --app shop.api:app
 `Inject[T]` works in routes, event streams, WebSocket methods and FastAPI dependencies.
 Canon checks the result before the app starts.
 
-Name the service with `Service(name="shop-api", version="2.1")` to set the OpenAPI title
-and version. For another ASGI server or your own instance, call `app.build(FastAPI())`.
+Set the OpenAPI title and version with `name="shop-api"` and `version="2.1"`.
+For another ASGI server or your own instance, call `app.build(FastAPI())`.
 
 ## A shared prefix
 
@@ -190,7 +190,7 @@ projects = Feature(
     integrations=[Tables(ProjectRow), Instrumentation(ProjectRepository)],
 )
 app = Application(
-    "shop-api",
+    name="shop-api",
     features=[projects],
     integrations=[Logging(), Database(url=url), Telemetry()],
 )
