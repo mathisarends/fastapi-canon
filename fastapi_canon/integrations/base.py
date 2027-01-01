@@ -19,7 +19,6 @@ from fastapi_canon.service import Service
 
 if TYPE_CHECKING:
     from dishka import AsyncContainer, DependencyKey, Provider, Scope
-    from dishka.dependency_source import Factory
     from fastapi import APIRouter, FastAPI
     from fastapi.params import Depends
     from starlette.types import Lifespan
@@ -90,9 +89,9 @@ class OperationTracing:
     def available(cls, container: AsyncContainer | None) -> bool:
         from dishka import DependencyKey, Scope  # noqa: PLC0415 -- standalone logging needs no container
 
-        return (
-            dependency_factory(container, DependencyKey(cls, ""), Scope.APP) is not None
-        )
+        from .dishka import dependency_available  # noqa: PLC0415 -- standalone logging needs no container
+
+        return dependency_available(container, DependencyKey(cls, ""), Scope.APP)
 
     @classmethod
     async def resolve(cls, container: AsyncContainer | None) -> OperationTracing | None:
@@ -280,6 +279,8 @@ class RouteContext:
     def request_dependencies(self, key: DependencyKey) -> Iterator[DependencyKey]:
         from dishka import Scope  # noqa: PLC0415 -- standalone logging needs no container
 
+        from .dishka import dependency_binding  # noqa: PLC0415 -- standalone logging needs no container
+
         pending = [key]
         seen: set[DependencyKey] = set()
         while pending:
@@ -287,12 +288,11 @@ class RouteContext:
             if current in seen:
                 continue
             seen.add(current)
-            factory = dependency_factory(self.container, current, Scope.REQUEST)
-            if factory is None or factory.scope is not Scope.REQUEST:
+            binding = dependency_binding(self.container, current, Scope.REQUEST)
+            if binding is None or binding.scope is not Scope.REQUEST:
                 continue
-            yield factory.provides
-            pending.extend(factory.dependencies)
-            pending.extend(factory.kw_dependencies.values())
+            yield binding.key
+            pending.extend(binding.dependencies)
 
     def report(self, issue: CheckIssue) -> None:
         self._log.report(issue)
@@ -362,28 +362,6 @@ def bind_service_session(
 def request_parent(app: AsyncContainer) -> AsyncContainer:
     current = _active_session.get()
     return app if current is None else current.parent(app)
-
-
-def dependency_factory(
-    container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
-) -> Factory | None:
-    if container is None:
-        return None
-    parent: AsyncContainer | None = container
-    while parent is not None:
-        if (factory := parent.registry.get_factory(key)) is not None:
-            return factory
-        parent = parent.parent_container
-    if container.scope is through_scope:
-        return None
-    registry = container.registry.child_registry
-    while registry is not None:
-        if (factory := registry.get_factory(key)) is not None:
-            return factory
-        if registry.scope is through_scope:
-            break
-        registry = registry.child_registry
-    return None
 
 
 def attach_route(endpoint: Callable[..., Any], route: IntegrationRoute) -> None:

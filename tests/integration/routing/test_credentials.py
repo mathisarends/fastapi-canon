@@ -193,6 +193,21 @@ def test_references_require_synchronous_app_settings() -> None:
         _composition().build(FastAPI())
 
 
+def test_credentials_check_keyword_only_dependencies_of_decorators() -> None:
+    async def prefix() -> str:
+        pytest.fail("validation must not resolve the prefix")
+
+    def decorate(config: Names, *, prefix: str) -> Names:
+        return Names(prefix + config.cookie, config.header)
+
+    provider = _provider(Names("sid", "X-Key"), [])
+    provider.provide(prefix)
+    provider.decorate(decorate)
+
+    with pytest.raises(FeatureConfigurationError, match="synchronous APP provider"):
+        _composition(provider).build(FastAPI())
+
+
 def test_worker_ignores_credentials_on_routes_it_does_not_serve() -> None:
     calls: list[Names] = []
     provider = _provider(Names("sid", "X-Key"), calls)

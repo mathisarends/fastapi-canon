@@ -35,6 +35,7 @@ scripts/               Development, artifact and release commands
 | Routing | Builds on HTTP adapters |
 | Logging | Values, Pydantic, structlog and optional OpenTelemetry only |
 | Settings | Optional. Core imports work without Pydantic Settings. |
+| Dishka internals | Read provider declarations, registries and wrapper metadata only in `integrations/dishka.py` |
 | Composition | Owns installation, Dishka and lifecycle |
 | Contracts | Export without starting the runtime |
 | SSE and WebSockets | Independent of each other |

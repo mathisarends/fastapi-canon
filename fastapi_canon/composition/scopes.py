@@ -5,7 +5,6 @@ from contextlib import asynccontextmanager
 from dataclasses import dataclass
 
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Provider, Scope
-from dishka.entities.factory_type import FactoryType
 from fastapi import APIRouter, Depends, FastAPI, Request, WebSocket
 from starlette.requests import HTTPConnection
 from starlette.types import ASGIApp, Receive, Scope as ASGIScope, Send
@@ -14,8 +13,12 @@ from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integrations.base import (
     SessionLock,
     bind_service_session,
-    dependency_factory,
     request_parent,
+)
+from fastapi_canon.integrations.dishka import (
+    declared_aliases,
+    declared_factories,
+    dependency_binding,
 )
 from fastapi_canon.routing import (
     GateValues,
@@ -110,19 +113,12 @@ def scoped_factories(
     available: set[DependencyKey] = set()
     aliases: dict[DependencyKey, DependencyKey] = {}
     for provider in providers:
-        component = provider.component
         available.update(
-            factory.provides.with_component(component)
-            for factory in provider.factories
+            factory.key
+            for factory in declared_factories(provider)
             if factory.scope in (Scope.APP, Scope.SESSION, Scope.REQUEST)
         )
-        aliases.update(
-            (
-                alias.provides.with_component(component),
-                alias.source.with_component(component),
-            )
-            for alias in provider.aliases
-        )
+        aliases.update(declared_aliases(provider))
     factories = {}
     for target in available | aliases.keys():
         service = target.type_hint
@@ -140,12 +136,6 @@ def scoped_factories(
     return factories
 
 
-def dependency_available(
-    container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
-) -> bool:
-    return dependency_factory(container, key, through_scope) is not None
-
-
 def background_dependency_available(
     container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
 ) -> bool:
@@ -156,20 +146,17 @@ def background_dependency_available(
         if (current, scope) in seen:
             continue
         seen.add((current, scope))
-        factory = dependency_factory(container, current, scope)
-        if factory is None:
+        binding = dependency_binding(container, current, scope)
+        if binding is None:
             return False
-        if isinstance(factory.source, _ScopedFactory):
-            pending.append((factory.source.target, Scope.REQUEST))
+        if isinstance(binding.source, _ScopedFactory):
+            pending.append((binding.source.target, Scope.REQUEST))
             continue
-        if factory.scope is Scope.APP or current.type_hint is AsyncContainer:
+        if binding.scope is Scope.APP or current.type_hint is AsyncContainer:
             continue
-        if factory.type is FactoryType.CONTEXT:
+        if binding.from_context:
             return False
-        pending.extend((dependency, scope) for dependency in factory.dependencies)
-        pending.extend(
-            (dependency, scope) for dependency in factory.kw_dependencies.values()
-        )
+        pending.extend((dependency, scope) for dependency in binding.dependencies)
     return True
 
 
@@ -241,9 +228,9 @@ class _SocketScopeMiddleware:
 def _supplied_type(container: AsyncContainer, value: object) -> type:
     for candidate in type(value).__mro__:
         key = DependencyKey(candidate, DEFAULT_COMPONENT)
-        factory = dependency_factory(container, key, Scope.REQUEST)
-        if factory is not None and isinstance(
-            factory.source, (_RequestValue, _SessionValue)
+        binding = dependency_binding(container, key, Scope.REQUEST)
+        if binding is not None and isinstance(
+            binding.source, (_RequestValue, _SessionValue)
         ):
             return candidate
     raise ConfigurationError(

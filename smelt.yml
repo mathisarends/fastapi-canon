@@ -84,6 +84,7 @@ architecture:
       - fastapi_canon.traversal
       - fastapi_canon.dependency_graph
     extension:
+      - fastapi_canon.integrations.dishka
       - fastapi_canon.integrations.base
     composition:
       - fastapi_canon.integrations.logging
@@ -202,6 +203,11 @@ architecture:
       - structlog
     # FastAPI does not document its dependency graph. Other modules read a DependencyNode.
     fastapi_canon.dependency_graph: [fastapi.dependencies]
+    fastapi_canon.integrations.dishka:
+      - dishka.dependency_source
+      - dishka.entities
+      - dishka.exception_base
+      - dishka.registry
     fastapi_canon.routing.http: [typing_extensions]
     fastapi_canon.websockets.sockets: [typing_extensions]
   import_graph:

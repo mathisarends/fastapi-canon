@@ -25,6 +25,7 @@ from starlette.responses import Response
 from starlette.routing import get_name
 
 from fastapi_canon.errors import ConfigurationError, ContainerUnavailableError
+from fastapi_canon.integrations.dishka import original_endpoint
 from fastapi_canon.traversal import included_route
 
 from .binary_body import (
@@ -76,8 +77,7 @@ def endpoint_dependencies(endpoint: Callable[..., Any]) -> tuple[DependencyKey, 
     retained = getattr(endpoint, "__canon_http_dependency_roots__", None)
     if retained is not None:
         return cast("tuple[DependencyKey, ...]", retained)
-    source = getattr(endpoint, "__dishka_orig_func__", endpoint)
-    return _endpoint_signature(source).dependencies
+    return _endpoint_signature(original_endpoint(endpoint)).dependencies
 
 
 def _inject_endpoint[EndpointT: Callable[..., Any]](
@@ -103,6 +103,7 @@ def _inject_endpoint[EndpointT: Callable[..., Any]](
         wrapped = _inject_async(endpoint, parameters)
     else:
         wrapped = _inject_parameters(endpoint, hints, parameters)
+    wrapped.__dict__["__canon_http_dependency_roots__"] = dependencies
     wrapped.__dict__["__canon_declared_endpoint__"] = getattr(
         endpoint, "__canon_declared_endpoint__", endpoint
     )
@@ -298,9 +299,6 @@ def _inject_parameters[EndpointT: Callable[..., Any]](  # noqa: C901 -- one bran
         parameters=replaced
     )
     wrapper.__annotations__ = annotations
-    wrapper.__dict__["__canon_http_dependency_roots__"] = endpoint_dependencies(
-        endpoint
-    )
     return cast(EndpointT, wrapper)
 
 

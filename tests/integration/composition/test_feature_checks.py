@@ -1114,14 +1114,11 @@ def test_failed_graph_keeps_the_method_check_names_and_avoids_secondary_errors()
 
 
 def test_injected_endpoint_that_cannot_be_inspected_names_the_failure() -> None:
-    async def source(service: MissingService) -> None:
+    async def source(service: FromDishka[MissingService]) -> None:
         return None
 
-    async def endpoint() -> None:
-        return None
-
+    endpoint = inject(source)
     source.__annotations__["service"] = "UndefinedService"
-    endpoint.__dict__.update(__dishka_injected__=True, __dishka_orig_func__=source)
     app = installed_app()
     app.get("/broken")(endpoint)
     report = check_app(app)
