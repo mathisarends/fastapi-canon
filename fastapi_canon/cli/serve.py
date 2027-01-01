@@ -16,6 +16,7 @@ from typing import TYPE_CHECKING
 from fastapi import FastAPI
 
 from fastapi_canon.composition import server_logging
+from fastapi_canon.composition.runtime import StartupError
 from fastapi_canon.errors import ConfigurationError
 
 from .application import application_target, installed_application
@@ -149,7 +150,11 @@ def _config(
 ) -> uvicorn.Config:
     import uvicorn  # noqa: PLC0415 -- load the optional server only when used
 
-    log_config = server_logging(app)
+    try:
+        log_config = server_logging(app)
+    except StartupError as error:
+        print(error, file=sys.stderr)
+        raise SystemExit(3) from None
     config = uvicorn.Config(
         app,
         reload=reload,

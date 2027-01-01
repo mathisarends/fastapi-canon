@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     )
     from .contracts.export import export_contracts
     from .error.error import Error
+    from .references import ref
     from .response import CanonResponse, ResponseHeaders
     from .routing import (
         ApiKeyHeader,
@@ -32,7 +33,6 @@ if TYPE_CHECKING:
         gate,
         permission,
         public,
-        ref,
     )
     from .service import Service
     from .sse.events import Event
@@ -48,6 +48,8 @@ else:
             module = "contracts.export"
         elif name == "Service":
             module = "service"
+        elif name == "ref":
+            module = "references"
         elif name == "Event":
             module = "sse.events"
         elif name == "Error":
@@ -65,7 +67,6 @@ else:
             "gate",
             "permission",
             "public",
-            "ref",
         }:
             module = "routing"
         else:

@@ -6,19 +6,20 @@ from contextlib import (
     asynccontextmanager,
     nullcontext,
 )
+from copy import copy
 from dataclasses import dataclass
 from typing import Any, ClassVar, NamedTuple, Protocol, Self
 
 from anyio import CancelScope
 from dishka import AsyncContainer, Provider, Scope, provide
 from fastapi import FastAPI
+from pydantic import SecretStr
 from sqlalchemy import (
     URL,
     Connection,
     Table,
     event,
     inspect,
-    make_url,
 )
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -38,6 +39,12 @@ from fastapi_canon.integrations.base import (
     ProviderContext,
     RouteContext,
 )
+from fastapi_canon.references import (
+    FieldRef,
+    ReadSetting,
+    field_references,
+    setting_value,
+)
 
 from .locks import (
     AcquireTransactionLock,
@@ -52,6 +59,7 @@ from .testing import (
     prepare_test_schema,
     sqlite_test_url,
 )
+from .urls import declared_url, setting_url
 
 
 class SchemaFeature(Protocol):
@@ -72,7 +80,7 @@ class Database(Integration):
     def __init__(
         self,
         *,
-        url: str | URL,
+        url: str | URL | SecretStr,
         session_class: type[AsyncSession] = AsyncSession,
         engine_options: Mapping[str, Any] | None = None,
         schema_features: Sequence[SchemaFeature] | None = None,
@@ -80,7 +88,7 @@ class Database(Integration):
         | None = None,
         sqlite_advisory_locks: SqliteLockPolicy = "error",
     ) -> None:
-        self._url = _async_url(url)
+        self._url = declared_url(url)
         _require_session_class(session_class)
         _validate_engine_options(self._url, engine_options)
         self._engine_options = (
@@ -108,7 +116,7 @@ class Database(Integration):
             session_class=session_class,
             sqlite_advisory_locks=sqlite_advisory_locks,
         )
-        target = database._url
+        target = database._target
         sqlite = target.get_backend_name() == "sqlite"
         if flatten_schemas and not sqlite:
             raise ConfigurationError(
@@ -121,6 +129,23 @@ class Database(Integration):
             )
         database._testing = True
         database._flatten_schemas = flatten_schemas
+        return database
+
+    @property
+    def referenced_settings(self) -> tuple[FieldRef, ...]:
+        return field_references((self._url, *self._engine_options.values()))
+
+    def with_settings(self, read: ReadSetting) -> Self:
+        if not self.referenced_settings:
+            return self
+        database = copy(self)
+        if isinstance(self._url, FieldRef):
+            database._url = setting_url(self._url, read(self._url))
+        database._engine_options = {
+            name: setting_value(option, read)
+            for name, option in self._engine_options.items()
+        }
+        _validate_engine_options(database._target, database._engine_options)
         return database
 
     def providers(self, context: ProviderContext) -> Sequence[Provider]:
@@ -170,15 +195,12 @@ class Database(Integration):
 
     @asynccontextmanager
     async def open_engine(self) -> AsyncGenerator[AsyncEngine]:
-        if self._testing and self._url.get_backend_name() == "postgresql":
-            async with postgres_test_engine(self._url) as isolated:
+        target = self._target
+        if self._testing and target.get_backend_name() == "postgresql":
+            async with postgres_test_engine(target) as isolated:
                 yield isolated
             return
-        with (
-            sqlite_test_url(self._url)
-            if self._testing
-            else nullcontext(self._url) as url
-        ):
+        with sqlite_test_url(target) if self._testing else nullcontext(target) as url:
             engine = create_async_engine(url, **self._engine_options)
             try:
                 if engine.dialect.name == "sqlite":
@@ -193,6 +215,15 @@ class Database(Integration):
             finally:
                 with CancelScope(shield=True):
                     await engine.dispose()
+
+    @property
+    def _target(self) -> URL:
+        if isinstance(self._url, FieldRef):
+            raise ConfigurationError(
+                f"Database reads {self._url.label}. Pass it to an Application or "
+                "Worker, which loads the settings first."
+            )
+        return self._url
 
 
 class TableInfo(NamedTuple):
@@ -243,8 +274,11 @@ class _DatabaseProvider(Provider):
             )
 
     @provide
-    async def engine(self) -> AsyncGenerator[AsyncEngine]:
-        async with self._database.open_engine() as engine:
+    async def engine(self, container: AsyncContainer) -> AsyncGenerator[AsyncEngine]:
+        database = self._database.with_settings(
+            lambda field: getattr(container.get_sync(field.model), field.name)
+        )
+        async with database.open_engine() as engine:
             if self._test_schema is not None:
                 await self._test_schema.create(engine)
             yield engine
@@ -283,14 +317,6 @@ class _DatabaseProvider(Provider):
 
 
 _TABLES_KEY = "_fastapi_canon_database_tables"
-_ASYNC_DRIVERS = {
-    "sqlite": "sqlite+aiosqlite",
-    "postgresql": "postgresql+asyncpg",
-    "postgres": "postgresql+asyncpg",
-    "postgresql+psycopg": "postgresql+asyncpg",
-    "postgresql+psycopg2": "postgresql+asyncpg",
-    "sqlite+pysqlite": "sqlite+aiosqlite",
-}
 
 
 @dataclass(frozen=True, slots=True, init=False)
@@ -341,18 +367,6 @@ def _unique_tables(feature: str, models: Sequence[object]) -> tuple[Table, ...]:
     return tables
 
 
-def _async_url(url: str | URL) -> URL:
-    parsed = make_url(url)
-    normalized = parsed.set(
-        drivername=_ASYNC_DRIVERS.get(parsed.drivername, parsed.drivername)
-    )
-    if normalized.drivername not in {"sqlite+aiosqlite", "postgresql+asyncpg"}:
-        raise ConfigurationError(
-            "Database supports sqlite+aiosqlite and postgresql+asyncpg"
-        )
-    return normalized
-
-
 def _require_session_class(session_class: type[AsyncSession]) -> None:
     if not isinstance(session_class, type) or not issubclass(
         session_class, AsyncSession
@@ -360,9 +374,12 @@ def _require_session_class(session_class: type[AsyncSession]) -> None:
         raise ConfigurationError("session_class must inherit SQLAlchemy AsyncSession")
 
 
-def _validate_engine_options(url: URL, options: Mapping[str, Any] | None) -> None:
+def _validate_engine_options(
+    url: URL | FieldRef, options: Mapping[str, Any] | None
+) -> None:
     if (
         options is not None
+        and not isinstance(url, FieldRef)
         and url.get_backend_name() == "sqlite"
         and "isolation_level" in options
     ):

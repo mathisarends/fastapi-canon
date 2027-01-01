@@ -21,7 +21,8 @@ app = Application(features=[orders], integrations=[database])
 
 | Option | Use |
 | --- | --- |
-| `engine_options={...}` | SQLAlchemy engine options such as `pool_size` |
+| `url=ref(AppSettings).database_url` | Read the URL from [settings](05-composition.md#fail-fast-on-settings). Accepts `SecretStr`. |
+| `engine_options={...}` | SQLAlchemy engine options such as `pool_size`. Values may be references. |
 | `session_class=` | `sqlmodel.ext.asyncio.session.AsyncSession` for SQLModel |
 | `engine_context=` | attach engine listeners for the engine's lifetime |
 
