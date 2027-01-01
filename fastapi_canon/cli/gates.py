@@ -19,6 +19,7 @@ from fastapi_canon.composition.operations import (
 from fastapi_canon.composition.routes import unmet_prerequisites
 from fastapi_canon.diagnostics import CheckIssue, CheckReport, CheckResult
 from fastapi_canon.integrations.base import attached_route
+from fastapi_canon.routing import inherited_namespace
 from fastapi_canon.targets import relative_location
 
 if TYPE_CHECKING:
@@ -169,7 +170,9 @@ def _locations(app: FastAPI, root: Path) -> Iterator[tuple[_Route, tuple[str, ..
     for path, socket in websocket_routes(app.router):
         endpoint = getattr(socket, "endpoint", None)
         if attached_route(endpoint) is None:
-            yield _Route(socket.name, path), _location(endpoint, root)
+            namespace = inherited_namespace(endpoint)
+            name = f"{namespace}.{socket.name}" if namespace else socket.name
+            yield _Route(name, path), _location(endpoint, root)
 
 
 def _location(endpoint: object, root: Path) -> tuple[str, ...]:

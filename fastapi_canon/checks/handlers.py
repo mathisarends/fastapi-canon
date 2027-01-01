@@ -56,6 +56,7 @@ def check_mounted_handlers(module: Module) -> Iterator[Problem]:
         )
         if binding.method in HTTP_ROUTE_METHODS:
             yield from check_response_class(module, handler, decorator, binding=binding)
+            yield from _operation_id(module, handler, decorator, router=binding.router)
 
 
 def _operation(module: Module, operation: BoundOperation) -> Iterator[Problem]:
@@ -137,12 +138,6 @@ def _http(
             handler.lineno,
             f"{handler.name} repeats the namespace {namespace!r}. Pin published IDs.",
         )
-    if operation and operation == _derived_id(handler, decorator, router):
-        yield module.problem(
-            "redundancy/operation-id",
-            decorator.lineno,
-            f"The derived operation ID is already {operation}.",
-        )
     if _empty(module, handler, decorator, router=router):
         yield module.problem(
             "routing/prefer-empty-response",
@@ -153,7 +148,23 @@ def _http(
     yield from check_response_headers(module, handler, decorator, router=router)
 
 
-def _derived_id(handler: FunctionNode, decorator: ast.Call, router: ast.Call) -> str:
+def _operation_id(
+    module: Module, handler: FunctionNode, decorator: ast.Call, *, router: ast.Call
+) -> Iterator[Problem]:
+    operation = _literal(keyword_value(decorator, "operation_id"))
+    if operation and operation == _derived_id(
+        module, handler, decorator, router=router
+    ):
+        yield module.problem(
+            "redundancy/operation-id",
+            decorator.lineno,
+            f"The derived operation ID is already {operation}.",
+        )
+
+
+def _derived_id(
+    module: Module, handler: FunctionNode, decorator: ast.Call, *, router: ast.Call
+) -> str:
     if any(
         kw.arg in {None, "generate_unique_id_function"}
         for kw in (*router.keywords, *decorator.keywords)
@@ -161,9 +172,10 @@ def _derived_id(handler: FunctionNode, decorator: ast.Call, router: ast.Call) ->
         return ""
     name = _defaulted(keyword_value(decorator, "name"), handler.name)
     namespace = _defaulted(keyword_value(router, "namespace"), "")
-    if not name or namespace is None:
+    inherited = module.source.inherited_namespace(router)
+    if not name or namespace is None or inherited is None:
         return ""
-    return f"{namespace}.{name}" if namespace else name
+    return ".".join(part for part in (inherited, namespace, name) if part)
 
 
 def _defaulted(node: ast.expr | None, default: str) -> str | None:

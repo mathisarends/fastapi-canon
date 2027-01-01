@@ -695,6 +695,54 @@ def test_operation_id_follows_name_and_namespace_but_not_summary(
     assert [item.line for item in report.diagnostics] == [6, 7, 8]
 
 
+def test_operation_id_follows_the_namespaces_of_including_routers(
+    tmp_path: Path,
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": """\
+            from fastapi import FastAPI
+            from fastapi_canon import Router
+            members = Router(namespace="members")
+            settings = Router()
+            guests = Router(namespace="guests")
+            projects = Router(namespace="projects", include=[members, settings])
+            api = Router(namespace="v1", include=[projects])
+            dynamic = Router(namespace=namespace, include=[guests])
+            FastAPI().include_router(api)
+            @members.get("/a", operation_id="v1.projects.members.read")
+            @members.get("/b", operation_id="members.read")
+            @settings.get("/c", operation_id="v1.projects.read")
+            @api.get("/d", operation_id="v1.read")
+            @guests.get("/e", operation_id="guests.read")
+            def read() -> int: ...
+            """,
+        },
+        "redundancy/operation-id",
+    )
+    assert [item.line for item in report.diagnostics] == [10, 12, 13]
+
+
+def test_operation_id_is_kept_while_a_named_router_includes_unknown_routers(
+    tmp_path: Path,
+) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": """\
+            from fastapi_canon import Router
+            jobs = Router(namespace="jobs")
+            parent = Router(namespace="admin", include=children())
+            @jobs.get("/", operation_id="jobs.read")
+            def read() -> int: ...
+            """,
+        },
+        "redundancy/operation-id",
+    )
+    assert report.diagnostics == ()
+
+
 def test_canon_handlers_distinguish_derived_and_explicit_contracts(
     tmp_path: Path,
 ) -> None:

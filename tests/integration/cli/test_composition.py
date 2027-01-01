@@ -154,8 +154,8 @@ def test_cli_inspect_lists_every_websocket_path_and_late_methods(
             "kind": "connection",
             "streams": ["projects.updates"],
             "path": "/api/projects/first",
-            "methods": ["projects.read", "tasks.list_tasks"],
-            "methods_added_late": ["projects.update", "tasks.archive"],
+            "methods": ["projects.read", "projects.tasks.list_tasks"],
+            "methods_added_late": ["projects.tasks.archive", "projects.update"],
         },
         {
             "kind": "connection",
@@ -564,7 +564,7 @@ def _check_collisions(
         @second.sse.get("/events")
         async def events() -> AsyncIterator[str]:
             yield "updated"
-        parent = Router(namespace="ignored", prefix="/v1")
+        parent = Router(prefix="/v1")
         parent.include_router(second)
         composition = Application(features=[
             Feature(name="projects", routers=[first]),
@@ -956,13 +956,13 @@ def test_cli_inspect_prints_the_gates_of_each_operation(tmp_path: Path) -> None:
         "Feature sessions",
         "  GET /sessions [sessions.list_sessions]",
         "    gates: signed_in",
-        "  WEBSOCKET /sessions/ws [chat.read]",
+        "  WEBSOCKET /sessions/ws [sessions.chat.read]",
         "    gates: signed_in",
         "Feature llm",
         "  GET /options [llm.list_options]",
         "    gates: none",
         "WebSocket connection /sessions/ws",
-        "  method: chat.read",
+        "  method: sessions.chat.read",
     ]
 
 
@@ -973,7 +973,7 @@ def test_cli_inspect_exports_the_gates_of_each_operation_as_json(
 
     assert sessions["operations"][0]["gates"] == ["signed_in"]
     assert sessions["websocket_operations"][0]["gates"] == ["signed_in"]
-    assert sessions["websocket_operations"][0]["operation_id"] == "chat.read"
+    assert sessions["websocket_operations"][0]["operation_id"] == "sessions.chat.read"
     assert llm["operations"][0]["gates"] == []
 
 

@@ -12,6 +12,7 @@ from fastapi_canon.websockets.groups import (
     combine_snapshots,
     declare_socket,
     endpoint_path_variables,
+    join_wire_name,
 )
 from fastapi_canon.websockets.mounting import websocket_path_model
 from fastapi_canon.websockets.options import SocketDeclaration
@@ -26,13 +27,15 @@ class RouterOperations:
     gates: tuple[GateStep, ...]
     raises: tuple[AnyError, ...]
     default: tuple[GateStep, ...] = ()
+    namespace: str = ""
 
     @property
     def names(self) -> tuple[str, ...]:
-        return (
+        names = (
             *(route.name for route in self.group.routes),
             *(stream.name for stream in self.group.streams),
         )
+        return tuple(join_wire_name(self.namespace, name) for name in names)
 
 
 def mount_websocket(
@@ -46,6 +49,7 @@ def mount_websocket(
             gates=entry.gates,
             connection_variables=variables,
             default=entry.default,
+            namespace=entry.namespace,
         )
         for entry in operations
     ]
@@ -78,7 +82,7 @@ def mount_websocket(
         router,
         replace(mounted, declaration=endpoint),
         mount,
-        source_groups=tuple(entry.group for entry in operations),
+        source_groups=tuple((entry.group, entry.namespace) for entry in operations),
     )
 
 
@@ -92,7 +96,7 @@ def mount_stream(
     input_media_type: str | None,
     summary: str | None,
 ) -> RegistryContributions:
-    namespace = OperationGroup(router.namespace or "")
+    namespace = OperationGroup(router.declared_namespace or "")
     declare = binary_stream(
         namespace,
         name=name,
@@ -117,7 +121,8 @@ def mount_socket(
     handler: Callable[..., Any],
     **declaration: Unpack[SocketDeclaration],
 ) -> RegistryContributions:
-    declare_socket(OperationGroup(router.namespace or ""), handler, **declaration)
+    group = OperationGroup(router.declared_namespace or "")
+    declare_socket(group, handler, **declaration)
     endpoint = mount.definition().socket(
         router.prefix + mount.path,
         handler,

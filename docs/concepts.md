@@ -4,8 +4,13 @@
 
 A `Router` groups operations. A `Feature` packages routers with providers that
 construct their services. Register features and integrations on an `Application`.
-Canon checks the dependency graph before serving requests. Use `Inject[T]` to
-ask for a service by type.
+Canon checks the dependency graph before serving requests. `Inject[T]`
+requests a service by type.
+
+```python
+members = Router(namespace="members")
+projects = Router(namespace="projects", include=[members])  # projects.members.*
+```
 
 ## Access
 
@@ -17,7 +22,7 @@ own access rules.
 ## Errors
 
 Declare exceptions with `raises=` to describe failures to clients. A gate can
-reject a request before streaming starts. Once SSE headers have gone out,
+reject a request before streaming starts. After SSE headers are sent,
 the generator reports failures through `canon.problem`.
 
 ## Lifetimes
@@ -42,8 +47,8 @@ TypeScript clients use camelCase. Wire names and dictionary keys stay unchanged.
 
 ## Checks
 
-Run `fastapi-canon check` to find configuration and declaration errors.
-Static checks can miss code they cannot resolve. Review coverage and use
+`fastapi-canon check` finds configuration and declaration errors.
+Static checks can miss unresolvable code. Review coverage and use
 `--require-complete` on supported checks.
 
 With `for_test(features=[...])`, startup checks only settings the test needs:
@@ -57,5 +62,5 @@ With `for_test(features=[...])`, startup checks only settings the test needs:
 ## Upgrading
 
 Follow the [changelog](../CHANGELOG.md) for each intervening release.
-Check exports in the installed package's `__init__.py` and inspect signatures locally. Run
-`fastapi-canon explain CODE` for a migration example and repair.
+Check exports in the installed package's `__init__.py` and inspect signatures locally.
+`fastapi-canon explain CODE` shows a migration example and repair.

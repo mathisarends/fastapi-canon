@@ -24,8 +24,8 @@ from fastapi_canon.websockets.errors import ProtocolDefinitionError
 
 
 def test_export_resolves_generated_params_names_across_mounted_namespaces() -> None:  # noqa: C901 -- one scenario with shared setup
-    def tasks(namespace: str) -> Router:
-        router = Router(namespace=f"{namespace}.tasks")
+    def tasks() -> Router:
+        router = Router(namespace="tasks")
 
         @router.ws.stream()
         async def watch(limit: int) -> AsyncIterator[int]:
@@ -37,7 +37,7 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
         router = Router(
             namespace="draft.team",
             websocket=WebSocket(path),
-            include=[tasks("draft.team")],
+            include=[tasks()],
         )
 
         @router.ws.method(name="tasks.rename")
@@ -50,7 +50,7 @@ def test_export_resolves_generated_params_names_across_mounted_namespaces() -> N
         router = Router(
             namespace="draft_team",
             websocket=WebSocket(path),
-            include=[tasks("draft_team")],
+            include=[tasks()],
         )
 
         @router.ws.method(name="tasks.rename")

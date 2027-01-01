@@ -45,7 +45,7 @@ def test_callable_endpoint_names_retain_the_existing_namespace_policy(
 
 
 @pytest.mark.parametrize("namespace", [None, "projects", "organization.projects"])
-def test_http_and_sse_ids_join_the_declaring_namespace_and_route_name(
+def test_http_and_sse_ids_join_the_parent_and_own_namespace_and_route_name(
     namespace: str | None,
 ) -> None:
     router = Router(namespace=namespace, prefix="/unrelated")
@@ -66,7 +66,7 @@ def test_http_and_sse_ids_join_the_declaring_namespace_and_route_name(
     app = Application(features=[Feature(name="feature_name", routers=[parent])]).build(
         FastAPI()
     )
-    prefix = f"{namespace}." if namespace is not None else ""
+    prefix = f"parent.{namespace}." if namespace is not None else "parent."
     paths = app.openapi()["paths"]
     assert (
         paths["/v1/unrelated/{project_id}"]["get"]["operationId"]

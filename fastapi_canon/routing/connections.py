@@ -80,7 +80,11 @@ def _mount(owner: WebSocketRouter) -> None:
         return
     operations: list[RouterOperations] = []
     if socket.session or bindings.has_operations:
-        operations.append(RouterOperations(bindings.group, (), inherited))
+        operations.append(
+            RouterOperations(
+                bindings.group, (), inherited, namespace=owner.inherited_namespace or ""
+            )
+        )
     for child, guarded in bindings.children:
         operations.extend(
             _operations(child, guarded=guarded, gates=(), raises=inherited)
@@ -103,7 +107,15 @@ def _operations(
     raises = (*raises, *router.raises)
     entries: list[RouterOperations] = []
     if bindings.has_operations:
-        entries.append(RouterOperations(bindings.group, gates, raises, default))
+        entries.append(
+            RouterOperations(
+                bindings.group,
+                gates,
+                raises,
+                default,
+                router.inherited_namespace or "",
+            )
+        )
     guarded = guarded or bool(router.declared_dependencies)
     for child, dependencies in bindings.children:
         entries.extend(

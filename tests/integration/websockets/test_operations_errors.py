@@ -33,7 +33,7 @@ LOCKED = Error(error=Locked, status=409, code="locked")
 
 
 def _tasks(socket: WebSocket, raises: Sequence[Error[Any]] = ()) -> Router:
-    admin = Router(namespace="tasks.admin")
+    admin = Router(namespace="admin")
     tasks = Router(namespace="tasks", raises=raises, websocket=socket)
 
     @tasks.ws.method()
