@@ -20,6 +20,17 @@ declare the operations on `router.mcp`. Disable background tasks on gated mounts
 With `require-gates = true`, list intentionally open mounts as `"mount:namespace"`
 under `public-mcp-operations`. Allow `mounts` on each MCP endpoint in inspect JSON.
 
+Regenerate TypeScript app SDKs and replace `problemCodes.projectMissing` with
+[`ProblemCode.PROJECT_MISSING`](docs/26-typescript-client.md#problems). Rename
+generated models called `ProblemCode` or `IssueCode` with `model-names`. The `code` of a
+`ValidationIssue` is now an `IssueCode`, so remove comparisons with codes Canon never
+reports.
+
+### Added
+
+- TypeScript app SDKs export `ProblemCode` and `IssueCode` as values and types. Use
+  `Record<IssueCode, string>` to find missing translations while compiling.
+
 ## 0.56.0 - 2027-01-01
 
 ### Breaking changes

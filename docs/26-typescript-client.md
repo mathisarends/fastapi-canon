@@ -169,7 +169,7 @@ project.labels["external_id"]; // dictionary keys stay unchanged
 Only operations with declared problems expose `.problemFrom`. Rethrow unmatched errors.
 
 ```ts
-import { problemFrom } from "@example/projects";
+import { ProblemCode } from "@example/projects";
 import type { GetProblem } from "@example/projects/tasks";
 
 try {
@@ -178,9 +178,9 @@ try {
   const problem: GetProblem | null = api.tasks.get.problemFrom(error);
   if (!problem) throw error;
   switch (problem.code) {
-    case "task_missing":
+    case ProblemCode.TASK_MISSING:
       return showMissing(problem.taskId);
-    case "login_required":
+    case ProblemCode.LOGIN_REQUIRED:
       throw error;
     default:
       return problem satisfies never;
@@ -192,14 +192,16 @@ The local helper returns `null` for transport failures, undeclared problems and
 automatic validation or internal errors. Wrap the whole loop for streams.
 
 ```ts
+import { ProblemCode, problemFrom } from "@example/homes";
+
 const problem = problemFrom(error);
 switch (problem?.code) {
-  case "home_rejected":
+  case ProblemCode.HOME_REJECTED:
     return show(problem.reason);
-  case "device_not_found":
+  case ProblemCode.DEVICE_NOT_FOUND:
     return show(problem.deviceId);
 }
 ```
 
 `problemFrom(error)` works across HTTP, SSE and WebSockets. Pass a code to narrow:
-`problemFrom(error, "login_required")`. See the [error classes](06-codegen.md#errors-in-clients).
+`problemFrom(error, ProblemCode.LOGIN_REQUIRED)`. See the [error classes](06-codegen.md#errors-in-clients).

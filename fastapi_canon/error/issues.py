@@ -1,8 +1,28 @@
 from collections.abc import Iterable, Mapping
-from typing import NamedTuple
+from typing import Literal, NamedTuple
 
 from pydantic import BaseModel, ConfigDict
 from starlette.datastructures import FormData
+
+type IssueCode = Literal[
+    "required",
+    "unexpected_field",
+    "invalid_integer",
+    "invalid_number",
+    "invalid_boolean",
+    "invalid_string",
+    "invalid_array",
+    "invalid_object",
+    "invalid_json",
+    "invalid_choice",
+    "invalid_email",
+    "invalid_format",
+    "invalid_value",
+    "too_small",
+    "too_large",
+    "too_short",
+    "too_long",
+]
 
 
 class ValidationIssue(BaseModel):
@@ -14,7 +34,7 @@ class ValidationIssue(BaseModel):
 
 
 class _IssueDescription(NamedTuple):
-    code: str
+    code: IssueCode
     message: str
 
 
@@ -48,10 +68,9 @@ _SCHEMA_LABELS = frozenset(
 
 def _safe_messages() -> dict[str, _IssueDescription]:
     issues: dict[str, _IssueDescription] = {}
-    for code, message, kinds in (
+    groups = (
         (
-            "required",
-            "Field required",
+            _IssueDescription("required", "Field required"),
             (
                 "missing",
                 "missing_argument",
@@ -60,18 +79,15 @@ def _safe_messages() -> dict[str, _IssueDescription]:
             ),
         ),
         (
-            "unexpected_field",
-            "Unexpected field",
+            _IssueDescription("unexpected_field", "Unexpected field"),
             ("extra_forbidden", "unexpected_keyword_argument"),
         ),
         (
-            "invalid_integer",
-            "Expected an integer",
+            _IssueDescription("invalid_integer", "Expected an integer"),
             ("int_type", "int_parsing", "int_parsing_size", "int_from_float"),
         ),
         (
-            "invalid_number",
-            "Expected a number",
+            _IssueDescription("invalid_number", "Expected a number"),
             (
                 "float_type",
                 "float_parsing",
@@ -80,39 +96,48 @@ def _safe_messages() -> dict[str, _IssueDescription]:
                 "decimal_type",
             ),
         ),
-        ("invalid_boolean", "Expected a boolean", ("bool_type", "bool_parsing")),
         (
-            "invalid_string",
-            "Expected a string",
+            _IssueDescription("invalid_boolean", "Expected a boolean"),
+            ("bool_type", "bool_parsing"),
+        ),
+        (
+            _IssueDescription("invalid_string", "Expected a string"),
             ("string_type", "string_not_ascii", "string_unicode"),
         ),
-        ("invalid_array", "Expected an array", ("list_type", "tuple_type", "set_type")),
         (
-            "invalid_object",
-            "Expected an object",
+            _IssueDescription("invalid_array", "Expected an array"),
+            ("list_type", "tuple_type", "set_type"),
+        ),
+        (
+            _IssueDescription("invalid_object", "Expected an object"),
             ("model_type", "model_attributes_type", "dict_type", "mapping_type"),
         ),
-        ("invalid_json", "Invalid JSON", ("json_invalid", "json_type")),
         (
-            "invalid_choice",
-            "Invalid choice",
+            _IssueDescription("invalid_json", "Invalid JSON"),
+            ("json_invalid", "json_type"),
+        ),
+        (
+            _IssueDescription("invalid_choice", "Invalid choice"),
             ("literal_error", "enum", "union_tag_invalid", "union_tag_not_found"),
         ),
-        ("too_small", "Value too small", ("greater_than", "greater_than_equal")),
-        ("too_large", "Value too large", ("less_than", "less_than_equal")),
         (
-            "too_short",
-            "Value too short",
+            _IssueDescription("too_small", "Value too small"),
+            ("greater_than", "greater_than_equal"),
+        ),
+        (
+            _IssueDescription("too_large", "Value too large"),
+            ("less_than", "less_than_equal"),
+        ),
+        (
+            _IssueDescription("too_short", "Value too short"),
             ("string_too_short", "bytes_too_short", "too_short"),
         ),
         (
-            "too_long",
-            "Value too long",
+            _IssueDescription("too_long", "Value too long"),
             ("string_too_long", "bytes_too_long", "too_long"),
         ),
         (
-            "invalid_format",
-            "Invalid format",
+            _IssueDescription("invalid_format", "Invalid format"),
             (
                 "string_pattern_mismatch",
                 "url_parsing",
@@ -130,8 +155,9 @@ def _safe_messages() -> dict[str, _IssueDescription]:
                 "time_delta_parsing",
             ),
         ),
-    ):
-        issues.update(dict.fromkeys(kinds, _IssueDescription(code, message)))
+    )
+    for description, kinds in groups:
+        issues.update(dict.fromkeys(kinds, description))
     return issues
 
 

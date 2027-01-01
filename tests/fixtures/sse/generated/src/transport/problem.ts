@@ -10,9 +10,30 @@ export interface Problem {
   [key: string]: unknown;
 }
 
+export const IssueCode = {
+  INVALID_ARRAY: "invalid_array",
+  INVALID_BOOLEAN: "invalid_boolean",
+  INVALID_CHOICE: "invalid_choice",
+  INVALID_EMAIL: "invalid_email",
+  INVALID_FORMAT: "invalid_format",
+  INVALID_INTEGER: "invalid_integer",
+  INVALID_JSON: "invalid_json",
+  INVALID_NUMBER: "invalid_number",
+  INVALID_OBJECT: "invalid_object",
+  INVALID_STRING: "invalid_string",
+  INVALID_VALUE: "invalid_value",
+  REQUIRED: "required",
+  TOO_LARGE: "too_large",
+  TOO_LONG: "too_long",
+  TOO_SHORT: "too_short",
+  TOO_SMALL: "too_small",
+  UNEXPECTED_FIELD: "unexpected_field",
+} as const;
+export type IssueCode = (typeof IssueCode)[keyof typeof IssueCode];
+
 export interface ValidationIssue {
   readonly path: readonly (string | number)[];
-  readonly code: string;
+  readonly code: IssueCode;
   readonly message: string;
 }
 
