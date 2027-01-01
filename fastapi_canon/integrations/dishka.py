@@ -53,6 +53,11 @@ def declared_aliases(provider: Provider) -> Iterator[Alias]:
         )
 
 
+def decorated_keys(provider: Provider) -> Iterator[DependencyKey]:
+    for decorator in provider.decorators:
+        yield decorator.provides.with_component(provider.component)
+
+
 def context_keys(
     provider: Provider, scope: Scope | None = None
 ) -> Iterator[DependencyKey]:
@@ -98,6 +103,7 @@ class Binding(NamedTuple):
     scope: BaseScope | None
     source: object
     dependencies: tuple[DependencyKey, ...]
+    requirements: tuple[DependencyKey, ...]
     cached: bool
     from_context: bool
     requires_async_or_cleanup: bool
@@ -113,7 +119,7 @@ def dependency_binding(
     container: AsyncContainer | None, key: DependencyKey, through_scope: Scope
 ) -> Binding | None:
     factory = _factory(container, key, through_scope)
-    if factory is None:
+    if container is None or factory is None:
         return None
     requires_async_or_cleanup = factory.type in (
         FactoryType.ASYNC_FACTORY,
@@ -125,6 +131,9 @@ def dependency_binding(
         scope=factory.scope,
         source=factory.source,
         dependencies=(*factory.dependencies, *factory.kw_dependencies.values()),
+        requirements=tuple(
+            container.registry.collect_deps(factory, activation_only=False)
+        ),
         cached=factory.cache,
         from_context=factory.type is FactoryType.CONTEXT,
         requires_async_or_cleanup=requires_async_or_cleanup,

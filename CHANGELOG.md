@@ -113,6 +113,8 @@ handling.
   `--require-complete`.
 - `settings export` shows the defaults of enums, literals, paths, URLs, collections and
   optional types, and lists the allowed values. URLs with a password stay hidden.
+- `for_test(features=[...])` no longer requires settings that the selected features do
+  not use.
 
 ## 0.56.0 - 2027-01-01
 

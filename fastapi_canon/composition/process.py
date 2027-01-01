@@ -10,7 +10,7 @@ from contextlib import (
 from dataclasses import dataclass
 from typing import Any
 
-from dishka import AsyncContainer
+from dishka import AsyncContainer, DependencyKey
 
 from .environment import resolve_settings
 
@@ -38,6 +38,7 @@ class IntegrationFinalizers:
 class Process:
     container: AsyncContainer | None
     finalizers: IntegrationFinalizers
+    settings: tuple[DependencyKey, ...]
     logging: Callable[[], AbstractContextManager[None]] = nullcontext
 
     @asynccontextmanager
@@ -48,7 +49,7 @@ class Process:
             finally:
                 stack.push_async_callback(self.finalizers.close, self.container)
             if self.container is not None:
-                await resolve_settings(self.container)
+                await resolve_settings(self.container, self.settings)
             merged: dict[str, object] = {}
             for stage in stages:
                 state = await stack.enter_async_context(stage())
