@@ -96,6 +96,8 @@ To alert on unhandled exceptions by level, watch `uvicorn.error` and
 - Protect every operation without `requires=` with
   [`Application(requires=signed_in)`](docs/15-authentication.md#protect-every-operation-by-default).
   Open one with `requires=public`.
+- Warn on stderr when `fastapi-canon.toml` is used by default while `pyproject.toml`
+  also has `[tool.fastapi-canon]`. Keep the settings in one file.
 
 ## 0.55.0 - 2026-12-31
 

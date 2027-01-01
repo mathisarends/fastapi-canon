@@ -1,3 +1,4 @@
+import sys
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,7 +21,16 @@ class ProjectConfig:
 
 def config_path() -> Path:
     local = Path("fastapi-canon.toml")
-    return local if local.exists() else Path("pyproject.toml")
+    project = Path("pyproject.toml")
+    if not local.exists():
+        return project
+    if _has_canon_table(project):
+        print(
+            "fastapi-canon: using fastapi-canon.toml and ignoring "
+            "[tool.fastapi-canon] in pyproject.toml; keep the settings in one file",
+            file=sys.stderr,
+        )
+    return local
 
 
 def read_configuration(path: Path) -> ProjectConfig:
@@ -49,6 +59,14 @@ def configured_app(config: ProjectConfig) -> object:
     if config.app is not None:
         return config.app
     return config.codegen.get("app") if isinstance(config.codegen, dict) else None
+
+
+def _has_canon_table(project: Path) -> bool:
+    try:
+        tool = tomllib.loads(project.read_text(encoding="utf-8")).get("tool")
+    except (OSError, ValueError):
+        return False
+    return isinstance(tool, dict) and "fastapi-canon" in tool
 
 
 def configured_workers(config: ProjectConfig, *, path: Path) -> tuple[str, ...]:

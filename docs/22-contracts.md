@@ -31,6 +31,8 @@ Set the app once in `fastapi-canon.toml` or `[tool.fastapi-canon]`:
 app = "backend.application:create_app"
 ```
 
+If both exist, `fastapi-canon.toml` wins by default and Canon warns.
+
 `--app` overrides it. The target is an `Application`, a FastAPI instance or a synchronous
 factory without arguments. Loading imports your module but never starts the lifespan.
 
