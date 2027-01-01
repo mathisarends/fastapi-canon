@@ -1,13 +1,13 @@
 import ast
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator
 
 from .annotations import check_annotations
 from .bodies import check_buffered_body
 from .headers import check_response_headers
 from .injection import check_dependencies, check_injection, check_providers
-from .inventory import NATIVE, ROUTERS, Declaration, Module, Problem
-from .operations import MCP_METHODS, bound_router, declared_operations, references
-from .responses import check_responses
+from .inventory import NATIVE, ROUTERS, Module, Problem
+from .operations import MCP_METHODS, BoundOperation, bound_operations, references
+from .responses import check_response_class, check_return_model
 from .syntax import HTTP_ROUTE_METHODS, FunctionNode, executed_nodes, keyword_value
 
 _RESPONSES = {
@@ -18,16 +18,14 @@ _RESPONSES = {
 _STATUS = {"fastapi.status.HTTP_204_NO_CONTENT", "starlette.status.HTTP_204_NO_CONTENT"}
 
 
-def check_handlers(
-    module: Module, declarations: Sequence[Declaration]
-) -> Iterator[Problem]:
+def check_handlers(module: Module) -> Iterator[Problem]:
     routers = [
         item.node
-        for item in declarations
+        for item in module.declarations
         if item.kind == "router" and isinstance(item.node, ast.Call)
     ]
     if routers:
-        for declaration in declarations:
+        for declaration in module.declarations:
             if declaration.kind in {"schema", "mapping"}:
                 yield module.problem(
                     "routing/contract-in-router",
@@ -43,18 +41,26 @@ def check_handlers(
                     router.lineno,
                     "Use fastapi_canon.Router for feature routes.",
                 )
-    yield from check_providers(module, declarations)
-    for decorator, handler in declared_operations(module.body):
-        yield from _operation(module, decorator, handler)
+    yield from check_providers(module)
+    for operation in module.reuse(bound_operations):
+        yield from _operation(module, operation)
 
 
-def _operation(
-    module: Module, decorator: ast.Call, handler: FunctionNode | None
-) -> Iterator[Problem]:
-    binding = bound_router(module, decorator)
-    if binding is None:
-        return
-    scope, router, owner, binding_scope, method, receiver = binding
+def check_mounted_handlers(module: Module) -> Iterator[Problem]:
+    for handler, decorator, binding in module.reuse(bound_operations):
+        if handler is None:
+            continue
+        parents, _ = module.source.router_ancestors(binding.router)
+        yield from _shared(
+            module, decorator, parents=[(binding.scope, binding.router), *parents]
+        )
+        if binding.method in HTTP_ROUTE_METHODS:
+            yield from check_response_class(module, handler, decorator, binding=binding)
+
+
+def _operation(module: Module, operation: BoundOperation) -> Iterator[Problem]:
+    handler, decorator, binding = operation
+    _, router, owner, binding_scope, method, receiver = binding
     if method in MCP_METHODS and not (
         isinstance(receiver, ast.Name) and receiver.id == "mcp"
     ):
@@ -74,21 +80,9 @@ def _operation(
     yield from check_injection(module, handler)
     yield from check_dependencies(module, decorator)
     yield from _exceptions(module, handler, decorator, router=router)
-    yield from _shared(
-        module,
-        decorator,
-        parents=[(scope, router), *module.source.router_ancestors(router)[0]],
-    )
     if method not in HTTP_ROUTE_METHODS:
         return
-    yield from check_responses(
-        module,
-        handler,
-        decorator,
-        router=router,
-        scope=scope,
-        sse=isinstance(receiver, ast.Attribute) and receiver.attr == "sse",
-    )
+    yield from check_return_model(module, handler, decorator, binding=binding)
     if not any(kw.arg is None for kw in decorator.keywords):
         yield from _http(module, handler, decorator, router=router)
 
@@ -101,8 +95,7 @@ def _shared(
         if not repeated:
             continue
         for scope, router in parents:
-            owner = Module(scope, module.source, module.policy)
-            inherited = _symbols(owner, router, key)
+            inherited = _symbols(module.at(scope), router, key)
             for name in sorted(repeated & inherited):
                 yield module.problem(
                     f"redundancy/{kind}",

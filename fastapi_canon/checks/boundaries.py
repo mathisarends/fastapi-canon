@@ -1,11 +1,9 @@
 import ast
-from collections.abc import Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Sequence
 from graphlib import CycleError, TopologicalSorter
-from importlib.util import resolve_name
-from itertools import pairwise
 from typing import NamedTuple
 
-from .inventory import Declaration, Module, Problem, feature_of, layer_of
+from .inventory import Module, Problem, feature_of, layer_of
 
 _ALLOWED = {
     "domain": {"domain"},
@@ -29,84 +27,10 @@ class _Import(NamedTuple):
     member: str = ""
 
 
-def check_mapping_namespaces(
-    modules: Sequence[Module], declarations: Mapping[str, Sequence[Declaration]]
-) -> Iterator[Problem]:
-    mappings: dict[str, str] = {}
-    for module in modules:
-        namespace = _errors_package(module)
-        if not namespace:
-            continue
-        for item in declarations[module.name]:
-            if item.kind != "mapping":
-                continue
-            mappings[f"{module.name}.{item.name}"] = namespace
-            short = item.name.removesuffix("_ERROR")
-            if short and short != item.name:
-                yield module.problem(
-                    "errors/mapping-namespace",
-                    item.node.lineno,
-                    f"Rename {item.name} to {short} and use errors.{short}.",
-                )
-    if mappings:
-        for module in modules:
-            yield from _mapping_imports(module, mappings)
-
-
-def _errors_package(module: Module) -> str:
-    parts = module.name.split(".")
-    layer = module.policy.layers["presentation"]
-    for depth, pair in enumerate(pairwise(parts), start=2):
-        if pair == (layer, "errors"):
-            return ".".join(parts[:depth])
-    return ""
-
-
-def _mapping_imports(module: Module, mappings: Mapping[str, str]) -> Iterator[Problem]:
-    for node in module.source.syntax(module.name).facts.imports:
-        if not isinstance(node, ast.ImportFrom):
-            continue
-        resolved = module.source.imports(node, module.name)
-        for alias in node.names:
-            local = alias.asname or alias.name
-            target = resolved.get(local, "")
-            namespace = mappings.get(target)
-            if (
-                not namespace
-                or module.name == namespace
-                or module.name.startswith(namespace + ".")
-                or _shared_mapping(module, node, alias, namespace=namespace)
-            ):
-                continue
-            parent, _, stem = (node.module or "").rpartition(".")
-            if stem == "errors" and (parent or node.level):
-                statement = f"from {'.' * node.level}{parent} import errors"
-                name = alias.name
-            else:
-                owner, _, name = target.rpartition(".")
-                statement = f"import {owner} as errors"
-            short = name.removesuffix("_ERROR") or name
-            yield module.problem(
-                "errors/mapping-namespace",
-                alias.lineno,
-                f"Use '{statement}' and errors.{short} instead of {local}.",
-            )
-
-
-def _shared_mapping(
-    module: Module, node: ast.ImportFrom, alias: ast.alias, *, namespace: str
-) -> bool:
-    package = namespace.removesuffix(".errors")
-    feature = feature_of(package, module.policy)
-    if not feature or package != f"{feature}.{module.policy.layers['presentation']}":
-        return False
-    if module.name == package:
-        return (alias.asname or alias.name) in _exports(module, package)
-    return (
-        module.feature != feature
-        and _from_package(module, node) == package
-        and alias.name in _exports(module, package)
-    )
+class _Dependency(NamedTuple):
+    module: str
+    line: int
+    problems: tuple[Problem, ...]
 
 
 def check_imports(modules: Sequence[Module]) -> Iterator[Problem]:
@@ -116,13 +40,19 @@ def check_imports(modules: Sequence[Module]) -> Iterator[Problem]:
         if not module.feature:
             continue
         edges = graph.setdefault(module.name, {})
-        for node in module.source.syntax(module.name).facts.imports:
-            for item in _targets(module, node):
-                owner = _owner(item.resolved, indexed)
-                if owner and owner != module.name:
-                    edges[owner] = node.lineno
-                yield from _dependency(module, item, line=node.lineno)
+        for dependency in module.reuse(_dependencies):
+            if dependency.module not in {"", module.name}:
+                edges[dependency.module] = dependency.line
+            yield from dependency.problems
     yield from _cycles(graph, indexed)
+
+
+def _dependencies(module: Module) -> Iterator[_Dependency]:
+    for node in module.source.syntax(module.name).facts.imports:
+        for item in _targets(module, node):
+            owner = _owner(item.resolved, module.source.paths)
+            problems = tuple(_violations(module, item, line=node.lineno))
+            yield _Dependency(owner, node.lineno, problems)
 
 
 def _targets(module: Module, node: ast.Import | ast.ImportFrom) -> Iterator[_Import]:
@@ -130,7 +60,7 @@ def _targets(module: Module, node: ast.Import | ast.ImportFrom) -> Iterator[_Imp
         for alias in node.names:
             yield _Import(alias.name, alias.name)
         return
-    target = _from_package(module, node)
+    target = module.imported_package(node)
     resolved = module.source.imports(node, module.name)
     for alias in node.names:
         name = f"{target}.{alias.name}"
@@ -143,22 +73,13 @@ def _targets(module: Module, node: ast.Import | ast.ImportFrom) -> Iterator[_Imp
             yield _Import(target, origin, alias.name)
 
 
-def _from_package(module: Module, node: ast.ImportFrom) -> str:
-    package = (
-        module.name
-        if module.path.name == "__init__.py"
-        else module.name.rpartition(".")[0]
-    )
-    return resolve_name("." * node.level + (node.module or ""), package)
-
-
-def _owner(name: str, modules: dict[str, Module]) -> str:
+def _owner(name: str, modules: Collection[str]) -> str:
     while name and name not in modules:
         name = name.rpartition(".")[0]
     return name
 
 
-def _dependency(module: Module, item: _Import, *, line: int) -> Iterator[Problem]:
+def _violations(module: Module, item: _Import, *, line: int) -> Iterator[Problem]:
     feature = feature_of(item.target, module.policy)
     if (
         feature
@@ -197,7 +118,7 @@ def _private_import(module: Module, item: _Import, feature: str) -> str:
         f"{feature}.{layers['infrastructure']}."
     ):
         return f"Keep {item.resolved} private to {feature}."
-    if item.member not in _exports(module, package):
+    if item.member not in module.exports(package):
         return (
             f"{item.member} is private. Re-export it from {package} "
             "and list it in __all__ to share it."
@@ -205,13 +126,6 @@ def _private_import(module: Module, item: _Import, feature: str) -> str:
     if item.target != package:
         return f"Import {item.member} from {package} instead of {item.target}."
     return ""
-
-
-def _exports(module: Module, package: str) -> frozenset[str]:
-    path = module.source.paths.get(package)
-    if path is None or path.name != "__init__.py":
-        return frozenset()
-    return module.source.syntax(package).exports
 
 
 def _violation(module: Module, name: str) -> str:

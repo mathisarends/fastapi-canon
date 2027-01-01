@@ -1,7 +1,16 @@
 import ast
-from collections.abc import Collection, Iterator, Mapping, Sequence
+from collections.abc import Collection, Iterator, Sequence
+from typing import NamedTuple
 
-from .inventory import APPLICATIONS, FEATURES, ROUTERS, Declaration, Module, Problem
+from .inventory import (
+    APPLICATIONS,
+    FEATURES,
+    ROUTERS,
+    Declaration,
+    Module,
+    Problem,
+    loaded_names,
+)
 from .syntax import is_dotted
 
 _ARGUMENTS = {
@@ -26,6 +35,12 @@ _TABLES = {
 _TARGETS = {"feature": FEATURES, "router": ROUTERS, "application": APPLICATIONS}
 
 
+class _Registration(NamedTuple):
+    owner: str
+    constructor: str
+    call: ast.Call
+
+
 class Registrations:
     def __init__(self, enabled: Collection[str]) -> None:
         self._enabled = enabled
@@ -35,60 +50,50 @@ class Registrations:
         self.incomplete: list[Problem] = []
         self._application = False
 
-    def collect(
-        self,
-        modules: Sequence[Module],
-        declarations: Mapping[str, Sequence[Declaration]],
-    ) -> None:
+    def collect(self, modules: Sequence[Module]) -> None:
         kinds: set[str] = set()
         for module in modules:
             if module.feature:
-                kinds.update(item.kind for item in declarations[module.name])
+                kinds.update(item.kind for item in module.declarations)
         for module in modules:
             self._collect(module, kinds)
 
     def _collect(self, module: Module, kinds: set[str]) -> None:
-        parsed = module.source.syntax(module.name)
         if "mapping" in kinds and "errors/unused-error" in self._enabled:
             used = self._used.setdefault("mapping", set())
-            used.update(module.resolve(node) for node in parsed.facts.loads)
+            used.update(module.reuse(loaded_names))
         if not self._composition:
             return
         keywords = _ARGUMENTS if module.feature else _KEYWORDS["application"]
         entries = not kinds.isdisjoint(_ENTRIES)
-        if not entries and not parsed.contains("**", *keywords):
+        syntax = module.source.syntax(module.name)
+        if not entries and not syntax.contains("**", *keywords):
             return
-        for call in parsed.facts.calls:
+        for item in module.reuse(_registrations):
             if entries or any(
-                kw.arg is None or kw.arg in keywords for kw in call.keywords
+                kw.arg is None or kw.arg in keywords for kw in item.call.keywords
             ):
-                self._call(module, call)
+                self._register(module, item)
 
-    def _call(self, module: Module, node: ast.Call) -> None:
-        constructor = module.resolve(node.func)
-        for owner, names in _TARGETS.items():
-            if constructor not in names:
-                continue
-            if owner == "application":
-                self._application = True
-                scope = ""
-            elif not (scope := module.feature):
-                continue
-            keywords = (
-                _SHARED_APPLICATION_KEYS
-                if constructor.endswith(".Application")
-                else _KEYWORDS[owner]
-            )
-            for kw in node.keywords:
-                if kw.arg is None:
-                    for key in keywords:
-                        self._unknown(module, key, kw.lineno, scope=scope)
-                elif kw.arg in keywords:
-                    kind = _ARGUMENTS[kw.arg]
-                    if reason := self._sequence(module, kw.value, kind):
-                        self._unknown(
-                            module, kw.arg, kw.lineno, scope=scope, reason=reason
-                        )
+    def _register(self, module: Module, item: _Registration) -> None:
+        if item.owner == "application":
+            self._application = True
+            scope = ""
+        elif not (scope := module.feature):
+            return
+        keywords = (
+            _SHARED_APPLICATION_KEYS
+            if item.constructor.endswith(".Application")
+            else _KEYWORDS[item.owner]
+        )
+        for kw in item.call.keywords:
+            if kw.arg is None:
+                for key in keywords:
+                    self._unknown(module, key, kw.lineno, scope=scope)
+            elif kw.arg in keywords:
+                kind = _ARGUMENTS[kw.arg]
+                if reason := self._sequence(module, kw.value, kind):
+                    self._unknown(module, kw.arg, kw.lineno, scope=scope, reason=reason)
 
     def _unknown(
         self,
@@ -117,7 +122,7 @@ class Registrations:
             return None
         if not isinstance(node, ast.Tuple | ast.List):
             return "Use a list or tuple."
-        source = Module(scope, module.source, module.policy)
+        source = module.at(scope)
         for index, (owner, item) in enumerate(expanded(source, node.elts), start=1):
             if kind == "model":
                 if not self._integration(owner, item):
@@ -145,7 +150,7 @@ class Registrations:
         scope, part = module.source.value(item, module.name)
         if not isinstance(part, ast.Call):
             return False
-        owner = Module(scope, module.source, module.policy)
+        owner = module.at(scope)
         constructor = owner.resolve(part.func)
         if constructor not in _TABLES:
             return bool(constructor)
@@ -155,15 +160,13 @@ class Registrations:
             self._used.setdefault("model", set()).add(model)
         return True
 
-    def missing(
-        self, module: Module, declarations: Sequence[Declaration]
-    ) -> Iterator[Problem]:
+    def missing(self, module: Module) -> Iterator[Problem]:
         if not module.feature:
             return
         uncertain = self._uncertain.get("", set()) | self._uncertain.get(
             module.feature, set()
         )
-        for item in declarations:
+        for item in module.declarations:
             kind = item.kind
             if kind != "mapping" and kind not in _ARGUMENTS.values():
                 continue
@@ -181,6 +184,14 @@ class Registrations:
                 )
 
 
+def _registrations(module: Module) -> Iterator[_Registration]:
+    for call in module.source.syntax(module.name).facts.calls:
+        constructor = module.resolve(call.func)
+        for owner, names in _TARGETS.items():
+            if constructor in names:
+                yield _Registration(owner, constructor, call)
+
+
 def expanded(
     module: Module,
     items: Sequence[ast.expr],
@@ -191,7 +202,7 @@ def expanded(
         if isinstance(item, ast.Starred):
             scope, node = module.source.value(item.value, module.name)
             if isinstance(node, ast.List | ast.Tuple) and node not in seen:
-                owner = Module(scope, module.source, module.policy)
+                owner = module.at(scope)
                 yield from expanded(owner, node.elts, seen=seen | {node})
                 continue
         yield module, item

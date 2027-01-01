@@ -11,8 +11,8 @@ use std::process::{self, Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
-const STARTUP: Duration = Duration::from_secs(3);
-const REQUEST: Duration = Duration::from_secs(10);
+const STARTUP: Duration = Duration::from_secs(10);
+const REQUEST: Duration = Duration::from_secs(60);
 const MAX_REPLY: usize = 32 * 1024 * 1024;
 
 #[derive(Deserialize)]

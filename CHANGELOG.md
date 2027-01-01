@@ -101,6 +101,8 @@ To alert on unhandled exceptions by level, watch `uvicorn.error` and
 
 - `check errors` no longer marks operations as incomplete because of dynamic
   declarations in unrelated modules. Large projects finish in about half the time.
+- The `fastapi-canon-structure` pre-commit hook rechecks only modules affected by a
+  change. A first check of more than ten seconds no longer starts over.
 
 ## 0.55.0 - 2026-12-31
 

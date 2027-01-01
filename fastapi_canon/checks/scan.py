@@ -1,10 +1,10 @@
 import ast
-from collections.abc import Iterator
+from collections.abc import Callable, Hashable, Iterator
 from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import cached_property
 from pathlib import Path
-from typing import NamedTuple
+from typing import NamedTuple, cast
 
 from .syntax import (
     assigned_names,
@@ -71,14 +71,22 @@ class ParsedModule:
         return facts
 
 
-_retained: ContextVar[dict[Path, ParsedModule] | None] = ContextVar(
-    "retained", default=None
-)
+class _Result(NamedTuple):
+    context: object
+    value: object
+
+
+class _Retained(NamedTuple):
+    syntax: dict[Path, ParsedModule]
+    results: dict[Hashable, _Result]
+
+
+_retained: ContextVar[_Retained | None] = ContextVar("retained", default=None)
 
 
 @contextmanager
 def retain_syntax() -> Iterator[None]:
-    token = _retained.set({})
+    token = _retained.set(_Retained({}, {}))
     try:
         yield
     finally:
@@ -87,9 +95,10 @@ def retain_syntax() -> Iterator[None]:
 
 def parse_module(path: Path) -> ParsedModule:
     text = path.read_text("utf-8-sig")
-    cache = _retained.get()
-    if cache is None:
+    retained = _retained.get()
+    if retained is None:
         return ParsedModule(path, text)
+    cache = retained.syntax
     previous = cache.get(path)
     if previous is not None and previous.text == text:
         return previous
@@ -98,3 +107,13 @@ def parse_module(path: Path) -> ParsedModule:
         cache.clear()
     cache[path] = parsed
     return parsed
+
+
+def retained_result[T](key: Hashable, context: object, create: Callable[[], T]) -> T:
+    retained = _retained.get()
+    if retained is None:
+        return create()
+    result = retained.results.get(key)
+    if result is None or result.context != context:
+        result = retained.results[key] = _Result(context, create())
+    return cast("T", result.value)

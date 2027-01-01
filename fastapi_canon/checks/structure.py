@@ -1,19 +1,21 @@
 import ast
-from collections.abc import Iterator, Mapping
+from collections.abc import Callable, Collection, Iterator, Mapping
 from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import Path
 
-from .boundaries import check_imports, check_mapping_namespaces
-from .handlers import check_handlers
-from .inventory import Module, Problem
+from .boundaries import check_imports
+from .handlers import check_handlers, check_mounted_handlers
+from .inventory import Module, ModuleResults, Problem
 from .layout import check_layout, check_packages
+from .namespaces import check_mapping_namespaces
 from .options import THRESHOLDS, Threshold
 from .policy import FileIgnore, Policy
 from .presets import check_error_presets
 from .redundancy import check_routers
 from .registration import Registrations
 from .rules import RULES
+from .scan import retained_result
 from .source import SourceIndex
 
 
@@ -52,7 +54,9 @@ def analyze_structure(
         return Report(0, (), (), ())
     source = SourceIndex.for_structure(policy.roots)
     policy.validate_features(source.paths)
-    modules = [Module(name, source, policy) for name in source.paths]
+    context = dict(source.paths), policy
+    results = retained_result(policy.roots, context, ModuleResults)
+    modules = [Module(name, source, policy, results) for name in source.paths]
     active = {
         item for item in policy.per_file_ignores if not item.rules.isdisjoint(levels)
     }
@@ -93,40 +97,40 @@ def _problems(
     modules: list[Module], policy: Policy, levels: Mapping[str, Threshold]
 ) -> Iterator[Problem]:
     groups = {RULES[code].group for code in levels}
-    declarations = {module.name: tuple(module.declarations()) for module in modules}
     if groups.intersection({"layout", "architecture"}):
-        yield from check_packages(modules, policy, declarations)
+        yield from check_packages(modules, policy)
     if "architecture" in groups:
         yield from check_imports(modules)
     if "errors/mapping-namespace" in levels:
-        yield from check_mapping_namespaces(modules, declarations)
+        yield from check_mapping_namespaces(modules)
     if "redundancy" in groups:
-        yield from check_routers(modules, declarations)
-    registrations = Registrations(levels)
-    registrations_enabled = "composition" in groups or "errors/unused-error" in levels
-    if registrations_enabled:
-        registrations.collect(modules, declarations)
+        yield from check_routers(modules)
+        for module in modules:
+            yield from check_mounted_handlers(module)
+    if "composition" in groups or "errors/unused-error" in levels:
+        registrations = Registrations(levels)
+        registrations.collect(modules)
         yield from registrations.incomplete
-    for module in modules:
-        items = declarations[module.name]
-        yield from _check_module_rules(module, levels)
-        if groups.intersection({"layout", "naming", "errors"}):
-            yield from check_layout(module, items)
-        if groups.intersection(
-            {"routing", "injection", "redundancy", "errors", "naming"}
-        ):
-            yield from check_handlers(module, items)
-        if registrations_enabled:
-            yield from registrations.missing(module, items)
+        for module in modules:
+            yield from registrations.missing(module)
+    for check in _module_checks(groups, levels):
+        for module in modules:
+            yield from module.reuse(check)
 
 
-def _check_module_rules(
-    module: Module, levels: Mapping[str, Threshold]
-) -> Iterator[Problem]:
+def _module_checks(
+    groups: Collection[str], levels: Collection[str]
+) -> Iterator[Callable[[Module], Iterator[Problem]]]:
     if "errors/prefer-error-preset" in levels:
-        yield from check_error_presets(module)
+        yield check_error_presets
     if "settings/prefer-canon-settings" in levels:
-        yield from _check_settings(module)
+        yield _check_settings
+    if not {"layout", "naming", "errors"}.isdisjoint(groups):
+        yield check_layout
+    if not {"routing", "injection", "redundancy", "errors", "naming"}.isdisjoint(
+        groups
+    ):
+        yield check_handlers
 
 
 def _check_settings(module: Module) -> Iterator[Problem]:

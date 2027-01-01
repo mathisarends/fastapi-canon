@@ -515,6 +515,7 @@ class SourceIndex:
         return self._trees[module].body
 
     def syntax(self, module: str) -> ParsedModule:
+        self._touched.add(module)
         return self._syntax[module]
 
     @property
@@ -526,7 +527,10 @@ class SourceIndex:
         return tuple(self._nested)
 
     def _index_mounts(self) -> None:
-        if self._syntax and not self._mounts_indexed:
+        if not self._syntax:
+            return
+        self._touched.update(self._syntax)
+        if not self._mounts_indexed:
             for module, parsed in self._syntax.items():
                 if parsed.contains("include", "routers", "router_factory"):
                     for call, direct in parsed.facts.mounts:
@@ -712,17 +716,19 @@ class SourceIndex:
                     if not name.startswith(".")
                     and name not in {"__pycache__", "node_modules"}
                 )
+                parents = directory.relative_to(root).parts
+                siblings = {*directories, *files}
                 for filename in sorted(files):
                     if not filename.endswith(".py"):
                         continue
                     path = directory / filename
-                    parts = path.relative_to(root).with_suffix("").parts
-                    package = filename == "__init__.py"
-                    module = ".".join(parts[:-1] if package else parts)
+                    name = filename.removesuffix(".py")
+                    package = name == "__init__"
+                    module = ".".join(parents if package else (*parents, name))
                     if (
                         structure
-                        and not package
-                        and (path.with_suffix("") / "__init__.py").is_file()
+                        and name in siblings
+                        and (directory / name / "__init__.py").is_file()
                     ):
                         continue
                     if module in source._paths:
