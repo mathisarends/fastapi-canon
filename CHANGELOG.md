@@ -2,6 +2,15 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+Install `fastapi-canon[logging]` for `Logging()`, `log_context`, `UvicornConfig`
+and `uvicorn_config`. If you relied on Canon to install `structlog` for your
+own code, declare it directly. [HTTP access logs](docs/16-logging.md#request-logging)
+with `AccessLog()` still work with the base installation.
+
 ## 0.56.0 - 2027-01-01
 
 ### Breaking changes

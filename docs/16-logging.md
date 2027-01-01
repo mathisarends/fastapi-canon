@@ -4,6 +4,10 @@ JSON on stderr with `schema_version=1`, UTC timestamps and masked secrets.
 
 ## Structured logging
 
+```console
+uv add "fastapi-canon[logging]"
+```
+
 ```python
 import structlog
 from fastapi_canon import Application
@@ -190,7 +194,7 @@ If Canon or the server logs the exception, the 5xx access record stays at
 | `mcp.tool.completed`, `mcp.prompt.completed`, `mcp.resource.completed` | `ok`, `error`, `cancelled` | `operation`, `duration_ms`, `problem_code` |
 | `job.completed`, `job.failed`, `job.cancelled` | `ok`, `error`, `cancelled` | `job_name`, `job_id`, `duration_ms`, plus `exception` on failure |
 
-With existing HTTP log handlers
+Use existing Python log handlers for HTTP access logs without extras.
 
 ```python
 from fastapi_canon.integrations.logging import AccessLog

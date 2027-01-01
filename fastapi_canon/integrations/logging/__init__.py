@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 from fastapi_canon.logging.config import JobLogging, Redaction, RequestLogging
 from fastapi_canon.logging.literals import register_secrets
 
-from .activation import AccessLog, Logging
+from .activation import AccessLog, Logging, require_structlog
 
 if TYPE_CHECKING:
     from fastapi_canon.logging.context import log_context
@@ -19,6 +19,7 @@ else:
             module = f"{__name__}.uvicorn"
         else:
             raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+        require_structlog()
         value = getattr(import_module(module), name)
         globals()[name] = value
         return value

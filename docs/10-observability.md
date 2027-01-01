@@ -5,6 +5,10 @@ Trace requests, services and queries with OpenTelemetry. For logs, see
 
 ## Automatic spans
 
+```console
+uv add "fastapi-canon[logging,otel]"
+```
+
 ```python
 from fastapi_canon.integrations.logging import Logging
 from fastapi_canon.integrations.opentelemetry import Telemetry, console

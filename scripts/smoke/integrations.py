@@ -1,6 +1,7 @@
 import asyncio
 import sys
 from collections.abc import AsyncIterator
+from importlib.util import find_spec
 from typing import Annotated
 
 from fastapi import FastAPI, Form, Response, UploadFile
@@ -19,6 +20,7 @@ class UploadSummary(BaseModel):
 
 def _main() -> None:
     selected = set(sys.argv[1:])
+    _logging_check(selected)
     _settings_check(selected)
     if selected == {"fastapi-canon"}:
         _missing_extras_check()
@@ -26,6 +28,28 @@ def _main() -> None:
     _mcp_check(selected)
     if "--uploads" in selected:
         _uploads_check()
+
+
+def _logging_check(selected: set[str]) -> None:
+    from fastapi_canon import Application
+    from fastapi_canon.errors import MissingDependencyError
+    from fastapi_canon.integrations import logging
+
+    if "--logging" in selected:
+        app = Application("smoke", integrations=[logging.Logging()]).build()
+        with TestClient(app) as client:
+            assert client.get("/absent").headers["X-Request-ID"]
+    elif selected == {"fastapi-canon"}:
+        assert find_spec("structlog") is None
+        for name in ("Logging", "log_context", "uvicorn_config", "UvicornConfig"):
+            try:
+                value = getattr(logging, name)
+                if name == "Logging":
+                    value()
+            except MissingDependencyError as error:
+                assert "fastapi-canon[logging]" in str(error)
+            else:
+                raise SystemExit(f"Enabled {name} without the logging extra")
 
 
 def _settings_check(selected: set[str]) -> None:

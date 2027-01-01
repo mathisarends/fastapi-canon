@@ -182,7 +182,7 @@ app = Application(
 
 | Integration | On `Feature` | On `Application` |
 | --- | --- | --- |
-| [Logging](16-logging.md) | | `Logging()` or `AccessLog()` |
+| [Logging](16-logging.md) | | `Logging()` with the `logging` extra or `AccessLog()` without extras |
 | [Database](09-database.md) | `Tables(OrderRow)` | `Database(url=url)` |
 | [Telemetry](10-observability.md) | `Instrumentation(Repository)` | `Telemetry()` |
 | [MCP](12-mcp.md) | `mcp = router.mcp` with `@mcp.tool()` or `McpMount(...)` | `Mcp()` |
