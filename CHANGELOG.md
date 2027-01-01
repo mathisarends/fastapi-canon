@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+When reading [`Feature.lifespan`](docs/05-composition.md#feature-lifespans),
+handle a tuple for lists of hooks alongside a single callable or `None`.
+Keep existing async context managers or remove `@asynccontextmanager` and
+omit `yield` for startup-only functions.
+
 Install `fastapi-canon[logging]` for `Logging()`, `log_context`, `UvicornConfig`
 and `uvicorn_config`. If you relied on Canon to install `structlog` for your
 own code, declare it directly. [HTTP access logs](docs/16-logging.md#request-logging)
@@ -36,6 +41,15 @@ In TypeScript app SDKs, `api.projects.create.problemFrom(error)` now also return
 before you read fields of a declared problem. Rename generated models that collide with
 `InputIssue`, `ValidationProblem` or an operation's `CreateField` and `CreateProblem`.
 
+`routing/pydantic-return-model` accepts subclasses of non-JSON responses such as
+`class CsvResponse(Response)`. Remove `per-file-ignores` entries that only covered
+them, because unused entries fail `check structure`.
+
+`check errors` now follows the gate in
+[`Application(requires=...)`](docs/07-error-checking.md#transports) for HTTP, SSE and MCP
+operations without their own `requires=`. Add each reported exception to the gate, for
+example `@gate(raises=[errors.LOGIN_UNAVAILABLE])`.
+
 ### Added
 
 - TypeScript app SDKs export `ProblemCode` and `IssueCode` as values and types. Use
@@ -45,6 +59,15 @@ before you read fields of a declared problem. Rename generated models that colli
 - Generate [TanStack Query options](docs/27-tanstack-query.md) beside the TypeScript
   SDK with `tanstack-query = true`. `createQueryOptions(api)` returns `queries`,
   `mutations` and `keys` from `@example/api/query`.
+- Set [`reference-roots`](docs/25-structure.md#customize-selected-rules) under
+  `[checks.structure]` to resolve models from shared packages without checking them.
+
+### Fixed
+
+- `routing/pydantic-return-model` names the type it cannot resolve instead of asking
+  for a Pydantic model, and suggests `status_code=204` for handlers that return `None`.
+- `check errors` accepts `requires=public`, so applications with public routes can pass
+  `--require-complete`.
 
 ## 0.56.0 - 2027-01-01
 

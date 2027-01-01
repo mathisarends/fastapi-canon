@@ -27,8 +27,7 @@ from .configuration import (
     logging_context,
     without_routes,
 )
-from .feature import Feature
-from .lifespans import FeatureLifespan
+from .feature import Feature, feature_lifespans
 from .process import Stage
 from .reports import nested_routers
 from .runtime import build_app, new_app, standalone_container
@@ -115,10 +114,8 @@ class WorkerProcess:
         )
         if telemetry is not None and telemetry.worker_service is not None:
             yield partial(_resolved, container, telemetry.worker_service)
-        for feature in self._composition.features:
-            if feature.lifespan is not None:
-                lifespan = FeatureLifespan.declared(feature.name, feature.lifespan)
-                yield partial(lifespan.open, container)
+        for lifespan in feature_lifespans(self._composition.features):
+            yield partial(lifespan.open, container)
         yield partial(self._plan.open, container)
 
 

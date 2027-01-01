@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
+from itertools import chain
 
 from dishka import Provider
 from fastapi import APIRouter
@@ -23,12 +24,13 @@ from .errors import (
     with_feature_errors,
 )
 from .inputs import WebSocket
-from .lifespans import DeclaredLifespan, lifespan_injection
+from .lifespans import DeclaredLifespan, FeatureLifespan
 from .operations import APPLICATION
 from .routers import prepare_connections, router_sessions, shared_socket
 from .settings import (
     SharedWebSocket,
     feature_parts,
+    sequence_items,
     single_line_name,
     unique_instances,
 )
@@ -43,7 +45,7 @@ class Feature:
     _include_webrtc: bool = field(init=False, repr=False, compare=False)
     _declared: Feature | None = field(init=False, repr=False, compare=False)
     raises: tuple[AnyError, ...]
-    lifespan: DeclaredLifespan | None
+    lifespan: DeclaredLifespan | tuple[DeclaredLifespan, ...] | None
 
     def __init__(
         self,
@@ -52,7 +54,7 @@ class Feature:
         routers: Sequence[APIRouter] = (),
         providers: Sequence[Provider | Callable[[], Provider]] = (),
         raises: Sequence[ErrorDeclaration] = (),
-        lifespan: DeclaredLifespan | None = None,
+        lifespan: DeclaredLifespan | Sequence[DeclaredLifespan] | None = None,
         integrations: Sequence[IntegrationPart] = (),
     ) -> None:
         feature_name = _feature_name(name)
@@ -71,9 +73,10 @@ class Feature:
         )
         object.__setattr__(self, "integrations", feature_parts(integrations, owner))
         object.__setattr__(self, "raises", declared)
-        object.__setattr__(
-            self, "lifespan", _validate_lifespan(lifespan, feature_name=feature_name)
-        )
+        hooks = _lifespans(lifespan, feature_name)
+        if lifespan is not None and not callable(lifespan):
+            lifespan = tuple(hook.target for hook in hooks)
+        object.__setattr__(self, "lifespan", lifespan)
         feature_error_registry(
             feature_name, declared_routers, declared, parts=self.all_integrations
         )
@@ -191,6 +194,11 @@ def declared_features(features: Sequence[Feature]) -> tuple[Feature, ...]:
     return declared
 
 
+def feature_lifespans(features: Sequence[Feature]) -> tuple[FeatureLifespan, ...]:
+    groups = (_lifespans(feature.lifespan, feature.name) for feature in features)
+    return tuple(chain.from_iterable(groups))
+
+
 def _protected(feature: Feature, gate: ApplicationGate) -> Feature:
     routers = tuple(map(gate.protect, feature.routers))
     if all(new is old for new, old in zip(routers, feature.routers, strict=True)):
@@ -224,16 +232,21 @@ def _feature_name(name: object) -> str:
     return feature_name
 
 
-def _validate_lifespan(
-    lifespan: DeclaredLifespan | None, *, feature_name: str
-) -> DeclaredLifespan | None:
-    raw_lifespan: object = lifespan
-    if raw_lifespan is not None and not callable(raw_lifespan):
-        msg = f"feature {feature_name!r} lifespan must be callable or None"
-        raise FeatureConfigurationError(msg)
-    if lifespan is not None:
-        lifespan_injection(lifespan, feature_name=feature_name)
-    return lifespan
+def _lifespans(
+    lifespan: DeclaredLifespan | Sequence[DeclaredLifespan] | None, feature_name: str
+) -> tuple[FeatureLifespan, ...]:
+    if lifespan is None:
+        return ()
+    owner = f"feature {feature_name!r} lifespan"
+    hooks = (lifespan,) if callable(lifespan) else sequence_items(lifespan, owner)
+    declared = []
+    for index, hook in enumerate(hooks):
+        raw: object = hook
+        if not callable(raw):
+            raise FeatureConfigurationError(f"{owner}[{index}] must be callable")
+        position = index if len(hooks) > 1 else None
+        declared.append(FeatureLifespan.declared(feature_name, hook, position))
+    return tuple(declared)
 
 
 def unique_provider_sources[SourceT](

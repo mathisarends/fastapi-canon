@@ -138,6 +138,41 @@ def test_routing_checks_typed_json_handlers_without_importing_the_app(
 
 
 @pytest.mark.parametrize(
+    ("references", "status"), [('["lib"]', 0), ("[]", 1), ('["missing"]', 2)]
+)
+def test_reference_roots_resolve_models_without_being_checked(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], references: str, status: int
+) -> None:
+    config = _config(
+        tmp_path, f'select = ["routing", "naming"]\nreference-roots = {references}\n'
+    )
+    (tmp_path / "lib").mkdir()
+    (tmp_path / "lib/shared_models.py").write_text(
+        "from fastapi_canon import Router\n"
+        "from pydantic import BaseModel\n"
+        "class Job(BaseModel): ...\n"
+        "job_router = Router()\n"
+        "@job_router.get('/')\n"
+        "async def read(): ...\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "src/routes.py").write_text(
+        "from fastapi_canon import Router\n"
+        "from shared_models import Job\n"
+        "router = Router()\n"
+        "@router.get('/')\n"
+        "async def get() -> Job: ...\n",
+        encoding="utf-8",
+    )
+    command = ["check", "structure", "--config", str(config), "--fail-on", "note"]
+    assert main(command) == status
+    output = capsys.readouterr()
+    assert "lib/shared_models.py" not in output.out
+    assert ("Checked 1 modules" in output.out) == (status != 2)
+    assert ("Cannot resolve shared_models.Job" in output.out) == (status == 1)
+
+
+@pytest.mark.parametrize(
     ("signature", "status"),
     [
         ("(job_id: int) -> None", 0),

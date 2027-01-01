@@ -96,6 +96,12 @@ Gates, parent routers and operations contribute their `raises=`. The checker ski
 routers, `FastMCP` servers and `FastAPI(dependencies=...)`. Verify [feature errors](02-errors.md)
 for global dependencies in OpenAPI.
 
+```python
+# Checks signed_in for HTTP, SSE and MCP operations without requires=.
+# An operation in several applications is checked with each gate.
+app = Application(features=[auth, projects], requires=signed_in)
+```
+
 Register handlers at module level. Annotate helpers that receive a router:
 
 ```python

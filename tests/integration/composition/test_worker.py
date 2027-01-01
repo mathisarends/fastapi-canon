@@ -161,7 +161,6 @@ async def test_worker_closes_open_hooks_then_providers_on_failed_startup() -> No
             yield "service"
             history.append("closed")
 
-    @asynccontextmanager
     async def first(name: Inject[str]) -> AsyncGenerator[None]:
         history.append(f"opened {name}")
         try:
@@ -169,17 +168,18 @@ async def test_worker_closes_open_hooks_then_providers_on_failed_startup() -> No
         finally:
             history.append("released")
 
-    @asynccontextmanager
-    async def second() -> AsyncGenerator[None]:
-        if history:
-            raise RuntimeError("not ready")
-        yield
+    async def second() -> None:
+        raise RuntimeError("not ready")
+
+    async def third() -> None:
+        pytest.fail("startup must stop at the failing hook")
 
     worker = Worker(
         "runner",
         features=[
-            Feature(name="first", providers=[Services], lifespan=first),
-            Feature(name="second", lifespan=second),
+            Feature(
+                name="queue", providers=[Services], lifespan=[first, second, third]
+            ),
         ],
     )
     with pytest.raises(RuntimeError, match="not ready"):
@@ -250,10 +250,8 @@ async def test_leadership_stops_jobs_before_releasing_the_lock() -> None:
 async def test_all_lifespan_bindings_are_checked_before_startup() -> None:
     started = asyncio.Event()
 
-    @asynccontextmanager
-    async def first() -> AsyncGenerator[None]:
+    async def first() -> None:
         started.set()
-        yield
 
     @asynccontextmanager
     async def second(resource: Inject[Resource]) -> AsyncGenerator[None]:
@@ -261,10 +259,7 @@ async def test_all_lifespan_bindings_are_checked_before_startup() -> None:
 
     worker = Worker(
         "runner",
-        features=[
-            Feature(name="ready", lifespan=first),
-            Feature(name="queue", lifespan=second),
-        ],
+        features=[Feature(name="queue", lifespan=[first, second])],
     )
     with pytest.raises(FeatureConfigurationError, match=r"queue.*Resource.*APP"):
         async with running(worker):

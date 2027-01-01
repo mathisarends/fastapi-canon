@@ -27,13 +27,19 @@ from fastapi_canon.integrations.logging import AccessLog
 
 
 def test_feature_copies_inputs_and_is_frozen() -> None:
+    async def ready() -> None:
+        pass
+
     router = APIRouter()
     routers = [router]
+    hooks = [ready]
 
-    feature = Feature(name="catalog", routers=routers)
+    feature = Feature(name="catalog", routers=routers, lifespan=hooks)
     routers.clear()
+    hooks.clear()
 
     assert feature.routers == (router,)
+    assert feature.lifespan == (ready,)
     with pytest.raises(FrozenInstanceError):
         feature.routers = ()  # type: ignore[misc]  # Frozen value under test.
 

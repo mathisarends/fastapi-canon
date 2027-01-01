@@ -49,6 +49,7 @@ from .configuration import (
     require_enabled_integrations,
 )
 from .credentials import validate_credentials
+from .feature import feature_lifespans
 from .gate_security import validate_gate_security
 from .integration_routes import (
     GateTypes,
@@ -647,13 +648,8 @@ class _CheckComposition:
         return Availability(self.container, self._gate_types.supplied)
 
     def _lifespan_dependencies(self) -> None:
-        lifespans = tuple(
-            (feature.name, feature.lifespan)
-            for feature in self.composition.features
-            if feature.lifespan is not None
-        )
         check_lifespan_dependencies(
-            lifespans,
+            feature_lifespans(self.composition.features),
             self.container,
             external=self._uses_external_container(),
             log=self._log,
@@ -661,7 +657,7 @@ class _CheckComposition:
 
     def _process_lifespans(self) -> None:
         check_process_lifespans(
-            self.composition.features, self.container, log=self._log
+            feature_lifespans(self.composition.features), self.container, log=self._log
         )
 
     def _middleware_dependencies(self) -> None:
