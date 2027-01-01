@@ -34,6 +34,7 @@ class HttpNotificationGateway(NotificationGateway):
         response.raise_for_status()
 
 
+# smelt: ignore[visibility/prefer-private-symbol] -- the cross-service trace test uses it
 def create_tasks_app(
     *,
     database: Database,
@@ -48,6 +49,7 @@ def create_tasks_app(
     return create_app(plan, title="Canon telemetry: tasks")
 
 
+# smelt: ignore[visibility/prefer-private-symbol] -- the cross-service trace test uses it
 def create_notifier_app(*, telemetry: Telemetry) -> FastAPI:
     notifier = Application(
         features=(Feature(name="notifications", routers=(_notifier_router(),)),),
