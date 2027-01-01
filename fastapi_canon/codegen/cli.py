@@ -88,9 +88,9 @@ def main(argv: Sequence[str] | None = None) -> int:  # noqa: C901, PLR0912 -- on
         return _generate_each(args)
     captured = io.StringIO()
     offline = args.offline
+    path = args.configs[0] if args.configs else config_path()
     try:
         with redirect_stdout(captured), redirect_stderr(captured):
-            path = args.configs[0] if args.configs else config_path()
             config = load_config(path)
             if args.app is not None:
                 config = replace(config, app=args.app)

@@ -93,6 +93,8 @@ To alert on unhandled exceptions by level, watch `uvicorn.error` and
 - Fail `check composition` when an operation has no gate with
   [`require-gates = true`](docs/23-checks-and-diagnostics.md#require-access-gates).
   List intentional exceptions under `public-operations` and `public-mcp-operations`.
+- Warn on stderr when `fastapi-canon.toml` is used by default while `pyproject.toml`
+  also has `[tool.fastapi-canon]`. Keep the settings in one file.
 
 ## 0.55.0 - 2026-12-31
 
