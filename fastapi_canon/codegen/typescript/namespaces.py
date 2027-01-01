@@ -1,6 +1,6 @@
 import json
 from collections import defaultdict
-from collections.abc import Iterator
+from collections.abc import Iterator, Set
 from typing import Any
 
 from fastapi_canon.codegen.errors import ClientNameError
@@ -8,10 +8,10 @@ from fastapi_canon.codegen.features import FeaturePath, Features, directory
 from fastapi_canon.codegen.identifiers import schema_name, typescript_fields
 from fastapi_canon.codegen.schema_emitter import typescript_doc
 
-from .layout import BODY_INDENT, WIDTH, Code, call
+from .layout import BODY_INDENT, WIDTH, Argument, Code, call
 from .modules import Module, client_type, import_lines
 from .namespace import Namespace, SessionNamespace
-from .operations import Argument, SdkOperation, input_argument
+from .operations import SdkOperation, input_argument
 
 _IMPORTS = {
     "webrtc": ('import type * as WebRtc from "../transport/webrtc.ts";'),
@@ -123,10 +123,14 @@ def _namespace(path: FeaturePath, methods: Namespace, features: Features) -> str
 
 
 def _model_imports(path: FeaturePath, node: Namespace, features: Features) -> list[str]:
-    references: dict[str, set[str]] = defaultdict(set)
     names: set[str] = set()
     for operation in _local_operations(node):
         names.update(operation.models)
+    return model_imports(path, names, features)
+
+
+def model_imports(path: FeaturePath, names: Set[str], features: Features) -> list[str]:
+    references: dict[str, set[str]] = defaultdict(set)
     for name in sorted(names):
         kind = "events" if name in features.events else "models"
         module = Module(features.owner(name), kind)

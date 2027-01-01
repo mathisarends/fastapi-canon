@@ -24,6 +24,7 @@ New here? Start with the [quickstart](01-quickstart.md).
 
 - [Python and TypeScript SDKs](06-codegen.md)
 - [TypeScript client](26-typescript-client.md)
+- [TanStack Query options](27-tanstack-query.md)
 - [OpenAPI and OpenRPC export](22-contracts.md)
 
 ## Check and ship

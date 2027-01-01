@@ -9,6 +9,7 @@ from .features import feature_files
 from .namespace import namespace
 from .namespaces import namespaces
 from .package import index_module, package_files
+from .query import query_files
 from .runtime import runtime_files
 from .schema import SchemaTypes
 
@@ -44,10 +45,18 @@ def typescript_files(
         features.use(name, features.operations[source][:-1])
     slices = feature_files(features, types, names, transports=transports)
     root = slices.pop("src/index.ts")
+    clients = namespaces(tree, features, client_name=target.client_name)
+    if target.tanstack_query:
+        clients |= query_files(tree, features, client_name=target.client_name)
     return {
         **transports.files,
-        **package_files(target.package_name, features, bindings=bool(target.bindings)),
-        **namespaces(tree, features, client_name=target.client_name),
+        **package_files(
+            target.package_name,
+            features,
+            bindings=bool(target.bindings),
+            query=target.tanstack_query,
+        ),
+        **clients,
         **runtime_files(transports.flags, models, documents, problems=bool(problems)),
         **slices,
         "src/index.ts": index_module(

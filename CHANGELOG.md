@@ -20,6 +20,12 @@ declare the operations on `router.mcp`. Disable background tasks on gated mounts
 With `require-gates = true`, list intentionally open mounts as `"mount:namespace"`
 under `public-mcp-operations`. Allow `mounts` on each MCP endpoint in inspect JSON.
 
+### Added
+
+- Generate [TanStack Query options](docs/27-tanstack-query.md) beside the TypeScript
+  SDK with `tanstack-query = true`. `createQueryOptions(api)` returns `queries`,
+  `mutations` and `keys` from `@example/api/query`.
+
 ## 0.56.0 - 2027-01-01
 
 ### Breaking changes
