@@ -97,7 +97,7 @@ not. `--app` with another target skips this check.
 [checks.composition]
 require-gates = true
 public-operations = ["health.get", "auth.login"]
-public-mcp-operations = ["catalog_search"]
+public-mcp-operations = ["catalog_search", "mount:help"]
 ```
 
 ```text
@@ -112,8 +112,8 @@ Covers every transport, routes added on the app and the routers of configured wo
 Listed operations that have a gate or no longer exist also fail. `Mcp(auth=...)` protects
 all MCP operations. `--app` skips this check unless it selects the only configured target.
 
-FastAPI's own `/docs`, `/redoc` and `/openapi.json`, `add_route()`, mounted apps and
-`McpMount` servers are not operations.
+List public MCP mounts as `mount:namespace`. FastAPI docs, `add_route()` and other ASGI mounts
+are excluded.
 
 ## Findings and coverage
 
@@ -171,7 +171,7 @@ Sessions accept APP and SESSION. Gates and ICE providers also accept REQUEST.
 
 ## MCP dependency checks
 
-Operations and gates accept APP, SESSION and REQUEST. Mounted `FastMCP` servers are skipped.
+Operations and mount gates accept APP, SESSION and REQUEST. Mounted handlers are skipped.
 
 ## Inspect the installed composition
 
@@ -207,7 +207,8 @@ Both raise `OperationLookupError` unless exactly one matches.
 | `feature.operations`, `feature.websocket_operations` | `OperationInfo` for HTTP, and for WebSocket and WebRTC |
 | `feature.providers` | Provider names to compare with `qualified_name(ProjectProvider)` |
 | `feature.mcp_operations` | `McpOperationInfo` with `kind` (`McpKind`), `name`, `gates` |
-| `description.mcp_endpoints` | `McpEndpointInfo` with `path`, `authenticated` |
+| `description.mcp_endpoints` | `McpEndpointInfo` with `path`, `authenticated`, `mounts` |
+| `endpoint.mounts` | `McpMountInfo` with `feature_name`, `namespace`, `gates` |
 
 ### Inspect WebSocket connections
 

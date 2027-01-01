@@ -158,6 +158,7 @@ class IntegrationContext:
     available: Callable[[DependencyKey, Scope], bool] = field(kw_only=True)
     log: CheckLog = field(kw_only=True)
     feature_routers: Parts[APIRouter] = field(default=(), kw_only=True)
+    application_steps: tuple[Any, ...] = field(default=(), kw_only=True)
     application_gates: tuple[str, ...] = field(default=(), kw_only=True)
 
     def report(self, issue: CheckIssue) -> None:

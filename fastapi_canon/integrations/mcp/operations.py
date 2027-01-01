@@ -13,12 +13,14 @@ from fastapi_canon.routing import (
     HttpRouter,
     McpGroup,
     McpOperation,
+    access_steps,
     gate_errors,
     gate_names,
+    gate_steps,
     mcp_groups,
 )
 
-from .components import OperationServer, operation_handler
+from .components import MountGate, OperationServer, operation_handler
 from .options import McpOptions
 from .tool_errors import ArgumentFailures
 
@@ -35,18 +37,23 @@ class OperationSource:
     namespace: str | None
     declaration: str
     operations: tuple[McpOperationInfo, ...] = ()
+    gate: MountGate | None = None
 
 
 def mounted_sources(context: IntegrationContext) -> tuple[OperationSource, ...]:
-    return tuple(
-        OperationSource(
-            feature,
-            mount.server,
-            mount.namespace,
-            f"McpMount(namespace={mount.namespace!r})",
+    sources = []
+    for feature, mount in context.parts:
+        declaration = f"McpMount(namespace={mount.namespace!r})"
+        steps = access_steps(
+            gate_steps(mount.requires), context.application_steps, operation=declaration
         )
-        for feature, mount in context.parts
-    )
+        gate = MountGate(mount.server, steps, declaration) if steps else None
+        sources.append(
+            OperationSource(
+                feature, mount.server, mount.namespace, declaration, gate=gate
+            )
+        )
+    return tuple(sources)
 
 
 def router_sources(

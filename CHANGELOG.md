@@ -11,6 +11,15 @@ and `uvicorn_config`. If you relied on Canon to install `structlog` for your
 own code, declare it directly. [HTTP access logs](docs/16-logging.md#request-logging)
 with `AccessLog()` still work with the base installation.
 
+[`McpMount`](docs/12-mcp.md#ship-a-skill-with-your-tools) inherits
+`Application(requires=...)`. Set `McpMount(requires=public, ...)` to keep a mount
+outside Canon gates. Keep `Mcp(auth=...)` for endpoint authentication.
+Replace argument-dependent gates with request-based gates on the mount, or
+declare the operations on `router.mcp`. Disable background tasks on gated mounts.
+
+With `require-gates = true`, list intentionally open mounts as `"mount:namespace"`
+under `public-mcp-operations`. Allow `mounts` on each MCP endpoint in inspect JSON.
+
 ## 0.56.0 - 2027-01-01
 
 ### Breaking changes

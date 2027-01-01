@@ -9,6 +9,7 @@ from typing import Any, cast
 import pytest
 from fastapi import FastAPI, WebSocket
 from fastapi.testclient import TestClient
+from fastmcp import FastMCP
 from fastmcp.server.auth.providers.jwt import StaticTokenVerifier
 
 from fastapi_canon import (
@@ -18,11 +19,12 @@ from fastapi_canon import (
     Router,
     authenticated,
     inspect_app,
+    public,
 )
 from fastapi_canon.checks import GatePolicy
 from fastapi_canon.cli.gates import check_gates, served_operations
 from fastapi_canon.diagnostics import CheckIssue, CheckReport
-from fastapi_canon.integrations.mcp import Mcp
+from fastapi_canon.integrations.mcp import Mcp, McpMount
 from fastapi_canon.integrations.webrtc import Peer, WebRTC
 
 _ROOT = Path(__file__).resolve().parents[3]
@@ -238,6 +240,23 @@ def test_mcp_operations_need_their_own_entry() -> None:
     assert codes(check(app, mcp=("catalog_search", "catalog_order"))) == [
         "canon.composition.E004"
     ]
+
+
+def test_mount_policy_uses_effective_gates_and_namespace() -> None:
+    feature = Feature(
+        name="catalog",
+        integrations=[
+            McpMount(server=FastMCP("Private"), namespace="private"),
+            McpMount(server=FastMCP("Help"), namespace="help", requires=public),
+        ],
+    )
+    app = Application(
+        features=[feature], integrations=[Mcp()], requires=signed_in
+    ).build(FastAPI())
+
+    [issue] = check(app).issues
+    assert issue.message == "MCP mount 'help' has no gate"
+    assert check(app, mcp=("mount:help",)).issues == ()
 
 
 def test_an_authenticated_endpoint_protects_mcp_operations() -> None:

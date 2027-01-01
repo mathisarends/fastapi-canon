@@ -152,6 +152,7 @@ from fastapi_canon.diagnostics import (
     FeatureInfo,
     McpEndpointInfo,
     McpKind,
+    McpMountInfo,
     McpOperationInfo,
     OperationInfo,
     OperationLookupError,

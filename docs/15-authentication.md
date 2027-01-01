@@ -73,10 +73,11 @@ async def login(credentials: Credentials) -> Token: ...
 | No `requires=` on the operation or a router above | The application's gate |
 | `requires=admin` on the operation or a router above | `admin` alone |
 | `requires=public` on the operation or a router above | Open |
+| [`McpMount`](12-mcp.md#ship-a-skill-with-your-tools) | Application default unless the mount declares `requires=` |
 
 - `public` below a router gate fails.
 - A router's own connection takes the gate at its handshake.
-- Native WebSocket routes and mounts need `Router(requires=public)`.
+- Native WebSocket routes and ASGI mounts need `Router(requires=public)`.
 - Routes on the FastAPI app stay open.
 
 ## Read a cookie or API key

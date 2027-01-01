@@ -497,6 +497,7 @@ class _CheckComposition:
     def _prepare_integration(self, integration: Integration) -> None:
         if self.composition.is_worker:
             self._reject_installer(integration)
+        steps = self.composition.default_steps
         installer = integration.prepare(
             IntegrationContext(
                 app=self.app,
@@ -511,9 +512,8 @@ class _CheckComposition:
                     (feature.name, router)
                     for feature, router in owned_routers(self.composition)
                 ),
-                application_gates=gate_names(
-                    step.dependency for step in self.composition.default_steps
-                ),
+                application_steps=steps,
+                application_gates=gate_names(step.dependency for step in steps),
             )
         )
         if installer is not None:
