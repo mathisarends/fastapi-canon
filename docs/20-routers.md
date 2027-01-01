@@ -111,7 +111,7 @@ See the [example](04-websockets.md#protect-operations).
 
 - Use `requires=`, not `dependencies=`, on a router that joins a connection.
 - Recheck permissions that can change in long-running handlers.
-- Inject services with `Inject[T]`. `Depends` only runs for HTTP and handshakes.
+- Inject services with `Inject[T]`. `Depends` fails in WebSocket handlers.
 
 ## Typed callable endpoints
 

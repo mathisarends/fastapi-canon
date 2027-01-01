@@ -40,6 +40,7 @@ from .access import CallGate, call_gates
 from .dependencies import (
     InjectedParameter,
     injected_parameter,
+    uses_depends,
 )
 from .errors import (
     MethodNotFoundError,
@@ -677,6 +678,12 @@ def _split_parameters(
         except TypeError as error:
             raise ProtocolDefinitionError(str(error)) from error
         if dependency is None:
+            if uses_depends(parameter.default, annotation):
+                raise ProtocolDefinitionError(
+                    f"WebSocket handler {function.__qualname__} parameter "
+                    f"{parameter.name!r} uses Depends, which never runs here. "
+                    "Use Inject[T] for a service or the value of a gate."
+                )
             wire_parameters.append(parameter)
             continue
         if parameter.kind in (

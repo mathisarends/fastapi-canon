@@ -14,10 +14,12 @@ from fastapi_canon import (
     check_app,
     gate,
     inspect_app,
+    public,
 )
 from fastapi_canon.diagnostics import ErrorInfo, McpEndpointInfo, McpOperationInfo
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.mcp import Mcp, McpMount, McpRoutes
+from fastapi_canon.routing import Requirements
 
 
 class Catalog:
@@ -229,6 +231,44 @@ def test_mcp_authentication_factory_clears_the_warning() -> None:
 
 def test_root_router_without_gates_does_not_warn() -> None:
     assert gated(Mcp(), requires=()).check(FastAPI()).issues == ()
+
+
+def test_application_gate_without_mcp_authentication_warns() -> None:
+    application = Application(
+        features=[mounted()], requires=signed_in, integrations=[Mcp()]
+    )
+
+    [issue] = application.check(FastAPI()).issues
+
+    assert (issue.code, issue.severity) == ("canon.mcp.W001", "warning")
+    assert issue.message == (
+        "The application requires signed_in, but the MCP endpoint at /mcp "
+        "has no authentication"
+    )
+    assert issue.feature_names == ("plain",)
+
+
+def mounting(name: str, *, requires: Requirements) -> Feature:
+    mount = McpMount(server=FastMCP(name), namespace=name)
+    router = Router(prefix=f"/{name}", requires=requires)
+    return Feature(name=name, routers=[router], integrations=[mount])
+
+
+def test_feature_router_gates_without_mcp_authentication_warn() -> None:
+    gated_feature = mounting("files", requires=signed_in)
+    open_feature = mounting("help", requires=public)
+    application = Application(
+        features=[gated_feature, open_feature], integrations=[Mcp()]
+    )
+
+    [issue] = application.check(FastAPI()).issues
+
+    assert (issue.code, issue.severity) == ("canon.mcp.W001", "warning")
+    assert issue.message == (
+        "A router of feature 'files' requires signed_in, but the MCP endpoint "
+        "at /mcp has no authentication"
+    )
+    assert issue.feature_names == ("files",)
 
 
 @gate()

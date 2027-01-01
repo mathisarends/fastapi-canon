@@ -2,7 +2,17 @@ import inspect
 from collections.abc import AsyncGenerator, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
-from typing import Any, Protocol, TypeAliasType, cast, get_origin
+from typing import (
+    Annotated,
+    Any,
+    Protocol,
+    TypeAliasType,
+    cast,
+    get_args,
+    get_origin,
+)
+
+from fastapi.params import Depends
 
 from fastapi_canon.errors import ContainerUnavailableError
 from fastapi_canon.routing import (
@@ -114,6 +124,19 @@ def injected_parameter(
             f"Injected parameter {name!r} must name a concrete dependency type"
         )
     return InjectedParameter(name=name, dependency=cast(type[Any], dependency))
+
+
+def uses_depends(default: object, annotation: Any) -> bool:
+    return any(isinstance(item, Depends) for item in (default, *_metadata(annotation)))
+
+
+def _metadata(annotation: Any) -> tuple[object, ...]:
+    while isinstance(annotation, TypeAliasType):
+        annotation = annotation.__value__
+    if get_origin(annotation) is not Annotated:
+        return ()
+    declared, *metadata = get_args(annotation)
+    return (*metadata, *_metadata(declared))
 
 
 def _concrete_dependency(dependency: Any) -> bool:

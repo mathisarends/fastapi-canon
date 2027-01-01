@@ -1,7 +1,8 @@
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Annotated, Any
 
 import pytest
+from fastapi import Depends
 from pydantic import BaseModel
 
 from fastapi_canon import Router
@@ -12,6 +13,13 @@ from tests.fixtures.websocket_calls import group_of
 
 class Greeting(BaseModel):
     text: str
+
+
+def current_user() -> int:
+    return 1
+
+
+type CurrentUser = Annotated[int, Depends(current_user)]
 
 
 def _request(method: str, params: dict[str, Any]) -> dict[str, Any]:
@@ -83,3 +91,30 @@ def test_parameters_must_be_passable_by_name() -> None:
 
     with pytest.raises(ProtocolDefinitionError, match="passable by name"):
         group_of(router).freeze()
+
+
+def test_methods_reject_depends_instead_of_asking_the_client() -> None:
+    annotated = Router(namespace="annotated")
+    default = Router(namespace="default")
+
+    @annotated.ws.method()
+    async def whoami(user: CurrentUser) -> int:
+        return user
+
+    @default.ws.method()
+    async def me(user: int = Depends(current_user)) -> int:
+        return user
+
+    for router in (annotated, default):
+        with pytest.raises(ProtocolDefinitionError, match="'user' uses Depends"):
+            group_of(router).freeze()
+
+
+def test_message_streams_reject_depends_instead_of_asking_the_client() -> None:
+    router = Router(namespace="counter")
+
+    async def count(user: Annotated[int, Depends(current_user)]) -> AsyncIterator[int]:
+        yield user
+
+    with pytest.raises(ProtocolDefinitionError, match="'user' uses Depends"):
+        router.ws.stream()(count)

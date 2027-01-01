@@ -96,6 +96,19 @@ It also runs the `[checks.errors]` section. Remove `args` and set options such a
 `require-complete = true` in the [configuration](docs/25-structure.md#run-at-commit-time).
 Only `--config` is still accepted.
 
+Replace `Depends` in the parameters of `@router.ws.method()`, `@router.ws.stream()` and
+typed `@router.socket()` handlers. It never ran, and clients could send the value
+themselves. These handlers are now rejected. Return the value from a gate instead:
+
+```python
+@tasks.ws.method(requires=signed_in)
+async def count(user: Inject[CurrentUser]) -> int: ...
+```
+
+`canon.mcp.W001` now also reports `McpMount` servers that bypass `requires=` on the
+application or on a router of the same feature. Pass `Mcp(auth=...)` if you run
+`check composition --fail-on warning`.
+
 ### Added
 
 - Check raised errors [at commit time](docs/25-structure.md#run-at-commit-time). The

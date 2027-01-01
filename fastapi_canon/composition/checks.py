@@ -30,6 +30,7 @@ from fastapi_canon.integrations.base import (
     IntegrationContext,
     IntegrationError,
 )
+from fastapi_canon.routing import gate_names
 
 from .bindings import (
     ENDPOINT_DEPENDENCIES,
@@ -509,6 +510,9 @@ class _CheckComposition:
                 feature_routers=tuple(
                     (feature.name, router)
                     for feature, router in owned_routers(self.composition)
+                ),
+                application_gates=gate_names(
+                    step.dependency for step in self.composition.default_steps
                 ),
             )
         )

@@ -427,14 +427,13 @@ _EXPLANATIONS = {
     ),
     "canon.mcp.W001": _Explanation(
         (
-            "The root router declares gates, but a feature mounts an MCP server that "
-            "they do not protect and the MCP endpoint has no authentication."
+            "The application, the root router or a router of the mounting feature "
+            "declares gates, but they do not protect the mounted MCP server and the "
+            "MCP endpoint has no authentication."
         ),
         (
-            "Application(router_factory=lambda: Router(requires=signed_in), "
-            "integrations=[Mcp()]) serves the tools of "
-            "Feature(integrations=[McpMount(...)]) "
-            "without a login."
+            "Application(requires=signed_in, integrations=[Mcp()]) serves the tools "
+            "of Feature(integrations=[McpMount(...)]) without a login."
         ),
         (
             "Declare the tools with @router.mcp.tool() so the gates run, or pass "
