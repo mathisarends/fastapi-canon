@@ -71,7 +71,8 @@ def updates(core, runtime):
             method="update",
             connection="a",
             payload_adapter=TypeAdapter(dict[str, int]),
-        )
+        ),
+        on_reopen=lambda: None,
     )
 
 
@@ -263,9 +264,10 @@ async def test_stream_overflow_fails_by_default_and_preserves_other_consumers(
     [
         pytest.param({"complete": True}, id="complete"),
         pytest.param({"error": {}}, id="error"),
+        pytest.param({"payload": 1, "cursor": "a"}, id="replayable"),
     ],
 )
-async def test_lossy_transport_never_discards_terminal_messages(
+async def test_lossy_transport_preserves_terminal_and_replayable_messages(
     websocket_runtime, terminal
 ):
     socket = ControlledSocket()

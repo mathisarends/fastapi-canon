@@ -37,10 +37,16 @@ from fastapi_canon.error.catalog import app_registry, internal_problem, problem_
 from fastapi_canon.error.openapi import inherited_contract
 from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.errors import ConfigurationError, ResponseConfigurationError
-from fastapi_canon.routing import NativeAPIRouteKwargs
+from fastapi_canon.routing import (
+    NativeAPIRouteKwargs,
+    Resumable,
+    Resume,
+    injected_dependency,
+    resume_parameter,
+)
 from fastapi_canon.traversal import iter_contract_routes
 
-from .events import Event
+from .events import Event, read_resume
 
 logger = logging.getLogger(__name__)
 
@@ -86,11 +92,21 @@ def stream_endpoint(  # noqa: C901, PLR0915 -- follows one stream from start to 
     endpoint: Callable[..., Any],
     registry: ErrorRegistry | None,
     errors: Sequence[AnyError],
-) -> tuple[Callable[..., Any], bool]:
-    item_type, envelope = _event_type(endpoint)
+) -> tuple[Callable[..., Any], str | None]:
+    item_type, profile = _event_type(endpoint)
     hints = get_type_hints(endpoint, include_extras=True)
     adapter = TypeAdapter(item_type)
     signature = inspect.signature(endpoint)
+    resume = resume_parameter(
+        tuple(
+            name
+            for name in signature.parameters
+            if injected_dependency(hints.get(name)) is Resume
+        ),
+        resumable=profile == "resume",
+    )
+    if resume is not None:
+        hints[resume] = Annotated[Resume, Depends(read_resume)]
     request_hints = get_type_hints(endpoint)
     existing_request = next(
         (
@@ -131,7 +147,7 @@ def stream_endpoint(  # noqa: C901, PLR0915 -- follows one stream from start to 
         try:
             async with aclosing(iterator):
                 async for item in iterator:
-                    yield _frame(item, adapter, envelope=envelope)
+                    yield _frame(item, adapter, profile=profile)
         except Exception as exc:  # pylint: disable=broad-exception-caught  # generator boundary
             declared = catalog.resolve(exc)
             effective_errors = (*errors, *_inherited_stream_errors(request))
@@ -198,7 +214,7 @@ def stream_endpoint(  # noqa: C901, PLR0915 -- follows one stream from start to 
     wrapped.__dict__["__canon_declared_endpoint__"] = getattr(
         endpoint, "__canon_declared_endpoint__", endpoint
     )
-    return wrapped, envelope
+    return wrapped, profile
 
 
 async def stream_cleanup() -> AsyncGenerator[AsyncExitStack]:
@@ -206,8 +222,17 @@ async def stream_cleanup() -> AsyncGenerator[AsyncExitStack]:
         yield stack
 
 
-def _frame(item: Any, adapter: TypeAdapter[Any], *, envelope: bool) -> ServerSentEvent:
-    if isinstance(item, ServerSentEvent):
+def _frame(
+    item: Any, adapter: TypeAdapter[Any], *, profile: str | None
+) -> ServerSentEvent:
+    if profile == "resume":
+        if not isinstance(item, Resumable):
+            raise ConfigurationError(
+                "A Resumable[T] stream must yield Resumable instances"
+            )
+        entry = cast(Resumable[Any], item)
+        frame, payload = ServerSentEvent(id=entry.cursor), entry.data
+    elif isinstance(item, ServerSentEvent):
         if item.raw_data is not None or (
             item.comment is not None and item.data is None
         ):
@@ -215,7 +240,7 @@ def _frame(item: Any, adapter: TypeAdapter[Any], *, envelope: bool) -> ServerSen
                 "Canon event streams require typed JSON business events"
             )
         frame, payload = item, item.data
-    elif envelope:
+    elif profile == "envelope":
         if not isinstance(item, Event):
             raise ConfigurationError("An Event[T] stream must yield Event instances")
         typed = cast(Event[Any], item)
@@ -303,7 +328,7 @@ def _method_operation(
     return operation
 
 
-def _event_type(endpoint: Callable[..., Any]) -> tuple[Any, bool]:
+def _event_type(endpoint: Callable[..., Any]) -> tuple[Any, str | None]:
     try:
         annotation = get_type_hints(endpoint, include_extras=True).get("return")
     except (NameError, TypeError) as exc:
@@ -326,8 +351,8 @@ def _event_type(endpoint: Callable[..., Any]) -> tuple[Any, bool]:
         )
     item = _payload_type(args[0])
     declared = _unwrapped(item)
-    envelope = get_origin(declared) is Event
-    if envelope:
+    profile = {Event: "envelope", Resumable: "resume"}.get(get_origin(declared))
+    if profile:
         (item,) = get_args(declared)
     if _has_any(item) or _unwrapped(item) is ServerSentEvent or _contains_event(item):
         raise ConfigurationError(
@@ -340,12 +365,12 @@ def _event_type(endpoint: Callable[..., Any]) -> tuple[Any, bool]:
         raise ConfigurationError(
             f"Unsupported event stream item type: {item!r}"
         ) from exc
-    return item, envelope
+    return item, profile
 
 
 def _contains_event(item: Any) -> bool:
     item = _unwrapped(item)
-    if item is Event or get_origin(item) is Event:
+    if item in (Event, Resumable) or get_origin(item) in (Event, Resumable):
         return True
     return get_origin(item) in (Union, UnionType) and any(
         _contains_event(member) for member in get_args(item)

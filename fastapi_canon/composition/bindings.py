@@ -23,6 +23,7 @@ from fastapi_canon.diagnostics import (
 from fastapi_canon.integrations.base import EXTERNAL_CONTAINER, CheckLog
 from fastapi_canon.integrations.dishka import dependency_available
 from fastapi_canon.routing import (
+    Resume,
     injected_resolver_dependency,
     route_provenance,
     supplied_types,
@@ -295,7 +296,7 @@ def _check_endpoints(
         if custom and not injected:
             endpoint = unwrap(endpoint)
         try:
-            dependencies = endpoint_dependencies(endpoint) if custom or injected else ()
+            dependencies = _services(endpoint, route) if custom or injected else ()
         except Exception as error:  # noqa: BLE001 -- user endpoint wrappers may fail during inspection
             if custom:
                 reason = (
@@ -368,3 +369,11 @@ def _check_endpoints(
                 )
             )
         log.record(CheckResult(name, "failed" if missing else "passed"))
+
+
+def _services(endpoint: Any, route: HttpRoute) -> tuple[DependencyKey, ...]:
+    keys = endpoint_dependencies(endpoint)
+    profile = (route.openapi_extra or {}).get("x-canon-stream")
+    if profile and profile.get("resume"):
+        return tuple(key for key in keys if key.type_hint is not Resume)
+    return keys

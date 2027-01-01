@@ -64,6 +64,7 @@ class WebSocketTransport:
         self._stream_messages: asyncio.Queue[object] = asyncio.Queue(stream_queue_size)
         self._stream_overflow = stream_overflow
         self._stream_listener = False
+        self._stream_terminal: object | None = None
         self._on_stream_overflow = on_stream_overflow
         self._overflow_callback_failed = False
         self._dropped_stream_messages = 0
@@ -279,7 +280,10 @@ class WebSocketTransport:
     async def stream_messages(self) -> AsyncIterator[JsonObject]:
         self._stream_listener = True
         while True:
-            item = await self._stream_messages.get()
+            if self._stream_messages.empty() and self._stream_terminal is not None:
+                item = self._stream_terminal
+            else:
+                item = await self._stream_messages.get()
             if item is _STREAM_ENDED:
                 return
             if isinstance(item, BaseException):
@@ -485,6 +489,6 @@ class WebSocketTransport:
         self._sent.clear()
 
     def _finish_stream_messages(self, failure: BaseException | None) -> None:
-        if self._stream_messages.full():
-            self._stream_messages.get_nowait()
-        self._stream_messages.put_nowait(failure or _STREAM_ENDED)
+        self._stream_terminal = failure or _STREAM_ENDED
+        if self._stream_messages.empty():
+            self._stream_messages.put_nowait(self._stream_terminal)

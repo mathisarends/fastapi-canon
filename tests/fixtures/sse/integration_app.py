@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, FastAPI, Header, Query
 from fastapi.sse import EventSourceResponse
 from pydantic import BaseModel
 
-from fastapi_canon import Application, ErrorOptions
+from fastapi_canon import Application, ErrorOptions, Inject, Resumable, Resume, Router
 from tests.fixtures.sse.agent_runs import router as runs_router
 from tests.fixtures.sse.models_app import router as models_router, updates
 
@@ -81,10 +81,22 @@ async def required_nullable_parameters(
     yield Tick(n=(limit or 0) + (x_limit or 0))
 
 
+runs = Router(namespace="recorded")
+
+
+@runs.sse.get("/recorded")
+async def log(resume: Inject[Resume]) -> AsyncIterator[Resumable[Tick]]:
+    entries = ("one", "two", "three", "four", "five")
+    start = entries.index(resume.after) + 1 if resume.after else 0
+    for index, cursor in enumerate(entries[start:], start + 1):
+        yield Resumable(Tick(n=index), cursor)
+
+
 parent = APIRouter(prefix="/compat")
 parent.include_router(router)
 app = FastAPI()
 app.include_router(parent)
+app.include_router(runs)
 app.include_router(runs_router)
 app.include_router(models_router)
 app.include_router(updates)

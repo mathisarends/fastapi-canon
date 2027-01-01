@@ -294,6 +294,7 @@ class MessageStreamDecl:
     errors: tuple[ErrorDecl, ...] = ()
     accepts_extra_params: bool = False
     session: str | None = None
+    resumable: bool = False
 
 
 @dataclass(frozen=True, slots=True)

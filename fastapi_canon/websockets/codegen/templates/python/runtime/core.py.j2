@@ -231,6 +231,10 @@ class _AttemptFailure(Exception):
         self.retryable = retryable
 
 
+def _valid_cursor(value: object) -> bool:
+    return isinstance(value, str) and bool(value) and all("!" <= c <= "~" for c in value)
+
+
 class _StreamAck(BaseModel):
     stream_id: str = Field(alias="streamId")
 
@@ -662,9 +666,10 @@ class WebSocketClientCore:
         *,
         params: BaseModel | None = None,
         on_reopen: Callable[[], Awaitable[None] | None] | None = None,
+        resume: bool | str = False,
     ) -> WebSocketStream[PayloadT]:
         stream: WebSocketStream[PayloadT] = WebSocketStream(
-            self._stream_values(route, params, on_reopen),
+            self._stream_values(route, params, on_reopen, resume),
             on_open=lambda: self._message_streams.add(stream),
             on_close=lambda: self._message_streams.discard(stream),
         )
@@ -675,7 +680,14 @@ class WebSocketClientCore:
         route: WebSocketStreamInfo[PayloadT],
         params: BaseModel | None,
         on_reopen: Callable[[], Awaitable[None] | None] | None,
+        resume: bool | str,
     ) -> AsyncGenerator[object, None]:
+        cursor = resume if isinstance(resume, str) else None
+        if resume is not False:
+            if not route.resumable or on_reopen is not None:
+                raise ValueError("Resume requires a resumable stream without on_reopen")
+            if cursor is not None and not _valid_cursor(cursor):
+                raise ValueError("Invalid resume cursor")
         payload = (
             None
             if params is None
@@ -709,6 +721,7 @@ class WebSocketClientCore:
             if hub.task is None:
                 hub.task = asyncio.create_task(self._pump_stream_messages(hub))
             subscription_id: str | None = None
+            recoverable = True
             try:
                 result = await self._request_attempt(
                     WebSocketRouteInfo(
@@ -716,11 +729,12 @@ class WebSocketClientCore:
                         connection=route.connection,
                         result_adapter=TypeAdapter(_StreamAck),
                     ),
-                    payload,
+                    payload if cursor is None else {**(payload or {}), "x-canon-after": cursor},
                     1,
                     str(uuid4()),
                     transport,
                 )
+                recoverable = False
                 subscription_id = result.stream_id
                 subscriber.stream_id = subscription_id
                 early = hub.early.pop((route.method, result.stream_id), None)
@@ -741,6 +755,7 @@ class WebSocketClientCore:
                     if refreshing is not None:
                         await refreshing
                 while True:
+                    recoverable = True
                     item = await subscriber.next()
                     if self._closed:
                         return
@@ -754,6 +769,7 @@ class WebSocketClientCore:
                         raise WebSocketTransportError(
                             "The message stream failed"
                         ) from item
+                    recoverable = False
                     assert isinstance(item, dict)
                     values = item.get("params")
                     if (
@@ -791,7 +807,13 @@ class WebSocketClientCore:
                     if "payload" not in values:
                         raise WebSocketTransportError("Stream message has no payload")
                     try:
-                        yield route.payload_adapter.validate_python(values["payload"])
+                        decoded = route.payload_adapter.validate_python(values["payload"])
+                        if resume is not False:
+                            position = values.get("cursor")
+                            if not isinstance(position, str) or not _valid_cursor(position):
+                                raise WebSocketTransportError("Missing or invalid stream cursor")
+                            cursor = position
+                        yield decoded
                     except ValidationError as error:
                         raise WebSocketStreamValidationError(
                             route.method, error
@@ -804,7 +826,10 @@ class WebSocketClientCore:
                     raise
                 closed = getattr(transport, "closed", None)
                 if not (
-                    getattr(self._source, "reconnect", False)
+                    recoverable
+                    and (resume is not False or on_reopen is not None)
+                    and isinstance(error, WebSocketTransportError)
+                    and getattr(self._source, "reconnect", False)
                     and not self._closed
                     and isinstance(closed, asyncio.Future)
                     and closed.done()

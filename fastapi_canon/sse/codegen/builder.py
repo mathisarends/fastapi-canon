@@ -230,13 +230,7 @@ def build_ir(  # noqa: C901, PLR0912, PLR0915 -- one branch per operation form
             problem_bindings: list[tuple[str, Type]] = []
             profile = raw.get("x-canon-stream")
             if profile is not None:
-                if (
-                    profile.get("version") != 1
-                    or not isinstance(profile.get("envelope", False), bool)
-                    or profile.get("problemEvent") != "canon.problem"
-                    or profile.get("completeEvent") != "canon.complete"
-                ):
-                    raise ContractError("Unsupported Canon event stream profile")
+                _validate_profile(profile, method)
                 for problem in profile.get("problems", []):
                     type_uri = problem_uri(resolve_ref(document, problem))
                     if type_uri is None:
@@ -263,6 +257,7 @@ def build_ir(  # noqa: C901, PLR0912, PLR0915 -- one branch per operation form
                     tuple(problem_bindings),
                     tuple(http_problems.items()),
                     envelope=bool(profile and profile.get("envelope")),
+                    resumable=bool(profile and profile.get("resume")),
                 )
             )
     for keys, name in names:
@@ -335,3 +330,17 @@ def _parameter_type(
             )
         case _:
             return False
+
+
+def _validate_profile(profile: Document, method: str) -> None:
+    if (
+        profile.get("version") != 1
+        or not isinstance(profile.get("envelope", False), bool)
+        or profile.get("problemEvent") != "canon.problem"
+        or profile.get("completeEvent") != "canon.complete"
+    ):
+        raise ContractError("Unsupported Canon event stream profile")
+    resume = profile.get("resume", False)
+    incompatible = method != "get" or profile.get("envelope")
+    if not isinstance(resume, bool) or (resume and incompatible):
+        raise ContractError("Unsupported Canon resume profile")

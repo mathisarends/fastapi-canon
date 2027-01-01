@@ -165,18 +165,19 @@ class Router(WebRTCRouter):
         registry = self.error_registry
 
         def decorate(endpoint: CallableT) -> CallableT:
-            source = (
-                inject_endpoint(endpoint)
-                if issubclass(self.route_class, InjectedRoute)
-                else endpoint
-            )
-            streamed, envelope = stream_endpoint(source, registry, errors)
+            streamed, profile = stream_endpoint(endpoint, registry, errors)
+            if issubclass(self.route_class, InjectedRoute):
+                streamed = inject_endpoint(streamed)
+            if profile == "resume" and any(
+                op.get("methods") != ["GET"] for op in operations
+            ):
+                raise ConfigurationError("Resumable SSE streams require GET")
             for operation in operations:
-                if envelope:
+                if profile:
                     extra = dict(operation.get("openapi_extra") or {})
                     extra["x-canon-stream"] = {
                         **extra["x-canon-stream"],
-                        "envelope": True,
+                        profile: True,
                     }
                     operation = {**operation, "openapi_extra": extra}
                 super(Router, self).api_route(

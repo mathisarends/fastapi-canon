@@ -7,7 +7,7 @@ from fastapi import FastAPI
 from fastapi.sse import ServerSentEvent
 from fastapi.testclient import TestClient
 
-from fastapi_canon import Application, Event, Router
+from fastapi_canon import Application, Event, Inject, Resumable, Resume, Router
 from fastapi_canon.codegen.openapi import ContractError, export_schema
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.sse.codegen import build_ir
@@ -155,3 +155,44 @@ def test_alias_and_raw_frames_share_the_declared_business_schema() -> None:
         assert application.openapi()["paths"]["/events"]["get"]["x-canon-stream"][
             "envelope"
         ]
+
+
+def test_resume_requires_a_paired_declaration_and_a_read() -> None:
+    router = Router()
+
+    async def missing() -> AsyncIterator[Resumable[DoneEvent]]:
+        yield Resumable(DoneEvent(type="done", count=1), "one")
+
+    async def submit(resume: Inject[Resume]) -> AsyncIterator[Resumable[DoneEvent]]:
+        yield Resumable(DoneEvent(type="done", count=1), "one")
+
+    with pytest.raises(ConfigurationError, match="Inject"):
+        router.sse.get("/events")(missing)
+    with pytest.raises(ConfigurationError, match="Inject"):
+        router.ws.stream()(missing)
+    with pytest.raises(ConfigurationError, match="GET"):
+        router.sse.post("/submit")(submit)
+
+
+def test_resume_cursor_contract_and_input_validation() -> None:
+    router = Router()
+
+    @router.sse.get("/entries")
+    async def entries(resume: Inject[Resume]) -> AsyncIterator[Resumable[DoneEvent]]:
+        yield Resumable(DoneEvent(type="done", count=1), resume.after or "one")
+
+    application = FastAPI()
+    application.include_router(router)
+    Application().build(application)
+    document = export_schema(application)
+    operation = document["paths"]["/entries"]["get"]
+    profile = operation["x-canon-stream"]
+    assert profile["resume"] is True
+    assert profile["businessItemSchema"]["required"] == ["data", "id"]
+    assert build_ir(document).operations[0].resumable
+    with TestClient(application) as client:
+        assert client.get("/entries", headers={"Last-Event-ID": ""}).status_code == 422
+        result = client.get("/entries", headers={"Last-Event-ID": "shard:7/+=="})
+        assert "id: shard:7/+==" in result.text
+    with pytest.raises(ConfigurationError, match="cursor"):
+        Resumable("invalid", "a\nb")

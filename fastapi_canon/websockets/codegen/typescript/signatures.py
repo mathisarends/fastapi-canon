@@ -76,14 +76,19 @@ def call_signature(
         options = "options?: WebSocketRequestOptions"
         result = "void" if is_null(op.result) else ts_type(op.result, model_name)
         return MethodSignature(params, options, f"Promise<{result}>")
+    fields = (
+        (*_STREAM_OPTIONS, "readonly resume?: boolean | string")
+        if op.resumable
+        else _STREAM_OPTIONS
+    )
     result = f"WebSocketStream<{ts_type(op.payload, model_name)}>"
     return MethodSignature(
         params,
-        f"options?: {{ {'; '.join(_STREAM_OPTIONS)} }}",
+        f"options?: {{ {'; '.join(fields)} }}",
         f"Promise<{result}>",
         wrapped_options=(
             "options?: {",
-            *(f"  {field};" for field in _STREAM_OPTIONS),
+            *(f"  {field};" for field in fields),
             "}",
         ),
     )

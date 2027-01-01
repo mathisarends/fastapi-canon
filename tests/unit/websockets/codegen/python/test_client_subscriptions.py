@@ -8,7 +8,7 @@ from typing import Annotated, Any, Literal, get_args, get_type_hints
 import pytest
 from pydantic import Field
 
-from fastapi_canon import Error, Router
+from fastapi_canon import Error, Inject, Resumable, Resume, Router
 from fastapi_canon.testing import InMemorySocketFactory
 from fastapi_canon.websockets.codegen import PythonClientOptions
 from fastapi_canon.websockets.definition import ServiceDefinition
@@ -303,3 +303,85 @@ async def test_completed_subscription_does_not_report_a_reopen(tmp_path: Path) -
             sockets[0].notify(complete=True)
             assert [event async for event in stream] == []
     assert not reopened.is_set()
+
+
+async def test_disconnect_does_not_repeat_an_ordinary_open(tmp_path: Path) -> None:
+    async with (
+        _reconnecting_client(tmp_path) as (client, sockets),
+        client.session.events(session_id="abc") as stream,
+    ):
+        assert (await anext(stream)).value == "1"
+        sockets[0].frames.put_nowait(ConnectionResetError("dropped"))
+        with pytest.raises(Exception, match="WebSocket connection lost") as caught:
+            await anext(stream)
+        assert getattr(caught.value, "code", None) == "connection_lost"
+        assert sum(s.methods.count("session.events.open") for s in sockets) == 1
+
+
+async def test_resume_two_logs_with_independent_positions(tmp_path: Path) -> None:
+    router = Router(namespace="session")
+    recorded = ["one", "two", "three", "four"]
+    opened: list[tuple[str, str | None]] = []
+    buffered = asyncio.Event()
+
+    expired = Error(error=LookupError, status=410, code="cursor_expired")
+
+    @router.ws.stream(raises=[expired])
+    async def log(
+        key: str, resume: Inject[Resume]
+    ) -> AsyncIterator[Resumable[SessionEvent]]:
+        opened.append((key, resume.after))
+        if resume.after == "expired":
+            raise LookupError
+        start = recorded.index(resume.after) + 1 if resume.after else 0
+        for cursor in recorded[start:]:
+            yield Resumable(SessionEvent(value=key + cursor), cursor)
+            if key == "b" and cursor == "two":
+                break
+        if "five" not in recorded:
+            if key == "a":
+                buffered.set()
+            await asyncio.Event().wait()
+
+    service = ServiceDefinition()
+    service.socket("/ws", groups=[group_of(router)])
+    package = "recorded_client"
+    document = contract_of(
+        service, title="Session", base_url="ws://localhost"
+    ).to_openrpc()
+    assert document["x-canon-streams"][0]["reconnect"]["optIn"] == "resume"
+    write_python_runtime(
+        document,
+        tmp_path / package,
+        PythonClientOptions(package=package, client_name="SessionClient"),
+    )
+    with imported_package(tmp_path, package) as sdk:
+        async with (
+            asyncio.timeout(10),
+            InMemorySocketFactory(app_for(service)) as factory,
+            sdk.SessionClient.connect(
+                socket_factory=factory,
+                reconnect=True,
+                reconnect_initial_delay_seconds=0.001,
+            ) as client,
+            client.session.log(key="a", resume=True) as left,
+            client.session.log(key="b", resume="one") as right,
+        ):
+            assert [(await anext(left)).value for _ in range(3)] == [
+                "aone",
+                "atwo",
+                "athree",
+            ]
+            assert (await anext(right)).value == "btwo"
+            await buffered.wait()
+            await factory.sockets[0].client_disconnect(1012, "restart")
+            recorded.append("five")
+            assert [item.value async for item in left] == ["afour", "afive"]
+            assert [item.value async for item in right] == ["bthree", "bfour", "bfive"]
+            assert opened[:2] == [("a", None), ("b", "one")]
+            assert opened[2] in (("a", "three"), ("a", "four"))
+            assert opened[3] == ("b", "two")
+            assert factory.attempts == 2
+            with pytest.raises(sdk.CursorExpiredError):
+                await anext(client.session.log(key="a", resume="expired"))
+            assert opened.count(("a", "expired")) == 1

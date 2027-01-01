@@ -325,3 +325,29 @@ def test_current_generated_typescript_client_streaming_and_cleanup(
 @pytest.fixture(params=["httpx", "httpx2"])
 def python_backend(request):
     return importlib.import_module(request.param)
+
+
+async def test_resume_recorded_log(server, current_clients, python_backend):
+    root, python = current_clients
+    attempts = []
+
+    async def interrupt(response):
+        attempts.append(response.request.headers.get("Last-Event-ID"))
+        if len(attempts) == 1:
+            raw = b"".join([chunk async for chunk in response.stream])
+            await response.stream.aclose()
+            response.stream = python_backend.ByteStream(raw.split(b'data: {"n":5}')[0])
+
+    name = python_backend.__name__
+    with load_package(root / f"resume_{name}", python[name]) as sdk:
+        async with (
+            python_backend.AsyncClient(
+                trust_env=False, event_hooks={"response": [interrupt]}
+            ) as http,
+            sdk.Client(server, http_client=http) as client,
+        ):
+            log = client.recorded.log(resume=True)
+            assert [entry.n async for entry in log] == [1, 2, 3, 4, 5]
+            assert attempts == [None, "four"]
+            snapshot = client.recorded.log(resume="three")
+            assert [entry.n async for entry in snapshot] == [4, 5]

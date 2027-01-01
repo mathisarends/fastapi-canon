@@ -50,6 +50,9 @@ def compile_stream_contract(
             raise ErrorConfigurationError(
                 "Canon event streams require a typed SSE item schema"
             )
+        if profile.get("resume"):
+            business["required"] = ["data", "id"]
+            business["properties"]["id"] = {"type": "string", "pattern": "^[!-~]+$"}
         profile["businessItemSchema"] = copy.deepcopy(business)
         business.setdefault("properties", {}).setdefault("event", {}).update(
             {"not": {"pattern": "^canon\\."}}

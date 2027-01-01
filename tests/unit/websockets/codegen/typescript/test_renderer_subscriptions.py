@@ -8,7 +8,7 @@ from typing import Annotated, Literal
 import pytest
 from pydantic import Field
 
-from fastapi_canon import Error, Router
+from fastapi_canon import Error, Inject, Resumable, Resume, Router
 from fastapi_canon.websockets.codegen import TypeScriptClientOptions
 from fastapi_canon.websockets.definition import ServiceDefinition
 from tests.fixtures.contracts import contract_of
@@ -49,6 +49,10 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
     @router.ws.stream(raises=[SESSION_MISSING])
     async def events(params: SessionParams) -> AsyncIterator[SessionEvent]:
         yield SessionEvent(value=params.session_id)
+
+    @router.ws.stream()
+    async def log(resume: Inject[Resume]) -> AsyncIterator[Resumable[SessionEvent]]:
+        yield Resumable(SessionEvent(value="next"), "next")
 
     service = ServiceDefinition()
     service.socket("/ws", groups=[group_of(router)])
@@ -194,7 +198,23 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
                     result: request.method.endsWith(".open")
                       ? { streamId: "1" } : null,
                   }) });
-                  if (request.method.endsWith(".open")) {
+                  if (request.method === "session.log.open") {
+                    const after = JSON.parse(raw).params?.["x-canon-after"];
+                    const entries = ["one", "two", "three", "four", "five"];
+                    if (this.generation === 4 && !["three", "four"].includes(after))
+                      throw new Error("expected last delivered cursor, got " + after);
+                    const start = after ? entries.indexOf(after) + 1 : 0;
+                    for (const cursor of entries.slice(start, this.generation === 3 ? 4 : 5)) {
+                      this.#emit("message", { data: JSON.stringify({
+                        jsonrpc: "2.0", method: "session.log",
+                        params: { streamId: "1", payload: { value: cursor }, cursor },
+                      }) });
+                    }
+                    if (this.generation === 4) this.#emit("message", { data: JSON.stringify({
+                      jsonrpc: "2.0", method: "session.log",
+                      params: { streamId: "1", complete: true },
+                    }) });
+                  } else if (request.method.endsWith(".open")) {
                     this.#emit("message", { data: JSON.stringify({
                       jsonrpc: "2.0", method: "session.events",
                       params: {
@@ -249,8 +269,16 @@ def test_generated_typescript_subscription(tmp_path: Path) -> None:
               const failure = await failing.next().catch((error: unknown) => error);
               if (!(failure instanceof Error) || failure.message !== "snapshot failed")
                 throw new Error("the callback failure was lost");
+              const logs = await reconnecting.session.log({ resume: true });
+              const seen: string[] = [];
+              for await (const entry of logs) {
+                seen.push(entry.value);
+                if (seen.length === 3) sockets[2].disconnect();
+              }
+              if (seen.join() !== "one,two,three,four,five")
+                throw new Error("resume lost buffered events " + seen);
               await reconnecting.close();
-              if (sockets.length !== 3) {
+              if (sockets.length !== 4) {
                 throw new Error("subscription was not reconnected");
               }
 

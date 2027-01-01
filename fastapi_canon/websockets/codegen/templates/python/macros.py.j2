@@ -3,7 +3,8 @@
 {% if call.accepts_extra_params %}        /,
 {% endif %}{% if call.params or reopen %}        *,
 {% for parameter in call.params %}        {{ parameter.name | identifier }}: {{ parameter | parameter_annotation(call.params_optional) }},
-{% endfor %}{% endif %}{% if reopen %}        {{ reopen }}: Callable[[], Awaitable[None] | None] | None = None,
+{% endfor %}{% endif %}{% if reopen and call.resumable %}        {{ "_resume" if "resume" in call.params | map(attribute="name") | map("identifier") | list else "resume" }}: bool | str = False,
+{% endif %}{% if reopen %}        {{ reopen }}: Callable[[], Awaitable[None] | None] | None = None,
 {% endif %}{% if call.accepts_extra_params %}        **_extra: object,
 {% endif %}    {% endif %}{% endmacro %}
 
@@ -27,6 +28,7 @@
 {% endif %}{{ params_body(event, names) }}        return {{ receiver }}._core.open_message_stream(
             {{ event.wire_name | constant }},
 {% if event.params_model is not none %}            params=params,
+{% endif %}{% if event.resumable %}            resume={{ "_resume" if "resume" in names else "resume" }},
 {% endif %}            on_reopen={{ reopen }},
         )
 {% endmacro %}

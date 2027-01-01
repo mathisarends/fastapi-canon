@@ -64,6 +64,7 @@ class Operation:
     problems: tuple[tuple[str, Type], ...] = ()
     http_problems: tuple[tuple[str, Type], ...] = ()
     envelope: bool = False
+    resumable: bool = False
 
 
 @dataclass(frozen=True, slots=True)

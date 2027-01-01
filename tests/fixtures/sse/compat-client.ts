@@ -63,3 +63,19 @@ assert.throws(() => client.requiredNullableParameters({ limit: 1, xLimit: null }
 for await (const event of client.requiredNullableParameters({ limit: 2, xLimit: 3 })) {
   assert.equal(event.n, 5);
 }
+
+const attempts: (string | null)[] = [];
+const replay = createClient({
+  baseUrl,
+  fetch: async (url, init) => {
+    attempts.push(new Headers(init?.headers).get("Last-Event-ID"));
+    const response = await fetch(url, init);
+    if (attempts.length > 1) return response;
+    const text = (await response.text()).replaceAll("\r\n", "\n");
+    return new Response(text.split('data: {"n":5}')[0], { headers: response.headers });
+  },
+});
+const log: number[] = [];
+for await (const item of replay.recorded.log({ resume: true })) log.push(item.n);
+assert.deepEqual(log, [1, 2, 3, 4, 5]);
+assert.deepEqual(attempts, [null, "four"]);

@@ -497,3 +497,41 @@ test("client and call limits bound opening a stream, never its idle reads", asyn
   await assert.rejects(collect(stream({ ...client, fetch: quiet }, request, { idleTimeoutMs: 20 })), timedOut(20));
   await assert.rejects(collect(stream({ ...client, fetch: quiet }, request, { idleTimeoutMs: -1 })), RangeError);
 });
+
+test("resume uses the starting cursor before delivery and stops on problems", async () => {
+  const request = {path: "/events", method: "GET", canonStream: true, resume: "start"};
+  const attempts: (string | null)[] = [];
+  const options = {
+    baseUrl: "http://test",
+    fetch: async (_url: unknown, init?: RequestInit) => {
+      attempts.push(new Headers(init?.headers).get("Last-Event-ID"));
+      if (attempts.length === 1) return response("");
+      if (attempts.length === 2) return response("id: next\ndata: 1\n\n");
+      return response('event: canon.problem\ndata: ' + JSON.stringify(problem) + '\n\n');
+    },
+  };
+  const events = stream(options, request);
+  assert.equal((await events.next()).value, 1);
+  await assert.rejects(events.next(), ProblemError);
+  assert.deepEqual(attempts, ["start", "start", "next"]);
+  await assert.rejects(collect(stream(options, {...request, method: "POST"})), TypeError);
+  await assert.rejects(collect(stream(options, {...request, resume: ""})), TypeError);
+  await assert.rejects(collect(stream({
+    ...options, fetch: async () => response("data: 1\n\n"),
+  }, request)), ProtocolError);
+});
+
+test("aborting a resume stops retries", async () => {
+  const controller = new AbortController();
+  let calls = 0;
+  const events = stream({
+    baseUrl: "http://test",
+    fetch: async () => {
+      calls++;
+      setTimeout(() => controller.abort(), 0);
+      return response("");
+    },
+  }, {path: "/events", method: "GET", canonStream: true, resume: true}, {signal: controller.signal});
+  await assert.rejects(events.next(), {name: "AbortError"});
+  assert.equal(calls, 1);
+});

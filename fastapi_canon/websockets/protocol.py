@@ -33,7 +33,10 @@ from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.routing import (
     GateStep,
+    Resumable,
+    Resume,
     operation_inputs,
+    resume_parameter,
 )
 
 from .access import CallGate, call_gates
@@ -122,6 +125,7 @@ class SubscriptionDefinition:
     session: str | None = None
     gates: tuple[CallGate, ...] = ()
     gate_fields: tuple[str, ...] = ()
+    resume_parameter: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -306,6 +310,10 @@ def subscription_definition(
         )
     hints = get_type_hints(function, include_extras=True)
     payload = stream_payload(function, "Message stream")
+    declared = _stream_annotation(payload)
+    resumable = get_origin(declared) is Resumable
+    if resumable:
+        (payload,) = get_args(declared)
     adapter = TypeAdapter(payload)
     adapter.json_schema()
     extra = _gate_inputs(
@@ -313,12 +321,22 @@ def subscription_definition(
     )
     signature = _router_params_model(function, name, "message stream", extra=extra)
     params_parameter = signature.parameter
+    if resumable and signature.model is not None:
+        properties = signature.model.model_json_schema().get("properties", {})
+        if "x-canon-after" in properties:
+            raise ProtocolDefinitionError("x-canon-after is reserved for stream resume")
     return SubscriptionDefinition(
         name=name,
         params=signature.model,
         payload=payload,
         function=function,
-        injected_parameters=signature.injected,
+        resume_parameter=resume_parameter(
+            tuple(p.name for p in signature.injected if p.dependency is Resume),
+            resumable=resumable,
+        ),
+        injected_parameters=tuple(
+            p for p in signature.injected if p.dependency is not Resume
+        ),
         params_parameter=params_parameter,
         params_origin=(
             hints[params_parameter] if params_parameter is not None else None

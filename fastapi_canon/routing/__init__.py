@@ -68,6 +68,7 @@ from .mcp_routes import (
     McpRoutes,
 )
 from .references import ref
+from .resume import Resumable, Resume, resume_parameter, valid_cursor
 from .steps import (
     AlternativeDependency,
     AuthenticationDependency,
@@ -99,6 +100,8 @@ __all__ = [
     "McpRoutes",
     "NativeAPIRouteKwargs",
     "Requirements",
+    "Resumable",
+    "Resume",
     "RouteDependency",
     "ScopeFactory",
     "SessionGateValues",
@@ -139,7 +142,9 @@ __all__ = [
     "ref",
     "reject_mixed_access",
     "request_context",
+    "resume_parameter",
     "route_provenance",
     "supplied_types",
     "unbound_inputs",
+    "valid_cursor",
 ]

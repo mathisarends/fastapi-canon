@@ -20,6 +20,17 @@ declare the operations on `router.mcp`. Disable background tasks on gated mounts
 With `require-gates = true`, list intentionally open mounts as `"mount:namespace"`
 under `public-mcp-operations`. Allow `mounts` on each MCP endpoint in inspect JSON.
 
+Regenerate Python and TypeScript clients. WebSocket `reconnect` alone no longer
+reopens message streams. Pass `on_reopen` or `onReopen` to refresh a snapshot
+after a restart. Leave both recovery options off for streams that start work.
+
+### Added
+
+Declare [replayable SSE GET streams](docs/03-streaming.md#resume-a-recorded-log)
+and [WebSocket subscriptions](docs/websockets/02-message-streams.md#resume-a-recorded-log)
+with `Inject[Resume]` and `Resumable[T]`. Pass `resume=True` or `{ resume: true }`
+to continue iteration after a disconnect.
+
 ## 0.56.0 - 2027-01-01
 
 ### Breaking changes

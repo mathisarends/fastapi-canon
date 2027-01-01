@@ -76,6 +76,45 @@ With `type Frame[T] = Event[T]`, use `AsyncIterator[Frame[RunUpdate]]` for the s
 
 `AsyncIterator[T]` keeps payload-only clients. Clients neither reconnect nor replay events.
 
+## Resume a recorded log
+
+Use GET for reads. Start work separately. Replay entries after the supplied cursor,
+then follow live entries without a gap. Use a stable starting point when `after` is
+`None`. Your application owns ordering, retention and expired cursors.
+
+```python
+from fastapi_canon import Resumable, Resume
+
+
+@router.sse.get("/{run_id}/log", raises=[cursor_expired])
+async def log(
+    run_id: str, resume: Inject[Resume], runs: Inject[Runs]
+) -> AsyncIterator[Resumable[RunEvent]]:
+    async for entry in runs.follow(run_id, after=resume.after):
+        yield Resumable(entry.event, cursor=entry.position)
+
+
+async for entry in client.runs.log(run_id="demo", resume=True):
+    print(entry.message)
+```
+
+```ts
+for await (const entry of client.runs.log({ runId }, { resume: true })) {
+  console.log(entry.message);
+}
+```
+
+| Situation | Behavior |
+| --- | --- |
+| Cursor | Use a stable, nonempty string of visible ASCII characters without spaces. |
+| Disconnect | Retry GET up to three consecutive times with the last yielded `id` as `Last-Event-ID`. |
+| Buffered events | The same iterator delivers buffered entries or reads them again. Duplicates are possible. |
+| Processing | Yielding an event does not confirm your application saved it. Make processing idempotent. |
+| Completion, cancellation or problem | Stop. For `cursor_expired`, reload a snapshot and pass its cursor as `resume`. |
+| Resume omitted | A dropped stream raises `TransportError`. |
+
+See [WebSocket recovery](websockets/02-message-streams.md#resilience-and-slow-consumers).
+
 ## Check before you stream
 
 The generator runs **after** the response has started. Put checks in a
@@ -94,8 +133,10 @@ Declare public generator failures in `raises=`. Others send `internal_error`.
 Send a failure of the job itself as your own event. Catch only that exception:
 
 ```python
-@router.sse.get("/{run_id}/log")
-async def log(run_id: str, runs: Inject[Runs]) -> AsyncIterator[RunEvent | RunFailed]:
+@router.sse.get("/{run_id}/report")
+async def report(
+    run_id: str, runs: Inject[Runs]
+) -> AsyncIterator[RunEvent | RunFailed]:
     try:
         async for event in runs.follow(run_id):
             yield event

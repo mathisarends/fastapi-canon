@@ -31,6 +31,8 @@ from fastapi_canon import (
     ErrorOptions,
     Event,
     ResponseHeaders,
+    Resumable,
+    Resume,
 )
 ```
 

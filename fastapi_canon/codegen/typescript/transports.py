@@ -58,12 +58,15 @@ def sse_transport(result: Transports, streams: SdkStreams) -> None:
         for name in result.stream_types[start:]:
             result.stream_sources[name] = "sse:" + op.operation_id
         options = {Code(text="...options"): None, "signal": Code(text=SIGNAL)}
+        request_options = "options?: Sse.RequestOptions"
+        if op.resumable:
+            request_options += " & { resume?: boolean | string }"
         stream = "return Resource.context(this).sse." + ".".join(path)
         result.operations.append(
             SdkOperation(
                 path=path,
                 source="sse:" + op.operation_id,
-                arguments=(*arguments, Argument(text="options?: Sse.RequestOptions")),
+                arguments=(*arguments, Argument(text=request_options)),
                 returns="",
                 body=(
                     call(stream, [*("input" for _ in arguments), options], BODY_INDENT),

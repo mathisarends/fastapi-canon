@@ -10,6 +10,8 @@ from typing import Any, cast
 
 from pydantic import BaseModel, ValidationError
 
+from fastapi_canon.routing import Resumable, Resume, valid_cursor
+
 from .activity import (
     NotifyActivity,
     notify_activity,
@@ -157,10 +159,21 @@ class SubscriptionSession:
         try:
             if len(self._tasks) + self._pending_subscriptions >= self._limit:
                 raise StreamLimitError
+            after = None
+            if (
+                definition.resume_parameter is not None
+                and "x-canon-after" in raw_params
+            ):
+                raw_params = raw_params.copy()
+                after = raw_params.pop("x-canon-after")
+                if not valid_cursor(after):
+                    raise InvalidParamsError(message="Invalid stream cursor")
+            omitted = "params" not in request.model_fields_set or (
+                after is not None and not raw_params
+            )
             params = (
                 definition.params_default()
-                if definition.params_default is not None
-                and "params" not in request.model_fields_set
+                if definition.params_default is not None and omitted
                 else _params(definition, raw_params)
             )
         except CallError as error:
@@ -185,7 +198,7 @@ class SubscriptionSession:
             )
         finally:
             self._pending_subscriptions -= 1
-        task = asyncio.create_task(self._run(admitted, subscription_id))
+        task = asyncio.create_task(self._run(admitted, subscription_id, after))
         self._tasks[subscription_id] = (definition.name, task)
         task.add_done_callback(lambda _: self._tasks.pop(subscription_id, None))
 
@@ -219,23 +232,39 @@ class SubscriptionSession:
             await self._send(self._codec.encode(response))
             self._responded.set(True)
 
-    async def _run(self, operation: AdmittedOperation, subscription_id: str) -> None:
+    async def _run(
+        self, operation: AdmittedOperation, subscription_id: str, after: str | None
+    ) -> None:
         definition = operation.definition
         assert isinstance(definition, SubscriptionDefinition)
+        injected = (
+            {definition.resume_parameter: Resume(after)}
+            if definition.resume_parameter is not None
+            else {}
+        )
         try:
             async with (
                 call_scope(self._resolver) as resolver,
                 aclosing(
-                    definition.function(**await operation.arguments(resolver))
+                    definition.function(
+                        **await operation.arguments(resolver), **injected
+                    )
                 ) as generator,
             ):
                 async for payload in generator:
+                    metadata = {}
+                    if definition.resume_parameter is not None:
+                        if not isinstance(payload, Resumable):
+                            raise TypeError("Expected Resumable stream item")
+                        metadata["cursor"] = payload.cursor
+                        payload = payload.data
                     value = adapter(definition.payload).validate_python(payload)
                     message = self._codec.encode(
                         NotificationEnvelope(
                             method=definition.name,
                             params={
                                 "streamId": subscription_id,
+                                **metadata,
                                 "payload": adapter(definition.payload).dump_python(
                                     value, mode="json", by_alias=True
                                 ),

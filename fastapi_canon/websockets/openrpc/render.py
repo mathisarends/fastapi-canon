@@ -234,7 +234,12 @@ def _subscription(
         "direction": "server-to-client",
         "encoding": "json",
         "overflow": "error",
-        "reconnect": {"default": "fail", "optIn": "restart"},
+        "reconnect": {
+            "default": "fail",
+            "optIn": "resume"
+            if subscription.resume_parameter is not None
+            else "restart",
+        },
         "params": None if params_name is None else _ref(params_name),
         "payload": outputs[("stream", subscription.name)],
         **references,

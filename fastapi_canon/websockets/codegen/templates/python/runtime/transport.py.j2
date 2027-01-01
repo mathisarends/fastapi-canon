@@ -39,6 +39,7 @@ def can_drop_payload(message: object) -> bool:
     return (
         isinstance(params, dict)
         and "payload" in params
+        and "cursor" not in params
         and "error" not in params
         and "complete" not in params
     )

@@ -44,7 +44,7 @@ export function {{ factory }}(client: ClientOptions) {
 {% if operation.parameters or operation.body %}
       input: {{ operation | input_name }}{{ '' if operation | required else ' = {}' }},
 {% endif %}
-      options: RequestOptions = {},
+      options: RequestOptions{% if operation.resumable %} & { resume?: boolean | string }{% endif %} = {},
     ): AsyncIterable<{{ result }}> {
       const query = new URLSearchParams();
       const headers = new Headers();
@@ -59,6 +59,9 @@ export function {{ factory }}(client: ClientOptions) {
         path: {{ operation | path }},
         method: {{ operation.method | json }},
       canonStream: {{ "true" if operation.canon_stream else "false" }},
+{% if operation.resumable %}
+        resume: options.resume,
+{% endif %}
         query,
         headers,
 {% if operation.body %}

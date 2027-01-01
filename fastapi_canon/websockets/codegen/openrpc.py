@@ -262,6 +262,7 @@ def _message_streams(
                 operation_name=operation_name,
                 path=tuple(path),
                 payload=type_expression(subscription["payload"]),
+                resumable=subscription.get("reconnect", {}).get("optIn") == "resume",
                 summary=subscription.get("summary", ""),
                 connection=connection_reference(
                     subscription,

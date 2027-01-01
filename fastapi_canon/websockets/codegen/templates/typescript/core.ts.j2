@@ -132,6 +132,7 @@ export type WebSocketRequestOptions = {
 };
 
 type MessageStreamOptions = {
+  readonly resume?: boolean | string | undefined;
   readonly signal?: AbortSignal | undefined;
   /** Runs after a reconnect reopened the message stream, before its next message. */
   readonly onReopen?: (() => void | Promise<void>) | undefined;
@@ -169,6 +170,7 @@ export type WebSocketRouteInfo<
 > = {
   readonly method: string;
   readonly idempotent?: boolean | undefined;
+  readonly resumable?: boolean | undefined;
   readonly validateResult?: ((result: unknown) => unknown) | undefined;
   readonly connection?: string | undefined;
   readonly errorMapper?:
@@ -1650,6 +1652,7 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
             : [closing, this.#closing.signal],
         ),
         options?.onReopen,
+        options?.resume,
       ),
     )[Symbol.asyncIterator]();
     try {
@@ -1680,7 +1683,17 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
     params: object | undefined,
     signal: AbortSignal,
     onReopen?: () => void | Promise<void>,
+    resume: boolean | string = false,
   ): AsyncGenerator<Payload | typeof streamOpened> {
+    let cursor = typeof resume === "string" ? resume : undefined;
+    if (resume !== false) {
+      if (!route.resumable || onReopen !== undefined)
+        throw new TypeError(
+          "Resume requires a resumable stream without onReopen",
+        );
+      if (cursor !== undefined && !/^[!-~]+$/.test(cursor))
+        throw new TypeError("Invalid resume cursor");
+    }
     let opened = false;
     let dropped = 0;
     while (!this.#closed && !signal?.aborted) {
@@ -1715,13 +1728,16 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
         hub.task = WebSocketClientCore.#pump(hub);
       }
       let streamId: string | undefined;
+      let recoverable = true;
       try {
+        const input =
+          params === undefined
+            ? undefined
+            : encodeFields("params", route.method, withoutUndefined(params));
         const result = await this.#controlRequest(
           transport,
           `${route.method}.open`,
-          params === undefined
-            ? undefined
-            : encodeFields("params", route.method, withoutUndefined(params)),
+          cursor === undefined ? input : { ...input, "x-canon-after": cursor },
           route.connection,
           signal,
         );
@@ -1733,6 +1749,7 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
         ) {
           throw new WebSocketTransportError("Invalid message stream response");
         }
+        recoverable = false;
         streamId = result.streamId;
         subscriber.streamId = streamId;
         const waiting = hub.early.get(route.method);
@@ -1750,7 +1767,7 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
         }
         if (hub.ended) {
           if (hub.ended.error !== undefined)
-            subscriber.queue.fail(hub.ended.error);
+            subscriber.queue.fail(hub.ended.error, true);
           else subscriber.queue.end();
         }
         if (!opened) {
@@ -1765,6 +1782,7 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
             signal,
           );
         }
+        recoverable = true;
         for await (const message of subscriber.queue.iterate(signal)) {
           if (this.#closed) return;
           const values = message.params;
@@ -1775,6 +1793,7 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
             values.streamId !== streamId
           )
             continue;
+          recoverable = false;
           if ("complete" in values && values.complete === true) return;
           if ("error" in values) {
             const error = values.error;
@@ -1823,11 +1842,24 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
           if (!("payload" in values)) {
             throw new WebSocketTransportError("Stream message has no payload");
           }
-          yield decodeFields(
+          const decoded = decodeFields(
             "payload",
             route.method,
             values.payload,
           ) as Payload;
+          if (resume !== false) {
+            if (
+              !("cursor" in values) ||
+              typeof values.cursor !== "string" ||
+              !/^[!-~]+$/.test(values.cursor)
+            )
+              throw new WebSocketTransportError(
+                "Missing or invalid stream cursor",
+              );
+            cursor = values.cursor;
+          }
+          yield decoded;
+          recoverable = true;
         }
         if (!this.#closed && !signal?.aborted)
           throw new WebSocketTransportError(
@@ -1836,8 +1868,10 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
       } catch (error) {
         if (this.#closed || signal?.aborted) return;
         if (
-          (error instanceof WebSocketTransportError &&
-            error.code === "stream_overflow") ||
+          !recoverable ||
+          (resume === false && onReopen === undefined) ||
+          !(error instanceof WebSocketTransportError) ||
+          error.code === "stream_overflow" ||
           !(this.#source instanceof WebSocketTransportPool) ||
           !this.#source.reconnect ||
           !this.#source.isDisconnected(transport)
@@ -1972,7 +2006,8 @@ export class WebSocketRefusedError extends WebSocketFailedError {}
             : WebSocketConnectionLostError.fromCause(error, false);
         hub.ended = { error: failure };
         for (const subscriber of hub.subscribers)
-          subscriber.queue.fail(failure);
+          if (subscriber.streamId !== undefined)
+            subscriber.queue.fail(failure, true);
       }
     } finally {
       hub.retire();
@@ -2100,9 +2135,9 @@ class AsyncQueue<Value> implements AsyncIterableIterator<Value> {
     }
   }
 
-  fail(error: unknown): void {
+  fail(error: unknown, drain = false): void {
     if (this.#ended) return;
-    this.#values.length = 0;
+    if (!drain) this.#values.length = 0;
     this.#failed = true;
     this.#failure = error;
     this.#ended = true;
@@ -2267,6 +2302,7 @@ export function canDropPayload(value: unknown): boolean {
   return (
     isStreamMessage(value) &&
     "payload" in value.params &&
+    !("cursor" in value.params) &&
     !("error" in value.params) &&
     !("complete" in value.params)
   );

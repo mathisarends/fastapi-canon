@@ -51,6 +51,7 @@ export interface StreamRequest {
   events?: EventPolicy | undefined;
   decode?: (value: unknown, event?: string, id?: string) => unknown;
   canonStream?: boolean | undefined;
+  resume?: boolean | string | undefined;
 }
 
 export function encodePath(value: string | number | boolean | null): string {
@@ -293,6 +294,61 @@ export async function* stream<T>(
   request: StreamRequest,
   options: RequestOptions = {},
 ): AsyncGenerator<T, void, unknown> {
+  const resume = request.resume ?? false;
+  let cursor = typeof resume === "string" ? resume : undefined;
+  if (resume !== false) {
+    if (request.method !== "GET" || !request.canonStream) throw new TypeError("Only resumable GET streams can resume");
+    if (cursor !== undefined && !/^[!-~]+$/.test(cursor)) throw new TypeError("Invalid resume cursor");
+  }
+  let failures = 0;
+  for (;;) {
+    const attempt = readStream<T>(client, request, options, cursor);
+    try {
+      for (;;) {
+        let item;
+        try {
+          item = await attempt.next();
+        } catch (error) {
+          options.signal?.throwIfAborted();
+          if (resume === false || !(error instanceof TransportError) || failures >= 3) throw error;
+          await retryDelay(100 * 2 ** failures++, options.signal);
+          break;
+        }
+        if (item.done) return;
+        if (resume !== false) {
+          cursor = item.value.id;
+          if (!cursor || !/^[!-~]+$/.test(cursor)) throw new EventStreamError("Missing or invalid event cursor");
+          failures = 0;
+        }
+        yield item.value.data;
+      }
+    } finally {
+      await attempt.return();
+    }
+  }
+}
+
+function retryDelay(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    signal?.throwIfAborted();
+    const abort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener("abort", abort);
+      resolve();
+    }, ms);
+    signal?.addEventListener("abort", abort, { once: true });
+  });
+}
+
+async function* readStream<T>(
+  client: ClientOptions,
+  request: StreamRequest,
+  options: RequestOptions,
+  cursor: string | undefined,
+): AsyncGenerator<Event<T>, void, unknown> {
   const known = unknownTags(options, request);
   const controller = new AbortController();
   const onAbort = () => controller.abort(options.signal?.reason);
@@ -314,6 +370,8 @@ export async function* stream<T>(
     const query = request.query?.toString();
     const url = `${base}${request.path}${query ? `?${query}` : ""}`;
     const headers = mergeHeaders(client.headers, request.headers, options.headers);
+    if (request.resume) headers.delete("Last-Event-ID");
+    if (cursor !== undefined) headers.set("Last-Event-ID", cursor);
     headers.set("Accept", "text/event-stream");
     if (request.body !== undefined) headers.set("Content-Type", "application/json");
     try {
@@ -360,7 +418,7 @@ export async function* stream<T>(
           stopTimer();
           if (item.done) return;
           const { data, event, id } = item.value;
-          yield request.decode ? request.decode(data, event, id) as T : data;
+          yield { data: request.decode ? request.decode(data, event, id) as T : data, id };
         }
       } finally {
         await iterator.return?.();

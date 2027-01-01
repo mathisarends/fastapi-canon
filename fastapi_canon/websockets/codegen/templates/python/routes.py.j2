@@ -9,7 +9,8 @@
 {% endif %}{% endfor %}{% for event in message_streams %}{% filter wrap_constructor %}{{ event | message_stream_declaration }}
     method={{ event.wire_name | literal }},
     payload_adapter=TypeAdapter({{ event.payload | annotation }}),
-{% if event.errors %}    error_mapper=error_from_response,
+{% if event.resumable %}    resumable=True,
+{% endif %}{% if event.errors %}    error_mapper=error_from_response,
 {% endif %}{% if event.connection is not none %}    connection={{ event.connection | literal }},
 {% endif %}){% endfilter %}
 {% if not loop.last %}

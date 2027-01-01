@@ -14,7 +14,8 @@ export const routes = {
 export const messageStreams = {
 {% for event in message_streams %}  {{ event | route_key }}: defineStream<{{ event.payload | type }}>({
     method: {{ event.wire_name | literal }},
-{% if event.errors %}    errorMapper: errorFromResponse,
+{% if event.resumable %}    resumable: true,
+{% endif %}{% if event.errors %}    errorMapper: errorFromResponse,
 {% endif %}{% if event.connection is not none %}    connection: {{ event.connection | literal }},
 {% endif %}  }),
 {% endfor %}} as const;

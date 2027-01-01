@@ -54,6 +54,9 @@ class {{ class_name }}:
 {% if operation.body %}
         body: {{ operation.body.type | py_type }}{{ ' | None = None' if not operation.body.required else '' }},
 {% endif %}
+{% if operation.resumable %}
+        {{ "_resume" if "resume" in operation.parameters | map(attribute="name") | map("snake") | list else "resume" }}: bool | str = False,
+{% endif %}
         options: RequestOptions | None = None,
     ) -> AsyncGenerator[{% if operation.envelope %}Event[{{ operation.event | py_type }}]{% else %}{{ operation.event | py_type }}{% endif %}, None]:
         """
@@ -88,6 +91,9 @@ class {{ class_name }}:
             self._{{ operation.operation_id | snake }}_event_adapter,
             operation_id={{ operation.operation_id | repr }},
             canon_stream={{ operation.canon_stream }},
+{% if operation.resumable %}
+            resume={{ "_resume" if "resume" in operation.parameters | map(attribute="name") | map("snake") | list else "resume" }},
+{% endif %}
 {% if operation.envelope %}
             decode=lambda data, event, event_id: Event(data=data, event=event, id=event_id),
 {% else %}

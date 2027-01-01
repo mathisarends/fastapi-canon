@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import asyncio
 import codecs
 import re
 from collections.abc import AsyncGenerator, Callable, Mapping, Sequence
-from contextlib import AbstractAsyncContextManager
+from contextlib import AbstractAsyncContextManager, aclosing
 from dataclasses import dataclass
 from datetime import datetime
 from enum import Enum
@@ -228,6 +229,7 @@ class Transport:
         decode: Callable[[T, str | None, str | None], Result],
         operation_id: str | None = None,
         canon_stream: bool = False,
+        resume: bool | str = False,
         problem_adapters: Mapping[str, TypeAdapter[Any]] | None = None,
         http_problem_adapters: Mapping[str, TypeAdapter[Any]] | None = None,
         query: list[tuple[str, str]],
@@ -248,6 +250,70 @@ class Transport:
         request_headers["Accept"] = "text/event-stream"
         if body is not None:
             request_headers["Content-Type"] = "application/json"
+        cursor = resume if isinstance(resume, str) else None
+        if resume is not False:
+            if method != "GET" or not canon_stream:
+                raise ValueError("Only resumable GET streams can resume")
+            if cursor is not None and not re.fullmatch(r"[!-~]+", cursor):
+                raise ValueError("Invalid resume cursor")
+            request_headers.pop("Last-Event-ID", None)
+        failures = 0
+        while True:
+            if cursor is not None:
+                request_headers["Last-Event-ID"] = cursor
+            attempt = self._read_stream(
+                path,
+                method,
+                adapter,
+                decode=decode,
+                operation_id=operation_id,
+                canon_stream=canon_stream,
+                problem_adapters=problem_adapters,
+                http_problem_adapters=http_problem_adapters,
+                query=query,
+                request_headers=request_headers,
+                body=body,
+                options=options,
+                discriminator=discriminator,
+                known_tags=known_tags,
+            )
+            async with aclosing(attempt):
+                while True:
+                    try:
+                        value, event_id = await anext(attempt)
+                    except StopAsyncIteration:
+                        return
+                    except TransportError:
+                        if resume is False or failures >= 3:
+                            raise
+                        await asyncio.sleep(0.1 * 2**failures)
+                        failures += 1
+                        break
+                    if resume is not False:
+                        if event_id is None or not re.fullmatch(r"[!-~]+", event_id):
+                            raise EventStreamError("Missing or invalid event cursor")
+                        cursor = event_id
+                        failures = 0
+                    yield value
+
+    async def _read_stream[T, Result](
+        self,
+        path: str,
+        method: str,
+        adapter: TypeAdapter[T],
+        *,
+        decode: Callable[[T, str | None, str | None], Result],
+        operation_id: str | None,
+        canon_stream: bool,
+        problem_adapters: Mapping[str, TypeAdapter[Any]] | None,
+        http_problem_adapters: Mapping[str, TypeAdapter[Any]] | None,
+        query: list[tuple[str, str]],
+        request_headers: httpx.Headers,
+        body: bytes | None,
+        options: RequestOptions | None,
+        discriminator: str | None,
+        known_tags: frozenset[str],
+    ) -> AsyncGenerator[tuple[Result, str | None], None]:
         try:
             async with self.open_stream(
                 method,
@@ -328,7 +394,10 @@ class Transport:
                             raise ProblemError(problem)
                         raise EventStreamError("Unknown Canon control event")
                     try:
-                        yield decode(adapter.validate_json(payload), event, frame.id)
+                        yield (
+                            decode(adapter.validate_json(payload), event, frame.id),
+                            frame.id,
+                        )
                     except ValidationError as exc:
                         if discriminator is not None:
                             try:

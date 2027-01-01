@@ -121,8 +121,8 @@ def test_stream_recovery_overflow_and_iterator_cleanup_in_node(
             { reconnect: true, onStateChange: (...event) => states.push(event) },
           );
           const core = new WebSocketClientCore(source);
-          const one = await core.openMessageStream(route);
-          const two = await core.openMessageStream(route);
+          const one = await core.openMessageStream(route, undefined, { onReopen() {} });
+          const two = await core.openMessageStream(route, undefined, { onReopen() {} });
           for (let generation = 0; generation < 11; generation++) {
             const a = one.next(),
               b = two.next();
@@ -209,8 +209,8 @@ def test_stream_recovery_overflow_and_iterator_cleanup_in_node(
               { reconnect: true },
             );
             const core = new WebSocketClientCore(source, { closeTransport: !borrowed });
-            const left = await core.openMessageStream(route);
-            const right = await core.openMessageStream(route);
+            const left = await core.openMessageStream(route, undefined, { onReopen() {} });
+            const right = await core.openMessageStream(route, undefined, { onReopen() {} });
             const a = left.next(),
               b = right.next();
             await until(
