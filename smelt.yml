@@ -1,326 +1,74 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.42.0/docs/schema/smelt.schema.json
-version: 5
-extends: [.smelt/base.yml]
-extensions:
-  - .smelt/rules/*.py
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.43.0/docs/schema/smelt.schema.json
+version: 6
+extends: [.smelt/style.yml, .smelt/architecture.yml]
+
 project:
   root_packages: [fastapi_canon, app, scripts]
   source_roots: [., scripts/reference-service/src]
-  test_roots: [tests/unit, tests/integration, tests/contract, tests/fixtures, 
-        scripts/reference-service/tests]
+  test_roots: [tests/unit, tests/integration, tests/contract, tests/fixtures, scripts/reference-service/tests]
+  forbidden_directories: [examples]
   exclude:
     - path: tests/__init__.py
-      reason: Empty pytest package marker; test modules and fixtures are checked through their 
-        declared test roots.
-    - path: '**/codegen/templates/**'
-      reason: Generated SDK runtime assets; checked by generator drift, consumer and client-runtime 
-        suites.
-    - path: tests/fixtures/sse/agent_runs/generated_python/**
-      reason: Generated Python client snapshot checked by the client drift and runtime suites.
-    - path: tests/fixtures/sse/generated_python/**
-      reason: Generated Python client snapshot; checked by the client drift and runtime suites.
-    - path: '**/dist/**'
-      reason: Build outputs and disposable validation environments.
-architecture:
-  composition_root:
-    - fastapi_canon.__main__
-    - app.main
-    - app.telemetry_demo
-  layer_root: fastapi_canon
-  layer_access: inherited
-  layers:
-    facade: [contracts]
-    tooling: [facade, integration-config, cli]
-    values: []
-    responses: [values]
-    adapters: [responses]
-    routing: [adapters]
-    extension: [values]
-    logging: [values]
-    composition: [logging, sse, websocket]
-    analysis: [values]
-    persistence: [logging, telemetry, mcp]
-    settings: [logging]
-    integration-config: [composition, persistence, settings]
-    mcp: [routing, extension]
-    sse: [routing, extension]
-    websocket: [routing, extension]
-    telemetry: [websocket]
-    generation: [contracts, analysis, persistence]
-    cli: [generation]
-    contracts: [composition]
-    reference-domain: []
-    reference-application: []
-    authentication-application: [reference-application]
-    tasks-application: [reference-application, reference-domain]
-    reference-settings: [settings]
-    reference-infrastructure: [authentication-application, tasks-application, reference-settings]
-    reference-presentation: [facade, authentication-application, tasks-application]
-    reference-composition: [persistence, reference-infrastructure, reference-presentation]
-  layer_modules:
-    facade: [fastapi_canon]
-    tooling:
-      - scripts
-    values:
-      - fastapi_canon.errors
-      - fastapi_canon.configuration
-      - fastapi_canon.error.types
-      - fastapi_canon.error.error
-      - fastapi_canon.error.problem
-      - fastapi_canon.error.validation
-      - fastapi_canon.error.rendering
-      - fastapi_canon.error.contracts
-      - fastapi_canon.diagnostics
-      - fastapi_canon.service
-      - fastapi_canon.media_types
-      - fastapi_canon.references
-      - fastapi_canon.validation
-      - fastapi_canon._version
-    responses:
-      - fastapi_canon.response
-    adapters:
-      - fastapi_canon.error
-      - fastapi_canon.openapi
-      - fastapi_canon.traversal
-      - fastapi_canon.dependency_graph
-    extension:
-      - fastapi_canon.integrations.dishka
-      - fastapi_canon.integrations.base
-    composition:
-      - fastapi_canon.integrations.logging
-      - fastapi_canon.targets
-      - fastapi_canon.routing.api_router
-      - fastapi_canon.routing.application_gate
-      - fastapi_canon.routing.websocket_router
-      - fastapi_canon.routing.webrtc_router
-      - fastapi_canon.routing.connections
-      - fastapi_canon.routing.injected_route
-    analysis:
-      - fastapi_canon.checks
-    persistence:
-      - fastapi_canon.integrations.database
+      reason: Empty package marker above the test roots.
+    - path: "**/codegen/templates/**"
+      reason: Generated clients ship these files. The drift and client suites check them.
+    - path: tests/fixtures/sse/**/generated_python/**
+      reason: Generated client snapshots. The drift and client suites check them.
+    - path: "**/dist/**"
+      reason: Build outputs.
 
-    settings: [fastapi_canon.integrations.settings]
-    integration-config:
-      - fastapi_canon.integrations
-    mcp:
-      - fastapi_canon.integrations.mcp
-    websocket:
-      - fastapi_canon.websockets
-      - fastapi_canon.websocket_kwargs
-      - fastapi_canon.integrations.webrtc
-    telemetry:
-      - fastapi_canon.integrations.opentelemetry
-      - fastapi_canon.websockets.adapters.opentelemetry
-    generation:
-      - fastapi_canon.codegen
-      - fastapi_canon.sse.codegen
-      - fastapi_canon.websockets.codegen
-    reference-domain: [app.domain, app.features.tasks.domain]
-    reference-application: [app.application]
-    authentication-application: [app.authentication.application]
-    tasks-application: [app.features.tasks.application]
-    reference-settings: [app.settings, app.authentication.infrastructure.settings]
-    reference-infrastructure: [
-      app.infrastructure, app.authentication.infrastructure,
-      app.features.tasks.infrastructure,
-    ]
-    reference-presentation: [app.presentation, app.authentication.presentation, app.features.tasks.presentation]
-    reference-composition:
-      - app
-  third_party:
-    facade: [dishka, fastapi, starlette, pydantic, pydantic_core, anyio, opentelemetry, structlog]
-    tooling: [
-      packaging, fastapi, pydantic, pydantic_core, starlette, dishka, httpx, httpx2, jsonschema,
-      jinja2, pytest, uvicorn, anyio, opentelemetry, sqlalchemy, sqlmodel, fastmcp, fastmcp_tasks,
-      structlog, python_sdk,
-    ]
-    values: [pydantic]
-    responses: [pydantic]
-    adapters: [fastapi, starlette, pydantic]
-    routing: [fastapi, starlette, pydantic]
-    extension: [dishka, fastapi, starlette]
-    logging: [pydantic, opentelemetry, structlog]
-    composition: [dishka, fastapi, starlette, pydantic, opentelemetry, pydantic_core, fastmcp, anyio, structlog]
-    persistence: [sqlalchemy, anyio, dishka, fastapi, starlette, pydantic, pydantic_core, opentelemetry, fastmcp]
-    settings: [pydantic, pydantic_settings, structlog, opentelemetry]
-    integration-config: [
-      dishka, fastapi, starlette, pydantic, pydantic_core, sqlalchemy, anyio, opentelemetry,
-      structlog, fastmcp,
-    ]
-    mcp: [dishka, fastapi, starlette, pydantic, fastmcp, mcp, key_value]
-    sse: [dishka, fastapi, starlette, pydantic, pydantic_core, jsonschema, jinja2]
-    websocket: [dishka, fastapi, starlette, pydantic, pydantic_core, jinja2, opentelemetry]
-    telemetry: [dishka, fastapi, starlette, pydantic, pydantic_core, opentelemetry, sqlalchemy]
-    generation:
-      - dishka
-      - fastapi
-      - starlette
-      - pydantic
-      - pydantic_core
-      - jsonschema
-      - jinja2
-      - ruff
-      - anyio
-      - opentelemetry
-      - sqlalchemy
-      - fastmcp
-      - structlog
-    cli:
-      - dishka
-      - fastapi
-      - starlette
-      - pydantic
-      - pydantic_core
-      - jsonschema
-      - jinja2
-      - anyio
-      - opentelemetry
-      - sqlalchemy
-      - fastmcp
-      - structlog
-      - uvicorn
-    contracts: [dishka, fastapi, starlette, pydantic, opentelemetry, pydantic_core, fastmcp, anyio, structlog]
-    reference-settings: [pydantic, pydantic_settings]
-    reference-infrastructure: [dishka, pydantic, sqlalchemy, sqlmodel]
-    reference-presentation: [
-      fastapi, starlette, pydantic, pydantic_core, dishka, opentelemetry, anyio, fastmcp, structlog,
-    ]
-    reference-composition:
-      - dishka
-      - fastapi
-      - starlette
-      - pydantic
-      - pydantic_core
-      - opentelemetry
-      - httpx
-      - httpx2
-      - sqlmodel
-      - sqlalchemy
-      - alembic
-      - fastmcp
-      - anyio
-      - structlog
-    # FastAPI does not document its dependency graph. Other modules read a DependencyNode.
-    fastapi_canon.dependency_graph: [fastapi.dependencies]
-    fastapi_canon.integrations.dishka:
-      - dishka.dependency_source
-      - dishka.entities
-      - dishka.exception_base
-      - dishka.registry
-    fastapi_canon.routing.http: [typing_extensions]
-    fastapi_canon.websockets.sockets: [typing_extensions]
-  import_graph:
-    transitive: true
-  optional_imports:
-    default_entries:
-      - fastapi_canon
-      - fastapi_canon.__main__
-      - fastapi_canon.cli
-      - fastapi_canon.error
-      - fastapi_canon.contracts
-      - fastapi_canon.openapi
-      - fastapi_canon.integrations.base
-      - fastapi_canon.integrations
-      - fastapi_canon.testing
-      - fastapi_canon.integrations.logging
-      - fastapi_canon.sse
-      - fastapi_canon.websockets
-    extras:
-      codegen: {imports: [jinja2, jsonschema, ruff]}
-      database: {imports: [sqlalchemy]}
-      mcp: {imports: [fastmcp, mcp, key_value]}
-      otel: {imports: [opentelemetry]}
-      settings: {imports: [pydantic_settings]}
-  packages:
-    canon:
-      match: fastapi_canon
-      min_imports_to_bundle: 6
-      min_importers_to_export: 3
-      test_access: mirrored
-      required: [error, composition, routing, cli, contracts, diagnostics, logging, openapi, response, sse, websockets]
-      public: [
-        ., error, diagnostics, errors, openapi, contracts, integrations,
-        integrations.**, sse.**, websockets.**, codegen, cli, testing,
-      ]
-    error-models:
-      match: fastapi_canon.error
-      min_importers_to_export: 3
-      test_access: mirrored
-      required: [error, problem, registry, rendering, handlers, openapi, types]
-    sse:
-      match: fastapi_canon.sse
-      min_importers_to_export: 3
-    websockets:
-      match: fastapi_canon.websockets
-      min_importers_to_export: 3
-    integration-facades:
-      match: fastapi_canon.integrations.*
-      min_importers_to_export: 3
-    reference-service:
-      match: app
-      public_symbols:
-        - names: [telemetry_demo.create_tasks_app, telemetry_demo.create_notifier_app]
-          reason: Application factories that the cross-service trace test connects.
-        - names: [migrations.versions.create_tasks.upgrade, migrations.versions.create_tasks.downgrade]
-          reason: Alembic loads revision modules by path and calls their upgrade and downgrade steps.
-    tooling-scripts:
-      match: scripts
-      public_symbols:
-        - names: [release.packages, release.validate_release, release.artifact_hashes, release.publication_state, release.verify_published]
-          reason: tests/unit/test_release.py loads the release script by file path.
-style:
-  errors: {base: fastapi_canon.errors.CanonError, allow: [TypeError]}
-  third_party_reexports: [fastapi, starlette, pydantic, dishka, httpx, opentelemetry]
-  discriminator_name: type
-  docstring_readers: [fastapi_canon.websockets.groups.binary_stream]
-  forbidden_class_affixes: {extend: [Helper, Manager, Util, Utils, Mixin, Interface]}
-overrides:
-  reference-application:
-    match: app
-    style:
-      bases:
-        pydantic.BaseModel: app.presentation.schema.Schema
-        sqlmodel.SQLModel: app.infrastructure.database.models.DatabaseModel
-  generation-values:
-    match: fastapi_canon.codegen
-    style:
-      dataclass_options: [frozen, slots, kw_only]
-docs:
-  allow:
-    - README.md
-    - AGENTS.md
-    - CHANGELOG.md
-    - VISION.md
-    - docs/quickstart.md
-    - docs/concepts.md
-    - .agents/skills/**/SKILL.md
-    - fastapi_canon/skills/**/*.md
-    - fastapi_canon/codegen/openapi/schemas/README.md
-    - scripts/reference-service/README.md
-    - tests/fixtures/sse/README.md
-  markdown: [README.md, VISION.md, AGENTS.md, "docs/**/*.md", "scripts/reference-service/README.md", "fastapi_canon/**/*.md"]
-  prose_budgets:
-    scripts/reference-service/README.md: 300
-    VISION.md: 400
-    docs/quickstart.md: 300
-    docs/concepts.md: 600
-    "fastapi_canon/**/*.md": 250
 tests:
   layout: mirror
   mirror_suffixes: true
   forbidden_mock_paths: [tests/integration/**, tests/contract/**, tests/unit/error/**]
+
+docs:
+  allow: [README.md, AGENTS.md, CHANGELOG.md, VISION.md, docs/quickstart.md, docs/concepts.md,
+    .agents/skills/**/SKILL.md, fastapi_canon/skills/**/*.md, fastapi_canon/codegen/openapi/schemas/README.md,
+    scripts/reference-service/README.md, tests/fixtures/sse/README.md]
+  prose_budgets:
+    "**/README.md": 400
+    AGENTS.md: 150
+    VISION.md: 400
+    docs/quickstart.md: 300
+    docs/concepts.md: 600
+    scripts/reference-service/README.md: 300
+    "fastapi_canon/**/*.md": 250
+
 rules:
-  project/no-examples: on
-  project/settings-facade: on
-  docs/missing-document-budget: on
+  api/foreign-reexport: on
+  api/misplaced-dunder-all: on
+  api/prefer-facade-import: {third_party: [fastapi, starlette, pydantic, dishka, httpx, opentelemetry]}
+  complexity/inline-constructor-receiver: on
+  docs/excess-instruction-words: {max: 250}
+  layout/forbidden-docstring: {readers: [fastapi_canon.websockets.groups.binary_stream]}
+  layout/module-name-convention: {forbidden_names: {extend: [example, examples]}}
+  modeling/discriminator-name-convention: {name: type}
+  modeling/duplicate-str-enum: on
+  modeling/forbidden-class-affix: {affixes: {extend: [Helper, Manager, Util, Utils, Mixin, Interface]}}
+  modeling/prefer-domain-exception: {base: fastapi_canon.errors.CanonError, allow: [TypeError]}
   tests/excess-patches: {max: 1}
+  typing/prefer-type-statement: on
+  visibility/foreign-private-access: on
+
+overrides:
+  - match: app
+    rules:
+      modeling/prefer-project-base-class:
+        bases:
+          pydantic.BaseModel: app.presentation.schema.Schema
+          sqlmodel.SQLModel: app.infrastructure.database.models.DatabaseModel
+  - match: fastapi_canon.codegen
+    rules:
+      modeling/missing-dataclass-option: {required: [frozen, slots, kw_only]}
+
 ignore:
+  - rule: layout/forbidden-nested-class
+    paths: [tests/**, scripts/check_telemetry.py, scripts/smoke_installed.py, scripts/smoke/**]
+    reason: Tests and smoke scripts define the services and errors of an app beside its assertions.
   - rule: tests/misplaced-test
-    paths:
-      - tests/integration/test_canonical_errors.py
-      - scripts/reference-service/tests/**
-    reason: These tests exercise complete applications across multiple library modules.
+    paths: [tests/integration/test_canonical_errors.py, scripts/reference-service/tests/**]
+    reason: These tests exercise complete applications.
   - rule: layout/module-name-convention
     paths: [fastapi_canon/_version.py]
-    reason: The version literal is the documented input to release.toml and the release tooling.
+    reason: The release tooling reads the version from this documented path.
