@@ -36,7 +36,7 @@ def load_config(path: Path) -> Configuration:  # noqa: C901 -- validates each se
     if raw.get("version") != 2:
         raise ConfigurationError(
             "Use codegen version = 2; version 1 domain SDK generation was "
-            "removed. See docs/06-codegen.md for migration."
+            "removed. Configure an app SDK under [codegen.targets.<name>]."
         )
     app = configured_app(document)
     if app is not None and (not isinstance(app, str) or not app.strip()):

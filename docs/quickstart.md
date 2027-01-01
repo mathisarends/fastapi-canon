@@ -1,4 +1,4 @@
-# 1. Quickstart
+# Quickstart
 
 Build a small Projects API with one HTTP route, one event stream and one WebSocket
 method that share an error. Then generate typed clients for it.
@@ -8,7 +8,8 @@ uv add "fastapi-canon[server]~=0.56.0"
 uv add --dev "fastapi-canon[codegen]"
 ```
 
-Save the server code in `src/app.py` and create an empty `src/__init__.py`.
+Combine the Python blocks from steps 1 to 4 in `src/app.py`.
+Create an empty `src/__init__.py`.
 
 ## Step 1: a route with a public error
 
@@ -52,7 +53,7 @@ async def get(project: Inject[Project]) -> Project:
     return project
 ```
 
-The [gate](15-authentication.md) runs first and hands the project to the handler.
+The gate runs first and hands the project to the handler.
 
 `GET /projects/0` returns a documented 404 problem. The operation ID is `projects.get`.
 
@@ -145,8 +146,6 @@ asyncio.run(main())
 
 With Uvicorn running, `uv run generated/watch.py` prints `1`.
 
-[Generate the TypeScript client](06-codegen.md#configure) for the same app.
-
 ## Step 6: check for drift and undeclared errors
 
 ```console
@@ -154,6 +153,4 @@ uv run fastapi-canon generate --check --diff
 uv run fastapi-canon check errors src --fail-on warning --require-complete
 ```
 
----
-
-[Docs](README.md) · Next: [2. Errors](02-errors.md)
+Read [concepts](concepts.md) or explore the [reference service](../reference-service/README.md).

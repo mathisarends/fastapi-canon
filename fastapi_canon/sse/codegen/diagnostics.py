@@ -413,8 +413,7 @@ class _SourceDiagnostics:
                         f"{field!r}. Missing tags can prevent variant selection. "
                         "The generated "
                         "field remains optional; mark it required in the output schema "
-                        "if the serializer always emits it. "
-                        "See docs/sse/02-codegen.md#event-discriminators.",
+                        "if the serializer always emits it.",
                     )
 
 

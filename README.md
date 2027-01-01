@@ -11,8 +11,10 @@ Organize your application into features with first-class support for dependency 
 WebSockets and Server-Sent Events (SSE). Share services and access rules across transports,
 generate typed Python and TypeScript SDKs, and catch client drift in CI.
 
-[Quickstart](https://github.com/mathisarends/fastapi-canon/blob/main/docs/01-quickstart.md) ·
-[Documentation](https://github.com/mathisarends/fastapi-canon/blob/main/docs/README.md)
+[Quickstart](https://github.com/mathisarends/fastapi-canon/blob/main/docs/quickstart.md) ·
+[Concepts](https://github.com/mathisarends/fastapi-canon/blob/main/docs/concepts.md) ·
+[Reference service](https://github.com/mathisarends/fastapi-canon/blob/main/reference-service/README.md) ·
+[Changelog](https://github.com/mathisarends/fastapi-canon/blob/main/CHANGELOG.md)
 
 ```console
 uv add "fastapi-canon[server]~=0.56.0"
@@ -21,9 +23,8 @@ uv add --dev "fastapi-canon[codegen]"
 
 ## Build your API
 
-Declare [WebSocket methods](https://github.com/mathisarends/fastapi-canon/blob/main/docs/04-websockets.md),
-[SSE streams](https://github.com/mathisarends/fastapi-canon/blob/main/docs/03-streaming.md)
-and HTTP routes on one router. `Inject` gives each of them the same service.
+Declare WebSocket methods, SSE streams and HTTP routes on one router.
+`Inject` gives each of them the same service.
 
 ```python
 from collections.abc import AsyncIterator
@@ -53,7 +54,7 @@ async def result(job_id: int, renders: Inject[RenderService]) -> RenderResult:
 
 ## Compose your application
 
-Group the router and its provider in a [feature](https://github.com/mathisarends/fastapi-canon/blob/main/docs/05-composition.md).
+Group the router and its provider in a feature.
 Canon checks dependencies, scopes and route conflicts before the app starts.
 
 ```python
@@ -79,8 +80,7 @@ uv run fastapi-canon serve --app app:app
 
 ## Generate typed clients
 
-[Configure both SDKs](https://github.com/mathisarends/fastapi-canon/blob/main/docs/06-codegen.md#configure)
-in `fastapi-canon.toml`, then generate them from the same app.
+Configure both SDKs in `fastapi-canon.toml`, then generate them from the same app.
 
 <details>
 <summary>Show SDK configuration for <code>app.py</code></summary>
@@ -155,8 +155,8 @@ uv run fastapi-canon generate --check --diff
 
 ## Share access rules
 
-A [gate](https://github.com/mathisarends/fastapi-canon/blob/main/docs/15-authentication.md)
-decides who may call an operation. Here `signed_in` authenticates the caller and returns the `Account`.
+A gate decides who may call an operation.
+Here `signed_in` authenticates the caller and returns the `Account`.
 
 ```python
 from fastapi_canon import gate
@@ -174,8 +174,8 @@ router = Router(prefix="/jobs", namespace="jobs", requires=can_render)
 
 ## Handle errors consistently
 
-Raise a plain exception and [declare](https://github.com/mathisarends/fastapi-canon/blob/main/docs/02-errors.md)
-what clients see. Canon documents the 404 in OpenAPI and returns
+Raise a plain exception and declare what clients see.
+Canon documents the 404 in OpenAPI and returns
 [RFC 9457](https://www.rfc-editor.org/rfc/rfc9457.html) Problem Details.
 
 ```python
@@ -188,15 +188,3 @@ job_missing = NotFound(JobMissing)
 async def result(job_id: int, renders: Inject[RenderService]) -> RenderResult:
     return await renders.result(job_id)
 ```
-
-## Explore more
-
-[Background jobs](https://github.com/mathisarends/fastapi-canon/blob/main/docs/13-background.md) ·
-[Database](https://github.com/mathisarends/fastapi-canon/blob/main/docs/09-database.md) ·
-[OpenTelemetry](https://github.com/mathisarends/fastapi-canon/blob/main/docs/10-observability.md) ·
-[MCP tools](https://github.com/mathisarends/fastapi-canon/blob/main/docs/12-mcp.md) ·
-[WebRTC](https://github.com/mathisarends/fastapi-canon/blob/main/docs/11-webrtc.md) ·
-[File transfers](https://github.com/mathisarends/fastapi-canon/blob/main/docs/08-file-transfers.md)
-
-[Upgrading](https://github.com/mathisarends/fastapi-canon/blob/main/docs/24-upgrading.md) ·
-[Changelog](https://github.com/mathisarends/fastapi-canon/blob/main/CHANGELOG.md)
