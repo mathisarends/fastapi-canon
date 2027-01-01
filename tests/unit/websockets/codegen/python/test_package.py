@@ -466,7 +466,7 @@ def test_generated_python_error_boundaries_are_smelt_clean(
     )
     (tmp_path / "smelt.yml").write_text(
         textwrap.dedent(f"""\
-            version: 5
+            version: 6
             project:
               root_packages: [{PACKAGE}]
               source_roots: [src]

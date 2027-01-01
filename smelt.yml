@@ -1,26 +1,22 @@
-# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.42.0/docs/schema/smelt.schema.json
-version: 5
-extends: [.smelt/base.yml]
-extensions:
-  - .smelt/rules/*.py
+# yaml-language-server: $schema=https://raw.githubusercontent.com/mathisarends/smelt/v0.43.0/docs/schema/smelt.schema.json
+version: 6
+extends: [.smelt/style.yml]
+extensions: [.smelt/rules/*.py]
+
 project:
   root_packages: [fastapi_canon, app, scripts]
   source_roots: [., scripts/reference-service/src]
-  test_roots: [tests/unit, tests/integration, tests/contract, tests/fixtures, 
-        scripts/reference-service/tests]
+  test_roots: [tests/unit, tests/integration, tests/contract, tests/fixtures, scripts/reference-service/tests]
   exclude:
     - path: tests/__init__.py
-      reason: Empty pytest package marker; test modules and fixtures are checked through their 
-        declared test roots.
-    - path: '**/codegen/templates/**'
-      reason: Generated SDK runtime assets; checked by generator drift, consumer and client-runtime 
-        suites.
-    - path: tests/fixtures/sse/agent_runs/generated_python/**
-      reason: Generated Python client snapshot checked by the client drift and runtime suites.
-    - path: tests/fixtures/sse/generated_python/**
-      reason: Generated Python client snapshot; checked by the client drift and runtime suites.
-    - path: '**/dist/**'
-      reason: Build outputs and disposable validation environments.
+      reason: Empty package marker above the test roots.
+    - path: "**/codegen/templates/**"
+      reason: Generated clients ship these files. The drift and client suites check them.
+    - path: tests/fixtures/sse/**/generated_python/**
+      reason: Generated client snapshots. The drift and client suites check them.
+    - path: "**/dist/**"
+      reason: Build outputs.
+
 architecture:
   composition_root:
     - fastapi_canon.__main__
@@ -269,58 +265,64 @@ architecture:
       public_symbols:
         - names: [release.packages, release.validate_release, release.artifact_hashes, release.publication_state, release.verify_published]
           reason: tests/unit/test_release.py loads the release script by file path.
-style:
-  errors: {base: fastapi_canon.errors.CanonError, allow: [TypeError]}
-  third_party_reexports: [fastapi, starlette, pydantic, dishka, httpx, opentelemetry]
-  discriminator_name: type
-  docstring_readers: [fastapi_canon.websockets.groups.binary_stream]
-  forbidden_class_affixes: {extend: [Helper, Manager, Util, Utils, Mixin, Interface]}
-overrides:
-  reference-application:
-    match: app
-    style:
-      bases:
-        pydantic.BaseModel: app.presentation.schema.Schema
-        sqlmodel.SQLModel: app.infrastructure.database.models.DatabaseModel
-  generation-values:
-    match: fastapi_canon.codegen
-    style:
-      dataclass_options: [frozen, slots, kw_only]
-docs:
-  allow:
-    - README.md
-    - AGENTS.md
-    - CHANGELOG.md
-    - VISION.md
-    - docs/quickstart.md
-    - docs/concepts.md
-    - .agents/skills/**/SKILL.md
-    - fastapi_canon/skills/**/*.md
-    - fastapi_canon/codegen/openapi/schemas/README.md
-    - scripts/reference-service/README.md
-    - tests/fixtures/sse/README.md
-  markdown: [README.md, VISION.md, AGENTS.md, "docs/**/*.md", "scripts/reference-service/README.md", "fastapi_canon/**/*.md"]
-  prose_budgets:
-    scripts/reference-service/README.md: 300
-    VISION.md: 400
-    docs/quickstart.md: 300
-    docs/concepts.md: 600
-    "fastapi_canon/**/*.md": 250
+
 tests:
   layout: mirror
   mirror_suffixes: true
   forbidden_mock_paths: [tests/integration/**, tests/contract/**, tests/unit/error/**]
+
+docs:
+  allow: [README.md, AGENTS.md, CHANGELOG.md, VISION.md, docs/quickstart.md, docs/concepts.md,
+    .agents/skills/**/SKILL.md, fastapi_canon/skills/**/*.md, fastapi_canon/codegen/openapi/schemas/README.md,
+    scripts/reference-service/README.md, tests/fixtures/sse/README.md]
+  prose_budgets:
+    "**/README.md": 400
+    AGENTS.md: 150
+    VISION.md: 400
+    docs/quickstart.md: 300
+    docs/concepts.md: 600
+    scripts/reference-service/README.md: 300
+    "fastapi_canon/**/*.md": 250
+
 rules:
+  api/foreign-reexport: on
+  api/misplaced-dunder-all: on
+  api/prefer-facade-import: {third_party: [fastapi, starlette, pydantic, dishka, httpx, opentelemetry]}
+  architecture/import-cycle: on
+  architecture/unclassified-module: on
+  architecture/uncovered-source: on
+  complexity/inline-constructor-receiver: on
+  docs/excess-instruction-words: {max: 250}
+  layout/forbidden-docstring: {readers: [fastapi_canon.websockets.groups.binary_stream]}
+  modeling/discriminator-name-convention: {name: type}
+  modeling/duplicate-str-enum: on
+  modeling/forbidden-class-affix: {affixes: {extend: [Helper, Manager, Util, Utils, Mixin, Interface]}}
+  meta/unused-allowance: on
+  modeling/prefer-domain-exception: {base: fastapi_canon.errors.CanonError, allow: [TypeError]}
   project/no-examples: on
   project/settings-facade: on
-  docs/missing-document-budget: on
   tests/excess-patches: {max: 1}
+  typing/prefer-type-statement: on
+  visibility/foreign-private-access: on
+
+overrides:
+  - match: app
+    rules:
+      modeling/prefer-project-base-class:
+        bases:
+          pydantic.BaseModel: app.presentation.schema.Schema
+          sqlmodel.SQLModel: app.infrastructure.database.models.DatabaseModel
+  - match: fastapi_canon.codegen
+    rules:
+      modeling/missing-dataclass-option: {required: [frozen, slots, kw_only]}
+
 ignore:
+  - rule: layout/forbidden-nested-class
+    paths: [tests/**, scripts/check_telemetry.py, scripts/smoke_installed.py, scripts/smoke/**]
+    reason: Tests and smoke scripts define the services and errors of an app beside its assertions.
   - rule: tests/misplaced-test
-    paths:
-      - tests/integration/test_canonical_errors.py
-      - scripts/reference-service/tests/**
-    reason: These tests exercise complete applications across multiple library modules.
+    paths: [tests/integration/test_canonical_errors.py, scripts/reference-service/tests/**]
+    reason: These tests exercise complete applications.
   - rule: layout/module-name-convention
     paths: [fastapi_canon/_version.py]
-    reason: The version literal is the documented input to release.toml and the release tooling.
+    reason: The release tooling reads the version from this documented path.
