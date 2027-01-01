@@ -95,6 +95,12 @@ may find new `CAN001` and `CAN002` behind `model_validate()` and `dict[str, type
 With `require-complete`, follow the repairs:
 annotate receivers and class registries, and call functions from a registry directly.
 
+`check errors` now follows overrides in subclasses when the receiver is typed as the
+base class, and resolves fields assigned as a tuple, `ContextVar[T].get()`, `type[T]`
+annotations and type parameters that a subclass supplies, as in
+`class DiskCache(Cache[Disk])`. Declare newly reported failures in `raises=` and remove
+reviews that are now stale.
+
 `settings export` now comments out optional variables.
 Export your template again. If you copy it to `.env`, uncomment the variables you want to
 set. Delete copied defaults from existing `.env` files to follow the defaults in code.
@@ -125,6 +131,17 @@ List shared names in `__all__`. Move code that imports a feature out of
 `platform/`, reported as `architecture/platform-import`. Rename a `platform/` folder
 that holds something else.
 
+Canon now rejects bound settings that would skip startup validation.
+Change the base of each bound `pydantic_settings.BaseSettings` class to
+`fastapi_canon.integrations.settings.Settings`. For a class you cannot edit, bind
+`class VendorEnvironment(Settings, VendorSettings)` in the same way as below.
+Where a provider returns a `Settings` class under its base class, declare both
+types with Dishka's `AnyOf` and supply the values before startup.
+
+| Replace | With |
+| --- | --- |
+| `def settings(self) -> LeaseSettings` | `def settings(self) -> AnyOf[EnvironmentLeaseSettings, LeaseSettings]` |
+
 ### Added
 
 - Name other packages for shared technical slices with `platform = ["app.shared"]`
@@ -151,6 +168,9 @@ that holds something else.
 - `Logging` and `Database` read options from
   `ref(Settings).field` at startup, so
   `settings export` and `check()` need no values. `Database(url=...)` accepts `SecretStr`.
+- Set `external = ["gi"]` under `[checks.errors]`, or pass `--external gi`, for packages
+  that are missing where `check errors` runs. Their calls resolve as library calls.
+- `settings check` lists the settings classes it validated.
 
 ### Fixed
 
@@ -158,10 +178,15 @@ that holds something else.
   for a Pydantic model, and suggests `status_code=204` for handlers that return `None`.
 - `check errors` accepts `requires=public`, so applications with public routes can pass
   `--require-complete`.
+- `check errors --require-complete` passes for import roots that declare a `Worker` and
+  no operations.
 - `settings export` shows the defaults of enums, literals, paths, URLs, collections and
   optional types, and lists the allowed values. URLs with a password stay hidden.
 - `for_test(features=[...])` no longer requires settings that the selected features do
   not use.
+- Startup and `settings check` list every invalid settings class with its variable,
+  unknown key or error type. Name a failed model validator with
+  `PydanticCustomError("relay_incomplete", ...)`.
 
 ## 0.56.0 - 2027-01-01
 
@@ -1441,7 +1466,7 @@ Import [SDK errors](https://github.com/mathisarends/fastapi-canon/blob/fastapi-c
 
 #### Example applications
 
-- Set `DATABASE_URL` before importing `app.main` in the [reference service](reference-service/README.md).
+- Set `DATABASE_URL` before importing `app.main` in the [reference service](scripts/reference-service/README.md).
   Pass `composition.for_test(features=["tasks"], database=db, telemetry=options)`
   to `create_app` in place of separate arguments.
 - Generate Projects targets `python` and `web`. Import `ProjectsClient` and `ProblemError`

@@ -186,7 +186,8 @@ def test_error_check_help_distinguishes_independent_source_policies(
     text = _help_text(["check", "errors", "--help"], capsys)
     assert "without importing application code" in text
     assert "can001/can002 missing mappings or declarations" in text
-    assert "can003 incomplete analysis or no supported operations" in text
+    assert "can003 incomplete analysis or roots with neither supported" in text
+    assert "operations nor a worker" in text
     assert "independent of --fail-on" in text
     assert "not proof of all runtime exception paths" in text
     assert "2 invalid roots, configuration, source or arguments" in text

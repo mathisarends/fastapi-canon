@@ -888,6 +888,39 @@ def endpoint():
     assert '"complete": false' in capsys.readouterr().out
 
 
+def test_worker_without_operations_passes_require_complete(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "jobs.py").write_text(
+        dedent("""
+        from fastapi_canon import Worker
+
+        async def background() -> None: ...
+
+        worker = Worker("jobs", background=[background])
+        """),
+        encoding="utf-8",
+    )
+
+    assert check_errors_main([str(tmp_path), "--require-complete"]) == 0
+    assert "declare a Worker" in capsys.readouterr().out
+
+
+def test_worker_in_a_reference_root_does_not_replace_operations(
+    tmp_path: Path,
+) -> None:
+    (tmp_path / "shared").mkdir()
+    (tmp_path / "service").mkdir()
+    (tmp_path / "shared" / "jobs.py").write_text(
+        'from fastapi_canon import Worker\nworker = Worker("jobs")\n',
+        encoding="utf-8",
+    )
+    arguments = [str(tmp_path / "service"), "--require-complete"]
+    references = ["--reference-root", str(tmp_path / "shared")]
+
+    assert check_errors_main([*arguments, *references]) == 1
+
+
 def test_cli_syntax_error_and_empty_scan(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -910,7 +943,7 @@ def test_duplicate_module_roots_rejected(tmp_path: Path) -> None:
 
 def test_reference_service_detects_removed_contract(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[3]
-    shutil.copytree(root / "reference-service/src", tmp_path / "src")
+    shutil.copytree(root / "scripts/reference-service/src", tmp_path / "src")
     before = analyze_error_contracts([tmp_path / "src"])
     assert len(before.operations) == 6
     assert before.gaps == 0

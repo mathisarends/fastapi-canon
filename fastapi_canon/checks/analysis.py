@@ -1081,8 +1081,13 @@ class ContractAnalyzer:
                 receiver = self.source.resolve(node.func.value, function.module, env)
                 if (
                     receiver
-                    and receiver != definition.owner
                     and not self.source.classmethod(definition)
+                    and (
+                        receiver != definition.owner
+                        or self.source.infer(
+                            node.func.value, function.module, env
+                        ).instance
+                    )
                 ):
                     candidates.extend(self._overrides(receiver, node.func.attr))
             for candidate, receiver_type in dict(candidates).items():

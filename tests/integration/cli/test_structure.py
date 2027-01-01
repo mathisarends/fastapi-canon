@@ -487,7 +487,9 @@ def test_configured_checks_run_together_without_importing_unselected_app(
 
 
 def test_reference_service_passes_all_structure_rules() -> None:
-    config = Path(__file__).resolve().parents[3] / "reference-service/pyproject.toml"
+    config = (
+        Path(__file__).resolve().parents[3] / "scripts/reference-service/pyproject.toml"
+    )
     assert (
         main(
             [

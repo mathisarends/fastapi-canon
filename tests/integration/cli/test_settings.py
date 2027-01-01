@@ -63,12 +63,26 @@ def test_check_reads_dotenv_and_reports_field_without_input(
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").write_text("CANON_TEST_DB_URL=private-url\n", encoding="utf-8")
     assert main(["settings", "check", WORKER]) == 0
-    assert "Validated 1" in capsys.readouterr().out
+    assert capsys.readouterr().out == (
+        "Validated 1 settings bindings:\n  DatabaseSettings\n"
+    )
     monkeypatch.setenv("CANON_TEST_DB_POOL_SIZE", "private-invalid")
     assert main(["settings", "check", APP]) == 1
     output = capsys.readouterr()
     assert "CANON_TEST_DB_POOL_SIZE: int_parsing" in output.err
     assert "private" not in output.err + output.out
+
+
+def test_check_lists_every_invalid_settings_class(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("CANON_TEST_REGION", raising=False)
+    monkeypatch.setenv("CANON_TEST_API_PAGE_SIZE", "private-invalid")
+    assert main(["settings", "check", f"{PROCESSES}:application"]) == 1
+    assert capsys.readouterr().err == (
+        "Invalid settings for SharedSettings\n  CANON_TEST_REGION: missing\n"
+        "Invalid settings for ApiSettings\n  CANON_TEST_API_PAGE_SIZE: int_parsing\n"
+    )
 
 
 def test_settings_rejects_non_composition_target(
