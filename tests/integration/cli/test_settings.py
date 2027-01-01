@@ -12,6 +12,25 @@ WORKER = "tests.fixtures.settings_app:worker"
 REFERENCED = "tests.fixtures.settings_references_app:application"
 REFERENCED_WORKER = "tests.fixtures.settings_references_app:worker"
 DEFAULTS = "tests.fixtures.settings_defaults"
+PROCESSES = "tests.fixtures.settings_processes"
+API_TEMPLATE = (
+    "# SharedSettings\n# Required | string\nCANON_TEST_REGION=\n"
+    "\n# ApiSettings\n# Optional | integer\n# CANON_TEST_API_PAGE_SIZE=20\n"
+)
+WORKER_ADDITION = (
+    "\n# WorkerSettings\n# Optional | integer\n# CANON_TEST_WORKER_BATCH_SIZE=5\n"
+)
+
+
+@pytest.fixture
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / "fastapi-canon.toml").write_text(
+        f'[settings]\ntargets = ["{PROCESSES}:application", '
+        f'"{PROCESSES}:create_worker"]\noutput = ".env.example"\n',
+        encoding="utf-8",
+    )
+    return tmp_path
 
 
 def test_export_uses_declarations_only(
@@ -44,7 +63,9 @@ def test_check_reads_dotenv_and_reports_field_without_input(
     monkeypatch.chdir(tmp_path)
     (tmp_path / ".env").write_text("CANON_TEST_DB_URL=private-url\n", encoding="utf-8")
     assert main(["settings", "check", WORKER]) == 0
-    assert "Validated 1" in capsys.readouterr().out
+    assert capsys.readouterr().out == (
+        "Validated 1 settings bindings:\n  DatabaseSettings\n"
+    )
     monkeypatch.setenv("CANON_TEST_DB_POOL_SIZE", "private-invalid")
     assert main(["settings", "check", APP]) == 1
     output = capsys.readouterr()
@@ -203,3 +224,137 @@ def test_export_hides_private_and_unwritable_defaults(
         "# Optional | path\n# GENERATED=\n"
         "# Optional | integer\n# MISSING=\n"
     )
+
+
+def test_configured_export_refreshes_one_template_for_every_process(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    template = project / ".env.example"
+    assert main(["settings", "export"]) == 0
+    assert template.read_text(encoding="utf-8") == API_TEMPLATE + WORKER_ADDITION
+    template.write_text("outdated\n", encoding="utf-8")
+    assert main(["settings", "export"]) == 0
+    assert template.read_text(encoding="utf-8") == API_TEMPLATE + WORKER_ADDITION
+    assert main(["settings", "export", "--check", "--diff"]) == 0
+    assert capsys.readouterr().out == ""
+
+
+@pytest.mark.parametrize(
+    "outdated",
+    [
+        pytest.param(API_TEMPLATE, id="setting-added"),
+        pytest.param(API_TEMPLATE + WORKER_ADDITION + "OLD=\n", id="setting-removed"),
+        pytest.param(
+            API_TEMPLATE + WORKER_ADDITION.replace("5", "6"), id="default-changed"
+        ),
+        pytest.param(None, id="missing-file"),
+    ],
+)
+def test_configured_check_reports_drift_without_writing(
+    outdated: str | None, project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    template = project / ".env.example"
+    if outdated is not None:
+        template.write_text(outdated, encoding="utf-8")
+    assert main(["settings", "export", "--check"]) == 1
+    assert capsys.readouterr().out == "Out of date: .env.example\n"
+    assert main(["settings", "export", "--diff"]) == 1
+    assert "+++ .env.example" in capsys.readouterr().out
+    current = template.read_text(encoding="utf-8") if template.exists() else None
+    assert current == outdated
+
+
+def test_configured_targets_default_to_the_app_and_workers(
+    project: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    config = project / "pyproject.toml"
+    (project / "fastapi-canon.toml").unlink()
+    config.write_text(
+        f'[tool.fastapi-canon]\napp = "{PROCESSES}:application"\n'
+        f'workers = ["{PROCESSES}:create_worker"]\n'
+        '[tool.fastapi-canon.settings]\noutput = "deploy/.env.example"\n',
+        encoding="utf-8",
+    )
+    elsewhere = project / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    assert main(["settings", "export", "--config", str(config)]) == 0
+    template = project / "deploy" / ".env.example"
+    assert template.read_text(encoding="utf-8") == API_TEMPLATE + WORKER_ADDITION
+
+
+def test_explicit_targets_and_output_leave_existing_files_alone(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    targets = [f"{PROCESSES}:application", f"{PROCESSES}:create_worker"]
+    assert main(["settings", "export", *targets]) == 0
+    assert capsys.readouterr().out == API_TEMPLATE + WORKER_ADDITION
+    assert not (project / ".env.example").exists()
+    template = project / "copy.env"
+    assert main(["settings", "export", "--output", str(template)]) == 0
+    template.write_text("existing", encoding="utf-8")
+    assert main(["settings", "export", "--output", str(template)]) == 2
+    assert "already exists" in capsys.readouterr().err
+    assert main(["settings", "export", "--output", str(template), "--check"]) == 1
+    assert template.read_text(encoding="utf-8") == "existing"
+
+
+def test_export_rejects_processes_that_declare_a_variable_differently(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    targets = [f"{PROCESSES}:application", f"{PROCESSES}:conflicting_worker"]
+    assert main(["settings", "export", *targets]) == 1
+    output = capsys.readouterr()
+    assert output.out == ""
+    assert (
+        "SharedSettings and OtherRegionSettings declare CANON_TEST_REGION differently"
+        in output.err
+    )
+
+
+@pytest.mark.parametrize(
+    ("config", "arguments", "message"),
+    [
+        pytest.param(None, [], "Pass a target or --config", id="no-config"),
+        pytest.param("", [], "set app, workers or [settings] targets", id="no-target"),
+        pytest.param(
+            f'app = "{APP}"', ["--check"], "need --output", id="check-without-output"
+        ),
+        pytest.param(
+            '[settings]\ntargets = "app:app"', [], "settings.targets", id="targets-type"
+        ),
+        pytest.param(
+            f'app = "{APP}"\n[settings]\noutput = ".env"',
+            [],
+            "must not be .env",
+            id="private-dotenv",
+        ),
+        pytest.param(
+            f'app = "{APP}"\n[settings]\noutput = 1',
+            [],
+            "settings.output",
+            id="output-type",
+        ),
+        pytest.param(
+            f'app = "{APP}"\n[settings]\nfile = "x"',
+            [],
+            "unknown settings in settings: file",
+            id="unknown-key",
+        ),
+    ],
+)
+def test_export_explains_unusable_configuration(
+    config: str | None,
+    arguments: list[str],
+    message: str,
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    (tmp_path / ".env").write_text("SECRET=value\n", encoding="utf-8")
+    if config is not None:
+        (tmp_path / "fastapi-canon.toml").write_text(config, encoding="utf-8")
+    assert main(["settings", "export", *arguments]) == 2
+    assert message in capsys.readouterr().err
+    assert (tmp_path / ".env").read_text(encoding="utf-8") == "SECRET=value\n"

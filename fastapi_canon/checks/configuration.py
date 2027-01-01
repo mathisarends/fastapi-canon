@@ -11,6 +11,7 @@ from fastapi_canon.configuration import (
     configured_app,
     configured_workers,
     read_configuration,
+    target_list,
 )
 from fastapi_canon.errors import ConfigurationError
 
@@ -58,6 +59,12 @@ class CompositionCheckConfig:
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
+class SettingsExportConfig:
+    targets: tuple[str, ...]
+    output: Path | None
+
+
+@dataclass(frozen=True, slots=True, kw_only=True)
 class ApplicationConfig:
     name: str
     path: Path
@@ -99,6 +106,35 @@ def load_database_target(path: Path) -> tuple[DatabaseTargetKind, str]:
             f"{path}: set [database] app or database, or pass --app or --database"
         )
     return kind, target
+
+
+def load_settings_export(path: Path) -> SettingsExportConfig:
+    raw = read_configuration(path)
+    settings = raw.settings
+    check_keys(settings, {"targets", "output"}, owner="settings", path=path)
+    assert isinstance(settings, dict)
+    app = configured_app(raw)
+    workers = configured_workers(raw, path=path)
+    targets = target_list(
+        settings.get("targets", [*([] if app is None else [app]), *workers]),
+        path=path,
+        rule="app and settings.targets must name module:attribute targets",
+    )
+    if not targets:
+        raise ConfigurationError(
+            f"{path}: set app, workers or [settings] targets, or pass a target"
+        )
+    output = settings.get("output")
+    if output is None:
+        return SettingsExportConfig(targets=targets, output=None)
+    if not isinstance(output, str) or not output.strip():
+        raise ConfigurationError(f"{path}: settings.output must be a nonempty string")
+    if Path(output).name == ".env":
+        raise ConfigurationError(
+            f"{path}: settings.output must not be .env, because each export would "
+            "replace your values. Use .env.example"
+        )
+    return SettingsExportConfig(targets=targets, output=path.parent / output)
 
 
 def _load(path: Path, override: str | None) -> ApplicationConfig:

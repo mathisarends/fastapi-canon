@@ -112,8 +112,27 @@ Move `outer_middleware=[...]` entries to the front of
 `app.add_middleware()` for a middleware that must stay inside FastAPI's error
 handling.
 
+Canon now rejects bound settings that would skip startup validation.
+Change the base of each bound `pydantic_settings.BaseSettings` class to
+`fastapi_canon.integrations.settings.Settings`. For a class you cannot edit, bind
+`class VendorEnvironment(Settings, VendorSettings)` in the same way as below.
+Where a provider returns a `Settings` class under its base class, declare both
+types with Dishka's `AnyOf` and supply the values before startup.
+
+| Replace | With |
+| --- | --- |
+| `def settings(self) -> LeaseSettings` | `def settings(self) -> AnyOf[EnvironmentLeaseSettings, LeaseSettings]` |
+
 ### Added
 
+- `settings export` keeps one dotenv template for your API and workers up to date. Run it
+  without arguments to replace the configured file. In CI, `--check` exits 1 on drift and
+  `--diff` shows it. Targets default to `app` and `workers`.
+
+  ```toml
+  [settings]
+  output = ".env.example"
+  ```
 - TypeScript app SDKs export `ProblemCode` and `IssueCode` as values and types. Use
   `Record<IssueCode, string>` to find missing translations while compiling.
 - `.problemFrom()` in TypeScript app SDKs maps validation errors of HTTP, SSE and
@@ -130,6 +149,7 @@ handling.
   `settings export` and `check()` need no values. `Database(url=...)` accepts `SecretStr`.
 - Set `external = ["gi"]` under `[checks.errors]`, or pass `--external gi`, for packages
   that are missing where `check errors` runs. Their calls resolve as library calls.
+- `settings check` lists the settings classes it validated.
 
 ### Fixed
 
@@ -1422,7 +1442,7 @@ Import [SDK errors](https://github.com/mathisarends/fastapi-canon/blob/fastapi-c
 
 #### Example applications
 
-- Set `DATABASE_URL` before importing `app.main` in the [reference service](reference-service/README.md).
+- Set `DATABASE_URL` before importing `app.main` in the [reference service](scripts/reference-service/README.md).
   Pass `composition.for_test(features=["tasks"], database=db, telemetry=options)`
   to `create_app` in place of separate arguments.
 - Generate Projects targets `python` and `web`. Import `ProjectsClient` and `ProblemError`

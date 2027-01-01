@@ -1,4 +1,5 @@
-from collections.abc import Iterable, Iterator, Mapping
+import sys
+from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from inspect import getattr_static
 
@@ -24,16 +25,21 @@ class EnvironmentField:
 
 
 def validate_settings(container: AsyncContainer) -> None:
-    for key, scope, cached in registered_bindings(container):
-        if _is_settings(key) and (scope is not Scope.APP or not cached):
-            raise FeatureConfigurationError(
-                f"{key.type_hint.__name__} requires a cached APP provider"
-            )
+    bindings = tuple(registered_bindings(container))
+    registered = {binding.key.type_hint for binding in bindings}
+    for key, scope, cached, aliased in bindings:
+        if _is_settings(key):
+            if scope is not Scope.APP or not cached:
+                raise FeatureConfigurationError(
+                    f"{key.type_hint.__name__} requires a cached APP provider"
+                )
+        elif not aliased and isinstance(key.type_hint, type):
+            _reject_unvalidated(key.type_hint, registered)
     declared: dict[str, FieldInfo] = {}
     for key in settings_keys(container):
         for variable in environment_fields(key.type_hint):
             previous = declared.setdefault(variable.name, variable.field)
-            if _conflict(previous, variable.field):
+            if conflicting_fields(previous, variable.field):
                 raise FeatureConfigurationError(
                     f"Conflicting settings declarations for {variable.name}"
                 )
@@ -113,6 +119,32 @@ def _is_settings(key: DependencyKey) -> bool:
     )
 
 
+def _reject_unvalidated(model: type, registered: Collection[object]) -> None:
+    name = model.__name__
+    pydantic_settings = sys.modules.get("pydantic_settings")
+    if pydantic_settings is not None and issubclass(
+        model, pydantic_settings.BaseSettings
+    ):
+        raise FeatureConfigurationError(
+            f"{name} reads the environment without Canon settings. "
+            "Inherit from fastapi_canon.integrations.settings.Settings."
+        )
+    for settings in _settings_subclasses(model):
+        if settings not in registered:
+            raise FeatureConfigurationError(
+                f"{name} is bound directly, but {settings.__name__} reads the "
+                f"environment. Provide AnyOf[{settings.__name__}, {name}]."
+            )
+
+
+def _settings_subclasses(model: type) -> Iterator[type]:
+    children: list[type] = type.__subclasses__(model)
+    for child in children:
+        if getattr_static(child, "__canon_settings__", None) is True:
+            yield child
+        yield from _settings_subclasses(child)
+
+
 def settings_keys(container: AsyncContainer) -> Iterator[DependencyKey]:
     return filter(_is_settings, local_keys(container))
 
@@ -144,7 +176,7 @@ def _aliases(field: FieldInfo) -> tuple[str, ...]:
             return ()
 
 
-def _conflict(first: FieldInfo, second: FieldInfo) -> bool:
+def conflicting_fields(first: FieldInfo, second: FieldInfo) -> bool:
     if first is second:
         return False
     if (

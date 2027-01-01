@@ -80,6 +80,7 @@ class Registration(NamedTuple):
     key: DependencyKey
     scope: BaseScope | None
     cached: bool
+    aliased: bool
 
 
 def registered_bindings(container: AsyncContainer) -> Iterator[Registration]:
@@ -90,7 +91,8 @@ def registered_bindings(container: AsyncContainer) -> Iterator[Registration]:
     while registry is not None:
         for key, factory in registry.factories.items():
             if key.depth == 0:
-                yield Registration(key, factory.scope, factory.cache)
+                aliased = factory.type is FactoryType.ALIAS
+                yield Registration(key, factory.scope, factory.cache, aliased)
         registry = registry.child_registry
 
 
