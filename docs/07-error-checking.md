@@ -188,6 +188,9 @@ Unresolved returns produce `CAN003` and skip `CAN004`.
 | Unknown exception from `raise failure()` | Give the helper a precise return type, e.g. `def failure() -> TaskNotFound:` |
 | Unknown receiver: a lambda passed to an unannotated parameter, or a value retyped by a branch or loop | Annotate a local variable or use a named helper with an annotated parameter |
 | `getattr(obj, name)()`, `eval`, `exec` | Call the function directly |
+| Unknown receiver of a callback, e.g. `to_thread(config.save)` | Annotate the variable: `config: Config = load()` |
+| Class from an untyped registry, e.g. `DRIVERS[name]()` | Annotate it: `DRIVERS: dict[str, type[Driver]]` |
+| Function from a registry, e.g. `HANDLERS[name]()` | Call each function directly, e.g. in `match name:` |
 | Class passed to an unknown library callable | Pass `lambda: Home()` if it constructs the class |
 | Application decorators | Move the wrapped call out of the decorator |
 | Import that is neither scanned nor installed | Pass its root |

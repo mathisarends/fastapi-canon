@@ -50,6 +50,11 @@ them, because unused entries fail `check structure`.
 operations without their own `requires=`. Add each reported exception to the gate, for
 example `@gate(raises=[errors.LOGIN_UNAVAILABLE])`.
 
+`check errors` now reports `CAN003` for callbacks and registry entries it used to skip, and
+may find new `CAN001` and `CAN002` behind `model_validate()` and `dict[str, type[Driver]]`.
+With `require-complete`, follow the [repairs](docs/07-error-checking.md#analysis-boundaries):
+annotate receivers and class registries, and call functions from a registry directly.
+
 `settings export` now comments out [optional variables](docs/05-composition.md#fail-fast-on-settings).
 Export your template again. If you copy it to `.env`, uncomment the variables you want to
 set. Delete copied defaults from existing `.env` files to follow the defaults in code.
