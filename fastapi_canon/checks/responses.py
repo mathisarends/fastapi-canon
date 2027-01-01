@@ -1,10 +1,13 @@
 import ast
+import sys
 from collections.abc import Iterator
+from typing import NamedTuple
 
-from .annotations import annotation
+from .annotations import Annotation, annotation
 from .inventory import PYDANTIC_MODELS, Module, Problem
 from .operations import RouterBinding
-from .syntax import FunctionNode, is_generator, keyword_value
+from .source import SourceIndex
+from .syntax import FunctionNode, is_dotted, is_generator, keyword_value
 
 _JSON = "starlette.responses.JSONResponse"
 _RESPONSE = "starlette.responses.Response"
@@ -20,12 +23,23 @@ _ROOT_MODELS = {"pydantic.RootModel", "pydantic.root_model.RootModel"}
 _MODELS = PYDANTIC_MODELS | _ROOT_MODELS
 _RAW_RESPONSES = {
     _RESPONSE,
+    "fastapi.sse.EventSourceResponse",
     "starlette.responses.FileResponse",
     "starlette.responses.HTMLResponse",
     "starlette.responses.PlainTextResponse",
     "starlette.responses.RedirectResponse",
     "starlette.responses.StreamingResponse",
 }
+_JSON_RESPONSES = {
+    _JSON,
+    "starlette.responses.ORJSONResponse",
+    "starlette.responses.UJSONResponse",
+}
+
+
+class _Ancestry(NamedTuple):
+    bases: frozenset[str]
+    unresolved: str
 
 
 def check_return_model(
@@ -38,22 +52,42 @@ def check_return_model(
     if binding.sse or handler.returns is None or is_generator(handler):
         return
     result = annotation(module, handler.returns)
-    if _canonical(result.name) in _RAW_RESPONSES:
+    if _raw(module.source, result.name):
         return
     if result.name in {"builtins.list", "typing.List"} and len(result.arguments) == 1:
         result = annotation(module, result.arguments[0], scope=result.scope)
     if result.name in _ROOT_MODELS and result.arguments:
         return
-    bases = module.source.mro(result.name) or ()
-    if not _MODELS.isdisjoint(bases[1:]):
+    ancestry = _ancestry(module.source, result.name)
+    if not _MODELS.isdisjoint(ancestry.bases):
         return
     if _non_json(module, decorator, router=binding.router, scope=binding.scope):
         return
     yield module.problem(
         "routing/pydantic-return-model",
         handler.returns.lineno,
-        f"Annotate the JSON result of {handler.name} with a concrete Pydantic model "
-        "or a list of models, such as Job or list[Job].",
+        _repair(handler.name, result, ancestry.unresolved),
+    )
+
+
+def _repair(handler: str, result: Annotation, unresolved: str) -> str:
+    node = result.node
+    if isinstance(node, ast.Constant) and node.value is None:
+        return (
+            f"{handler} sends JSON null. Set status_code=204 for an empty response "
+            "or return a Pydantic model."
+        )
+    if not result.name and node is not None and is_dotted(node):
+        unresolved = ast.unparse(node)
+    if unresolved:
+        return (
+            f"Cannot resolve {unresolved} to check whether {handler} returns a "
+            "Pydantic model. Add its import root to reference-roots under "
+            "[checks.structure]."
+        )
+    return (
+        f"Annotate the JSON result of {handler} with a concrete Pydantic model "
+        "or a list of models, such as Job or list[Job]."
     )
 
 
@@ -66,12 +100,50 @@ def _non_json(
     if status and module.resolve(status) in _BODYLESS:
         return True
     if explicit := keyword_value(decorator, "response_class"):
-        return _canonical(module.resolve(explicit)) in _RAW_RESPONSES
+        return _raw(module.source, module.resolve(explicit))
     if response := keyword_value(decorator, "response"):
         return _contract_class(module, response) == _RESPONSE
     if default := keyword_value(router, "default_response_class"):
-        return _canonical(module.source.resolve(default, scope) or "") in _RAW_RESPONSES
+        return _raw(module.source, module.source.resolve(default, scope) or "")
     return False
+
+
+def _raw(source: SourceIndex, name: str) -> bool:
+    names = {name, *_ancestry(source, name).bases}
+    return not _RAW_RESPONSES.isdisjoint(map(_canonical, names))
+
+
+def _ancestry(source: SourceIndex, name: str) -> _Ancestry:
+    bases: set[str] = set()
+    unresolved = ""
+    pending = [name] if name else []
+    while pending:
+        current = pending.pop()
+        definition = source.definitions.get(current)
+        if definition is None:
+            if not _known(source, current):
+                unresolved = unresolved or current
+            continue
+        if not isinstance(definition.node, ast.ClassDef):
+            continue
+        for node in definition.node.bases:
+            base = node.value if isinstance(node, ast.Subscript) else node
+            resolved = source.resolve(base, definition.module)
+            if resolved is None:
+                unresolved = unresolved or ast.unparse(base)
+            elif resolved not in bases:
+                bases.add(resolved)
+                pending.append(resolved)
+    return _Ancestry(frozenset(bases), unresolved)
+
+
+def _known(source: SourceIndex, name: str) -> bool:
+    if name in _MODELS or _canonical(name) in _RAW_RESPONSES | _JSON_RESPONSES:
+        return True
+    package = name.partition(".")[0]
+    return package not in source.packages and (
+        package == "typing_extensions" or package in sys.stdlib_module_names
+    )
 
 
 def check_response_class(

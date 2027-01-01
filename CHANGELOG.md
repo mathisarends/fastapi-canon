@@ -36,12 +36,23 @@ In TypeScript app SDKs, `api.projects.create.problemFrom(error)` now also return
 before you read fields of a declared problem. Rename generated models that collide with
 `InputIssue`, `ValidationProblem` or an operation's `CreateField` and `CreateProblem`.
 
+`routing/pydantic-return-model` accepts subclasses of non-JSON responses such as
+`class CsvResponse(Response)`. Remove `per-file-ignores` entries that only covered
+them, because unused entries fail `check structure`.
+
 ### Added
 
 - TypeScript app SDKs export `ProblemCode` and `IssueCode` as values and types. Use
   `Record<IssueCode, string>` to find missing translations while compiling.
 - `.problemFrom()` in TypeScript app SDKs maps validation errors of HTTP, SSE and
   WebSocket calls to typed input fields such as `members.0.firstName`.
+- Set [`reference-roots`](docs/25-structure.md#customize-selected-rules) under
+  `[checks.structure]` to resolve models from shared packages without checking them.
+
+### Fixed
+
+- `routing/pydantic-return-model` names the type it cannot resolve instead of asking
+  for a Pydantic model, and suggests `status_code=204` for handlers that return `None`.
 
 ## 0.56.0 - 2027-01-01
 
