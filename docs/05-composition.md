@@ -166,11 +166,15 @@ DATABASE_ECHO=false
 ```python
 application = Application(
     features=[projects],
-    middleware=[Middleware(CORSMiddleware, allow_origins=origins)],
+    middleware=[
+        Middleware(CORSMiddleware, allow_origins=origins),
+        Middleware(GZipMiddleware, minimum_size=1000),
+    ],
 )
 ```
 
-Use `outer_middleware=` to wrap FastAPI's full stack. List the outermost first.
+List the outermost first. The list wraps FastAPI's full stack, including 500 and
+413 problems. `app.add_middleware()` runs inside it.
 
 ## Integrations
 

@@ -41,6 +41,13 @@ In TypeScript app SDKs, `api.projects.create.problemFrom(error)` now also return
 before you read fields of a declared problem. Rename generated models that collide with
 `InputIssue`, `ValidationProblem` or an operation's `CreateField` and `CreateProblem`.
 
+Move `outer_middleware=[...]` entries to the front of
+[`middleware=`](docs/05-composition.md#middleware) and remove the argument.
+`middleware=` now wraps FastAPI's full stack: its entries also see 500 and app-wide
+413 responses, and `app.add_middleware()` runs inside them. Use
+`app.add_middleware()` for a middleware that must stay inside FastAPI's error
+handling.
+
 ### Added
 
 - TypeScript app SDKs export `ProblemCode` and `IssueCode` as values and types. Use
