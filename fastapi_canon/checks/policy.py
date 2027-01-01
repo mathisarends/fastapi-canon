@@ -1,8 +1,9 @@
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from keyword import iskeyword
 from pathlib import Path
 from types import MappingProxyType
+from typing import Self
 
 from fastapi_canon.errors import ConfigurationError
 
@@ -21,6 +22,7 @@ _FIELDS = {
     "roots",
     "reference-roots",
     "features",
+    "platform",
     "select",
     "ignore",
     "per-file-ignores",
@@ -49,6 +51,7 @@ class Policy:
     roots: tuple[Path, ...]
     references: tuple[Path, ...] = ()
     features: tuple[str, ...] = ()
+    platform: tuple[str, ...] = ()
     select: frozenset[str] = frozenset()
     ignore: frozenset[str] = frozenset()
     levels: Mapping[str, Threshold] = field(default_factory=dict)
@@ -62,12 +65,32 @@ class Policy:
     def name(self, kind: str) -> str:
         return self.names.get(f"naming/{kind}-name", kind)
 
-    def validate_features(self, modules: Collection[str]) -> None:
-        for root in self.features:
+    def located(self, modules: Collection[str]) -> Self:
+        for root in (*self.features, *self.platform):
             if not any(name.startswith(root + ".") for name in modules):
                 raise ConfigurationError(
                     f"no feature modules under {root!r} in the source roots"
                 )
+        if self.platform:
+            return self
+        parents = {root.rpartition(".")[0] for root in self._feature_roots(modules)}
+        candidates = sorted(f"{parent}.platform" for parent in parents if parent)
+        found = tuple(
+            root
+            for root in candidates
+            if any(name.startswith(root + ".") for name in modules)
+        )
+        return replace(self, platform=found)
+
+    def _feature_roots(self, modules: Collection[str]) -> Collection[str]:
+        if self.features:
+            return self.features
+        roots: set[str] = set()
+        for name in modules:
+            parts = name.split(".")
+            if "features" in parts[:-1]:
+                roots.add(".".join(parts[: parts.index("features") + 1]))
+        return roots
 
     def enabled(
         self, selected: Sequence[str] = (), *, ignored: Sequence[str] = ()
@@ -96,7 +119,11 @@ def _policy(value: object, path: Path) -> Policy:
     references = string_list(
         value.get("reference-roots", []), "structure.reference-roots", path
     )
-    features = _packages(value.get("features", []), path)
+    features = _packages(value.get("features", []), "features", path)
+    platform = _packages(value.get("platform", []), "platform", path)
+    for name in platform:
+        if any(_overlap(name, other) for other in features):
+            raise ConfigurationError(f"overlapping feature packages: {name}")
     rules = value.get("rules", {})
     if not isinstance(rules, dict):
         raise ConfigurationError("rules must be a table")
@@ -120,6 +147,7 @@ def _policy(value: object, path: Path) -> Policy:
         roots=tuple((path.parent / root).resolve() for root in roots),
         references=tuple((path.parent / root).resolve() for root in references),
         features=features,
+        platform=platform,
         select=_expand(string_list(value.get("select", []), "structure.select", path)),
         ignore=_expand(string_list(value.get("ignore", []), "structure.ignore", path)),
         levels=MappingProxyType(levels),
@@ -132,8 +160,12 @@ def _policy(value: object, path: Path) -> Policy:
     )
 
 
-def _packages(value: object, path: Path) -> tuple[str, ...]:
-    packages = string_list(value, "structure.features", path)
+def _overlap(first: str, second: str) -> bool:
+    return f"{first}.".startswith(f"{second}.") or f"{second}.".startswith(f"{first}.")
+
+
+def _packages(value: object, key: str, path: Path) -> tuple[str, ...]:
+    packages = string_list(value, f"structure.{key}", path)
     for name in packages:
         for part in name.split("."):
             _identifier(part)

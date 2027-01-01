@@ -376,6 +376,8 @@ def test_ignores_are_scoped_and_stale_entries_fail(
         ('rules={"naming/router-name"={severity="error", name="class"}}', "identifier"),
         ('layout={domain="application"}', "distinct"),
         ('features=["bad-name"]', "identifier"),
+        ('platform=["bad-name"]', "identifier"),
+        ('features=["app.features"]\nplatform=["app.features.shared"]', "overlapping"),
         (
             'per-file-ignores=[{rules=["routing"],paths=["src/**"],reason=" "}]',
             "reason",
@@ -528,3 +530,31 @@ raise SystemExit(status)
     )
     assert result.returncode == 0, result.stderr
     assert "Checked 1 modules" in result.stdout
+
+
+def test_platform_slices_follow_configured_packages(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = _config(
+        tmp_path,
+        """
+        select = ["architecture"]
+        features = ["backend.modules"]
+        platform = ["backend.shared"]
+        """,
+    )
+    adapter = tmp_path / "src/backend/shared/streams/infrastructure/redis.py"
+    adapter.parent.mkdir(parents=True)
+    adapter.write_text("class RedisStreams: pass", encoding="utf-8")
+    consumer = tmp_path / "src/backend/modules/decks/infrastructure/events.py"
+    consumer.parent.mkdir(parents=True)
+    statement = "from backend.shared.streams.infrastructure.redis import RedisStreams"
+    consumer.write_text(statement, encoding="utf-8")
+    command = ["check", "structure", "--config", str(config)]
+    assert main(command) == 1
+    assert "architecture/cross-feature-import" in capsys.readouterr().out
+    adapter.with_name("__init__.py").write_text(
+        "from .redis import RedisStreams\n__all__ = ['RedisStreams']", encoding="utf-8"
+    )
+    consumer.write_text(statement.replace(".redis import", " import"), encoding="utf-8")
+    assert main(command) == 0

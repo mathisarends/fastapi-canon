@@ -122,6 +122,25 @@ Move `outer_middleware=[...]` entries to the front of
 `app.add_middleware()` for a middleware that must stay inside FastAPI's error
 handling.
 
+`check structure` treats each package in `platform/` beside `features/` as a slice
+for shared technical code. Give it the layers of a feature and a `feature.py`, and
+register its `Feature` on the `Application`.
+
+```text
+app/
+  features/decks/
+  platform/streams/   feature.py, application/ports.py, infrastructure/redis.py
+```
+
+| Importing code | Import from a platform slice |
+| --- | --- |
+| Any layer that may use `application` | `from app.platform.streams.application import Streams` |
+| `infrastructure` and `feature.py` | `from app.platform.database.infrastructure import EntityRow` |
+
+List shared names in `__all__`. Move code that imports a feature out of
+`platform/`, reported as `architecture/platform-import`. Rename a `platform/` folder
+that holds something else.
+
 Canon now rejects bound settings that would skip startup validation.
 Change the base of each bound `pydantic_settings.BaseSettings` class to
 `fastapi_canon.integrations.settings.Settings`. For a class you cannot edit, bind
@@ -135,6 +154,8 @@ types with Dishka's `AnyOf` and supply the values before startup.
 
 ### Added
 
+- Name other packages for shared technical slices with `platform = ["app.shared"]`
+  under `[checks.structure]`.
 - `settings export` keeps one dotenv template for your API and workers up to date. Run it
   without arguments to replace the configured file. In CI, `--check` exits 1 on drift and
   `--diff` shows it. Targets default to `app` and `workers`.

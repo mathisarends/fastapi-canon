@@ -54,7 +54,7 @@ def analyze_structure(
         return Report(0, (), (), ())
     source = SourceIndex.for_structure(policy.roots, policy.references)
     names = [name for name in source.paths if not source.referenced(name)]
-    policy.validate_features(names)
+    policy = policy.located(names)
     context = dict(source.paths), policy
     results = retained_result(("structure", policy.roots), context, ModuleResults)
     if results is None:

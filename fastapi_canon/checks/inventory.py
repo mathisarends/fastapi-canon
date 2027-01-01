@@ -165,16 +165,20 @@ def loaded_names(module: Module) -> Iterator[str]:
 
 
 def feature_of(name: str, policy: Policy) -> str:
+    for root in (*policy.platform, *policy.features):
+        if name.startswith(root + "."):
+            part = name.removeprefix(root + ".").partition(".")[0]
+            return f"{root}.{part}"
     if policy.features:
-        for root in policy.features:
-            if name.startswith(root + "."):
-                part = name.removeprefix(root + ".").partition(".")[0]
-                return f"{root}.{part}"
         return ""
     parts = name.split(".")
     if "features" not in parts[:-1]:
         return ""
     return ".".join(parts[: parts.index("features") + 2])
+
+
+def in_platform(name: str, policy: Policy) -> bool:
+    return any(name.startswith(root + ".") for root in policy.platform)
 
 
 def layer_of(parts: tuple[str, ...], policy: Policy) -> str:

@@ -3,7 +3,8 @@ from collections.abc import Collection, Iterator, Sequence
 from graphlib import CycleError, TopologicalSorter
 from typing import NamedTuple
 
-from .inventory import Module, Problem, feature_of, layer_of
+from .inventory import Module, Problem, feature_of, in_platform, layer_of
+from .policy import LAYERS
 
 _ALLOWED = {
     "domain": {"domain"},
@@ -80,18 +81,19 @@ def _owner(name: str, modules: Collection[str]) -> str:
 
 
 def _violations(module: Module, item: _Import, *, line: int) -> Iterator[Problem]:
-    feature = feature_of(item.target, module.policy)
-    if (
-        feature
-        and feature != module.feature
-        and (
-            module.policy.features
-            or feature.rpartition(".")[0] == module.feature.rpartition(".")[0]
-        )
-    ):
-        message = _private_import(module, item, feature)
-        if message:
-            yield module.problem("architecture/cross-feature-import", line, message)
+    policy = module.policy
+    feature = feature_of(item.target, policy)
+    if feature and feature != module.feature and _same_application(module, feature):
+        if in_platform(module.feature, policy) and not in_platform(feature, policy):
+            yield module.problem(
+                "architecture/platform-import",
+                line,
+                f"Platform slice imports {item.target}.",
+            )
+        else:
+            message = _private_import(module, item, feature)
+            if message:
+                yield module.problem("architecture/cross-feature-import", line, message)
     if not module.layer:
         return
     for name in dict.fromkeys((item.target, item.resolved)):
@@ -103,19 +105,33 @@ def _violations(module: Module, item: _Import, *, line: int) -> Iterator[Problem
             return
 
 
+def _same_application(module: Module, feature: str) -> bool:
+    policy = module.policy
+    if policy.features or in_platform(feature, policy):
+        return True
+    root = feature.rpartition(".")[0]
+    own = module.feature.rpartition(".")[0]
+    return root == own or (
+        in_platform(module.feature, policy)
+        and root.rpartition(".")[0] == own.rpartition(".")[0]
+    )
+
+
 def _private_import(module: Module, item: _Import, feature: str) -> str:
     layers = module.policy.layers
-    public = (layers["domain"], layers["application"], layers["presentation"])
+    private = layers["infrastructure"]
+    shared = in_platform(feature, module.policy)
+    public = [layers[key] for key in LAYERS if shared or layers[key] != private]
     path = item.resolved if item.target == feature else item.target
     folder = path.removeprefix(feature + ".").partition(".")[0]
     package = f"{feature}.{folder}"
     if folder not in public or not item.member or item.member == "*":
         return (
             f"Import a name listed in __all__ from {feature}'s "
-            f"{public[0]}, {public[1]} or {public[2]} package."
+            f"{', '.join(public[:-1])} or {public[-1]} package."
         )
-    if item.resolved in module.source.paths or item.resolved.startswith(
-        f"{feature}.{layers['infrastructure']}."
+    if item.resolved in module.source.paths or (
+        folder != private and item.resolved.startswith(f"{feature}.{private}.")
     ):
         return f"Keep {item.resolved} private to {feature}."
     if item.member not in module.exports(package):
