@@ -144,8 +144,8 @@ application = Application(
 )
 ```
 
-`ref()` defers a value until startup. [`Logging`](16-logging.md#share-configuration-across-packages)
-takes its level the same way.
+`ref()` defers a value until startup, also for
+[`Logging`](16-logging.md#share-configuration-across-packages).
 
 | Action | Settings |
 | --- | --- |
