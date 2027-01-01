@@ -28,6 +28,7 @@ class SdkOperations:
         self.entries: dict[str, dict[str, str]] = {}
         self.problems: dict[str, tuple[str, ...]] = {}
         self.problem_names: dict[str, str] = {}
+        self.inputs: frozenset[str] = frozenset()
 
     def select(
         self, documents: dict[str, Any], target: TargetConfig, contracts: Path
@@ -132,7 +133,7 @@ class SdkOperations:
         entry["client"] = member
         self.reserve(member, source)
         name = None
-        if self.problems.get(source):
+        if self.problems.get(source) or source in self.inputs:
             name = schema_name(".".join(path))
             if name in self.problem_names:
                 raise ClientNameError(

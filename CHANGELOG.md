@@ -26,10 +26,18 @@ generated models called `ProblemCode` or `IssueCode` with `model-names`. The `co
 `ValidationIssue` is now an `IssueCode`, so remove comparisons with codes Canon never
 reports.
 
+In TypeScript app SDKs, `api.projects.create.problemFrom(error)` now also returns
+[rejected inputs](docs/26-typescript-client.md#show-validation-errors-in-a-form). Add a
+`ProblemCode.VALIDATION_ERROR` case to exhaustive switches, and check `problem.code`
+before you read fields of a declared problem. Rename generated models that collide with
+`InputIssue`, `ValidationProblem` or an operation's `CreateField` and `CreateProblem`.
+
 ### Added
 
 - TypeScript app SDKs export `ProblemCode` and `IssueCode` as values and types. Use
   `Record<IssueCode, string>` to find missing translations while compiling.
+- `.problemFrom()` in TypeScript app SDKs maps validation errors of HTTP, SSE and
+  WebSocket calls to typed input fields such as `members.0.firstName`.
 
 ## 0.56.0 - 2027-01-01
 
