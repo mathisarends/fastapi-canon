@@ -24,6 +24,7 @@ from fastapi_canon.integrations.base import (
 )
 from fastapi_canon.integrations.dishka import (
     context_keys,
+    decorated_keys,
     make_container,
     provided_keys,
 )
@@ -52,12 +53,12 @@ def prepare_container(
     reject_duplicate_materialized_providers(materialized)
     providers = tuple(item.provider for item in materialized)
     owners: dict[DependencyKey, str] = {}
+    selected: list[DependencyKey] = []
     for item in materialized:
-        owners.update(
-            dict.fromkeys(
-                provided_keys(item.provider), f"feature {item.feature_name!r}"
-            )
-        )
+        keys = provided_keys(item.provider)
+        owners.update(dict.fromkeys(keys, f"feature {item.feature_name!r}"))
+        if composition.selected is None or item.feature_name in composition.selected:
+            selected.extend((*keys, *decorated_keys(item.provider)))
     for integration in composition.integrations:
         contributed = tuple(
             integration.providers(
@@ -69,7 +70,7 @@ def prepare_container(
                 )
             )
         )
-        reject_shadowed_bindings(integration, contributed, owners)
+        selected.extend(reject_shadowed_bindings(integration, contributed, owners))
         providers = (*providers, *contributed)
     if serves_websockets(routers) or (providers and websockets_imported()):
         drain = drain_provider()
@@ -101,7 +102,7 @@ def prepare_container(
                 )
             )
         )
-        reject_shadowed_bindings(integration, contributed, owners)
+        selected.extend(reject_shadowed_bindings(integration, contributed, owners))
         providers = (*providers, *contributed)
     providers = (*providers, *scoped_providers(providers, owners.keys()))
     if gates.supplied:
@@ -110,7 +111,9 @@ def prepare_container(
     container = make_container(providers)
     if container is not None:
         validate_settings(container)
-    return PreparedContainer(container, uninstrumented_ports(composition, materialized))
+    return PreparedContainer(
+        container, uninstrumented_ports(composition, materialized), tuple(selected)
+    )
 
 
 def uninstrumented_ports(
@@ -228,7 +231,7 @@ def reject_shadowed_bindings(
     integration: Integration,
     contributed: tuple[Provider, ...],
     owners: dict[DependencyKey, str],
-) -> None:
+) -> tuple[DependencyKey, ...]:
     claimant = f"integration {type(integration).__name__}"
     keys: list[DependencyKey] = []
     for provider in contributed:
@@ -245,6 +248,7 @@ def reject_shadowed_bindings(
                 "providers() to make them replaceable with Application.override(...).",
             )
     owners.update(dict.fromkeys(keys, claimant))
+    return tuple(keys)
 
 
 def reject_bound_drain(drain: Provider, owners: dict[DependencyKey, str]) -> None:
@@ -293,6 +297,7 @@ class MaterializedProvider:
 class PreparedContainer:
     container: AsyncContainer | None
     uninstrumented_ports: Mapping[str, tuple[str, ...]] | None
+    selected: tuple[DependencyKey, ...]
 
 
 def _provider(feature_name: str, source: Provider | Callable[[], Provider]) -> Provider:
