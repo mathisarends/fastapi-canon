@@ -141,6 +141,7 @@ class ContractReport:
     reviewed: tuple[Review, ...] = ()
     stale: tuple[Review, ...] = ()
     unverified: tuple[Review, ...] = ()
+    worker_only: bool = False
 
     @property
     def gaps(self) -> int:
@@ -294,6 +295,7 @@ class CheckContracts:
             tuple(reviewed),
             tuple(item for item in unmatched if not _unsettled(item, incomplete)),
             tuple(item for item in unmatched if _unsettled(item, incomplete)),
+            worker_only=not operations and self.source.declares_worker(),
         )
 
     def _registered_operation(
@@ -1395,11 +1397,12 @@ def analyze_error_contracts(
     references: Sequence[Path] = (),
     *,
     reviewed: Sequence[Review] = (),
+    external: Sequence[str] = (),
 ) -> ContractReport:
-    source = SourceIndex.read(roots, references)
+    source = SourceIndex.read(roots, references, external=external)
     memory = retained_result(
         ("errors", *roots, None, *references),
-        (source.packages, tuple(reviewed)),
+        (source.packages, tuple(reviewed), frozenset(external)),
         Memory,
     )
     check = CheckContracts(source, reviewed=reviewed)

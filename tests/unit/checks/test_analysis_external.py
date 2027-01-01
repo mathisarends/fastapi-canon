@@ -51,6 +51,51 @@ def analyze(
     return run
 
 
+def test_declared_external_package_resolves_without_being_installed(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "api.py").write_text(
+        dedent(PRELUDE)
+        + dedent("""
+        import absent_media
+
+        class Player:
+            def __init__(self) -> None:
+                self.pipeline = absent_media.Pipeline()
+
+            def stop(self) -> None:
+                self.pipeline.set_state(absent_media.State.NULL)
+                fail()
+
+        @router.post('/stop')
+        async def stop() -> None:
+            Player().stop()
+        """),
+        encoding="utf-8",
+    )
+    arguments = ["check", "errors", str(tmp_path), "--format", "json"]
+
+    def codes(*options: str) -> list[str]:
+        canon_cli.main([*arguments, *options])
+        report = json.loads(capsys.readouterr().out)["applications"][0]["report"]
+        return [item["code"] for item in report["operations"][0]["diagnostics"]]
+
+    assert codes() == ["CAN001", "CAN003"]
+    assert codes("--external", "absent_media") == ["CAN001"]
+
+
+def test_external_package_in_the_source_roots_is_rejected(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "api.py").write_text(dedent(PRELUDE), encoding="utf-8")
+
+    with pytest.raises(SystemExit) as error:
+        canon_cli.main(["check", "errors", str(tmp_path), "--external", "api"])
+
+    assert error.value.code == 2
+    assert "external packages are in the source roots: api" in capsys.readouterr().err
+
+
 def _indent(body: str) -> str:
     return "\n".join(f"    {line}" for line in dedent(body).strip().splitlines())
 

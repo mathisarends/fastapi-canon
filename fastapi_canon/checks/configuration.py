@@ -35,6 +35,7 @@ _PUBLIC = ("public-operations", "public-mcp-operations")
 class ErrorCheckConfig:
     roots: tuple[Path, ...]
     references: tuple[Path, ...]
+    external: tuple[str, ...]
     fail_on: Threshold
     require_complete: bool
     reviewed: tuple[Review, ...]
@@ -187,7 +188,14 @@ def _gates(table: dict[str, object], path: Path) -> GatePolicy | None:
 def _errors(value: object, path: Path) -> ErrorCheckConfig:
     check_keys(
         value,
-        {"roots", "reference-roots", "fail-on", "require-complete", "reviewed"},
+        {
+            "roots",
+            "reference-roots",
+            "external",
+            "fail-on",
+            "require-complete",
+            "reviewed",
+        },
         owner="checks.errors",
         path=path,
     )
@@ -202,10 +210,21 @@ def _errors(value: object, path: Path) -> ErrorCheckConfig:
         references=_directories(
             value.get("reference-roots", []), "reference-roots", path
         ),
+        external=_packages(value.get("external", []), path),
         fail_on=threshold(value, "errors", path, allowed=THRESHOLDS),
         require_complete=require_complete(value, path),
         reviewed=_reviewed(value.get("reviewed", []), path),
     )
+
+
+def _packages(value: object, path: Path) -> tuple[str, ...]:
+    names = string_list(value, "errors.external", path)
+    for name in names:
+        if not name.isidentifier():
+            raise ConfigurationError(
+                f"{path}: checks.errors.external must name top-level packages: {name}"
+            )
+    return tuple(names)
 
 
 def _reviewed(value: object, path: Path) -> tuple[Review, ...]:

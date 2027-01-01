@@ -55,6 +55,17 @@ def main(arguments: Sequence[str] | None = None) -> int:
         ),
     )
     parser.add_argument(
+        "--external",
+        action="append",
+        default=[],
+        metavar="PACKAGE",
+        help=(
+            "Top-level package that may be missing where the check runs, e.g. gi. "
+            "Its calls resolve as library calls. Adds to each application's "
+            "configured external packages. Repeatable."
+        ),
+    )
+    parser.add_argument(
         "--config",
         action="append",
         default=[],
@@ -78,7 +89,8 @@ def main(arguments: Sequence[str] | None = None) -> int:
         "--require-complete",
         action="store_true",
         help=(
-            "Exit 1 for CAN003 incomplete analysis or no supported operations; "
+            "Exit 1 for CAN003 incomplete analysis or roots with neither supported "
+            "operations nor a Worker; "
             "independent of --fail-on"
         ),
     )
@@ -110,7 +122,9 @@ def _check_roots(parser: argparse.ArgumentParser, args: argparse.Namespace) -> i
     from .contracts import analyze_error_contracts  # noqa: PLC0415 -- keep shared reporting independent of error analysis
 
     try:
-        report = analyze_error_contracts(args.roots, args.references)
+        report = analyze_error_contracts(
+            args.roots, args.references, external=args.external
+        )
     except _ANALYSIS_ERRORS as error:
         return _fail(parser, args.format, str(error))
     if args.format == "json":
@@ -148,6 +162,7 @@ def _check_applications(
                 list(settings.roots),
                 (*settings.references, *args.references),
                 reviewed=settings.reviewed,
+                external=(*settings.external, *args.external),
             )
         except _ANALYSIS_ERRORS as error:
             status = 2
@@ -183,7 +198,7 @@ def _status(report: ContractReport, *, fail_on: Threshold, complete: bool) -> in
         bool(
             (fail_on != "error" and report.gaps)
             or (fail_on == "note" and report.unused)
-            or (complete and (report.incomplete or not report.operations))
+            or (complete and (report.incomplete or _empty(report)))
             or report.stale
         )
     )
@@ -213,7 +228,9 @@ def _print(report: ContractReport) -> None:
         f"Analyzed {len(report.operations)} operations; {report.gaps} contract "
         f"gaps; {report.incomplete} incomplete operations."
     )
-    if not report.operations:
+    if report.worker_only:
+        print("No Canon operations to check; the import roots declare a Worker.")
+    elif not report.operations:
         print(
             "No supported Canon operations found; check the import roots and "
             "supported declaration forms."
@@ -241,3 +258,7 @@ def _print_reviews(report: ContractReport) -> None:
             f"{review.operation or 'any operation'} {review.error} "
             f"through {review.through}"
         )
+
+
+def _empty(report: ContractReport) -> bool:
+    return not report.operations and not report.worker_only
