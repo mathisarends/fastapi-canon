@@ -17,6 +17,7 @@ from fastapi_canon.routing import (
     access_steps,
     gate_errors,
     gate_steps,
+    is_public,
     normalize_raises,
 )
 from fastapi_canon.validation import (
@@ -66,6 +67,7 @@ class WebSocketMethod:
     params_name: str = ""
     gates: tuple[GateStep, ...] = ()
     connection_variables: tuple[str, ...] = ()
+    public: bool = False
 
     @property
     def has_timeout(self) -> bool:
@@ -251,6 +253,7 @@ class OperationGroup:
                 raises=r.raises,
                 gates=r.gates,
                 connection_variables=r.connection_variables,
+                public=r.public,
                 connection=None,
                 timeout_seconds=r.timeout_seconds,
                 has_timeout=r.has_timeout,
@@ -335,6 +338,9 @@ class OperationGroup:
             inherited = () if declared else gate_errors(steps)
             return steps, snapshot.merge_raises((*inherited, *errors))
 
+        def opened(own: Sequence[GateStep]) -> bool:
+            return is_public(step.dependency for step in (*gates, *own))
+
         snapshot._routes = []
         for route in self.routes:
             name = join_wire_name(namespace, route.name)
@@ -348,6 +354,7 @@ class OperationGroup:
                     raises=errors,
                     gates=steps,
                     connection_variables=connection_variables,
+                    public=opened(route.gates),
                 )
             )
         snapshot._streams = []
@@ -363,6 +370,7 @@ class OperationGroup:
                     raises=errors,
                     gates=steps,
                     connection_variables=connection_variables,
+                    public=opened(own),
                 )
             )
         snapshot._binary_streams = list(self._binary_streams)

@@ -889,7 +889,7 @@ def _inspect_gated_app(tmp_path: Path, output: str) -> str:
         dedent("""
         from fastapi import FastAPI
         from fastapi_canon import (
-            Application, Error, Feature, Router, WebSocket, authenticated
+            Application, Error, Feature, Router, WebSocket, authenticated, public
         )
 
         class LoginRequired(Exception): ...
@@ -909,6 +909,10 @@ def _inspect_gated_app(tmp_path: Path, output: str) -> str:
 
         @options.get("")
         async def list_options() -> list[str]:
+            return []
+
+        @options.get("/defaults", requires=public)
+        async def list_defaults() -> list[str]:
             return []
 
         @chat.ws.method()
@@ -961,6 +965,8 @@ def test_cli_inspect_prints_the_gates_of_each_operation(tmp_path: Path) -> None:
         "Feature llm",
         "  GET /options [llm.list_options]",
         "    gates: none",
+        "  GET /options/defaults [llm.list_defaults]",
+        "    gates: public",
         "WebSocket connection /sessions/ws",
         "  method: sessions.chat.read",
     ]
@@ -974,7 +980,10 @@ def test_cli_inspect_exports_the_gates_of_each_operation_as_json(
     assert sessions["operations"][0]["gates"] == ["signed_in"]
     assert sessions["websocket_operations"][0]["gates"] == ["signed_in"]
     assert sessions["websocket_operations"][0]["operation_id"] == "sessions.chat.read"
-    assert llm["operations"][0]["gates"] == []
+    assert [(item["gates"], item["public"]) for item in llm["operations"]] == [
+        ([], False),
+        ([], True),
+    ]
 
 
 def _inspect_mcp_app(tmp_path: Path, output: str) -> str:
@@ -1058,7 +1067,14 @@ def test_cli_inspect_exports_mcp_operations_as_json(tmp_path: Path) -> None:
     assert endpoint == {
         "path": "/mcp",
         "authenticated": False,
-        "mounts": [{"feature_name": "rooms", "namespace": "files", "gates": ["owner"]}],
+        "mounts": [
+            {
+                "feature_name": "rooms",
+                "namespace": "files",
+                "gates": ["owner"],
+                "public": False,
+            }
+        ],
     }
 
 

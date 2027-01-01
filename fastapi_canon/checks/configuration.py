@@ -29,7 +29,7 @@ from .policy import Policy, read_policy
 if TYPE_CHECKING:
     from .contracts import Review
 
-_PUBLIC = ("public-operations", "public-mcp-operations")
+_PUBLIC = "public-operations"
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -45,7 +45,6 @@ class ErrorCheckConfig:
 @dataclass(frozen=True, slots=True, kw_only=True)
 class GatePolicy:
     public_operations: tuple[str, ...]
-    public_mcp_operations: tuple[str, ...]
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)
@@ -161,7 +160,7 @@ def _load(path: Path, override: str | None) -> ApplicationConfig:
             "require-installed",
             "fail-on",
             "require-gates",
-            *_PUBLIC,
+            _PUBLIC,
         },
         owner="checks.composition",
         path=path,
@@ -205,19 +204,13 @@ def _load(path: Path, override: str | None) -> ApplicationConfig:
 
 def _gates(table: dict[str, object], path: Path) -> GatePolicy | None:
     required = boolean(table, "require-gates", path)
-    operations, mcp_operations = (
-        tuple(string_list(table.get(key, []), f"composition.{key}", path))
-        for key in _PUBLIC
-    )
+    operations = string_list(table.get(_PUBLIC, []), f"composition.{_PUBLIC}", path)
     if required:
-        return GatePolicy(
-            public_operations=operations, public_mcp_operations=mcp_operations
+        return GatePolicy(public_operations=tuple(operations))
+    if _PUBLIC in table:
+        raise ConfigurationError(
+            f"{path}: checks.composition.{_PUBLIC} needs require-gates = true"
         )
-    for key in _PUBLIC:
-        if key in table:
-            raise ConfigurationError(
-                f"{path}: checks.composition.{key} needs require-gates = true"
-            )
     return None
 
 

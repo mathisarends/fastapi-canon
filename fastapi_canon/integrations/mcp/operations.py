@@ -17,6 +17,7 @@ from fastapi_canon.routing import (
     gate_errors,
     gate_names,
     gate_steps,
+    is_public,
     mcp_groups,
 )
 
@@ -38,19 +39,24 @@ class OperationSource:
     declaration: str
     operations: tuple[McpOperationInfo, ...] = ()
     gate: MountGate | None = None
+    public: bool = False
 
 
 def mounted_sources(context: IntegrationContext) -> tuple[OperationSource, ...]:
     sources = []
     for feature, mount in context.parts:
         declaration = f"McpMount(namespace={mount.namespace!r})"
-        steps = access_steps(
-            gate_steps(mount.requires), context.application_steps, operation=declaration
-        )
+        declared = gate_steps(mount.requires)
+        steps = access_steps(declared, context.application_steps, operation=declaration)
         gate = MountGate(mount.server, steps, declaration) if steps else None
         sources.append(
             OperationSource(
-                feature, mount.server, mount.namespace, declaration, gate=gate
+                feature,
+                mount.server,
+                mount.namespace,
+                declaration,
+                gate=gate,
+                public=is_public(step.dependency for step in declared),
             )
         )
     return tuple(sources)
@@ -97,6 +103,7 @@ def router_sources(
                 else exposed_uri(operation.uri, namespace),
                 gates=gate_names(group.dependencies(operation)),
                 errors=_described_errors(group, operation, context.root_router),
+                public=group.public(operation),
             )
             for operation in group.operations
         )
