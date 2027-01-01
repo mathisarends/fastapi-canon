@@ -337,6 +337,19 @@ _RULES = (
         "Declare Router(prefix='/jobs') and keep '', '' and '/{id}' on the operations.",
     ),
     Rule(
+        "redundancy/transport-raises",
+        "the same raises=[errors.INVALID, errors.MISSING] on @router.post and "
+        "@mcp.tool of one handler",
+        "Bind _CREATE_ERRORS = (errors.INVALID, errors.MISSING) and use "
+        "raises=_CREATE_ERRORS on both.",
+    ),
+    Rule(
+        "redundancy/raises-group",
+        "raises=[errors.INVALID, errors.MISSING] on three handlers of a router",
+        "Bind _ITEM_ERRORS = (errors.INVALID, errors.MISSING) and use "
+        "raises=_ITEM_ERRORS.",
+    ),
+    Rule(
         "composition/unregistered-router",
         "router = Router() outside every routers= and include=",
         "Register the router on its feature or include it from a parent router.",

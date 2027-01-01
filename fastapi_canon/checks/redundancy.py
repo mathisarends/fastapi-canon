@@ -4,14 +4,20 @@ from dataclasses import replace
 
 from .inventory import Declaration, Module, Problem
 from .operations import Operation, RouterOperations, references, router_operations
+from .raises_groups import RouterRaises, check_raises_groups
 from .syntax import HTTP_ROUTE_METHODS, keyword_value
 
 
 def check_routers(
     modules: Sequence[Module], declarations: Mapping[str, Sequence[Declaration]]
 ) -> Iterator[Problem]:
+    declared: list[RouterRaises] = []
     for routes in router_operations(modules, declarations):
-        if shared := _shared_raises(routes):
+        shared = _shared_raises(routes)
+        declared.append(
+            RouterRaises(routes, shared | (_inherited_raises(routes) - {""}))
+        )
+        if shared:
             yield routes.module.problem(
                 "redundancy/shared-raises",
                 routes.router.lineno,
@@ -25,6 +31,7 @@ def check_routers(
                 f"Set prefix={prefix!r} on the router and drop the shared part "
                 "from each path.",
             )
+    yield from check_raises_groups(declared)
 
 
 def _shared_raises(routes: RouterOperations) -> frozenset[str]:
