@@ -57,6 +57,14 @@ When selecting `routing` or `ALL` in `check structure`, bind `mcp = router.mcp`
 and use `@mcp.tool()`, `@mcp.prompt()` and `@mcp.resource(uri)`. Check these
 handlers for missing annotations and repeated gates or errors.
 
+The same selection includes `routing/prefer-buffered-body` and
+`routing/undocumented-response-header`. If a handler only joins a size-limited
+stream, replace `Annotated[AsyncIterator[bytes], BinaryBody("video/webm")]` with
+`Annotated[bytes, BinaryBody("video/webm")]` and remove the join. Declare headers
+that the handler sends, for example
+`CanonResponse.binary("video/mp4", headers=["Content-Disposition"])`. Then export
+the contract again.
+
 With `redundancy` or `ALL`, omit `response_class=` when it repeats the default.
 Omit `operation_id=` when it repeats the derived name, including on routers
 without a namespace. Keep IDs that intentionally pin public names.

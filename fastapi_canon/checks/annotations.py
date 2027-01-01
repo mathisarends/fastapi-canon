@@ -10,6 +10,7 @@ class Annotation(NamedTuple):
     name: str
     scope: str
     arguments: tuple[ast.expr, ...] = ()
+    metadata: tuple[tuple[str, ast.expr], ...] = ()
 
 
 def check_annotations(module: Module, handler: FunctionNode) -> Iterator[Problem]:
@@ -39,6 +40,7 @@ def annotation(
     if scope is None:
         scope = module.name
     seen: set[ast.expr] = set()
+    metadata: tuple[tuple[str, ast.expr], ...] = ()
     while node not in seen:
         seen.add(node)
         parsed = parsed_annotation(node)
@@ -50,8 +52,9 @@ def annotation(
         name = module.source.resolve(value.value, scope)
         items = subscript_items(value)
         if name not in {"typing.Annotated", "typing_extensions.Annotated"}:
-            return Annotation(name or "", scope, tuple(items))
+            return Annotation(name or "", scope, tuple(items), metadata)
         if not items:
             break
+        metadata += tuple((scope, item) for item in items[1:])
         node = items[0]
     return Annotation("", scope)
