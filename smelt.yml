@@ -5,9 +5,9 @@ extensions:
   - .smelt/rules/*.py
 project:
   root_packages: [fastapi_canon, app, scripts]
-  source_roots: [., reference-service/src]
+  source_roots: [., scripts/reference-service/src]
   test_roots: [tests/unit, tests/integration, tests/contract, tests/fixtures, 
-        reference-service/tests]
+        scripts/reference-service/tests]
   exclude:
     - path: tests/__init__.py
       reason: Empty pytest package marker; test modules and fixtures are checked through their 
@@ -297,11 +297,11 @@ docs:
     - .agents/skills/**/SKILL.md
     - fastapi_canon/skills/**/*.md
     - fastapi_canon/codegen/openapi/schemas/README.md
-    - reference-service/README.md
+    - scripts/reference-service/README.md
     - tests/fixtures/sse/README.md
-  markdown: [README.md, VISION.md, AGENTS.md, "docs/**/*.md", "reference-service/README.md", "fastapi_canon/**/*.md"]
+  markdown: [README.md, VISION.md, AGENTS.md, "docs/**/*.md", "scripts/reference-service/README.md", "fastapi_canon/**/*.md"]
   prose_budgets:
-    reference-service/README.md: 300
+    scripts/reference-service/README.md: 300
     VISION.md: 400
     docs/quickstart.md: 300
     docs/concepts.md: 600
@@ -319,7 +319,7 @@ ignore:
   - rule: tests/misplaced-test
     paths:
       - tests/integration/test_canonical_errors.py
-      - reference-service/tests/**
+      - scripts/reference-service/tests/**
     reason: These tests exercise complete applications across multiple library modules.
   - rule: tests/misplaced-test
     paths: [tests/integration/scripts/test_benchmark_tests.py]

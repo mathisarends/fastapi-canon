@@ -377,7 +377,7 @@ def validate_release(
     root_dependencies = _toml(root / "pyproject.toml")["dependency-groups"]["dev"]
     for key in projects:
         _check_pin(root_dependencies, key, projects[key]["version"])
-    reference = _toml(root / "reference-service/pyproject.toml")
+    reference = _toml(root / "scripts/reference-service/pyproject.toml")
     reference_canon = next(
         Requirement(value)
         for value in reference["project"]["dependencies"]

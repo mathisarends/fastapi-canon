@@ -8,7 +8,7 @@ from pathlib import Path
 from time import perf_counter
 
 _ROOT = Path(__file__).resolve().parents[1]
-_REFERENCE = _ROOT / "reference-service"
+_REFERENCE = _ROOT / "scripts/reference-service"
 _CLIENT_PROJECTS = (
     "tests/fixtures/sse/agent_runs",
     "tests/fixtures/sse",

@@ -910,7 +910,7 @@ def test_duplicate_module_roots_rejected(tmp_path: Path) -> None:
 
 def test_reference_service_detects_removed_contract(tmp_path: Path) -> None:
     root = Path(__file__).resolve().parents[3]
-    shutil.copytree(root / "reference-service/src", tmp_path / "src")
+    shutil.copytree(root / "scripts/reference-service/src", tmp_path / "src")
     before = analyze_error_contracts([tmp_path / "src"])
     assert len(before.operations) == 6
     assert before.gaps == 0

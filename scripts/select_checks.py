@@ -41,6 +41,7 @@ def _checks_for(path: PurePosixPath) -> set[str]:  # noqa: C901, PLR0911 -- one 
     if path.suffix == ".md" and (len(parts) == 1 or parts[0] == "tickets"):
         return set()
     if parts in {("pyproject.toml",), ("uv.lock",), ("release.toml",)} or parts == (
+        "scripts",
         "reference-service",
         "pyproject.toml",
     ):
@@ -60,7 +61,10 @@ def _checks_for(path: PurePosixPath) -> set[str]:  # noqa: C901, PLR0911 -- one 
         if parts[:4] == ("tests", "integration", "integrations", "database"):
             checks.add("postgres")
         return checks
-    if parts[0] in {"fastapi_canon", "reference-service"}:
+    if parts[0] == "fastapi_canon" or parts[:2] == (
+        "scripts",
+        "reference-service",
+    ):
         if parts[:2] in {
             ("fastapi_canon", "checks"),
             ("fastapi_canon", "codegen"),

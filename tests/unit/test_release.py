@@ -28,7 +28,7 @@ def release_template(tmp_path_factory: pytest.TempPathFactory) -> Path:
         "release.toml",
         "pyproject.toml",
         "uv.lock",
-        "reference-service/pyproject.toml",
+        "scripts/reference-service/pyproject.toml",
         "docs/quickstart.md",
         "fastapi_canon/_version.py",
         "fastapi_canon/__init__.py",
@@ -236,7 +236,7 @@ def test_release_excludes_nonlibrary_targets(release_repo: Path, name: str) -> N
         ),
         ("pyproject.toml", f"=={_RELEASE_VERSION}", "==0.0.1", "Dependency pin"),
         (
-            "reference-service/pyproject.toml",
+            "scripts/reference-service/pyproject.toml",
             "fastapi-canon[settings,sqlite]>=",
             "fastapi-canon[settings,sqlite]<",
             "Reference service",
@@ -577,7 +577,6 @@ def _report(version: str, artifacts: dict[str, str] | None = None) -> Any:
 
 def _validate_with_cli(release_repo: Path, target_date: str, previous_date: str) -> str:
     scripts = release_repo / "scripts"
-    scripts.mkdir()
     shutil.copyfile(release.ROOT / "scripts/release.py", scripts / "release.py")
     shutil.copyfile(
         release.ROOT / "scripts/check_documentation.py",
