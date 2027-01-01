@@ -61,9 +61,21 @@ them, because unused entries fail `check structure`.
 operations without their own `requires=`. Add each reported exception to the gate, for
 example `@gate(raises=[errors.LOGIN_UNAVAILABLE])`.
 
+`check errors` now reports `CAN003` for callbacks and registry entries it used to skip, and
+may find new `CAN001` and `CAN002` behind `model_validate()` and `dict[str, type[Driver]]`.
+With `require-complete`, follow the [repairs](docs/07-error-checking.md#analysis-boundaries):
+annotate receivers and class registries, and call functions from a registry directly.
+
 `settings export` now comments out [optional variables](docs/05-composition.md#fail-fast-on-settings).
 Export your template again. If you copy it to `.env`, uncomment the variables you want to
 set. Delete copied defaults from existing `.env` files to follow the defaults in code.
+
+Move `outer_middleware=[...]` entries to the front of
+[`middleware=`](docs/05-composition.md#middleware) and remove the argument.
+`middleware=` now wraps FastAPI's full stack: its entries also see 500 and app-wide
+413 responses, and `app.add_middleware()` runs inside them. Use
+`app.add_middleware()` for a middleware that must stay inside FastAPI's error
+handling.
 
 ### Added
 
@@ -71,8 +83,14 @@ set. Delete copied defaults from existing `.env` files to follow the defaults in
   `Record<IssueCode, string>` to find missing translations while compiling.
 - `.problemFrom()` in TypeScript app SDKs maps validation errors of HTTP, SSE and
   WebSocket calls to typed input fields such as `members.0.firstName`.
+- Generate [TanStack Query options](docs/27-tanstack-query.md) beside the TypeScript
+  SDK with `tanstack-query = true`. `createQueryOptions(api)` returns `queries`,
+  `mutations` and `keys` from `@example/api/query`.
 - Set [`reference-roots`](docs/25-structure.md#customize-selected-rules) under
   `[checks.structure]` to resolve models from shared packages without checking them.
+- `Logging` and `Database` read options from
+  [`ref(Settings).field`](docs/05-composition.md#fail-fast-on-settings) at startup, so
+  `settings export` and `check()` need no values. `Database(url=...)` accepts `SecretStr`.
 
 ### Fixed
 

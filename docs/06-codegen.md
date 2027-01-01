@@ -31,6 +31,7 @@ package-name = "@example/projects"
 | `python-http-client = "httpx"` | HTTPX instead of HTTPX2 |
 | `unknown-fields = "keep"` | Resend undeclared Python fields unless forbidden |
 | `bindings = ["room_binding:BINDING"]` | [Typed socket sessions](websockets/05-sockets.md#configure-a-typescript-session) |
+| `tanstack-query = true` | [Query and mutation options](27-tanstack-query.md) for TypeScript |
 
 ## One Python package
 

@@ -17,7 +17,7 @@ from fastapi_canon.errors import (
     ContainerUnavailableError,
     FeatureConfigurationError,
 )
-from fastapi_canon.routing.references import FieldRef
+from fastapi_canon.references import FieldRef
 
 from .shutdown import Shutdown
 

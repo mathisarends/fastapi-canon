@@ -9,6 +9,8 @@ from tests.fixtures.settings_defaults import RichSettings
 
 APP = "tests.fixtures.settings_app:application"
 WORKER = "tests.fixtures.settings_app:worker"
+REFERENCED = "tests.fixtures.settings_references_app:application"
+REFERENCED_WORKER = "tests.fixtures.settings_references_app:worker"
 DEFAULTS = "tests.fixtures.settings_defaults"
 
 
@@ -80,6 +82,70 @@ def test_template_round_trips_case_sensitive_names_and_aliases(
     monkeypatch.setenv("PrimaryPort", "invalid-number")
     assert main(["settings", "check", target]) == 1
     assert "PrimaryPort: int_parsing" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("target", [REFERENCED, REFERENCED_WORKER])
+def test_export_needs_no_values_for_settings_that_integrations_reference(
+    target: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("CANON_TEST_APP_LOG_LEVEL", raising=False)
+    monkeypatch.delenv("CANON_TEST_APP_DATABASE_URL", raising=False)
+    assert main(["settings", "export", target]) == 0
+    assert capsys.readouterr().out == (
+        "# AppSettings\n"
+        "# Required | DEBUG, INFO, WARNING\nCANON_TEST_APP_LOG_LEVEL=\n"
+        "# Required | secret\nCANON_TEST_APP_DATABASE_URL=\n"
+        "# Optional | boolean\n# CANON_TEST_APP_ECHO=false\n"
+    )
+
+
+@pytest.mark.parametrize(
+    ("url", "status", "message"),
+    [
+        pytest.param("sqlite://", 0, "Validated 1", id="valid"),
+        pytest.param(
+            None, 1, "CANON_TEST_APP_DATABASE_URL: missing", id="missing-value"
+        ),
+        pytest.param(
+            "mysql://user:private-password@host/app",
+            1,
+            "Database url from AppSettings.database_url: Database supports",
+            id="unsupported-database",
+        ),
+        pytest.param(
+            "postgresql://user:p@ss:private-password@host/app",
+            1,
+            "Database url from AppSettings.database_url has an invalid value",
+            id="malformed-url",
+        ),
+    ],
+)
+def test_check_validates_settings_that_integrations_reference(
+    url: str | None,
+    status: int,
+    message: str,
+    capsys: pytest.CaptureFixture[str],
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CANON_TEST_APP_LOG_LEVEL", "DEBUG")
+    monkeypatch.delenv("CANON_TEST_APP_DATABASE_URL", raising=False)
+    if url is not None:
+        monkeypatch.setenv("CANON_TEST_APP_DATABASE_URL", url)
+    assert main(["settings", "check", REFERENCED]) == status
+    output = capsys.readouterr()
+    assert message in output.err + output.out
+    assert "private" not in output.err + output.out
+
+
+def test_serve_reports_invalid_referenced_settings_as_failed_startup(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("CANON_TEST_APP_LOG_LEVEL", raising=False)
+    monkeypatch.setenv("CANON_TEST_APP_DATABASE_URL", "sqlite://")
+    with pytest.raises(SystemExit) as stopped:
+        main(["serve", "--app", REFERENCED, "--port", "0"])
+    assert stopped.value.code == 3
+    assert "CANON_TEST_APP_LOG_LEVEL: missing" in capsys.readouterr().err
 
 
 def test_export_shows_choices_kinds_and_defaults(

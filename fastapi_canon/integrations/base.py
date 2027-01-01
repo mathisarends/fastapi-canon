@@ -5,7 +5,7 @@ from collections.abc import Callable, Collection, Iterator, Sequence
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, ClassVar, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Any, ClassVar, Protocol, Self, runtime_checkable
 
 from fastapi_canon.diagnostics import (
     CheckIssue,
@@ -15,6 +15,7 @@ from fastapi_canon.diagnostics import (
     OperationInfo,
 )
 from fastapi_canon.errors import ConfigurationError
+from fastapi_canon.references import FieldRef, ReadSetting
 from fastapi_canon.service import Service
 
 if TYPE_CHECKING:
@@ -34,6 +35,16 @@ type Parts[PartT] = tuple[tuple[str, PartT], ...]
 class Integration:
     __slots__ = ()
     supports_worker: ClassVar[bool] = False
+
+    @property
+    def referenced_settings(self) -> Sequence[FieldRef]:
+        return ()
+
+    def with_settings(
+        self,
+        read: ReadSetting,  # noqa: ARG002 -- integrations override this hook
+    ) -> Self:
+        return self
 
     def providers(
         self,
