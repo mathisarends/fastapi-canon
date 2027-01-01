@@ -279,6 +279,34 @@ def union_members(node: ast.expr) -> list[ast.expr]:
     return [node]
 
 
+def extended_names(tree: ast.AST) -> frozenset[str]:
+    names = set()
+    for node in ast.walk(tree):
+        match node:
+            case (
+                ast.Subscript(value=ast.Name(id=name), ctx=ast.Store())
+                | ast.AugAssign(target=ast.Name(id=name))
+                | ast.Call(
+                    func=ast.Attribute(
+                        value=ast.Name(id=name), attr="setdefault" | "update"
+                    )
+                )
+            ):
+                names.add(name)
+    return frozenset(names)
+
+
+def possible_values(node: ast.expr) -> list[ast.expr]:
+    match node:
+        case ast.IfExp(body=body, orelse=orelse):
+            return [body, orelse]
+        case ast.BoolOp(values=values):
+            return values
+        case ast.NamedExpr(value=value):
+            return [value]
+    return []
+
+
 def walk_scopes(tree: ast.AST) -> Iterator[tuple[ast.AST, ast.AST | None]]:
     pending: deque[tuple[ast.AST, ast.AST | None]] = deque([(tree, None)])
     while pending:
