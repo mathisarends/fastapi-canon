@@ -23,6 +23,7 @@ from tests.fixtures.sse.agent_runs.generated_python import (
     TransportError,
 )
 from tests.fixtures.sse.agent_runs.generated_python.transport.sse.runtime import (
+    Transport,
     iter_sse,
 )
 from tests.unit.sse.codegen.helpers import load_models, load_package
@@ -123,7 +124,7 @@ async def test_error_diagnostics_stop_at_64_kib_and_close():
         ("text/html", b"html", "Expected text/event-stream"),
         ("", b"", "Expected text/event-stream"),
         ("text/event-stream", b"\xff", "Invalid UTF-8"),
-        ("text/event-stream", b"data: \xe2", "Invalid UTF-8"),
+        ("text/event-stream", b'data: "\xff"\n\n', "Invalid UTF-8"),
     ],
 )
 async def test_unusable_answers_close_responses(media, payload, message):
@@ -260,6 +261,43 @@ async def test_python_parser_all_boundaries_and_multiline_eof():
         ]
     response = httpx.Response(200, stream=Chunks([bytes([value]) for value in raw]))
     assert len([data async for data in iter_sse(response)]) == 2
+
+
+@pytest.mark.parametrize(
+    "partial",
+    [
+        pytest.param(b'id: 4\ndata: "caf', id="before-character"),
+        pytest.param(b'id: 4\ndata: "caf\xc3', id="inside-character"),
+        pytest.param(b'id: 4\ndata: "caf\xc3\xa9', id="after-character"),
+    ],
+)
+async def test_resume_continues_after_a_truncated_frame(partial):
+    bodies = [
+        b'id: 3\ndata: "three"\n\n' + partial,
+        'id: 4\ndata: "café"\n\nevent: canon.complete\ndata: {}\n\n'.encode(),
+    ]
+    cursors = []
+
+    def handler(request):
+        body = bodies[len(cursors)]
+        cursors.append(request.headers.get("Last-Event-ID"))
+        return httpx.Response(
+            200, headers={"Content-Type": "text/event-stream"}, stream=Chunks([body])
+        )
+
+    async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
+        events = Transport("http://example.test", http_client=http).stream(
+            "/log",
+            "GET",
+            TypeAdapter(str),
+            decode=lambda data, _event, _id: data,
+            canon_stream=True,
+            resume=True,
+            query=[],
+            headers={},
+        )
+        assert [event async for event in events] == ["three", "café"]
+    assert cursors == [None, "3"]
 
 
 async def test_python_generated_requests_models_errors_and_client_ownership():

@@ -189,6 +189,11 @@ async function* parseFrames<T>(
   try {
     while (true) {
       const chunk = await readChunk(reader, signal);
+      // A Canon stream drops its unfinished frame, which may end inside a character.
+      if (chunk.done && canonStream) {
+        ended = true;
+        throw new TransportError("SSE connection ended without canon.complete");
+      }
       let text = chunk.done ? utf8() : utf8(chunk.value);
       if (skipLF && text !== "") {
         skipLF = false;
@@ -216,7 +221,6 @@ async function* parseFrames<T>(
       if (chunk.done) {
         ended = true;
         if (line !== "") acceptLine(line);
-        if (canonStream) throw new TransportError("SSE connection ended without canon.complete");
         if (data.length > 0) yield decode({ event, id, payload: data.join("\n") });
         return;
       }

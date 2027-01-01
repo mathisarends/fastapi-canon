@@ -190,10 +190,13 @@ async def _iter_frames(
             payload = accept_line(line)
             if payload is not None:
                 yield payload
+    # A strict stream drops its unfinished frame, which may end inside a character.
+    if strict:
+        return
     pending.append(decoder.decode(b"", final=True))
     if line := "".join(pending):
         accept_line(line)
-    if data and not strict:
+    if data:
         yield Event(data="\n".join(data), event=event, id=event_id)
 
 

@@ -39,6 +39,11 @@ after a restart. Leave both recovery options off for streams that start work.
   with `Inject[Resume]` and `Resumable[T]`. Pass `resume=True` or `{ resume: true }`
   to continue iteration after a disconnect.
 
+### Fixed
+
+- Regenerated SSE clients raise `TransportError` instead of `EventStreamError` when
+  a Canon stream ends inside a UTF-8 character. Resumed streams retry.
+
 ## 0.56.0 - 2027-01-01
 
 ### Breaking changes

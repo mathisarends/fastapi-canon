@@ -521,6 +521,30 @@ test("resume uses the starting cursor before delivery and stops on problems", as
   }, request)), ProtocolError);
 });
 
+test("resume continues after a body ends at any byte but rejects invalid UTF-8", async () => {
+  const request = {path: "/events", method: "GET", canonStream: true, resume: true};
+  const first = encoder.encode('id: 3\ndata: "three"\n\n');
+  const fourth = encoder.encode('id: 4\ndata: "café"\n\n');
+  const complete = encoder.encode("event: canon.complete\ndata: {}\n\n");
+  const headers = {"Content-Type": "text/event-stream"};
+  await Promise.all(Array.from({length: fourth.length}, async (_, cut) => {
+    const cursors: (string | null)[] = [];
+    const fetch: typeof globalThis.fetch = async (_url, init) => {
+      cursors.push(new Headers(init?.headers).get("Last-Event-ID"));
+      return new Response(bytes(cursors.length === 1 ? [first, fourth.slice(0, cut)] : [fourth, complete]), {headers});
+    };
+    assert.deepEqual(await collect(stream({baseUrl: "http://test", fetch}, request)), ["three", "café"]);
+    assert.deepEqual(cursors, [null, "3"]);
+  }));
+  let calls = 0;
+  const invalid: typeof globalThis.fetch = async () => {
+    calls++;
+    return new Response(bytes([first, encoder.encode('data: "'), Uint8Array.of(0xff), encoder.encode('"\n\n')]), {headers});
+  };
+  await assert.rejects(collect(stream({baseUrl: "http://test", fetch: invalid}, request)), ProtocolError);
+  assert.equal(calls, 1);
+});
+
 test("aborting a resume stops retries", async () => {
   const controller = new AbortController();
   let calls = 0;
