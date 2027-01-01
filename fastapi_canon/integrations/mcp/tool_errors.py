@@ -88,8 +88,7 @@ def map_errors(
     *,
     kind: McpKind = "tool",
 ) -> Callable[..., Any]:
-    exceptions = {error.error: error for error in errors}
-    wrapper = _wrapper(function, _Translation(kind, exceptions))
+    wrapper = _wrapper(function, Translation(kind, errors))
     sig = signature(function)
     annotations = {
         name: parameter.annotation
@@ -123,10 +122,10 @@ _HANDLER_ENTERED: ContextVar[Event | None] = ContextVar(
 )
 
 
-class _Translation:
-    def __init__(self, kind: McpKind, errors: dict[type[Exception], AnyError]) -> None:
+class Translation:
+    def __init__(self, kind: McpKind, errors: Sequence[AnyError]) -> None:
         self._kind = kind
-        self._errors = errors
+        self._errors = {error.error: error for error in errors}
 
     @contextmanager
     def __call__(self) -> Iterator[None]:
@@ -170,7 +169,7 @@ class _Translation:
 
 
 def _wrapper(
-    function: Callable[..., Any], translated: _Translation
+    function: Callable[..., Any], translated: Translation
 ) -> Callable[..., Any]:
     if isasyncgenfunction(function):
 
@@ -208,7 +207,7 @@ def _wrapper(
     return call
 
 
-async def _awaited(result: Awaitable[Any], translated: _Translation) -> Any:
+async def _awaited(result: Awaitable[Any], translated: Translation) -> Any:
     with translated():
         return await result
 

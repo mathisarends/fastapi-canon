@@ -2,6 +2,19 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Breaking changes
+
+[`McpMount`](docs/12-mcp.md#ship-a-skill-with-your-tools) inherits
+`Application(requires=...)`. Set `McpMount(requires=public, ...)` to keep a mount
+outside Canon gates. Keep `Mcp(auth=...)` for endpoint authentication.
+Replace argument-dependent gates with request-based gates on the mount, or
+declare the operations on `router.mcp`. Disable background tasks on gated mounts.
+
+With `require-gates = true`, list intentionally open mounts as `"mount:namespace"`
+under `public-mcp-operations`. Allow `mounts` on each MCP endpoint in inspect JSON.
+
 ## 0.56.0 - 2027-01-01
 
 ### Breaking changes

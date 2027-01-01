@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from itertools import chain
 from typing import ClassVar
 
-from fastapi_canon.diagnostics import McpEndpointInfo
+from fastapi_canon.diagnostics import McpEndpointInfo, McpMountInfo
 from fastapi_canon.errors import FeatureConfigurationError, MissingDependencyError
 from fastapi_canon.integrations.base import (
     Installer,
@@ -98,6 +98,14 @@ class Mcp(McpOptions):
         check_dependencies(context, sources)
         check_errors(context, sources)
         authenticated = runtime.auth is not None
+        descriptions = tuple(
+            McpMountInfo(
+                source.feature,
+                source.namespace or "",
+                source.gate.names if source.gate else (),
+            )
+            for source in mounted
+        )
         if mounted and not authenticated:
             check_authentication(context, path)
         return Installer(
@@ -110,7 +118,7 @@ class Mcp(McpOptions):
                 server=server,
                 discovery=discovery,
             ),
-            mcp_endpoints=(McpEndpointInfo(path, authenticated),),
+            mcp_endpoints=(McpEndpointInfo(path, authenticated, descriptions),),
             mcp_operations=tuple(
                 chain.from_iterable(source.operations for source in routed)
             ),

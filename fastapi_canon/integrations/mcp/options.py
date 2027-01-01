@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Literal
 
 from fastapi_canon.integrations.base import McpIntegration
+from fastapi_canon.routing import Gate, Requirements, gate_steps
 
 from .validation import (
     endpoint_path,
@@ -80,7 +81,11 @@ class McpOptions(McpIntegration):
 class MountOptions:
     server: FastMCP
     namespace: str
+    requires: Requirements = ()
 
     def __post_init__(self) -> None:
         validate_namespace(self.namespace)
         validate_server(self.server)
+        gate_steps(self.requires)
+        if not isinstance(self.requires, Gate):
+            object.__setattr__(self, "requires", tuple(self.requires))
