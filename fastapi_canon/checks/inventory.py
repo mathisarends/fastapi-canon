@@ -11,6 +11,11 @@ ROUTERS = {"fastapi_canon.Router", "fastapi_canon.routing.api_router.Router"}
 NATIVE = {"fastapi.APIRouter", "fastapi.routing.APIRouter"}
 FEATURES = {"fastapi_canon.Feature", "fastapi_canon.composition.feature.Feature"}
 ERRORS = ERROR_CONSTRUCTORS | {"fastapi_canon.error.Error"}
+PYDANTIC_MODELS = {
+    "pydantic.BaseModel",
+    "pydantic.main.BaseModel",
+    "pydantic.v1.BaseModel",
+}
 APPLICATIONS = {
     "fastapi_canon.Application",
     "fastapi_canon.Worker",
@@ -28,6 +33,11 @@ _FACTORIES = {
     "mapping": ERRORS | ERROR_CATEGORIES,
     "model": {"sqlalchemy.Table", "sqlalchemy.schema.Table"},
 }
+GATES = {
+    "fastapi_canon.gate",
+    "fastapi_canon.authenticated",
+    "fastapi_canon.permission",
+}
 _BASES = {
     "provider": {
         "dishka.Provider",
@@ -35,17 +45,8 @@ _BASES = {
         "dishka.provider.provider.Provider",
     },
     "model": {"sqlmodel.SQLModel", "sqlalchemy.orm.DeclarativeBase"},
-    "schema": {
-        "pydantic.BaseModel",
-        "pydantic.main.BaseModel",
-        "pydantic.v1.BaseModel",
-    },
+    "schema": PYDANTIC_MODELS,
     "exception": {"builtins.Exception"},
-}
-GATES = {
-    "fastapi_canon.gate",
-    "fastapi_canon.authenticated",
-    "fastapi_canon.permission",
 }
 
 

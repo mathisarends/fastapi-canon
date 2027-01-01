@@ -1,9 +1,10 @@
 import ast
 from collections.abc import Iterator, Sequence
 
+from .annotations import check_annotations
 from .injection import check_dependencies, check_injection, check_providers
 from .inventory import NATIVE, ROUTERS, Declaration, Module, Problem
-from .responses import check_response_class
+from .responses import check_responses
 from .syntax import HTTP_ROUTE_METHODS, FunctionNode, executed_nodes, keyword_value
 
 _MCP = {"tool", "resource", "prompt"}
@@ -114,12 +115,7 @@ def _operation(
         )
     if handler is None:
         return
-    if handler.returns is None:
-        yield module.problem(
-            "routing/missing-return-annotation",
-            handler.lineno,
-            f"Annotate the return type of {handler.name}.",
-        )
+    yield from check_annotations(module, handler)
     yield from check_injection(module, handler)
     yield from check_dependencies(module, decorator)
     yield from _exceptions(module, handler, decorator, router=router)
@@ -128,18 +124,18 @@ def _operation(
         decorator,
         parents=[(scope, router), *module.source.router_ancestors(router)[0]],
     )
-    if method in HTTP_ROUTE_METHODS and not any(
-        kw.arg is None for kw in decorator.keywords
-    ):
+    if method not in HTTP_ROUTE_METHODS:
+        return
+    yield from check_responses(
+        module,
+        handler,
+        decorator,
+        router=router,
+        scope=scope,
+        sse=isinstance(receiver, ast.Attribute) and receiver.attr == "sse",
+    )
+    if not any(kw.arg is None for kw in decorator.keywords):
         yield from _http(module, handler, decorator, router=router)
-        yield from check_response_class(
-            module,
-            handler,
-            decorator,
-            router=router,
-            scope=scope,
-            sse=isinstance(receiver, ast.Attribute) and receiver.attr == "sse",
-        )
 
 
 def _shared(

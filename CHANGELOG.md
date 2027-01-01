@@ -6,6 +6,16 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+With `routing` or `ALL` in `check structure`, missing parameter and return
+annotations on Canon handlers now default to errors. Give every parameter a
+concrete type instead of `Any`. Write `-> None` for empty responses, including 204.
+
+The `routing/pydantic-return-model` rule defaults to an error. For HTTP JSON
+handlers, return and annotate a [Pydantic model or a list of
+models](docs/25-structure.md#select-rules) such as `Job` or `list[Job]`, even with
+`response_model=`. For a missing resource, declare a 404 and raise the mapped
+exception instead of returning `None`.
+
 With `architecture` or `ALL` in `check structure`, replace cross-feature imports
 such as `from app.features.jobs import Job` with `from app.features.jobs.domain import Job`.
 Re-export shared names in `domain`, `application` or `presentation` package initializers
