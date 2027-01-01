@@ -127,6 +127,29 @@ async def test_worker_logs_a_failed_startup_with_referenced_logging(
     assert '"event":"failed"' in record
 
 
+async def test_startup_reports_settings_beside_the_ones_logging_reads(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setenv("CANON_TEST_DEPLOYMENT_ECHO", "private-invalid")
+    monkeypatch.delenv("CANON_TEST_BROKER_URL", raising=False)
+    broker = Provider(scope=Scope.APP)
+    broker.provide(_load_broker, provides=BrokerSettings)
+    application = Application(
+        name="shop",
+        features=[_configuration(), Feature(name="broker", providers=[broker])],
+        integrations=[Logging(level=settings.log_level)],
+    )
+    with pytest.raises(FeatureConfigurationError) as error:
+        async with application.container():
+            pytest.fail("settings did not stop startup")
+    assert str(error.value).splitlines() == [
+        "Invalid settings for DeploymentSettings",
+        "  CANON_TEST_DEPLOYMENT_ECHO: bool_parsing",
+        "Invalid settings for BrokerSettings",
+        "  CANON_TEST_BROKER_URL: missing",
+    ]
+
+
 @pytest.mark.parametrize(
     ("integration", "message"),
     [

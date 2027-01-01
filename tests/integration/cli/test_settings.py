@@ -73,6 +73,18 @@ def test_check_reads_dotenv_and_reports_field_without_input(
     assert "private" not in output.err + output.out
 
 
+def test_check_lists_every_invalid_settings_class(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.delenv("CANON_TEST_REGION", raising=False)
+    monkeypatch.setenv("CANON_TEST_API_PAGE_SIZE", "private-invalid")
+    assert main(["settings", "check", f"{PROCESSES}:application"]) == 1
+    assert capsys.readouterr().err == (
+        "Invalid settings for SharedSettings\n  CANON_TEST_REGION: missing\n"
+        "Invalid settings for ApiSettings\n  CANON_TEST_API_PAGE_SIZE: int_parsing\n"
+    )
+
+
 def test_settings_rejects_non_composition_target(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
