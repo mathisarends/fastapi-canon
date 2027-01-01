@@ -19,3 +19,6 @@ Use `explain <code>` for findings. Exercise routes inside
 For OpenAPI and OpenRPC, use `contracts export`. For Python or TypeScript SDKs,
 configure `[codegen]` in `fastapi-canon.toml`, run `generate` and check drift
 with `generate --check --diff`. Regenerate clients after contract changes.
+
+For the dotenv template, set `output = ".env.example"` under `[settings]`. Run
+`settings export` after changing settings and `settings export --check --diff` in CI.
