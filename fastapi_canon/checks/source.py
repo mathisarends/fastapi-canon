@@ -271,6 +271,12 @@ _COMPOSITIONS = frozenset(
         "fastapi_canon.composition.application.Application",
     }
 )
+_FEATURES = frozenset(
+    {
+        "fastapi_canon.Feature",
+        "fastapi_canon.composition.feature.Feature",
+    }
+)
 _INHERITED_OPTIONS = frozenset(
     {
         "requires",
@@ -407,10 +413,11 @@ class _MountCall(NamedTuple):
     owner: ast.AST | None
 
 
-class SharedSocket(NamedTuple):
+class Composition(NamedTuple):
     module: str
-    composition: ast.Call
-    declaration: ast.expr | None
+    call: ast.Call
+    routers: frozenset[ast.expr]
+    resolved: bool
 
 
 class RouteOwner(NamedTuple):
@@ -506,7 +513,8 @@ class SourceIndex:
         self._unresolved_mounts: list[_MountSite] = []
         self._router_parents: dict[ast.expr, list[_RouterInclude]] = {}
         self._feature_routers: set[ast.expr] = set()
-        self._shared_sockets: tuple[SharedSocket, ...] | None = None
+        self._partial_parents: set[ast.expr] = set()
+        self._compositions: tuple[Composition, ...] | None = None
         self._error_declarations: list[tuple[str, ast.expr]] = []
         self._call_registrations: list[CallRegistration] = []
         self._helper_calls: dict[ast.AST, list[tuple[str, ast.Call]]] = {}
@@ -600,25 +608,102 @@ class SourceIndex:
         return layers, unresolved
 
     @property
-    def shared_sockets(self) -> tuple[SharedSocket, ...]:
-        if self._shared_sockets is None:
-            touched = set(self._touched)
-            found: list[SharedSocket] = []
-            for module, tree in self._trees.items():
-                if module not in self._references:
-                    found.extend(self._compositions(module, tree))
-            self._shared_sockets = tuple(found)
-            self._touched = touched
-        return self._shared_sockets
+    def compositions(self) -> tuple[Composition, ...]:
+        if self._compositions is None:
+            found: list[Composition] = []
+            with self._untracked():
+                for module, tree in self._trees.items():
+                    if module not in self._references:
+                        found.extend(self._composed_in(module, tree))
+            self._compositions = tuple(found)
+        return self._compositions
 
-    def _compositions(self, module: str, tree: ast.Module) -> Iterator[SharedSocket]:
+    def compositions_of(self, router: ast.Call) -> tuple[Composition, ...]:
+        lineage = self._lineage(router)
+        if any(lineage & item.routers for item in self.compositions):
+            return tuple(
+                item
+                for item in self.compositions
+                if lineage & item.routers or not item.resolved
+            )
+        return self.compositions
+
+    def _composed_in(self, module: str, tree: ast.Module) -> Iterator[Composition]:
         for node in ast.walk(tree):
             if (
                 isinstance(node, ast.Call)
                 and is_dotted(node.func)
                 and self.resolve(node.func, module) in _COMPOSITIONS
             ):
-                yield SharedSocket(module, node, keyword_value(node, "websocket"))
+                yield self._composition(node, module)
+
+    def _composition(self, call: ast.Call, module: str) -> Composition:
+        routers: set[ast.expr] = set()
+        with self._untracked():
+            features = self._listed(call, "features", module)
+            resolved = None not in features
+            for scope, feature in filter(None, features):
+                if (
+                    not isinstance(feature, ast.Call)
+                    or self.resolve(feature.func, scope) not in _FEATURES
+                ):
+                    resolved = False
+                    continue
+                for item in self._listed(feature, "routers", scope):
+                    if (
+                        item is not None
+                        and isinstance(item[1], ast.Call)
+                        and self.resolve(item[1].func, item[0]) in _API_ROUTERS
+                    ):
+                        routers.add(item[1])
+                    else:
+                        resolved = False
+            resolved = resolved and not any(map(self.uncertainties, self.touched))
+        partial = any(
+            routers & self._lineage(parent) for parent in self._partial_parents
+        )
+        return Composition(module, call, frozenset(routers), resolved and not partial)
+
+    def _listed(
+        self, call: ast.Call, option: str, module: str
+    ) -> list[tuple[str, ast.expr] | None]:
+        listed: list[tuple[str, ast.expr] | None] = [
+            None for item in call.keywords if item.arg is None
+        ]
+        value = keyword_value(call, option)
+        pending = [] if value is None else [(module, value)]
+        visited: set[ast.expr] = set()
+        while pending:
+            scope, node = pending.pop()
+            scope, node = self.value(node, scope)
+            if node in visited:
+                listed.append(None)
+                continue
+            visited.add(node)
+            match node:
+                case ast.List() | ast.Tuple():
+                    for element in node.elts:
+                        if isinstance(element, ast.Starred):
+                            pending.append((scope, element.value))
+                        else:
+                            listed.append(self.value(element, scope))
+                case ast.BinOp(op=ast.Add()):
+                    pending.extend([(scope, node.left), (scope, node.right)])
+                case _:
+                    listed.append(None)
+        return listed
+
+    def _lineage(self, router: ast.expr) -> set[ast.expr]:
+        lineage: set[ast.expr] = set()
+        pending = [router]
+        while pending:
+            child = pending.pop()
+            if child not in lineage:
+                lineage.add(child)
+                pending.extend(
+                    mount.parent for mount in self._router_parents.get(child, ())
+                )
+        return lineage
 
     def socket_declaration(
         self, node: ast.expr, module: str
@@ -965,10 +1050,7 @@ class SourceIndex:
                     self._unresolved_mounts.append(
                         _MountSite(module, call.lineno, "router_factory=")
                     )
-            elif target in {
-                "fastapi_canon.Feature",
-                "fastapi_canon.composition.feature.Feature",
-            }:
+            elif target in _FEATURES:
                 routers = keyword_value(call, "routers")
                 if routers is not None:
                     scope, sequence = self.value(routers, module)
@@ -999,6 +1081,8 @@ class SourceIndex:
             self._router_parents.setdefault(declaration, []).append(
                 _RouterInclude(site, scope, parent, extends, known)
             )
+        if unresolved:
+            self._partial_parents.add(parent)
         if extends and unresolved:
             self._unresolved_mounts.append(site)
 

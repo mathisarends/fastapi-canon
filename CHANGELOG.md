@@ -45,6 +45,11 @@ before you read fields of a declared problem. Rename generated models that colli
 `class CsvResponse(Response)`. Remove `per-file-ignores` entries that only covered
 them, because unused entries fail `check structure`.
 
+`check errors` now follows the gate in
+[`Application(requires=...)`](docs/07-error-checking.md#transports) for HTTP, SSE and MCP
+operations without their own `requires=`. Add each reported exception to the gate, for
+example `@gate(raises=[errors.LOGIN_UNAVAILABLE])`.
+
 ### Added
 
 - TypeScript app SDKs export `ProblemCode` and `IssueCode` as values and types. Use
@@ -58,6 +63,8 @@ them, because unused entries fail `check structure`.
 
 - `routing/pydantic-return-model` names the type it cannot resolve instead of asking
   for a Pydantic model, and suggests `status_code=204` for handlers that return `None`.
+- `check errors` accepts `requires=public`, so applications with public routes can pass
+  `--require-complete`.
 
 ## 0.56.0 - 2027-01-01
 
