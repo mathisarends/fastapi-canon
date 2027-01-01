@@ -1,12 +1,22 @@
 {% if problems %}
 import type * as M from "./transport/contracts.ts";
 {% endif %}
+{% if inputs %}
+import { acceptsInput, inputPath } from "./transport/fields.ts";
+{% endif %}
 import {
+{% if inputs %}
+  ApiError,
+{% endif %}
 {% if operations %}
   ProblemError,
 {% endif %}
   problemFrom as carriedProblem,
+  type IssueCode,
   type Problem,
+{% if inputs %}
+  type ValidationIssue,
+{% endif %}
 } from "./transport/problem.ts";
 
 /** The declared problem types of each code. */
@@ -14,6 +24,37 @@ export interface ProblemByCode {
 {% for code, types in problems.items() %}
   {{ code }}: {{ types }};
 {% endfor %}
+}
+
+type InputSource = "body" | "query" | "path" | "header" | "cookie" | "params";
+type InputFields = { [Source in InputSource]?: string };
+
+interface RejectedInput<Source, Field> {
+  readonly source: Source;
+  /** The field in SDK spelling, or `null` without a single known field. */
+  readonly field: Field | null;
+  /** The segments of `field`, or the wire path inside `source` without one. */
+  readonly path: readonly (string | number)[];
+  readonly code: IssueCode;
+  readonly message: string;
+}
+
+/** One rejected input. Check `source` and `field` to narrow the field name. */
+export type InputIssue<Fields extends InputFields = Record<InputSource, string>> =
+  | {
+      [Source in keyof Fields & InputSource]: RejectedInput<
+        Source,
+        Fields[Source]
+      >;
+    }[keyof Fields & InputSource]
+  | RejectedInput<Exclude<InputSource, keyof Fields> | null, never>;
+
+/** The server rejected the inputs of a call. */
+export interface ValidationProblem<
+  Fields extends InputFields = Record<InputSource, string>,
+> extends Problem {
+  code: "validation_error";
+  issues: readonly InputIssue<Fields>[];
 }
 
 /** Keeps undeclared codes distinct, so that comparing with a declared one narrows. */
@@ -60,9 +101,14 @@ export function is{{ v.model }}(p: Problem): p is M.{{ v.model }} {
 {% if operations %}
 
 export function forOperation<P extends Problem>(
+  operation: string,
   ...matches: ((problem: Problem) => problem is P)[]
 ) {
   const problemFrom = (error: unknown): P | null => {
+{% if inputs %}
+    const rejected = rejectedInputs(operation, error);
+    if (rejected) return rejected as P;
+{% endif %}
     if (!(error instanceof ProblemError)) return null;
     const problem = carriedProblem(error);
     if (!problem) return null;
@@ -75,4 +121,42 @@ export function forOperation<P extends Problem>(
   return <Call extends (...args: never[]) => unknown>(call: Call) =>
     Object.assign(call, { problemFrom });
 }
+{% if inputs %}
+
+const sources: readonly unknown[] = [
+  "body",
+  "query",
+  "path",
+  "header",
+  "cookie",
+  "params",
+] satisfies InputSource[];
+
+function rejectedInputs(operation: string, error: unknown): Problem | null {
+  if (
+    !(error instanceof ApiError) ||
+    error.code !== "validation_error" ||
+    !error.issues.length ||
+    !acceptsInput(operation)
+  )
+    return null;
+  const problem =
+    error instanceof ProblemError
+      ? error.problem
+      : { type: "about:blank", title: error.message, code: error.code };
+  const issues = error.issues.map((issue) => rejectedInput(operation, issue));
+  return { ...problem, issues };
+}
+
+function rejectedInput(operation: string, issue: ValidationIssue) {
+  const { code, message } = issue;
+  const [source, ...wirePath] = issue.path;
+  if (!sources.includes(source))
+    return { source: null, field: null, path: issue.path, code, message };
+  const path = wirePath.length ? inputPath(operation, issue.path) : null;
+  return path
+    ? { source, field: path.slice(1).join("."), path: path.slice(1), code, message }
+    : { source, field: null, path: wirePath, code, message };
+}
+{% endif %}
 {% endif %}

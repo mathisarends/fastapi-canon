@@ -15,11 +15,11 @@ interface Shape {
 const roots = new Map<string, number>([
   [
     "[\"event\",\"nested_events\",\"\"]",
-    32
+    44
   ],
   [
     "[\"event\",\"runs.events\",\"\"]",
-    46
+    61
   ]
 ]);
 const shapes: Readonly<Record<number, Shape>> = {
@@ -50,8 +50,91 @@ const shapes: Readonly<Record<number, Shape>> = {
     "kind": "string"
   },
   "32": {
+    "fields": [
+      [
+        "path",
+        "path",
+        33,
+        false
+      ],
+      [
+        "query",
+        "query",
+        35,
+        false
+      ],
+      [
+        "header",
+        "header",
+        40,
+        false
+      ]
+    ]
+  },
+  "33": {
+    "fields": [
+      [
+        "item_id",
+        "itemId",
+        34,
+        false
+      ]
+    ]
+  },
+  "34": {
+    "kind": "integer"
+  },
+  "35": {
+    "fields": [
+      [
+        "labels",
+        "labels",
+        36,
+        false
+      ]
+    ]
+  },
+  "36": {
     "one": [
-      33,
+      37,
+      39
+    ]
+  },
+  "37": {
+    "items": 38,
+    "kind": "array"
+  },
+  "38": {
+    "kind": "string"
+  },
+  "39": {
+    "kind": "null"
+  },
+  "40": {
+    "fields": [
+      [
+        "x-trace",
+        "xTrace",
+        41,
+        false
+      ]
+    ]
+  },
+  "41": {
+    "one": [
+      42,
+      43
+    ]
+  },
+  "42": {
+    "kind": "string"
+  },
+  "43": {
+    "kind": "null"
+  },
+  "44": {
+    "one": [
+      45,
       29
     ],
     "tag": [
@@ -64,119 +147,142 @@ const shapes: Readonly<Record<number, Shape>> = {
         ],
         [
           "nested",
-          33
+          45
         ]
       ]
     ]
   },
-  "33": {
+  "45": {
     "fields": [
       [
         "children",
         "children",
-        34,
+        46,
         false
       ],
       [
         "external-id",
         "externalId",
-        35,
+        47,
         true
       ],
       [
         "metadata",
         "metadata",
-        36,
+        48,
         true
       ],
       [
         "type",
         "type",
-        45,
+        57,
         true
       ]
     ],
     "kind": "object"
   },
-  "34": {
-    "items": 33,
+  "46": {
+    "items": 45,
     "kind": "array"
   },
-  "35": {
+  "47": {
     "kind": "string"
   },
-  "36": {
+  "48": {
     "fields": [
       [
         "labels",
         "labels",
-        37,
+        49,
         true
       ],
       [
         "limits",
         "limits",
-        39,
+        51,
         true
       ],
       [
         "mode",
         "mode",
-        41,
+        53,
         false
       ],
       [
         "note",
         "note",
-        42,
+        54,
         false
       ]
     ],
     "kind": "object"
   },
-  "37": {
-    "items": 38,
+  "49": {
+    "items": 50,
     "kind": "array"
   },
-  "38": {
+  "50": {
     "kind": "string"
   },
-  "39": {
-    "dictionary": 40,
+  "51": {
+    "dictionary": 52,
     "kind": "object"
   },
-  "40": {
+  "52": {
     "kind": "integer"
   },
-  "41": {
+  "53": {
     "values": [
       "fast",
       "full"
     ],
     "kind": "string"
   },
-  "42": {
+  "54": {
     "one": [
-      43,
-      44
+      55,
+      56
     ]
   },
-  "43": {
+  "55": {
     "kind": "string"
   },
-  "44": {
+  "56": {
     "kind": "null"
   },
-  "45": {
+  "57": {
     "values": [
       "nested"
     ],
     "kind": "string"
   },
-  "46": {
+  "58": {
+    "fields": [
+      [
+        "query",
+        "query",
+        59,
+        false
+      ]
+    ]
+  },
+  "59": {
+    "fields": [
+      [
+        "fail",
+        "fail",
+        60,
+        false
+      ]
+    ]
+  },
+  "60": {
+    "kind": "boolean"
+  },
+  "61": {
     "one": [
-      47,
-      50
+      62,
+      65
     ],
     "tag": [
       "type",
@@ -184,62 +290,62 @@ const shapes: Readonly<Record<number, Shape>> = {
       [
         [
           "run.failed",
-          50
+          65
         ],
         [
           "token.delta",
-          47
+          62
         ]
       ]
     ]
   },
-  "47": {
+  "62": {
     "fields": [
       [
         "token-text",
         "tokenText",
-        48,
+        63,
         true
       ],
       [
         "type",
         "type",
-        49,
+        64,
         true
       ]
     ],
     "kind": "object"
   },
-  "48": {
+  "63": {
     "kind": "string"
   },
-  "49": {
+  "64": {
     "values": [
       "token.delta"
     ],
     "kind": "string"
   },
-  "50": {
+  "65": {
     "fields": [
       [
         "reason",
         "reason",
-        51,
+        66,
         true
       ],
       [
         "type",
         "type",
-        52,
+        67,
         true
       ]
     ],
     "kind": "object"
   },
-  "51": {
+  "66": {
     "kind": "string"
   },
-  "52": {
+  "67": {
     "values": [
       "run.failed"
     ],
@@ -274,6 +380,65 @@ export function decodeFields<T>(
   variant = "",
 ): T {
   return translate(channel, name, value, variant, false);
+}
+
+const inputs = new Map<string, number>([
+  [
+    "sse:nested_events",
+    32
+  ],
+  [
+    "sse:runs.events",
+    58
+  ]
+]);
+
+export function acceptsInput(operation: string): boolean {
+  return inputs.has(operation);
+}
+
+/** Spell the wire path of an input like the SDK. Returns `null` unless every
+ * union variant that knows the path agrees.
+ */
+export function inputPath(
+  operation: string,
+  wirePath: readonly (string | number)[],
+): (string | number)[] | null {
+  const path: (string | number)[] = [];
+  let nodes = variants([inputs.get(operation) ?? 0]);
+  for (const part of wirePath) {
+    const names = new Set<string | number>();
+    const children: number[] = [];
+    for (const node of nodes) {
+      const field = node.fields?.find(([wire]) => wire === part);
+      const child =
+        typeof part === "number"
+          ? (node.prefix?.[part] ?? node.items)
+          : field
+            ? field[2]
+            : node.dictionary;
+      if (child === undefined) continue;
+      names.add(field ? field[1] : part);
+      children.push(child);
+    }
+    if (names.size !== 1) return null;
+    path.push(...names);
+    nodes = variants(children);
+  }
+  return path;
+}
+
+function variants(indices: number[]): Shape[] {
+  const pending = new Set(indices);
+  const result: Shape[] = [];
+  for (const index of pending) {
+    const node = shapes[index];
+    if (!node) continue;
+    result.push(node);
+    for (const part of [...(node.all ?? []), ...(node.one ?? [])])
+      pending.add(part);
+  }
+  return result;
 }
 
 // Compared in order: matching literals only break ties between fitting variants.

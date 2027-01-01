@@ -73,7 +73,11 @@ def index_module(  # noqa: C901, PLR0912 -- renders one file from top to bottom
             "export type",
         ),
         'export { problemFrom } from "./problems.ts";',
-        *import_lines(["ProblemByCode"], "./problems.ts", "export type"),
+        *import_lines(
+            ["InputIssue", "ProblemByCode", "ValidationProblem"],
+            "./problems.ts",
+            "export type",
+        ),
         *import_lines(
             [
                 "ApiError",

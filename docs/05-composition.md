@@ -96,6 +96,7 @@ For loops and queues, use [background jobs](13-background.md).
 ### Fail fast on settings
 
 Install `fastapi-canon[settings]`. Register each `Settings` model with a cached APP provider.
+Set options in `model_config`, not as class keywords.
 
 ```python
 from pydantic import Field, PositiveInt, SecretStr

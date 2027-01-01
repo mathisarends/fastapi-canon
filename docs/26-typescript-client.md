@@ -166,7 +166,7 @@ project.labels["external_id"]; // dictionary keys stay unchanged
 
 ## Problems
 
-Only operations with declared problems expose `.problemFrom`. Rethrow unmatched errors.
+Operations with declared problems or inputs expose `.problemFrom`. Rethrow unmatched errors.
 
 ```ts
 import { ProblemCode } from "@example/projects";
@@ -181,6 +181,7 @@ try {
     case ProblemCode.TASK_MISSING:
       return showMissing(problem.taskId);
     case ProblemCode.LOGIN_REQUIRED:
+    case ProblemCode.VALIDATION_ERROR:
       throw error;
     default:
       return problem satisfies never;
@@ -189,7 +190,7 @@ try {
 ```
 
 The local helper returns `null` for transport failures, undeclared problems and
-automatic validation or internal errors. Wrap the whole loop for streams.
+internal errors. Wrap the whole loop for streams.
 
 ```ts
 import { ProblemCode, problemFrom } from "@example/homes";
@@ -205,3 +206,38 @@ switch (problem?.code) {
 
 `problemFrom(error)` works across HTTP, SSE and WebSockets. Pass a code to narrow:
 `problemFrom(error, ProblemCode.LOGIN_REQUIRED)`. See the [error classes](06-codegen.md#errors-in-clients).
+
+## Show validation errors in a form
+
+```ts
+import { IssueCode, ProblemCode, type InputIssue } from "@example/projects";
+import type { CreateField } from "@example/projects/projects";
+
+const hints: Partial<Record<IssueCode, string>> = { [IssueCode.TOO_SHORT]: "Too short" };
+const problem = api.projects.create.problemFrom(error);
+switch (problem?.code) {
+  case ProblemCode.PROJECT_NAME_TAKEN:
+    return showFieldError("name", "This name is taken");
+  case ProblemCode.VALIDATION_ERROR:
+    for (const issue of problem.issues) {
+      const text = hints[issue.code] ?? issue.message;
+      if (issue.source === "body" && issue.field !== null) {
+        showFieldError(issue.field, text); // "members.0.firstName"
+      } else {
+        showFormError(text);
+      }
+    }
+    return;
+  default:
+    throw error;
+}
+```
+
+| Member | Value |
+| --- | --- |
+| `source` | `body`, `query`, `path`, `header`, `cookie`, `params` (WebSocket) or `null` |
+| `field` | `null` for model validators, unknown fields and ambiguous unions |
+| `path` | `["members", 0, "firstName"]`. Keeps wire names when `field` is `null`. |
+
+`error.issues` and the exported `problemFrom(error)` keep the
+[wire paths](02-errors.md#built-in-errors).

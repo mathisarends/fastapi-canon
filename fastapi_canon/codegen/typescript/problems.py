@@ -23,7 +23,9 @@ class HttpProblem(NamedTuple):
     required: list[str]
 
 
-def problem_files(models: SdkModels, *, operations: bool) -> dict[str, str]:
+def problem_files(
+    models: SdkModels, *, operations: bool, inputs: bool
+) -> dict[str, str]:
     variants = _variants(models)
     declared: dict[str, list[str]] = {}
     http = {}
@@ -39,7 +41,10 @@ def problem_files(models: SdkModels, *, operations: bool) -> dict[str, str]:
     env.filters["identifier"] = typescript_identifier
     return {
         "src/problems.ts": env.get_template("app-problems.ts.j2").render(
-            problems=problems, variants=variants.values(), operations=operations
+            problems=problems,
+            variants=variants.values(),
+            operations=operations,
+            inputs=inputs,
         ),
         "src/transport/problem.ts": env.get_template("problem.ts.j2").render(
             http_problems=http,

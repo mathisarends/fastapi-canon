@@ -20,16 +20,28 @@ declare the operations on `router.mcp`. Disable background tasks on gated mounts
 With `require-gates = true`, list intentionally open mounts as `"mount:namespace"`
 under `public-mcp-operations`. Allow `mounts` on each MCP endpoint in inspect JSON.
 
+Configure [`Settings`](docs/05-composition.md#fail-fast-on-settings) in the class
+body. Class keywords such as `class AppSettings(Settings, env_file=".env")` now raise
+`TypeError`. Write `model_config = SettingsConfigDict(env_file=".env")` instead.
+
 Regenerate TypeScript app SDKs and replace `problemCodes.projectMissing` with
 [`ProblemCode.PROJECT_MISSING`](docs/26-typescript-client.md#problems). Rename
 generated models called `ProblemCode` or `IssueCode` with `model-names`. The `code` of a
 `ValidationIssue` is now an `IssueCode`, so remove comparisons with codes Canon never
 reports.
 
+In TypeScript app SDKs, `api.projects.create.problemFrom(error)` now also returns
+[rejected inputs](docs/26-typescript-client.md#show-validation-errors-in-a-form). Add a
+`ProblemCode.VALIDATION_ERROR` case to exhaustive switches, and check `problem.code`
+before you read fields of a declared problem. Rename generated models that collide with
+`InputIssue`, `ValidationProblem` or an operation's `CreateField` and `CreateProblem`.
+
 ### Added
 
 - TypeScript app SDKs export `ProblemCode` and `IssueCode` as values and types. Use
   `Record<IssueCode, string>` to find missing translations while compiling.
+- `.problemFrom()` in TypeScript app SDKs maps validation errors of HTTP, SSE and
+  WebSocket calls to typed input fields such as `members.0.firstName`.
 - Generate [TanStack Query options](docs/27-tanstack-query.md) beside the TypeScript
   SDK with `tanstack-query = true`. `createQueryOptions(api)` returns `queries`,
   `mutations` and `keys` from `@example/api/query`.
