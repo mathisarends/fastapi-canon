@@ -86,9 +86,7 @@ def apply_composition(
     integrations(app, container, prepared.installers, before_routes=False)
     if prepared.installers:
         contract_routes += integration_contract_routes(app, composition)
-    middleware_startup = install_middleware(
-        app, composition.middleware, outer=composition.outer_middleware
-    )
+    middleware_startup = install_middleware(app, composition.middleware)
     app.router.lifespan_context = _ApplicationLifespan(
         process=Process(
             container,

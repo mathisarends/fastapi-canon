@@ -73,7 +73,6 @@ class CompositionConfig:
     integrations: tuple[Integration, ...]
     service: Service | None
     middleware: tuple[Middleware, ...]
-    outer_middleware: tuple[Middleware, ...]
     background: tuple[Background, ...]
     grace_seconds: GraceSeconds
     requires: Requirements

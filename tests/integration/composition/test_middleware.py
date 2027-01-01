@@ -84,6 +84,16 @@ class InjectedHttp(BaseHTTPMiddleware):
         return response
 
 
+class Failing:
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: ASGIScope, receive: Receive, send: Send) -> None:
+        if scope["type"] == "http":
+            raise RuntimeError("middleware failed")
+        await self.app(scope, receive, send)
+
+
 class NeedsUnbound:
     def __init__(self, app: ASGIApp, service: Inject[Unbound]) -> None:
         self.app = app
@@ -126,7 +136,7 @@ def _feature(*providers: type[Provider] | Provider) -> Feature:
     return Feature(name="ping", routers=[router], providers=providers)
 
 
-def test_declared_order_is_outermost_first_around_earlier_middleware() -> None:
+def test_declared_order_is_outermost_first_around_added_middleware() -> None:
     log: list[str] = []
     app = FastAPI()
     app.add_middleware(Recording, name="before", log=log)
@@ -136,10 +146,6 @@ def test_declared_order_is_outermost_first_around_earlier_middleware() -> None:
             Middleware(Recording, name="first", log=log),
             Middleware(Recording, name="second", log=log),
         ],
-        outer_middleware=[
-            Middleware(Recording, name="outer-first", log=log),
-            Middleware(Recording, name="outer-second", log=log),
-        ],
     )
     composition.build(app)
     composition.build(app)
@@ -147,17 +153,10 @@ def test_declared_order_is_outermost_first_around_earlier_middleware() -> None:
 
     assert TestClient(app).get("/ping").status_code == 200
 
-    assert log == [
-        "http:outer-first",
-        "http:outer-second",
-        "http:after",
-        "http:first",
-        "http:second",
-        "http:before",
-    ]
+    assert log == ["http:first", "http:second", "http:after", "http:before"]
 
 
-def test_outer_cors_applies_to_application_body_limit_problems() -> None:
+def test_cors_applies_to_application_body_limit_problems() -> None:
     origin = "https://app.example.test"
     app = FastAPI(max_body_size=8)
 
@@ -166,7 +165,7 @@ def test_outer_cors_applies_to_application_body_limit_problems() -> None:
         return body
 
     composed = Application(
-        outer_middleware=[
+        middleware=[
             Middleware(CORSMiddleware, allow_origins=[origin], allow_methods=["POST"]),
         ]
     ).build(app)
@@ -193,11 +192,44 @@ def test_outer_cors_applies_to_application_body_limit_problems() -> None:
     assert rejected.json()["code"] == "http_413"
 
 
-def test_outer_middleware_is_part_of_the_installed_composition() -> None:
-    entry = Middleware(Recording, name="outer", log=[])
-    composition = Application(outer_middleware=[entry])
+def test_cors_applies_to_unhandled_error_problems() -> None:
+    origin = "https://app.example.test"
+    app = FastAPI()
+
+    @app.get("/broken")
+    async def broken() -> None:
+        raise RuntimeError("route failed")
+
+    composed = Application(
+        middleware=[Middleware(CORSMiddleware, allow_origins=[origin])]
+    ).build(app)
+
+    with TestClient(composed, raise_server_exceptions=False) as client:
+        failed = client.get("/broken", headers={"Origin": origin})
+
+    assert failed.status_code == 500
+    assert failed.headers["access-control-allow-origin"] == origin
+    assert failed.headers["content-type"] == "application/problem+json"
+
+
+def test_failing_middleware_returns_the_unhandled_error_problem() -> None:
+    composed = Application(
+        features=[_feature()], middleware=[Middleware(Failing)]
+    ).build(FastAPI())
+
+    with TestClient(composed, raise_server_exceptions=False) as client:
+        failed = client.get("/ping")
+
+    assert failed.status_code == 500
+    assert failed.headers["content-type"] == "application/problem+json"
+    assert failed.json()["code"] == "internal_error"
+
+
+def test_middleware_is_part_of_the_installed_composition() -> None:
+    entry = Middleware(Recording, name="declared", log=[])
+    composition = Application(middleware=[entry])
     app = composition.build(FastAPI())
-    changed = replace(composition, outer_middleware=())
+    changed = replace(composition, middleware=())
 
     assert [issue.code for issue in changed.check(app).issues] == [
         "canon.composition.E001"
@@ -222,12 +254,11 @@ def test_injected_service_is_shared_by_one_instance_without_lifespan() -> None:
     assert seen[0] is seen[1]
 
 
-@pytest.mark.parametrize("placement", ["middleware", "outer_middleware"])
-async def test_concurrent_first_calls_create_one_instance(placement: str) -> None:
+async def test_concurrent_first_calls_create_one_instance() -> None:
     seen: list[Routes] = []
     app = Application(
         features=[_feature(RoutesProvider)],
-        **{placement: [_declared(InjectedRecording, seen=seen)]},
+        middleware=[_declared(InjectedRecording, seen=seen)],
     ).build(FastAPI())
 
     async def request() -> None:
@@ -286,11 +317,10 @@ def test_websocket_and_lifespan_scopes_pass_through() -> None:
     assert log == ["lifespan:outer", "websocket:outer"]
 
 
-@pytest.mark.parametrize("placement", ["middleware", "outer_middleware"])
-def test_missing_binding_is_a_preflight_issue_and_fails_build(placement: str) -> None:
+def test_missing_binding_is_a_preflight_issue_and_fails_build() -> None:
     composition = Application(
         features=[_feature(RoutesProvider)],
-        **{placement: [_declared(NeedsUnbound)]},
+        middleware=[_declared(NeedsUnbound)],
     )
 
     report = composition.check(FastAPI())
@@ -317,8 +347,7 @@ def test_explicit_argument_for_an_injected_parameter_is_rejected() -> None:
         composition.build(FastAPI())
 
 
-@pytest.mark.parametrize("placement", ["middleware", "outer_middleware"])
-def test_startup_failure_unwinds_the_composed_lifespan(placement: str) -> None:
+def test_startup_failure_unwinds_the_composed_lifespan() -> None:
     events: list[str] = []
 
     async def resource() -> AsyncIterator[Resource]:
@@ -336,7 +365,7 @@ def test_startup_failure_unwinds_the_composed_lifespan(placement: str) -> None:
         integrations=[
             replace(Telemetry.disabled(), shutdown=lambda: events.append("shutdown"))
         ],
-        **{placement: [_declared(NeedsBroken)]},
+        middleware=[_declared(NeedsBroken)],
     ).build(FastAPI())
 
     with pytest.raises(RuntimeError, match="cannot create service"), TestClient(app):
@@ -356,16 +385,10 @@ def test_constructor_rejects_invalid_entries(entries: object) -> None:
 
 def test_override_and_replace_keep_declared_middleware() -> None:
     entry = Middleware(Recording, name="kept", log=[])
-    outer = Middleware(Recording, name="outer", log=[])
     composition = Application(
         features=[_feature(RoutesProvider)],
         middleware=[entry],
-        outer_middleware=[outer],
     ).override(RoutesProvider)
 
     assert composition.middleware == (entry,)
-    assert composition.outer_middleware == (outer,)
     assert replace(composition, integrations=(AccessLog(),)).middleware == (entry,)
-    assert replace(composition, integrations=(AccessLog(),)).outer_middleware == (
-        outer,
-    )

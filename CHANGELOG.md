@@ -54,6 +54,13 @@ example `@gate(raises=[errors.LOGIN_UNAVAILABLE])`.
 Export your template again. If you copy it to `.env`, uncomment the variables you want to
 set. Delete copied defaults from existing `.env` files to follow the defaults in code.
 
+Move `outer_middleware=[...]` entries to the front of
+[`middleware=`](docs/05-composition.md#middleware) and remove the argument.
+`middleware=` now wraps FastAPI's full stack: its entries also see 500 and app-wide
+413 responses, and `app.add_middleware()` runs inside them. Use
+`app.add_middleware()` for a middleware that must stay inside FastAPI's error
+handling.
+
 ### Added
 
 - TypeScript app SDKs export `ProblemCode` and `IssueCode` as values and types. Use

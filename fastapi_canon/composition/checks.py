@@ -664,7 +664,7 @@ class _CheckComposition:
 
     def _middleware_dependencies(self) -> None:
         check_middleware_dependencies(
-            (*self.composition.outer_middleware, *self.composition.middleware),
+            self.composition.middleware,
             self.container,
             external=self._uses_external_container(),
             log=self._log,
