@@ -77,7 +77,7 @@ _MODULE = dedent(
             redaction=Redaction(patterns=[re.compile("token-[a-z]+")]),
         )],
     }
-    api = Application("api", background=[busy], **options)
+    api = Application(name="api", background=[busy], **options)
     listener = Worker("listener", background=[failing], **options)
     runner = Worker("runner", background=[busy], **options)
     probed = Worker("probed", background=[busy], routers=[probes], **options)

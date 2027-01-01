@@ -259,7 +259,7 @@ async def test_embedded_task_failure_restarts_it_and_keeps_the_app_running(
 
     feature = Feature(name="listeners", providers=[Services])
     app = Application(
-        service="api",
+        name="api",
         integrations=[Logging()],
         features=[feature],
         background=[background],
@@ -320,7 +320,7 @@ async def test_failed_claim_backs_off_until_a_wakeup(
         handled.set()
 
     app = Application(
-        service="jobs", integrations=[Logging()], background=[background]
+        name="jobs", integrations=[Logging()], background=[background]
     ).build(FastAPI())
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await failed.wait()
@@ -844,7 +844,7 @@ async def test_each_claimed_item_logs_with_its_own_fields_until_it_settles(
             raise RuntimeError("run failed")
 
     composition = Application(
-        service="jobs",
+        name="jobs",
         integrations=[Logging()],
         background=[background],
     )
@@ -894,7 +894,7 @@ async def test_each_pass_logs_in_a_fresh_context_including_its_failure(
         await asyncio.Event().wait()
 
     composition = Application(
-        service="jobs",
+        name="jobs",
         integrations=[Logging()],
         background=[background],
         grace_seconds=0,
@@ -929,9 +929,9 @@ async def test_job_level_leaves_other_operation_records_visible(
         finished.set()
 
     logs = Logging(overrides={"fastapi_canon.operations.jobs": "WARNING"})
-    app = Application(
-        service="api", integrations=[logs], background=[background]
-    ).build(FastAPI())
+    app = Application(name="api", integrations=[logs], background=[background]).build(
+        FastAPI()
+    )
     async with asyncio.timeout(3), app.router.lifespan_context(app):
         await finished.wait()
         logging.getLogger("fastapi_canon.operations").info("sse.stream.completed")

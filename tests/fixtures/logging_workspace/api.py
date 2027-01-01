@@ -14,7 +14,7 @@ async def calculate(prices: list[int]) -> int:
 
 
 composition = Application(
-    service="orders-api",
+    name="orders-api",
     integrations=[logs],
     features=[Feature(name="orders", routers=[router])],
 )

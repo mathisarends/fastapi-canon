@@ -14,7 +14,7 @@ from fastapi_canon.integrations.logging import Logging
 from fastapi_canon.integrations.opentelemetry import Telemetry, console
 
 app = Application(
-    "projects",
+    name="projects",
     features=[projects],
     background=[jobs],
     integrations=[Logging(), Telemetry(sdk=console())],
@@ -63,7 +63,7 @@ tasks = Feature(
     ],
 )
 app = Application(
-    "tasks",
+    name="tasks",
     features=[tasks],
     integrations=[Telemetry(sdk=console())],
 )
@@ -99,7 +99,7 @@ OTEL_METRICS_EXPORTER=otlp
 ```python
 from fastapi_canon.integrations.opentelemetry import Telemetry, otlp
 
-application = Application("tasks", integrations=[Telemetry()])
+application = Application(name="tasks", integrations=[Telemetry()])
 
 # Or set the collector base URL in code.
 telemetry = Telemetry(sdk=otlp(endpoint="http://collector:4318"))
@@ -115,7 +115,7 @@ telemetry = Telemetry(sdk=otlp(endpoint="http://collector:4318"))
 | `sdk=otlp()` | Use HTTP(S) collector URLs from the environment with `http/protobuf`. Put credentials in headers. |
 | Explicit `sdk=` | Override automatic selection. A context manager can yield `SdkProviders` and close them on exit. |
 
-Supply `service=` for OTLP. Canon closes its providers when the composition stops.
+Supply `name=` for OTLP. Canon closes its providers when the composition stops.
 In a custom `SdkFactory`, pass `service_resource(service)` to your providers.
 Set credentials through `OTEL_EXPORTER_OTLP_HEADERS`.
 

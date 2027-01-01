@@ -383,7 +383,7 @@ class Audit(Integration):
         return (provider,)
 
 
-application = Application("tasks", integrations=[Audit()])
+application = Application(name="tasks", integrations=[Audit()])
 ```
 
 - Read feature `IntegrationPart` instances from `ProviderContext`.

@@ -593,7 +593,7 @@ def test_built_app_reports_exclude_success_entries_that_match_no_route() -> None
     composition = Application(
         prefix="/api/v1",
         features=[Feature(name="tasks", routers=[router])],
-        service="tasks",
+        name="tasks",
         integrations=[
             Logging(
                 requests=RequestLogging(

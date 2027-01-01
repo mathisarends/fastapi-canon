@@ -6,6 +6,14 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Pass the service identity to [`Application`](docs/05-composition.md) as keywords. Both
+`version=` and `environment=` need a `name=`. `Worker` still takes a name or a `Service`.
+
+| Replace | With |
+| --- | --- |
+| `Application("shop-api")` or `Application(service="shop-api")` | `Application(name="shop-api")` |
+| `Application(Service(name="shop-api", version="2.1"))` | `Application(name="shop-api", version="2.1")` |
+
 When reading [`Feature.lifespan`](docs/05-composition.md#feature-lifespans),
 handle a tuple for lists of hooks alongside a single callable or `None`.
 Keep existing async context managers or remove `@asynccontextmanager` and

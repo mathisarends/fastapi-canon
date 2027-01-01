@@ -13,7 +13,7 @@ async def reconcile() -> None:
     print("Checking inventory")
 
 
-app = Application("shop-api", background=[background])
+app = Application(name="shop-api", background=[background])
 ```
 
 ## Run a worker
@@ -243,7 +243,7 @@ async def listen(queue: Inject[RunQueue], shutdown: Inject[Shutdown]) -> None:
 | Leadership changes | Signal outgoing jobs. Each new term gets a fresh signal. |
 
 ```python
-app = Application("shop-api", background=[background], grace_seconds=10)
+app = Application(name="shop-api", background=[background], grace_seconds=10)
 ```
 
 Let `CancelledError` propagate.
