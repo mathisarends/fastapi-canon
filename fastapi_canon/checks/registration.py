@@ -118,7 +118,7 @@ class Registrations:
         if not isinstance(node, ast.Tuple | ast.List):
             return "Use a list or tuple."
         source = Module(scope, module.source, module.policy)
-        for index, (owner, item) in enumerate(_expanded(source, node.elts), start=1):
+        for index, (owner, item) in enumerate(expanded(source, node.elts), start=1):
             if kind == "model":
                 if not self._integration(owner, item):
                     return f"Cannot resolve integration {index}."
@@ -149,7 +149,7 @@ class Registrations:
         constructor = owner.resolve(part.func)
         if constructor not in _TABLES:
             return bool(constructor)
-        for source, arg in _expanded(owner, part.args):
+        for source, arg in expanded(owner, part.args):
             if not (model := source.resolve(arg)):
                 return False
             self._used.setdefault("model", set()).add(model)
@@ -181,7 +181,7 @@ class Registrations:
                 )
 
 
-def _expanded(
+def expanded(
     module: Module,
     items: Sequence[ast.expr],
     *,
@@ -192,7 +192,7 @@ def _expanded(
             scope, node = module.source.value(item.value, module.name)
             if isinstance(node, ast.List | ast.Tuple) and node not in seen:
                 owner = Module(scope, module.source, module.policy)
-                yield from _expanded(owner, node.elts, seen=seen | {node})
+                yield from expanded(owner, node.elts, seen=seen | {node})
                 continue
         yield module, item
 

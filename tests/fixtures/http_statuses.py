@@ -23,7 +23,7 @@ report_missing = Error(
     extensions_model=MissingFields,
     extensions={"retry_after": 3},
 )
-router = Router(namespace="reports")
+router = Router(namespace="reports", prefix="/reports")
 
 
 async def rejected(status: int) -> None:
@@ -32,13 +32,13 @@ async def rejected(status: int) -> None:
     raise HTTPException(status, "no")
 
 
-@router.post("/reports", http_statuses=[404, 413])
+@router.post("", http_statuses=[404, 413])
 async def upload() -> int:
     return 1
 
 
 @router.get(
-    "/reports/{status}",
+    "/{status}",
     dependencies=[Depends(rejected)],
     raises=[report_missing],
     http_statuses=[401, 403],
@@ -48,7 +48,7 @@ async def get(status: int) -> int:
 
 
 @router.sse.get(
-    "/reports/{status}/events",
+    "/{status}/events",
     dependencies=[Depends(rejected)],
     raises=[report_missing],
     http_statuses=[401, 403],

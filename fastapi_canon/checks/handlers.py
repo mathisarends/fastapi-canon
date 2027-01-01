@@ -4,21 +4,10 @@ from collections.abc import Iterator, Sequence
 from .annotations import check_annotations
 from .injection import check_dependencies, check_injection, check_providers
 from .inventory import NATIVE, ROUTERS, Declaration, Module, Problem
+from .operations import MCP_METHODS, bound_router, declared_operations, references
 from .responses import check_responses
 from .syntax import HTTP_ROUTE_METHODS, FunctionNode, executed_nodes, keyword_value
 
-_MCP = {"tool", "resource", "prompt"}
-_OPERATIONS = (
-    HTTP_ROUTE_METHODS
-    | _MCP
-    | {
-        "websocket",
-        "socket",
-        "stream",
-        "webrtc",
-        "method",
-    }
-)
 _RESPONSES = {
     "fastapi.Response",
     "fastapi.responses.Response",
@@ -53,56 +42,20 @@ def check_handlers(
                     "Use fastapi_canon.Router for feature routes.",
                 )
     yield from check_providers(module, declarations)
-    for decorator, handler in _operations(module.body):
+    for decorator, handler in declared_operations(module.body):
         yield from _operation(module, decorator, handler)
-
-
-def _operations(
-    body: Sequence[ast.stmt],
-) -> Iterator[tuple[ast.Call, FunctionNode | None]]:
-    for statement in body:
-        match statement:
-            case ast.FunctionDef() | ast.AsyncFunctionDef():
-                for decorator in statement.decorator_list:
-                    if isinstance(decorator, ast.Call):
-                        yield decorator, statement
-            case (
-                ast.Expr(value=ast.Call() as call)
-                | ast.Assign(value=ast.Call() as call)
-                | ast.AnnAssign(value=ast.Call() as call)
-            ):
-                factory = call.func if isinstance(call.func, ast.Call) else call
-                if (
-                    isinstance(factory.func, ast.Attribute)
-                    and factory.func.attr in _MCP
-                ):
-                    yield factory, None
 
 
 def _operation(
     module: Module, decorator: ast.Call, handler: FunctionNode | None
 ) -> Iterator[Problem]:
-    if (
-        not isinstance(decorator.func, ast.Attribute)
-        or decorator.func.attr not in _OPERATIONS
-    ):
+    binding = bound_router(module, decorator)
+    if binding is None:
         return
-    method = decorator.func.attr
-    receiver = decorator.func.value
-    binding_scope, owner = module.name, receiver
-    if method in _MCP:
-        binding_scope, owner = module.source.aliased(receiver, module.name)
-        if not isinstance(owner, ast.Attribute) or owner.attr != "mcp":
-            return
-    if isinstance(owner, ast.Attribute) and owner.attr in {"ws", "sse", "mcp"}:
-        owner = owner.value
-    scope, router = module.source.value(owner, binding_scope)
-    if (
-        not isinstance(router, ast.Call)
-        or module.source.resolve(router.func, scope) not in ROUTERS
+    scope, router, owner, binding_scope, method, receiver = binding
+    if method in MCP_METHODS and not (
+        isinstance(receiver, ast.Name) and receiver.id == "mcp"
     ):
-        return
-    if method in _MCP and not (isinstance(receiver, ast.Name) and receiver.id == "mcp"):
         repair = (
             f"Bind mcp = {ast.unparse(owner)}.mcp"
             if binding_scope == module.name
@@ -158,11 +111,7 @@ def _shared(
 
 
 def _symbols(module: Module, call: ast.Call, key: str) -> set[str]:
-    value = keyword_value(call, key)
-    if value is None:
-        return set()
-    items = value.elts if isinstance(value, ast.List | ast.Tuple) else [value]
-    return {resolved for item in items if (resolved := module.resolve(item))}
+    return {name for name in references(module, call, key) if name}
 
 
 def _http(

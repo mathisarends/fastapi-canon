@@ -88,7 +88,7 @@ async def require_existing_run(run_id: int, runs: Inject[RunService]) -> None:
 router = Router(
     prefix="/runs",
     tags=["runs"],
-    raises=[authentication_required],
+    raises=[authentication_required, run_not_found],
     dependencies=[Depends(require_authentication)],
     http_statuses=[403],
 )
@@ -97,7 +97,6 @@ router = Router(
 @router.sse.get(
     "/{run_id}/events",
     operation_id="run_events",
-    raises=[run_not_found],
     dependencies=[Depends(require_existing_run)],
 )
 async def events(
@@ -112,7 +111,6 @@ async def events(
 @router.sse.post(
     "/{run_id}/events",
     operation_id="create_run_events",
-    raises=[run_not_found],
     dependencies=[Depends(require_existing_run)],
 )
 async def create_events(
