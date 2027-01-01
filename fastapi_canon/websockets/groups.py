@@ -14,6 +14,7 @@ from fastapi_canon.error.registry import AnyError, ErrorRegistry
 from fastapi_canon.routing import (
     GateStep,
     Requirements,
+    access_steps,
     gate_errors,
     gate_steps,
     normalize_raises,
@@ -316,31 +317,46 @@ class OperationGroup:
         raises: Sequence[AnyError],
         gates: tuple[GateStep, ...] = (),
         connection_variables: tuple[str, ...] = (),
+        default: tuple[GateStep, ...] = (),
     ) -> OperationGroup:
         snapshot = OperationGroup(self.name, raises=raises, session=self.session)
         snapshot._raises = snapshot.merge_raises(self.raises)
-        snapshot._routes = [
-            replace(
-                route,
-                raises=snapshot.merge_raises(route.raises),
-                gates=tuple(dict.fromkeys((*gates, *route.gates))),
-                connection_variables=connection_variables,
+
+        def access(
+            name: str, own: Sequence[GateStep], errors: Sequence[AnyError]
+        ) -> tuple[tuple[GateStep, ...], tuple[AnyError, ...]]:
+            declared = (*gates, *own)
+            steps = access_steps(
+                declared, default, operation=f"WebSocket operation {name!r}"
             )
-            for route in self.routes
-        ]
-        snapshot._streams = [
-            subscription_definition(
-                name=stream.name,
-                function=stream.function,
-                summary=stream.summary,
-                raises=snapshot.merge_raises(stream.raises),
-                gates=tuple(
-                    dict.fromkeys((*gates, *(item.step for item in stream.gates)))
-                ),
-                connection_variables=connection_variables,
+            inherited = () if declared else gate_errors(steps)
+            return steps, snapshot.merge_raises((*inherited, *errors))
+
+        snapshot._routes = []
+        for route in self.routes:
+            steps, errors = access(route.name, route.gates, route.raises)
+            snapshot._routes.append(
+                replace(
+                    route,
+                    raises=errors,
+                    gates=steps,
+                    connection_variables=connection_variables,
+                )
             )
-            for stream in self.streams
-        ]
+        snapshot._streams = []
+        for stream in self.streams:
+            own = [item.step for item in stream.gates]
+            steps, errors = access(stream.name, own, stream.raises)
+            snapshot._streams.append(
+                subscription_definition(
+                    name=stream.name,
+                    function=stream.function,
+                    summary=stream.summary,
+                    raises=errors,
+                    gates=steps,
+                    connection_variables=connection_variables,
+                )
+            )
         snapshot._binary_streams = list(self._binary_streams)
         snapshot._sockets = list(self.sockets)
         snapshot._names = set(self._names)

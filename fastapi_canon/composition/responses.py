@@ -14,12 +14,14 @@ from fastapi_canon.error.registry import ErrorRegistry
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.routing import (
     HttpRouter,
+    gate_errors,
     route_provenance,
 )
 from fastapi_canon.traversal import iter_contract_routes
 
 from .configuration import CompositionConfig
 from .errors import contributed_errors, merge_errors
+from .operations import APPLICATION
 
 
 def prepare_registry(
@@ -42,6 +44,9 @@ def prepare_registry(
         root = routers[0]
         if isinstance(root, HttpRouter) and root.error_registry is not None:
             registries = (("router_factory", root.error_registry), *registries)
+    denied = gate_errors(composition.default_steps)
+    if denied:
+        registries = (*registries, (APPLICATION, ErrorRegistry(errors=denied)))
     registry = merge_errors(
         registries,
         name=composition.errors.catalog_name,

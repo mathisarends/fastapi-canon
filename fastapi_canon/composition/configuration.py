@@ -8,13 +8,22 @@ from dishka import Provider
 from fastapi import APIRouter
 from starlette.middleware import Middleware
 
-from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
 from fastapi_canon.integrations.base import (
     Integration,
     IntegrationError,
     McpIntegration,
 )
-from fastapi_canon.routing import Gate, GateResult, declares_mcp
+from fastapi_canon.routing import (
+    Gate,
+    GateResult,
+    GateStep,
+    Requirements,
+    declares_mcp,
+    gate_steps,
+    public,
+)
+from fastapi_canon.routing.application_gate import ApplicationGate
 from fastapi_canon.service import Service, as_service
 
 from .background import (
@@ -63,6 +72,7 @@ class CompositionConfig:
     outer_middleware: tuple[Middleware, ...]
     background: tuple[Background, ...]
     grace_seconds: GraceSeconds
+    requires: Requirements
     _derivation: Derivation
 
     @property
@@ -78,10 +88,25 @@ class CompositionConfig:
         return self._derivation.worker
 
     @property
+    def default_steps(self) -> tuple[GateStep, ...]:
+        return gate_steps(self.requires)
+
+    @property
     def contract_source(self) -> CompositionConfig:
         if self.is_worker and self.declared is not None:
             return self.declared
         return self
+
+
+def application_gate(requires: Requirements) -> ApplicationGate:
+    if requires is public:
+        raise FeatureConfigurationError(
+            "Application(requires=public) has no effect. Leave requires= out."
+        )
+    try:
+        return ApplicationGate(requires)
+    except ConfigurationError as error:
+        raise FeatureConfigurationError(f"Application requires: {error}") from error
 
 
 def composition_routers(composition: CompositionConfig) -> tuple[APIRouter, ...]:

@@ -3,7 +3,7 @@ from collections.abc import Sequence
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.base import Integration
 
-from .feature import Feature, feature_for_test
+from .feature import Feature, declared_feature, feature_for_test
 
 
 def selected_feature_names(
@@ -19,7 +19,7 @@ def selected_feature_names(
     selected: set[str] = set()
     for index, item in enumerate(requested):
         name = item.name if isinstance(item, Feature) else item
-        if isinstance(item, Feature) and known.get(name) is not item:
+        if isinstance(item, Feature) and not _is_installed(item, known.get(name)):
             raise FeatureConfigurationError(
                 "Select the exact Feature instances passed to Application"
             )
@@ -35,6 +35,12 @@ def selected_feature_names(
             raise FeatureConfigurationError(msg)
         selected.add(name)
     return selected
+
+
+def _is_installed(item: Feature, installed: Feature | None) -> bool:
+    if installed is None:
+        return False
+    return item is installed or item is declared_feature(installed)
 
 
 class ProjectFeature:

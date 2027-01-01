@@ -81,6 +81,17 @@ class AlternativeDependency(Dependency):
     services: tuple[type, ...]
 
 
+async def open_access() -> None:
+    return None
+
+
+PUBLIC = GateStep(Dependency(open_access), open_access)
+
+
+def is_public(dependencies: Iterable[object]) -> bool:
+    return any(item is PUBLIC.dependency for item in dependencies)
+
+
 def outputs(dependency: object) -> frozenset[type]:
     match dependency:
         case ValueDependency():

@@ -28,13 +28,16 @@ def mount_router_websockets(routers: Sequence[APIRouter]) -> None:
 def shared_websocket(
     features: Sequence[tuple[str, Sequence[APIRouter]]],
     settings: WebSocket | None,
+    default: tuple[GateStep, ...] = (),
 ) -> SharedConnection | None:
     endpoint = _shared_endpoint(settings)
     operations: list[RouterOperations] = []
     owners: dict[str, str] = {}
     for feature, routers in features:
         for router, guarded in canon_routers(routers):
-            for entry in _operations(router, guarded=guarded, gates=(), raises=()):
+            for entry in _operations(
+                router, guarded=guarded, gates=(), raises=(), default=default
+            ):
                 operations.append(entry)
                 owners.update(dict.fromkeys(entry.names, feature))
     if not operations:
@@ -91,6 +94,7 @@ def _operations(
     guarded: bool,
     gates: tuple[GateStep, ...],
     raises: tuple[AnyError, ...],
+    default: tuple[GateStep, ...] = (),
 ) -> Iterator[RouterOperations]:
     bindings = websocket_bindings(router)
     if bindings.owned is not None:
@@ -99,12 +103,16 @@ def _operations(
     raises = (*raises, *router.raises)
     entries: list[RouterOperations] = []
     if bindings.has_operations:
-        entries.append(RouterOperations(bindings.group, gates, raises))
+        entries.append(RouterOperations(bindings.group, gates, raises, default))
     guarded = guarded or bool(router.declared_dependencies)
     for child, dependencies in bindings.children:
         entries.extend(
             _operations(
-                child, guarded=guarded or dependencies, gates=gates, raises=raises
+                child,
+                guarded=guarded or dependencies,
+                gates=gates,
+                raises=raises,
+                default=default,
             )
         )
     if entries and guarded:

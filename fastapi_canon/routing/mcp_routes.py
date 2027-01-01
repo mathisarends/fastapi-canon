@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import FunctionType
 from typing import Any, Protocol, TypedDict, Unpack
 
@@ -103,6 +103,15 @@ class McpRoutes:
     @property
     def operations(self) -> tuple[McpOperation, ...]:
         return tuple(self._operations)
+
+    def requiring(self, steps: tuple[GateStep, ...]) -> McpRoutes:
+        if all(operation.gates for operation in self._operations):
+            return self
+        protected = McpRoutes()
+        for operation in self._operations:
+            gated = operation if operation.gates else replace(operation, gates=steps)
+            protected._operations.append(gated)
+        return protected
 
     @keyword_decorator("router.mcp.tool")
     def tool[Handler: Callable[..., Any]](

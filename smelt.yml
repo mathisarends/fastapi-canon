@@ -89,6 +89,7 @@ architecture:
       - fastapi_canon.integrations.logging
       - fastapi_canon.targets
       - fastapi_canon.routing.api_router
+      - fastapi_canon.routing.application_gate
       - fastapi_canon.routing.websocket_router
       - fastapi_canon.routing.webrtc_router
       - fastapi_canon.routing.connections

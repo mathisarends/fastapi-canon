@@ -7,6 +7,7 @@ from fastapi.params import Depends
 from fastapi_canon.error import AnyError
 from fastapi_canon.errors import ConfigurationError
 
+from .gates import access_steps
 from .http import HttpRouter
 from .mcp_routes import McpOperation
 from .steps import GateStep
@@ -28,7 +29,7 @@ class McpGroup:
         return self.router.mcp.operations
 
     def steps(self, operation: McpOperation) -> tuple[GateStep, ...]:
-        return tuple(dict.fromkeys((*self.gates, *operation.gates)))
+        return access_steps((*self.gates, *operation.gates), operation=operation.label)
 
     def dependencies(self, operation: McpOperation) -> tuple[Depends, ...]:
         return tuple(step.dependency for step in self.steps(operation))

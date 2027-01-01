@@ -27,13 +27,17 @@ from fastapi_canon.error.openapi import inherited_contract
 from fastapi_canon.integrations.base import attached_route
 from fastapi_canon.routing import (
     AdmissionDependency,
+    GateStep,
     HttpRouter,
     RouteDependency,
+    gate_errors,
     gate_names,
     handshake_declares,
     injected_resolver_dependency,
+    is_public_marker,
     route_provenance,
 )
+from fastapi_canon.routing.application_gate import takes_application_gate
 from fastapi_canon.traversal import iter_contract_routes, matched_route, route_node
 
 from .scopes import http_request_scope
@@ -124,11 +128,19 @@ def describe_operation(
     *,
     lookup: Mapping[str, AnyError],
     application_dependencies: Sequence[RouteDependency],
+    application_gate: Sequence[GateStep] = (),
 ) -> OperationInfo:
     name, router, source = declared_by
+    if not takes_application_gate(source.original_route):
+        application_gate = ()
     dependencies = _dependencies(
-        route, source, router, application_dependencies=application_dependencies
+        route,
+        source,
+        router,
+        application_dependencies=application_dependencies,
+        application_gate=application_gate,
     )
+    denied = gate_errors(application_gate)
     errors: list[ErrorInfo] = []
     declared, _, _ = contracts_from_responses(route.path, route.responses, lookup)
     inherited, _, feature_errors = inherited_contract(route)
@@ -145,6 +157,8 @@ def describe_operation(
                 origin = "router.requires"
             elif error in router.raises:
                 origin = "router"
+        if origin == "route" and error in denied:
+            origin = "application.requires"
         if origin == "route" and any(error is item for item in inherited):
             origin = (
                 "router.include_router"
@@ -209,6 +223,7 @@ def _dependencies(
     router: APIRouter,
     *,
     application_dependencies: Sequence[RouteDependency],
+    application_gate: Sequence[GateStep],
 ) -> tuple[DependencyInfo, ...]:
     local = {id(dependency) for dependency in source.original_route.dependencies}
     provenance = route_provenance(source.openapi_extra)
@@ -225,6 +240,8 @@ def _dependencies(
         for dependency in router.gate_dependencies:
             origins[id(dependency)] = "router.requires"
     origins.update(declared)
+    for step in application_gate:
+        origins[id(step.dependency)] = "application.requires"
     for application_dependency in application_dependencies:
         origins[id(application_dependency)] = "application"
     internal = (
@@ -242,12 +259,13 @@ def _dependencies(
             origins.get(id(dep), "composition.router_factory"),
         )
         for dep, resolved in zip(route.dependencies, pending, strict=False)
-        if resolved.call not in internal
+        if resolved.call not in internal and not is_public_marker(resolved.call)
     ]
     while pending:
         parameter_dependency = pending.pop(0)
         if (
             parameter_dependency.call in internal
+            or is_public_marker(parameter_dependency.call)
             or injected_resolver_dependency(parameter_dependency.call) is not None
         ):
             continue

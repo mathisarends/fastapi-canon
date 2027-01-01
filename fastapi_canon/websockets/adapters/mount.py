@@ -25,6 +25,7 @@ class RouterOperations:
     group: OperationGroup
     gates: tuple[GateStep, ...]
     raises: tuple[AnyError, ...]
+    default: tuple[GateStep, ...] = ()
 
     @property
     def names(self) -> tuple[str, ...]:
@@ -44,6 +45,7 @@ def mount_websocket(
             raises=(*endpoint.raises, *entry.raises),
             gates=entry.gates,
             connection_variables=variables,
+            default=entry.default,
         )
         for entry in operations
     ]
