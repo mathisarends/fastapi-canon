@@ -30,6 +30,7 @@ from fastapi_canon.integrations.base import (
     ProviderContext,
     TelemetryIntegration,
 )
+from fastapi_canon.integrations.dishka import provided_keys
 from fastapi_canon.service import Service
 
 from .export import configured_sdk
@@ -441,17 +442,7 @@ def _owned(options: Telemetry) -> Callable[[SdkProviders], Telemetry]:
 
 def _reject_reserved_binding(providers: tuple[Provider, ...]) -> None:
     for provider in providers:
-        if (
-            any(
-                factory.provides.type_hint is Telemetry
-                for factory in provider.factories
-            )
-            or any(alias.provides.type_hint is Telemetry for alias in provider.aliases)
-            or any(
-                variable.provides.type_hint is Telemetry
-                for variable in provider.context_vars
-            )
-        ):
+        if any(key.type_hint is Telemetry for key in provided_keys(provider)):
             raise FeatureConfigurationError(
                 "Telemetry is reserved by Application; remove the custom binding"
             )

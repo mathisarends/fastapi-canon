@@ -3,11 +3,11 @@ from dataclasses import dataclass
 from inspect import getattr_static
 
 from dishka import AsyncContainer, DependencyKey, Scope
-from dishka.registry import Registry
 from pydantic import AliasChoices, AliasPath, BaseModel, ValidationError
 from pydantic.fields import FieldInfo
 
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integrations.dishka import local_keys, registered_bindings
 
 
 @dataclass(frozen=True, slots=True)
@@ -19,19 +19,11 @@ class EnvironmentField:
 
 
 def validate_settings(container: AsyncContainer) -> None:
-    root = container
-    while root.parent_container is not None:
-        root = root.parent_container
-    registry: Registry | None = root.registry
-    while registry is not None:
-        for key, factory in registry.factories.items():
-            if _is_settings(key) and (
-                factory.scope is not Scope.APP or not factory.cache
-            ):
-                raise FeatureConfigurationError(
-                    f"{key.type_hint.__name__} requires a cached APP provider"
-                )
-        registry = registry.child_registry
+    for key, scope, cached in registered_bindings(container):
+        if _is_settings(key) and (scope is not Scope.APP or not cached):
+            raise FeatureConfigurationError(
+                f"{key.type_hint.__name__} requires a cached APP provider"
+            )
     declared: dict[str, FieldInfo] = {}
     for key in settings_keys(container):
         for variable in environment_fields(key.type_hint):
@@ -64,15 +56,14 @@ async def resolve_settings(container: AsyncContainer) -> None:
 def _is_settings(key: DependencyKey) -> bool:
     model = key.type_hint
     return (
-        key.depth == 0
-        and isinstance(model, type)
+        isinstance(model, type)
         and issubclass(model, BaseModel)
         and getattr_static(model, "__canon_settings__", None) is True
     )
 
 
 def settings_keys(container: AsyncContainer) -> Iterator[DependencyKey]:
-    return filter(_is_settings, container.registry.factories)
+    return filter(_is_settings, local_keys(container))
 
 
 def environment_fields(model: type[BaseModel]) -> Iterator[EnvironmentField]:

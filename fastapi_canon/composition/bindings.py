@@ -21,6 +21,7 @@ from fastapi_canon.diagnostics import (
     qualified_name,
 )
 from fastapi_canon.integrations.base import EXTERNAL_CONTAINER, CheckLog
+from fastapi_canon.integrations.dishka import dependency_available
 from fastapi_canon.routing import (
     injected_resolver_dependency,
     route_provenance,
@@ -32,7 +33,7 @@ from fastapi_canon.traversal import route_node
 from .lifespans import DeclaredLifespan, lifespan_injection, read_signature
 from .middleware import middleware_dependencies
 from .operations import APPLICATION, HttpRoute, http_routes
-from .scopes import background_dependency_available, dependency_available
+from .scopes import background_dependency_available
 
 if TYPE_CHECKING:
     from .feature import Feature

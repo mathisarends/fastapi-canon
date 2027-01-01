@@ -11,6 +11,7 @@ from weakref import WeakKeyDictionary
 from dishka import Provider
 
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integrations.dishka import declared_factories
 
 from .declarations import Telemetry
 
@@ -67,8 +68,8 @@ def resource_providers(
 
     targets: dict[tuple[str, type[Any]], ResourceInstrumentation] = {}
     for provider in providers:
-        for factory in provider.factories:
-            provided = factory.provides.type_hint
+        for factory in declared_factories(provider):
+            provided = factory.key.type_hint
             if not isinstance(provided, type):
                 continue
             adapter = next((item for item in adapters if item.accepts(provided)), None)

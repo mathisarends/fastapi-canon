@@ -10,9 +10,7 @@ from dishka import (
     DependencyKey,
     Provider,
     Scope,
-    make_async_container,
 )
-from dishka.exception_base import DishkaError
 from fastapi import APIRouter
 
 from fastapi_canon.diagnostics import qualified_name
@@ -23,6 +21,11 @@ from fastapi_canon.integrations.base import (
     IntegrationError,
     ProviderContext,
     TelemetryIntegration,
+)
+from fastapi_canon.integrations.dishka import (
+    context_keys,
+    make_container,
+    provided_keys,
 )
 from fastapi_canon.routing import GateResult
 
@@ -271,35 +274,12 @@ def reject_unmatched_overrides(
                 raise FeatureConfigurationError(msg)
 
 
-def provided_keys(provider: Provider) -> tuple[DependencyKey, ...]:
-    keys = (
-        *(factory.provides for factory in provider.factories),
-        *(alias.provides for alias in provider.aliases),
-        *(variable.provides for variable in provider.context_vars),
-    )
-    return tuple(key.with_component(provider.component) for key in keys)
-
-
-def make_container(providers: tuple[Provider, ...]) -> AsyncContainer | None:
-    if not providers:
-        return None
-    try:
-        return make_async_container(*providers)
-    except DishkaError as error:
-        msg = f"invalid Dishka provider graph: {error}"
-        raise FeatureConfigurationError(msg) from error
-
-
 def _declared_for_session(key: DependencyKey, providers: tuple[Provider, ...]) -> bool:
     bound = 0
     declared = 0
     for provider in providers:
         bound += provided_keys(provider).count(key)
-        declared += sum(
-            variable.scope is Scope.SESSION
-            and variable.provides.with_component(provider.component) == key
-            for variable in provider.context_vars
-        )
+        declared += sum(item == key for item in context_keys(provider, Scope.SESSION))
     return bound == declared
 
 

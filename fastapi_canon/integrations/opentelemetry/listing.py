@@ -8,6 +8,7 @@ from types import FunctionType
 from typing import TYPE_CHECKING, Any
 
 from fastapi_canon.integrations.base import Parts
+from fastapi_canon.integrations.dishka import declared_aliases, declared_factories
 
 if TYPE_CHECKING:
     from dishka import Provider
@@ -23,8 +24,8 @@ def undeclared_ports(
     covered = declared.union(_alias_sources(providers, declared))
     packages = frozenset(_application_packages(providers, declared))
     for feature, provider in providers:
-        for factory in provider.factories:
-            port = factory.provides.type_hint
+        for factory in declared_factories(provider):
+            port = factory.key.type_hint
             if not isinstance(port, type):
                 continue
             if (provider.component or "", port) in covered:
@@ -38,9 +39,9 @@ def _alias_sources(
 ) -> Iterator[tuple[str, type[Any]]]:
     for _, provider in providers:
         component = provider.component or ""
-        for alias in provider.aliases:
-            if (component, alias.provides.type_hint) in declared:
-                yield component, alias.source.type_hint
+        for alias, source in declared_aliases(provider):
+            if (component, alias.type_hint) in declared:
+                yield component, source.type_hint
 
 
 def _application_packages(
@@ -50,7 +51,7 @@ def _application_packages(
         yield _package(port.__module__)
     for _, provider in providers:
         yield _package(type(provider).__module__)
-        for factory in provider.factories:
+        for factory in declared_factories(provider):
             if not isinstance(factory.source, type):
                 yield _package(getattr(factory.source, "__module__", None) or "")
 

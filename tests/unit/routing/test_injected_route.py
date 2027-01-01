@@ -4,6 +4,7 @@ from collections.abc import AsyncGenerator, Generator
 from operator import attrgetter
 
 import pytest
+from dishka.integrations.base import is_dishka_injected
 from fastapi.routing import APIRoute
 
 from fastapi_canon import Inject, Router
@@ -24,7 +25,7 @@ async def injected(value: int, service: Inject[str]) -> str:
 
 def test_endpoints_without_injection_are_returned_unchanged() -> None:
     assert inject_endpoint(plain) is plain
-    assert not hasattr(plain, "__dishka_injected__")
+    assert not is_dishka_injected(plain)
 
 
 def test_injected_parameters_leave_the_public_signature() -> None:

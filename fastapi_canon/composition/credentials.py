@@ -1,9 +1,8 @@
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
-from dishka.entities.factory_type import FactoryType
 from fastapi import FastAPI
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.integrations.base import dependency_factory
+from fastapi_canon.integrations.dishka import dependency_binding
 from fastapi_canon.routing.credentials import credential_name
 from fastapi_canon.routing.references import FieldRef
 
@@ -20,22 +19,19 @@ def validate_credentials(
             if key in seen:
                 continue
             seen.add(key)
-            factory = dependency_factory(container, key, Scope.APP)
-            if factory is None or factory.scope is not Scope.APP:
+            binding = dependency_binding(container, key, Scope.APP)
+            if binding is None or binding.scope is not Scope.APP:
                 raise FeatureConfigurationError(
                     f"{field.label} requires an APP provider"
                 )
-            if (key == root and not factory.cache) or factory.type in (
-                FactoryType.ASYNC_FACTORY,
-                FactoryType.ASYNC_GENERATOR,
-                FactoryType.GENERATOR,
-            ):
+            if (
+                key == root and not binding.cached
+            ) or binding.requires_async_or_cleanup:
                 raise FeatureConfigurationError(
                     f"{field.label} requires a cached synchronous APP provider "
                     "without managed resources"
                 )
-            pending.extend(factory.dependencies)
-            pending.extend(factory.kw_dependencies.values())
+            pending.extend(binding.dependencies)
 
 
 def _resolve(container: AsyncContainer, field: FieldRef) -> str:
