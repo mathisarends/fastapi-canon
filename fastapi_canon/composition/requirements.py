@@ -35,13 +35,13 @@ from .settings import find_integration
 def standalone_settings(
     composition: CompositionConfig, prepared: Preparation
 ) -> tuple[DependencyKey, ...]:
-    routers: tuple[APIRouter, ...] = ()
-    if composition.selected is not None:
-        routers = prepare_routers(
-            composition_routers(composition),
-            composition.router_factory,
-            lambda _prefix: None,
-        )
+    if composition.selected is None or prepared.container is None:
+        return _registered_settings(prepared)
+    routers = prepare_routers(
+        composition_routers(composition),
+        composition.router_factory,
+        lambda _prefix: None,
+    )
     return required_settings(FastAPI(), composition, prepared, routers=routers)
 
 
@@ -54,11 +54,9 @@ def required_settings(
     jobs: tuple[Any, ...] = (),
 ) -> tuple[DependencyKey, ...]:
     container = prepared.container
-    if container is None:
-        return ()
-    declared = tuple(settings_keys(container))
-    if composition.selected is None or not declared:
-        return declared
+    registered = _registered_settings(prepared)
+    if composition.selected is None or container is None:
+        return registered
     services = chain(
         jobs,
         _startup_services(composition),
@@ -73,7 +71,12 @@ def required_settings(
         _integration_keys(app, composition, routers),
     )
     reachable = reachable_keys(container, roots)
-    return tuple(key for key in declared if key in reachable)
+    return tuple(key for key in registered if key in reachable)
+
+
+def _registered_settings(prepared: Preparation) -> tuple[DependencyKey, ...]:
+    container = prepared.container
+    return () if container is None else tuple(settings_keys(container))
 
 
 def _startup_services(composition: CompositionConfig) -> Iterator[Any]:
