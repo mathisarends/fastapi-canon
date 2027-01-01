@@ -58,8 +58,8 @@ select = ["ALL"]
 | `injection/prefer-static-provider` | Use `store = provide(Store)` only when the factory forwards every constructor dependency, including parameters with defaults. |
 | `settings/prefer-canon-settings` | Inherit from [`fastapi_canon.integrations.settings.Settings`](16-logging.md#protect-application-events) for automatic secret registration. Keep `SettingsConfigDict`. |
 | `routing/mcp-binding` | `mcp = router.mcp` and `@mcp.tool()` |
-| `routing/missing-parameter-annotation` | Type every parameter, including those with defaults. Avoid `Any`. |
-| `routing/missing-return-annotation` | Annotate results even with `response_model=`. Use `-> None` for empty responses. |
+| `routing/missing-parameter-annotation` (error) | Type every parameter, including those with defaults. Avoid `Any`. |
+| `routing/missing-return-annotation` (error) | Annotate results even with `response_model=`. Use `-> None` for empty responses. |
 | `routing/pydantic-return-model` (error) | Return a concrete Pydantic model or list of models for HTTP JSON. Files, streams and empty responses are exempt. |
 | `redundancy/response-class` | `@router.get("/")` when `JSONResponse` is the default |
 | `redundancy/operation-id` | `@router.get("/", name="list")` for `jobs.list` on `Router(namespace="jobs")` |

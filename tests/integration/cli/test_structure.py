@@ -131,10 +131,32 @@ def test_routing_checks_typed_json_handlers_without_importing_the_app(
     command = ["check", "structure", "--config", str(config)]
     assert main(command) == 1
     output = capsys.readouterr().out
-    assert "routes.py:7: routing/missing-parameter-annotation [warning]" in output
+    assert "routes.py:7: routing/missing-parameter-annotation [error]" in output
     assert "routes.py:7: routing/pydantic-return-model [error]" in output
-    assert "routes.py:9: routing/missing-return-annotation [warning]" in output
-    assert main([*command, "--ignore", "routing/pydantic-return-model"]) == 0
+    assert "routes.py:9: routing/missing-return-annotation [error]" in output
+    assert main([*command, "--select", "routing/pydantic-return-model"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("signature", "status"),
+    [
+        ("(job_id: int) -> None", 0),
+        ("(job_id: int)", 1),
+        ("(job_id) -> None", 1),
+    ],
+)
+def test_empty_responses_require_explicit_annotations(
+    tmp_path: Path, signature: str, status: int
+) -> None:
+    config = _config(tmp_path, 'select = ["routing"]')
+    (tmp_path / "src/routes.py").write_text(
+        "from fastapi_canon import Router\n"
+        "router = Router()\n"
+        "@router.delete('/{job_id}', status_code=204)\n"
+        f"async def delete{signature}: ...\n",
+        encoding="utf-8",
+    )
+    assert main(["check", "structure", "--config", str(config)]) == status
 
 
 def test_router_location_uses_configured_feature_and_layer(tmp_path: Path) -> None:

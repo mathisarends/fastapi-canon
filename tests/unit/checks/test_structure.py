@@ -315,6 +315,7 @@ def test_router_parameters_need_types_across_transports(tmp_path: Path) -> None:
         "routing/missing-parameter-annotation",
     )
     assert [item.line for item in report.diagnostics] == [7, 7, 7, 7, 9, 11]
+    assert all(item.severity == "error" for item in report.diagnostics)
     for name in ("first", "args", "limit", "options", "job", "filter_by"):
         assert any(f"'{name}'" in item.message for item in report.diagnostics)
 
@@ -351,8 +352,7 @@ def test_json_returns_require_a_pydantic_model(tmp_path: Path) -> None:
     )
     assert [item.line for item in report.diagnostics] == [8, 10, 12, 14, 16, 18, 20]
     assert report.diagnostics[-1].code == "routing/missing-return-annotation"
-    assert report.diagnostics[-1].severity == "warning"
-    assert all(item.severity == "error" for item in report.diagnostics[:-1])
+    assert all(item.severity == "error" for item in report.diagnostics)
 
 
 @pytest.mark.parametrize(
