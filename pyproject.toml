@@ -114,12 +114,12 @@ dev = [
 ]
 
 [tool.uv.sources]
-fastapi-canon-reference = { path = "reference-service", editable = true }
+fastapi-canon-reference = { path = "scripts/reference-service", editable = true }
 fastapi-canon = { workspace = true }
 
 [tool.ruff]
 extend = ".smelt/ruff.toml"
-src = [".", "reference-service/src"]
+src = [".", "scripts/reference-service/src"]
 # Snapshots must match the unformatted generator output.
 extend-exclude = ["tests/fixtures/sse/agent_runs/generated_python", "tests/fixtures/sse/generated_python"]
 
@@ -150,7 +150,7 @@ banned-module-level-imports = [
 # The generators own the shape of these files.
 "fastapi_canon/**/codegen/templates/**" = ["C901", "FBT", "PLC0415", "PLR0911", "PLR0912", "PLR0915"]
 # These modules need the optional packages when they load.
-"{scripts,reference-service}/**" = ["TID253"]
+"scripts/**" = ["TID253"]
 "tests/**/{conftest,mcp,test_*}.py" = ["TID253"]
 "fastapi_canon/integrations/mcp/{checks,component_validation,components,configuration,operations,runtime,tool_errors}.py" = ["TID253"]
 "fastapi_canon/integrations/opentelemetry/{httpx_tracing,native}.py" = ["TID253"]

@@ -22,7 +22,7 @@ _FULL = {
     ("paths", "expected"),
     [
         pytest.param(
-            ["reference-service/pyproject.toml"],
+            ["scripts/reference-service/pyproject.toml"],
             _FULL - {"full"},
             id="reference-dependencies",
         ),

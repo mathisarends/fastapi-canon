@@ -1420,7 +1420,7 @@ Import [SDK errors](https://github.com/mathisarends/fastapi-canon/blob/fastapi-c
 
 #### Example applications
 
-- Set `DATABASE_URL` before importing `app.main` in the [reference service](reference-service/README.md).
+- Set `DATABASE_URL` before importing `app.main` in the [reference service](scripts/reference-service/README.md).
   Pass `composition.for_test(features=["tasks"], database=db, telemetry=options)`
   to `create_app` in place of separate arguments.
 - Generate Projects targets `python` and `web`. Import `ProjectsClient` and `ProblemError`
