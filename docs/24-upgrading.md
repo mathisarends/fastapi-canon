@@ -4,8 +4,8 @@ Keep the extras your project uses. Remove any `fastapi-canon` Git entry from
 `[tool.uv.sources]`. For the quickstart, update both dependencies before resolving them.
 
 ```console
-uv add --frozen --dev "fastapi-canon[codegen]~=0.55.0"
-uv add "fastapi-canon[server]~=0.55.0"
+uv add --frozen --dev "fastapi-canon[codegen]~=0.56.0"
+uv add "fastapi-canon[server]~=0.56.0"
 ```
 
 Apply the **Breaking changes** in the [changelog](../CHANGELOG.md). Keep the

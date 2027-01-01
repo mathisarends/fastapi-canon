@@ -40,11 +40,14 @@ Verify the PyPI install and hashes, the `fastapi-canon-vVERSION` tag and the Git
 
 ## Resume a failed release
 
+Allow two minutes each for PyPI to expose the hashes and the version to installers.
+If verification still fails, check the logs before rerunning. Stop on a hash mismatch.
+
 ```console
 gh run rerun RUN_ID --failed --repo mathisarends/fastapi-canon
 ```
 
-- Rerun the original run. Upload only missing original files.
+- Rerun failed jobs in the original run. Upload only missing original files.
 - Never rebuild a published version or move a tag.
 - A source fix needs a new commit, CI and a new dry run.
 - Leave workflows unchanged until publication finishes.

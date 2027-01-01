@@ -255,16 +255,50 @@ def test_release_rejects_inconsistent_metadata(
         release.validate_release("fastapi-canon", _RELEASE_VERSION, root=release_repo)
 
 
-def test_public_verify_plan(monkeypatch: pytest.MonkeyPatch) -> None:
-    commands: list[list[str]] = []
+def test_pypi_hashes_can_take_a_minute_to_appear(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    waits: list[int] = []
+    report = _report("0.6.0", {"wheel.whl": "a", "source.tar.gz": "b"})
     monkeypatch.setattr(
-        release, "_run", lambda command, **kwargs: commands.append(command)
+        release,
+        "_pypi",
+        lambda name, version: (
+            report.artifacts if sum(waits) >= 60 else {"wheel.whl": "a"}
+        ),
     )
-    release.verify_published(_report("0.6.0"))
+    run = release._ReleaseRun(
+        release.packages()["fastapi-canon"],
+        report.version,
+        tmp_path / "release.json",
+        tmp_path,
+        wait=waits.append,
+    )
+    run._await_publication(report)
+    assert sum(waits) == 60
+
+
+def test_public_verify_plan(monkeypatch: pytest.MonkeyPatch) -> None:
+    index_waits: list[int] = []
+    commands: list[list[str]] = []
+
+    def run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        commands.append(command)
+        if command[:3] == ["uv", "pip", "install"] and not index_waits:
+            error = (
+                "Because there is no version of fastapi-canon==0.6.0 and you require"
+            )
+            return subprocess.CompletedProcess(command, 1, stderr=error)
+        return subprocess.CompletedProcess(command, 0, stderr="")
+
+    monkeypatch.setattr(subprocess, "run", run)
+    release.verify_published(_report("0.6.0"), wait=index_waits.append)
     installs = [
         command for command in commands if command[:3] == ["uv", "pip", "install"]
     ]
-    assert len(installs) == 15
+    assert index_waits == [5]
+    assert len(installs) == 16
+    assert installs[1] == [*installs[0], "--refresh-package", "fastapi-canon"]
     assert any("fastapi-canon[settings]==0.6.0" in command for command in installs)
     assert any("fastapi-canon[uploads]==0.6.0" in command for command in installs)
     assert any(
@@ -313,6 +347,31 @@ def test_public_verify_plan(monkeypatch: pytest.MonkeyPatch) -> None:
             "--uploads",
         ],
     ]
+
+
+@pytest.mark.parametrize(
+    ("missing", "attempts"),
+    [("fastapi-canon==0.6.0", 25), ("httpx==0.28.0", 1)],
+)
+def test_public_install_stops_on_failure(
+    monkeypatch: pytest.MonkeyPatch, missing: str, attempts: int
+) -> None:
+    index_waits: list[int] = []
+
+    def run(command: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if command[:2] == ["uv", "venv"]:
+            return subprocess.CompletedProcess(command, 0)
+        assert command[:3] == ["uv", "pip", "install"]
+        return subprocess.CompletedProcess(
+            command,
+            1,
+            stderr=f"Because there is no version of {missing} and you require",
+        )
+
+    monkeypatch.setattr(subprocess, "run", run)
+    with pytest.raises(subprocess.CalledProcessError):
+        release.verify_published(_report("0.6.0"), wait=index_waits.append)
+    assert len(index_waits) == attempts - 1
 
 
 def test_publication_requires_final_changelog(release_repo: Path) -> None:
