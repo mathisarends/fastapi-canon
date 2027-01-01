@@ -77,20 +77,31 @@ application.build(app)
 ## Feature lifespans
 
 ```python
-@asynccontextmanager
-async def worker_lifespan(worker: Inject[ProjectWorker]) -> AsyncGenerator[None]:
-    worker.start()
+from collections.abc import AsyncIterator
+
+
+async def check_search(search: Inject[SearchClient]) -> None:
+    await search.ping()
+
+
+async def register_instance(search: Inject[SearchClient]) -> AsyncIterator[None]:
+    await search.register()
     try:
         yield
     finally:
-        await worker.stop()
+        await search.unregister()
 
 
-projects = Feature(name="projects", providers=[provider], lifespan=worker_lifespan)
+search = Feature(
+    name="search",
+    routers=[router],
+    providers=[SearchProvider],
+    lifespan=[check_search, register_instance],
+)
 ```
 
-Lifespans start in feature order and stop in reverse. They inject APP services only.
-Parameters are optional.
+Pass one async function or a list. Inject only APP services.
+Hooks start in feature and list order. Yield once for cleanup in reverse order.
 For loops and queues, use [background jobs](13-background.md).
 
 ### Fail fast on settings

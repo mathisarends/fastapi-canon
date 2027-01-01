@@ -6,6 +6,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+When reading [`Feature.lifespan`](docs/05-composition.md#feature-lifespans),
+handle a tuple for lists of hooks alongside a single callable or `None`.
+Keep existing async context managers or remove `@asynccontextmanager` and
+omit `yield` for startup-only functions.
+
 Install `fastapi-canon[logging]` for `Logging()`, `log_context`, `UvicornConfig`
 and `uvicorn_config`. If you relied on Canon to install `structlog` for your
 own code, declare it directly. [HTTP access logs](docs/16-logging.md#request-logging)
