@@ -23,7 +23,12 @@ from fastapi_canon.traversal import iter_contract_routes, route_node
 
 from .bindings import Availability
 from .checks import Preparation
-from .configuration import CompositionConfig, composition_routers, prepare_routers
+from .configuration import (
+    CompositionConfig,
+    composition_routers,
+    prepare_routers,
+    referenced_settings,
+)
 from .environment import settings_keys
 from .feature import feature_lifespans
 from .integration_routes import check_integration_routes, gate_types, root_router
@@ -66,7 +71,10 @@ def required_settings(
         _startup_services(composition),
         _route_services(app, routers),
         _mcp_services(composition, routers),
-        (field.model for field in gates.references),
+        (
+            field.model
+            for field in (*gates.references, *referenced_settings(composition))
+        ),
     )
     roots = chain(
         prepared.provided,

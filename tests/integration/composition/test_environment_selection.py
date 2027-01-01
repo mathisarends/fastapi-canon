@@ -1,3 +1,4 @@
+import logging
 from collections.abc import AsyncIterator, Callable, Sequence
 from contextlib import asynccontextmanager
 
@@ -15,11 +16,14 @@ from fastapi_canon import (
     Router,
     Scoped,
     gate,
+    ref,
 )
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.base import Integration, ProviderContext
+from fastapi_canon.integrations.logging import Logging
 from fastapi_canon.integrations.mcp import Mcp
 from fastapi_canon.integrations.settings import Settings
+from fastapi_canon.references import FieldRef, field_references
 from fastapi_canon.testing import running
 
 
@@ -311,6 +315,67 @@ async def test_enabled_integration_reports_its_settings() -> None:
     disabled = application.for_test(features=["projects"], integrations=[])
     async with running(disabled.build()):
         pass
+
+
+class Ledger(Integration):
+    @property
+    def referenced_settings(self) -> tuple[FieldRef, ...]:
+        return field_references([ref(BillingSettings).canon_test_billing_key])
+
+
+@pytest.mark.parametrize(
+    "integration",
+    [
+        pytest.param(Ledger(), id="declared"),
+        pytest.param(
+            Logging(level=ref(BillingSettings).canon_test_billing_key), id="logging"
+        ),
+    ],
+)
+async def test_integration_reports_the_settings_it_references(
+    integration: Integration,
+) -> None:
+    application = Application(
+        name="shop",
+        features=[
+            Feature(name="projects"),
+            Feature(name="billing", providers=[BillingProvider]),
+        ],
+        integrations=[integration],
+    )
+    selected = application.for_test(features=["projects"])
+    with pytest.raises(FeatureConfigurationError, match="CANON_TEST_BILLING_KEY"):
+        async with running(selected.build()):
+            pytest.fail("settings did not stop startup")
+    with pytest.raises(FeatureConfigurationError, match="CANON_TEST_BILLING_KEY"):
+        async with selected.container():
+            pytest.fail("settings did not stop the container")
+    disabled = application.for_test(features=["projects"], integrations=[])
+    async with running(disabled.build()):
+        pass
+
+
+class LogSettings(Settings):
+    canon_test_level: str = "DEBUG"
+
+
+async def test_integration_references_leave_unrelated_settings_unchecked() -> None:
+    logs = Provider(scope=Scope.APP)
+    logs.provide(lambda: LogSettings(), provides=LogSettings)
+    application = Application(
+        name="shop",
+        features=[
+            Feature(name="projects"),
+            Feature(name="logs", providers=[logs]),
+            Feature(name="billing", providers=[BillingProvider]),
+        ],
+        integrations=[Logging(level=ref(LogSettings).canon_test_level)],
+    )
+    selected = application.for_test(features=["projects"])
+    async with running(selected.build()):
+        assert logging.getLogger("fastapi_canon").level == logging.DEBUG
+    async with selected.container():
+        assert logging.getLogger("fastapi_canon").level == logging.DEBUG
 
 
 async def test_full_application_checks_every_settings_class() -> None:

@@ -130,9 +130,7 @@ async def standalone_container(
         activate = (
             logging if logging is not None else partial(logging_context, composition)
         )
-        process = Process(
-            container, finalizers, settings, partial(activate, container)
-        )
+        process = Process(container, finalizers, settings, partial(activate, container))
         async with process.open(stages(container)):
             yield container
 
