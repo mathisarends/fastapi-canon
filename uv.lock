@@ -1082,9 +1082,7 @@ dependencies = [
 otel = [
     { name = "fastapi-canon", extra = ["otel-httpx", "otel-sqlalchemy"] },
     { name = "httpx2" },
-    { name = "opentelemetry-exporter-otlp-proto-http" },
     { name = "opentelemetry-instrumentation-httpx" },
-    { name = "opentelemetry-instrumentation-logging" },
     { name = "opentelemetry-sdk" },
     { name = "sqlalchemy", extra = ["asyncio"] },
 ]
@@ -1097,9 +1095,7 @@ requires-dist = [
     { name = "fastapi-canon", extras = ["otel-httpx", "otel-sqlalchemy"], marker = "extra == 'otel'", specifier = ">=0.56.0,<0.57" },
     { name = "fastapi-canon", extras = ["settings", "sqlite"], specifier = ">=0.56.0,<0.57" },
     { name = "httpx2", marker = "extra == 'otel'", specifier = ">=2.12,<3" },
-    { name = "opentelemetry-exporter-otlp-proto-http", marker = "extra == 'otel'", specifier = ">=1.40,<2" },
     { name = "opentelemetry-instrumentation-httpx", marker = "extra == 'otel'", specifier = ">=0.65b0,<1" },
-    { name = "opentelemetry-instrumentation-logging", marker = "extra == 'otel'", specifier = ">=0.65b0,<1" },
     { name = "opentelemetry-sdk", marker = "extra == 'otel'", specifier = ">=1.40,<2" },
     { name = "pydantic-settings", specifier = ">=2.8" },
     { name = "sqlalchemy", extras = ["asyncio"], specifier = ">=2.0,<3" },
@@ -1116,9 +1112,7 @@ dev = [
     { name = "httpx", specifier = ">=0.28" },
     { name = "httpx2", specifier = ">=2.12,<3" },
     { name = "mypy", specifier = ">=1.15" },
-    { name = "opentelemetry-exporter-otlp-proto-http", specifier = ">=1.40,<2" },
     { name = "opentelemetry-instrumentation-httpx", specifier = ">=0.65b0,<1" },
-    { name = "opentelemetry-instrumentation-logging", specifier = ">=0.65b0,<1" },
     { name = "opentelemetry-sdk", specifier = ">=1.40,<2" },
     { name = "pytest", specifier = ">=8.3" },
     { name = "pytest-asyncio", specifier = ">=0.25" },
@@ -2249,20 +2243,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/e3/cd/4dbd97fcc80b6e462851ab92f395f7611a572fd68375ea38d36d5a81caff/opentelemetry_instrumentation_httpx-0.67b2.tar.gz", hash = "sha256:d9798952a10b3a48304ff69b3cb772cc997a896179922c637343489c89f84396", size = 27027, upload-time = "2026-12-17T10:13:57.182Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/b1/59/4334c5ec2c59c73382d857a1675a5adae71a74dbff74759a6908cb34e4b1/opentelemetry_instrumentation_httpx-0.67b2-py3-none-any.whl", hash = "sha256:87e5585ecb86f249c0df33ca20902f06b69e72bfcd06d6faf5a30e3582e9ff3a", size = 18129, upload-time = "2026-12-17T10:13:16.481Z" },
-]
-
-[[package]]
-name = "opentelemetry-instrumentation-logging"
-version = "0.67b2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "opentelemetry-api" },
-    { name = "opentelemetry-instrumentation" },
-    { name = "opentelemetry-semantic-conventions" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/f5/41/54d51832dda2e8c3fe0a869b92e115d07aabae6d513653f1746f0633d452/opentelemetry_instrumentation_logging-0.67b2.tar.gz", hash = "sha256:8735dc09f8e82decc7c02a84ea10d6492544ae9e9c102fd270c57614d56a08dc", size = 23894, upload-time = "2026-12-17T10:13:58.779Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/7f/e6/b48cc615933b8f40853c1448baa39d8c6d07e24a006feeae8493fb57b1e8/opentelemetry_instrumentation_logging-0.67b2-py3-none-any.whl", hash = "sha256:577bb56e3ecd180300a548ee3865f00cea8688ff22f01263615ab129a38076dc", size = 17011, upload-time = "2026-12-17T10:13:18.817Z" },
 ]
 
 [[package]]
