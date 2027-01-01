@@ -37,6 +37,7 @@ APPLICATION_NAMES = {
     "export_contracts",
     "gate",
     "permission",
+    "public",
     "inspect_app",
     "ref",
 }

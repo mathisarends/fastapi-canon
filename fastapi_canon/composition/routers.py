@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from fastapi import APIRouter
 
 from fastapi_canon.errors import FeatureConfigurationError
-from fastapi_canon.routing import HttpRouter
+from fastapi_canon.routing import GateStep, HttpRouter
 from fastapi_canon.routing.api_router import Router
 from fastapi_canon.routing.webrtc_router import webrtc_sessions
 from fastapi_canon.routing.websocket_router import (
@@ -60,13 +60,14 @@ def router_sessions(routers: Sequence[APIRouter]) -> tuple[IntegrationPart, ...]
 def shared_socket(
     features: Sequence[tuple[str, Sequence[APIRouter]]],
     settings: WebSocket | None,
+    default: tuple[GateStep, ...] = (),
 ) -> SharedWebSocket | None:
     declared = any(_declare_websockets(routers) for _, routers in features)
     if settings is None and not declared:
         return None
     from fastapi_canon.routing.connections import shared_websocket  # noqa: PLC0415 -- load the optional transport only when used
 
-    shared = shared_websocket(features, settings)
+    shared = shared_websocket(features, settings, default)
     if shared is None:
         return None
     return SharedWebSocket(shared.router, shared.owners)

@@ -28,8 +28,16 @@ from fastapi_canon.errors import (
 from fastapi_canon.response import CanonResponse
 
 from .declarations import answers_null, declared_operation_name, normalize_raises
-from .gates import Requirements, gate_requirements, gate_steps, operation_inputs
+from .gates import (
+    Requirements,
+    access_steps,
+    enforced,
+    gate_requirements,
+    gate_steps,
+    operation_inputs,
+)
 from .mcp_routes import McpRoutes
+from .steps import GateStep
 
 if TYPE_CHECKING:
     from typing_extensions import TypeForm
@@ -151,7 +159,7 @@ class HttpRouter(APIRouter):
         _validate_namespace(namespace)
         self.namespace = namespace
         gates = gate_requirements(requires, path=kwargs.get("prefix", ""))
-        self.gate_dependencies = gates.dependencies
+        self.gate_dependencies = enforced(gates.dependencies)
         self.gate_steps = gate_steps(requires)
         self.gate_errors = gates.raises
         self.error_registry: ErrorRegistry | None = None
@@ -182,6 +190,12 @@ class HttpRouter(APIRouter):
     @property
     def mcp(self) -> McpRoutes:
         return self._mcp_routes
+
+    def default_mcp_gate(self, steps: tuple[GateStep, ...]) -> bool:
+        operations = self._mcp_routes.requiring(steps)
+        changed = operations is not self._mcp_routes
+        self._mcp_routes = operations
+        return changed
 
     @property
     def error_registries(self) -> tuple[ErrorRegistry, ...]:
@@ -251,6 +265,10 @@ class HttpRouter(APIRouter):
         _declare_body_limit(kwargs)
         local_raises = normalize_raises(raises, parameter="raises")
         gates = gate_requirements(requires, path=self.prefix + path)
+        steps = access_steps(
+            (*self.gate_steps, *gate_steps(requires)),
+            operation=f"Route {self.prefix + path!r}",
+        )
         if gates.dependencies:
             local_raises = distinct_errors((*gates.raises, *local_raises))
             kwargs["dependencies"] = [
@@ -311,11 +329,7 @@ class HttpRouter(APIRouter):
         )
 
         def register(endpoint: CallableT) -> CallableT:
-            operation_inputs(
-                endpoint,
-                (*self.gate_steps, *gate_steps(requires)),
-                operation=self.prefix + path,
-            )
+            operation_inputs(endpoint, steps, operation=self.prefix + path)
             configured: NativeAPIRouteKwargs = {
                 **kwargs,
                 "openapi_extra": _RouteMetadata(

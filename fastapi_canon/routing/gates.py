@@ -38,12 +38,15 @@ from .declarations import keyword_decorator, normalize_raises
 from .injection import gate_scope, injected_resolver_dependency
 from .inputs import declared_queries, gate_arguments, input_validator
 from .steps import (
+    PUBLIC,
     AlternativeDependency,
     AuthenticationDependency,
     Check as _Check,
     GateResult,
     GateStep,
     ValueDependency,
+    is_public,
+    open_access,
     outputs,
 )
 
@@ -70,10 +73,12 @@ class Gate:
             raise ConfigurationError("Create a gate with authenticated() or @gate()")
 
     def __and__(self, other: Self) -> Self:
+        _reject_public((*self._steps, *other._steps))
         steps = _distinct_steps((*self._steps, *other._steps))
         return type(self)(f"({self.name} & {other.name})", steps)
 
     def __or__(self, other: Self) -> Self:
+        _reject_public((*self._steps, *other._steps))
         common = 0
         for left, right in zip(self._steps, other._steps, strict=False):
             if left is not right:
@@ -87,6 +92,7 @@ class Gate:
         return type(self)(name, (*self._steps[:common], step))
 
     def returning(self, value: object) -> GateResult:
+        _reject_public(self._steps)
         step = self._steps[-1]
         if isinstance(step.dependency, AlternativeDependency):
             raise ConfigurationError("Override an individual gate in an alternative")
@@ -167,6 +173,7 @@ def gate(
     raises: Sequence[ErrorDeclaration] = (),
 ) -> Callable[[_Check], Gate]:
     prerequisites = gate_steps(requires)
+    _reject_public(prerequisites)
     declared = normalize_raises(raises, parameter="raises")
     error = _FORBIDDEN if denied is None else denied
     _validate_error(error, status=403)
@@ -315,6 +322,45 @@ async def _admit_connection(connection: HTTPConnection) -> AsyncGenerator[None]:
         yield
 
 
+def access_steps(
+    steps: Iterable[GateStep],
+    default: Sequence[GateStep] = (),
+    *,
+    operation: str,
+) -> tuple[GateStep, ...]:
+    declared = tuple(dict.fromkeys(steps))
+    if PUBLIC not in declared:
+        return declared or tuple(default)
+    if len(declared) > 1:
+        raise ConfigurationError(
+            f"{operation} combines requires=public with a gate. "
+            "requires= on a router applies to every operation below it."
+        )
+    return ()
+
+
+def declares_access(dependencies: Iterable[object]) -> bool:
+    declared = tuple(dependencies)
+    return is_public(declared) or bool(gate_names(declared))
+
+
+def reject_mixed_access(dependencies: Iterable[object], *, operation: str) -> None:
+    declared = tuple(dependencies)
+    if is_public(declared) and gate_names(declared):
+        raise FeatureConfigurationError(
+            f"{operation} combines requires=public with a gate. "
+            "requires= on a router applies to every operation below it."
+        )
+
+
+def enforced(dependencies: Iterable[Dependency]) -> tuple[Dependency, ...]:
+    return tuple(item for item in dependencies if item is not PUBLIC.dependency)
+
+
+def is_public_marker(call: object) -> bool:
+    return call is open_access
+
+
 def gate_steps(requires: Requirements) -> tuple[GateStep, ...]:
     if isinstance(requires, Gate):
         return requires._steps
@@ -336,6 +382,8 @@ def gate_steps(requires: Requirements) -> tuple[GateStep, ...]:
             )
         for step in item._steps:
             listed.setdefault(step, item)
+    if len(listed) > 1:
+        _reject_public(listed)
     return _distinct_steps(tuple(listed))
 
 
@@ -418,6 +466,15 @@ class _ForbiddenError(Exception):
 _GATE_NAME = "__canon_gate__"
 _EMPTY_REQUIREMENTS = GateRequirements((), ())
 _FORBIDDEN = Error(error=_ForbiddenError, status=403, code="forbidden")
+public = Gate("public", (PUBLIC,))
+
+
+def _reject_public(steps: Iterable[GateStep]) -> None:
+    if PUBLIC in tuple(steps):
+        raise ConfigurationError(
+            "public marks an operation without a gate and cannot be combined, "
+            "required by another gate or overridden"
+        )
 
 
 def _distinct_steps(steps: Sequence[GateStep]) -> tuple[GateStep, ...]:

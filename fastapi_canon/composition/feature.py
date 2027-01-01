@@ -14,6 +14,8 @@ from fastapi_canon.integrations.base import (
     IntegrationPart,
     McpIntegration,
 )
+from fastapi_canon.routing import GateStep
+from fastapi_canon.routing.application_gate import ApplicationGate
 
 from .errors import (
     declared_errors,
@@ -39,6 +41,7 @@ class Feature:
     providers: tuple[Provider | Callable[[], Provider], ...]
     integrations: tuple[IntegrationPart, ...]
     _include_webrtc: bool = field(init=False, repr=False, compare=False)
+    _declared: Feature | None = field(init=False, repr=False, compare=False)
     raises: tuple[AnyError, ...]
     lifespan: DeclaredLifespan | None
 
@@ -57,6 +60,7 @@ class Feature:
         declared_routers = unique_instances(routers, APIRouter, f"{owner} routers")
         prepare_connections(declared_routers)
         object.__setattr__(self, "_include_webrtc", True)
+        object.__setattr__(self, "_declared", None)
         declared = declared_errors(raises, owner=owner)
         object.__setattr__(self, "name", feature_name)
         object.__setattr__(self, "routers", declared_routers)
@@ -122,10 +126,22 @@ class ErrorOptions:
 
 
 def shared_connection(
-    features: Sequence[Feature], websocket: WebSocket | None
+    features: Sequence[Feature],
+    websocket: WebSocket | None,
+    default: tuple[GateStep, ...] = (),
 ) -> SharedWebSocket | None:
     routers = [(feature.name, feature.routers) for feature in features]
-    return shared_socket(routers, websocket)
+    return shared_socket(routers, websocket, default)
+
+
+def protected_features(
+    features: Sequence[Feature], gate: ApplicationGate
+) -> tuple[Feature, ...]:
+    return tuple(_protected(feature, gate) for feature in features)
+
+
+def declared_feature(feature: Feature) -> Feature:
+    return feature if feature._declared is None else feature._declared
 
 
 def routers_with_feature_errors(
@@ -173,6 +189,16 @@ def declared_features(features: Sequence[Feature]) -> tuple[Feature, ...]:
     declared = unique_instances(features, Feature, "features")
     _validate_unique_names(declared)
     return declared
+
+
+def _protected(feature: Feature, gate: ApplicationGate) -> Feature:
+    routers = tuple(map(gate.protect, feature.routers))
+    if all(new is old for new, old in zip(routers, feature.routers, strict=True)):
+        return feature
+    protected = replace(feature, routers=routers)
+    object.__setattr__(protected, "_include_webrtc", feature._include_webrtc)
+    object.__setattr__(protected, "_declared", declared_feature(feature))
+    return protected
 
 
 def _validate_unique_names(features: tuple[Feature, ...]) -> None:

@@ -16,6 +16,7 @@ from fastapi_canon.diagnostics.models import extend_composition
 from fastapi_canon.error.catalog import installed_catalog
 from fastapi_canon.error.contracts import ErrorCatalog, errors_by_identity
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.routing import GateStep
 from fastapi_canon.service import Service
 
 from .operations import (
@@ -49,6 +50,7 @@ def describe_composition(
     mcp_operations: tuple[McpOperationInfo, ...] = (),
     websocket_operations: tuple[OperationInfo, ...] = (),
     shared_websocket: APIRouter | None = None,
+    application_gate: Sequence[GateStep] = (),
 ) -> CompositionInfo:
     sources: list[SourceRoute] = []
     for name, contributions, *_ in features:
@@ -69,6 +71,7 @@ def describe_composition(
             catalog,
             lookup=lookup,
             application_dependencies=application_router.dependencies,
+            application_gate=application_gate,
         )
         for (name, router, source), route in zip(sources, effective, strict=True)
     ]

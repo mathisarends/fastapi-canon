@@ -47,6 +47,38 @@ async def star(session: Inject[Session], sessions: Inject[Sessions]) -> SessionR
 - Inject only values guaranteed on success. Exclude their classes from providers.
 - Return plain data. Gate scopes close before streams and WebSockets start.
 
+## Protect every operation by default
+
+```python
+from fastapi_canon import Application, Router, public
+
+application = Application(features=[auth, projects], requires=signed_in)
+router = Router(prefix="/projects")
+
+
+@router.get("")
+async def list_projects(user: Inject[CurrentUser]) -> list[Project]: ...
+
+
+@router.delete("/{project_id}", requires=admin)
+async def delete_project(project_id: UUID) -> None: ...
+
+
+@router.post("/login", requires=public)
+async def login(credentials: Credentials) -> Token: ...
+```
+
+| Declaration | Access |
+| --- | --- |
+| No `requires=` on the operation or a router above | The application's gate |
+| `requires=admin` on the operation or a router above | `admin` alone |
+| `requires=public` on the operation or a router above | Open |
+
+- `public` below a router gate fails.
+- A router's own connection takes the gate at its handshake.
+- Native WebSocket routes and mounts need `Router(requires=public)`.
+- Routes on the FastAPI app stay open.
+
 ## Read a cookie or API key
 
 ```python

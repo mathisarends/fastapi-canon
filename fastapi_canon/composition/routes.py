@@ -165,6 +165,7 @@ def describe_features(
         mcp_operations=mcp_operations,
         websocket_operations=websocket_operations,
         shared_websocket=shared_router,
+        application_gate=composition.default_steps,
     )
 
 

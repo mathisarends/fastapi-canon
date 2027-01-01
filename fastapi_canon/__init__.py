@@ -31,6 +31,7 @@ if TYPE_CHECKING:
         authenticated,
         gate,
         permission,
+        public,
         ref,
     )
     from .service import Service
@@ -63,6 +64,7 @@ else:
             "authenticated",
             "gate",
             "permission",
+            "public",
             "ref",
         }:
             module = "routing"
@@ -103,6 +105,7 @@ __all__ = [
     "gate",
     "inspect_app",
     "permission",
+    "public",
     "ref",
 ]
 

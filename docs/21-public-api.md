@@ -12,7 +12,7 @@ Only the imports listed below are public.
 ```python
 from fastapi_canon import Application, Feature
 from fastapi_canon import ApiKeyHeader, Bearer, CookieAuth, ref
-from fastapi_canon import Gate, Inject, authenticated, gate, permission
+from fastapi_canon import Gate, Inject, authenticated, gate, permission, public
 ```
 
 [Routers](20-routers.md)
