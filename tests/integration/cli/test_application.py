@@ -9,7 +9,20 @@ from textwrap import dedent
 
 import pytest
 
+from fastapi_canon.cli import main
+
 _TARGETS = ["nested.app", "nested.factory", "composition"]
+_LOADING_COMMANDS = [
+    pytest.param(arguments, id=" ".join(arguments[:2]))
+    for arguments in (
+        ["check", "composition", "--app", "upgraded:app"],
+        ["inspect", "--app", "upgraded:app"],
+        ["generate", "--config", "fastapi-canon.toml"],
+        ["settings", "check", "upgraded:app"],
+        ["settings", "export", "upgraded:app"],
+        ["serve", "--app", "upgraded:app"],
+    )
+]
 
 
 @pytest.fixture
@@ -621,3 +634,82 @@ def test_a_missing_module_still_reports_the_target_path(
     assert result.returncode == 2
     assert "module path" in result.stderr
     assert "missing_module:app" in result.stderr
+
+
+def _load_upgraded(
+    directory: Path, source: str, arguments: list[str], monkeypatch: pytest.MonkeyPatch
+) -> int:
+    (directory / "upgraded.py").write_text(source, encoding="utf-8")
+    (directory / "fastapi-canon.toml").write_text(
+        '[codegen]\nversion = 2\napp = "upgraded:app"\n'
+        '[codegen.targets.streams]\ntransports = ["sse"]\n'
+        'language = "python"\noutput = "sdk"\n',
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(directory)
+    return main(arguments)
+
+
+@pytest.mark.parametrize("arguments", _LOADING_COMMANDS)
+@pytest.mark.parametrize(
+    ("source", "repair"),
+    [
+        pytest.param(
+            "from fastapi_canon import Application\n"
+            "app = Application('private-runtime-value', features=[])\n",
+            "Cannot import 'upgraded:app': Application takes only keyword arguments. "
+            "Use name=, version= and environment=.\n  at upgraded.py:2\n",
+            id="positional-service",
+        ),
+        pytest.param(
+            "from fastapi_canon import Application\n"
+            "app = Application(\n    features=[],\n"
+            "    service='private-runtime-value',\n)\n",
+            "Cannot import 'upgraded:app': Application no longer takes service=. "
+            "Use name=, version= and environment=.\n  at upgraded.py:2\n",
+            id="service-keyword",
+        ),
+        pytest.param(
+            "from fastapi_canon.integrations.settings import Settings\n"
+            "class AppSettings(Settings, env_prefix='private-runtime-value'): ...\n",
+            "Cannot import 'upgraded:app': AppSettings: set model_config = "
+            "SettingsConfigDict(env_prefix=...) in the class body instead of class "
+            "keywords\n  at upgraded.py:2\n",
+            id="settings-keyword",
+        ),
+    ],
+)
+def test_every_command_names_the_replacement_of_a_removed_declaration(
+    tmp_path: Path,
+    arguments: list[str],
+    source: str,
+    repair: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert _load_upgraded(tmp_path, source, arguments, monkeypatch) == 2
+    output = "".join(capsys.readouterr())
+    assert repair in output
+    assert "private-runtime-value" not in output
+
+
+@pytest.mark.parametrize("arguments", _LOADING_COMMANDS)
+@pytest.mark.parametrize(
+    "error", ["TypeError", "FeatureConfigurationError", "ConfigurationError"]
+)
+def test_every_command_hides_messages_raised_by_the_application(
+    tmp_path: Path,
+    arguments: list[str],
+    error: str,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    source = (
+        "from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError\n"
+        f"raise {error}('Application no longer takes private-runtime-value')\n"
+    )
+    assert _load_upgraded(tmp_path, source, arguments, monkeypatch) == 2
+    output = "".join(capsys.readouterr())
+    assert f"Cannot import 'upgraded:app' ({error})\n  at upgraded.py:2\n" in output
+    assert "The message is hidden" in output
+    assert "private-runtime-value" not in output
