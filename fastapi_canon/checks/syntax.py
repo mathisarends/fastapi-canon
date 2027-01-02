@@ -1,5 +1,5 @@
 import ast
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Iterable, Iterator, Sequence
 
 type FunctionNode = ast.FunctionDef | ast.AsyncFunctionDef
@@ -277,6 +277,27 @@ def unpacked_names(statement: ast.stmt, receiver: str | None) -> list[str]:
     return names
 
 
+def attribute_writes(owner: ast.ClassDef) -> Counter[str]:
+    writes: Counter[str] = Counter()
+    for member in owner.body:
+        if isinstance(member, ast.FunctionDef | ast.AsyncFunctionDef):
+            writes[member.name] += 1
+        elif not isinstance(member, ast.AnnAssign) or member.value is not None:
+            writes.update(assigned_names(member, None))
+    for node in ast.walk(owner):
+        match node:
+            case ast.AnnAssign(target=ast.Attribute(attr=name), value=None):
+                writes[name] -= 1
+            case ast.Attribute(attr=name, ctx=ast.Store()):
+                writes[name] += 1
+            case ast.Call(
+                func=ast.Name(id="setattr") | ast.Attribute(attr="__setattr__"),
+                args=[*_, ast.Constant(value=str(name)), _],
+            ):
+                writes[name] += 1
+    return writes
+
+
 def assigned_names(statement: ast.stmt, receiver: str | None) -> list[str]:
     targets: list[ast.expr]
     match statement:
@@ -348,6 +369,19 @@ def extended_names(tree: ast.AST) -> frozenset[str]:
             ):
                 names.add(name)
     return frozenset(names)
+
+
+def global_names(tree: ast.AST) -> frozenset[str]:
+    names: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Global | ast.Nonlocal):
+            names.update(node.names)
+    return frozenset(names)
+
+
+def reassigned_names(tree: ast.AST) -> frozenset[str]:
+    written = Counter(ast.unparse(item) for item, _ in stores(tree))
+    return frozenset(name for name, count in written.items() if count > 1)
 
 
 def possible_values(node: ast.expr) -> list[ast.expr]:

@@ -39,20 +39,54 @@ def _messages(root: Path, source: str, *, options: str = "") -> dict[str, str]:
 
 def test_transports_of_one_handler_share_a_named_tuple(tmp_path: Path) -> None:
     source = """
+        @router.post("/jobs", raises=[errors.MISSING, errors.TAKEN])
+        @router.ws.method(raises=(errors.TAKEN, errors.MISSING))
+        async def create() -> int: ...
+        @router.webrtc("/jobs", raises=[errors.MISSING, errors.DOWN])
+        @mcp.resource("jobs://all", raises=[errors.MISSING, errors.DOWN])
+        async def _watch(): ...
+    """
+    assert _messages(tmp_path, source) == {
+        "redundancy/transport-raises:11": "Bind errors.MISSING, errors.TAKEN to a "
+        "tuple such as _CREATE_ERRORS and use it for HTTP and WebSocket.",
+        "redundancy/transport-raises:14": "Bind errors.MISSING, errors.DOWN to a "
+        "tuple such as _WATCH_ERRORS and use it for MCP and WebRTC.",
+    }
+
+
+def test_mcp_operation_repeats_the_errors_of_its_route(tmp_path: Path) -> None:
+    source = """
         tools = Router(namespace="tools")
         @router.post("/jobs", raises=[errors.MISSING, errors.TAKEN])
         @mcp.tool(raises=(errors.TAKEN, errors.MISSING))
         async def create() -> int: ...
         @router.sse.get("/jobs", raises=[errors.MISSING, errors.DOWN])
-        @tools.mcp.resource("jobs://all", raises=[errors.MISSING, errors.DOWN])
-        async def _watch(): ...
+        @tools.mcp.resource("jobs://all", raises=[errors.MISSING])
+        async def watch(): ...
+        @mcp.prompt(raises=errors.PAIR)
+        @router.get("/jobs", raises=errors.PAIR)
+        async def read() -> int: ...
     """
     assert _messages(tmp_path, source) == {
-        "redundancy/transport-raises:12": "Bind errors.MISSING, errors.TAKEN to a "
-        "tuple such as _CREATE_ERRORS and use it for HTTP and MCP.",
-        "redundancy/transport-raises:15": "Bind errors.MISSING, errors.DOWN to a "
-        "tuple such as _WATCH_ERRORS and use it for MCP and SSE.",
+        "redundancy/transport-raises:11": "@mcp.tool takes errors.MISSING, "
+        "errors.TAKEN from the route of create. Drop the repeat.",
+        "redundancy/transport-raises:14": "@tools.mcp.resource takes errors.MISSING "
+        "from the route of watch. Drop the repeat.",
+        "redundancy/transport-raises:16": "@mcp.prompt takes errors.MISSING, "
+        "errors.TAKEN from the route of read. Drop the repeat.",
     }
+
+
+def test_errors_only_the_mcp_operation_declares_stay(tmp_path: Path) -> None:
+    source = """
+        @router.post("/jobs", raises=[errors.MISSING])
+        @mcp.tool(raises=[errors.TAKEN, errors.DOWN])
+        async def create() -> int: ...
+        @router.post("/runs")
+        @mcp.tool(raises=[errors.MISSING, build()])
+        async def run() -> int: ...
+    """
+    assert _messages(tmp_path, source) == {}
 
 
 def test_handlers_of_one_router_share_a_named_tuple(tmp_path: Path) -> None:
@@ -94,7 +128,7 @@ def test_transport_raises_needs_the_same_errors_written_twice(
 ) -> None:
     source = f"""
         @router.post("/jobs", raises={http})
-        @mcp.tool(raises={tool})
+        @router.ws.method(raises={tool})
         async def create() -> int: ...
     """
     assert _messages(tmp_path, source) == {}
@@ -147,11 +181,11 @@ def test_errors_that_belong_on_the_router_do_not_form_a_group(tmp_path: Path) ->
     assert [item.code for item in report.diagnostics] == ["redundancy/shared-raises"]
 
 
-def test_named_tuples_keep_the_error_analysis(tmp_path: Path) -> None:
+def test_repairs_keep_the_error_analysis(tmp_path: Path) -> None:
     source = """
         _ERRORS = (errors.MISSING, errors.TAKEN)
         @router.get("/a", raises=RAISES)
-        @mcp.tool(raises=RAISES)
+        @mcp.tool(REPEAT)
         async def a() -> int:
             raise errors.Missing
         @router.get("/b", raises=RAISES)
@@ -166,15 +200,20 @@ def test_named_tuples_keep_the_error_analysis(tmp_path: Path) -> None:
         async def d() -> int:
             raise errors.Missing
     """
-    written = source.replace("RAISES", "[errors.MISSING, errors.TAKEN]")
+    written = source.replace("REPEAT", "raises=RAISES").replace(
+        "RAISES", "[errors.MISSING, errors.TAKEN]"
+    )
     assert set(_messages(tmp_path, written)) == {
-        "redundancy/transport-raises:12",
+        "redundancy/transport-raises:11",
         "redundancy/raises-group:12",
     }
     expected = _diagnostics(tmp_path)
     assert {code for _, _, code, _ in expected} == {"CAN001", "CAN002", "CAN004"}
-    assert _messages(tmp_path, source.replace("RAISES", "_ERRORS")) == {}
-    assert _diagnostics(tmp_path) == expected
+    repaired = source.replace("REPEAT", "").replace("RAISES", "_ERRORS")
+    assert _messages(tmp_path, repaired) == {}
+    unused = ("router.a", "mcp", "CAN004")
+    assert _diagnostics(tmp_path) == [item for item in expected if item[:3] != unused]
+    assert unused in {item[:3] for item in expected}
 
 
 def _diagnostics(root: Path) -> list[tuple[str, str, str, str]]:

@@ -4,6 +4,17 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ## Unreleased
 
+### Fixed
+
+- `check errors` analyzes `store: Inject[Store]` as `Disk` when
+  `provide(Disk, provides=Store)` is its only binding. It no longer reports errors of
+  other subclasses. Remove errors you declared in `raises=` only for those.
+- `check errors` reads the binding of a provider method that yields its value and returns
+  `AsyncIterable[Store]` or `Iterable[Store]`. Declare newly reported failures in
+  `raises=`.
+
+## 0.57.0 - 2027-01-02
+
 ### Breaking changes
 
 Structure checks now apply `injection/manual-service-construction` and
@@ -127,8 +138,9 @@ annotate receivers and class registries, and call functions from a registry dire
 `check errors` now follows overrides in subclasses when the receiver is typed as the
 base class, and resolves fields assigned as a tuple, `ContextVar[T].get()`, `type[T]`
 annotations and type parameters that a subclass supplies, as in
-`class DiskCache(Cache[Disk])`. Declare newly reported failures in `raises=` and remove
-reviews that are now stale.
+`class DiskCache(Cache[Disk])`. Objects you construct, as in `disk = Disk()`, keep their
+exact class. Declare newly reported failures in `raises=` and remove reviews that are now
+stale.
 
 `settings export` now comments out optional variables.
 Export your template again. If you copy it to `.env`, uncomment the variables you want to
@@ -212,6 +224,29 @@ without using it stay valid.
 | Replace | With |
 | --- | --- |
 | `def settings(self) -> LeaseSettings` | `def settings(self) -> AnyOf[EnvironmentLeaseSettings, LeaseSettings]` |
+
+An MCP operation on a handler that is also an HTTP or SSE route takes the errors written
+in the route's `raises=`. A tool that left them out now answers with the declared
+error instead of `internal_error`. It keeps its own `requires=` and does not take
+errors from the route's gates. `inspect_app()` lists these errors with the origin `route`.
+
+```python
+@router.post("/jobs", raises=[errors.INVALID, errors.MISSING])
+@mcp.tool()
+async def create(job: NewJob) -> Job: ...
+```
+
+`redundancy/transport-raises` reports each error that an MCP operation repeats from
+its route, also behind a shared tuple. Remove it from `@mcp.tool`.
+
+`routing/prefer-decorator` warns about handlers registered by a call on a Canon
+router. `routing` and `ALL` select it. Put the decorator above the handler.
+
+| Replace | With |
+| --- | --- |
+| `router.post("/jobs")(create)` | `@router.post("/jobs")` above `create` |
+| `mcp.tool()(create)` | `@mcp.tool()` above `create` |
+| `router.add_api_route("/jobs", create)` | `@router.get("/jobs")` above `create` |
 
 ### Added
 

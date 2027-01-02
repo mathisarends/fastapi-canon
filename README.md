@@ -18,7 +18,7 @@ dependencies, imports across feature boundaries and outdated clients in CI.
 [Changelog](https://github.com/mathisarends/fastapi-canon/blob/main/CHANGELOG.md)
 
 ```console
-uv add "fastapi-canon[server]~=0.56.0"
+uv add "fastapi-canon[server]~=0.57.0"
 uv add --dev "fastapi-canon[codegen]"
 ```
 

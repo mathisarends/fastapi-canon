@@ -1687,6 +1687,7 @@ def second(): shared()
         dependency_transport: str | None = None,
         *,
         type_arguments: tuple[str, ...] = (),
+        exact: bool = False,
     ) -> SymbolEnvironment:
         calls.append(function.name)
         return original(
@@ -1695,6 +1696,7 @@ def second(): shared()
             receiver,
             dependency_transport,
             type_arguments=type_arguments,
+            exact=exact,
         )
 
     monkeypatch.setattr(SourceIndex, "environment", counted)

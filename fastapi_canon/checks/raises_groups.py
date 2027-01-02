@@ -1,5 +1,5 @@
 import ast
-from collections.abc import Iterator, Sequence
+from collections.abc import Iterator, Mapping, Sequence
 from typing import NamedTuple
 
 from .inventory import Module, Problem
@@ -21,12 +21,42 @@ class _WrittenRaises(NamedTuple):
 
 
 def check_raises_groups(declared: Sequence[RouterRaises]) -> Iterator[Problem]:
+    routes = _route_raises(declared)
     written: list[_WrittenRaises] = []
     for item in declared:
-        raises = list(_written(item))
+        yield from _repeated_routes(item, routes)
+        raises = list(_written(item, routes))
         yield from _repeated_groups(raises)
         written.extend(raises)
     yield from _repeated_transports(written)
+
+
+def _route_raises(
+    declared: Sequence[RouterRaises],
+) -> dict[FunctionNode, frozenset[str]]:
+    routes: dict[FunctionNode, frozenset[str]] = {}
+    for item in declared:
+        for module, handler, call, binding in item.routes.operations:
+            if handler is not None and binding.method in HTTP_ROUTE_METHODS:
+                names = frozenset(references(module, call, "raises")) - {""}
+                routes[handler] = routes.get(handler, frozenset()) | names
+    return routes
+
+
+def _repeated_routes(
+    declared: RouterRaises, routes: Mapping[FunctionNode, frozenset[str]]
+) -> Iterator[Problem]:
+    for module, handler, call, binding in declared.routes.operations:
+        if handler is None or binding.method not in MCP_METHODS:
+            continue
+        names = frozenset(references(module, call, "raises"))
+        if repeated := sorted(names & routes.get(handler, frozenset())):
+            yield module.problem(
+                "redundancy/transport-raises",
+                call.lineno,
+                f"@{ast.unparse(call.func)} takes {', '.join(repeated)} from the "
+                f"route of {handler.name}. Drop the repeat.",
+            )
 
 
 def _repeated_groups(written: Sequence[_WrittenRaises]) -> Iterator[Problem]:
@@ -60,16 +90,21 @@ def _repeated_transports(written: Sequence[_WrittenRaises]) -> Iterator[Problem]
             )
 
 
-def _written(declared: RouterRaises) -> Iterator[_WrittenRaises]:
+def _written(
+    declared: RouterRaises, routes: Mapping[FunctionNode, frozenset[str]]
+) -> Iterator[_WrittenRaises]:
     for module, handler, call, binding in declared.routes.operations:
         raises = keyword_value(call, "raises")
         if handler is None or not isinstance(raises, ast.List | ast.Tuple):
             continue
+        inherited = declared.router
+        if binding.method in MCP_METHODS:
+            inherited |= routes.get(handler, frozenset())
         entries = [
-            item for item in raises.elts if module.resolve(item) not in declared.router
+            item for item in raises.elts if module.resolve(item) not in inherited
         ]
         names = frozenset(references(module, call, "raises"))
-        repeated = names - declared.router
+        repeated = names - inherited
         if "" not in names and min(len(entries), len(repeated)) > 1:
             text = ", ".join(map(ast.unparse, entries))
             yield _WrittenRaises(module, handler, _transport(binding), repeated, text)
