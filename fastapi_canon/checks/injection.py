@@ -23,14 +23,20 @@ def check_injection(module: Module, handler: FunctionNode) -> Iterator[Problem]:
             "fastapi.params.Depends",
         }:
             continue
-        if value.args and _service(module, value.args[0]):
+        if value.args and _class_named(module, value.args[0], "Repository"):
+            yield _direct_repository(module, value.args[0])
+        elif value.args and _class_named(module, value.args[0], "Service"):
             yield module.problem(
                 "injection/prefer-inject",
                 value.lineno,
                 f"Inject the service into {name}.",
             )
     for node in executed_nodes(handler.body):
-        if isinstance(node, ast.Call) and _service(module, node.func):
+        if not isinstance(node, ast.Call):
+            continue
+        if _class_named(module, node.func, "Repository"):
+            yield _direct_repository(module, node.func)
+        elif _class_named(module, node.func, "Service"):
             yield module.problem(
                 "injection/manual-service-construction",
                 node.lineno,
@@ -38,11 +44,19 @@ def check_injection(module: Module, handler: FunctionNode) -> Iterator[Problem]:
             )
 
 
-def _service(module: Module, node: ast.expr) -> bool:
+def _direct_repository(module: Module, node: ast.expr) -> Problem:
+    return module.problem(
+        "injection/direct-repository-access",
+        node.lineno,
+        f"Move {ast.unparse(node)} access into an application service.",
+    )
+
+
+def _class_named(module: Module, node: ast.expr, suffix: str) -> bool:
     target = module.resolve(node)
     definition = module.source.definitions.get(target)
     return (
-        target.endswith("Service")
+        target.endswith(suffix)
         and definition is not None
         and isinstance(definition.node, ast.ClassDef)
     )
