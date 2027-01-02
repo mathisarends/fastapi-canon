@@ -28,7 +28,7 @@ outside `features/` and `platform/`.
   `application`. Bind the `Settings` subclass from `infrastructure` with
   `-> AnyOf[EnvironmentSettings, Environment]` and inject `Environment`.
 - Import shared error mappings in the feature's `presentation/errors.py`, as in
-  `from app.platform.web.presentation import CONFLICT`, and use `errors.CONFLICT`.
+  `from app.platform.api.presentation import CONFLICT`, and use `errors.CONFLICT`.
 
 Keep business rules and services in plain Python. Bind their dependencies
 in a Dishka provider. `Application` builds one container for the app. Serve it with

@@ -56,7 +56,6 @@ overrides:
     rules:
       modeling/prefer-project-base-class:
         bases:
-          pydantic.BaseModel: app.platform.web.presentation.schemas.Schema
           sqlmodel.SQLModel: app.platform.database.infrastructure.models.DatabaseModel
   - match: fastapi_canon.codegen
     rules:
