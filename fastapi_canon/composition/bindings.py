@@ -20,8 +20,10 @@ from fastapi_canon.diagnostics import (
     CompositionInfo,
     qualified_name,
 )
+from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.base import EXTERNAL_CONTAINER, CheckLog
 from fastapi_canon.integrations.dishka import dependency_available
+from fastapi_canon.references import FieldRef
 from fastapi_canon.routing import (
     injected_resolver_dependency,
     route_provenance,
@@ -30,8 +32,9 @@ from fastapi_canon.routing import (
 from fastapi_canon.routing.injected_route import InjectedRoute, endpoint_dependencies
 from fastapi_canon.traversal import route_node
 
+from .environment import validate_references
 from .lifespans import FeatureLifespan, read_signature
-from .middleware import middleware_dependencies
+from .middleware import middleware_dependencies, middleware_references
 from .operations import APPLICATION, HttpRoute, http_routes
 from .scopes import background_dependency_available
 
@@ -184,7 +187,8 @@ def check_middleware_dependencies(
 ) -> None:
     for declared in middleware:
         dependencies = middleware_dependencies(declared)
-        if not dependencies:
+        references = middleware_references(declared)
+        if not dependencies and not references:
             continue
         owner = qualified_name(declared.cls)
         name = f"providers.middleware:{owner}"
@@ -216,7 +220,14 @@ def check_middleware_dependencies(
                     locations=(owner, qualified),
                 )
             )
-        log.record(CheckResult(name, "failed" if missing else "passed"))
+        unavailable = [
+            _unavailable_reference(argument, error, owner)
+            for argument, field in references
+            if (error := _reference_error(container, field)) is not None
+        ]
+        for issue in unavailable:
+            log.report(issue)
+        log.record(CheckResult(name, "failed" if missing or unavailable else "passed"))
 
 
 def uses_external_container(app: FastAPI, container: AsyncContainer | None) -> bool:
@@ -242,6 +253,23 @@ def nested_injections(root: DependencyNode | None) -> tuple[DependencyKey, ...]:
             keys.append(DependencyKey(service, DEFAULT_COMPONENT))
         pending.extend(current.children)
     return tuple(dict.fromkeys(keys))
+
+
+def _reference_error(container: AsyncContainer | None, field: FieldRef) -> str | None:
+    try:
+        validate_references(container, (field,))
+    except FeatureConfigurationError as error:
+        return str(error)
+    return None
+
+
+def _unavailable_reference(argument: str, error: str, owner: str) -> CheckIssue:
+    return CheckIssue(
+        "canon.providers.E007",
+        f"{argument}: {error}",
+        "Provide the settings class with a synchronous APP provider.",
+        locations=(owner,),
+    )
 
 
 def _unbound_lifespan(lifespan: FeatureLifespan, dependency: object) -> CheckIssue:
