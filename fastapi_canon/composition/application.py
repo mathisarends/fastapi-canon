@@ -3,12 +3,14 @@ from __future__ import annotations
 from collections.abc import Callable, Sequence
 from contextlib import AbstractAsyncContextManager
 from dataclasses import dataclass, replace
+from functools import wraps
 
 from dishka import AsyncContainer
 from fastapi import APIRouter, FastAPI
 from starlette.middleware import Middleware
 
 from fastapi_canon.diagnostics import CheckReport
+from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.base import Integration
 from fastapi_canon.routing import Requirements
 
@@ -52,11 +54,36 @@ from .settings import (
 )
 
 _NOT_DERIVED = Derivation()
+_SERVICE_ADVICE = "Use name=, version= and environment=."
+_REMOVED_ARGUMENTS = {
+    "service": _SERVICE_ADVICE,
+    "outer_middleware": "Move its entries to the front of middleware=.",
+}
+
+
+def _reject_removed_arguments[**P](init: Callable[P, None]) -> Callable[P, None]:
+    @wraps(init)
+    def checked(*args: P.args, **kwargs: P.kwargs) -> None:
+        removed = [
+            f"Application no longer takes {name}=. {advice}"
+            for name, advice in _REMOVED_ARGUMENTS.items()
+            if name in kwargs
+        ]
+        if len(args) > 1:
+            removed.insert(
+                0, f"Application takes only keyword arguments. {_SERVICE_ADVICE}"
+            )
+        if removed:
+            raise FeatureConfigurationError("\n".join(removed))
+        init(*args, **kwargs)
+
+    return checked
 
 
 @dataclass(frozen=True, slots=True, init=False)
 class Application(CompositionConfig):
     # smelt: ignore[complexity/excess-constructor-parameters] -- keep application options explicit
+    @_reject_removed_arguments
     def __init__(
         self,
         *,

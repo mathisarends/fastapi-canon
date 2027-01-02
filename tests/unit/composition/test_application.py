@@ -121,10 +121,16 @@ def test_build_describes_the_app_it_creates(
     assert (app.title, app.version) == expected
 
 
-def test_application_rejects_a_positional_name() -> None:
+def test_application_names_the_replacement_of_each_removed_argument() -> None:
     create: Any = Application
-    with pytest.raises(TypeError, match="positional argument"):
-        create("shop")
+    with pytest.raises(FeatureConfigurationError) as raised:
+        create("shop", outer_middleware=[])
+    assert str(raised.value) == (
+        "Application takes only keyword arguments. "
+        "Use name=, version= and environment=.\n"
+        "Application no longer takes outer_middleware=. "
+        "Move its entries to the front of middleware=."
+    )
 
 
 @pytest.mark.parametrize("field", ["version", "environment"])

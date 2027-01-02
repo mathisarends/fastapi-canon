@@ -46,7 +46,7 @@ inspect JSON. `inspect` prints `gates: public` for them.
 
 Configure `Settings` in the class
 body. Class keywords such as `class AppSettings(Settings, env_file=".env")` now raise
-`TypeError`. Write `model_config = SettingsConfigDict(env_file=".env")` instead.
+`ConfigurationError`. Write `model_config = SettingsConfigDict(env_file=".env")` instead.
 
 An included router adds its namespace to the parent's, as it does with
 the prefix. Below `Router(namespace="tasks", include=[admin])`,
@@ -219,6 +219,8 @@ types with Dishka's `AnyOf` and supply the values before startup.
 
 ### Fixed
 
+- CLI commands name the replacement when an application still passes a removed
+  `Application` argument or `Settings` class keyword.
 - `routing/pydantic-return-model` names the type it cannot resolve instead of asking
   for a Pydantic model, and suggests `status_code=204` for handlers that return `None`.
 - `check errors` accepts `requires=public`, so applications with public routes can pass

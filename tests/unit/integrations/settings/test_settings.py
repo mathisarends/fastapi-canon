@@ -5,6 +5,7 @@ import pytest
 from pydantic import BaseModel, SecretBytes, SecretStr, ValidationError
 from pydantic_settings import SettingsConfigDict
 
+from fastapi_canon.errors import ConfigurationError
 from fastapi_canon.integrations.logging import Redaction
 from fastapi_canon.integrations.settings import Settings
 
@@ -54,7 +55,8 @@ def test_inherited_settings_register_only_wrapped_environment_values(
 def test_class_keywords_cannot_set_model_config(base: type[Settings]) -> None:
     options = {"extra": "ignore", "env_file": ".env"}
     with pytest.raises(
-        TypeError, match=r"Hue: .*SettingsConfigDict\(env_file=\.\.\., extra=\.\.\.\)"
+        ConfigurationError,
+        match=r"Hue: .*SettingsConfigDict\(env_file=\.\.\., extra=\.\.\.\)",
     ):
         new_class("Hue", (base,), options)
 

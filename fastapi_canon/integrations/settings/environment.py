@@ -2,7 +2,7 @@ from typing import TYPE_CHECKING, ClassVar, Self
 
 from pydantic import model_validator
 
-from fastapi_canon.errors import MissingDependencyError
+from fastapi_canon.errors import ConfigurationError, MissingDependencyError
 from fastapi_canon.logging.literals import register_secrets
 
 try:
@@ -32,7 +32,7 @@ else:
         ) -> type:
             if config := options.keys() & SettingsConfigDict.__optional_keys__:
                 arguments = ", ".join(f"{key}=..." for key in sorted(config))
-                raise TypeError(
+                raise ConfigurationError(
                     f"{name}: set model_config = SettingsConfigDict({arguments}) "
                     "in the class body instead of class keywords"
                 )
