@@ -10,6 +10,7 @@ from .operations import (
     MCP_METHODS,
     BoundOperation,
     bound_operations,
+    entry_points,
     references,
     router_binding,
 )
@@ -51,6 +52,8 @@ def check_handlers(module: Module) -> Iterator[Problem]:
                 )
     yield from check_providers(module)
     yield from _registrations(module)
+    for handler in entry_points(module):
+        yield from check_injection(module, handler)
     for operation in module.reuse(bound_operations):
         yield from _operation(module, operation)
 
@@ -122,7 +125,6 @@ def _operation(module: Module, operation: BoundOperation) -> Iterator[Problem]:
     if handler is None:
         return
     yield from check_annotations(module, handler)
-    yield from check_injection(module, handler)
     yield from check_dependencies(module, decorator)
     yield from _exceptions(module, handler, decorator, router=router)
     if method not in HTTP_ROUTE_METHODS:

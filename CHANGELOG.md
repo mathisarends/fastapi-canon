@@ -17,6 +17,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 
 ### Breaking changes
 
+Structure checks now apply `injection/manual-service-construction` and
+`injection/prefer-inject` to gates and background handlers too. If these
+rules are enabled, register services with a provider and receive them
+through `Inject[T]` in those handlers.
+
 Pass the service identity to `Application` as keywords. Both
 `version=` and `environment=` need a `name=`. `Worker` still takes a name or a `Service`.
 

@@ -12,6 +12,35 @@ from fastapi_canon.checks.source import SourceIndex
 from fastapi_canon.checks.structure import Report, analyze_structure
 
 _FEATURE = "from fastapi_canon import Feature\nfeature = Feature(name='jobs')\n"
+_ENTRY_POINTS = (
+    "router.get('/')",
+    "router.sse.get('/')",
+    "router.socket('/')",
+    "router.ws.method()",
+    "router.ws.stream()",
+    "router.webrtc('/')",
+    "mcp.tool()",
+    "mcp.prompt()",
+    "mcp.resource('jobs://all')",
+    "background.on(Created)",
+    "background.consume(source)",
+    "background.listener()",
+    "background.every(seconds=60)",
+    "gate()",
+    "authenticated()",
+    "permission()",
+)
+_HANDLERS = """
+from fastapi_canon import Router, Inject, Scoped, authenticated, gate, permission
+from .jobs import workers as background
+from ..application.service import JobService
+
+router = Router()
+mcp = router.mcp
+"""
+_WORKERS = (
+    "from fastapi_canon import Background as Group\nworkers = Group(source=source)"
+)
 
 
 def _scan(root: Path, files: dict[str, str], *rules: str) -> Report:
@@ -21,6 +50,44 @@ def _scan(root: Path, files: dict[str, str], *rules: str) -> Report:
         path.write_text(dedent(body), encoding="utf-8")
     policy = Policy((root,))
     return analyze_structure(policy, policy.enabled(rules or ("ALL",)), root)
+
+
+@pytest.mark.parametrize("decorator", _ENTRY_POINTS)
+def test_injection_checks_cover_canon_entry_points(
+    tmp_path: Path, decorator: str
+) -> None:
+    files = {
+        "presentation/jobs.py": _WORKERS,
+        "application/service.py": "class JobService: pass",
+        "presentation/router.py": _HANDLERS
+        + f"""
+@{decorator}
+async def handle():
+    JobService()
+""",
+    }
+    report = _scan(tmp_path, files, "injection", "routing/missing-return-annotation")
+    codes = [item.code for item in report.diagnostics]
+    assert codes.count("injection/manual-service-construction") == 1
+    assert ("routing/missing-return-annotation" in codes) == decorator.startswith(
+        ("router.", "mcp.")
+    )
+
+
+def test_unrelated_decorators_do_not_create_canon_handlers(tmp_path: Path) -> None:
+    files = {
+        "presentation/router.py": """
+            from external import gate, Background
+            background = Background()
+            class JobService: pass
+            @gate()
+            @background.on(Job)
+            @background.every(seconds=2)
+            def work():
+                JobService()
+        """,
+    }
+    assert _scan(tmp_path, files, "injection").diagnostics == ()
 
 
 def test_all_uses_each_rules_default_severity(tmp_path: Path) -> None:
