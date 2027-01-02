@@ -144,6 +144,7 @@ class RouteProvenance:
     endpoint: Callable[..., object]
     error_registry: ErrorRegistry | None
     empty_response_status: int | None
+    raises: tuple[AnyError, ...] = ()
 
 
 def route_provenance(value: object) -> RouteProvenance | None:
@@ -295,7 +296,7 @@ class HttpRouter(APIRouter):
     ) -> Callable[[CallableT], CallableT]:
         _declare_idempotence(kwargs, idempotent=idempotent)
         _declare_body_limit(kwargs)
-        local_raises = normalize_raises(raises, parameter="raises")
+        written = local_raises = normalize_raises(raises, parameter="raises")
         gates = gate_requirements(requires, path=self.prefix + path)
         steps = access_steps(
             (*self.gate_steps, *gate_steps(requires)),
@@ -371,6 +372,7 @@ class HttpRouter(APIRouter):
                     endpoint,
                     self.error_registry,
                     empty_response_status=empty_response_status,
+                    raises=written,
                 ),
             }
             return super(HttpRouter, self).api_route(
@@ -690,6 +692,7 @@ class _RouteMetadata(dict[str, Any]):
         registry: ErrorRegistry | None,
         *,
         empty_response_status: int | None,
+        raises: tuple[AnyError, ...],
     ) -> None:
         super().__init__(values)
         dependency_ids = {int(key): value for key, value in dependencies.items()}
@@ -699,6 +702,7 @@ class _RouteMetadata(dict[str, Any]):
             getattr(endpoint, "__canon_declared_endpoint__", endpoint),
             registry,
             empty_response_status,
+            raises,
         )
 
 
