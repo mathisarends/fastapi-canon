@@ -2,7 +2,13 @@ import ast
 from collections.abc import Iterator, Sequence
 
 from .inventory import Module, Problem
-from .operations import Operation, RouterOperations, references, router_operations
+from .operations import (
+    MCP_METHODS,
+    Operation,
+    RouterOperations,
+    references,
+    router_operations,
+)
 from .raises_groups import RouterRaises, check_raises_groups
 from .syntax import HTTP_ROUTE_METHODS, keyword_value
 
@@ -32,10 +38,19 @@ def check_routers(modules: Sequence[Module]) -> Iterator[Problem]:
 
 
 def _shared_raises(routes: RouterOperations) -> frozenset[str]:
+    routed = {
+        operation.handler
+        for operation in routes.operations
+        if operation.handler and operation.binding.method in HTTP_ROUTE_METHODS
+    }
     declared = [
         frozenset(references(operation.module, operation.call, "raises"))
         for operation in routes.operations
         if operation.binding.method != "websocket"
+        and (
+            operation.binding.method not in MCP_METHODS
+            or operation.handler not in routed
+        )
     ]
     if len(declared) < 2 or not _movable(routes):
         return frozenset()

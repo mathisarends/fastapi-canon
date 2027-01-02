@@ -267,6 +267,12 @@ _RULES = (
         severity=Threshold.WARNING,
     ),
     Rule(
+        "routing/prefer-decorator",
+        "router.post('/jobs')(create) or router.add_api_route('/jobs', create)",
+        "Put @router.post('/jobs') above the handler.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
         "routing/missing-parameter-annotation",
         "@router.get('/{job_id}')\nasync def get(job_id) -> Job: ...",
         "Give each handler parameter a concrete type, e.g. job_id: int.",
@@ -376,10 +382,11 @@ _RULES = (
     ),
     Rule(
         "redundancy/transport-raises",
-        "the same raises=[errors.INVALID, errors.MISSING] on @router.post and "
-        "@mcp.tool of one handler",
-        "Bind _CREATE_ERRORS = (errors.INVALID, errors.MISSING) and use "
-        "raises=_CREATE_ERRORS on both.",
+        "the same raises=[errors.INVALID, errors.MISSING] on two transports of "
+        "one handler",
+        "Drop the errors from @mcp.tool, which takes them from the route. For "
+        "other transports bind _CREATE_ERRORS = (errors.INVALID, errors.MISSING) "
+        "and use raises=_CREATE_ERRORS on both.",
     ),
     Rule(
         "redundancy/raises-group",

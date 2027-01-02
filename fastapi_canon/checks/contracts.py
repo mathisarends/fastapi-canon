@@ -216,6 +216,16 @@ def _declared(node: ast.Call, name: str) -> ast.expr | None:
     return value
 
 
+def _route(node: ast.expr) -> ast.Call | None:
+    if (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in HTTP_ROUTE_METHODS
+    ):
+        return node
+    return None
+
+
 def _handler_transport(attribute: str) -> str:
     if attribute == "webrtc":
         return "webrtc"
@@ -258,6 +268,7 @@ class CheckContracts:
     def __init__(self, source: SourceIndex, *, reviewed: Sequence[Review] = ()) -> None:
         self.source = source
         self._catalog_cache: dict[str, str] | None = None
+        self._routes_cache: dict[str, list[tuple[str, ast.Call]]] | None = None
         self._reviews = tuple(dict.fromkeys(reviewed))
         watched: dict[str, set[str]] = {}
         for review in self._reviews:
@@ -594,8 +605,44 @@ class CheckContracts:
             layers=routers,
             module=declaration.module,
             admission=routers,
+            inherited=self._route_errors(operation, declaration.function),
             iterated=True,
         )
+
+    def _route_errors(
+        self, operation: _CheckOperation, function: SourceDefinition
+    ) -> dict[str, str]:
+        routes = [
+            (function.module, route)
+            for route in map(_route, function.node.decorator_list)
+            if route is not None
+        ]
+        registered = self._registered_routes().get(function.name, ())
+        self.source.record_usage(frozenset(module for module, _ in registered))
+        errors: dict[str, str] = {}
+        for module, route in (*routes, *registered):
+            self._expanded(route, operation)
+            raises = keyword_value(route, "raises")
+            errors.update(self._errors(raises, module, operation))
+        return errors
+
+    def _registered_routes(self) -> dict[str, list[tuple[str, ast.Call]]]:
+        if self._routes_cache is not None:
+            return self._routes_cache
+        touched = set(self.source.touched)
+        routes: dict[str, list[tuple[str, ast.Call]]] = {}
+        for module, declaration, handler, enclosing in self.source.call_registrations:
+            route = _route(declaration)
+            if route is None or handler is None or enclosing is not None:
+                continue
+            function = self.source.definition(
+                self.source.resolve(handler, module) or ""
+            )
+            if function is not None:
+                routes.setdefault(function.name, []).append((module, route))
+        self.source.reset_usage(touched)
+        self._routes_cache = routes
+        return routes
 
     def _operations_router(
         self, owner: ast.expr, module: str, operations: str | None

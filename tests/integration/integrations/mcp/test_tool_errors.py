@@ -180,6 +180,62 @@ async def test_tool_error_replaces_the_router_error_for_its_exception() -> None:
     assert json.loads(text)["code"] == "market_data_unavailable"
 
 
+def route_above_tool(tools: Router, routes: Router) -> None:
+    @routes.post("/symbols", raises=[symbol_rejected])
+    @tools.mcp.tool()
+    async def add() -> str:
+        raise SymbolRejected("ACME")
+
+
+def tool_above_route(tools: Router, routes: Router) -> None:
+    @tools.mcp.tool()
+    @routes.post("/symbols", raises=[symbol_rejected])
+    async def add() -> str:
+        raise SymbolRejected("ACME")
+
+
+def tool_on_event_stream(tools: Router, routes: Router) -> None:
+    @routes.sse.get("/symbols", raises=[symbol_rejected])
+    @tools.mcp.tool()
+    async def add() -> AsyncGenerator[str, None]:
+        yield "first"
+        raise SymbolRejected("ACME")
+
+
+@pytest.mark.parametrize(
+    "declare", [route_above_tool, tool_above_route, tool_on_event_stream]
+)
+@pytest.mark.parametrize("shared", [True, False], ids=["same-router", "other-router"])
+async def test_tool_takes_the_errors_written_on_a_route_of_its_handler(
+    declare: Callable[[Router, Router], None], shared: bool
+) -> None:
+    tools = Router(namespace="portfolio")
+    routes = tools if shared else Router()
+    declare(tools, routes)
+    source = tools if shared else Router(include=[tools, routes])
+
+    is_error, text = await call(masked(source))
+
+    assert is_error
+    assert json.loads(text) == REJECTED
+
+
+async def test_tool_error_replaces_the_route_error_for_its_exception() -> None:
+    unavailable = Error(
+        error=SymbolRejected, status=503, code="market_data_unavailable"
+    )
+    router = Router(namespace="portfolio")
+
+    @router.post("/symbols", raises=[symbol_rejected])
+    @router.mcp.tool(raises=[unavailable])
+    async def add() -> str:
+        raise SymbolRejected("ACME")
+
+    _, text = await call(masked(router))
+
+    assert json.loads(text)["code"] == "market_data_unavailable"
+
+
 async def test_most_specific_declared_exception_wins() -> None:
     delisted = Error(error=SymbolDelisted, status=410, code="symbol_delisted")
     router = adding(SymbolDelisted("ACME"), raises=(symbol_rejected, delisted))
