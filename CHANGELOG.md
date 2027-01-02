@@ -193,10 +193,12 @@ types with Dishka's `AnyOf` and supply the values before startup.
   under `[checks.structure]`.
 - `settings export` keeps one dotenv template for your API and workers up to date. Run it
   without arguments to replace the configured file. In CI, `--check` exits 1 on drift and
-  `--diff` shows it. Targets default to `app` and `workers`.
+  `--diff` shows it. `targets` defaults to `app` and `workers`. Each target names an
+  `Application`, a `Worker` or a FastAPI app built from one.
 
   ```toml
   [settings]
+  targets = ["app:application", "app:worker"]
   output = ".env.example"
   ```
 - TypeScript app SDKs export `ProblemCode` and `IssueCode` as values and types. Use
