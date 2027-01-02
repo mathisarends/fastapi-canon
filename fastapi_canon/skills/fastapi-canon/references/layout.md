@@ -28,7 +28,7 @@ outside `features/` and `platform/`.
   `application`. Bind the `Settings` subclass from `infrastructure` with
   `-> AnyOf[EnvironmentSettings, Environment]` and inject `Environment`.
 - Import shared error mappings in the feature's `presentation/errors.py`, as in
-  `from app.platform.web.presentation import CONFLICT`, and use `errors.CONFLICT`.
+  `from app.platform.api.presentation import CONFLICT`, and use `errors.CONFLICT`.
 
 Keep business rules and services in plain Python. Bind their dependencies
 in a Dishka provider. `Application` builds one container for the app. Serve it with
@@ -43,8 +43,9 @@ app = Application(features=[projects], prefix="/api")
   so the error checker can follow calls.
 - Declare `raises=` and `integrations=[Instrumentation(ProjectService)]` on `Feature`.
   Set `background=` and `integrations=[Logging(), Telemetry()]` on `Application`.
-- Pass settings to integrations with `ref(AppSettings)`, as in
-  `Logging(level=settings.log_level)` and `Database(url=settings.database_url)`.
+- Pass settings to integrations and middleware with `ref(AppSettings)`, as in
+  `Logging(level=settings.log_level)` and
+  `Middleware(CORSMiddleware, allow_origins=[settings.frontend_url])`.
   Never construct settings in the module or factory.
 - Import `Logging` from `fastapi_canon.integrations.logging` and `Telemetry` and
   `Instrumentation` from `fastapi_canon.integrations.opentelemetry`.

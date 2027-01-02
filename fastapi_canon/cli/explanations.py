@@ -587,7 +587,8 @@ _EXPLANATIONS = {
     "canon.providers.E007": _Explanation(
         (
             "A composition middleware injects a service that the prepared container "
-            "cannot supply at APP scope, or also receives that argument explicitly."
+            "cannot supply at APP scope, or also receives that argument explicitly. "
+            "The same applies to settings that an argument reads with ref()."
         ),
         (
             "A middleware accepts routes: Inject[OwnerRoutes], while OwnerRoutes is "
@@ -595,7 +596,8 @@ _EXPLANATIONS = {
         ),
         (
             "Register the service at APP scope or use Inject[Scoped[T]] with "
-            ".open(). Do not pass an injected parameter to Middleware(...)."
+            ".open(). Do not pass an injected parameter to Middleware(...). Provide "
+            "referenced settings with a cached synchronous APP provider."
         ),
         _COMPOSITION,
     ),
