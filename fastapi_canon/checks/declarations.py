@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import ast
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import NamedTuple, Self
 
 
@@ -17,6 +17,16 @@ class SymbolValue:
     awaits: SymbolValue | None = None
     item: SymbolValue | None = None
     subclassed: bool = False
+    exact: bool = False
+
+    def widened(self) -> SymbolValue:
+        return replace(self, exact=False) if self.exact else self
+
+    def declared_as(self, declared: SymbolValue) -> SymbolValue:
+        known = self.exact and self.instance and declared.instance
+        if known and self.name == declared.name:
+            return replace(declared, exact=True)
+        return declared
 
 
 class Dependency(NamedTuple):

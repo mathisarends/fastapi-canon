@@ -25,6 +25,7 @@ from .syntax import (
     exit_suppression,
     exits,
     extended_names,
+    global_names,
     has_two_arguments,
     is_dotted,
     is_generator,
@@ -35,6 +36,7 @@ from .syntax import (
     own_nodes,
     pattern_names,
     possible_values,
+    reassigned_names,
     returns_receiver,
     stores,
     subscript_items,
@@ -136,6 +138,7 @@ class ContractAnalyzer:
         self._pending: list[set[str]] = []
         self._declarations: dict[int, dict[str, ast.expr]] = {}
         self._extended: dict[int, Set[str]] = {}
+        self._reassigned: dict[int, Set[str]] = {}
         self._closures: dict[str, SymbolEnvironment] = {}
         self._captured: list[dict[str, SymbolEnvironment]] = []
         self._jumps: list[list[SymbolEnvironment]] = []
@@ -164,11 +167,8 @@ class ContractAnalyzer:
         type_arguments: tuple[str, ...] = (),
         dependency_transport: str | None = None,
         callables: _Callables = (),
+        exact: bool = False,
     ) -> ExceptionFlow:
-        if function.name in stack:
-            if self._pending:
-                self._pending[-1].add(function.name)
-            return ExceptionFlow(self._partial.get(function.name, ()))
         summary_key = _SummaryKey(
             function.name,
             iterated,
@@ -176,7 +176,17 @@ class ContractAnalyzer:
             type_arguments,
             dependency_transport,
             callables,
+            exact and receiver is not None and bool(self.source.subclasses(receiver)),
+            frozenset(
+                name
+                for name, value in self._closures.get(function.name, {}).items()
+                if value.exact and value.instance
+            ),
         )
+        if summary_key.frame in stack:
+            if self._pending:
+                self._pending[-1].add(summary_key.frame)
+            return ExceptionFlow(self._partial.get(summary_key.frame, ()))
         summary = self._summaries.get(summary_key) or self._recalled(summary_key)
         if summary is not None:
             self.source.record_usage(summary.inputs)
@@ -231,12 +241,10 @@ class ContractAnalyzer:
                 )
             case ast.Lambda():
                 return ExceptionFlow()
-            case ast.GeneratorExp() if not iterated:
-                deferred = self._comprehension(node, function, env, stack=stack)
-                deferred.defer()
-                return deferred
             case ast.ListComp() | ast.SetComp() | ast.DictComp() | ast.GeneratorExp():
-                return self._comprehension(node, function, env, stack=stack)
+                return self._comprehended(
+                    node, function, env, stack=stack, iterated=iterated
+                )
             case ast.Call():
                 return self._invocation(
                     node, function, env, stack=stack, awaited=awaited, iterated=iterated
@@ -246,7 +254,9 @@ class ContractAnalyzer:
             if isinstance(child, ast.expr):
                 flow.extend(self.expression(child, function, env, stack=stack))
         if isinstance(node, ast.NamedExpr):
-            env[node.target.id] = self.source.infer(node.value, function.module, env)
+            value = self.source.infer(node.value, function.module, env)
+            known = env.get(node.target.id, value)
+            env[node.target.id] = value if known == value else value.widened()
         if isinstance(node, ast.Attribute):
             flow.extend(self._property(node, function, env, stack=stack))
         return flow
@@ -322,19 +332,19 @@ class ContractAnalyzer:
         for _ in range(_FIXED_POINT_LIMIT):
             self._pending.append(set())
             flow = self._analyze_function(function, stack, key)
-            previous = self._partial.get(function.name, ())
+            previous = self._partial.get(key.frame, ())
             flow.add_escapes(previous)
             flow.deduplicate(self._signature)
             pending = self._pending.pop()
-            recursive = function.name in pending
-            pending.discard(function.name)
+            recursive = key.frame in pending
+            pending.discard(key.frame)
             known = {self._signature(item) for item in previous}
             if (
                 not recursive
                 or {self._signature(item) for item in flow.escapes} <= known
             ):
                 break
-            self._partial[function.name] = flow.escapes
+            self._partial[key.frame] = flow.escapes
         else:
             flow.add_unknown(
                 UnknownValue(
@@ -343,7 +353,7 @@ class ContractAnalyzer:
                     function.node.lineno,
                 )
             )
-        self._partial.pop(function.name, None)
+        self._partial.pop(key.frame, None)
         return flow, pending
 
     def _signature(self, escape: _Escape) -> _Signature:
@@ -390,11 +400,12 @@ class ContractAnalyzer:
                 key.receiver,
                 key.dependency_transport,
                 type_arguments=key.type_arguments,
+                exact=key.exact,
             ),
         }
         for name, value in key.callables:
             env[name] = _declared_callable(value, env.get(name))
-        body = self.block(node.body, function, env, stack=(*stack, function.name))
+        body = self.block(node.body, function, env, stack=(*stack, key.frame))
         if not key.iterated and is_generator(node):
             body.defer()
         flow.extend(body)
@@ -432,7 +443,12 @@ class ContractAnalyzer:
                 self._invalidate(node, env)
                 return flow
             case ast.While():
+                entry = env.copy()
                 flow = self.expression(node.test, function, env, stack=stack)
+                if self._widen([node.test], entry):
+                    flow.extend(
+                        self.expression(node.test, function, entry, stack=stack)
+                    )
                 flow.extend(
                     self._loop_body(node, function, env, scope=scope, skipped=env)
                 )
@@ -460,7 +476,7 @@ class ContractAnalyzer:
                 return self._match(node, function, env, scope=scope)
             case ast.Import() | ast.ImportFrom():
                 for name, target in self.source.imports(node, function.module).items():
-                    env[name] = SymbolValue(target)
+                    env[name] = SymbolValue(target, exact=True)
                 return ExceptionFlow()
         flow = ExceptionFlow()
         for _, value in ast.iter_fields(node):
@@ -487,15 +503,53 @@ class ContractAnalyzer:
         scope: _Scope,
         skipped: SymbolEnvironment,
     ) -> ExceptionFlow:
-        self._jumps.append([])
-        body = env.copy()
-        flow = self._path(node.body, function, body, scope=scope)
-        repeated = [body, *self._jumps.pop()]
+        flow, repeated = self._repetition(node, function, env, scope=scope)
+        while widened := self._replaced(node, function, env, repeated=repeated):
+            env.update(widened)
+            if isinstance(node, ast.While):
+                flow.extend(
+                    self.expression(node.test, function, env, stack=scope.stack)
+                )
+            again, repeated = self._repetition(node, function, env, scope=scope)
+            flow.extend(again)
         finished = env.copy()
         flow.extend(self._path(node.orelse, function, finished, scope=scope))
         changed = self._changed(node, function, env, repeated=repeated)
         self._settle(node, env, [skipped, *repeated, finished], lost=changed)
         return flow
+
+    def _replaced(
+        self,
+        node: ast.For | ast.AsyncFor | ast.While,
+        function: SourceDefinition,
+        env: SymbolEnvironment,
+        *,
+        repeated: Sequence[SymbolEnvironment],
+    ) -> SymbolEnvironment:
+        widened: SymbolEnvironment = {}
+        for item, _ in stores(node):
+            key = self.source.key(item)
+            value = env.get(key)
+            if value is None and isinstance(item, ast.Attribute):
+                value = self.source.infer(item, function.module, env)
+            if value is None or not value.exact:
+                continue
+            if any(path.get(key) != value for path in repeated):
+                widened[key] = value.widened()
+        return widened
+
+    def _repetition(
+        self,
+        node: ast.For | ast.AsyncFor | ast.While,
+        function: SourceDefinition,
+        env: SymbolEnvironment,
+        *,
+        scope: _Scope,
+    ) -> tuple[ExceptionFlow, list[SymbolEnvironment]]:
+        self._jumps.append([])
+        body = env.copy()
+        flow = self._path(node.body, function, body, scope=scope)
+        return flow, [body, *self._jumps.pop()]
 
     def _changed(
         self,
@@ -511,7 +565,7 @@ class ContractAnalyzer:
         for item, _ in stores(node):
             key = self.source.key(item)
             if key in rebound or all(
-                path.get(key) == env.get(key) for path in repeated
+                _widened(path.get(key)) == _widened(env.get(key)) for path in repeated
             ):
                 continue
             if self.source.infer(item, function.module, env) != SymbolValue():
@@ -626,7 +680,12 @@ class ContractAnalyzer:
         local = self.source.local_definition(node)
         env[node.name] = SymbolValue(local.name if local else "")
         if local is not None:
-            self._capture(local.name, env.copy())
+            captured = env.copy()
+            for name in self._reassigned_names(function) & captured.keys():
+                captured[name] = captured[name].widened()
+            self._capture(local.name, captured)
+        for name in global_names(node) & env.keys():
+            env[name] = env[name].widened()
         return flow
 
     def _raise(
@@ -726,6 +785,8 @@ class ContractAnalyzer:
         )
         flow.add_unknowns(attempted.unknowns)
         remaining = list(attempted.escapes)
+        interrupted = env.copy()
+        self._widen(node.body, interrupted)
         for handler in node.handlers:
             types = (
                 handler.type.elts
@@ -752,7 +813,7 @@ class ContractAnalyzer:
             ]
             if isinstance(node, ast.Try):
                 remaining = [item for item in remaining if item not in caught]
-            handler_env = env.copy()
+            handler_env = interrupted.copy()
             if handler.name:
                 caught_types = list(dict.fromkeys(item.exception for item in caught))
                 bound = caught_types if caught_types else names
@@ -771,7 +832,8 @@ class ContractAnalyzer:
             )
         flow.add_escapes(remaining)
         flow.extend(self._branch(node.orelse, function, completed, scope=scope))
-        flow.extend(self._branch(node.finalbody, function, env, scope=scope))
+        self._widen([*node.handlers, *node.orelse], interrupted)
+        flow.extend(self._branch(node.finalbody, function, interrupted, scope=scope))
         if not all(exits(handler.body) for handler in node.handlers):
             return flow, {}
         rebound = env.copy()
@@ -782,6 +844,32 @@ class ContractAnalyzer:
             if env.get(key) != value and rebound.get(key) == env.get(key)
         }
         return flow, settled
+
+    def _comprehended(
+        self,
+        node: ast.ListComp | ast.SetComp | ast.DictComp | ast.GeneratorExp,
+        function: SourceDefinition,
+        env: SymbolEnvironment,
+        *,
+        stack: tuple[str, ...],
+        iterated: bool,
+    ) -> ExceptionFlow:
+        flow = self._comprehension(node, function, env, stack=stack)
+        if self._widen([node], env):
+            flow.extend(self._comprehension(node, function, env, stack=stack))
+        if isinstance(node, ast.GeneratorExp) and not iterated:
+            flow.defer()
+        return flow
+
+    def _widen(self, nodes: Iterable[ast.AST], env: SymbolEnvironment) -> bool:
+        changed = False
+        for node in nodes:
+            for item, _ in stores(node):
+                key = self.source.key(item)
+                if key in env and env[key].exact:
+                    env[key] = env[key].widened()
+                    changed = True
+        return changed
 
     def _assignment(
         self,
@@ -809,9 +897,13 @@ class ContractAnalyzer:
         inferred = SymbolValue()
         if isinstance(node, ast.AnnAssign):
             inferred = self.source.typed(node.annotation, function.module)
-        if not inferred.name and node.value is not None:
+        if node.value is not None:
             value = self.source.infer(node.value, function.module, env)
-            inferred = _declared_callable(value, inferred)
+            inferred = (
+                value.declared_as(inferred)
+                if inferred.name
+                else _declared_callable(value, inferred)
+            )
         unpacked = [
             self._unpacked(target, node.value, function=function, env=env)
             for target in targets
@@ -857,7 +949,7 @@ class ContractAnalyzer:
                 value = (
                     _declared_callable(value, annotated)
                     if annotated.returns is not None
-                    else annotated
+                    else value.declared_as(annotated)
                 )
             elif target.id in self._extended_names(function):
                 value = replace(value, arguments=())
@@ -883,6 +975,12 @@ class ContractAnalyzer:
         if id(node) not in self._extended:
             self._extended[id(node)] = extended_names(node)
         return self._extended[id(node)]
+
+    def _reassigned_names(self, function: SourceDefinition) -> Set[str]:
+        node = function.node
+        if id(node) not in self._reassigned:
+            self._reassigned[id(node)] = reassigned_names(node)
+        return self._reassigned[id(node)]
 
     def _match(
         self,
@@ -951,6 +1049,8 @@ class ContractAnalyzer:
         settled: SymbolEnvironment = {}
         for key, _ in stored:
             values = {path.get(key) for path in paths}
+            if len(values) > 1:
+                values = {_widened(value) for value in values}
             value = values.pop() if len(values) == 1 and key not in unknown else None
             settled[key] = value if value is not None else SymbolValue()
         env.update(settled)
@@ -1052,6 +1152,7 @@ class ContractAnalyzer:
                         stack=stack,
                         awaited=awaited,
                         iterated=iterated,
+                        exact=target.exact,
                     )
                 )
             else:
@@ -1077,7 +1178,11 @@ class ContractAnalyzer:
         elif definition:
             flow.extend(self._lambdas(node, definition, function, env=env, stack=stack))
             candidates = [(definition, target.receiver)]
-            if definition.owner and isinstance(node.func, ast.Attribute):
+            if (
+                definition.owner
+                and isinstance(node.func, ast.Attribute)
+                and not target.exact
+            ):
                 receiver = self.source.resolve(node.func.value, function.module, env)
                 if (
                     receiver
@@ -1102,6 +1207,7 @@ class ContractAnalyzer:
                         awaited=awaited,
                         iterated=iterated,
                         receiver=receiver_type,
+                        exact=target.exact,
                         type_arguments=type_arguments,
                         transport=self._transport(node, candidate, function, env=env),
                         callables=self._callables(node, candidate, function, env=env),
@@ -1124,6 +1230,7 @@ class ContractAnalyzer:
         stack: tuple[str, ...],
         awaited: bool,
         iterated: bool,
+        exact: bool,
     ) -> ExceptionFlow:
         method = self.source.method(definition.name, "__call__")
         if method is None:
@@ -1147,6 +1254,7 @@ class ContractAnalyzer:
             awaited=awaited,
             iterated=iterated,
             receiver=definition.name,
+            exact=exact,
         )
 
     def _library_call(
@@ -1232,6 +1340,7 @@ class ContractAnalyzer:
                 stack=stack,
                 awaited=awaited,
                 iterated=iterated,
+                exact=receiver.exact and receiver.instance,
             )
         if self.source.attribute(owner, func.attr):
             held = self._held(
@@ -1256,6 +1365,7 @@ class ContractAnalyzer:
             stack=stack,
             awaited=awaited,
             iterated=iterated,
+            exact=receiver.exact and receiver.instance,
         )
 
     def _inherited_call(
@@ -1269,8 +1379,9 @@ class ContractAnalyzer:
         stack: tuple[str, ...],
         awaited: bool,
         iterated: bool,
+        exact: bool,
     ) -> ExceptionFlow:
-        overrides = self._overrides(owner, func.attr)
+        overrides = [] if exact else self._overrides(owner, func.attr)
         if not overrides and self._unresolved_member(owner, func.attr):
             return ExceptionFlow(unknowns=[_unresolved("call", node.func, function)])
         flow = ExceptionFlow()
@@ -1285,7 +1396,7 @@ class ContractAnalyzer:
                     receiver=receiver_type,
                 )
             )
-        flow.extend(self._hooks(owner, function, stack))
+        flow.extend(self._hooks(owner, function, stack, exact=exact))
         flow.extend(self._callbacks(node, function, env, stack=stack))
         return flow
 
@@ -1377,7 +1488,7 @@ class ContractAnalyzer:
         lineage = self.source.lineage(owner)
         classes = [
             *(lineage[0] if lineage else [owner]),
-            *self.source.subclasses(owner),
+            *(() if value.exact else self.source.subclasses(owner)),
         ]
         flow = ExceptionFlow()
         definitions = self.source.definitions
@@ -1412,6 +1523,7 @@ class ContractAnalyzer:
         stack: tuple[str, ...],
         awaited: bool,
         iterated: bool,
+        exact: bool,
     ) -> ExceptionFlow:
         if self.source.abstract(method):
             return self._dispatch(
@@ -1419,7 +1531,8 @@ class ContractAnalyzer:
             )
         assert isinstance(node.func, ast.Attribute)
         flow = self._lambdas(node, method, function, env=env, stack=stack)
-        candidates = [(method, owner), *self._overrides(owner, node.func.attr)]
+        overrides = [] if exact else self._overrides(owner, node.func.attr)
+        candidates = [(method, owner), *overrides]
         for candidate, receiver_type in dict(candidates).items():
             flow.extend(
                 self._call(
@@ -1429,6 +1542,7 @@ class ContractAnalyzer:
                     awaited=awaited,
                     iterated=iterated,
                     receiver=receiver_type,
+                    exact=exact,
                     transport=self._transport(node, candidate, function, env=env),
                     callables=self._callables(node, candidate, function, env=env),
                 )
@@ -1467,6 +1581,10 @@ class ContractAnalyzer:
                 )
             for candidate, implementation in candidates.items():
                 flow.extend(self.function(candidate, stack, receiver=implementation))
+            return flow
+        value = self.source.infer(node.value, function.module, env)
+        if value.exact and value.instance:
+            flow.extend(self.function(member, stack, receiver=value.name, exact=True))
             return flow
         flow.extend(self.function(member, stack))
         receiver = self.source.resolve(node.value, function.module, env)
@@ -1547,6 +1665,7 @@ class ContractAnalyzer:
             awaited=awaited,
             iterated=iterated,
             receiver=receiver or None,
+            exact=bound is not None and bound.exact,
         )
 
     def _comprehension(
@@ -1621,7 +1740,11 @@ class ContractAnalyzer:
                     self._traced(
                         function,
                         self.function(
-                            method, stack, iterated=True, receiver=definition.name
+                            method,
+                            stack,
+                            iterated=True,
+                            receiver=definition.name,
+                            exact=value.exact,
                         ),
                     )
                 )
@@ -1689,6 +1812,7 @@ class ContractAnalyzer:
             flow.extend(inner)
             return flow
         manager = self._context_type(expression, function, env)
+        exact = self.source.infer(expression, function.module, env).exact
         asynchronous = isinstance(node, ast.AsyncWith)
         if manager is None:
             unknown = self._unknown_manager(
@@ -1714,7 +1838,8 @@ class ContractAnalyzer:
         if enter is not None:
             flow.extend(
                 self._traced(
-                    function, self.function(enter, scope.stack, receiver=manager)
+                    function,
+                    self.function(enter, scope.stack, receiver=manager, exact=exact),
                 )
             )
             if always_raises(enter.node):
@@ -1731,7 +1856,7 @@ class ContractAnalyzer:
                 if returned.name in {"typing.Self", "typing_extensions.Self"} or (
                     enter_node.returns is None and returns_receiver(enter_node)
                 ):
-                    returned = SymbolValue(manager, instance=True)
+                    returned = SymbolValue(manager, instance=True, exact=exact)
                 local[item.optional_vars.id] = replace(returned, instance=True)
         inner = self._context_manager(
             node, function, local, scope=scope, index=index + 1
@@ -1745,7 +1870,10 @@ class ContractAnalyzer:
         if exit_method is not None:
             flow.extend(
                 self._traced(
-                    function, self.function(exit_method, scope.stack, receiver=manager)
+                    function,
+                    self.function(
+                        exit_method, scope.stack, receiver=manager, exact=exact
+                    ),
                 )
             )
         return flow
@@ -1875,6 +2003,7 @@ class ContractAnalyzer:
         type_arguments: tuple[str, ...] = (),
         transport: str | None = None,
         callables: _Callables = (),
+        exact: bool = False,
     ) -> ExceptionFlow:
         iterated_generator = (iterated or self._managed(definition)) and is_generator(
             definition.node
@@ -1889,6 +2018,7 @@ class ContractAnalyzer:
                 type_arguments=type_arguments,
                 dependency_transport=transport,
                 callables=callables,
+                exact=exact,
             ),
         )
         if (
@@ -1968,7 +2098,13 @@ class ContractAnalyzer:
     ) -> ExceptionFlow:
         definition = self.source.definition(value.name)
         assert definition is not None
-        flow = self._construct(definition, function, stack, line=line)
+        flow = self._construct(
+            definition,
+            function,
+            stack,
+            line=line,
+            exact=value.exact or value.subclassed,
+        )
         if not value.subclassed:
             return flow
         implementers = self.source.implementers(definition.name)
@@ -2003,6 +2139,7 @@ class ContractAnalyzer:
         stack: tuple[str, ...],
         *,
         line: int,
+        exact: bool = True,
     ) -> ExceptionFlow:
         flow = ExceptionFlow()
         lineage = self.source.lineage(definition.name)
@@ -2055,11 +2192,16 @@ class ContractAnalyzer:
             if member is not None:
                 flow.extend(
                     self._traced(
-                        function, self.function(member, stack, receiver=definition.name)
+                        function,
+                        self.function(
+                            member, stack, receiver=definition.name, exact=exact
+                        ),
                     )
                 )
         if external:
-            flow.extend(self._hooks(definition.name, function, stack, library=True))
+            flow.extend(
+                self._hooks(definition.name, function, stack, library=True, exact=exact)
+            )
         return flow
 
     def _hooks(
@@ -2069,6 +2211,7 @@ class ContractAnalyzer:
         stack: tuple[str, ...],
         *,
         library: bool = False,
+        exact: bool,
     ) -> ExceptionFlow:
         flow = ExceptionFlow()
         lineage = self.source.lineage(owner)
@@ -2098,7 +2241,9 @@ class ContractAnalyzer:
             )
         for hook in dict.fromkeys(hooks):
             flow.extend(
-                self._traced(function, self.function(hook, stack, receiver=owner))
+                self._traced(
+                    function, self.function(hook, stack, receiver=owner, exact=exact)
+                )
             )
         return flow
 
@@ -2148,7 +2293,12 @@ class ContractAnalyzer:
         line = argument.lineno
         if not isinstance(definition.node, ast.ClassDef):
             return self._function_callback(
-                definition, value.receiver, function, stack=stack, line=line
+                definition,
+                value.receiver,
+                function,
+                stack=stack,
+                line=line,
+                exact=value.exact,
             )
         if value.instance:
             return self._instance_callback(value, function, stack=stack, line=line)
@@ -2175,6 +2325,7 @@ class ContractAnalyzer:
         *,
         stack: tuple[str, ...],
         line: int,
+        exact: bool,
     ) -> ExceptionFlow:
         if definition.owner and self.source.abstract(definition):
             implementations = self._implementations(definition)
@@ -2210,6 +2361,7 @@ class ContractAnalyzer:
                 stack,
                 iterated=is_generator(definition.node),
                 receiver=receiver,
+                exact=exact,
             ),
         )
 
@@ -2230,7 +2382,10 @@ class ContractAnalyzer:
                     UnknownValue("unresolved application callback", function.name, line)
                 ]
             )
-        return self._traced(function, self.function(method, stack, receiver=value.name))
+        return self._traced(
+            function,
+            self.function(method, stack, receiver=value.name, exact=value.exact),
+        )
 
     def _unknown_callback(
         self,
@@ -2490,6 +2645,7 @@ class ContractAnalyzer:
                         awaited=awaited,
                         iterated=iterated,
                         receiver=value.receiver,
+                        exact=value.exact,
                     )
                 )
             elif not self.source.library_callable(expression, module, env):
@@ -2656,6 +2812,10 @@ def _operation_decorator(decorator: ast.expr) -> bool:
     )
 
 
+def _widened(value: SymbolValue | None) -> SymbolValue | None:
+    return value.widened() if value is not None else None
+
+
 def _declared_callable(value: SymbolValue, declared: SymbolValue | None) -> SymbolValue:
     if declared is None or declared.returns is None:
         return value
@@ -2757,6 +2917,13 @@ class _SummaryKey(NamedTuple):
     type_arguments: tuple[str, ...]
     dependency_transport: str | None
     callables: _Callables
+    exact: bool
+    captured: frozenset[str]
+
+    @property
+    def frame(self) -> str:
+        exact = self.exact or self.captured
+        return f"{self.function} (exact)" if exact else self.function
 
 
 class _Summary(NamedTuple):
