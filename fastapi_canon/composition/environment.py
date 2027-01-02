@@ -26,6 +26,7 @@ class EnvironmentField:
     name: str
     field: FieldInfo
     aliases: tuple[str, ...]
+    decoding_enabled: bool
 
 
 @dataclass(frozen=True, slots=True)
@@ -204,6 +205,7 @@ def environment_fields(model: type[BaseModel]) -> Iterator[EnvironmentField]:
     config: Mapping[str, object] = model.model_config
     target = config.get("env_prefix_target", "variable")
     prefix = str(config.get("env_prefix", ""))
+    decoding_enabled = config.get("enable_decoding") is not False
     for name, field in model.model_fields.items():
         aliases = _aliases(field) if config.get("validate_by_alias", True) else ()
         if aliases:
@@ -212,7 +214,7 @@ def environment_fields(model: type[BaseModel]) -> Iterator[EnvironmentField]:
             variable = (prefix if target in ("variable", "all") else "") + name
         if not config.get("case_sensitive"):
             variable = variable.upper()
-        yield EnvironmentField(name, variable, field, aliases)
+        yield EnvironmentField(name, variable, field, aliases, decoding_enabled)
 
 
 def _aliases(field: FieldInfo) -> tuple[str, ...]:

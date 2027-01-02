@@ -294,6 +294,14 @@ _RULES = (
         severity=Threshold.ERROR,
     ),
     Rule(
+        "routing/undeclared-extra-fields",
+        "class CreateJob(BaseModel):\n    title: str  # a body with 'titel' passes",
+        "Set model_config = ConfigDict(extra='forbid') on the request model or "
+        "its base class to answer unknown fields with 422. Set extra='ignore' "
+        "for payloads you do not control.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
         "routing/prefer-requires",
         "dependencies=[Depends(signed_in)] where signed_in is a Canon gate",
         "Use requires=signed_in to declare access checks on the router or operation.",

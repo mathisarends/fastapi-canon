@@ -106,6 +106,12 @@ receive its text instead of `Invalid value`.
 `class CsvResponse(Response)`. Remove `per-file-ignores` entries that only covered
 them, because unused entries fail `check structure`.
 
+With `routing` or `ALL` in `check structure`, `routing/undeclared-extra-fields` warns
+about models in an HTTP request body that leave `extra` unset, including the models
+in their fields. Set `model_config = ConfigDict(extra="forbid")` on the model or its
+base class to answer a misspelled field with 422. Set `extra="ignore"` for payloads
+you do not control.
+
 `injection/prefer-static-provider` also reports
 factories that pass dependencies by keyword, with generic types or to `module.Class`.
 Replace each reported method with the registration in the message. The rule covers
@@ -139,6 +145,11 @@ Move `outer_middleware=[...]` entries to the front of
 413 responses, and `app.add_middleware()` runs inside them. Use
 `app.add_middleware()` for a middleware that must stay inside FastAPI's error
 handling.
+
+`ref(Settings).field` in `middleware=` now needs an APP provider for the settings
+class. Pass it as the argument or inside a list, tuple, set or dict. `Application`
+rejects references held by other objects, such as `backend=TokenBackend(settings.secret)`.
+Inject the settings into the middleware with `Inject[AppSettings]` instead.
 
 `check structure` treats each package in `platform/` beside `features/` as a slice
 for shared technical code. Give it the layers of a feature. A slice that registers
@@ -183,7 +194,7 @@ class EnvironmentProvider(Provider):
 
 
 # app/features/decks/presentation/errors.py
-from app.platform.web.presentation import CONFLICT
+from app.platform.api.presentation import CONFLICT
 ```
 
 | Code outside slices | Replace with |
@@ -243,6 +254,9 @@ without using it stay valid.
 
 - CLI commands name the replacement when an application still passes a removed
   `Application` argument or `Settings` class keyword.
+- `middleware=` resolves `ref(Settings).field` at startup, as in
+  `Middleware(CORSMiddleware, allow_origins=[settings.frontend_url])`. The reference
+  used to reach the middleware unresolved.
 - `routing/pydantic-return-model` names the type it cannot resolve instead of asking
   for a Pydantic model, and suggests `status_code=204` for handlers that return `None`.
 - `check errors` accepts `requires=public`, so applications with public routes can pass
@@ -250,7 +264,9 @@ without using it stay valid.
 - `check errors --require-complete` passes for import roots that declare a `Worker` and
   no operations.
 - `settings export` shows the defaults of enums, literals, paths, URLs, collections and
-  optional types, and lists the allowed values. URLs with a password stay hidden.
+  optional types, and lists the allowed values. URLs with a password stay hidden, and so do
+  collections and models that `NoDecode` or `enable_decoding=False` keeps from being read
+  as JSON.
 - `for_test(features=[...])` no longer requires settings that the selected features do
   not use.
 - Startup and `settings check` list every invalid settings class with its variable,
