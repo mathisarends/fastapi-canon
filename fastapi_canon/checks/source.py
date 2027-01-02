@@ -2,7 +2,15 @@ import ast
 import builtins
 import importlib.util
 import sys
-from collections.abc import Callable, Hashable, Iterator, Mapping, Sequence, Set
+from collections.abc import (
+    Callable,
+    Hashable,
+    Iterable,
+    Iterator,
+    Mapping,
+    Sequence,
+    Set,
+)
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from functools import partial
@@ -689,8 +697,10 @@ class SourceIndex:
             for node, _ in self._syntax[module].calls_and_functions
         )
 
-    def compositions_of(self, router: ast.Call) -> tuple[Composition, ...]:
-        lineage = self._lineage(router)
+    def compositions_of(self, layers: Iterable[ast.Call]) -> tuple[Composition, ...]:
+        lineage: set[ast.expr] = set()
+        for layer in layers:
+            lineage |= self._lineage(layer)
         if any(lineage & item.routers for item in self.compositions):
             return tuple(
                 item

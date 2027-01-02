@@ -96,9 +96,11 @@ Replace each reported method with the registration in the message. The rule cove
 Smelt's `dishka/redundant-provider`, so remove that rule and its pack.
 
 `check errors` now follows the gate in
-`Application(requires=...)` for HTTP, SSE and MCP
-operations without their own `requires=`. Add each reported exception to the gate, for
-example `@gate(raises=[errors.LOGIN_UNAVAILABLE])`.
+`Application(requires=...)` for HTTP, SSE, WebSocket, WebRTC and MCP
+operations without their own `requires=`. A `Router(websocket=...)` connection
+takes it unless the router or its `WebSocket` declares `requires=`. Add each
+reported exception to the gate, for example
+`@gate(raises=[errors.LOGIN_UNAVAILABLE])`.
 
 `check errors` now reports `CAN003` for callbacks and registry entries it used to skip, and
 may find new `CAN001` and `CAN002` behind `model_validate()` and `dict[str, type[Driver]]`.
