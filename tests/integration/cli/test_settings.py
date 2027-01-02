@@ -4,6 +4,7 @@ from pathlib import Path
 import pytest
 
 from fastapi_canon.cli import main
+from tests.fixtures import settings_built_app
 from tests.fixtures.settings_app import ServiceSettings
 from tests.fixtures.settings_defaults import RichSettings
 
@@ -13,6 +14,7 @@ REFERENCED = "tests.fixtures.settings_references_app:application"
 REFERENCED_WORKER = "tests.fixtures.settings_references_app:worker"
 DEFAULTS = "tests.fixtures.settings_defaults"
 PROCESSES = "tests.fixtures.settings_processes"
+BUILT = "tests.fixtures.settings_built_app"
 API_TEMPLATE = (
     "# SharedSettings\n# Required | string\nCANON_TEST_REGION=\n"
     "\n# ApiSettings\n# Optional | integer\n# CANON_TEST_API_PAGE_SIZE=20\n"
@@ -85,11 +87,66 @@ def test_check_lists_every_invalid_settings_class(
     )
 
 
-def test_settings_rejects_non_composition_target(
-    capsys: pytest.CaptureFixture[str],
+@pytest.mark.parametrize("action", ["export", "check"])
+@pytest.mark.parametrize(
+    "target", ["tests.fixtures.settings_app:database", f"{BUILT}:plain"]
+)
+def test_settings_names_the_repair_for_an_unusable_target(
+    action: str, target: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert main(["settings", "export", "tests.fixtures.settings_app:database"]) == 2
-    assert "Application or Worker" in capsys.readouterr().err
+    assert main(["settings", action, target]) == 2
+    error = capsys.readouterr().err
+    assert f"{target} is not an Application, a Worker or a FastAPI app" in error
+    assert "set targets under [tool.fastapi-canon.settings]" in error
+
+
+@pytest.mark.parametrize(
+    ("built", "declared"),
+    [
+        pytest.param("app", f"{PROCESSES}:application", id="application"),
+        pytest.param("create_app", f"{PROCESSES}:application", id="factory"),
+        pytest.param("worker_app", f"{PROCESSES}:create_worker", id="worker"),
+        pytest.param("referenced", REFERENCED, id="referenced-settings"),
+    ],
+)
+def test_built_app_exports_the_settings_of_its_application(
+    built: str, declared: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["settings", "export", declared]) == 0
+    expected = capsys.readouterr().out
+    assert main(["settings", "export", f"{BUILT}:{built}"]) == 0
+    assert capsys.readouterr().out == expected
+
+
+def test_configured_app_may_name_a_built_app(
+    project: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (project / "fastapi-canon.toml").unlink()
+    (project / "pyproject.toml").write_text(
+        f'[tool.fastapi-canon]\napp = "{BUILT}:app"\n'
+        '[tool.fastapi-canon.settings]\noutput = ".env.example"\n',
+        encoding="utf-8",
+    )
+    assert main(["settings", "export", "--check"]) == 1
+    assert capsys.readouterr().out == "Out of date: .env.example\n"
+    assert main(["settings", "export"]) == 0
+    template = project / ".env.example"
+    assert template.read_text(encoding="utf-8") == API_TEMPLATE
+    assert main(["settings", "export", "--check"]) == 0
+
+
+def test_export_finalizes_a_factory_app_once() -> None:
+    settings_built_app.shutdowns.clear()
+    assert main(["settings", "export", f"{BUILT}:create_app"]) == 0
+    assert settings_built_app.shutdowns == ["sdk"]
+
+
+def test_check_validates_the_settings_of_a_built_app(
+    capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CANON_TEST_REGION", "eu")
+    assert main(["settings", "check", f"{BUILT}:app"]) == 0
+    assert "SharedSettings" in capsys.readouterr().out
 
 
 def test_template_round_trips_case_sensitive_names_and_aliases(

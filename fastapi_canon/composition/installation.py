@@ -103,6 +103,11 @@ def installed_description(app: FastAPI) -> CompositionInfo:
     return installed.description
 
 
+def installed_composition(app: FastAPI) -> CompositionConfig | None:
+    installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
+    return installed.composition if isinstance(installed, Installation) else None
+
+
 async def close_installed_app(app: FastAPI) -> None:
     installed = getattr(app.state, INSTALLATION_STATE_KEY, None)
     if isinstance(installed, Installation):

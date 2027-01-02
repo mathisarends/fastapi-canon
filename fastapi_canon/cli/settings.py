@@ -6,6 +6,7 @@ from contextlib import redirect_stdout
 from pathlib import Path
 from typing import NamedTuple
 
+from fastapi import FastAPI
 from pydantic import BaseModel
 from pydantic.fields import FieldInfo
 
@@ -18,7 +19,10 @@ from fastapi_canon.composition.environment import (
     environment_fields,
     settings_keys,
 )
-from fastapi_canon.composition.installation import integration_finalizers
+from fastapi_canon.composition.installation import (
+    installed_composition,
+    integration_finalizers,
+)
 from fastapi_canon.composition.runtime import standalone_container
 from fastapi_canon.configuration import config_path
 from fastapi_canon.errors import ConfigurationError, FeatureConfigurationError
@@ -72,7 +76,8 @@ def _parser() -> argparse.ArgumentParser:
         "targets",
         nargs="*",
         metavar="target",
-        help="module:attribute for an Application, Worker or synchronous factory. "
+        help="module:attribute for an Application, Worker, built FastAPI app or "
+        "synchronous factory. "
         "Default: targets under [settings] in the project configuration, otherwise "
         "its app and workers",
     )
@@ -97,7 +102,8 @@ def _parser() -> argparse.ArgumentParser:
     check = commands.add_parser("check", help="Resolve settings and their dependencies")
     check.add_argument(
         "target",
-        help="module:attribute for an Application, Worker or synchronous factory",
+        help="module:attribute for an Application, Worker, built FastAPI app or "
+        "synchronous factory",
     )
     return parser
 
@@ -153,8 +159,15 @@ def _composition(reference: str, *, root: Path) -> CompositionConfig:
             return worker.composition
         case Application() as application:
             return application
+        case FastAPI() as app if composition := installed_composition(app):
+            return composition
         case _:
-            raise ConfigurationError(f"{reference} is not an Application or Worker")
+            raise ConfigurationError(
+                f"{reference} is not an Application, a Worker or a FastAPI app built "
+                "from one. Pass one of them. For a configured settings export, set "
+                "targets under [tool.fastapi-canon.settings] in pyproject.toml or "
+                "[settings] in fastapi-canon.toml."
+            )
 
 
 async def _validate(composition: CompositionConfig) -> list[str]:
