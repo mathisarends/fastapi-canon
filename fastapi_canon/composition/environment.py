@@ -2,18 +2,22 @@ import sys
 from collections.abc import Collection, Iterable, Iterator, Mapping
 from dataclasses import dataclass
 from inspect import getattr_static
+from pathlib import Path
 
 from dishka import DEFAULT_COMPONENT, AsyncContainer, DependencyKey, Scope
 from pydantic import AliasChoices, AliasPath, BaseModel, ValidationError
 from pydantic.fields import FieldInfo
 
 from fastapi_canon.errors import FeatureConfigurationError
+from fastapi_canon.integrations.base import IntegrationError
 from fastapi_canon.integrations.dishka import (
     dependency_binding,
     local_keys,
     registered_bindings,
 )
 from fastapi_canon.references import FieldRef
+
+from .provider_code import uses_type
 
 
 @dataclass(frozen=True, slots=True)
@@ -24,25 +28,36 @@ class EnvironmentField:
     aliases: tuple[str, ...]
 
 
+@dataclass(frozen=True, slots=True)
+class _Declaration:
+    model: type[BaseModel]
+    variable: EnvironmentField
+
+    @property
+    def label(self) -> str:
+        return f"{self.model.__name__}.{self.variable.attribute}"
+
+
 def validate_settings(container: AsyncContainer) -> None:
     bindings = tuple(registered_bindings(container))
     registered = {binding.key.type_hint for binding in bindings}
-    for key, scope, cached, aliased in bindings:
-        if _is_settings(key):
-            if scope is not Scope.APP or not cached:
+    for binding in bindings:
+        model = binding.key.type_hint
+        if _is_settings(binding.key):
+            outermost = binding.key.depth == 0
+            if outermost and (binding.scope is not Scope.APP or not binding.cached):
                 raise FeatureConfigurationError(
-                    f"{key.type_hint.__name__} requires a cached APP provider"
+                    f"{model.__name__} requires a cached APP provider"
                 )
-        elif not aliased and isinstance(key.type_hint, type):
-            _reject_unvalidated(key.type_hint, registered)
-    declared: dict[str, FieldInfo] = {}
+        elif not binding.aliased and isinstance(model, type):
+            _reject_unvalidated(model, binding.source, registered)
+    declared: dict[str, _Declaration] = {}
     for key in settings_keys(container):
         for variable in environment_fields(key.type_hint):
-            previous = declared.setdefault(variable.name, variable.field)
-            if conflicting_fields(previous, variable.field):
-                raise FeatureConfigurationError(
-                    f"Conflicting settings declarations for {variable.name}"
-                )
+            declaration = _Declaration(key.type_hint, variable)
+            previous = declared.setdefault(variable.name, declaration)
+            if conflicting_fields(previous.variable.field, variable.field):
+                raise _conflict(previous, declaration)
 
 
 def validate_references(
@@ -117,22 +132,60 @@ def _is_settings(key: DependencyKey) -> bool:
     )
 
 
-def _reject_unvalidated(model: type, registered: Collection[object]) -> None:
+def _reject_unvalidated(
+    model: type, source: object, registered: Collection[object]
+) -> None:
     name = model.__name__
     pydantic_settings = sys.modules.get("pydantic_settings")
     if pydantic_settings is not None and issubclass(
         model, pydantic_settings.BaseSettings
     ):
-        raise FeatureConfigurationError(
-            f"{name} reads the environment without Canon settings. "
-            "Inherit from fastapi_canon.integrations.settings.Settings."
+        raise IntegrationError(
+            "canon.providers.E001",
+            f"{name} reads the environment without Canon settings.",
+            _settings_repair(model),
         )
     for settings in _settings_subclasses(model):
-        if settings not in registered:
-            raise FeatureConfigurationError(
-                f"{name} is bound directly, but {settings.__name__} reads the "
-                f"environment. Provide AnyOf[{settings.__name__}, {name}]."
+        if settings not in registered and uses_type(source, settings):
+            raise IntegrationError(
+                "canon.providers.E001",
+                f"{name} is bound directly, but its provider uses "
+                f"{settings.__name__}, which reads the environment.",
+                f"Provide AnyOf[{settings.__name__}, {name}]. For fixed values, "
+                f"bind {name} in a provider that does not use {settings.__name__}.",
             )
+
+
+def _settings_repair(model: type) -> str:
+    location = getattr(sys.modules.get(model.__module__), "__file__", None) or ""
+    if {"site-packages", "dist-packages"}.isdisjoint(Path(location).parts):
+        return "Inherit from fastapi_canon.integrations.settings.Settings."
+    name = model.__name__
+    return (
+        f"Declare class Environment{name}(Settings, {name}) with Settings from "
+        "fastapi_canon.integrations.settings and provide "
+        f"AnyOf[Environment{name}, {name}]."
+    )
+
+
+def _conflict(first: _Declaration, second: _Declaration) -> IntegrationError:
+    shape, other = _shape(first.variable.field), _shape(second.variable.field)
+    if shape == other:
+        difference = f"{first.label} and {second.label} have different defaults"
+    else:
+        difference = f"{first.label} is {shape} but {second.label} is {other}"
+    return IntegrationError(
+        "canon.providers.E001",
+        f"Conflicting settings declarations for {first.variable.name}: {difference}.",
+        "Declare both fields alike. Declare an inherited field again in the "
+        "subclass and keep its alias.",
+    )
+
+
+def _shape(field: FieldInfo) -> str:
+    annotation = field.annotation
+    name = annotation.__name__ if isinstance(annotation, type) else str(annotation)
+    return f"{'required' if field.is_required() else 'optional'} ({name})"
 
 
 def _settings_subclasses(model: type) -> Iterator[type]:

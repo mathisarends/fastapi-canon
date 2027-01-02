@@ -179,9 +179,13 @@ from app.platform.web.presentation import CONFLICT
 Canon now rejects bound settings that would skip startup validation.
 Change the base of each bound `pydantic_settings.BaseSettings` class to
 `fastapi_canon.integrations.settings.Settings`. For a class you cannot edit, bind
-`class VendorEnvironment(Settings, VendorSettings)` in the same way as below.
+`class VendorEnvironment(Settings, VendorSettings)` in the same way as below. If
+another settings class reads the same variable, declare the field again in the
+subclass with the same type, default and alias.
 Where a provider returns a `Settings` class under its base class, declare both
-types with Dishka's `AnyOf` and supply the values before startup.
+types with Dishka's `AnyOf` and supply the values before startup. Canon looks for the
+`Settings` class in the code of the provider. Providers that return fixed values
+without using it stay valid.
 
 | Replace | With |
 | --- | --- |

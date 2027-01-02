@@ -1,5 +1,7 @@
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
+from importlib import import_module
+from pathlib import Path
 from typing import Self
 
 import pytest
@@ -183,10 +185,35 @@ def test_conflicting_declarations_fail_without_resolving_providers() -> None:
     provider.provide(lambda: pytest.fail("resolved"), provides=QueueSettings)
     provider.provide(lambda: pytest.fail("resolved"), provides=OtherSettings)
     application = Application(features=[Feature(name="queue", providers=[provider])])
-    with pytest.raises(
-        FeatureConfigurationError, match=r"Conflicting.*CANON_TEST_QUEUE_CAPACITY"
-    ):
+    with pytest.raises(FeatureConfigurationError) as error:
         application.build()
+    assert str(error.value) == (
+        "canon.providers.E001: Conflicting settings declarations for "
+        "CANON_TEST_QUEUE_CAPACITY: QueueSettings.capacity is required (int) but "
+        "OtherSettings.name is required (str).\n"
+        "Hint: Declare both fields alike. Declare an inherited field again in the "
+        "subclass and keep its alias."
+    )
+
+
+class FirstRegion(Settings):
+    region: str = Field(default="private-eu", validation_alias="CANON_TEST_REGION")
+
+
+class SecondRegion(Settings):
+    area: str = Field(default="private-us", validation_alias="CANON_TEST_REGION")
+
+
+def test_conflicting_defaults_are_named_without_values() -> None:
+    provider = Provider(scope=Scope.APP)
+    provider.provide(lambda: FirstRegion(), provides=FirstRegion)
+    provider.provide(lambda: SecondRegion(), provides=SecondRegion)
+    application = Application(features=[Feature(name="region", providers=[provider])])
+    (issue,) = application.check().issues
+    assert issue.message.endswith(
+        "FirstRegion.region and SecondRegion.area have different defaults."
+    )
+    assert "private" not in issue.message + issue.hint
 
 
 class LeaseSettings(BaseModel):
@@ -210,30 +237,124 @@ class LeaseProvider(Provider):
 leases = Application(features=[Feature(name="leases", providers=[LeaseProvider])])
 
 
-@pytest.mark.parametrize(
-    ("model", "repair"),
-    [
-        pytest.param(
-            LeaseSettings,
-            "Provide AnyOf[EnvironmentLeaseSettings, LeaseSettings]",
-            id="base-class",
-        ),
-        pytest.param(
-            VendorSettings,
-            "Inherit from fastapi_canon.integrations.settings.Settings",
-            id="pydantic-settings",
-        ),
-    ],
-)
-def test_unvalidated_environment_bindings_fail_without_resolving_providers(
-    model: type, repair: str
+def _hidden() -> LeaseSettings:
+    return EnvironmentLeaseSettings(ttl=pytest.fail("resolved"))
+
+
+def _fixed() -> LeaseSettings:
+    return LeaseSettings(ttl=4)
+
+
+def _unchanged(settings: LeaseSettings) -> LeaseSettings:
+    return settings
+
+
+def _lease_provider(source: Callable[[], LeaseSettings]) -> Provider:
+    provider = Provider(scope=Scope.APP)
+    provider.provide(source, provides=LeaseSettings)
+    return provider
+
+
+def _decorated(source: Callable[[], LeaseSettings]) -> Provider:
+    provider = _lease_provider(source)
+    provider.decorate(_unchanged)
+    return provider
+
+
+@pytest.mark.parametrize("bind", [_lease_provider, _decorated])
+def test_settings_returned_as_their_base_class_fail_without_resolving(
+    bind: Callable[[Callable[[], LeaseSettings]], Provider],
 ) -> None:
+    feature = Feature(name="leases", providers=[bind(_hidden)])
+    (issue,) = Application(features=[feature]).check().issues
+    assert issue.message == (
+        "LeaseSettings is bound directly, but its provider uses "
+        "EnvironmentLeaseSettings, which reads the environment."
+    )
+    assert issue.hint == (
+        "Provide AnyOf[EnvironmentLeaseSettings, LeaseSettings]. For fixed values, "
+        "bind LeaseSettings in a provider that does not use EnvironmentLeaseSettings."
+    )
+
+
+@pytest.mark.parametrize("bind", [_lease_provider, _decorated])
+async def test_fixed_values_pass_beside_an_unused_settings_class(
+    bind: Callable[[Callable[[], LeaseSettings]], Provider],
+) -> None:
+    application = Application(
+        features=[Feature(name="leases", providers=[bind(_fixed)])]
+    )
+    assert not application.check().has_errors
+    async with application.container() as container:
+        assert (await container.get(LeaseSettings)).ttl == 4
+
+
+def _vendor_application(model: type) -> Application:
     provider = Provider(scope=Scope.APP)
     provider.provide(lambda: pytest.fail("resolved"), provides=model)
-    application = Application(features=[Feature(name="leases", providers=[provider])])
-    assert [
-        issue.message for issue in application.check().issues if repair in issue.message
-    ]
+    return Application(features=[Feature(name="vendor", providers=[provider])])
+
+
+def test_plain_settings_of_the_project_ask_for_the_canon_base() -> None:
+    (issue,) = _vendor_application(VendorSettings).check().issues
+    assert issue.message == (
+        "VendorSettings reads the environment without Canon settings."
+    )
+    assert issue.hint == "Inherit from fastapi_canon.integrations.settings.Settings."
+
+
+def test_plain_settings_of_an_installed_package_ask_for_a_subclass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    installed = tmp_path / "site-packages"
+    installed.mkdir()
+    (installed / "canon_test_vendor.py").write_text(
+        "from pydantic_settings import BaseSettings\n"
+        "class VendorCredentials(BaseSettings):\n"
+        "    client_id: str | None = None\n",
+        encoding="utf-8",
+    )
+    monkeypatch.syspath_prepend(installed)
+    vendor = import_module("canon_test_vendor")
+    (issue,) = _vendor_application(vendor.VendorCredentials).check().issues
+    assert issue.hint == (
+        "Declare class EnvironmentVendorCredentials(Settings, VendorCredentials) with "
+        "Settings from fastapi_canon.integrations.settings and provide "
+        "AnyOf[EnvironmentVendorCredentials, VendorCredentials]."
+    )
+
+
+class VendorAccount(BaseSettings):
+    client_id: str | None = Field(default=None, validation_alias="CANON_TEST_CLIENT_ID")
+
+
+class AuthSettings(Settings):
+    canon_test_client_id: str
+
+
+class InheritedAccount(Settings, VendorAccount):
+    pass
+
+
+class AlignedAccount(Settings, VendorAccount):
+    client_id: str = Field(validation_alias="CANON_TEST_CLIENT_ID")
+
+
+def _account_application(model: type) -> Application:
+    provider = Provider(scope=Scope.APP)
+    provider.provide(lambda: pytest.fail("resolved"), provides=AuthSettings)
+    provider.provide(
+        lambda: pytest.fail("resolved"), provides=AnyOf[model, VendorAccount]
+    )
+    return Application(features=[Feature(name="auth", providers=[provider])])
+
+
+def test_shared_variables_must_be_declared_alike_in_the_subclass() -> None:
+    (issue,) = _account_application(InheritedAccount).check().issues
+    assert "AuthSettings.canon_test_client_id is required (str)" in issue.message
+    assert "InheritedAccount.client_id is optional" in issue.message
+    assert "Dishka" not in issue.hint
+    assert not _account_application(AlignedAccount).check().has_errors
 
 
 async def test_settings_behind_a_base_class_fail_startup(
