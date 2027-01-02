@@ -160,7 +160,7 @@ def _register(
 def _errors(group: McpGroup, operation: McpOperation) -> Sequence[AnyError]:
     errors: dict[type[Exception], AnyError] = {}
     inherited = (*gate_errors(operation.gates), *reversed(group.raises))
-    for error in (*operation.raises, *inherited):
+    for error in (*operation.raises, *group.route_errors(operation), *inherited):
         errors.setdefault(error.error, error)
     return tuple(errors.values())
 
@@ -189,6 +189,8 @@ def _error_origin(
 ) -> str:
     if error in operation.raises:
         return "operation"
+    if error in group.route_errors(operation):
+        return "route"
     if error in gate_errors(operation.gates):
         return "operation.requires"
     for router in reversed(group.ancestors):
