@@ -6,7 +6,13 @@ from .bodies import check_buffered_body
 from .headers import check_response_headers
 from .injection import check_dependencies, check_injection, check_providers
 from .inventory import NATIVE, ROUTERS, Module, Problem
-from .operations import MCP_METHODS, BoundOperation, bound_operations, references
+from .operations import (
+    MCP_METHODS,
+    BoundOperation,
+    bound_operations,
+    entry_points,
+    references,
+)
 from .responses import check_response_class, check_return_model
 from .syntax import HTTP_ROUTE_METHODS, FunctionNode, executed_nodes, keyword_value
 
@@ -42,6 +48,8 @@ def check_handlers(module: Module) -> Iterator[Problem]:
                     "Use fastapi_canon.Router for feature routes.",
                 )
     yield from check_providers(module)
+    for handler in entry_points(module):
+        yield from check_injection(module, handler)
     for operation in module.reuse(bound_operations):
         yield from _operation(module, operation)
 
@@ -78,7 +86,6 @@ def _operation(module: Module, operation: BoundOperation) -> Iterator[Problem]:
     if handler is None:
         return
     yield from check_annotations(module, handler)
-    yield from check_injection(module, handler)
     yield from check_dependencies(module, decorator)
     yield from _exceptions(module, handler, decorator, router=router)
     if method not in HTTP_ROUTE_METHODS:

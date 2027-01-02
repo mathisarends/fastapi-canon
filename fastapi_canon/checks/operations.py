@@ -4,11 +4,12 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from typing import NamedTuple
 
-from .inventory import ROUTERS, Module, loaded_names
+from .inventory import BACKGROUNDS, GATES, ROUTERS, Module, loaded_names
 from .registration import expanded
 from .syntax import HTTP_ROUTE_METHODS, FunctionNode, is_dotted, keyword_value
 
 MCP_METHODS = frozenset({"tool", "resource", "prompt"})
+_JOBS = frozenset({"consume", "every", "listener", "on"})
 _METHODS = (
     HTTP_ROUTE_METHODS
     | MCP_METHODS
@@ -86,6 +87,28 @@ def bound_operations(module: Module) -> Iterator[BoundOperation]:
     for call, handler in _declared_operations(module.body):
         if binding := _bound_router(module, call):
             yield BoundOperation(handler, call, binding)
+
+
+def entry_points(module: Module) -> Iterator[FunctionNode]:
+    routed = {item.handler for item in module.reuse(bound_operations)}
+    for node in module.body:
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and (
+            node in routed or any(_standalone(module, d) for d in node.decorator_list)
+        ):
+            yield node
+
+
+def _standalone(module: Module, decorator: ast.expr) -> bool:
+    if not isinstance(decorator, ast.Call):
+        return False
+    target = decorator.func
+    if isinstance(target, ast.Attribute) and target.attr in _JOBS:
+        scope, owner = module.source.value(target.value, module.name)
+        return (
+            isinstance(owner, ast.Call)
+            and module.source.resolve(owner.func, scope) in BACKGROUNDS
+        )
+    return module.resolve(target) in GATES
 
 
 def _declared_operations(

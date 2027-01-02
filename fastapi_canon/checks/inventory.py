@@ -28,13 +28,14 @@ APPLICATIONS = {
     "fastapi_canon.composition.Worker",
     "fastapi_canon.composition.worker.Worker",
 }
+BACKGROUNDS = {
+    "fastapi_canon.Background",
+    "fastapi_canon.composition.background.handlers.Background",
+}
 _FACTORIES = {
     "router": ROUTERS | NATIVE,
     "feature": FEATURES,
-    "background": {
-        "fastapi_canon.Background",
-        "fastapi_canon.composition.background.handlers.Background",
-    },
+    "background": BACKGROUNDS,
     "mapping": ERRORS | ERROR_CATEGORIES,
     "model": {"sqlalchemy.Table", "sqlalchemy.schema.Table"},
 }
