@@ -172,6 +172,26 @@ def test_shared_raises_stays_silent_when_the_move_is_unsafe(
     assert _messages(tmp_path, files, "redundancy/shared-raises") == {}
 
 
+def test_mcp_operation_on_a_route_shares_the_errors_of_the_route(
+    tmp_path: Path,
+) -> None:
+    source = """
+        import errors
+        from fastapi_canon import Router
+        router = Router()
+        mcp = router.mcp
+        @router.get("/a", raises=[errors.MISSING])
+        @mcp.tool()
+        async def a() -> int: ...
+        @router.get("/b", raises=[errors.MISSING])
+        async def b() -> int: ...
+    """
+    assert _messages(tmp_path, {"router.py": source}, "redundancy/shared-raises") == {
+        "router.py:4": "Every operation declares errors.MISSING. "
+        "Move it to the router's raises=."
+    }
+
+
 def test_moving_shared_errors_keeps_the_error_analysis(tmp_path: Path) -> None:
     source = """
         import errors

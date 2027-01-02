@@ -216,6 +216,132 @@ def test_parent_router_errors_cover_mcp_operations(
     assert report["incomplete_operations"] == 0
 
 
+@pytest.mark.parametrize("route", ['post("/jobs"', 'sse.get("/jobs"'])
+@pytest.mark.parametrize("operation", ["tool()", "prompt()"])
+def test_route_errors_cover_mcp_operations_of_the_same_handler(
+    analyze: Callable[..., dict[str, Any]], route: str, operation: str
+) -> None:
+    report = analyze(
+        f"""
+@router.{route}, raises=[missing])
+@jobs.mcp.{operation}
+async def handler() -> AsyncIterator[int]:
+    raise Missing()
+    yield 0
+"""
+    )
+
+    assert [item["diagnostics"] for item in report["operations"]] == [[], []]
+    assert report["incomplete_operations"] == 0
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param(
+            """
+async def handler() -> str:
+    raise Missing()
+
+router.post("/jobs", raises=[missing])(handler)
+jobs.mcp.tool()(handler)
+""",
+            id="both",
+        ),
+        pytest.param(
+            """
+@jobs.mcp.tool()
+async def handler() -> str:
+    raise Missing()
+
+router.post("/jobs", raises=[missing])(handler)
+""",
+            id="route",
+        ),
+        pytest.param(
+            """
+@router.post("/jobs", raises=[missing])
+async def handler() -> str:
+    raise Missing()
+
+jobs.mcp.tool()(handler)
+""",
+            id="tool",
+        ),
+    ],
+)
+def test_route_errors_cover_mcp_operations_registered_by_call(
+    analyze: Callable[..., dict[str, Any]], source: str
+) -> None:
+    report = analyze(source)
+
+    assert sorted(
+        (item["transport"], item["diagnostics"]) for item in report["operations"]
+    ) == [("http", []), ("mcp", [])]
+    assert report["incomplete_operations"] == 0
+
+
+def test_route_registered_in_another_module_covers_the_mcp_operation(
+    analyze: Callable[..., dict[str, Any]], tmp_path: Path
+) -> None:
+    (tmp_path / "routes.py").write_text(
+        "from api import handler, missing, router\n\n"
+        'router.post("/jobs", raises=[missing])(handler)\n',
+        encoding="utf-8",
+    )
+    report = analyze(
+        """
+@jobs.mcp.tool()
+async def handler() -> str:
+    raise Missing()
+"""
+    )
+
+    assert sorted(
+        (item["transport"], item["diagnostics"]) for item in report["operations"]
+    ) == [("http", []), ("mcp", [])]
+
+
+def test_routes_registered_in_a_helper_do_not_cover_the_mcp_operation(
+    analyze: Callable[..., dict[str, Any]],
+) -> None:
+    report = analyze(
+        """
+@jobs.mcp.tool()
+async def handler() -> str:
+    raise Missing()
+
+def register(owner: Router) -> None:
+    owner.post("/jobs", raises=[missing])(handler)
+"""
+    )
+
+    assert ("mcp", "CAN001", "api.Missing: api.missing is missing from raises") in gaps(
+        report
+    )
+
+
+def test_gate_errors_of_a_route_do_not_cover_its_mcp_operation(
+    analyze: Callable[..., dict[str, Any]],
+) -> None:
+    report = analyze(
+        """
+@gate(raises=[missing])
+def admit() -> bool:
+    raise Missing()
+
+@router.post("/jobs", requires=admit)
+@jobs.mcp.tool()
+async def handler() -> str:
+    raise Missing()
+"""
+    )
+
+    assert gaps(report) == [
+        ("mcp", "CAN001", "api.Missing: api.missing is missing from raises")
+    ]
+
+
 def test_router_gates_are_followed_for_mcp_operations(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:

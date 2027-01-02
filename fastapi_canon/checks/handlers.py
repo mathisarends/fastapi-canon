@@ -12,6 +12,7 @@ from .operations import (
     bound_operations,
     entry_points,
     references,
+    router_binding,
 )
 from .responses import check_response_class, check_return_model
 from .syntax import HTTP_ROUTE_METHODS, FunctionNode, executed_nodes, keyword_value
@@ -23,6 +24,7 @@ _RESPONSES = {
     "starlette.responses.Response",
 }
 _STATUS = {"fastapi.status.HTTP_204_NO_CONTENT", "starlette.status.HTTP_204_NO_CONTENT"}
+_NATIVE_REGISTRATIONS = {"add_api_route": "get", "add_api_websocket_route": "websocket"}
 
 
 def check_handlers(module: Module) -> Iterator[Problem]:
@@ -49,6 +51,7 @@ def check_handlers(module: Module) -> Iterator[Problem]:
                     "Use fastapi_canon.Router for feature routes.",
                 )
     yield from check_providers(module)
+    yield from _registrations(module)
     for handler in entry_points(module):
         yield from check_injection(module, handler)
     for operation in module.reuse(bound_operations):
@@ -66,6 +69,41 @@ def check_mounted_handlers(module: Module) -> Iterator[Problem]:
         if binding.method in HTTP_ROUTE_METHODS:
             yield from check_response_class(module, handler, decorator, binding=binding)
             yield from _operation_id(module, handler, decorator, router=binding.router)
+
+
+def _registrations(module: Module) -> Iterator[Problem]:
+    parsed = module.source.syntax(module.name)
+    if not parsed.contains(")(", *_NATIVE_REGISTRATIONS):
+        return
+    for call, _ in parsed.calls_and_functions:
+        if not isinstance(call, ast.Call):
+            continue
+        match call.func:
+            case ast.Call(func=ast.Attribute() as target) as factory if router_binding(
+                module, factory
+            ):
+                decorator = f"{ast.unparse(target)}(...)"
+            case ast.Attribute(value=owner, attr=method) if (
+                method in _NATIVE_REGISTRATIONS and _declares_router(module, owner)
+            ):
+                decorator = (
+                    f"{ast.unparse(owner)}.{_NATIVE_REGISTRATIONS[method]}(path)"
+                )
+            case _:
+                continue
+        yield module.problem(
+            "routing/prefer-decorator",
+            call.lineno,
+            f"Put @{decorator} above the handler.",
+        )
+
+
+def _declares_router(module: Module, owner: ast.expr) -> bool:
+    scope, router = module.source.value(owner, module.name)
+    return (
+        isinstance(router, ast.Call)
+        and module.source.resolve(router.func, scope) in ROUTERS
+    )
 
 
 def _operation(module: Module, operation: BoundOperation) -> Iterator[Problem]:
