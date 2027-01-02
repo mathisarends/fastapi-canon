@@ -50,7 +50,7 @@ def annotation(
         scope, value = module.source.value(parsed, scope)
         if not isinstance(value, ast.Subscript):
             name = module.source.resolve(value, scope)
-            return Annotation(name or "", scope, node=value)
+            return Annotation(name or "", scope, metadata=metadata, node=value)
         name = module.source.resolve(value.value, scope)
         items = subscript_items(value)
         if name not in {"typing.Annotated", "typing_extensions.Annotated"}:

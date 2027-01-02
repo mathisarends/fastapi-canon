@@ -90,6 +90,12 @@ receive its text instead of `Invalid value`.
 `class CsvResponse(Response)`. Remove `per-file-ignores` entries that only covered
 them, because unused entries fail `check structure`.
 
+With `routing` or `ALL` in `check structure`, `routing/undeclared-extra-fields` warns
+about models in an HTTP request body that leave `extra` unset, including the models
+in their fields. Set `model_config = ConfigDict(extra="forbid")` on the model or its
+base class to answer a misspelled field with 422. Set `extra="ignore"` for payloads
+you do not control.
+
 `injection/prefer-static-provider` also reports
 factories that pass dependencies by keyword, with generic types or to `module.Class`.
 Replace each reported method with the registration in the message. The rule covers
