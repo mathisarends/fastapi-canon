@@ -116,8 +116,9 @@ annotate receivers and class registries, and call functions from a registry dire
 `check errors` now follows overrides in subclasses when the receiver is typed as the
 base class, and resolves fields assigned as a tuple, `ContextVar[T].get()`, `type[T]`
 annotations and type parameters that a subclass supplies, as in
-`class DiskCache(Cache[Disk])`. Declare newly reported failures in `raises=` and remove
-reviews that are now stale.
+`class DiskCache(Cache[Disk])`. Objects you construct, as in `disk = Disk()`, keep their
+exact class. Declare newly reported failures in `raises=` and remove reviews that are now
+stale.
 
 `settings export` now comments out optional variables.
 Export your template again. If you copy it to `.env`, uncomment the variables you want to
