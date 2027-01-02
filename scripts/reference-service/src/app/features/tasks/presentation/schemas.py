@@ -1,21 +1,21 @@
 from datetime import datetime
 from uuid import UUID
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 
-from app.platform.web.presentation import Schema
+from app.platform.api.presentation import RequestSchema
 
 
-class CreateTaskRequest(Schema):
+class CreateTaskRequest(RequestSchema):
     title: str = Field(min_length=1, max_length=200)
 
 
-class TaskResponse(Schema):
+class TaskResponse(BaseModel):
     id: UUID
     title: str
     completed: bool
     created_at: datetime
 
 
-class TaskListResponse(Schema):
+class TaskListResponse(BaseModel):
     items: list[TaskResponse]

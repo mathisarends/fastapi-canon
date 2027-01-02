@@ -39,6 +39,7 @@ from .feature import (
     shared_connection,
 )
 from .inputs import WebSocket
+from .middleware import declared_middleware
 from .runtime import (
     UseCase,
     build_app,
@@ -48,10 +49,7 @@ from .runtime import (
     standalone_container,
 )
 from .selection import ProjectFeature, selected_feature_names
-from .settings import (
-    declared_integrations,
-    unique_instances,
-)
+from .settings import declared_integrations
 
 _NOT_DERIVED = Derivation()
 _SERVICE_ADVICE = "Use name=, version= and environment=."
@@ -127,9 +125,7 @@ class Application(CompositionConfig):
         object.__setattr__(self, "_derivation", _derivation)
         object.__setattr__(self, "background", declared_background(background))
         object.__setattr__(self, "grace_seconds", declared_grace(grace_seconds))
-        object.__setattr__(
-            self, "middleware", unique_instances(middleware, Middleware, "middleware")
-        )
+        object.__setattr__(self, "middleware", declared_middleware(middleware))
 
     def build(
         self,

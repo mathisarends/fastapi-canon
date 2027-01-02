@@ -16,6 +16,7 @@ from .operations import (
 )
 from .responses import check_response_class, check_return_model
 from .syntax import HTTP_ROUTE_METHODS, FunctionNode, executed_nodes, keyword_value
+from .unknown_fields import check_unknown_fields
 
 _RESPONSES = {
     "fastapi.Response",
@@ -94,6 +95,7 @@ def _operation(module: Module, operation: BoundOperation) -> Iterator[Problem]:
     if method not in HTTP_ROUTE_METHODS:
         return
     yield from check_return_model(module, handler, decorator, binding=binding)
+    yield from check_unknown_fields(module, handler)
     if not any(kw.arg is None for kw in decorator.keywords):
         yield from _http(module, handler, decorator, router=router)
 
