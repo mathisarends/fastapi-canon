@@ -2,6 +2,15 @@
 
 All notable changes to `fastapi-canon` are documented in this file.
 
+## Unreleased
+
+### Fixed
+
+- `check errors` analyzes `store: Inject[Store]` as `Disk` when
+  `provide(Disk, provides=Store)` is the only registration that supplies `Store`. It no
+  longer reports errors of other subclasses. Remove errors you declared in `raises=` only
+  for those.
+
 ## 0.57.0 - 2027-01-02
 
 ### Breaking changes

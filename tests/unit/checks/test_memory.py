@@ -172,6 +172,54 @@ def test_error_check_in_a_worker_notices_a_class_with_an_unknown_base(
         assert report == Context().run(_check, tmp_path)
 
 
+def test_error_check_in_a_worker_notices_a_second_provider_of_a_class(
+    tmp_path: Path,
+) -> None:
+    files = {
+        "errors.py": _FILES["errors.py"],
+        "stores.py": """
+            from errors import Conflict, Missing
+            class Store:
+                def load(self) -> None: pass
+            class Disk(Store):
+                def load(self) -> None: raise Missing()
+            class Flaky(Store):
+                def load(self) -> None: raise Conflict()
+        """,
+        "providers.py": """
+            from dishka import Provider, Scope, provide
+            from stores import Disk, Store
+            class Stores(Provider):
+                scope = Scope.APP
+                store = provide(Disk, provides=Store)
+        """,
+        "api.py": """
+            from fastapi_canon import Inject, Router
+            from stores import Store
+            router = Router()
+            @router.get("/")
+            async def show(store: Inject[Store]) -> None:
+                store.load()
+        """,
+    }
+    _write(tmp_path, files)
+    with retain_syntax():
+        original = _check(tmp_path)
+        assert _raised(original) == {"Missing"}
+        second = """
+            from dishka import Provider, Scope
+            from stores import Flaky, Store
+            late = Provider(scope=Scope.APP)
+            late.provide(Flaky, provides=Store)
+        """
+        _write(tmp_path, {"late.py": second})
+        report = _check(tmp_path)
+        assert _raised(report) == {"Conflict", "Missing"}
+        assert report == Context().run(_check, tmp_path)
+        (tmp_path / "late.py").unlink()
+        assert _check(tmp_path) == original
+
+
 def test_implementers_change_with_the_modules_read_to_find_them(
     tmp_path: Path,
 ) -> None:
