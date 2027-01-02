@@ -244,6 +244,40 @@ def test_public_imports_follow_configured_features_and_layers(
     assert "shared.modules.jobs.db.Store" in capsys.readouterr().out
 
 
+def test_dependency_roles_follow_configured_layers(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = _config(
+        tmp_path,
+        """
+        select = ["injection/excess-application-services"]
+        [checks.structure.layout]
+        application = "use_cases"
+        presentation = "api"
+        """,
+    )
+    root = tmp_path / "src/app/features/jobs"
+    (root / "use_cases").mkdir(parents=True)
+    (root / "api").mkdir()
+    (root / "use_cases/service.py").write_text(
+        "class Validate:\n    def execute(self): ...\n"
+        "class Publish:\n    def __call__(self): ...\n",
+        encoding="utf-8",
+    )
+    (root / "api/router.py").write_text(
+        "from fastapi_canon import Inject, Router\n"
+        "from ..use_cases.service import Validate, Publish\n"
+        "router = Router()\n"
+        "@router.post('/')\n"
+        "def submit(check: Inject[Validate], publish: Inject[Publish]): ...",
+        encoding="utf-8",
+    )
+    cmd = ["check", "structure", "--config", str(config)]
+    assert main(cmd) == 0
+    assert "injection/excess-application-services [warning]" in capsys.readouterr().out
+    assert main([*cmd, "--fail-on", "warning"]) == 1
+
+
 def test_mapping_namespace_uses_the_configured_presentation_layer(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:

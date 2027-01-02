@@ -3,6 +3,7 @@ from collections.abc import Iterator
 
 from .annotations import check_annotations
 from .bodies import check_buffered_body
+from .dependencies import check_handler_dependencies, dependencies
 from .headers import check_response_headers
 from .injection import check_dependencies, check_injection, check_providers
 from .inventory import NATIVE, ROUTERS, Module, Problem
@@ -50,6 +51,8 @@ def check_handlers(module: Module) -> Iterator[Problem]:
     yield from check_providers(module)
     for handler in entry_points(module):
         yield from check_injection(module, handler)
+        items = tuple(dependencies(module, handler))
+        yield from check_handler_dependencies(module, handler, items)
     for operation in module.reuse(bound_operations):
         yield from _operation(module, operation)
 

@@ -11,6 +11,12 @@ Structure checks now apply `injection/manual-service-construction` and
 rules are enabled, register services with a provider and receive them
 through `Inject[T]` in those handlers.
 
+With `injection` or `ALL` selected, move `*Repository` dependencies and construction
+from handlers into application services (`injection/direct-repository-access`,
+error). Review handlers injecting multiple distinct application services
+(`injection/excess-application-services`, warning). Group related operations
+in one use case. Keep presentation dependencies separate.
+
 Pass the service identity to `Application` as keywords. Both
 `version=` and `environment=` need a `name=`. `Worker` still takes a name or a `Service`.
 

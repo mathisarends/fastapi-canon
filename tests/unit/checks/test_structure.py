@@ -74,6 +74,93 @@ async def handle():
     )
 
 
+@pytest.mark.parametrize("decorator", _ENTRY_POINTS)
+def test_dependency_roles_across_entry_points(tmp_path: Path, decorator: str) -> None:
+    files = {
+        "presentation/jobs.py": _WORKERS,
+        "application/service.py": """
+            class JobService: pass
+            class Validate:
+                async def __call__(self, job): ...
+        """,
+        "domain/ports.py": """
+            from typing import Protocol
+            class JobRepository(Protocol): pass
+        """,
+        "presentation/router.py": _HANDLERS
+        + f"""
+from ..application.service import Validate
+from ..domain.ports import JobRepository as Storage
+from fastapi_canon import Inject as Get
+from typing import Annotated
+@{decorator}
+async def handle(
+    jobs: Get[JobService], /, *,
+    validate: "Inject[Scoped[Validate]]",
+    store: Annotated[Get[Storage], marker],
+): ...
+""",
+    }
+    report = _scan(tmp_path, files, "injection")
+    assert [(item.code, item.severity) for item in report.diagnostics] == [
+        ("injection/excess-application-services", "warning"),
+        ("injection/direct-repository-access", "error"),
+    ]
+    assert "jobs, validate" in report.diagnostics[0].message
+    assert "JobRepository" in report.diagnostics[1].message
+
+
+def test_direct_repository_construction_and_depends(tmp_path: Path) -> None:
+    files = {
+        "domain/ports.py": "class JobRepository: pass",
+        "presentation/router.py": _HANDLERS
+        + """
+from fastapi import Depends
+from ..domain.ports import JobRepository as Store
+@router.get("/")
+def get(other=Depends(Store)):
+    def deferred():
+        return Store()
+    return Store().get()
+""",
+    }
+    report = _scan(tmp_path, files, "injection/direct-repository-access")
+    assert len(report.diagnostics) == 2
+    assert all("Store" in item.message for item in report.diagnostics)
+
+
+def test_only_distinct_resolved_application_services_count(tmp_path: Path) -> None:
+    files = {
+        "application/service.py": """
+            class JobService: pass
+            class CurrentUser:
+                def can_read(self): ...
+        """,
+        "presentation/presenter.py": """
+            class Presenter:
+                def __call__(self, job): ...
+        """,
+        "presentation/router.py": _HANDLERS
+        + """
+from ..application.service import CurrentUser, JobService as Alias
+from external import UnknownService, ExternalRepository
+from .presenter import Presenter
+@router.get("/")
+def get(
+    jobs: Inject[JobService],
+    same: Inject[Scoped[Alias]],
+    user: Inject[CurrentUser],
+    present: Inject[Presenter],
+    other: Inject[UnknownService],
+    store: Inject[ExternalRepository],
+    plain: JobService,
+):
+    return present(jobs.get(user))
+""",
+    }
+    assert _scan(tmp_path, files, "injection").diagnostics == ()
+
+
 def test_unrelated_decorators_do_not_create_canon_handlers(tmp_path: Path) -> None:
     files = {
         "presentation/router.py": """

@@ -310,6 +310,21 @@ _RULES = (
         severity=Threshold.WARNING,
     ),
     Rule(
+        "injection/direct-repository-access",
+        "def get(jobs: Inject[JobRepository]): ...",
+        "Inject an application service into the handler. Give the service the "
+        "repository, including when its contract lives in domain.",
+        severity=Threshold.ERROR,
+    ),
+    Rule(
+        "injection/excess-application-services",
+        "def approve(jobs: Inject[JobService], notify: Inject[Notify]): ...",
+        "Consider one application use case for this handler. Distinct application "
+        "classes named *Service or defining __call__, execute, run or handle "
+        "count. Presenters and ordinary data objects do not.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
         "injection/prefer-inject",
         "service: JobService = Depends(JobService)",
         "Register the service with a provider and use service: Inject[JobService].",
