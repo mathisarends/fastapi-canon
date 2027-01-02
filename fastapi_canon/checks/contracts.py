@@ -72,7 +72,6 @@ _HANDLER_OWNERS = {
     "resource": _MCP_ROUTES,
     "prompt": _MCP_ROUTES,
 }
-_APPLICATION_GATED = frozenset({"http", "sse", "mcp"})
 _GAPS = frozenset({"CAN001", "CAN002"})
 _DEPENDENCIES = {
     "fastapi.Depends",
@@ -733,9 +732,8 @@ class CheckContracts:
         declarations = list(admission)
         if decorator is not None:
             declarations.append((module, decorator))
-        defaults = self._default_gates(operation, declarations, routers=admission)
-        default_errors = [errors for _, errors in defaults]
-        gated = _common_errors(default_errors)
+        defaults = self._default_gates(operation, connection or declarations)
+        gated = {} if connection else _common_errors([errors for _, errors in defaults])
         for scope, layer in declarations:
             requirement = keyword_value(layer, "requires")
             if requirement is not None:
@@ -821,17 +819,12 @@ class CheckContracts:
     def _default_gates(
         self,
         operation: _CheckOperation,
-        declarations: Sequence[tuple[str, ast.Call]],
-        *,
-        routers: Sequence[tuple[str, ast.Call]],
+        layers: Sequence[tuple[str, ast.Call]],
     ) -> list[tuple[ExceptionFlow, dict[str, str]]]:
-        if operation.transport not in _APPLICATION_GATED or any(
-            self._declares_gate(call, scope) for scope, call in declarations
-        ):
+        if any(self._declares_gate(call, scope) for scope, call in layers):
             return []
         gates: list[tuple[ExceptionFlow, dict[str, str]]] = []
-        _, router = routers[-1]
-        for composition in self.source.compositions_of(router):
+        for composition in self.source.compositions_of(call for _, call in layers):
             flow = ExceptionFlow()
             errors: dict[str, str] = {}
             requirement = keyword_value(composition.call, "requires")

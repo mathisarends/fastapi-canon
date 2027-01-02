@@ -8,7 +8,7 @@ from fastapi_canon.cli import main
 
 PRELUDE = """
 from collections.abc import AsyncIterator
-from fastapi_canon import Application, Error, Feature, Router, gate, public
+from fastapi_canon import Application, Error, Feature, Router, WebSocket, gate, public
 
 class Limited(Exception):
     pass
@@ -54,7 +54,23 @@ MCP = """
 async def handler() -> None:
     {body}
 """
+SOCKET = """
+@router.socket("/live", {options})
+async def handler() -> None:
+    {body}
+"""
+METHOD = """
+@router.ws.method({options})
+async def handler() -> None:
+    {body}
+"""
+WEBRTC = """
+@router.webrtc("/video", {options})
+async def handler() -> AsyncIterator[None]:
+    yield None
+"""
 GATED = "Application(features=[feature], requires=within_quota)"
+CONNECTION = "websocket=WebSocket('/calls')"
 
 type Analyze = Callable[..., ContractReport]
 
@@ -89,7 +105,11 @@ def undeclared(report: ContractReport) -> list[str]:
     )
 
 
-@pytest.mark.parametrize("operation", [HTTP, SSE, MCP], ids=["http", "sse", "mcp"])
+@pytest.mark.parametrize(
+    "operation",
+    [HTTP, SSE, MCP, SOCKET, METHOD, WEBRTC],
+    ids=["http", "sse", "mcp", "socket", "method", "webrtc"],
+)
 def test_inheriting_operations_report_undeclared_errors_of_the_application_gate(
     analyze: Analyze, operation: str
 ) -> None:
@@ -98,7 +118,11 @@ def test_inheriting_operations_report_undeclared_errors_of_the_application_gate(
     assert undeclared(report) == ["Limited"]
 
 
-@pytest.mark.parametrize("operation", [HTTP, MCP], ids=["http", "mcp"])
+@pytest.mark.parametrize(
+    "operation",
+    [HTTP, MCP, SOCKET, METHOD, WEBRTC],
+    ids=["http", "mcp", "socket", "method", "webrtc"],
+)
 @pytest.mark.parametrize("requirement", ["allowed", "public"])
 @pytest.mark.parametrize(
     "options, router, parent",
@@ -124,6 +148,33 @@ def test_declared_access_replaces_the_application_gate(
         parent=parent.format(requirement),
         options=options.format(requirement),
     )
+
+    assert undeclared(report) == []
+
+
+@pytest.mark.parametrize("options", ["", "requires=allowed", "requires=public"])
+def test_router_connections_take_the_application_gate_at_the_handshake(
+    analyze: Analyze, options: str
+) -> None:
+    report = analyze(GATED, operation=METHOD, router=CONNECTION, options=options)
+
+    assert undeclared(report) == ["Limited"]
+
+
+@pytest.mark.parametrize(
+    "router, parent",
+    [
+        (f"{CONNECTION}, requires=allowed", ""),
+        ("websocket=WebSocket('/calls', requires=allowed)", ""),
+        ("websocket=WebSocket('/calls', requires=public)", ""),
+        (CONNECTION, "requires=allowed"),
+    ],
+    ids=["router", "connection", "public-connection", "parent"],
+)
+def test_access_declared_for_a_router_connection_replaces_the_application_gate(
+    analyze: Analyze, router: str, parent: str
+) -> None:
+    report = analyze(GATED, operation=METHOD, router=router, parent=parent)
 
     assert undeclared(report) == []
 
