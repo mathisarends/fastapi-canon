@@ -427,6 +427,33 @@ def test_inspection_lists_an_ungated_mcp_operation_as_public() -> None:
     )
 
 
+def test_inspection_lists_route_errors_without_the_gates_of_the_route() -> None:
+    @gate()
+    def owner() -> bool:
+        return True
+
+    missing = Error(error=RoomMissing, status=404, code="room_missing")
+    offline = Error(error=SpeakerOffline, status=503, code="speaker_offline")
+    router = Router(namespace="rooms")
+
+    @router.get("/rooms/{room}", requires=owner, raises=[missing])
+    @router.put("/rooms/{room}", name="replay", raises=[missing, offline])
+    @router.mcp.tool()
+    async def play(room: str) -> str:
+        return room
+
+    app = Application(features=[sonos(router=router)], integrations=[Mcp()]).build(
+        FastAPI()
+    )
+
+    [tool] = inspect_app(app).features[0].mcp_operations
+    assert tool.gates == ()
+    assert [(error.code, error.origin) for error in tool.errors] == [
+        ("room_missing", "route"),
+        ("speaker_offline", "route"),
+    ]
+
+
 def test_failed_provider_graph_marks_each_blocked_transport_check_skipped() -> None:
     class Broken(Provider):
         @provide(scope=Scope.APP)

@@ -203,6 +203,20 @@ without using it stay valid.
 | --- | --- |
 | `def settings(self) -> LeaseSettings` | `def settings(self) -> AnyOf[EnvironmentLeaseSettings, LeaseSettings]` |
 
+An MCP operation on a handler that is also an HTTP or SSE route takes the errors written
+in the route's `raises=`. A tool that left them out now answers with the declared
+error instead of `internal_error`. It keeps its own `requires=` and does not take
+errors from the route's gates. `inspect_app()` lists these errors with the origin `route`.
+
+```python
+@router.post("/jobs", raises=[errors.INVALID, errors.MISSING])
+@mcp.tool()
+async def create(job: NewJob) -> Job: ...
+```
+
+`redundancy/transport-raises` reports each error that an MCP operation repeats from
+its route, also behind a shared tuple. Remove it from `@mcp.tool`.
+
 ### Added
 
 - Name other packages for shared technical slices with `platform = ["app.shared"]`

@@ -216,6 +216,46 @@ def test_parent_router_errors_cover_mcp_operations(
     assert report["incomplete_operations"] == 0
 
 
+@pytest.mark.parametrize("route", ['post("/jobs"', 'sse.get("/jobs"'])
+@pytest.mark.parametrize("operation", ["tool()", "prompt()"])
+def test_route_errors_cover_mcp_operations_of_the_same_handler(
+    analyze: Callable[..., dict[str, Any]], route: str, operation: str
+) -> None:
+    report = analyze(
+        f"""
+@router.{route}, raises=[missing])
+@jobs.mcp.{operation}
+async def handler() -> AsyncIterator[int]:
+    raise Missing()
+    yield 0
+"""
+    )
+
+    assert [item["diagnostics"] for item in report["operations"]] == [[], []]
+    assert report["incomplete_operations"] == 0
+
+
+def test_gate_errors_of_a_route_do_not_cover_its_mcp_operation(
+    analyze: Callable[..., dict[str, Any]],
+) -> None:
+    report = analyze(
+        """
+@gate(raises=[missing])
+def admit() -> bool:
+    raise Missing()
+
+@router.post("/jobs", requires=admit)
+@jobs.mcp.tool()
+async def handler() -> str:
+    raise Missing()
+"""
+    )
+
+    assert gaps(report) == [
+        ("mcp", "CAN001", "api.Missing: api.missing is missing from raises")
+    ]
+
+
 def test_router_gates_are_followed_for_mcp_operations(
     analyze: Callable[..., dict[str, Any]],
 ) -> None:

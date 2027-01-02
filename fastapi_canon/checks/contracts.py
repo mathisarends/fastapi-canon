@@ -594,8 +594,24 @@ class CheckContracts:
             layers=routers,
             module=declaration.module,
             admission=routers,
+            inherited=self._route_errors(operation, declaration.function),
             iterated=True,
         )
+
+    def _route_errors(
+        self, operation: _CheckOperation, function: SourceDefinition
+    ) -> dict[str, str]:
+        errors: dict[str, str] = {}
+        for route in function.node.decorator_list:
+            if (
+                isinstance(route, ast.Call)
+                and isinstance(route.func, ast.Attribute)
+                and route.func.attr in HTTP_ROUTE_METHODS
+            ):
+                self._expanded(route, operation)
+                raises = keyword_value(route, "raises")
+                errors.update(self._errors(raises, function.module, operation))
+        return errors
 
     def _operations_router(
         self, owner: ast.expr, module: str, operations: str | None
