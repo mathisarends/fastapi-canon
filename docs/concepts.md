@@ -10,6 +10,13 @@ requests a service by type.
 ```python
 members = Router(namespace="members")
 projects = Router(namespace="projects", include=[members])  # projects.members.*
+
+# Wire presenters in presentation/provider.py or presentation/providers/.
+feature = Feature(
+    name="projects",
+    routers=[projects],
+    providers=[ProjectProvider, PresentationProvider],
+)
 ```
 
 ```python

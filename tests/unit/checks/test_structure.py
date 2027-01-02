@@ -66,12 +66,44 @@ def test_services_can_share_a_module_or_split_by_responsibility(
     assert report.incomplete == ()
 
 
+@pytest.mark.parametrize("location", ["provider", "providers.responses"])
+def test_presentation_wires_presenters_without_infrastructure_imports(
+    tmp_path: Path, location: str
+) -> None:
+    files = {
+        "feature.py": f"""
+            from fastapi_canon import Feature
+            from .infrastructure.provider import Jobs
+            from .presentation.{location} import Responses
+            feature = Feature(name="jobs", providers=[Jobs, Responses])
+        """,
+        "infrastructure/provider.py": """
+            from dishka import Provider
+            class Jobs(Provider): pass
+        """,
+        "presentation/presenter.py": "class JobPresenter: pass",
+        f"presentation/{location.replace('.', '/')}.py": """
+            from dishka import Provider, Scope, provide
+            from app.features.jobs.presentation.presenter import JobPresenter
+            class Responses(Provider):
+                presenter = provide(JobPresenter, scope=Scope.REQUEST)
+        """,
+    }
+    assert _scan(tmp_path, files).diagnostics == ()
+    files["infrastructure/adapter.py"] = (
+        "from ..presentation.presenter import JobPresenter"
+    )
+    report = _scan(tmp_path, files)
+    assert [item.code for item in report.diagnostics] == ["architecture/layer-import"]
+
+
 @pytest.mark.parametrize(
     ("layer", "single", "plural"),
     [
         ("application", "service", "services"),
         ("infrastructure", "repository", "repositories"),
         ("infrastructure", "provider", "providers"),
+        ("presentation", "provider", "providers"),
         ("presentation", "router", "routers"),
         ("presentation", "errors", "errors"),
         ("presentation", "schemas", "schemas"),
@@ -126,6 +158,11 @@ def test_single_and_split_modules_are_mutually_exclusive(
         (
             "application/di.py",
             "from dishka import Provider as P\nclass Jobs(P): pass",
+            "layout/provider-location",
+        ),
+        (
+            "presentation/di.py",
+            "from dishka import Provider as P\nclass Responses(P): pass",
             "layout/provider-location",
         ),
         (

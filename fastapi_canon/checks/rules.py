@@ -112,7 +112,8 @@ _RULES = (
     Rule(
         "layout/provider-location",
         "application/di.py defines a Dishka Provider",
-        "Declare providers in infrastructure/provider.py or infrastructure/providers/.",
+        "Declare providers in provider.py or providers/ under infrastructure "
+        "or presentation. Keep presenter wiring in presentation.",
         severity=Threshold.WARNING,
     ),
     Rule(
