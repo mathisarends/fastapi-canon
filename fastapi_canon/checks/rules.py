@@ -266,6 +266,12 @@ _RULES = (
         severity=Threshold.WARNING,
     ),
     Rule(
+        "routing/prefer-decorator",
+        "router.post('/jobs')(create) or router.add_api_route('/jobs', create)",
+        "Put @router.post('/jobs') above the handler.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
         "routing/missing-parameter-annotation",
         "@router.get('/{job_id}')\nasync def get(job_id) -> Job: ...",
         "Give each handler parameter a concrete type, e.g. job_id: int.",

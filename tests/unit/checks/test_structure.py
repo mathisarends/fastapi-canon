@@ -268,6 +268,47 @@ def test_mcp_operations_use_the_mcp_binding(tmp_path: Path) -> None:
     assert "Import the MCP routes as mcp" in report.diagnostics[-1].message
 
 
+def test_handlers_are_registered_with_decorators(tmp_path: Path) -> None:
+    report = _scan(
+        tmp_path,
+        {
+            "routes.py": """\
+            from fastapi import APIRouter
+            from fastapi_canon import Router
+            router = Router()
+            mcp = router.mcp
+            native = APIRouter()
+            @router.get("/jobs")
+            @mcp.tool()
+            async def jobs() -> int: ...
+            router.post("/jobs")(jobs)
+            mcp.tool(name="count")(jobs)
+            router.ws.method()(jobs)
+            router.sse.get(
+                "/events",
+            )(jobs)
+            router.add_api_route("/all", jobs)
+            router.add_api_websocket_route("/live", jobs)
+            def register(handler) -> None:
+                router.delete("/jobs")(handler)
+            native.get("/jobs")(jobs)
+            native.add_api_route("/all", jobs)
+            partial(jobs)(1)
+            """,
+        },
+        "routing/prefer-decorator",
+    )
+    assert {item.line: item.message for item in report.diagnostics} == {
+        9: "Put @router.post(...) above the handler.",
+        10: "Put @mcp.tool(...) above the handler.",
+        11: "Put @router.ws.method(...) above the handler.",
+        12: "Put @router.sse.get(...) above the handler.",
+        15: "Put @router.get(path) above the handler.",
+        16: "Put @router.websocket(path) above the handler.",
+        18: "Put @router.delete(...) above the handler.",
+    }
+
+
 def test_bound_mcp_handlers_keep_router_checks(tmp_path: Path) -> None:
     report = _scan(
         tmp_path,
