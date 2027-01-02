@@ -19,6 +19,22 @@ feature = Feature(
 )
 ```
 
+```python
+# ref() reads settings at startup, in these places only
+settings = ref(AppSettings)
+
+# middleware=: any argument, also inside a list, tuple, set or dict
+Middleware(CORSMiddleware, allow_origins=[settings.frontend_url])
+# integrations=: these Logging options and dependencies=,
+# the Database url and top-level engine_options
+Logging(level=settings.level, format=settings.format, stream=settings.stream)
+Database(url=settings.database_url, engine_options={"echo": settings.echo})
+# background=: intervals, concurrency, lease and grace periods
+Application(background=[jobs], grace_seconds=settings.grace_seconds)
+# requires=: the name of CookieAuth and ApiKeyHeader, read by build()
+CookieAuth(settings.session_cookie)
+```
+
 ## Access
 
 A router gate protects every operation beneath it. An operation cannot opt out

@@ -4,9 +4,15 @@ from pathlib import Path
 import pytest
 
 from fastapi_canon.cli import main
+from fastapi_canon.integrations.settings import Settings
 from tests.fixtures import settings_built_app
 from tests.fixtures.settings_app import ServiceSettings
-from tests.fixtures.settings_defaults import RichSettings
+from tests.fixtures.settings_defaults import (
+    AppSettings,
+    DecodingDisabledSettings,
+    NoDecodeSettings,
+    RichSettings,
+)
 
 APP = "tests.fixtures.settings_app:application"
 WORKER = "tests.fixtures.settings_app:worker"
@@ -15,6 +21,7 @@ REFERENCED_WORKER = "tests.fixtures.settings_references_app:worker"
 DEFAULTS = "tests.fixtures.settings_defaults"
 PROCESSES = "tests.fixtures.settings_processes"
 BUILT = "tests.fixtures.settings_built_app"
+NOT_JSON = "# Default hidden: the variable is not read as JSON\n"
 API_TEMPLATE = (
     "# SharedSettings\n# Required | string\nCANON_TEST_REGION=\n"
     "\n# ApiSettings\n# Optional | integer\n# CANON_TEST_API_PAGE_SIZE=20\n"
@@ -253,8 +260,8 @@ def test_export_shows_choices_kinds_and_defaults(
     )
 
 
-def test_exported_defaults_load_as_the_same_values(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+def test_export_writes_rich_defaults_as_text(
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     assert main(["settings", "export", f"{DEFAULTS}:rich"]) == 0
     template = capsys.readouterr().out
@@ -264,14 +271,86 @@ def test_exported_defaults_load_as_the_same_values(
     assert """ORIGINS='["a", "b"]'\n""" in template
     assert """SERVER='{"hostName": "localhost"}'\n""" in template
     assert "private-token" not in template
+
+
+@pytest.mark.parametrize(
+    ("target", "model", "without_value"),
+    [
+        pytest.param("simple", AppSettings, set(), id="simple"),
+        pytest.param("rich", RichSettings, set(), id="rich"),
+        pytest.param(
+            "no_decode",
+            NoDecodeSettings,
+            {"worker_urls", "hosts", "window"},
+            id="no-decode",
+        ),
+        pytest.param(
+            "decoding_disabled",
+            DecodingDisabledSettings,
+            {"required", "worker_urls", "server"},
+            id="decoding-disabled",
+        ),
+    ],
+)
+def test_each_uncommented_default_loads_as_the_same_value(
+    target: str,
+    model: type[Settings],
+    without_value: set[str],
+    tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["settings", "export", f"{DEFAULTS}:{target}"]) == 0
+    template = capsys.readouterr().out
+    lines = re.findall(r"(?m)^# ([A-Z_]+)=(.+)$", template)
+    exported = {name.lower() for name, _ in lines}
+    assert exported == set(model.model_fields) - without_value
+    required = {name: () for name, f in model.model_fields.items() if f.is_required()}
+    defaults = model(**required)
     path = tmp_path / ".env"
     path.write_text(template, encoding="utf-8", newline="\n")
-    assert not RichSettings(_env_file=path).model_fields_set
-    active = re.sub(r"(?m)^# (?=[A-Z]+=)", "", template)
-    path.write_text(active, encoding="utf-8", newline="\n")
-    settings = RichSettings(_env_file=path)
-    assert settings.model_fields_set == set(RichSettings.model_fields)
-    assert settings == RichSettings()
+    assert model(_env_file=path, **required).model_fields_set == set(required)
+    for name, value in lines:
+        path.write_text(f"{name}={value}\n", encoding="utf-8", newline="\n")
+        settings = model(_env_file=path, **required)
+        assert settings.model_fields_set == {name.lower(), *required}
+        assert settings == defaults
+
+
+@pytest.mark.parametrize(
+    ("target", "expected"),
+    [
+        pytest.param(
+            "no_decode",
+            "# NoDecodeSettings\n"
+            f"# Optional | value\n{NOT_JSON}# WORKER_URLS=\n"
+            f"# Optional | value\n{NOT_JSON}# HOSTS=\n"
+            f"# Optional | value\n{NOT_JSON}# WINDOW=\n"
+            "# Optional | value, string\n# MIXED='a'\n"
+            "# Optional | string\n# REGION='eu'\n"
+            "# Optional | json\n# LIMITS='[1, 2]'\n"
+            """# Optional | json\n# OPTIONAL='["a", "b"]'\n""",
+            id="no-decode",
+        ),
+        pytest.param(
+            "decoding_disabled",
+            "# DecodingDisabledSettings\n"
+            "# Required | value\nREQUIRED=\n"
+            f"# Optional | value\n{NOT_JSON}# WORKER_URLS=\n"
+            f"# Optional | value\n{NOT_JSON}# SERVER=\n"
+            "# Optional | string\n# REGION='eu'\n"
+            "# Optional | number\n# TIMEOUT=10\n"
+            "# Optional | json\n# PORTS='[80, 443]'\n"
+            "# Optional | json\n# LIMITS='[1, 2]'\n"
+            """# Optional | value\n# PAYLOAD='{"a": 1}'\n""",
+            id="decoding-disabled",
+        ),
+    ],
+)
+def test_export_writes_json_only_for_fields_that_read_it(
+    target: str, expected: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["settings", "export", f"{DEFAULTS}:{target}"]) == 0
+    assert capsys.readouterr().out == expected
 
 
 def test_export_hides_private_and_unwritable_defaults(
