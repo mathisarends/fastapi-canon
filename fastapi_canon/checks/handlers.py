@@ -15,6 +15,7 @@ from .operations import (
     references,
     router_binding,
 )
+from .orchestration import check_orchestration
 from .responses import check_response_class, check_return_model
 from .syntax import HTTP_ROUTE_METHODS, FunctionNode, executed_nodes, keyword_value
 from .unknown_fields import check_unknown_fields
@@ -57,6 +58,7 @@ def check_handlers(module: Module) -> Iterator[Problem]:
         yield from check_injection(module, handler)
         items = tuple(dependencies(module, handler))
         yield from check_handler_dependencies(module, handler, items)
+        yield from check_orchestration(module, handler, items)
     for operation in module.reuse(bound_operations):
         yield from _operation(module, operation)
 
