@@ -193,7 +193,7 @@ def _load_error(action: str, error: BaseException, *, root: Path) -> Configurati
         case _:
             advice = (
                 " Move runtime configuration into lifespan or runtime dependencies."
-                " Pass settings to integrations with ref()."
+                " Pass settings to integrations and middleware with ref()."
             )
     return ConfigurationError(
         f"{action} ({type(error).__name__}){place}{_invalid_fields(error)}\n"

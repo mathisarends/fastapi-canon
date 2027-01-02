@@ -32,7 +32,7 @@ from .configuration import (
 from .environment import settings_keys
 from .feature import feature_lifespans
 from .integration_routes import check_integration_routes, gate_types, root_router
-from .middleware import middleware_dependencies
+from .middleware import middleware_dependencies, middleware_references
 from .scopes import reachable_keys
 from .settings import find_integration
 
@@ -99,6 +99,9 @@ def _startup_services(composition: CompositionConfig) -> Iterator[Any]:
     )
     for _, service in chain.from_iterable(injected):
         yield service
+    for declared in composition.middleware:
+        for _, field in middleware_references(declared):
+            yield field.model
 
 
 def _route_services(app: FastAPI, routers: tuple[APIRouter, ...]) -> Iterator[Any]:

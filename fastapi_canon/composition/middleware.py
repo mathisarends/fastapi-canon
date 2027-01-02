@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncGenerator, Awaitable, Callable
+from collections.abc import AsyncGenerator, Awaitable, Callable, Iterator, Sequence
 from contextlib import asynccontextmanager
 from inspect import isawaitable
 from typing import TYPE_CHECKING, Any, cast
 
+from dishka import AsyncContainer
 from fastapi import FastAPI
 from fastapi.exception_handlers import http_exception_handler
 from starlette.datastructures import Headers
@@ -20,12 +21,19 @@ from starlette.types import ASGIApp, Lifespan, Message, Receive, Scope, Send
 from fastapi_canon.diagnostics import qualified_name
 from fastapi_canon.errors import FeatureConfigurationError
 from fastapi_canon.integrations.base import LoggingIntegration
+from fastapi_canon.references import (
+    FieldRef,
+    nested_references,
+    nested_setting_value,
+    unresolvable_references,
+)
 
+from .environment import read_setting
 from .lifespans import (
     callable_injection,
     read_signature,
 )
-from .settings import configured_logging, find_integration
+from .settings import configured_logging, find_integration, unique_instances
 
 if TYPE_CHECKING:
     from .configuration import CompositionConfig
@@ -33,6 +41,27 @@ if TYPE_CHECKING:
 type _HttpExceptionHandler = Callable[
     [Request, Exception], Response | Awaitable[Response]
 ]
+
+
+def declared_middleware(values: Sequence[Middleware]) -> tuple[Middleware, ...]:
+    entries = unique_instances(values, Middleware, "middleware")
+    for entry in entries:
+        for argument, value in (("its factory", entry.cls), *_arguments(entry)):
+            for label in unresolvable_references(value):
+                raise FeatureConfigurationError(
+                    f"{_argument_label(entry, argument)} cannot resolve {label}. "
+                    "Pass ref(Settings).field as the argument or inside a list, "
+                    "tuple, set or dict."
+                )
+    return entries
+
+
+def middleware_references(declared: Middleware) -> tuple[tuple[str, FieldRef], ...]:
+    found: dict[tuple[str, FieldRef], None] = {}
+    for argument, value in _arguments(declared):
+        label = _argument_label(declared, argument)
+        found.update(((label, field), None) for field in nested_references(value))
+    return tuple(found)
 
 
 def middleware_dependencies(declared: Middleware) -> tuple[tuple[str, Any], ...]:
@@ -58,10 +87,10 @@ def install_middleware(
     bound = tuple(_bind(app, entry, startup) for entry in declared)
     if bound:
         _wrap_middleware_stack(app, bound)
-    injected = any(
+    deferred = any(
         entry is not original for entry, original in zip(bound, declared, strict=True)
     )
-    return (startup,) if injected else ()
+    return (startup,) if deferred else ()
 
 
 def install_request_records(app: FastAPI, composition: CompositionConfig) -> None:
@@ -72,6 +101,31 @@ def install_request_records(app: FastAPI, composition: CompositionConfig) -> Non
     logging = configured_logging(composition.integrations)
     requests = logging.requests if logging else None
     install_request_logging(app, requests)
+
+
+def _arguments(declared: Middleware) -> Iterator[tuple[str, object]]:
+    try:
+        names = tuple(read_signature(declared.cls).parameters)[1:]
+    except (TypeError, ValueError):
+        names = ()
+    for index, value in enumerate(declared.args):
+        name = names[index] if index < len(names) else f"argument {index + 1}"
+        yield name, value
+    yield from declared.kwargs.items()
+
+
+def _resolved_arguments(declared: Middleware, container: AsyncContainer) -> Any:
+    values: dict[FieldRef, object] = {}
+    for argument, field in middleware_references(declared):
+        try:
+            values[field] = read_setting(container, field)
+        except FeatureConfigurationError as error:
+            raise FeatureConfigurationError(f"{argument}: {error}") from None
+    return nested_setting_value((declared.args, declared.kwargs), values.__getitem__)
+
+
+def _argument_label(declared: Middleware, argument: str) -> str:
+    return f"Middleware {qualified_name(declared.cls)} {argument}"
 
 
 def _wrap_middleware_stack(app: FastAPI, declared: tuple[Middleware, ...]) -> None:
@@ -94,10 +148,10 @@ def _wrap_middleware_stack(app: FastAPI, declared: tuple[Middleware, ...]) -> No
 
 def _bind(app: FastAPI, declared: Middleware, startup: _StartupFailure) -> Middleware:
     dependencies = middleware_dependencies(declared)
-    if not dependencies:
+    if not dependencies and not middleware_references(declared):
         return declared
     return Middleware(
-        _InjectedMiddleware,
+        _DeferredMiddleware,
         application=app,
         declared=declared,
         dependencies=dependencies,
@@ -200,7 +254,7 @@ class _StartupFailure:
         yield
 
 
-class _InjectedMiddleware:
+class _DeferredMiddleware:
     def __init__(
         self,
         app: ASGIApp,
@@ -239,10 +293,8 @@ class _InjectedMiddleware:
                     name: await container.get(dependency)
                     for name, dependency in self._dependencies
                 }
+                args, options = _resolved_arguments(self._declared, container)
                 self._instance = self._declared.cls(
-                    self._app,
-                    *self._declared.args,
-                    **self._declared.kwargs,
-                    **services,
+                    self._app, *args, **options, **services
                 )
             return self._instance

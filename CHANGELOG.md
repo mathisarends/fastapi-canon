@@ -124,6 +124,11 @@ Move `outer_middleware=[...]` entries to the front of
 `app.add_middleware()` for a middleware that must stay inside FastAPI's error
 handling.
 
+`ref(Settings).field` in `middleware=` now needs an APP provider for the settings
+class. Pass it as the argument or inside a list, tuple, set or dict. `Application`
+rejects references held by other objects, such as `backend=TokenBackend(settings.secret)`.
+Inject the settings into the middleware with `Inject[AppSettings]` instead.
+
 `check structure` treats each package in `platform/` beside `features/` as a slice
 for shared technical code. Give it the layers of a feature. A slice that registers
 providers or routers also needs a `feature.py` with its `Feature` on the `Application`.
@@ -227,6 +232,9 @@ without using it stay valid.
 
 - CLI commands name the replacement when an application still passes a removed
   `Application` argument or `Settings` class keyword.
+- `middleware=` resolves `ref(Settings).field` at startup, as in
+  `Middleware(CORSMiddleware, allow_origins=[settings.frontend_url])`. The reference
+  used to reach the middleware unresolved.
 - `routing/pydantic-return-model` names the type it cannot resolve instead of asking
   for a Pydantic model, and suggests `status_code=204` for handlers that return `None`.
 - `check errors` accepts `requires=public`, so applications with public routes can pass
