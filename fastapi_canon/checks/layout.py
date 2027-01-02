@@ -197,6 +197,8 @@ def _location(module: Module, item: Declaration) -> Iterator[Problem]:
         return
     if item.kind == "exception" and module.layer == "domain":
         layer = "domain"
+    if item.kind == "provider" and module.layer == "presentation":
+        layer = "presentation"
     folder = module.policy.layers[layer]
     package = PACKAGES[stem]
     single = module.local == (folder, stem) and module.path.name == f"{stem}.py"
