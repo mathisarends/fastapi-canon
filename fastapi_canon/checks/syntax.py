@@ -384,24 +384,6 @@ def reassigned_names(tree: ast.AST) -> frozenset[str]:
     return frozenset(name for name, count in written.items() if count > 1)
 
 
-def rebound_names(tree: ast.Module) -> frozenset[str]:
-    written: Counter[str] = Counter()
-    pending: list[ast.AST] = [tree]
-    while pending:
-        node = pending.pop()
-        match node:
-            case ast.FunctionDef() | ast.AsyncFunctionDef() | ast.ClassDef():
-                written[node.name] += 1
-                continue
-            case ast.Import() | ast.ImportFrom():
-                names = {item.asname or item.name for item in node.names}
-                written.update(names)
-            case ast.Name(id=name, ctx=ast.Store()):
-                written[name] += 1
-        pending.extend(ast.iter_child_nodes(node))
-    return frozenset(name for name, count in written.items() if count > 1)
-
-
 def possible_values(node: ast.expr) -> list[ast.expr]:
     match node:
         case ast.IfExp(body=body, orelse=orelse):

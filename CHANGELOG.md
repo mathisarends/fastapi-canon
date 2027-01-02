@@ -7,9 +7,11 @@ All notable changes to `fastapi-canon` are documented in this file.
 ### Fixed
 
 - `check errors` analyzes `store: Inject[Store]` as `Disk` when
-  `provide(Disk, provides=Store)` is the only registration that supplies `Store`. It no
-  longer reports errors of other subclasses. Remove errors you declared in `raises=` only
-  for those.
+  `provide(Disk, provides=Store)` is its only binding. It no longer reports errors of
+  other subclasses. Remove errors you declared in `raises=` only for those.
+- `check errors` reads the binding of a provider method that yields its value and returns
+  `AsyncIterable[Store]` or `Iterable[Store]`. Declare newly reported failures in
+  `raises=`.
 
 ## 0.57.0 - 2027-01-02
 

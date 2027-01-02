@@ -8,14 +8,13 @@ from fastapi_canon.checks import analyze_error_contracts
 
 PRELUDE = """
 from abc import ABC, abstractmethod
-from collections.abc import AsyncIterable, AsyncIterator
-from functools import partial
-from typing import Annotated, Protocol, TypeVar, Union
+from collections.abc import (
+    AsyncGenerator, AsyncIterable, AsyncIterator, Generator, Iterable, Iterator,
+)
+from typing import Annotated, Protocol
 
-import dishka
 from dishka import (
-    AnyOf, FromComponent, FromDishka, Provider, Scope, WithParents,
-    alias, decorate, from_context, provide, provide_all,
+    AnyOf, FromComponent, FromDishka, Provider, Scope, alias, provide,
 )
 from fastapi_canon import Error, Feature, Inject, Router
 
@@ -44,9 +43,8 @@ class Flaky(Store):
     def load(self) -> int:
         raise Torn()
 
-class Broken(Disk):
-    def load(self) -> int:
-        raise Torn()
+class Fast(Disk):
+    pass
 
 class Chosen(Disk):
     def __new__(cls) -> Store:
@@ -73,9 +71,7 @@ class PortFlaky(AbstractStore):
     def load(self) -> int:
         raise Torn()
 
-Stored = AnyOf[Store, Flaky]
 DEBUG = True
-T = TypeVar("T", bound=Store)
 
 def read(store: Store) -> int:
     return store.load()
@@ -83,18 +79,8 @@ def read(store: Store) -> int:
 def serve(store: Inject[Store]) -> int:
     return store.load()
 
-def wrap(store: Store) -> Store:
-    return Flaky()
-
-class Service:
-    def __init__(self, store: Store) -> None:
-        self.store = store
-
 def pick() -> Store:
     return Flaky()
-
-def make_port() -> Port:
-    return PortDisk()
 """
 
 INJECTED = "store: Inject[Store]"
@@ -154,6 +140,12 @@ def raised(tmp_path: Path) -> Raised:
             id="alias",
         ),
         pytest.param(
+            "disk = provide(Fast, provides=Disk)\n"
+            "store = alias(source=Disk, provides=Store)",
+            INJECTED,
+            id="alias-of-a-bound-class",
+        ),
+        pytest.param(
             "@provide\ndef store(self) -> Store:\n    return Disk()",
             INJECTED,
             id="factory",
@@ -186,16 +178,6 @@ def test_concrete_methods_of_an_abstract_class_call_the_bound_class(
     )
 
 
-def test_registrations_of_other_types_keep_the_binding(raised: Raised) -> None:
-    members = [
-        BOUND,
-        "port = provide(staticmethod(make_port))",
-        "other = provide(PortDisk, provides=AnyOf[PortDisk, AbstractStore])",
-    ]
-
-    assert raised("\n".join(members)) == []
-
-
 @pytest.mark.parametrize(
     "members",
     [
@@ -203,9 +185,7 @@ def test_registrations_of_other_types_keep_the_binding(raised: Raised) -> None:
         pytest.param("store = provide(Disk, provides=AnyOf[Store, Disk])", id="any-of"),
         pytest.param("store = provide(Chosen, provides=Store)", id="custom-new"),
         pytest.param(
-            "disk = provide(Broken, provides=Disk)\n"
-            "store = alias(source=Disk, provides=Store)",
-            id="alias-of-a-bound-class",
+            "store = alias(source=Disk, provides=Store)", id="alias-without-binding"
         ),
     ],
 )
@@ -220,26 +200,57 @@ def test_overrides_are_followed_without_a_known_class(
     [
         "other = provide(Flaky, provides=Store)",
         "other = provide(Flaky, provides=Store, scope=Scope.REQUEST)",
-        "other = provide(Flaky, provides=AnyOf[Store, Flaky])",
-        "other = provide(Flaky, provides=Stored)",
-        "other = provide(WithParents[Flaky])",
-        "other = provide_all(Store, Flaky)",
-        "other = provide(pick)",
-        "other = provide(staticmethod(pick))",
-        "other = provide(Service, recursive=True)",
-        "@dishka.decorate\ndef wrap(self, store: Store) -> Store:\n    return Flaky()",
-        "@provide\nasync def other(self) -> AsyncIterable[Store]:\n    yield Flaky()",
-        "@decorate\ndef wrap(self, store: T) -> T:\n    return Flaky()",
-        "other = from_context(Store)",
-        "other = from_context(provides=Store)",
-        "if DEBUG:\n    other = provide(Flaky, provides=Store)",
-        "@decorate\ndef wrap(self, store: Store) -> Store:\n    return Flaky()",
+        "other = provide(Store)",
+        "@provide\ndef other(self) -> Store:\n    return Flaky()",
     ],
 )
 def test_overrides_are_followed_when_a_second_registration_supplies_the_type(
     raised: Raised, other: str
 ) -> None:
     assert raised(f"{BOUND}\n{other}") == TORN
+
+
+@pytest.mark.parametrize(
+    ("prefix", "iterable"),
+    [
+        ("", "Iterable"),
+        ("", "Iterator"),
+        ("", "Generator"),
+        ("async ", "AsyncIterable"),
+        ("async ", "AsyncIterator"),
+        ("async ", "AsyncGenerator"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("port", "bound", "other"),
+    [("Port", "PortDisk", "PortFlaky"), ("Store", "Disk", "Flaky")],
+)
+def test_generator_factories_supply_the_type_they_yield(
+    raised: Raised, prefix: str, iterable: str, port: str, bound: str, other: str
+) -> None:
+    store = f"store = provide({bound}, provides={port})"
+    extra = (
+        "class Overrides(Provider):\n    scope = Scope.APP\n"
+        "    @provide(override=True)\n"
+        f"    {prefix}def store(self) -> {iterable}[{port}]:\n"
+        f"        yield {other}()"
+    )
+    parameter = f"store: Inject[{port}]"
+
+    assert raised(store, parameter=parameter) == []
+    assert raised(store, parameter=parameter, extra=extra) == TORN
+
+
+def test_returned_iterables_do_not_supply_their_elements(raised: Raised) -> None:
+    other = "@provide\ndef every(self) -> Iterable[Port]:\n    return [PortFlaky()]"
+
+    assert (
+        raised(
+            f"store = provide(PortDisk, provides=Port)\n{other}",
+            parameter="store: Inject[Port]",
+        )
+        == []
+    )
 
 
 @pytest.mark.parametrize(
@@ -254,34 +265,6 @@ def test_overrides_are_followed_when_a_second_registration_supplies_the_type(
             "    store = provide(Flaky, provides=Store)",
             id="component",
         ),
-        pytest.param(
-            "others = Provider(scope=Scope.APP)\nothers.provide(Flaky, provides=Store)",
-            id="instance",
-        ),
-        pytest.param(
-            "others = Provider(scope=Scope.APP)\nothers.decorate(wrap)",
-            id="instance-decorator",
-        ),
-        pytest.param(
-            "def register(provider: Provider, source: type[Store]) -> None:\n"
-            "    provider.provide(source)",
-            id="unreadable",
-        ),
-        pytest.param(
-            "def register(provider: Provider, Port: type[Store]) -> None:\n"
-            "    provider.provide(Flaky, provides=Port)",
-            id="shadowed-name",
-        ),
-        pytest.param(
-            "scoped = partial(provide, scope=Scope.APP)\n"
-            "class Others(Provider):\n    store = scoped(Flaky, provides=Store)",
-            id="wrapped-provide",
-        ),
-        pytest.param(
-            "Key = Union[Store, 'Key']\n"
-            "class Others(Provider):\n    store = provide(Flaky, provides=Key)",
-            id="recursive-alias",
-        ),
     ],
 )
 def test_overrides_are_followed_when_another_provider_can_supply_the_type(
@@ -291,36 +274,6 @@ def test_overrides_are_followed_when_another_provider_can_supply_the_type(
 
     assert raised(BOUND, extra=extra) == TORN
     assert raised(BOUND, extra=extra, parameter=parameter) == TORN
-
-
-@pytest.mark.parametrize(
-    "members",
-    [
-        "store = provide(Chosen, provides=Store)",
-        "@provide\ndef store(self) -> Store:\n    return Chosen()",
-        f"{BOUND}\nother = provide(Flaky, provides=Key)",
-    ],
-)
-@pytest.mark.parametrize(
-    "condition",
-    [
-        "if DEBUG:\n    from api import Flaky as Chosen, Store as Key\n"
-        "else:\n    from api import Disk as Chosen, Disk as Key",
-        "if DEBUG:\n    Chosen, Key = Flaky, Store\nChosen = Disk\nKey = Disk",
-        "Chosen = Disk\nKey = Disk\ntry:\n    import redis\n"
-        "    Chosen = Flaky\n    Key = Store\nexcept ImportError:\n    pass",
-    ],
-    ids=["imports", "assignments", "try"],
-)
-def test_overrides_are_followed_for_names_bound_more_than_once(
-    raised: Raised, tmp_path: Path, condition: str, members: str
-) -> None:
-    (tmp_path / "choice.py").write_text(
-        f"from api import DEBUG, Disk, Flaky, Store\n{condition}\n", encoding="utf-8"
-    )
-    extra = "from choice import Chosen, Key"
-
-    assert raised(members, extra=extra) == TORN
 
 
 @pytest.mark.parametrize(

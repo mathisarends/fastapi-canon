@@ -9,11 +9,9 @@ from typing import NamedTuple, cast
 from .syntax import (
     FunctionNode,
     assigned_names,
-    global_names,
     imported_statements,
     is_dotted,
     mounts_router,
-    rebound_names,
     walk_scopes,
 )
 
@@ -50,11 +48,6 @@ class ParsedModule:
                 )
             break
         return frozenset()
-
-    @cached_property
-    def rebound(self) -> frozenset[str]:
-        names = rebound_names(self.tree)
-        return names | global_names(self.tree) if self.contains("global ") else names
 
     def assignments(self, function: FunctionNode) -> list[ast.Assign | ast.AnnAssign]:
         if function not in self._assignments:

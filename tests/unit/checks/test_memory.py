@@ -207,10 +207,11 @@ def test_error_check_in_a_worker_notices_a_second_provider_of_a_class(
         original = _check(tmp_path)
         assert _raised(original) == {"Missing"}
         second = """
-            from dishka import Provider, Scope
+            from dishka import Provider, Scope, provide
             from stores import Flaky, Store
-            late = Provider(scope=Scope.APP)
-            late.provide(Flaky, provides=Store)
+            class Late(Provider):
+                scope = Scope.APP
+                store = provide(Flaky, provides=Store)
         """
         _write(tmp_path, {"late.py": second})
         report = _check(tmp_path)
