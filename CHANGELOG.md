@@ -234,7 +234,9 @@ without using it stay valid.
 - `check errors --require-complete` passes for import roots that declare a `Worker` and
   no operations.
 - `settings export` shows the defaults of enums, literals, paths, URLs, collections and
-  optional types, and lists the allowed values. URLs with a password stay hidden.
+  optional types, and lists the allowed values. URLs with a password stay hidden, and so do
+  collections and models that `NoDecode` or `enable_decoding=False` keeps from being read
+  as JSON.
 - `for_test(features=[...])` no longer requires settings that the selected features do
   not use.
 - Startup and `settings check` list every invalid settings class with its variable,
