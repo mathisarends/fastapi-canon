@@ -82,6 +82,9 @@ async def test_task_http_flow(client: AsyncClient) -> None:
     created = await client.post("/api/v1/tasks", json={"title": "Ship the canon"})
     assert created.status_code == 201
 
+    misspelled = await client.post("/api/v1/tasks", json={"title": "A", "titel": "B"})
+    assert misspelled.status_code == 422
+
     task_id = created.json()["id"]
     completed = await client.post(f"/api/v1/tasks/{task_id}/completion")
     assert completed.status_code == 200
@@ -103,6 +106,9 @@ async def test_task_http_flow(client: AsyncClient) -> None:
         "tasks.create",
         "tasks.list_recent",
     }
+    schemas = openapi["components"]["schemas"]
+    assert schemas["CreateTaskRequest"]["additionalProperties"] is False
+    assert "additionalProperties" not in schemas["TaskResponse"]
 
 
 async def test_cannot_list_or_complete_another_users_task(

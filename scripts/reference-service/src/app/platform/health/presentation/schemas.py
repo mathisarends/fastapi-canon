@@ -1,5 +1,5 @@
-from app.platform.web.presentation import Schema
+from pydantic import BaseModel
 
 
-class HealthResponse(Schema):
+class HealthResponse(BaseModel):
     status: str

@@ -167,7 +167,7 @@ class EnvironmentProvider(Provider):
 
 
 # app/features/decks/presentation/errors.py
-from app.platform.web.presentation import CONFLICT
+from app.platform.api.presentation import CONFLICT
 ```
 
 | Code outside slices | Replace with |
