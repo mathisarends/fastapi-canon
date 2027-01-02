@@ -84,7 +84,7 @@ def router_operations(modules: Sequence[Module]) -> Iterator[RouterOperations]:
 
 def bound_operations(module: Module) -> Iterator[BoundOperation]:
     for call, handler in _declared_operations(module.body):
-        if binding := _bound_router(module, call):
+        if binding := router_binding(module, call):
             yield BoundOperation(handler, call, binding)
 
 
@@ -110,7 +110,7 @@ def _declared_operations(
                     yield factory, None
 
 
-def _bound_router(module: Module, call: ast.Call) -> RouterBinding | None:
+def router_binding(module: Module, call: ast.Call) -> RouterBinding | None:
     if not isinstance(call.func, ast.Attribute) or call.func.attr not in _METHODS:
         return None
     method, receiver = call.func.attr, call.func.value

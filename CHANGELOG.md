@@ -217,6 +217,15 @@ async def create(job: NewJob) -> Job: ...
 `redundancy/transport-raises` reports each error that an MCP operation repeats from
 its route, also behind a shared tuple. Remove it from `@mcp.tool`.
 
+`routing/prefer-decorator` warns about handlers registered by a call on a Canon
+router. `routing` and `ALL` select it. Put the decorator above the handler.
+
+| Replace | With |
+| --- | --- |
+| `router.post("/jobs")(create)` | `@router.post("/jobs")` above `create` |
+| `mcp.tool()(create)` | `@mcp.tool()` above `create` |
+| `router.add_api_route("/jobs", create)` | `@router.get("/jobs")` above `create` |
+
 ### Added
 
 - Name other packages for shared technical slices with `platform = ["app.shared"]`
