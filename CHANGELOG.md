@@ -17,6 +17,11 @@ error). Review handlers injecting multiple distinct application services
 (`injection/excess-application-services`, warning). Group related operations
 in one use case. Keep presentation dependencies separate.
 
+With `routing` or `ALL` selected, `routing/service-orchestration` warns when
+one application call supplies data or a condition for another in a handler.
+Move that workflow into an application service. Direct calls on injected
+instances and method calls are checked alike.
+
 Pass the service identity to `Application` as keywords. Both
 `version=` and `environment=` need a `name=`. `Worker` still takes a name or a `Service`.
 

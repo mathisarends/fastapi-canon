@@ -250,6 +250,14 @@ _RULES = (
         severity=Threshold.WARNING,
     ),
     Rule(
+        "routing/service-orchestration",
+        "if (await validate(report)).valid:\n    await publish(report)",
+        "Move dependent application calls into one use case. Keep request "
+        "conversion and presentation in the handler. Independent calls and "
+        "stream control alone do not trigger this warning.",
+        severity=Threshold.WARNING,
+    ),
+    Rule(
         "routing/contract-in-router",
         "class Request(BaseModel) alongside router = Router()",
         "Import wire models and error mappings from schemas and errors.",

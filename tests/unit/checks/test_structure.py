@@ -161,6 +161,143 @@ def get(
     assert _scan(tmp_path, files, "injection").diagnostics == ()
 
 
+def _workflow(tmp_path: Path, decorator: str, body: str) -> Report:
+    files = {
+        "presentation/jobs.py": _WORKERS,
+        "application/service.py": """
+            class JobService:
+                def get(self, key): ...
+                def publish(self, job): ...
+            class ValidateReport:
+                async def __call__(self, key): ...
+            class PublishReport:
+                async def __call__(self, key): ...
+                async def execute(self, key): ...
+        """,
+        "presentation/presenter.py": """
+            class Present:
+                def __call__(self, report): ...
+        """,
+        "presentation/router.py": _HANDLERS
+        + f"""
+from ..application.service import ValidateReport, PublishReport
+from .presenter import Present
+@{decorator}
+async def handle(
+    key: int,
+    validate_report: Inject[ValidateReport],
+    publish_report: Inject[PublishReport],
+    jobs: Inject[JobService],
+    scoped: Inject[Scoped[JobService]],
+    present: Inject[Present],
+):
+    {body}
+""",
+    }
+    return _scan(tmp_path, files, "routing/service-orchestration")
+
+
+def test_synchronous_callable_results_and_presenters(tmp_path: Path) -> None:
+    files = {
+        "application/service.py": """
+            class Validate:
+                def __call__(self, key): ...
+            class Publish:
+                def __call__(self, key): ...
+        """,
+        "presentation/router.py": _HANDLERS
+        + """
+from ..application.service import Validate, Publish
+class Present:
+    def __call__(self, result): ...
+
+@mcp.tool()
+def submit(key: int, validate: Inject[Validate], publish: Inject[Publish]):
+    verdict = validate(key)
+    if not verdict.valid:
+        return verdict
+    publish(key)
+
+@router.get("/")
+def check(key: int, validate: Inject[Validate], present: Inject[Present]):
+    return present(validate(key))
+""",
+    }
+    report = _scan(tmp_path, files, "routing/service-orchestration")
+    [finding] = report.diagnostics
+    assert "submit calls publish based on the result of validate" in finding.message
+
+
+@pytest.mark.parametrize("decorator", _ENTRY_POINTS)
+def test_conditional_callable_followup(tmp_path: Path, decorator: str) -> None:
+    body = (
+        "result = await validate_report(key)\n"
+        "    if result.valid:\n"
+        "        await publish_report(key)"
+    )
+    report = _workflow(tmp_path, decorator, body)
+    [finding] = report.diagnostics
+    assert finding.severity == "warning"
+    assert "publish_report based on the result of validate_report" in finding.message
+
+
+@pytest.mark.parametrize(
+    ("body", "target"),
+    [
+        ("jobs.publish(jobs.get(key))", "jobs.publish"),
+        ("alias = jobs\n    alias.publish(alias.get(key))", "alias.publish"),
+        ("for job in jobs.list():\n        jobs.publish(job)", "jobs.publish"),
+        ("job = jobs.get(key)\n    jobs.publish(job)", "jobs.publish"),
+        ("if jobs.get(key).valid:\n        jobs.publish(key)", "jobs.publish"),
+        (
+            "match jobs.get(key).status:\n        case 'ready': jobs.publish(key)",
+            "jobs.publish",
+        ),
+        (
+            "match key:\n        case 1 if jobs.get(key).valid: jobs.publish(key)",
+            "jobs.publish",
+        ),
+        (
+            "await publish_report.execute(key=await validate_report(key))",
+            "publish_report.execute",
+        ),
+        ("await validate_report(key) and await publish_report(key)", "publish_report"),
+        (
+            "await publish_report(key) if jobs.get(key).valid else None",
+            "publish_report",
+        ),
+        (
+            "async with scoped.open() as service:\n        service.publish(service.get(key))",
+            "service.publish",
+        ),
+    ],
+)
+def test_dependent_application_calls(tmp_path: Path, body: str, target: str) -> None:
+    report = _workflow(tmp_path, "router.post('/')", body)
+    [finding] = report.diagnostics
+    assert f"calls {target} based on" in finding.message
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "return present(await validate_report(key))",
+        "if jobs.get(key).valid:\n        return present(key)",
+        "await validate_report(key)\n    await publish_report(key)",
+        "async with scoped.open() as service:\n        yield present(service.get(key))",
+        "for item in incoming:\n        yield present(jobs.get(item))",
+        "match key:\n        case 1: jobs.get(key)\n        case 2: jobs.publish(key)",
+        "result = jobs.get(key)\n    result = key\n    jobs.publish(result)",
+        "def deferred():\n        jobs.publish(jobs.get(key))",
+        "return lambda: jobs.publish(jobs.get(key))",
+        "result = key\n    if key:\n        result = jobs.get(key)\n    else:\n        jobs.publish(result)",
+        "result = jobs.get(key)\n    if key:\n        result = key\n    else:\n        result = 0\n    jobs.publish(result)",
+    ],
+)
+def test_transport_and_independent_calls(tmp_path: Path, body: str) -> None:
+    assert _workflow(tmp_path, "router.sse.get('/')", body).diagnostics == ()
+
+
 def test_unrelated_decorators_do_not_create_canon_handlers(tmp_path: Path) -> None:
     files = {
         "presentation/router.py": """
