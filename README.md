@@ -7,9 +7,11 @@
 
 **Build FastAPI applications that stay simple as they grow.**
 
-Organize your application into features with first-class support for dependency injection,
-WebSockets and Server-Sent Events (SSE). Share services and access rules across transports,
-generate typed Python and TypeScript SDKs, and catch client drift in CI.
+Organize your application into features. Share services, access rules and typed errors
+across HTTP, WebSockets and Server-Sent Events (SSE).
+
+Generate Python and TypeScript SDKs from your app. Catch undeclared errors, broken
+dependencies, imports across feature boundaries and outdated clients in CI.
 
 [Quickstart](https://github.com/mathisarends/fastapi-canon/blob/main/docs/quickstart.md) ·
 [Concepts](https://github.com/mathisarends/fastapi-canon/blob/main/docs/concepts.md) ·
@@ -66,8 +68,8 @@ class RenderProvider(Provider):
     renders = provide(RenderService, scope=Scope.APP)
 
 
-jobs = Feature(name="jobs", routers=[router], providers=[RenderProvider])
-app = Application(name="renders", features=[jobs])
+feature = Feature(name="jobs", routers=[router], providers=[RenderProvider])
+app = Application(name="renders", features=[feature])
 ```
 
 ```console
@@ -145,13 +147,6 @@ const result = await render.jobs.result({ jobId: job.id });
 console.log(result.url);
 ```
 
-**Catch client drift in CI.** When the generated SDKs fall out of sync with your API,
-this command shows the diff and exits with status 1.
-
-```console
-uv run fastapi-canon generate --check --diff
-```
-
 ## Share access rules
 
 A gate decides who may call an operation.
@@ -187,3 +182,96 @@ job_missing = NotFound(JobMissing)
 async def result(job_id: int, renders: Inject[RenderService]) -> RenderResult:
     return await renders.result(job_id)
 ```
+
+## Catch mistakes before deployment
+
+Omit `raises=[job_missing]` and Canon traces the undeclared exception to the service.
+
+```console
+$ uv run fastapi-canon check errors . --fail-on warning
+app.py:11: CAN002 [app.result] app.JobMissing: no Error mapping in raises or the application catalog
+  app.result -> app.RenderService.result
+```
+
+Run `uv run fastapi-canon explain CAN002` for an example and a fix.
+
+Configure checks in `fastapi-canon.toml`.
+
+```toml
+[checks.structure]
+select = ["architecture", "naming"]
+
+[checks.errors]
+roots = ["."]
+fail-on = "warning"
+
+[checks.composition]
+app = "app:app"
+```
+
+| Command | What it checks |
+| --- | --- |
+| `check structure` | Opt-in import and naming rules |
+| `check errors` | Exceptions missing from operation declarations |
+| `check composition` | Dependencies, scopes and route conflicts |
+| `generate --check --diff` | Outdated SDKs |
+
+Run both steps in CI.
+
+```console
+uv run fastapi-canon check
+uv run fastapi-canon generate --check --diff
+```
+
+`check --static` runs structure and error checks without importing your app.
+
+## Stream live video
+
+The WebRTC preview inherits `can_render` from the jobs router.
+Canon handles signaling. Media flows between peers.
+
+```python
+from fastapi_canon.integrations.webrtc import Peer, Send, WebRTC
+
+
+@router.webrtc("/{job_id}/preview", video=Send())
+async def preview(job_id: int, renders: Inject[RenderService]) -> AsyncIterator[Peer]:
+    async with renders.subscribe(job_id) as peer:
+        yield peer
+```
+
+Enable `WebRTC()` as shown below, then regenerate the TypeScript client.
+
+```ts
+const session = await render.jobs.preview({ jobId: job.id });
+video.srcObject = session.stream;
+stopButton.onclick = () => void session.close();
+```
+
+## Add integrations
+
+Install `fastapi-canon[logging]` for structured logging.
+
+```python
+from fastapi_canon.integrations.logging import Logging
+
+app = Application(
+    name="renders", features=[feature], integrations=[Logging(), WebRTC()]
+)
+```
+
+| Integration | What you can do |
+| --- | --- |
+| Logging | Correlate JSON logs by request and WebSocket connection ID, with secrets masked |
+| OpenTelemetry | Trace requests across services |
+| Database | Manage request transactions with SQLAlchemy or SQLModel |
+| MCP | Expose tools through the Model Context Protocol |
+| Settings | Validate configuration and generate a dotenv template |
+
+## Explore more
+
+- `fastapi-canon worker` runs background jobs with shared services.
+- `fastapi-canon contracts export` exports OpenAPI and OpenRPC independently of SDK generation.
+
+[Reference service](https://github.com/mathisarends/fastapi-canon/blob/main/scripts/reference-service/README.md) ·
+[Concepts](https://github.com/mathisarends/fastapi-canon/blob/main/docs/concepts.md)
