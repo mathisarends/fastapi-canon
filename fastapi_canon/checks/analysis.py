@@ -176,6 +176,7 @@ class ContractAnalyzer:
             type_arguments,
             dependency_transport,
             callables,
+            not stack,
             exact and receiver is not None and bool(self.source.subclasses(receiver)),
             frozenset(
                 name
@@ -403,6 +404,8 @@ class ContractAnalyzer:
                 exact=key.exact,
             ),
         }
+        if key.entry:
+            env.update(self.source.injected_classes(function))
         for name, value in key.callables:
             env[name] = _declared_callable(value, env.get(name))
         body = self.block(node.body, function, env, stack=(*stack, key.frame))
@@ -2917,6 +2920,7 @@ class _SummaryKey(NamedTuple):
     type_arguments: tuple[str, ...]
     dependency_transport: str | None
     callables: _Callables
+    entry: bool
     exact: bool
     captured: frozenset[str]
 

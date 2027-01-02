@@ -65,6 +65,7 @@ from .syntax import (
     skips_constructor,
     stored_name,
     stored_value,
+    stores,
     subscript_items,
     union_members,
     unpacked_names,
@@ -115,6 +116,14 @@ _OPAQUE_ANNOTATIONS = frozenset(
         "collections.abc.Coroutine",
     }
 )
+_INJECTED = frozenset(
+    {
+        "dishka.FromDishka",
+        "dishka.integrations.fastapi.FromDishka",
+        "fastapi_canon.Inject",
+        "fastapi_canon.routing.injection.Inject",
+    }
+)
 _TRANSPARENT_ANNOTATIONS = frozenset(
     {
         "typing.Annotated",
@@ -127,10 +136,7 @@ _TRANSPARENT_ANNOTATIONS = frozenset(
         "typing_extensions.Required",
         "typing_extensions.NotRequired",
         "typing_extensions.ReadOnly",
-        "dishka.FromDishka",
-        "dishka.integrations.fastapi.FromDishka",
-        "fastapi_canon.Inject",
-        "fastapi_canon.routing.injection.Inject",
+        *_INJECTED,
         "sqlalchemy.orm.Mapped",
         "sqlalchemy.orm.base.Mapped",
     }
@@ -278,7 +284,14 @@ _ITERATORS = frozenset(
     f"{module}.{name}"
     for module, name in product(
         ("collections.abc", "typing"),
-        ("Iterator", "AsyncIterator", "Generator", "AsyncGenerator"),
+        (
+            "Iterable",
+            "Iterator",
+            "Generator",
+            "AsyncIterable",
+            "AsyncIterator",
+            "AsyncGenerator",
+        ),
     )
 )
 _SOCKET_DECLARATIONS = frozenset(
@@ -2135,21 +2148,53 @@ class SourceIndex:
         ):
             return True
         owner = self._definitions.get(function.owner or "")
-        return (
-            owner is not None
-            and isinstance(owner.node, ast.ClassDef)
-            and any(
-                self.resolve(
-                    base.value if isinstance(base, ast.Subscript) else base,
-                    owner.module,
-                )
-                in _PROTOCOLS
-                for base in owner.node.bases
-            )
-        )
+        return owner is not None and self._protocol(owner)
+
+    def injected_classes(self, function: SourceDefinition) -> SymbolEnvironment:
+        assert isinstance(function.node, ast.FunctionDef | ast.AsyncFunctionDef)
+        arguments = function.node.args
+        result: SymbolEnvironment = {}
+        for arg in [*arguments.posonlyargs, *arguments.args, *arguments.kwonlyargs]:
+            port = self._injected_port(arg.annotation, function.module)
+            name = self._bound_class(port) if port else None
+            if name is not None and not any(
+                self.key(item) == arg.arg for item, _ in stores(function.node)
+            ):
+                result[arg.arg] = SymbolValue(name, instance=True, exact=True)
+        return result
 
     def implementations(self, port: str) -> tuple[str | None, ...]:
         return self._bound(self._port_bindings(), port, frozenset())
+
+    def _injected_port(self, annotation: ast.expr | None, module: str) -> str | None:
+        if annotation is None:
+            return None
+        module, node = self.value(annotation, module)
+        if (
+            not isinstance(node, ast.Subscript)
+            or self.resolve(node.value, module) not in _INJECTED
+            or self._type_arguments(node, module)
+        ):
+            return None
+        definition = self._definitions.get(self.annotation(node, module) or "")
+        if definition is None or self._protocol(definition):
+            return None
+        return definition.name if self.subclasses(definition.name) else None
+
+    def _bound_class(self, port: str) -> str | None:
+        seen: set[str] = set()
+        aliased = True
+        while aliased:
+            self._touched.add(ProjectFact(Topic.IMPLEMENTATIONS, port))
+            bindings = self._port_bindings().get(port, [])
+            if port in seen or len(bindings) != 1:
+                return None
+            seen.add(port)
+            [(implementation, module, aliased)] = bindings
+            self._touched.add(module)
+            port = implementation or ""
+        known = port in self._definitions and self.method(port, "__new__") is None
+        return port if known else None
 
     def _port_bindings(self) -> dict[str, list[ProviderBinding]]:
         if self._ports is None:
@@ -2304,7 +2349,7 @@ class SourceIndex:
             None,
         )
         provides = keyword_value(decorator, "provides") if decorator else None
-        provides = provides or self._provided(node.returns, module)
+        provides = provides or self._provided(node, module)
         port = self._port_key(provides, module) if provides else None
         values = [
             ValueSource(definition, module, item.value)
@@ -2343,10 +2388,10 @@ class SourceIndex:
                 ):
                     if self.resolve(call.func, module) not in _PROVIDE:
                         continue
-                    provides = keyword_value(call, "provides")
                     source = (
                         call.args[0] if call.args else keyword_value(call, "source")
                     )
+                    provides = keyword_value(call, "provides") or source
                     if source is not None:
                         implementations.append(
                             self._class(source, module)
@@ -2371,7 +2416,7 @@ class SourceIndex:
                         continue
                     if isinstance(decorator, ast.Call):
                         provides = keyword_value(decorator, "provides")
-                    provides = provides or self._provided(member.returns, module)
+                    provides = provides or self._provided(member, module)
                     implementations.extend(self._constructed(member, module))
                     aliased.update(self._parameter_classes(member, module).values())
             port = self.annotation(provides, module) if provides else None
@@ -2409,14 +2454,7 @@ class SourceIndex:
         definition = self._definitions.get(port)
         if definition is None or not isinstance(definition.node, ast.ClassDef):
             return result
-        if not any(
-            self.resolve(
-                base.value if isinstance(base, ast.Subscript) else base,
-                definition.module,
-            )
-            in _PROTOCOLS
-            for base in definition.node.bases
-        ):
+        if not self._protocol(definition):
             return result
         required = [
             self._definitions[f"{port}.{member.name}"]
@@ -2438,6 +2476,16 @@ class SourceIndex:
                 else:
                     self._touched.clear()
         return result
+
+    def _protocol(self, definition: SourceDefinition) -> bool:
+        return isinstance(definition.node, ast.ClassDef) and any(
+            self.resolve(
+                base.value if isinstance(base, ast.Subscript) else base,
+                definition.module,
+            )
+            in _PROTOCOLS
+            for base in definition.node.bases
+        )
 
     def _implements_member(
         self, candidate: SourceDefinition, member: SourceDefinition
@@ -3981,9 +4029,12 @@ class SourceIndex:
             result.update(dict.fromkeys(followed or (implementation,)))
         return tuple(result)
 
-    def _provided(self, node: ast.expr | None, module: str) -> ast.expr | None:
-        if isinstance(node, ast.Subscript) and (
-            self.resolve(node.value, module) in _ITERATORS
+    def _provided(self, factory: FunctionNode, module: str) -> ast.expr | None:
+        node = factory.returns
+        if (
+            isinstance(node, ast.Subscript)
+            and self.resolve(node.value, module) in _ITERATORS
+            and is_generator(factory)
         ):
             if isinstance(node.slice, ast.Tuple):
                 return node.slice.elts[0]
